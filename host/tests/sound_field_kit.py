@@ -1,8 +1,9 @@
-"""What stands about a craft held to geometry and measurements: walls, ground, wind, leaves, a head.
+"""What stands about a craft held to geometry and measurements: walls, ground, wind, trees, a head.
 
 One source on `tools/sim/soundbench.py`'s motor, an ear that is not getting used to it, as tests/test_sound.py, whose kit this is."""
 import functools
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -14,12 +15,26 @@ from tools.sim import soundbench as bench
 #: (sound.c's SD_USED, SD_QUIET, SD_OPENS).
 LEVEL, USED = 0.01, 1.26e-5
 GAIN = LEVEL / USED ** 0.25 * (1.0 + 4e-4 / USED) ** 0.15
+#: What of the weather's wind and the trees such an ear is given, whatever it is used to (sound_field.c's SD_GROUND_GAIN).
+HUSHED = 16.0 * LEVEL / GAIN
+#: The wind a man has in a wind of so many m/s, and what of it is let through: by a root of it about this much (SD_BREEZE_M_S).
+BREEZE_M_S = 3.0
 #: An ear at a man's height that looks along z, its right hand x.
 EAR = (0.0, 1.7, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-#: Nothing about a craft: its field, its leaves' Pa and Hz, the wind, its Hz, its grains and a large one's knock.
+#: Nothing about a craft: its field, its trees' Pa and Hz, the wind, its Hz, its grains and a large one's knock.
 NOTHING = (0.0,) * sound.ABOUT
 #: What is heard is read from here on, s.
 FROM_S = 0.5
+#: Stands of trees recorded in a wind (archive.org's aporee_16970, 18873, 30123, 45007, 46235, two of pines on youtu.be: -_5njZSnbCQ, GXcTqPjpIAM), 2
+#: to 8 kHz: how deep that swells from one 10 ms to the next within 4 s, a share of its mean, and its fourth power over its square's, within a second:
+#: the least and the most of the seven.
+STANDS_SWELL, STANDS_PEAK = (0.23, 0.61), (3.02, 3.44)
+#: The two of pines' third octaves, dB of the loudest's, by how many times what their needles shed at: 470 and 662 Hz as the colour was fitted.
+PINES = {0.6: (-6.5, -10.5), 0.85: (-2.1, -6.6), 1.2: (-0.6, -2.0), 1.7: (0.0, -0.1), 2.4: (-0.7, -1.8), 3.4: (-3.2, -7.0), 4.8: (-5.8, -13.2), 6.8: (-7.1, -12.0),
+         9.6: (-9.0, -18.0)}
+#: A fresh wind in the crowns, m/s; the 700's motor as it is let go, rad/s, how fast that slows and when it stands, s.
+FRESH_M_S = 5.0
+LET_GO_RAD_S, LET_GO_S, LET_GO_ENDS_S = 2334.0, 1.9, 8.4
 
 
 def _field(*boxes, paved=(), trees=()):
@@ -27,17 +42,22 @@ def _field(*boxes, paved=(), trees=()):
     return fields.around('heli700')._replace(fields=(sound.Field(boxes, None, paved, trees),))
 
 
-def _heard(outdoors, place, seconds, *, ear=lambda _t: EAR, load=sound.Load(0.0, 0.0, 0.0), noises=(), about=NOTHING, floor=0.0, hub=None, **air):
-    """What an ear that goes as `ear(t)` hears of a craft that goes as `place(t)`, (its place, its speed): Pa, left and right a sample."""
+def _heard(outdoors, place, seconds, *, ear=lambda _t: EAR, load=sound.Load(0.0, 0.0, 0.0), noises=(), about=NOTHING, floor=0.0, hub=None, cut_s=0.0, **air):
+    """What an ear that goes as `ear(t)` hears of a craft that goes as `place(t)`, (its place, its speed): Pa, left and right a sample; from `cut_s` on over
+    the other field, where one is told."""
     within = voiced.air()._replace(**{'floor': floor, 'rise': 0.0, 'fall': 0.0, 'level': LEVEL, 'bursts': 0.0, 'strays': 0.0, **air})
     engine = sound.engine([hub or bench.motor()[1]], within, voiced.BODY)
     assert engine is not None
     engine.within(outdoors=outdoors)
     out, told, each = [], 0, sound.BLOCK / sound.RATE
     for k in range(round(seconds / each)):
+        if cut_s and k == round(cut_s / each):
+            engine.cut()
+            told, about = round(cut_s / bench.STATE_S) - 2, (1.0, *about[1:])
         while told * bench.STATE_S < k * each + bench.AHEAD_S:
             at, vel = place(told * bench.STATE_S)
-            engine.said(sound.alike(sound.about(sound.state(told * bench.STATE_S, at, vel, bench.STILL, (0.0,) * 3, [load], noises), about)))
+            does = load(told * bench.STATE_S) if callable(load) else load
+            engine.said(sound.alike(sound.about(sound.state(told * bench.STATE_S, at, vel, bench.STILL, (0.0,) * 3, [does], noises), about)))
             told += 1
         engine.block(k * each, (k + 1) * each, sound.alike(ear(k * each)), sound.alike(ear((k + 1) * each)))
         out.append(np.array(engine.out, float))
@@ -52,6 +72,22 @@ def _still(x, y, z):
 def _rode(m_s):
     """An ear that rides along z at `m_s`."""
     return lambda t: (0.0, 1.7, m_s * t, *EAR[3:8], m_s)
+
+
+def _soughs(m_s):
+    """What is about a craft where the wind in the crowns goes `m_s`: the field's trees, nothing else."""
+    return 0.0, acoustics.needles_pa(m_s, laws.RHO, laws.C), acoustics.needles_hz(m_s), 0.0, 0.0, 60.0, 0.0, 0.0
+
+
+def _rustle(x):
+    """How deep the pressure `x` swells from 2 to 8 kHz and how it peaks there, as STANDS_SWELL and STANDS_PEAK were read."""
+    f = np.fft.rfftfreq(len(x), 1.0 / sound.RATE)
+    y = np.fft.irfft(np.where((f > 2000.0) & (f < 8000.0), np.fft.rfft(x), 0.0), len(x))
+    second, each, long = round(sound.RATE), round(0.01 * sound.RATE), round(4.0 / 0.01)
+    power = (y[:len(y) // each * each].reshape(-1, each) ** 2).mean(axis=1)
+    spans = power[:len(power) // long * long].reshape(-1, long)
+    seconds = y[:len(y) // second * second].reshape(-1, second)
+    return float(np.median(spans.std(axis=1) / spans.mean(axis=1))), float(np.median((seconds ** 4).mean(axis=1) / (seconds ** 2).mean(axis=1) ** 2))
 
 
 def _third(x, hz):
@@ -107,25 +143,73 @@ def test_a_sound_stands_under_a_low_belly(r):
 
 def test_the_wind_is_heard(r):
     """A wind at an ear is as loud as was measured there, by its speed's power, more in the head's lee; one's own way's by as much less as a basket
-    takes; a tree's leaves as loud as such a tree's, and as uneven as the wind."""
+    takes."""
     def blown(x, z, ear=lambda _t: EAR):
         return _heard(_field(), _still(0.0, 50.0, 400.0), 24.0, about=(0.0, 0.0, 0.0, x, z, 0.0, 0.0, 0.0), ear=ear, bursts=acoustics.BURSTS)
-    faces, aside, rides = blown(0.0, -9.4), blown(9.4, 0.0), blown(0.0, 0.0, _rode(9.4))
+    # a man has a wind by a root of it: to have so much there is to blow that much' square
+    blows = acoustics.EAR_M_S ** 2 / BREEZE_M_S
+    faces, aside, rides = (x / HUSHED for x in (blown(0.0, -blows), blown(blows, 0.0), blown(0.0, 0.0, _rode(9.4))))
     loud = bench.level_db(faces[:, 0])
     # the bass under SD_LEAST_HZ is let go, and what the second pole takes: of a wind that is as loud to 150 Hz, half
     r.check('a wind an ear faces is as loud as it was measured', -5.5 < loud + acoustics.CAP_DB - acoustics.EAR_DB < -1.0,
-            '%.1f dB over 60 Hz under a cap, %.1f measured bare' % (loud, acoustics.EAR_DB))
+            '%.1f dB over 60 Hz under foam, %.1f measured bare' % (loud, acoustics.EAR_DB))
     lee = bench.level_db(aside[:, 1]) - bench.level_db(aside[:, 0])
     r.check('... 8 dB more in the head\'s lee', abs(lee - 7.6) < 2.0, '%+.1f dB' % lee)
     less = loud - bench.level_db(rides[:, 0])
     r.check("... its own way's by a basket's less", abs(less - acoustics.BASKET_DB) < 2.0, '%.1f dB' % less)
-    x = _heard(_field(trees=((0.0, 1.7, 10.0, 1.0),)), _still(0.0, 50.0, 400.0), 24.0, bursts=acoustics.BURSTS,
-               about=(0.0, acoustics.leaves_pa(acoustics.LEAF_M_S), acoustics.LEAF_HZ, 0.0, 0.0, 60.0, 0.0, 0.0))[:, 0]
+
+
+def test_the_trees_sough(r):
+    """A conifer's needles shed as rods do: as loud as such a crown was measured, in the colour and as evenly as stands recorded - in patches that hung
+    still and let go they crackled -, louder and higher the harder it blows."""
+    def crown(m_s, seconds=16.0):
+        x = _heard(_field(trees=((0.0, 1.7, 10.0, 1.0),)), _still(0.0, 50.0, 400.0), seconds, bursts=acoustics.BURSTS, about=_soughs(m_s))
+        return x[round(2.0 * sound.RATE):, 0] / HUSHED        # what stands about comes over in a second and a half
+    with ThreadPoolExecutor(2) as pool:
+        x, less = pool.map(crown, (FRESH_M_S, 0.5 * FRESH_M_S))
     ahead = 1.05 + 0.95 * math.cos(1.2 * 0.5 * math.pi)       # what a head's shadow leaves of the treble that comes from before it
-    want = acoustics.LEAF_DB - acoustics.ROUND_DB - 20.0 + 20.0 * math.log10(0.1 + 0.9 * ahead)
-    peaks = float(((x / x.std()) ** 4).mean())
-    r.check('a tree ten metres off rustles as such a tree does', abs(bench.level_db(x) - want) < 2.5, '%.1f dB, %.1f by its power' % (bench.level_db(x), want))
-    r.check('... and not as an even hiss', peaks > 6.0, 'its fourth power %.1f, an even hiss\'s 3' % peaks)
+    want = acoustics.level(acoustics.needles_pa(FRESH_M_S, laws.RHO, laws.C)) - 20.0 + 20.0 * math.log10(0.1 + 0.9 * ahead)
+    r.check('a cubic metre of a crown ten metres off soughs as measured', abs(bench.level_db(x) - want) < 2.5, '%.1f dB, %.1f by its power' % (bench.level_db(x), want))
+    thirds = np.array([_third(x, k * acoustics.needles_hz(FRESH_M_S)) for k in PINES])
+    off = [float((thirds - db - (thirds - db).mean()).std()) for db in zip(*PINES.values())]
+    r.check("... in the colour of recorded pines", max(off) < 2.5, ' and '.join('%.1f' % v for v in off) + ' dB rms off either')
+    deep, peaks = _rustle(x)
+    r.check('... as evenly', STANDS_SWELL[0] < deep < STANDS_SWELL[1] and 2.9 < peaks < STANDS_PEAK[1], 'swells by %.2f, peaks %.2f' % (deep, peaks))
+    middles = [float(np.exp((p * np.log(np.maximum(f, 1.0))).sum() / p.sum())) for f, p in map(bench.spectrum, (less, x))]
+    r.check('... and twice the wind has it 12 dB louder and an octave higher', abs(bench.level_db(x) - bench.level_db(less) - 12.04) < 1.5
+            and 0.7 < math.log2(middles[1] / middles[0]) < 1.1, '%+.1f dB, %.0f to %.0f Hz' % (bench.level_db(x) - bench.level_db(less), *middles))
+
+
+def test_a_quiet_ground_stays_as_it_is(r):
+    """What stands about is as loud whatever flies there: as an ear opened up for a craft that went, the wind rose by 13 dB. And a rotor let go falls away
+    and nothing of it grows: what its blades displace, rounded and differenced twice, came up by 25 as it slowed."""
+    usual = voiced.air()
+    x = _heard(_field(trees=((0.0, 1.7, 5.0, 1.0),)), _still(0.0, 1.7, 4.0), 12.0, about=_soughs(FRESH_M_S), rise=usual.rise, fall=usual.fall,
+               load=lambda t: sound.Load(205.0, 0.0, 0.0, tones=(2.0 * (t < 5.0),)))[:, 0]
+    trees = [bench.level_db(x[round((a - FROM_S) * sound.RATE):round((b - FROM_S) * sound.RATE)], 3000.0) for a, b in ((2.0, 5.0), (6.5, 12.0))]
+    r.check('a loud craft goes, and the trees stay as loud', abs(trees[1] - trees[0]) < 1.0, '%.1f dB with it, %.1f without' % tuple(trees))
+    bare, wooded = (_field(trees=trees).fields[0] for trees in ((), ((0.0, 1.7, 5.0, 1.0),)))
+    x = _heard(_field()._replace(fields=(bare, wooded)), _still(0.0, 50.0, 400.0), 7.0, about=_soughs(FRESH_M_S), cut_s=3.0)[:, 0]
+    comes = [bench.level_db(x[round((a - FROM_S) * sound.RATE):round((b - FROM_S) * sound.RATE)], 1000.0) for a, b in ((3.1, 3.3), (5.0, 7.0))]
+    r.check('... and after a cut come over slowly', 12.0 < comes[1] - comes[0] < 24.0, '%.0f dB under it a fifth of a second on' % (comes[1] - comes[0]))
+    voice = voiced.voice('heli700')
+    engine = voiced.engine(voice.hubs)
+    assert engine is not None
+    ear, out, told = sound.alike([-6.0, 1.7, -6.0, math.sqrt(0.5), 0.0, -math.sqrt(0.5), 0.0, 0.0, 0.0]), [], 0
+    for k in range(900):
+        while told * bench.STATE_S < 0.01 * k + bench.AHEAD_S:
+            t = told * bench.STATE_S
+            turns = LET_GO_RAD_S * math.exp(-t / LET_GO_S) * (t < LET_GO_ENDS_S)
+            engine.said(sound.alike(voice.row([t, 0.0, 0.0, 0.15, 0.0, *(0.0,) * 3, *bench.STILL, *(0.0,) * 3, *(0.0,) * 4, 0.0, turns, *(0.0,) * 7, *bench.ALONE])))
+            told += 1
+        engine.block(0.01 * k, 0.01 * (k + 1), ear, ear)
+        out.append(np.array(engine.out, float))
+    x = np.concatenate(out).reshape(-1, 2)[:, 0]
+    half = round(0.5 * sound.RATE)
+    loud = [bench.level_db(x[k:k + half], 4000.0) for k in range(half, len(x) - half + 1, half)]
+    grows = max(b - min(loud[:k + 1]) for k, b in enumerate(loud))
+    r.check('a rotor let go falls away, and nothing of it grows', grows < 1.5 and loud[0] - loud[-1] > 40.0,
+            'its treble a half second: ' + ' '.join('%.0f' % v for v in loud) + ' dB, up by %.1f at the most' % grows)
 
 
 def test_grains_knock_in_low_blades(r):
@@ -245,5 +329,6 @@ def test_a_hall_rings_as_it_is_flown_through(r):
     r.check('... and out in the open none', 0.88 < got < 1.03, '%.3f of what comes straight' % got)
 
 
-TESTS = [test_a_wall_gives_a_sound_back, test_a_sound_stands_under_a_low_belly, test_the_wind_is_heard, test_grains_knock_in_low_blades,
+TESTS = [test_a_wall_gives_a_sound_back, test_a_sound_stands_under_a_low_belly, test_the_wind_is_heard, test_the_trees_sough,
+         test_a_quiet_ground_stays_as_it_is, test_grains_knock_in_low_blades,
          test_a_head_comes_round_after_its_eyes, test_a_blade_swings_as_a_fork, test_a_hall_rings_as_it_is_flown_through]

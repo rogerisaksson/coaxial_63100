@@ -191,7 +191,8 @@ def _law(joint):
     alike = math.sqrt(drive.many)                                                       # two of a pair are heard beside each other
     whine = HOUSED * alike * acoustics.force_wave_pa(drive.slots, drive.pairs, drive.can_m2, 1.0, 0.0)
     rolls = 10.0 ** (ROLLS_DB / acoustics.TENFOLD_DB) * acoustics.gear_pa(1e3)[0]
-    return (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, whine, acoustics.ARMATURE * drive.flux, drive.pairs, 1.0, rolls, *worn(joint))
+    return (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, whine, acoustics.ARMATURE * drive.flux, drive.pairs, 1.0, rolls, *worn(joint),
+            *acoustics.NO_FILM)
 
 
 @functools.cache

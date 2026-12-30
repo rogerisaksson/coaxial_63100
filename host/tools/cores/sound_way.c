@@ -239,7 +239,8 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
       const double *spot = frame ? middle : &e->laid[h][SD_L_AT];
       *lag = fmax(0.0, *lag + ((1.0 - e->heard[w][of]) * on));
       const double  still = sd_left(e, t, at, spot, lag, &pose, n);
-      const double  far = still + ((e->air[SD_A_STRAYS] * sqrt(still)) * (double)e->unrest.strays[end][w]);
+      const double  strays = e->air[SD_A_STRAYS] * sqrt(still);
+      const double  far = still + (strays * (double)e->unrest.strays[end][w]);
       const double  toward = sd_dot(pose.vel, n) / e->air[SD_A_C];
       const double  heard = (1.0 - (sd_dot(goes, n) / e->air[SD_A_C])) / (1.0 - toward);
       e->heard[w][of] = heard;
@@ -263,7 +264,7 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
         double *out = e->told[end][w][h];
         sd_hub_told(e, h, &pose, n, heard, out);
         out[SD_T_FAR] = far;
-        out[SD_T_GOING] = e->air[SD_A_C] * (1.0 - heard);
+        out[SD_T_GOING] = (e->air[SD_A_C] * (1.0 - heard)) + (strays * (double)e->unrest.straying[end][w]);
         out[SD_T_TOWARD] = toward;
       }
     }

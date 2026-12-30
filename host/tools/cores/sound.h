@@ -82,6 +82,7 @@ typedef struct
   float  corner;        /* the head's shadow's corner */
   double level;         /* the weighed pressure's mean square the ear is used to, Pa2, and what that is just now */
   double now;
+  double opens[2];      /* what comes out of a pascal by that, at a stretch's two ends, and what of that is let out */
   double gain;
   double fade;
 } sd_ear_t;
@@ -114,7 +115,10 @@ typedef struct
   float    eddy[2][SD_HUBS][2U * SD_EDDIES];
   float    buffets[SD_HALF];
   float    wafts[SD_WAYS][SD_SCALES][2];
+  float    past; /* how much of what is new on a way it is bent by, a stretch, and how it and its treble come after that, two poles each */
+  float    eased[SD_WAYS][4];
   float    strays[SD_ENDS][SD_WAYS];
+  float    straying[SD_ENDS][SD_WAYS]; /* how fast, a second */
   float    treble[SD_ENDS][SD_WAYS];
   uint32_t dice;
 } sd_unrest_t;
@@ -191,7 +195,14 @@ typedef struct
   float    low[2];
   double   hard[SD_ENDS]; /* how far what comes off the floor met what is paved, a share */
   double   shut[SD_ENDS]; /* ... and how far a house stands in the way */
-  float    breath[2];     /* the wind at either ear, its own second pole */
+  float    breath[2][2];  /* the weather's wind at either ear and that one's own way's, their second pole */
+  double   breeze[2];     /* the wind at a man's height as he has it, x and z */
+  double   rode[3];       /* ... and how fast he goes himself, as that comes over him */
+  double   blew[SD_BLEW]; /* how loud the wind had a tree, the last 20 s of it; ends told so far */
+  uint32_t ends;
+  double   tones[SD_LEAVES];     /* how fast the needles of each of their lanes shed, Hz */
+  double   comes;                /* how long since a cut, s, and how loud each tree was at either ear before that */
+  float    before[SD_TREES][2];
   float    rows[SD_ENDS][SD_ABOUTS][4];
   float    open[SD_ENDS][2]; /* how far in its hall the craft is and the ear, a share */
   double   lags[SD_ECHOES];  /* s on each way off a wall, and how many ends after the straight one it comes */
@@ -261,6 +272,7 @@ typedef struct
   sd_strips_t strip;
   sd_sums_t   sums[SD_WAYS];
   float       smooth[SD_WAYS][SD_TAPS + SD_HALF]; /* the strips' pressure, every other sample */
+  float       displaced[SD_WAYS][2]; /* the two poles of what the blades displace */
   float       pressed[SD_WAYS][SD_BLOCK];         /* the pressure at the head's middle, Pa, before the air's and the floor's loss */
   float       borne[SD_BLOCK][SD_LIMBS];          /* what each limb bears at each sample, N */
   float       struck[SD_RING];                    /* what they strike is heard as a metre off, Pa: a ring as the noise's */
@@ -313,8 +325,6 @@ void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane);
 void sd_wafted(sd_engine_t *e, uint32_t end, uint32_t w);
 /* sound_fork.c */
 void sd_rung_on(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane, const float *restrict struck, float *restrict out);
-/* sound_skin.c */
-void sd_skinned(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane, float *restrict out);
 /* sound_way.c */
 void   sd_said(sd_engine_t *e, const double *state);
 void   sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear);
@@ -323,7 +333,7 @@ void   sd_headed(const sd_engine_t *e, const double *n, const double *right, dou
 /* sound_rows.c */
 void   sd_smooth(const float *restrict into, const double *ends, float *restrict out, size_t n);
 double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds);
-void   sd_radiated(sd_engine_t *e, uint32_t way, double rate, bool first);
+void   sd_radiated(sd_engine_t *e, uint32_t a, uint32_t way, double rate, bool first);
 /* sound_blade.c */
 void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way);
 /* sound_noise.c */

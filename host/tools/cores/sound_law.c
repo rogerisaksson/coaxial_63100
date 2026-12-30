@@ -90,6 +90,16 @@ static void sd_hisses(const double *laws, const double *of, const sd_stand_t *st
   out[SD_H_HUMP] = (of[SD_W_HUMP] * stand->meets) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * stalled));
 }
 
+/** A wing of film, that is told so by its law `of`: its creases buckle by the work it does, `watt`, and hiss; slack, it flutters at its chord's Strouhal
+    number, its camber by its load and its load's swing by that. */
+static void sd_rustles(const double *laws, const double *of, const sd_stand_t *stand, double watt, double *out)
+{
+  out[SD_H_HISS] = of[SD_W_FILM] * sqrt(fabs(watt));
+  out[SD_H_HUMP] = of[SD_W_CREASE];
+  out[SD_H_GUST] = laws[SD_G_FLUTTER];
+  out[SD_H_GUSTS] = of[SD_W_FLAPS] * stand->meets;
+}
+
 /** What its blades pass once a turn, into its state `out`: a body under them, and the vortex of the blade before, as near as the wash has
     left it: in a wash that changes, or that they sink into, it is no even screw they pass over. */
 static void sd_passes(const double *laws, const double *of, const sd_stand_t *stand, const sd_wash_t *wash, double omega, double along, double *out)
@@ -166,7 +176,7 @@ static void sd_throws(const double *laws, const double *of, const sd_stand_t *st
   about[SD_B_GRIT] += (laws[SD_G_GRIT] * stand->meets) * grains;
 }
 
-/** What is about a craft in its state `row`: the field it is over, the leaves' rustle by the wind in their crowns, the wind there is at an ear, how
+/** What is about a craft in its state `row`: the field it is over, the trees' sough by the wind in their crowns, the wind there is at an ear, how
     many of the grains there are where it flies: grass has few. */
 static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
 {
@@ -176,7 +186,7 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   double           *about = &row[SD_ABOUT];
   about[SD_B_FIELD] = told[SD_D_FIELD];
   about[SD_B_LEAVES] = laws[SD_G_LEAF] * wbc_power(told[SD_D_CROWNS], laws[SD_G_LEAF_BY]);
-  about[SD_B_RUSTLE] = laws[SD_G_LEAF_HZ];
+  about[SD_B_RUSTLE] = laws[SD_G_LEAF_HZ] * told[SD_D_CROWNS];
   about[SD_B_WIND] = told[SD_D_WIND];
   about[SD_B_WIND + 1U] = told[SD_D_WIND + 1U];
   about[SD_B_GRIT] /= fmax(about[SD_B_GRAINS], SD_BARE); /* the mean of those blades' that have them */
@@ -227,6 +237,10 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     out[SD_H_GUST] = fmin(laws[SD_G_UNREST], (TWO_PI * rough) / (fmax(stand.lift, laws[SD_G_UNREST_LIFT]) * fmax(stand.meets, laws[SD_G_UNREST_M_S])));
     out[SD_H_GUSTS] = stand.meets / (TWO_PI * (2.0 * of[SD_W_RADIUS]));
     sd_hisses(laws, of, &stand, omega, hub[SD_D_THRUST], out);
+    if (of[SD_W_FILM] > 0.0)
+    {
+      sd_rustles(laws, of, &stand, hub[SD_D_WATT], out);
+    }
     sd_passes(laws, of, &stand, &wash, omega, along, out);
     sd_sounded(laws, of, hub, s->engine->laid[h][SD_L_ORDERS + 1U], on, &out[SD_H_TONES]);
     sd_throws(laws, of, &stand, wash.now, up, sd_upright(raw, &s->engine->laid[h][SD_L_AXES + 6U]), &row[SD_ABOUT]);

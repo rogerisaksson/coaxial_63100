@@ -55,9 +55,6 @@ COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
 #: either side of its middle, rad: a hover's, the drawn one's; its mean area over its chord x span; what its plan is cut in.
 WING_PLAN = ((0.0, 0.45), (0.08, 0.6), (0.3, 0.9), (0.5, 1.0), (0.7, 0.95), (0.85, 0.8), (0.95, 0.55), (1.0, 0.15))
 WING_THICK, WING_BEAT, WING_MEAN, WING_CUTS = 0.04, math.radians(31.0), 0.8, 64
-#: A wing's skin: its first beat, Hz - a film of 35 g/m2 a tenth of a metre wide, half of what it swings the air on it, drawn at 75 N/m -, how hard it
-#: snaps over as a stroke begins, of the wing's mean load, and how much one wing's is over the next's, a share: assumed.
-SKIN_HZ, SNAPS, SKIN_UNEVEN = 150.0, 0.24, 0.04
 #: A beating wing's torque's peak over its mean: its drag goes by its speed squared, that by a cosine.
 BEAT_PEAK = 2.4
 #: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's
@@ -217,7 +214,7 @@ def wings(span_m, chord_m):
     plan = [_wide((i + 0.5) / WING_CUTS) for i in range(WING_CUTS)]
     return (acoustics.strips(acoustics.beaten(plan), span_m, chord_m, thick=WING_THICK),
             Part(2.0 * WING_MEAN * chord_m * span_m, chord_m / 3.0, 2.0 * span_m * span_m, WING_BEAT * span_m, acoustics.STROUHAL_WING,
-                 louder_db=acoustics.SMALL_DB))
+                 louder_db=acoustics.SMALL_DB, film_m=chord_m))
 
 
 def _ornithopter():
@@ -229,8 +226,9 @@ def _ornithopter():
     slows = 0.5 * orni.ROTOR_INERTIA / orni.ROTOR.j
     heaves = 2.0 * slows * (orni.ROTOR.j - orni.ROTOR_INERTIA) / (gear * orni.K_DRAG)
     hubs = tuple(sound.Hub(2, (0.0, orni.SHOULDER_Y, z), (ACROSS, UP, AHEAD), span, *blade, orders=(motor.order, teeth),
-                           beat=WING_BEAT, first=turn, colour=acoustics.WING_COLOUR, slows=slows, heaves=heaves,
-                           flips=acoustics.FLIPS, flip=acoustics.FLIP, runout=acoustics.RUNOUT, uneven=SKIN_UNEVEN, forks=(SKIN_HZ, SNAPS, 0.0, 0.0, 0.0, 0.0))
+                           beat=WING_BEAT, first=turn, colour=acoustics.FILM_COLOUR, slows=slows, heaves=heaves,
+                           flips=acoustics.FLIPS, flip=acoustics.FLIP, runout=acoustics.RUNOUT,
+                           film=(acoustics.FILM_LAGS, acoustics.FILM_TEARS, acoustics.FILM_SNAPS))
                  for z, turn in ((orni.FORE_Z, 0.0), (orni.AFT_Z, math.pi)))            # the pairs in antiphase
 
     def works(seen):
@@ -260,6 +258,8 @@ def _aerobat():
                  (plane.WING_AREA, plane.WING_CHORD, AHEAD_UP), PLANE_WASHED)
 
 
+#: The least an ear out in a field opens up for, dB(A): that field's own quiet. In a room's it had a gear's whir come up by 4 dB as a rotor slowed.
+FIELD_DB = 45.0
 #: The crafts by their kinds.
 KINDS = {'quad': _quad, 'helicopter': _helicopter, 'heli700': _heli700, 'ornithopter': _ornithopter, 'aerobat': _aerobat}
 
@@ -270,8 +270,8 @@ def voice(kind):
 
 
 def air():
-    """The world's air as the engine is begun in it."""
-    return laws.air()
+    """The world's air as the engine is begun in it, by an ear out in a field."""
+    return laws.air()._replace(least=acoustics.pa(FIELD_DB))
 
 
 def engine(hubs, within=None, seed=1):

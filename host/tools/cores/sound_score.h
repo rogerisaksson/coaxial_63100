@@ -46,7 +46,8 @@
    lift, its hump by its blades' speed; the lift it stalls from; a blade's chord, m, and how many; the gap of what they pass, m, and
    that one's pull by a root of its lift; its motor's tone by that one's speed, how its current's flux stands to its magnets', its pole
    pairs, its turns a turn of the hub; its gear's tone at a kilowatt; the cloth it is worn under, none on a craft: what its weight and
-   what its threads leave of a tone (`sd_let_out`). */
+   what its threads leave of a tone (`sd_let_out`); of a wing of film, none else, what its creases hiss a blade, Pa a metre off for a root of a watt
+   it works, where that is loudest, Hz, and how often it flutters, Hz a metre a second. */
 #define SD_W_REACH  0U
 #define SD_W_LIFT   1U
 #define SD_W_WASH   2U
@@ -66,7 +67,10 @@
 #define SD_W_GEAR   16U
 #define SD_W_HEAVY  17U
 #define SD_W_DENSE  18U
-#define SD_LAW      19U
+#define SD_W_FILM   19U
+#define SD_W_CREASE 20U
+#define SD_W_FLAPS  21U
+#define SD_LAW      22U
 
 /* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, the least and the most; the
    most a jerk of pitch brings, a coefficient and a ratio; a lift's slope; how a stall comes, its loudness's exponent, its hump; a wash's own
@@ -74,10 +78,11 @@
    the unrest of its own wash, as it stands and sunk into; the most of an unrest, the lift and the speed it is told at the least; the speed
    under which all goes with its turning, rad/s; the samples a second, between what shares of which a tone is let go; the gear's power's,
    its second harmonic; the motor's tones' multiples of its electrical turn and their shares; what of a wash the ground gives back to a rotor that
-   stands on it, a share; a tree's leaves, Pa a metre off at a metre a second, by the wind to a power, their Hz; how fast a wash goes along the
+   stands on it, a share; a tree's needles, Pa a metre off at a metre a second, by the wind to a power, their Hz there; how fast a wash goes along the
    ground over what it was in its disc, and over how many of that one's radii it is half; what it has to go at for grains to hop, m/s, how many come
    into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
-   knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at. */
+   knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at;
+   by how much of its load a slack film's swings as it flutters. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -117,7 +122,8 @@
 #define SD_G_TURF        42U
 #define SD_G_WING        43U
 #define SD_G_PARTS       44U
-#define SD_LAWS          45U
+#define SD_G_FLUTTER     45U
+#define SD_LAWS          46U
 /* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2. */
 #define SD_OF_SHED 5U
 

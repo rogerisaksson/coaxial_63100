@@ -11,31 +11,42 @@
 #define SD_HISSES 2U
 /* What of a hiss goes out in the blade's own plane, of what goes off it (Lowson's, NASA TM-80200 equation 8). */
 #define SD_FLAT 0.1f
-/* How loud a beating wing's eddy is as it lets go of that at a stroke's end, of its hiss at the most speed: assumed. */
-#define SD_LETS_GO 0.5f
+/* A beating wing's work by the cube of its speed over the mean of that, nineteen twentieths of it all; and what its film gives back as its load turns
+   over at a stroke's end, the rest, over that pulse's mean: assumed. */
+#define SD_WORKED  2.24f
+#define SD_LETS_GO 0.21f
+
+/* One over the crest of a pulse one way and back, x / (1 + x^2)^2. */
+#define SD_CREST 3.0792014f
 
 /** How a wing's lift lies over its beat: by the square of how fast it goes, a share of the mean, and as it turns over at the
-    stroke's ends, over in `narrow` (one over the square of the share of its speed that lasts to); its beat's half, rad, and which
-    side it is, 1 the right and -1 the left. */
+    stroke's ends, over in `narrow` at its tip, `out` there (one over the square of the share of its speed that lasts to); its beat's half, rad, and
+    which side it is, 1 the right and -1 the left; how its film comes after, tears its vortex and snaps over. */
 typedef struct
 {
   float strokes;
   float flips;
   float narrow;
+  float out;
   float beat;
   float side;
+  float lags;
+  float tears;
+  float snaps;
 } sd_wing_t;
 
 static sd_wing_t sd_wing(const double *laid, uint32_t b)
 {
-  const double narrow = 1.0 / (laid[SD_L_FLIP] * laid[SD_L_FLIP]);
-  const double whole = (2.0 * (1.0 + narrow)) * (sqrt(1.0 + narrow) / (2.0 + narrow)); /* one over the pulse's own mean */
-  sd_wing_t    wing;
+  sd_wing_t wing;
   wing.strokes = (float)(2.0 * (1.0 - laid[SD_L_FLIPS]));
-  wing.flips = (float)(laid[SD_L_FLIPS] * whole);
-  wing.narrow = (float)narrow;
+  wing.flips = (float)laid[SD_L_FLIPS];
+  wing.narrow = (float)(1.0 / (laid[SD_L_FLIP] * laid[SD_L_FLIP]));
+  wing.out = (float)(1.0 / laid[SD_L_R + (SD_STRIPS - 1U)]);
   wing.beat = (float)laid[SD_L_BEAT];
   wing.side = (b == 0U) ? 1.0f : -1.0f;
+  wing.lags = (float)laid[SD_L_LAGS];
+  wing.tears = (float)laid[SD_L_TEARS];
+  wing.snaps = (float)(((laid[SD_L_SNAPS] * SD_CREST) / laid[SD_L_FLIP]));
   return wing;
 }
 
@@ -77,17 +88,13 @@ static void sd_strikes(sd_engine_t *e, const double *laid, const float *restrict
   }
 }
 
-/** What the blade of `lane` adds to its load as it gives way: a turning one a fork's, struck, a beating wing its skin's, none where it is stiff. */
+/** What the blade of `lane` adds to its load as it gives way, a fork's, struck; none where it is stiff. */
 static void sd_gives_way(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane)
 {
   const double *laid = e->laid[hub];
   if (laid[SD_L_FORK] <= 0.0)
   {
     (void)memset(e->gives, 0, sizeof(e->gives));
-  }
-  else if (laid[SD_L_BEAT] > 0.0)
-  {
-    sd_skinned(e, hub, way, lane, e->gives);
   }
   else
   {
@@ -140,10 +147,9 @@ static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
   }
   sd_gives_way(e, hub, way, lane);
   const float *restrict gives = e->gives;
-  const float           sways = (laid[SD_L_BEAT] > 0.0) ? 0.0f : 1.0f; /* a skin's is laid on the wing's mean load, not on the beat's (sd_beaten) */
   for (size_t j = 0U; j < SD_HALF; j++)
   {
-    o->lift[j] = (evened[j] * bears) * ((1.0f + (gust[j] * buffets[j])) + (sways * gives[j]));
+    o->lift[j] = (evened[j] * bears) * ((1.0f + (gust[j] * buffets[j])) + gives[j]);
   }
 }
 
@@ -243,12 +249,22 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_b
 }
 
 /** One strip `k` of a beating wing `wing`: its plane the hub's two first axes, the wing's angle in it its beat's half times the crank's
-    sine; its lift up the second axis and its drag along its own way by the square of how fast it goes, its `skin`'s snaps on that lift's mean. */
-static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*w)[SD_HALF], const float *restrict lift, const float *restrict skin,
+    sine; its lift up the second axis and its drag along its own way by the square of how fast it goes. The wing turns back into the vortex of the stroke
+    before, its root by a little of its way, slowly - it hums -, its tip through all of that and tears it: by `unrest`, how much of that there is
+    this turn, then what it is torn by. */
+static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*w)[SD_HALF], const float *restrict lift, const float (*unrest)[SD_HALF],
                       sd_strips_t *restrict m)
 {
   const sd_strip_t      p = *k;
   const sd_wing_t       up = *wing;
+  const float           out = p.r * up.out;
+  const float           narrow = up.narrow * out;
+  const float           flips = ((up.flips * (2.0f * (1.0f + narrow))) * sqrtf(1.0f + narrow)) / (2.0f + narrow); /* over the pulse's own mean */
+  const float           lags = up.lags * (out * out);
+  const float           strays = (out * out) * (out * out); /* what of it is no turn like the one before: the tip's */
+  const float           tears = up.tears * strays;
+  const float *restrict torn = unrest[0];
+  const float *restrict tearing = unrest[1];
   const float *restrict c0 = w[SD_R_COS];
   const float *restrict s0 = w[SD_R_SIN];
   const float *restrict omega = w[SD_T_OMEGA];
@@ -265,8 +281,8 @@ static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*
   }
   for (size_t j = 0U; j < SD_HALF; j++)
   {
-    const float c = sd_small_cos(m->turned[j]);
-    const float s = sd_small_sin(m->turned[j]);
+    const float c = sd_small_cos(m->turned[j] - lags);
+    const float s = sd_small_sin(m->turned[j] - lags);
     m->share[j] = (c0[j] * c) - (s0[j] * s);
     m->to[j] = (s0[j] * c) + (c0[j] * s);
   }
@@ -281,15 +297,18 @@ static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float speed = ((omega[j] * p.rc) * up.beat) * m->share[j];
-    const float turning = 1.0f / (1.0f + (up.narrow * (m->share[j] * m->share[j])));
+    const float square = m->share[j] * m->share[j];
+    const float turning = 1.0f / (1.0f + (narrow * square));
+    const float over = 1.0f / (1.0f + (up.narrow * square));
     m->reach[j] = (near[j] * m->ratio[j]) / (1.0f - (((speed * m->going[j]) * m->ratio[j]) + toward[j]));
-    m->met[j] = (up.strokes * (m->share[j] * m->share[j])) + (up.flips * (turning * turning));
+    const float met = 1.0f + (strays * (torn[j] - 1.0f));
+    m->met[j] = ((up.strokes * square) + ((flips * (turning * turning)) * (met + (tears * tearing[j])))) + (((up.snaps * met) * m->share[j]) * (over * over));
   }
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float drawn = ((torque[j] * p.torque) * (m->share[j] * fabsf(m->share[j]))) * m->going[j];
-    const float lifted = ((rise[j] * p.thrust) * ((m->met[j] * lift[j]) + skin[j])) * n2[j];
-    m->felt[j] = (m->ratio[j] * ((drawn * lift[j]) - lifted)) * m->reach[j];
+    const float lifted = ((rise[j] * p.thrust) * m->met[j]) * n2[j];
+    m->felt[j] = ((m->ratio[j] * lift[j]) * (drawn - lifted)) * m->reach[j];
   }
 }
 
@@ -321,7 +340,8 @@ static void sd_hiss(const float *restrict hiss, const float *restrict n3, const 
   }
 }
 
-/** ... and a beating wing's, whose plane is across its way: by how fast it goes, and as it turns over by the eddy it lets go of there. */
+/** ... and a beating wing's, whose plane is across its way: a film, it rustles by the root of the work it does just then, its drag's by the cube of how
+    fast it goes, and of what it gives back as its load turns over at a stroke's end. */
 static void sd_whoosh(const float *restrict hiss, const sd_wing_t *wing, const sd_strips_t *restrict m, float *restrict out)
 {
   const float narrow = wing->narrow;
@@ -330,8 +350,8 @@ static void sd_whoosh(const float *restrict hiss, const sd_wing_t *wing, const s
     const float off = m->going[j] * m->ratio[j];
     const float square = m->share[j] * m->share[j];
     const float turning = 1.0f / (1.0f + (narrow * square));
-    const float cube = (square * fabsf(m->share[j])) + ((SD_LETS_GO * turning) * turning);
-    out[j] = ((hiss[j] * cube) * sqrtf((off * off) + SD_FLAT)) * m->reach[j];
+    const float work = (SD_WORKED * (square * fabsf(m->share[j]))) + ((SD_LETS_GO * turning) * turning);
+    out[j] = ((hiss[j] * sqrtf(work)) * sqrtf((off * off) + SD_FLAT)) * m->reach[j];
   }
 }
 
@@ -349,9 +369,22 @@ static void sd_enveloped(const float *restrict half, float *was, bool first, flo
   *was = half[SD_HALF - 1U];
 }
 
+/** What the wing of `lane` meets as it turns over, at every other sample into `out`: how much of that there is, as its noise bursts; what tears it. */
+static void sd_torn(const sd_engine_t *e, uint32_t lane, float (*out)[SD_HALF])
+{
+  const float from = e->unrest.burst[0][lane];
+  const float on = e->unrest.burst[1][lane] - from;
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    out[0][j] = from + (on * e->half[j]);
+    out[1][j] = e->unrest.buffets[j];
+  }
+}
+
 /** Every blade of hub `hub` heard a stretch along way `way`: its strips into the sums, its hiss into what is heard. */
 void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
 {
+  float          unrest[2][SD_HALF];
   const double  *laid = e->laid[hub];
   const uint32_t blades = (uint32_t)laid[SD_L_BLADES];
   const bool     beats = laid[SD_L_BEAT] > 0.0;
@@ -361,13 +394,14 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
     const uint32_t  lane = e->lane[hub] + b;
     const sd_wing_t wing = sd_wing(laid, b);
     sd_pointed(e, hub, way, b);
+    sd_torn(e, lane, unrest);
     for (uint32_t s = 0U; s < SD_STRIPS; s++)
     {
       /* the hissing strip last, for its envelope to be read off it */
       const sd_strip_t strip = sd_strip(e, laid, (s + SD_HISSES + 1U) % SD_STRIPS);
       if (beats)
       {
-        sd_beaten(&strip, &wing, e->rows, e->blade.lift, e->gives, &e->strip);
+        sd_beaten(&strip, &wing, e->rows, e->blade.lift, (const float (*)[SD_HALF])unrest, &e->strip);
       }
       else
       {

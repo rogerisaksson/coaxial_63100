@@ -45,7 +45,7 @@ class Part(NamedTuple):
 
     """A rotor or a pair of wings as noise has it: its blades' area, m2, a blade's chord, m, its disc's area, m2, its tips' m a
     radian of its hub, its hump's Strouhal number, the mean lift coefficient it stalls from, how much louder than the helicopters'
-    law has it a blade of it hisses, dB, its blades."""
+    law has it a blade of it hisses, dB, its blades; the chord of a wing that is a film, m, none of a blade."""
 
     blade_m2: float
     chord_m: float
@@ -55,6 +55,7 @@ class Part(NamedTuple):
     stalls: float = acoustics.ROTOR_STALLS
     louder_db: float = 0.0
     blades: int = 2
+    film_m: float = 0.0
 
 
 class Wash:
@@ -146,10 +147,10 @@ class Voice(NamedTuple):
         seen, through = self.seen(raw)
         high, stands = raw[told.AT + 1], raw[told.TURN + 3:told.TURN + 6]
         ups = [max(0.0, high + _raised(stands, hub.at)) for hub in self.hubs]
-        loads = [load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath)
-                 for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
+        loads = [filmed(made.part, load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath),
+                        watt) for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
         field, x, z, crowns = raw[told.ABOUT:told.RAW]
-        about = (field, acoustics.leaves_pa(crowns), acoustics.LEAF_HZ, x, z, 0.0, *self._thrown(stands, ups, loads))
+        about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads))
         return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
                            shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen))), about)
 
@@ -223,16 +224,27 @@ def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 
                       acoustics.left(surged, part.stalls), tuple(x * on for x in tones))
 
 
+def filmed(part, got, watt):
+    """The `Load` `got` of a `part` whose wings are film (`Part.film_m`): their creases hiss by the `watt` they work, and slack they flutter; as it is of any
+    other."""
+    if not part.film_m:
+        return got
+    meets = sound.OUT * abs(got.omega) * part.reach_m
+    return got._replace(hiss=acoustics.creases_pa(watt / part.blades, RHO, C) * min(1.0, abs(got.omega) / SLOW_RAD_S), hump=acoustics.creases_hz(),
+                        gust=acoustics.FLUTTER, gusts=acoustics.STROUHAL_FILM * meets / part.film_m)
+
+
 def law(made):
     """What is `made` at a hub as its law's numbers (sound_score.h's SD_LAW): `load`'s, all that no state changes reckoned."""
     part, motor, (half, gap, share), wash = made
     pull = share * acoustics.arm_pull(half, gap, 1.0, part.blade_m2, part.disc_m2)
     hiss = acoustics.broadband_pa(part.blade_m2, C, acoustics.LIFT / acoustics.MEAN_LIFT * RHO * part.blade_m2 * C * C, RHO, C, small_db=part.louder_db)
+    film = (acoustics.creases_pa(1.0 / part.blades, RHO, C), acoustics.creases_hz(), acoustics.STROUHAL_FILM / part.film_m) if part.film_m else acoustics.NO_FILM
     turned = (acoustics.force_wave_pa(motor.slots, motor.pairs, motor.can_m2, 1.0, 0.0), acoustics.ARMATURE * motor.flux, motor.pairs, motor.turns,
               acoustics.gear_pa(1e3)[0]) if motor else (0.0,) * 5
     return (part.reach_m, acoustics.MEAN_LIFT / (RHO * part.blade_m2), 1.0 / (2.0 * RHO * part.disc_m2), math.sqrt(part.disc_m2 / math.pi),
             float(wash is not None), hiss / (C ** 3 * math.sqrt(acoustics.LIFT * part.blades)), acoustics.hump_hz(part.chord_m, 1.0, part.strouhal),
-            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *acoustics.BARE)
+            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *acoustics.BARE, *film)
 
 
 def sheds(rods, wing):

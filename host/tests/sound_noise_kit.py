@@ -15,6 +15,9 @@ PEGG = {0.125: -12.0, 0.25: -7.8, 0.5: -4.2, 1.0: 0.0, 2.0: -4.0, 4.0: -4.6, 8.0
 QUADCOPTER = {0.159: -15.1, 0.317: -6.8, 0.635: -0.9, 1.0: -0.6, 1.27: 0.0, 2.0: -3.8}
 FINK = {k: 10.0 * math.log10(k ** 4 * (1.5 / (k ** 1.5 + 0.5)) ** 4) for k in (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)}
 STRUT = {k: 10.0 * math.log10(k ** 3 * (2.12 / (1.06 + 1.06 * k * k)) ** 3) for k in (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)}
+#: Filmed wings: how deep what is heard of them from 400 Hz to 4 kHz swells, its strays over its mean, and how alike one flap is to the next: a dragonfly
+#: at 21.5 beats a second (youtu.be/9QI8rML7kpg), a hummingbird at 56 (2n71TgeWXd0), a film's ornithopter (D5E8ka-hXp8).
+FILMED = (('a dragonfly', 0.64, 0.27), ('a hummingbird', 0.51, 0.55), ("a film's ornithopter", 0.46, 0.38))
 
 
 def test_blades_a_wing_and_rods_in_the_wind(r):
@@ -60,17 +63,35 @@ def test_each_noise_has_its_sources_colour(r):
 
 def test_the_wings_beat_is_heard(r):
     """The ornithopter as it flies: what swings its wings' mass slows its motors through a stroke's middle and turns its gears' load
-    over, and its wings' skin snaps, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""
+    over, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""
     voice, x = voiced.voice('ornithopter'), bench.beaten()
     beat = bench.BEAT_RAD_S / (voice.hubs[0].orders[0] / (2 * bench.motor()[0].pairs)) / math.tau
     swings = [bench.swung(x, k * beat) for k in (1, 2, 3)]
     r.check('it flutters twice a beat', swings[1] > 0.2 and swings[1] > 1.5 * max(swings[0], swings[2]), ' '.join('%.2f' % v for v in swings))
-    even = bench.beaten([hub._replace(slows=0.0, heaves=0.0, flips=0.0, forks=(0.0,) * 6) for hub in voice.hubs])
-    r.check('... and not with its wings weightless', bench.swung(even, 2.0 * beat) < 0.05, bench.swung(even, 2.0 * beat))
-    one = [voice.hubs[0]._replace(slows=0.0, heaves=0.0)]
-    skin, bare = (bench.beaten([hub._replace(forks=forks) for hub in one]) for forks in (one[0].forks, (0.0,) * 6))
-    snaps = skin - bare
-    each, rest = round(sound.RATE / beat), float(np.sqrt(np.mean(bare ** 2)))
-    loud = np.abs(snaps[:len(snaps) // each * each]).reshape(-1, each).max(axis=1)
-    r.check("... and a wing's skin snaps as each stroke begins", 0.2 * np.median(loud) < loud.min() and np.median(loud) > 3.0 * rest
-            and bench.swung(snaps, 2.0 * beat) > 0.3, '%d beats, a snap %.3f Pa, the least %.3f, on %.3f of all the rest' % (len(loud), np.median(loud), loud.min(), rest))
+    even = bench.beaten([hub._replace(slows=0.0, heaves=0.0, flips=0.0) for hub in voice.hubs], film=False)
+    r.check('... and not with its wings weightless and stiff', bench.swung(even, 2.0 * beat) < 0.05, bench.swung(even, 2.0 * beat))
+    film = x - bench.beaten(film=False)
+    hz = np.fft.fftfreq(len(film), 1.0 / sound.RATE)
+    swells, each = np.abs(np.fft.ifft(np.where((hz > 400.0) & (hz < 4000.0), 2.0 * np.fft.fft(film), 0.0))), round(0.001 * sound.RATE)
+    loud = swells[:len(swells) // each * each].reshape(-1, each).mean(axis=1)
+    loud = loud / loud.mean() - 1.0
+    again = np.correlate(loud, loud, 'full')[len(loud):]
+    alike, deep = float(again[round(500.0 / beat) - 3:round(1000.0 / beat) + 3].max() / (loud * loud).sum()), float(loud.std())
+    r.check('its film swells as deep, and as unlike from flap to flap, as filmed wings', 0.4 < deep < 0.8 and 0.1 < alike < 0.6, '%.2f and %.2f: %s' % (
+        deep, alike, ', '.join('%s %.2f and %.2f' % row for row in FILMED)))
+    f, p = bench.spectrum(film)
+    wide = round(100.0 / f[1])                                 # a line stands out of its own neighbourhood: the noise falls by 20 dB over the band
+    band = p[round(400.0 / f[1]):round(12000.0 / f[1])]
+    band = band[:len(band) // wide * wide].reshape(-1, wide)
+    lines = band > 40.0 * np.median(band, axis=1, keepdims=True)
+    r.check('... and over its hum plays no notes', band[lines].sum() < 0.01 * band.sum(), '%.2f %% of 400 Hz to 12 kHz in lines' % (100.0 * band[lines].sum() / band.sum()))
+    f, p = bench.spectrum(x)
+    turns = f / beat
+    hums = np.abs(turns - np.round(turns)) < 0.05
+    low = (f > 50.0) & (f < 500.0)
+    tones = p[low & hums].sum() / p[low].sum()
+    each = np.fft.ifft(np.where((np.abs(hz) > 80.0) & (hz > 0.0) & (hz < 300.0), 2.0 * np.fft.fft(x), 0.0))
+    half = round(0.5 * sound.RATE / beat)
+    turned = (np.abs(each[:len(each) // half * half]) ** 2).reshape(-1, half).mean(axis=1)
+    r.check('it hums as a hummingbird does, no two turns alike', 0.25 < tones < 0.6 and turned.std() > 0.4 * turned.mean(),
+            '%.0f %% of 50 to 500 Hz in its beat\'s tones, a hummingbird 34; its turns stray by %.2f' % (100.0 * tones, turned.std() / turned.mean()))

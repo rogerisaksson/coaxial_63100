@@ -68,6 +68,8 @@ ROAR_HZ, LOOK_S, RISE_S, HARMONICS = (800.0, 5000.0), 0.02, 0.06, 12
 #: A filmed 3D helicopter (youtu.be/QSiwyoQldfo): its blade tone's harmonics from the first over that one as it flies on, dB, in the
 #: mean of three calm stretches; its roar's rise as its pitch is pulled, dB in 60 ms; the share of it chopped at its blades' rate then.
 CALM_COMB, ROAR_RISE_DB, CHOPPED = (0.0, 0.0, 0.0, -10.0, -6.0, -10.0, -15.0, -16.0), (7.0, 12.0), (0.29, 0.57)
+#: Where among a hub's places its hiss and its load's unrest are told (sound_places.h's SD_H_HISS and SD_H_GUST).
+HISS, GUST = 3, 5
 #: The ornithopter flying past: its motors' speed, rad/s, what they take, A, how fast it goes, m/s, and how long, s; where it is heard,
 #: m off and deg over it; what of it is read, Hz.
 BEAT_RAD_S, BEAT_AMPS, BEAT_M_S, BEAT_S, BEAT_M, BEAT_DEG, BEAT_HZ = 700.0, 25.0, 12.0, 2.4, 8.0, 10.0, (300.0, 8000.0)
@@ -230,12 +232,21 @@ def headed(collective, m_s=0.0):
     return voice.hubs, told
 
 
-def beaten(hubs=None, rig=None):
-    """The ornithopter's pressure as it flies on evenly, its `hubs` its own where none are told; into `rig`'s, where one is."""
+def beaten(hubs=None, rig=None, film=True):
+    """The ornithopter's pressure as it flies on evenly, its `hubs` its own where none are told; into `rig`'s, where one is; its wings `film`, or stiff
+    and silent."""
     voice, none = voiced.voice('ornithopter'), (0.0,) * 3
     row = [0.0, 0.0, 0.0, HUNG_M, 0.0, *none, *STILL, 0.0, 0.0, BEAT_M_S, 1.0, 0.0, 0.0, 0.0, 0.1, *(BEAT_RAD_S, BEAT_AMPS) * 2, *(0.0,) * 4, *ALONE]
-    rig = rig or Rig(hubs or voice.hubs, BEAT_M, BEAT_DEG)
-    return rig.recorded(lambda t: voice.row([t, *row[1:]]), BEAT_S)[round(SETTLED_S * sound.RATE):]
+    hubs = [hub if film else hub._replace(film=(0.0,) * len(hub.film)) for hub in hubs or voice.hubs]
+    rig = rig or Rig(hubs, BEAT_M, BEAT_DEG)
+
+    def told(t):
+        now = voice.row([t, *row[1:]])
+        for hub in range(len(voice.hubs)):
+            now[sound.MOVES + hub * sound.OF_HUB + HISS] *= film
+            now[sound.MOVES + hub * sound.OF_HUB + GUST] *= film
+        return now
+    return rig.recorded(told, BEAT_S)[round(SETTLED_S * sound.RATE):]
 
 
 def swung(x, hz):

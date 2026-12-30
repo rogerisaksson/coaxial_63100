@@ -44,6 +44,14 @@ PROPELLER_COLOUR = (2.155, 0.178, 0.676, 0.583)
 #: A beating wing's lift as it turns over at a stroke's ends - its rotation and its own wake met again (Dickinson, Lehmann and Sane,
 #: Science 284, 1954) -, a share of the mean, and until what share of a stroke's speed that lasts: assumed.
 FLIPS, FLIP = 0.33, 0.45
+#: A beating wing is a film on a spar. Creases in that buckle as its load swings: so much of its work comes out as sound, assumed, loudest where the
+#: facets between them ring, by how long one is, m, assumed, the film's thickness, m, and how fast a wave goes in it, m/s; a clamped plate's first beat
+#: over those; broad to either side. Slack, it flutters at its chord's Strouhal number, as a flag does, its load swung by so much of it.
+CREASED, CREASE_M, FILM_M, FILM_M_S, FACET, FILM_COLOUR = 2.0e-6, 3.4e-3, 25e-6, 2050.0, 0.47, (2.4, 0.22, 1.0, 0.0)
+FLUTTER, STROUHAL_FILM = 0.15, 0.3
+#: The spar gives: a wing's tip turns over so much later than its root, rad; so much of what that meets there, the vortex of the stroke before, it tears; and
+#: slack it snaps over as a sail does (Duh, Broers and Armanini, arXiv 2610.37190), which gives the air so much of its load once more: assumed.
+FILM_LAGS, FILM_TEARS, FILM_SNAPS = 0.4, 0.7, 0.65
 #: Where a blade begins to stall, a mean lift coefficient: a head's, its section even on both sides, and a propeller's, cambered; how
 #: much more has it stalled whole: its noise is up so many dB, its hump at this share of its Hz, as an aerofoil's parted flow beside
 #: its attached (NASA RP-1218, chords of 0.15 and 0.3 m at 14 degrees).
@@ -80,6 +88,8 @@ STROUHAL_ROD, TOGETHER = 0.2, 5.0
 WING_DB, WING_M_S, WING_HUMP, PLATE, PLATE_BY = 108.3, 100.0, 0.1, 0.37, -0.2
 #: No cloth about what sounds (`cloth`).
 BARE = (0.0, 0.0)
+#: The law of what is no film (`sound_score.h`, SD_W_FILM on).
+NO_FILM = (0.0, 0.0, 0.0)
 #: The air's kinematic viscosity, m2/s; the least wind and wash a noise's Hz are told of, m/s.
 NU, CALM = 1.56e-5, 0.1
 #: What a rotor meets of its own wash as it stands, a share, and more where it sinks into it, most at the wash's own speed; and what the ground
@@ -90,18 +100,17 @@ OWN_WASH, SUNK_WASH, ROUND_WASH = 0.04, 0.25, 0.12
 #: way strays it, m for a root of its metres: 5e-6 of the index's square in eddies a metre across, a mild day's near the ground (Daigle, Piercy and
 #: Embleton, JASA 64, 622).
 BURSTS, STRAYS = math.sqrt(0.25 * math.log(2.0)) / 3.0, math.sqrt(0.5 * math.sqrt(math.pi) * 5e-6)
-#: A tree's leaves in the wind: the sound's power, dB(A) of a picowatt, of a crown of LEAF_M2 round about at LEAF_M_S - so loud that a row of them ten
-#: metres off is what such a row was measured as -, by the wind to a power (seven stands of oak, birch and hawthorn, 59 dB(A) at 0.5 m/s and 79 at
-#: 7), and where it is loudest, Hz.
-LEAF_DB, LEAF_M_S, LEAF_M2, LEAF_BY, LEAF_HZ, LEAF_COLOUR = 70.0, 5.0, 24.0, 20.0 / (20.0 * math.log10(14.0)), 3500.0, (1.8, 0.45, 1.0, 0.0)
+#: A conifer's needles in the wind, each a rod that sheds: how thick a spruce's is, m; the sound's power, W a Hz at the tone they shed, of a square metre
+#: of them at a metre a second, by the wind to a power, and how narrow that lies about it (Fegeant's: Bolin, TRITA-AVE 2006:86, table 1); how many
+#: square metres a cubic metre of a crown has, assumed. Their colour is two recorded stands of pines' (youtu.be/-_5njZSnbCQ, GXcTqPjpIAM).
+NEEDLE_M, NEEDLES_W, NEEDLES_BY, NEEDLES_NARROW, NEEDLES_M2, NEEDLES_COLOUR = 1.0e-3, 3.5e-13, 3.0, 15.0, 2.0, (1.07, 1.58, 1.84, 3.61)
 #: The wind past an ear that faces it: 92 dB at 21 miles an hour, as loud to 150 Hz there and 32 dB down at 2 400; by its speed to a power - a cyclist's
 #: ear in a wind tunnel, 84.9 dB at 10 miles an hour and 120.3 at 60, 8 dB over the one that faces it where it stands in the head's lee (Seidman et al.,
 #: Otolaryngol Head Neck Surg 157, 848). An ear that rides along sits in a basket in its fur, as a film's microphone does - at 18 m/s a bare one hears nothing
 #: else -; how many dB that takes of its own way's wind, assumed.
-EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 13.0
-#: What a listener's hair and cap take of a wind, dB, assumed: a bare ear in a breeze has more of that than of an aeroplane fifty metres off, and as
-#: much, once it has got used to the quiet, as of a helicopter that has landed.
-CAP_DB = 15.0
+EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 8.0
+#: What foam over a listener's ears takes of a wind, dB, assumed: a bare ear in a breeze has more of that than of an aeroplane fifty metres off.
+CAP_DB = 20.0
 #: What a wall of boards gives back of a sound, a share, and over how many Hz it takes half; what a runway does.
 WALL, WALL_HZ, PAVED, PAVED_HZ = 0.9, 5000.0, 0.97, 9000.0
 #: A rotor's wash along the ground: how fast over what it was in its disc, over how many of that one's radii up it is half as fast (hovering rotors'
@@ -180,6 +189,16 @@ def force_wave_pa(slots, pole_pairs, can_m2, rad_s, drive):
     measured = math.sqrt(2.0) * pa(MOTOR_DB) * MOTOR_M
     return (measured * math.sqrt(can_m2 / MOTOR_CAN_M2) * (hz / MOTOR_HZ) * 2.0 / math.gcd(int(slots), int(2 * pole_pairs))
             * math.hypot(1.0, ARMATURE * drive))
+
+
+def creases_pa(watt, rho, c):
+    """A film's creases a metre off, Pa rms, as a wing of it works `watt`: CREASED of that all round."""
+    return math.sqrt(CREASED * abs(watt) * rho * c / (4.0 * math.pi))
+
+
+def creases_hz():
+    """... and where that is loudest: a facet's own beat."""
+    return FACET * FILM_M_S * FILM_M / (CREASE_M * CREASE_M)
 
 
 def gear_pa(watt):
@@ -280,9 +299,16 @@ def churned_m_s(wash, along_m_s, up_m=math.inf, radius_m=1.0):
     return abs(wash) * (OWN_WASH + ROUND_WASH * 0.5 ** (max(up_m, 0.0) / radius_m) + SUNK_WASH * sunk(wash, along_m_s))
 
 
-def leaves_pa(m_s):
-    """A tree's leaves in a wind of `m_s`, Pa rms a metre off as if all of them were there."""
-    return pa(LEAF_DB - ROUND_DB) * (m_s / LEAF_M_S) ** LEAF_BY
+def needles_hz(m_s):
+    """How often a conifer's needles shed in a wind of `m_s`."""
+    return STROUHAL_ROD * m_s / NEEDLE_M
+
+
+def needles_pa(m_s, rho, c):
+    """The needles of a cubic metre of a crown in a wind of `m_s`, Pa rms a metre off as if all of them were there."""
+    tenfold = math.log(10.0)
+    wide = needles_hz(m_s) * tenfold * math.sqrt(math.pi / NEEDLES_NARROW) * math.exp(tenfold ** 2 / (4.0 * NEEDLES_NARROW))
+    return math.sqrt(rho * c / (4.0 * math.pi) * NEEDLES_W * NEEDLES_M2 * m_s ** NEEDLES_BY * wide)
 
 
 def grains(wash, up_m, radius_m, upright):

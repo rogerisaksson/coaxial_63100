@@ -14,6 +14,12 @@
 #define SD_AFTER  0.08333333333333333
 #define SD_BEND   1.3333333333333333
 #define SD_MIDDLE 2.5
+/* What blades displace has nothing to be heard over so many times their turn, more by the fourth power of what is left of the sound's speed where they
+   have theirs, at the most this much of that; what there is, is its rounding differenced twice, 26 dB from 4 to 12 kHz ten metres off however slow
+   they go: a hiss that came up as a rotor ran down. The slowest that is told of, rad/s. */
+#define SD_DISPLACES 8.0
+#define SD_QUICKEST  0.9
+#define SD_CREEPS    1.0
 /* The taps that lay a sample between two, by how far off it they stand. */
 #define SD_TAP_1 0.5859375f
 #define SD_TAP_2 (-0.09765625f)
@@ -128,8 +134,9 @@ double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double s
 }
 
 /** The strips' pressure at every other sample, `out`, off their sums: the load's change over the sound's speed, the near sum itself, the
-    volume's second change (Farassat's formulation 1 on the ear's own clock); `k` those three's scales. */
-static void sd_pressure(const sd_sums_t *sums, const float *restrict k, float *restrict out)
+    volume's second change (Farassat's formulation 1 on the ear's own clock), that through two poles, `share` a sample, that hold what they had in
+    `eased`; `k` those three's scales. */
+static void sd_pressure(const sd_sums_t *sums, float share, const float *restrict k, float *restrict eased, float *restrict out)
 {
   const float *restrict load = sums->load;
   const float *restrict near = sums->near;
@@ -140,12 +147,23 @@ static void sd_pressure(const sd_sums_t *sums, const float *restrict k, float *r
   const float  v0 = k[2] * (float)SD_MIDDLE;
   const float  v1 = k[2] * (float)SD_BEND;
   const float  v2 = k[2] * (float)SD_AFTER;
+  float        bend[SD_HALF];
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float slope = (k1 * (load[j + 3U] - load[j + 1U])) - (k2 * (load[j + 4U] - load[j]));
-    const float bend = ((v1 * (volume[j + 3U] + volume[j + 1U])) - (v2 * (volume[j + 4U] + volume[j]))) - (v0 * volume[j + 2U]);
-    out[j] = (slope + (kn * near[j + 2U])) + bend;
+    bend[j] = ((v1 * (volume[j + 3U] + volume[j + 1U])) - (v2 * (volume[j + 4U] + volume[j]))) - (v0 * volume[j + 2U]);
+    out[j] = slope + (kn * near[j + 2U]);
   }
+  float y = eased[0];
+  float z = eased[1];
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    y += share * (bend[j] - y);
+    z += share * (y - z);
+    out[j] += z;
+  }
+  eased[0] = y;
+  eased[1] = z;
 }
 
 /** ... laid at every sample into `out`: at the odd ones as it is, between by six taps. */
@@ -170,10 +188,24 @@ static void sd_kept(float *row, size_t kept, bool first)
   }
 }
 
-/** The stretch's sums along way `way`, `rate` samples a second, into what is heard along it, SD_SLOPE and SD_TAPS half samples late; the
+/** The share a sample, `half` of them a second, of the poles that what the blades displace goes by at end `end` along way `way`. */
+static float sd_displaced(const sd_engine_t *e, uint32_t end, uint32_t way, double half)
+{
+  double fastest = SD_CREEPS;
+  for (uint32_t h = 0U; h < e->hubs; h++)
+  {
+    const double omega = e->told[end][way][h][SD_T_OMEGA];
+    const double left = 1.0 - fmin(SD_QUICKEST, (omega * e->laid[h][SD_L_RADIUS]) / e->air[SD_A_C]);
+    fastest = fmax(fastest, omega / ((left * left) * (left * left)));
+  }
+  const double x = (SD_DISPLACES * fastest) / half;
+  return (float)(x / (1.0 + x));
+}
+
+/** The stretch's sums along way `way` from end `a`, `rate` samples a second, into what is heard along it, SD_SLOPE and SD_TAPS half samples late; the
     last of them kept for the next - a flight's `first` stretch as if it had stood at its first sample before: from none to a load
     in a sample was a crack of 130 dB. */
-void sd_radiated(sd_engine_t *e, uint32_t way, double rate, bool first)
+void sd_radiated(sd_engine_t *e, uint32_t a, uint32_t way, double rate, bool first)
 {
   sd_sums_t   *sums = &e->sums[way];
   float       *smooth = e->smooth[way];
@@ -182,7 +214,7 @@ void sd_radiated(sd_engine_t *e, uint32_t way, double rate, bool first)
   sd_kept(sums->load, SD_SLOPE, first);
   sd_kept(sums->near, SD_SLOPE, first);
   sd_kept(sums->volume, SD_SLOPE, first);
-  sd_pressure(sums, k, &smooth[SD_TAPS]);
+  sd_pressure(sums, sd_displaced(e, a, way, half), k, e->displaced[way], &smooth[SD_TAPS]);
   sd_kept(smooth, SD_TAPS, first);
   sd_between(smooth, &e->pressed[way][e->from]);
   (void)memcpy(sums->load, &sums->load[SD_HALF], SD_SLOPE * sizeof(float));

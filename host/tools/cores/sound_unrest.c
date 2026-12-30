@@ -18,8 +18,16 @@
 #define SD_SIZED     (-1.5833333333333333)
 /* What of a blade's unrest is the disc's own standing eddies, met again by the blade after it, its square; the rest is that blade's. */
 #define SD_MET_AGAIN 0.65
+/* How much of that the wind at an ear has - a head stands in its own still air - and a tree's needles, thousands that each have their own; of the three
+   slowest, under 4 Hz, so much of that yet: stands of trees recorded swell by 0.02 to 0.1 of their power an octave there and 0.05 to 0.2 over it. Laid
+   as patches that hung still and let go, they crackled. */
+#define SD_CALMER 0.4f
+#define SD_SOUGHS 0.45f
+#define SD_SLOWLY 3U
+#define SD_SLOWER_BY 0.5f
 /* The scales the air on a way swings by: the slowest of them, from somebody's height of it carried past at a walk. */
 #define SD_WAFTS 5U
+#define SD_PAST_HZ 8.0
 /* ... each one's share of that: one over their root. */
 #define SD_WAFTED 0.4472136f
 
@@ -60,6 +68,7 @@ void sd_unrested(sd_engine_t *e, uint32_t seed)
   {
     u->sized[m] *= (float)(1.0 / sqrt(square));
   }
+  u->past = 1.0f - sd_left_of(e, SD_PAST_HZ);
   u->stands = sd_left_of(e, SD_STANDS_HZ);
   u->stands_on = sqrtf(1.0f - (u->stands * u->stands));
   u->own = (float)sqrt(1.0 - SD_MET_AGAIN);
@@ -77,18 +86,24 @@ void sd_unrested(sd_engine_t *e, uint32_t seed)
 static void sd_burst(sd_engine_t *e)
 {
   sd_unrest_t *u = &e->unrest;
-  const float  each = (float)e->air[SD_A_BURSTS];
-  const float  mean = ((float)SD_SCALES * each) * each;
+  const float  whole = (float)e->air[SD_A_BURSTS];
   (void)memcpy(u->burst[0], u->burst[1], sizeof(u->burst[0]));
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
-    float swung = 0.0f;
+    const bool  about = e->field.there && (k >= e->field.lane);
+    const bool  tree = about && (k < (e->field.lane + SD_LEAVES));
+    const float each = whole * (tree ? SD_SOUGHS : (about ? SD_CALMER : 1.0f));
+    const float slowly = tree ? SD_SLOWER_BY : 1.0f;
+    float       swung = 0.0f;
+    float       square = 0.0f;
     for (uint32_t s = 0U; s < SD_SCALES; s++)
     {
+      const float has = (s < SD_SLOWLY) ? slowly : 1.0f;
       u->swings[s][k] = (u->keeps[s] * u->swings[s][k]) + (u->takes[s] * sd_thrown(&u->dice));
-      swung += u->swings[s][k];
+      swung += has * u->swings[s][k];
+      square += has * has;
     }
-    u->burst[1][k] = (float)wbc_exp((double)((each * swung) - mean));
+    u->burst[1][k] = (float)wbc_exp((double)((each * swung) - ((square * each) * each)));
   }
 }
 
@@ -122,20 +137,23 @@ void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane)
   const float *restrict s = e->blade_s;
   const float *restrict into = e->half;
   float *restrict       out = u->buffets;
+  const bool            beats = e->laid[hub][SD_L_BEAT] > 0.0; /* a beating wing goes round nothing: what it meets is its own */
+  const float           own = beats ? 1.0f : u->own;
+  const float           again = beats ? 0.0f : u->again;
   float                 cos_m[SD_HALF];
   float                 sin_m[SD_HALF];
   for (size_t j = 0U; j < SD_HALF; j++)
   {
-    out[j] = u->own * e->gusts[(2U * j) + 1U][lane];
+    out[j] = own * e->gusts[(2U * j) + 1U][lane];
     cos_m[j] = c[j];
     sin_m[j] = s[j];
   }
   for (uint32_t m = 0U; m < SD_EDDIES; m++)
   {
-    const float a = u->again * u->eddy[0][hub][m];
-    const float a_on = u->again * (u->eddy[1][hub][m] - u->eddy[0][hub][m]);
-    const float b = u->again * u->eddy[0][hub][SD_EDDIES + m];
-    const float b_on = u->again * (u->eddy[1][hub][SD_EDDIES + m] - u->eddy[0][hub][SD_EDDIES + m]);
+    const float a = again * u->eddy[0][hub][m];
+    const float a_on = again * (u->eddy[1][hub][m] - u->eddy[0][hub][m]);
+    const float b = again * u->eddy[0][hub][SD_EDDIES + m];
+    const float b_on = again * (u->eddy[1][hub][SD_EDDIES + m] - u->eddy[0][hub][SD_EDDIES + m]);
     for (size_t j = 0U; j < SD_HALF; j++)
     {
       const float x = cos_m[j];
@@ -147,8 +165,9 @@ void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane)
   }
 }
 
-/** The air on way `w` swung on to the next end: how much longer it makes the way, m, for a root of its metres, one's rms; and how much of its
-    treble it lets through, as far one way as the other. */
+/** The air on way `w` swung on to the next end: how much longer it makes the way, m, for a root of its metres, one's rms, and how fast that goes, a
+    second; and how much of its treble it lets through, as far one way as the other. Eddies large enough to bend a way go past it no faster than
+    SD_PAST_HZ: smoothed by two poles there. Swung on by leaps 400 times a second, the way had a standing helicopter's blades hiss at 30 dB(A). */
 void sd_wafted(sd_engine_t *e, uint32_t end, uint32_t w)
 {
   sd_unrest_t       *u = &e->unrest;
@@ -162,6 +181,12 @@ void sd_wafted(sd_engine_t *e, uint32_t end, uint32_t w)
     strays += SD_WAFTED * way[0];
     treble += SD_WAFTED * way[1];
   }
-  u->strays[end][w] = strays;
-  u->treble[end][w] = treble;
+  float *eased = u->eased[w];
+  eased[0] += u->past * (strays - eased[0]);
+  eased[1] += u->past * (eased[0] - eased[1]);
+  eased[2] += u->past * (treble - eased[2]);
+  eased[3] += u->past * (eased[2] - eased[3]);
+  u->strays[end][w] = eased[1];
+  u->straying[end][w] = (u->past * (eased[0] - eased[1])) * (float)(e->air[SD_A_RATE] / (double)SD_STRETCH);
+  u->treble[end][w] = eased[3];
 }

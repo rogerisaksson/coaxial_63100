@@ -11,7 +11,7 @@ from tools.cores import sound
 
 #: What is paved gives a sound back this far either side of the runway's middle, m: as wide as it is drawn.
 RUNWAY_HALF_M = 1.35
-#: Where a tree's leaves are heard from, a share of its crown's height up it: a cone's side's middle.
+#: Where a tree's needles are heard from, a share of its crown's height up it: a cone's side's middle.
 CROWN_MIDDLE = 1.0 / 3.0
 #: What of a sound a hall's boards take, a share, and over how many Hz it lasts half as long: bare ones, assumed.
 HALL_TAKES, HALL_HZ = 0.12, 4000.0
@@ -22,9 +22,9 @@ BELLY = {'quad': (0.10, 0.03), 'helicopter': (0.12, 0.06), 'heli700': (0.14, 0.0
 
 
 def _tree(x, z, high, crown):
-    """A tree as a field has it: its crown's middle, how loud its leaves are over those of LEAF_M2, by a cone's side."""
+    """A tree as a field has it: its crown's middle, how loud its needles are over a cubic metre's, by a cone's."""
     tall = (1.0 - grounds.CROWN) * high
-    return x, grounds.CROWN * high + CROWN_MIDDLE * tall, z, math.sqrt(math.pi * crown * math.hypot(crown, tall) / acoustics.LEAF_M2)
+    return x, grounds.CROWN * high + CROWN_MIDDLE * tall, z, math.sqrt(math.pi / 3.0 * crown * crown * tall)
 
 
 def _box(x, z, wide, deep, wall, ridge):
@@ -57,7 +57,7 @@ def around(kind):
     return sound.Outdoors((acoustics.WALL, acoustics.WALL_HZ), (acoustics.PAVED, acoustics.PAVED_HZ),
                           (acoustics.pa(acoustics.EAR_DB - acoustics.CAP_DB) / acoustics.EAR_M_S ** acoustics.EAR_BY, acoustics.EAR_BY, acoustics.EAR_HZ,
                            acoustics.BASKET_DB / acoustics.TENFOLD_DB * math.log(10.0)),
-                          BELLY[kind], acoustics.LEAF_COLOUR, acoustics.EAR_COLOUR, (_field(airfield), _field(own)))
+                          BELLY[kind], acoustics.NEEDLES_COLOUR, acoustics.EAR_COLOUR, (_field(airfield), _field(own)))
 
 
 def outdoors(kind, engine):

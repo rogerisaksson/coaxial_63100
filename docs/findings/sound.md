@@ -170,13 +170,21 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 
 ## Each craft its own
 
-- The ornithopter beats 16 to 18 times a second and turns its wings over twice a
-  beat, both pairs at once: 35 snaps a second. A wing's skin, a film of 35 g/m2,
-  is thrown over to its other side as each stroke begins, a third up to its
-  speed, and rings as a slack drum, at 150 Hz, 240 and 345, on a spar that has
-  68. A snap is 0.24 of the wing's mean load, a third more or less each time; at 3
-  it stood 30 dB over all the rest. The skin is 5 to 13 dB over the motors and the gear, every band swells 35
-  times a second, and the two pairs' beats, 0.8 Hz apart, meet and part.
+- The ornithopter's wings are films on spars, 16 to 18 beats a second, both
+  pairs turning over at once: 35 turns a second, its tips at 34 m/s. A slack
+  film flutters as a flag does, at 0.3 of its speed over its chord, its lift
+  with it by 0.15; its creases buckle by the work the wing does, two millionths
+  of that heard, loudest at 2 kHz, where 3.4 mm facets ring.
+- Most of what such a wing sounds, it sounds as it turns over
+  (arxiv.org/abs/2610.37190): it snaps to its other side as a sail does, and
+  runs back into the vortex it left. The root goes through a little of that,
+  slowly, and hums; the tip, 23 degrees of the beat late on a spar that gives,
+  whips through it all and tears it, no turn like the one before.
+- Beside filmed wings: 56 % of 50 to 500 Hz lies in the beat's own tones, a
+  hummingbird's 34; one turn strays from the next by 0.6, theirs by 0.8 to 0.9.
+  From 400 Hz to 4 kHz it swells by 0.56 and one flap is 0.5 like the next: a
+  dragonfly 0.64 and 0.27, a hummingbird 0.51 and 0.55, a film's ornithopter
+  0.46 and 0.38. Laid as a drum it played as a synthesiser.
 - A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
   520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
   the 700's does and less. One blade of the two bears 2 % more.
@@ -195,9 +203,12 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   550's after 4.1, the aerobat's propeller after 1.6, the quad's after 0.7. On its
   drag alone, that goes by its speed's square, the 700's crept on for more than a
   minute: 0.05 N m rubs in each motor.
-- What sinks far is heard sooner: past 6 dB under what the ear is used to it opens
-  by a root of how far, twelve times as fast at the most. A flight's own swells
-  keep their size, 3.1 dB of 3.5.
+- What has sunk past 12 dB under what the ear is used to opens it at once, by a
+  quarter of a second's mean: a flight's own swells it leaves. The 700's treble
+  falls from 58 to -47 dB in eight seconds and is never up. What its blades
+  displace, rounded and differenced twice, hissed at 26 dB from 4 to 12 kHz
+  however slowly they went, and rose as they slowed: that goes through two poles
+  by their turn.
 
 ## What stands about it
 
@@ -218,13 +229,19 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   its radius has them in its blades. The 700 has 10 a second as it leaves the
   pad and 230 as it is thrown over just above it. On grass, a seventh.
 - An ear that faces a wind has 92 dB of it at 9.4 m/s, the most under 150 Hz and
-  32 dB less four octaves up; the ear in the head's lee 8 dB more. Bare it has as
-  much of a breeze as of an aeroplane 50 m off: a cap takes 15 dB. One that rides
-  along a course at 18 m/s would hear nothing else: a film's microphone in its
-  basket has 13 dB less yet, the flutter half as fast, and that is what is heard.
-- A tree's leaves are 70 dB(A) of sound power at 5 m/s, some 50 dB(A) among the
-  course's trees and 10 to 40 on the airfield: heard before a start and after a
-  landing.
+  32 dB less four octaves up; the ear in the head's lee 8 dB more. Foam takes 20,
+  assumed; one that rides along has a film's microphone's basket, 8 more. The
+  wind a man has swings by a root of the weather's, 2.5 s late.
+- The trees are cones: a spruce's needles, each a rod a millimetre thick that
+  sheds at 0.2 of the wind over that, 1 kHz at 5 m/s. Their power is Fegeant's by
+  way of Bolin (KTH TRITA-AVE 2006:86): 12 dB and an octave more in twice the
+  wind. Their colour is two recorded stands of pines', 1.9 dB rms off either; they
+  swell by 0.31 of their power's mean from one 10 ms to the next, seven stands
+  recorded 0.23 to 0.61. In patches that hung still and let go they crackled. A
+  gust comes to each tree as the wind carries it there.
+- What stands about is as loud whatever flies there: opened up to as a rotor ran
+  down, a wind that blew no harder rose by 13 dB. After a cut it comes over in
+  1.5 s.
 - A head comes round 0.22 s after its eyes. What goes past fast is heard off to a
   side till then.
 

@@ -109,7 +109,8 @@
    tones grow and fade a turn; what a blade passes half a turn on: how far under it, m, and
    how much of the first's pull that has; how much more of the load one blade has than the next, a share; a blade's first bend, still, and its
    first swing in the disc's plane, Hz - none, it is stiff -, how the air damps a bend, half an eighth of its Lock number, and how much of its load
-   that swing's speed is; how often it twists to and fro, Hz, and by how much of its load that does, a share. */
+   that swing's speed is; how often it twists to and fro, Hz, and by how much of its load that does, a share; how much later than its root a film's
+   tip turns over, rad, how much of what that meets there tears, a share, and what the film gives the air as it snaps over, of its load. */
 #define SD_L_BLADES 0U
 #define SD_L_BEAT   1U
 #define SD_L_AT     2U
@@ -137,10 +138,10 @@
 #define SD_L_MEETS  51U
 #define SD_L_TWISTS 52U
 #define SD_L_YIELDS 53U
-/* ... of a beating wing its skin's in their place: that one's first beat, Hz, and how hard it snaps over, of the wing's mean load. */
-#define SD_L_SKIN   SD_L_FORK
-#define SD_L_SNAPS  SD_L_SWAYS
-#define SD_LAID     54U
+#define SD_L_LAGS   54U
+#define SD_L_TEARS  55U
+#define SD_L_SNAPS  56U
+#define SD_LAID     57U
 /* A hub's tones: its motor's at once, twice, three and six times its first's order, then its gear's at once and twice. */
 #define SD_MOTOR 4U
 
@@ -187,8 +188,9 @@
 /* The fields a craft flies over: what stands on each - boxes, each its middle x, its height, its middle z, half as wide along x, none, half as
    deep along z, the last a hall that is flown into; what is paved, each its middle x and z, its way's cosine and sine, half as long and half as
    wide; trees, each its crown's middle and how loud its leaves are over a tree's -; two walls a box can give a sound back, those on its ear's
-   side; the lanes its leaves have of the noise. What comes of it to an ear, a row each: the walls', the trees', the wind's: how late at either
-   ear, samples, how loud there. The ends kept of when what is heard had left. What is laid before them: a wall's share given back and its
+   side; the lanes its leaves have of the noise. What comes of it to an ear, a row each: the walls', the trees', the weather's wind's, that ear's own
+   way's: how late at either ear, samples, how loud there. The ends kept of when what is heard had left; how many times the wind in the crowns is
+   kept, every so many ends: 20 s of it. What is laid before them: a wall's share given back and its
    pole's Hz, what is paved's; the wind at an ear, Pa at a metre a second, by its speed to a power, its Hz a metre a second, and what the basket
    about one that rides along takes of its own way's, a logarithm; its craft's belly, half as wide all round and how far under its middle, m; the leaves' colour, and that wind's. */
 #define SD_FIELDS 2U
@@ -208,8 +210,11 @@
 #define SD_FIELD_LAID ((SD_STANDS * SD_OF_BOX) + (SD_TREES * SD_OF_TREE))
 #define SD_ECHOES (2U * SD_BOXES)
 #define SD_LEAVES 2U
-#define SD_ABOUTS ((SD_ECHOES + SD_TREES) + 1U)
+#define SD_BLOWS  (SD_ECHOES + SD_TREES)
+#define SD_ABOUTS (SD_BLOWS + 2U)
 #define SD_LEFT   256U
+#define SD_BLEW   512U
+#define SD_BLEW_ENDS 16U
 
 /* A hub along a way as a stretch's end is told it (SD_TOLD doubles): its turn as the sound left, rad, and how far off it was, m;
    then what goes smoothly through the ends: the way to the ear in its own axes, its own speed that way over the sound's, a

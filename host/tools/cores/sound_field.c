@@ -1,4 +1,4 @@
-/** sound_field.c - what stands about a craft heard: its sound come back off walls, a hall it flies into, the wind in the leaves and at the ear. */
+/** sound_field.c - what stands about a craft heard: its sound come back off walls, a hall it flies into, the wind in the trees and at the ear. */
 #include "sound.h"
 
 #include <math.h>
@@ -20,6 +20,19 @@
    much of its Hz more slowly, a share: what is small in the air stays outside. */
 #define SD_SOFT   2.5
 #define SD_SLOWER 0.5
+/* A man turns his back on a gust and leans out of a lull: the wind he has follows the weather's this late, s, and swings by a root of it about so much,
+   m/s. */
+#define SD_BREEZE_S   2.5
+#define SD_BREEZE_M_S 3.0
+/* What stands about is heard as loud whatever flies there, at so much of the engine's level: as an ear used to 52 dB has it. Let out as the ear opened up
+   for a craft, a wind that blew no harder rose by 13 dB while a rotor ran down. */
+#define SD_GROUND_GAIN 16.0
+/* A gust comes to each tree as the wind carries it there (Taylor's): so long after it is told where the field has its middle, s, in a wind of so much
+   at the least, m/s. */
+#define SD_CARRIED_S   8.0
+#define SD_CARRIED_M_S 1.0
+/* A cut moves the picture and nobody: what stands about in the one place gives way to what does in the other over so long, s. */
+#define SD_COMES_S 1.5
 /* What an ear has of a sound by the side it comes from, its head's shadow's treble's share of it: of a craft's, of a leaf's; of a wind over a head
    how much more an ear in its lee has than one that faces it: 8 dB. */
 #define SD_SHADED_CRAFT 0.5
@@ -167,11 +180,44 @@ static void sd_walled(sd_engine_t *e, uint32_t end, uint32_t k, double t, const 
   sd_come(head, f->backs[k] * (double)SD_STRETCH, ((f->gives * along) * (under * faces)) / far, SD_SHADED_CRAFT, f->rows[end][k]);
 }
 
-/** What the wind makes of tree `k` at the ear `ear`, end `end` of a block: `loud` a metre off. */
-static void sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double *ear, double loud)
+/** The wind in the crowns told on, `loud` what it has of a tree a metre off; the trees heard before a cut kept as they were. */
+static void sd_blew(sd_engine_t *e, bool cut, double loud)
+{
+  sd_field_t    *f = &e->field;
+  const uint32_t first = (f->ends == 0U) ? SD_BLEW : 1U;
+  for (uint32_t n = 0U; n < first; n++)
+  {
+    f->blew[((f->ends / SD_BLEW_ENDS) - n) % SD_BLEW] = loud;
+  }
+  for (uint32_t k = 0U; cut && (k < SD_TREES); k++)
+  {
+    (void)memcpy(f->before[k], &f->rows[SD_STRETCHES + 1U][SD_ECHOES + k][2], sizeof(f->before[k]));
+  }
+  f->comes = cut ? 0.0 : (f->comes + ((double)SD_STRETCH / e->air[SD_A_RATE]));
+  f->ends++;
+}
+
+/** How loud the wind has a tree at `at`: as it had one there where the wind told now comes from. */
+static double sd_carried(const sd_engine_t *e, const double *at)
 {
   const sd_field_t *f = &e->field;
+  const double      often = e->air[SD_A_RATE] / (double)(SD_STRETCH * SD_BLEW_ENDS);
+  const double      wind2 = fmax((f->breeze[0] * f->breeze[0]) + (f->breeze[1] * f->breeze[1]), SD_CARRIED_M_S * SD_CARRIED_M_S);
+  const double      after = SD_CARRIED_S + (((at[0] * f->breeze[0]) + (at[2] * f->breeze[1])) / wind2);
+  const double      ago = fmin(fmax(after * often, 1.0), (double)SD_BLEW - 2.0) - ((double)(f->ends % SD_BLEW_ENDS) / (double)SD_BLEW_ENDS);
+  const double      whole = floor(ago);
+  const uint32_t    from = (f->ends / SD_BLEW_ENDS) - (uint32_t)whole;
+  const double      one = f->blew[from % SD_BLEW];
+  return one + ((f->blew[(from - 1U) % SD_BLEW] - one) * (ago - whole));
+}
+
+/** What the wind makes of tree `k`, `has` a metre off, at the ear `ear`, end `end` of a block: how loud it is there. */
+static double sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double *ear, double has)
+{
+  sd_field_t       *f = &e->field;
   const double     *tree = f->trees[f->which][k];
+  const double      come = fmin(1.0, f->comes / SD_COMES_S);
+  float            *row = f->rows[end][SD_ECHOES + k];
   const double      of = (double)(k / SD_LEAVES);
   double            n[3] = {ear[0] - tree[0], ear[1] - tree[1], ear[2] - tree[2]};
   double            head[SD_FRAMED];
@@ -181,31 +227,78 @@ static void sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double *e
     n[i] /= far;
   }
   sd_headed(e, n, &ear[3], head);
-  sd_come(head, (SD_BEHIND_TREE + (SD_BEHIND_TREES * of)) * of, (loud * tree[3]) / far, SD_SHADED_LEAF, e->field.rows[end][SD_ECHOES + k]);
+  const double loud = (has * tree[3]) / far;
+  sd_come(head, (SD_BEHIND_TREE + (SD_BEHIND_TREES * of)) * of, loud, SD_SHADED_LEAF, row);
+  for (uint32_t i = 0U; i < 2U; i++)
+  {
+    row[2U + i] = f->before[k][i] + ((float)come * (row[2U + i] - f->before[k][i]));
+  }
+  return loud;
 }
 
-/** The air past the ear `ear`, end `end` of a block: the wind there and its own way's, that one's by as much less as a basket about it takes; more at
-    the ear in the head's lee. How fast that flutters is told in the `state` heard. */
-static void sd_blown_past(sd_engine_t *e, uint32_t end, const double *ear, double *state)
+/** The trees at the ear `ear`, end `end` of a block, and each of their lanes' tone: its needles shed the faster the harder it blows where that is loudest,
+    so by a root of how loud the wind has it. */
+static void sd_wooded(sd_engine_t *e, uint32_t end, const double *ear, const double *state)
 {
-  const double *wind = e->field.wind;
-  float        *row = e->field.rows[end][SD_ECHOES + SD_TREES];
-  const double  air[3] = {state[SD_B_WIND] - ear[6], -ear[7], state[SD_B_WIND + 1U] - ear[8]};
-  const double  goes = sqrt(((air[0] * air[0]) + (air[1] * air[1])) + (air[2] * air[2]));
-  const double  own = ((ear[6] * ear[6]) + (ear[7] * ear[7])) + (ear[8] * ear[8]);
-  const double  blows = (state[SD_B_WIND] * state[SD_B_WIND]) + (state[SD_B_WIND + 1U] * state[SD_B_WIND + 1U]);
-  const double  rides = own / fmax(own + blows, SD_BRIM_M);
-  const double  loud = (wind[0] * wbc_power(goes, wind[1])) * wbc_exp(-(wind[3] * rides));
-  const double  lee = (((air[0] * ear[3]) + (air[1] * ear[4])) + (air[2] * ear[5])) / fmax(goes, SD_BRIM_M);
-  state[SD_B_HOWLS] = (wind[2] * goes) * (1.0 - (SD_SLOWER * rides));
+  sd_field_t *f = &e->field;
+  double      loud[SD_LEAVES] = {0.0};
+  double      own[SD_LEAVES] = {0.0};
+  for (uint32_t k = 0U; k < SD_TREES; k++)
+  {
+    const double has = sd_carried(e, f->trees[f->which][k]);
+    const double heard = sd_rustled(e, end, k, ear, has);
+    loud[k % SD_LEAVES] += heard * has;
+    own[k % SD_LEAVES] += heard;
+  }
+  for (uint32_t n = 0U; n < SD_LEAVES; n++)
+  {
+    const double over = (loud[n] / fmax(own[n], (double)SD_UNHEARD * SD_UNHEARD)) / fmax(state[SD_B_LEAVES], SD_UNHEARD);
+    f->tones[n] = state[SD_B_RUSTLE] * sqrt(over);
+  }
+}
+
+/** A wind told a `row`, how loud at either ear: its speed's square `goes2`, `x` of that to the right; by it to a power, `less` of that, more in the head's
+    lee. */
+static void sd_at_ears(const sd_field_t *f, double x, double goes2, double less, float *row)
+{
+  const double goes = sqrt(goes2);
+  const double loud = (f->wind[0] * wbc_power(goes, f->wind[1])) * less;
+  const double lee = x / fmax(goes, SD_BRIM_M);
   row[0] = (float)SD_LATE;
   row[1] = (float)SD_LATE;
   row[2] = (float)(loud * (1.0 + (SD_LEE * fmax(0.0, -lee))));
   row[3] = (float)(loud * (1.0 + (SD_LEE * fmax(0.0, lee))));
 }
 
+/** The air past the ear `ear`, end `end` of a block, each a row: the weather's, whatever that ear does, and its own way's, as much less as a basket about
+    it takes. Both come over it slowly: a view that swung back seven metres a second for one had the wind gone and come again. How fast that
+    flutters is told in the `state` heard. */
+static void sd_blown_past(sd_engine_t *e, uint32_t end, const double *ear, double *state)
+{
+  sd_field_t   *f = &e->field;
+  const double  eased = (f->ends <= 1U) ? 1.0 : (((double)SD_STRETCH / e->air[SD_A_RATE]) / SD_BREEZE_S);
+  double        own = 0.0;
+  for (uint32_t i = 0U; i < 2U; i++)
+  {
+    f->breeze[i] += eased * (state[SD_B_WIND + i] - f->breeze[i]);
+  }
+  for (uint32_t i = 0U; i < 3U; i++)
+  {
+    f->rode[i] += eased * (ear[6U + i] - f->rode[i]);
+    own += f->rode[i] * f->rode[i];
+  }
+  const double steady = sqrt(SD_BREEZE_M_S / fmax(wbc_hypot(f->breeze[0], f->breeze[1]), SD_BRIM_M));
+  const double air[2] = {steady * f->breeze[0], steady * f->breeze[1]};
+  const double blows = (air[0] * air[0]) + (air[1] * air[1]);
+  const double rides = own / fmax(own + blows, SD_BRIM_M);
+  const double past = ((f->rode[0] * ear[3]) + (f->rode[1] * ear[4])) + (f->rode[2] * ear[5]);
+  state[SD_B_HOWLS] = (f->wind[2] * sqrt(own + blows)) * (1.0 - (SD_SLOWER * rides));
+  sd_at_ears(f, (air[0] * ear[3]) + (air[1] * ear[5]), blows, 1.0, f->rows[end][SD_BLOWS]);
+  sd_at_ears(f, -past, own, wbc_exp(-f->wind[3]), f->rows[end][SD_BLOWS + 1U]);
+}
+
 /** The field told at time `t` to an ear at `ear` (its place, its right hand's way, its speed), as end `end` of a block, the craft told there: when what
-    it hears straight had left that, what comes back off each wall, the leaves, the wind at both its sides, how far in a hall the craft is and it. */
+    it hears straight had left that, what comes back off each wall, the trees, the wind at both its sides, how far in a hall the craft is and it. */
 void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear)
 {
   sd_field_t    *f = &e->field;
@@ -223,11 +316,9 @@ void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear)
   {
     sd_walled(e, end, k, t, ear);
   }
-  for (uint32_t k = 0U; k < SD_TREES; k++)
-  {
-    sd_rustled(e, end, k, ear, state[SD_B_LEAVES]);
-  }
+  sd_blew(e, (e->begun == 0U) && (end == 0U), state[SD_B_LEAVES]);
   sd_blown_past(e, end, ear, state);
+  sd_wooded(e, end, ear, state);
   const double *hall = f->boxes[f->which][SD_HALL];
   const double  off = fmax(wbc_hypot(wbc_hypot(ear[0] - hall[0], ear[2] - hall[2]), ear[1] - (0.5 * hall[1])), fmax(hall[SD_HALVES + 2U], SD_UNDER_M));
   const double  inside = sd_inside(hall, ear);
@@ -269,15 +360,21 @@ static void sd_row_heard(const sd_engine_t *e, uint32_t a, uint32_t k, const flo
   }
 }
 
-/** A stretch of the field from end `a` at both ears: what comes back off its walls, duller, its leaves, the wind, softer. */
+/** A stretch of the field from end `a` at both ears: what comes back off its walls, duller; its trees and the weather's wind, that one softer, as loud out
+    whatever the ear is used to; the wind of one's own way as the craft is, and no louder than that. */
 void sd_field_heard(sd_engine_t *e, uint32_t a)
 {
   sd_field_t  *f = &e->field;
   const double x = ((2.0 * 3.141592653589793 * SD_SOFT) * e->states[e->heard_row][SD_ABOUT + SD_B_HOWLS]) / e->air[SD_A_RATE];
   const float  soft = (float)(x / (1.0 + x));
+  const double level = SD_GROUND_GAIN * e->air[SD_A_LEVEL];
+  const float  still = (float)(level / e->ear.opens[0]);
+  const float  still_on = (float)(level / e->ear.opens[1]) - still;
+  const float  goes = fminf(1.0f, still);
+  const float  goes_on = fminf(1.0f, still + still_on) - goes;
   float        back[SD_STRETCH];
   float        own[SD_STRETCH];
-  float        blows[SD_STRETCH];
+  float        blows[2][SD_STRETCH];
   for (uint32_t side = 0U; side < 2U; side++)
   {
     (void)memset(back, 0, sizeof(back));
@@ -291,16 +388,20 @@ void sd_field_heard(sd_engine_t *e, uint32_t a)
     {
       sd_row_heard(e, a, SD_ECHOES + k, e->ring[f->lane + (k % SD_LEAVES)], side, own);
     }
-    sd_row_heard(e, a, SD_ECHOES + SD_TREES, e->ring[(f->lane + SD_LEAVES) + side], side, blows);
+    sd_row_heard(e, a, SD_BLOWS, e->ring[(f->lane + SD_LEAVES) + side], side, blows[0]);
+    sd_row_heard(e, a, SD_BLOWS + 1U, e->ring[(f->lane + SD_LEAVES) + side], side, blows[1]);
     float y = f->low[side];
-    float z = f->breath[side];
+    float z = f->breath[side][0];
+    float v = f->breath[side][1];
     for (size_t i = 0U; i < SD_STRETCH; i++)
     {
       y += f->dull * (back[i] - y);
-      z += soft * (blows[i] - z);
-      e->around[i][side] += (y + z) + own[i];
+      z += soft * (blows[0][i] - z);
+      v += soft * (blows[1][i] - v);
+      e->around[i][side] += (y + ((goes + (goes_on * e->into[i])) * v)) + ((still + (still_on * e->into[i])) * (z + own[i]));
     }
     f->low[side] = y;
-    f->breath[side] = z;
+    f->breath[side][0] = z;
+    f->breath[side][1] = v;
   }
 }

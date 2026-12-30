@@ -194,7 +194,7 @@ def _way_down(card, row):
 def _ended(words_per):
     """What each row waits for, by its own words: the last of a flight, before one that waits to be fit, for its rotors to stand too."""
     after = words_per[1:] + words_per[:1]
-    return [own | {SPUN_DOWN} if 'fit' in words - own else own for own, words in zip(words_per, after)]
+    return [(own, own | {SPUN_DOWN})[int('fit' in words - own)] for own, words in zip(words_per, after)]
 
 
 def laid(card):

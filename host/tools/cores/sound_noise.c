@@ -19,6 +19,8 @@
    the slowest pole's. */
 #define SD_KEEPS   4U
 #define SD_DOUBLED 20U
+/* One over the rms of a noise and its cube together, of one's rms. */
+#define SD_PAPER   0.213f
 /* The least a lane's square is told as: a hub not there has none. */
 #define SD_NONE 1e-30
 
@@ -193,14 +195,24 @@ static float sd_slow_whole(double slow)
   return (float)(sqrt(((left * left) * left) / (1.0 + (a * a))) / (slow * slow));
 }
 
-/** The lanes' filters laid by the state the craft is heard in. */
+/** The lanes' filters laid by the state the craft is heard in, the trees' each by its own tone. */
 static void sd_filtered(sd_engine_t *e)
 {
-  const double  rate = e->air[SD_A_RATE];
-  const double *state = e->states[e->heard_row];
+  const double   rate = e->air[SD_A_RATE];
+  const double  *state = e->states[e->heard_row];
+  const uint32_t trees = e->field.there ? SD_LEAVES : 0U;
+  double         humps[SD_LANES] = {0.0};
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
-    const double      hump = fmin(fmax(state[e->hump[k]], SD_HUMP_LEAST), SD_HUMP_MOST * rate);
+    humps[k] = state[e->hump[k]];
+  }
+  for (uint32_t n = 0U; n < trees; n++)
+  {
+    humps[e->field.lane + n] = e->field.tones[n];
+  }
+  for (uint32_t k = 0U; k < e->lanes; k++)
+  {
+    const double      hump = fmin(fmax(humps[k], SD_HUMP_LEAST), SD_HUMP_MOST * rate);
     const double      own[SD_COLOUR] = {e->colour[0][k], e->colour[1][k], e->colour[2][k], e->colour[3][k]};
     const double      at = (SD_AN_OCTAVE / SD_LN_2) * wbc_log(hump / SD_HUMP_LEAST);
     const uint32_t    h = (uint32_t)fmin(at, (double)SD_HUMPS - 2.0);
@@ -268,6 +280,23 @@ static void sd_shaped(sd_engine_t *e, size_t lanes)
   }
 }
 
+/** The noise of hub `hub`'s wings where they beat crackled as dry film is, that buckles crease by crease: its own cube in it, no louder. */
+static void sd_crackled(sd_engine_t *e, uint32_t hub)
+{
+  const double  *laid = e->laid[hub];
+  const uint32_t wings = (laid[SD_L_BEAT] > 0.0) ? (uint32_t)laid[SD_L_BLADES] : 0U;
+  for (uint32_t b = 0U; b < wings; b++)
+  {
+    const uint32_t  lane = e->lane[hub] + b;
+    float *restrict ring = e->ring[lane];
+    for (size_t i = 0U; i < SD_STRETCH; i++)
+    {
+      const float n = e->noise[i][lane];
+      ring[(e->at + (uint32_t)i) % SD_RING] *= SD_PAPER * (1.0f + (n * n));
+    }
+  }
+}
+
 /** Every lane a stretch on by the craft's state now heard, its blade's hiss or the airframe's shedding, in its bursts into its ring. */
 void sd_hissed(sd_engine_t *e)
 {
@@ -286,13 +315,9 @@ void sd_hissed(sd_engine_t *e)
       ring[(e->at + (uint32_t)i) % SD_RING] = e->noise[i][k] * (from + (on * e->into[i]));
     }
   }
-  for (uint32_t k = 0U; e->field.there && (k < SD_LEAVES); k++) /* a leaf flutters: its rustle comes and goes as often */
+  for (uint32_t h = 0U; h < e->hubs; h++)
   {
-    float *restrict ring = e->ring[e->field.lane + k];
-    for (size_t i = 0U; i < SD_STRETCH; i++)
-    {
-      ring[(e->at + (uint32_t)i) % SD_RING] *= e->gusts[i][e->field.lane + k];
-    }
+    sd_crackled(e, h);
   }
 }
 
