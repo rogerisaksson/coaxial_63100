@@ -235,6 +235,9 @@ typedef struct
   float      grains;
   double     drags[SD_HUBS]; /* how hard each hub's blades lie on the ground, of the most a blade does, and which of them do */
   uint32_t   lies[SD_HUBS];
+  double     breaks;  /* how much of a wreck breaks now, a share, how much there is left to break, and whether it was one a stretch ago */
+  double     unbroken;
+  bool       wreck;
   float      thud[3]; /* ... a blow of theirs: how loud that is yet, as it comes up, Pa, and the pole of its low part */
   sd_loose_t loose;
   uint32_t   dice;

@@ -153,8 +153,10 @@ and at no beat.
   takes 3 % of what the head holds, and their stumps drag it to a stand in 3.7 s.
 - The first blade to go throws the frame over. Two things held it upright that a broken head
   has not: the disc's bearing on the ground, and the blades' own hold of the mast.
-- 30 to 66 knocks a second now, the widest tenth of the gaps six times the middle one. They
-  stand out more than the film's, whose motor is a loud one.
+- 30 to 66 knocks a second then, but each out of silence: the loudest of a tenth of a second
+  stood 40 to 280 times over its middle, 5 to 18 in the film. What breaks was not there. A
+  burst of small cracks as it strikes and the skin's duller ones, each hit breaking less of
+  what is left, bring that to 7 to 17, and the hits to 3.2 to 3.8 times the rest: 2.4 to 4.5.
 
 ## What stands about it
 

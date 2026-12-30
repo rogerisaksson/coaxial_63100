@@ -43,6 +43,15 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_LIGHT        0.35f
 #define SD_HARD         2.2f
 #define SD_CRACKS       0.5f
+/* What breaks as it strikes, skin, blades and plastic, a burst of small cracks and their bits over the ground: how many a second at the most, how loud a
+   large one is, Pa at 1 m, how soon they are fewer by e, s; what each hit after breaks anew by how hard it is, a share, and what of the rest it takes; how loud
+   the skin gives way under them, duller, Pa at 1 m. */
+#define SD_SHARDS     1800.0
+#define SD_SHARD_PA   14.0
+#define SD_SHATTERS_S 0.45
+#define SD_ANEW       0.3
+#define SD_SPENT      0.04
+#define SD_SPLITS     45.0
 /* A uniform word's over the half of its span. */
 #define SD_A_HALF 4.6566129e-10f
 /* A disc that leans less than this has no lowest tip. */
@@ -175,8 +184,33 @@ static bool sd_whipped(sd_engine_t *e)
     f->dice = x;
     f->thud[0] += loud;
     f->loose.blows[0][x % SD_GRAINED] += SD_CRACKS * loud;
+    f->breaks = fmin(1.0, f->breaks + ((SD_ANEW * (double)hard) * f->unbroken));
+    f->unbroken *= 1.0 - SD_SPENT;
   }
   return hits;
+}
+
+/** What of a wreck breaks over a stretch, put to so `many` knocks a second and how hard all are, `loud`: all at once as it strikes, less and less after. */
+static void sd_shattered(sd_engine_t *e, double *many, double *loud)
+{
+  sd_field_t  *f = &e->field;
+  const bool   wreck = e->states[e->heard_row][SD_ABOUT + SD_B_WHIPS] > 0.0;
+  const double keeps = wbc_exp(-(double)SD_STRETCH / (SD_SHATTERS_S * e->air[SD_A_RATE]));
+  f->breaks = wreck ? (f->wreck ? (f->breaks * keeps) : 1.0) : 0.0;
+  f->unbroken = f->wreck ? f->unbroken : 1.0;
+  f->wreck = wreck;
+  if (f->breaks > SD_NO_KNOCK)
+  {
+    uint32_t x = f->dice;
+    x ^= x << 13U;
+    x ^= x >> 17U;
+    x ^= x << 5U;
+    f->dice = x;
+    const double luck = (double)x * (double)SD_A_WORD;
+    f->thud[0] += (float)((SD_SPLITS * f->breaks) * ((luck * luck) * (luck * luck)));
+  }
+  *many += SD_SHARDS * f->breaks;
+  *loud += (SD_SHARDS * f->breaks) * SD_SHARD_PA;
 }
 
 /** What a blow on the ground is heard as over the stretch, added to what is struck: noise that is up at once and soon gone, more of it low. */
@@ -273,6 +307,7 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   sd_rattled(e, &many, &hard);
   hard *= f->loose.luck;
   const double  ground = sd_ground_off(e, a, &many, &hard);
+  sd_shattered(e, &many, &hard);
   const double  all = state[SD_B_GRAINS] + many;
   const float   loud = (float)(((state[SD_B_GRAINS] * state[SD_B_GRIT]) + hard) / fmax(all, SD_NO_KNOCK));
   const float   grains = (float)(all / e->air[SD_A_RATE]);
