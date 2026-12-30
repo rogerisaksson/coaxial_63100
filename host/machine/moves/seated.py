@@ -26,6 +26,7 @@ HALVINGS, HAND, HEELS, POPLITEAL, RESTS, THIGHS = (
 ahead, axial, clear, com, hips, knee = _geom.ahead, _geom.axial, _geom.clear, _geom.com, _geom.hips, _geom.knee
 landed, legs, posed, preloaded, sagittal, sat, upright = (
     _geom.landed, _geom.legs, _geom.posed, _geom.preloaded, _geom.sagittal, _geom.sat, _geom.upright)
+knees_for, over_knees = _geom.knees_for, _geom.over_knees
 
 #: Newton's steps that set the robot's fist where it is asked (`fisted`): within 1e-16 m from the robot's arm
 #: hanging; the turn its slope is read over, rad.

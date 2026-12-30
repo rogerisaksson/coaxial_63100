@@ -129,7 +129,7 @@ def sought(p, then, at, modes, body):
 
 def _carpal(p, at, modes, body):
     """The seek of both fists onto a seat over the robot's shins (`sought`)."""
-    if at['seat'] is None or at['seat'] <= seated.POPLITEAL:
+    if at['seat'] is None or not seated.over_knees(at['seat']):
         return []
     share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]

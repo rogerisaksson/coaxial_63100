@@ -35,7 +35,7 @@ def _twins_laid(orig_g):
         # at rest - told none, its melt and rest at zero: `melting` - its call skipped, its working set's 0 laid as
         # its composed call lays it (`composer.rested`): 0.5 us a law pass at rest
         if (not any(told.tolist()) and not g.get('melt', 0.0) and not g.get('rested', 0.0)
-                and not g.get('melt_was', 0.0) and not g.get('rested_was', 0.0)):
+                and not g.get('melt_was', 0.0)):
             composer.rested(g, melt.step)
             return
         melt.step(g, out, told, weighed, dt)

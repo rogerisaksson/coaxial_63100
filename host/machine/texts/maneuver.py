@@ -180,7 +180,7 @@ def _phases(name, seen=None, got=None, legs=False):
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = manifest()
     no_palms, stool = _fitting(name, seen)
-    pop = max(seated.POPLITEAL, seen[0]) if seen is not None and (no_palms or legs) else seated.POPLITEAL
+    pop = seated.knees_for(seen[0] if seen else None, no_palms or legs)
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
     told = next((info[SEEN] for _step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
     at = {'seat': None if told is None else 1e-3 * told, **_standing(name, seen, stool, given, g['_events'][first:], body)}
@@ -335,7 +335,7 @@ def standoff(name, got=None, top=None):
     """m, the robot's heels off the edge of the furniture stunt `name` docks it at, its top `top` m up (its patch's own
     unless told), of the suite `got` (else its files'): its patch's terminal footprint (`dock-terminal-stance`), 0 where it
     docks at none. A patch asks of a top whether it is over the robot's knees alone: laid once for either."""
-    seat = seated.POPLITEAL if top is not None and top <= seated.POPLITEAL else None
+    seat = seated.POPLITEAL if top is not None and not seated.over_knees(top) else None
     return _standoff(name, seat) if got is None else _footprint(name, got, seat)
 
 

@@ -21,9 +21,26 @@ HAND = next((r, a) for seg, r, a, _b in figure.BODY if seg == 'hand')
 #: The robot's thigh's underside at its knee over the floor, m, its shank plumb on a flat
 #: sole: a seat over it the robot's feet do not set it on (`acts_hands.sought`).
 POPLITEAL = figure.ANKLE_H + figure.SHANK - THIGHS[-1][0]
+#: m, what a seat's top may lie over that height and still be at it (`over_knees`): the lodge's low chair is built at it, and a
+#: loose chair sat on off its middle tips a hair - told to rise the robot saw its top 3 um under to 43 um over, and that hair
+#: told how stiff its legs were. The bed's top is 3 mm over.
+AT_KNEES_M = 1e-3
 #: The robot's leg below its knee, the robot's mass's share (its figure's shank, foot and toes): what
 #: a foot it lets go bears resting, 22.7 N of it.
 RESTS = sum(figure.shares()[part][0] for part in ('left_shank', 'left_foot', 'left_toes'))
+
+
+def over_knees(top):
+    """Whether a seat `top` m up lies over the robot's popliteal height: its feet hang off the floor there."""
+    return top > POPLITEAL + AT_KNEES_M
+
+
+def knees_for(top, legs):
+    """The popliteal height, m, a patch asks a seat `top` m up (None: none seen) against, to the bit: the seat's own where the
+    robot rises on its `legs` alone or its feet reach the floor from it (`over_knees`), so that no hands are asked there."""
+    if top is None:
+        return POPLITEAL
+    return max(POPLITEAL, top) if legs or not over_knees(top) else POPLITEAL
 
 
 def axial(knee, modes, body):
@@ -118,7 +135,7 @@ def legs(hips, behind):
 
 def landed(hips, edge, top, trunk, deep=None, depth=0.0):
     """(knee, ankle), rad, landing hips `hips` m up so CoM meets HEELS at `trunk` rad forward; on over-popliteal
-    seats (`top > POPLITEAL`) blends `depth` toward `upright(hips)`."""
+    seats (`over_knees`) blends `depth` toward `upright(hips)`."""
     lo, hi = 0.0, figure.THIGH
     for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
@@ -127,7 +144,7 @@ def landed(hips, edge, top, trunk, deep=None, depth=0.0):
     behind = 0.5 * (lo + hi)
     if deep is not None:
         return legs(hips, max(behind, edge + 0.5 * deep))
-    if top > POPLITEAL:
+    if over_knees(top):
         return legs(hips, behind + depth * max(0.0, upright(hips) - behind))
     return legs(hips, min(behind, edge - figure.SEAT_Z[0]))
 

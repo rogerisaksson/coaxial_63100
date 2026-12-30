@@ -372,7 +372,7 @@ def docked(at, things, floor, sc, box, standoff, *, slack=0.0):
     nearer - was laid by a first look alone, and 6 of 49 walked-up errands ended where the robot stood."""
     from machine.way import affordance
     across, run_in = docks()[sc]
-    over = sc == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
+    over = sc == 'sit_chair' and seated.over_knees(affordance.top(box))
     if over and not seated.reaches(affordance.top(box)):
         return None
     across = seated.across() if over else across

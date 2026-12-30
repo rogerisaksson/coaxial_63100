@@ -104,7 +104,7 @@ def _relaid(g, er, things, suite, state):
     hn = min(faces, key=lambda h: abs(se2.wrap_angle(h - hn0))) if faces else hn0
     nx, nz = libm.sin(hn), libm.cos(hn)
     tx, tz = nz, -nx
-    over = er['kind'] == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
+    over = er['kind'] == 'sit_chair' and seated.over_knees(affordance.top(box))
     across = seated.across() if over else dock.docks()[er['kind']][0]
     edge, span = affordance.support(box, hn), affordance.support(box, hn + 0.5 * math.pi)
     lat = max(0.0, span - (min(across, span) if span >= figure.HIP_HALF else across))

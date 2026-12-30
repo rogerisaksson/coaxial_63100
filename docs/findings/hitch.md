@@ -65,6 +65,17 @@ brushing the thigh was pressed 92 N and flung the arm - not kept.
 
 ## The low chair
 
+The low chair is risen from where the robot sits, on the legs alone: 20 of 20
+starts in 1.5 s. Half of them scooted first (5 s) or leaned and waited up to 7.5
+s, one for good, till two things were put right. The seat is built at the
+robot's popliteal height, and the look told the top 3 um under to 43 um over the
+knees as the loose chair tipped: a seat up to 1 mm over the knees is now at the
+knees everywhere (`seated.over_knees`). And the legs' springs, melted while the
+seat bears the robot, came back 13-fold in 50 ms as the lean began to carry the
+share off the seat; the hips' height, held stiff then, asked more than the
+step's height band and the spine was thrown 10 deg back. The melt is held till
+the seat is told nothing (`melt.step`).
+
 A second chair in the lodge, the back against the wall straight to the robot's
 right as the robot starts facing the door, facing the room
 (`room.CHAIR_LOW_AT`), and in the bench's scene (`floor.CHAIR_LOW_H`, scene

@@ -164,7 +164,7 @@ def _crossfade(p, then, at, modes, body):
     seat = not plantar and at['seat'] is not None
     at['knee'] = seated.knee(seated.sat(at['seat']), at['ankle']) if seat else at['knee']
     left = p.get('source-residual-weight', 0.0)
-    kept = left * (p['from-bus'] in PLANTAR and seat and at['seat'] <= seated.POPLITEAL)
+    kept = left * (p['from-bus'] in PLANTAR and seat and not seated.over_knees(at['seat']))
     post = libm.power(10.0, at.get('legs-db', 0.0) / 20.0)
     gain = 1.0 if plantar else post + kept * (1.0 - post)
     springs = {m: sprung(m, 1.0 if 'pelvis' in m else gain, 1.0, modes) for node in LEGS for m in NODES[node]}

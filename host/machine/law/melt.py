@@ -9,7 +9,7 @@ import math
 from machine import libm
 from machine.texts import acts, kernel, ortho
 from machine.law import composer, latent
-from machine.moves.seated import POPLITEAL, RESTS
+from machine.moves.seated import RESTS, over_knees
 
 #: In dB as that share, MELT_DB borne wholly, back within MELT_S as it unloads; the robot's legs' modes (`acts.LEGS`).
 #: Unmelted, tipped back from the robot's squat onto the floor it rolled over its heels to -128 deg; melted where its
@@ -40,12 +40,10 @@ def melting(g, _out, told, _weighed, _dt):
     0, its melt held at 0 and the robot's springs times 1.0 - nothing: its rest is no step (`composer`). Told
     nothing - the robot's walk's -, it had been reckoned at work, 34 us a law pass."""
     if not any(told.tolist()):
-        return (g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0
-                or g.get('melt_was', 0.0) != 0.0 or g.get('rested_was', 0.0) != 0.0)
+        return g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0 or g.get('melt_was', 0.0) != 0.0
     said, soles = max(float(told.sum()), 1.0), float(told[0])
     return ((float(told[1:].sum()) != 0.0 and soles <= 0.0) or 0.0 < soles <= 2.0 * RESTS * said
-            or g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0
-            or g.get('melt_was', 0.0) != 0.0 or g.get('rested_was', 0.0) != 0.0)
+            or g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0 or g.get('melt_was', 0.0) != 0.0)
 
 
 @composer.capability(melting, lambda *_a: None)
@@ -54,17 +52,19 @@ def step(g, out, told, weighed, dt):
     nothing (`told`, `latent.MANIFOLDED`), `g`'s melt kept, `dt` s on: normalized (`observer.said`), the share leapt
     to 1 at its blend's first pass and the robot fell 22 cm in 0.25 s. Soles told no more than the robot's lower
     legs weigh resting (RESTS a foot), resting on what bears them as its comparator feels (its plantar gate)
-    from a seat no higher than the robot's popliteal height (`g['seat']`, `maneuver.said`: over it the robot's feet
-    hang off the floor), melt by what it feels bear the robot off them (`weighed`, `observer.weighed`: none till it
-    latches, none as it lets go), held as `melted` holds while the robot's text alone moves it and back
-    within MELT_S while a joint program does (`g['played']`): stiff there, on its low chair the robot's
+    from a seat no higher than the robot's popliteal height (`g['seat']`, `maneuver.said`, `seated.over_knees`: over it the
+    robot's feet hang off the floor), melt by what it feels bear the robot off them (`weighed`, `observer.weighed`: none till
+    it latches, none as it lets go), held while the robot's text alone moves it and tells its seat a share, back within
+    MELT_S where it tells none or a joint program moves it (`g['played']`): stiff there, on its low chair the robot's
     soles bore 0.5 of it and its seat less than they; held under one, a bed's lie pushed off on legs
     at 0.6 of their gain and it stood where it was to lie. Melted on a higher seat's edge before its
     program, the robot's 0.47 m chair's vault lifted its 5.5 cm for 7 and it sat back after it; the
-    bed's lie (3 mm over) threw the robot's 1.5 m off its edge."""
+    bed's lie (3 mm over) threw the robot's 1.5 m off its edge. Let go as the text's lean carried the share off the seat, its
+    legs' springs came back in 50 ms and held its hips' height as it leaned: the step's height band threw its spine 10 deg
+    back, and the robot waited, over its heels' edge, up to 7 s or for good before it rose from the low chair."""
     said = max(float(told.sum()), 1.0)
     share = float(told[1:].sum()) / said * float(told[0] <= 0.0)
-    rests = (float(0.0 < told[0] <= 2.0 * RESTS * said) * float(g.get('seat', math.inf) <= POPLITEAL)
+    rests = (float(0.0 < told[0] <= 2.0 * RESTS * said) * float(not over_knees(g.get('seat', math.inf)))
              * float(g['observer']['gate'][0]) * float(weighed[1:].sum()))
     free, rested = float(g.get('played') is None) * float(told[1:].sum() > 0.0), g.get('rested', 0.0)
     was = g.get('melt_was', 0.0)
@@ -78,9 +78,8 @@ def step(g, out, told, weighed, dt):
     # 2 s into its rise's rest
     kept -= float(told[1:].sum() <= 0.0 and was <= 0.0) * min(kept, dt / max(float(g['st'][latent.BLEND]), MELT_S))
     gain, g['melt'] = libm.power(10.0, MELT_DB * kept / 20.0), kept
-    g['rested'] = (free * melted(rested, rests, g.get('rested_was', 0.0), dt)[1]
-                   + (1.0 - free) * rested * (1.0 - min(1.0, dt / MELT_S)))
-    g['melt_was'], g['rested_was'] = share, rests
+    g['rested'] = free * max(rested, min(rests, 1.0)) + (1.0 - free) * rested * (1.0 - min(1.0, dt / MELT_S))
+    g['melt_was'] = share
     gain = min(gain, libm.power(10.0, MELT_DB * g['rested'] / 20.0))
     out[latent.KS][LEGGED] *= gain
     out[latent.DS][LEGGED] *= math.sqrt(gain)
