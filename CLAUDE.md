@@ -44,6 +44,18 @@ became: `docs/findings/agent_text.md`.
    parent and the reference, on every platform the change reaches.
 8. Time with caches warm and the machine loaded alike on both sides.
 
+## Solids, meshes and finite elements
+
+- NO FINITE ELEMENTS ARE RUN ON A MESH THAT HAS NOT BEEN VALIDATED FIRST, in the
+  tree or in a script of your own: closed, every edge shared by two faces, no
+  triangle of no area, no point or edge where bodies only touch, one body, held
+  so that nothing in it is free to move, every number finite, its size counted
+  before memory is asked for. One that fails is refused, never mended by hand or
+  solved anyway: by the user's count such a mesh has stopped the machine ten times.
+- A part is made by solid modelling (`tools.render.cad`): sketches, extrusions,
+  cuts, unions that join in volume. No loose polygons or triangles laid to look
+  like a part. What was neither read nor reckoned is not made up.
+
 ## Where things are
 
 From the root, `python -X utf8` before each `.py`:
