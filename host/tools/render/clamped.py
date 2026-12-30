@@ -16,9 +16,11 @@ CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
 STEP_SHARE, WALL_SHARE = 0.45, 0.4
 #: How many corners a drum and an oval are drawn with.
 ROUND_N, OVAL_N = 48, 96
-#: Where the saddle's lower edge stands round its band, deg under the axis; how far it eases from the cover's radius to
-#: the band's for their difference.
-SADDLE_DEG, EASE = 75.0, 1.25
+#: How far a saddle eases from the cover's radius to the band's for their difference; how thick a shell it is round the cover, and round the
+#: band it is one with; the round it leaves its socket's sides by, m, and that round's steps; how many corners it hugs its circle by.
+EASE, SHELL_M, IN_BAND_M, SOFT_M, SOFT_N, HUG_N = 1.25, 0.005, 0.001, 0.012, 8, 37
+#: The least round a web leaves its circles by where they stand too near for the one asked, m, and what it shrinks by at a time.
+SOFT_LEAST_M, SOFT_LESS = 0.002, 0.9
 
 
 def hull(stations, step=0.0005):
@@ -81,19 +83,31 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME):
     return [(t, colour) for t in honeycombs.slotted(inner, outer, x0, x1, slots)]
 
 
-def saddled(xs, over, top, zs, on, wide):
-    """[(tri, colour)]: a saddle along x over `xs` (from, to), on a band `over` round up to its seat at `top` (y), over z to
-    `zs`[1]: `wide` round as far as `on` - a cover under it -, then eased down onto the band, C1 smooth, 37.6-deg
-    chamfers at its ends. known(form: its outline's corners (y, z), its rings' places and its ends' chamfer, m)"""
+def _hugging(r, y, zs, thick):
+    """[(y, z)] m: a saddle's outline from a socket's two sides `zs` at the height `y` down round a circle `r`: off either side by a round SOFT_M,
+    straight on to the tangent of a shell `thick` round the circle, and back along the circle between the two."""
     import numpy as np
-    from tools.render import csg_flat, primitives
-    angs = np.radians(np.linspace(90.0, -SADDLE_DEG, 37))
+    shell, halves, ends = r + thick, [], []
+    for z, way in ((zs[1], 1.0), (zs[0], -1.0)):
+        bearing = math.atan2(z, y) + way * math.acos(min(shell / math.hypot(y, z), 1.0))
+        meets = shell * np.array((math.cos(bearing), math.sin(bearing)))
+        down = (meets - (y, z)) / np.linalg.norm(meets - (y, z))
+        turn = math.acos(max(-1.0, min(1.0, -float(down[0]))))               # from straight down the socket's side to that tangent
+        off = SOFT_M * math.tan(0.5 * turn)
+        halves.append([(y + off - SOFT_M * math.sin(k * turn / SOFT_N), z + way * SOFT_M * (1.0 - math.cos(k * turn / SOFT_N)))
+                       for k in range(SOFT_N + 1)] + [tuple(meets)])
+        ends.append(bearing)
+    inner = [(r * math.cos(t), r * math.sin(t)) for t in np.linspace(ends[0], ends[1], HUG_N)]
+    return np.array(halves[0] + inner + halves[1][::-1])
 
-    def ring_2d(r):
-        arc = [(r * math.cos(a), r * math.sin(a)) for a in angs]
-        pts = [(top, -wide * math.sin(math.radians(SADDLE_DEG))), (top, zs[1] + 0.004), (0.0, wide + 0.008)] + arc
-        return csg_flat.filleted2d(pts, r=0.003)
 
+def saddled(xs, over, y, zs, on, wide):
+    """[(k, 3)] m: the rings of a saddle along x over `xs` (from, to), a loft's: from a tube's socket's sides `zs` at the height `y` down round a
+    band `over` round (`_hugging`): `wide` round as far as `on` - a cover under it -, then eased down onto the band, C1 smooth, a shell
+    SHELL_M thick over the cover that comes in straight to the band's own round at its front; 37.6-deg chamfers at its ends.
+    known(form: its rings' places and its ends' chamfer, m)"""
+    import numpy as np
+    from tools.render import csg_flat
     step = on + EASE * max(0.0, wide - over)
     stations = sorted({xs[0], xs[0] + 0.00156, min(on, xs[1] - 0.002),
                        *np.linspace(min(on, xs[1] - 0.002), min(step, xs[1] - 0.002), 8)[1:],
@@ -101,11 +115,13 @@ def saddled(xs, over, top, zs, on, wide):
     rings = []
     for k, x in enumerate(stations):
         t = 0.0 if x <= on or step <= on + 1e-9 else float(np.clip((x - on) / (step - on), 0.0, 1.0))
-        p2 = ring_2d(wide - (wide - over) * 0.5 * (1.0 - math.cos(math.pi * t)))
+        r = wide - (wide - over) * 0.5 * (1.0 - math.cos(math.pi * t))
+        far = float(np.interp(x, (on, xs[1]), (wide + SHELL_M, over + IN_BAND_M))) if wide > over else over + IN_BAND_M
+        p2 = _hugging(r, y, zs, far - r)                 # its outside straight from the band's at its front to the shell's over the cover
         if k in (0, len(stations) - 1):
             p2 = csg_flat.inset2d(p2, 0.0012, outer=True)
         rings.append(np.c_[np.full(len(p2), x), p2])
-    return [(t, em.FRAME) for t in primitives.lofted(rings)]   # a CAD loft through the rings
+    return rings
 
 
 def box(xs, zs):
@@ -138,15 +154,33 @@ def necked(centre, r, y, zs, depth):
     return np.array([(y, zs[0]), (y, zs[1])] + arc)
 
 
-def bridged(a, ra, b, rb, depth):
-    """The outline in (y, z) of a web `depth` across between two circles - round `a` (y, z) of radius `ra` and round
-    `b` of radius `rb` - hugging each where it meets it."""
+def bridged(a, ra, b, rb, depth, soft):
+    """The outline in (y, z) of a web `depth` across between two circles - round `a` (y, z) of radius `ra` and round `b` of radius `rb` -, hugging
+    each where it meets it: its two sides straight, off either circle by a round `soft`, as wide a one as the two leave room for."""
     import numpy as np
-    out = []
-    for c, r, o in ((a, ra, b), (b, rb, a)):
-        way, half = math.atan2(o[1] - c[1], o[0] - c[0]), math.asin(min(0.5 * depth / r, 1.0))
-        out += [(c[0] + r * math.cos(t), c[1] + r * math.sin(t)) for t in np.linspace(way - half, way + half, 17)]
-    return np.array(out)
+    a, b, half = np.asarray(a, float), np.asarray(b, float), 0.5 * depth
+    far = float(np.linalg.norm(b - a))
+    along = (b - a) / far
+    aside = np.array((-along[1], along[0]))
+    reach = lambda r, q: math.sqrt(max((r + q) ** 2 - (half + q) ** 2, 0.0))     # how far off a circle's middle its round's stands along the web
+    while soft > SOFT_LEAST_M and reach(ra, soft) + reach(rb, soft) > far:
+        soft *= SOFT_LESS
+    sides = []
+    for s, way in ((reach(ra, soft), 1.0), (far - reach(rb, soft), -1.0)):                 # one side's two rounds, each from its circle on
+        middle = np.array((s, half + soft))
+        off = np.array((0.0, 0.0) if way > 0.0 else (far, 0.0))
+        start = math.atan2(*(off - middle)[::-1])
+        turn = math.remainder(-0.5 * math.pi - start, 2.0 * math.pi)
+        arc = [middle + soft * np.array((math.cos(start + turn * k / SOFT_N), math.sin(start + turn * k / SOFT_N))) for k in range(SOFT_N + 1)]
+        sides.append(arc if way > 0.0 else arc[::-1])
+    one = sides[0] + sides[1]
+
+    def hugged(r, end, off):                             # round a circle from this side of the web to the other, facing the other circle
+        turn = math.atan2(end[1], abs(end[0] - off))
+        toward = 1.0 if off == 0.0 else -1.0
+        return [np.array((off + toward * r * math.cos(t), r * math.sin(t))) for t in np.linspace(turn, -turn, 17)[1:-1]]
+    ring = one + hugged(rb, one[-1], far) + [q * (1.0, -1.0) for q in one[::-1]] + hugged(ra, one[0], 0.0)[::-1]
+    return np.array([a + q[0] * along + q[1] * aside for q in ring])
 
 
 def oval(a, b, centre=(0.0, 0.0), n=OVAL_N):

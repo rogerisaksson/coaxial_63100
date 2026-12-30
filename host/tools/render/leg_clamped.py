@@ -9,7 +9,7 @@ line the build states); above it the cradle with the pitch drive, the block with
 their boards under their guards and the bus between them (`hip`). With the knee at its travel's end the thigh's
 neck stays clear of the shank's side - its arm's back cut away for the ankle's leaf (`folded`); the foot folded up
 behind a straight hip meets the hip's back before that (`heel`).
-Down the shank: its tube to a printed fork on the ankle's cross, the foot printed in profile, its plate and
+Down the shank: its tube to a printed fork on the ankle's cross, bonded in a socket of it (`socketed`), the foot printed in profile, its plate and
 soles (`foot`); each ankle drive's tight clamp on its output ring, its lug out to its rod's pin, the rod - a
 printed cartridge of leaves between a head and an eye (`leaves`) - down to the heel's shaft on its steel horn, as
 `skeleton.rod` lays its ends, a printed cover on each drive's gable (`covers`); all of it turned with the ankle
@@ -36,12 +36,14 @@ from tools.render import knee_stop  # noqa: E402
 from tools.render import leaves  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
-from tools.render import sockets  # noqa: E402
+from tools.render import socketed as so  # noqa: E402
+from tools.render import knee_loads as kl  # noqa: E402
 from tools.render.knee_loads import stated  # noqa: E402
 
 #: The fork on the ankle's cross: its arms' inner face off the leg's middle and their thickness, the bosses round
-#: the cross's pins, and the air its yoke keeps over the rods' eyes, m.
-ARM_X, ARM_M, BOSS_M, AIR = 0.022, 0.010, 0.012, 0.002
+#: the cross's pins, the air its yoke keeps over the rods' eyes, and the least half depth of that yoke, m: as wide at an arm's root as its bending
+#: across the print's layers asks - with a yoke no deeper than the socket the arms bore x0.86.
+ARM_X, ARM_M, BOSS_M, AIR, YOKE_M = 0.022, 0.010, 0.012, 0.002, 0.030
 #: The heel's horn, a steel plate between the foot's two halves: its half thickness and its radius round the shaft,
 #: m - 8 mm of steel twists 80 MPa under the roll's two rods (23 N m about its length), a printed lug 61 and across
 #: its layers.
@@ -57,7 +59,7 @@ SPLIT_M, INTO_M, BOSS_PAST_M = em.SPLIT_M, 0.0005, 0.003
 SWEEP_PAST, PIN_PAST_M, ARM_ROOT_M, ARM_SHARE = 0.2, 0.0015, 0.008, 1.75
 ARM_FORE, ARM_LOW, ARM_AFT = 135.0, 165.0, 195.0
 #: A seat's root in the yoke, m; a cone's radius at the horn and at the shaft's ends, a share of the shaft's.
-SEAT_IN_M, CONE_SHARE = 0.002, 1.4
+CONE_SHARE = 1.4
 #: How many corners a tube is drawn with; how densely a surface is sampled, m.
 TUBE_N, STEP_M = em.TUBE_N, 0.002
 
@@ -214,13 +216,23 @@ def hip():
     return {k: list(v) for k, v in _hip_cached(mechatronics.ROBOT).items()}
 
 
+@functools.lru_cache(maxsize=None)
+def foot_socket():
+    """(the wall of the socket the shank's tube's low end stands in on the fork, printed standing, half the yoke's depth under it) m: the least wall
+    that bears what the foot asks where the tube ends (`_foot_loads`); the yoke as deep as the socket, YOKE_M at the least."""
+    from machine.body.figure import SHANK
+    r_s = kc.stack()[4]
+    thick = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (so.bore_r(r_s) + 1e-3 * kl.WALL))    # known(a span and a width, both sides, m to mm)
+    wall = so.ringed(r_s, _foot_loads(under() + thick + so.coned(r_s) + SHANK))
+    return wall, max(so.bore_r(r_s) + wall, YOKE_M)
+
+
 def _foot_loads(lever):
     """The shank's foot's mouth's loads at the margin (`knee_loads.loads`' keys, N mm and N): the leg's forces as the
     ankle's cross passes them - its row's, the knee's measured push where a build has none -, their moments about the
     mouth `lever` m over the cross's axis, and the shank's own twist (the knee's torsion)."""
     import numpy as np
     from machine.body import mechatronics, structural
-    from tools.render import knee_loads as kl
     row = mechatronics.load_table().get('knee')
     across, up, ahead = structural.MARGIN * np.array(row['force'] if row else (0.0, kl.measured('knee')['axial'], 0.0),
                                                      float)
@@ -245,17 +257,16 @@ def _shank_cached(robot):
     lay = kc.laid()
     bone = lay['bone']
     out = {}
-    lever = under() + 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (r_s + em.OVAL_PAST[1])) + em.SEAT_M + em.FLANGE_M + SHANK      # known(a span and a width, both sides, m to mm)
-    foot_ld = _foot_loads(lever)                         # the mouth over the ankle's axis as the fork stands on it
-    reach, deep = em.flanged(r_s, foot_ld)[2]
+    wall, deep = foot_socket()
     ahead = kc.shank_line()                  # the shank's own line, nearly through the drives' axis
     z_s = (ahead - deep, ahead + deep)
     yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)  # the tube's axial load's: known(both sides, m to mm)
     y_b = under() + yoke
-    xs = (min(bone - reach, -(ARM_X + ARM_M)), max(bone + reach, ARM_X + ARM_M))
-    fork = em.rounded(cl.filleted(cl.box(xs, z_s), ARM_M), y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
-    fork += em.rounded(cl.oval(reach, deep, (bone, ahead)), y_b - SEAT_IN_M, y_b + em.SEAT_M, em.PLATE, r=cl.EDGE_M,
-                        steps=1)
+    xs = (min(bone - deep, -(ARM_X + ARM_M)), max(bone + deep, ARM_X + ARM_M))
+    plate = cl.filleted(cl.box(xs, z_s), ARM_M)
+    fork = em.rounded(plate, y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
+    stands = so.standing(r_s, wall, so.deep(r_s), 1.0, base=[(x - bone, z - ahead) for x, z in plate])
+    fork += [(tri + (bone, y_b, ahead), c) for tri, c in stands]             # the shank's tube's socket, one with the fork
     tops = (z_s[0] + ARM_M, z_s[1] - ARM_M)                    # inside the yoke's rounded corners
     arm = cl.filleted(leaves.hull(leaves.ring((-SHANK, 0.0), BOSS_M) + [(y_b - yoke + 0.001, z) for z in tops]
                                   + [(y_b, z) for z in tops]))
@@ -263,13 +274,7 @@ def _shank_cached(robot):
         x0, x1 = sorted((s * ARM_X, s * (ARM_X + ARM_M)))
         fork += em.rounded(arm, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     out['fork'] = fork
-    face_f = y_b + em.SEAT_M
-    e = sockets.bored(r_s, em.BORE_R)
-    dress, limb = em.limb_seat(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
-    out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
-    _top, low = kc.seats(ahead)
-    out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), face_f + em.FLANGE_M,
-                                 low - em.SEAT_M - em.FLANGE_M, em.CARBON)
+    out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), y_b + so.coned(r_s), kc.seats(ahead)[1], em.CARBON)
     _stage, pin_r, half = skeleton.CROSS
     out['cross'] = (em.drum(pin_r, -half, half, STEEL, at=(-SHANK, 0.0))
                     + km.rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))

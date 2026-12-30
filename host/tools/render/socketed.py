@@ -1,0 +1,212 @@
+"""A limb's tube's socket, one with the print it stands in: the tube bonded into it, no flange.
+
+    wall = socketed.walled(r, ld, bed, roof)             # m: the least wall round a tube that carries `ld`, printed lying
+    tris = socketed.lying(r, wall, long, way, ...)       # about the tube's axis, y up it, its floor at y = 0
+    tris = socketed.standing(r, wall, long, way, ...)    # printed on its mouth, a flare from it out to what it stands on
+
+A tube stood on a flange, a shim under it and four screws through both into a saddle: of the robot's 32 such screws 12 met no
+print or less of it than their insert is long, and an insert in the print bears less than the knee asks of each. The tube's
+socket is part of the saddle instead, DEEP of the tube's width deep, the bond all round it: three prints are one, and what
+bends the tube bends the socket along its layers where it is printed lying.
+
+Printed so, its layers across x and grown the way `grow` tells, nothing hangs: the bore is the tube's round but for its roof, two flats at 45
+degrees that meet over the tube, a channel along it; the outside runs straight down to the bed from its widest and in at 45 degrees
+over the roof. A socket that stands out past the print's foot on the bed comes in from the bed at 45 degrees
+(`foot`). Printed standing, on its mouth, what bends the tube runs across its layers: its wall is held to `knee_loads.ACROSS` of the
+polymer's allowable. Over a tube's end its bore closes in a cone, for a flat floor would hang: the well its cable turns out by.
+"""
+import functools
+import inspect
+import math
+from typing import Any
+
+from tools.render import elbow_mount as em
+from tools.render import knee_loads as kl
+from tools.render import primitives
+
+#: How deep a tube stands in its socket, a share of its width; the print left under its end, m.
+DEEP, FLOOR_M = 1.1, 0.003
+#: The print left over the ridge of a bore's roof, four lines of the nozzle, m; the chamfer along the bed, the mouth's outside and in, m; what
+#: a wall grows by at a time till it holds, and the most of it, m.
+RIDGE_M, BED_M, EDGE_M, LEAD_M, STEP_M, MOST_M = 0.0017, 0.004, 0.001, 0.0008, 0.0005, 0.020
+#: How much narrower than its tube a lying socket's well is, m: the ledge the tube's end stands on.
+LEDGE_M = 0.004
+#: How far past a socket's mouth what cuts its bore reaches, times its length.
+PAST = 1.1
+#: The rise for a length out of what comes in from the bed, flares to it or roofs a hole: a little steeper than 45 degrees; the bearing off up
+#: the layers at which a round's skin stands so, rad.
+STEEP = 1.06
+ROOFED = math.atan(STEEP)
+#: How many sides an eighth of a round is drawn with: a true arc's in the solid (`primitives`); how many a standing socket's flare.
+ARC_N, FLARE_N = 8, 64
+
+
+def bore_r(r):
+    """A socket's bore's radius round a tube `r`, m: the bond's line round it."""
+    return r + em.BOND_M
+
+
+def deep(r):
+    """How deep a tube `r` round stands in its socket, m: to the millimetre."""
+    return round(DEEP * 2.0 * r, 3)
+
+
+def roofed(r):
+    """How far over the axis of a tube `r` round its lying socket reaches at the least, m: its bore's roof's ridge and RIDGE_M on it."""
+    return round(bore_r(r) / math.cos(ROOFED) + RIDGE_M, 6)
+
+
+def _arc(r, a0, a1):
+    """[(u, v)] on a circle `r` from the bearing `a0` to `a1`, rad off up the layers."""
+    n = max(1, round(abs(a1 - a0) / (0.25 * math.pi) * ARC_N))
+    return [(r * math.cos(a0 + (a1 - a0) * k / n), r * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+
+
+def section(r, wall, bed, roof):
+    """(the outside, the bore) of a lying socket's section across its tube, (u, v) m each, u up its layers from the tube's axis: `wall` round the
+    bore, its flat on the bed `bed` under the axis, its top cut flat `roof` over it - or where its two 45 degree flanks leave a line each."""
+    inner, outer = bore_r(r), bore_r(r) + wall
+    top = min(roof, outer * math.sqrt(2.0) - RIDGE_M)
+    side = outer * math.sqrt(2.0) - top
+    outside = [(BED_M - bed, outer), (-bed, outer - BED_M), (-bed, BED_M - outer), (BED_M - bed, -outer)] + _arc(
+        outer, -0.5 * math.pi, -0.25 * math.pi) + [(top, -side), (top, side)] + _arc(outer, 0.25 * math.pi, 0.5 * math.pi)
+    bore = _arc(inner, ROOFED, 2.0 * math.pi - ROOFED) + [(inner / math.cos(ROOFED), 0.0)]
+    return outside, bore
+
+
+def stressed(r, wall, ld, bed, roof):
+    """(the most principal stress, the most stress along the tube) MPa in a lying socket where its tube ends: all of the joint's moment and
+    pull (`knee_loads.loads`' keys, N mm and N) in the ring that is left there, its corners and its twist told as `sized.borne` tells a
+    solid section's."""
+    from tools.render import sized
+    outside, bore = ([(1e3 * u, 1e3 * v) for u, v in ring] for ring in section(r, wall, bed, roof))
+    a1, m1, (uu1, vv1, _), _w = sized.section(outside)
+    a0, m0, (uu0, vv0, _), _w = sized.section(bore)
+    area = a1 - a0
+    mid = (a1 * m1[0] - a0 * m0[0]) / area
+    uu = uu1 + a1 * (m1[0] - mid) ** 2 - uu0 - a0 * (m0[0] - mid) ** 2
+    vv = vv1 - vv0
+    most = along = 0.0
+    for u, v in outside:
+        normal = ld['lateral'] * abs(u - mid) / uu + ld['swing'] * abs(v) / vv + ld['axial'] / area
+        shear = ld['torsion'] * math.hypot(u - mid, v) / (uu + vv)
+        most, along = max(most, normal / 2.0 + math.hypot(normal / 2.0, shear)), max(along, normal)
+    return most, along
+
+
+@functools.lru_cache(maxsize=None)
+def _walled(r, ld, bed, roof):
+    from machine.body import structural
+    wall, told = 1e-3 * kl.WALL, dict(ld)
+    while stressed(r, wall, told, bed, roof)[0] > structural.PAHT_CF[2] and wall < MOST_M:
+        wall = round(wall + STEP_M, 6)
+    return wall
+
+
+def walled(r, ld, bed, roof):
+    """The least wall, m, round a tube `r` round that carries `ld` where the tube ends in it (`stressed`), printed lying: its bending along its
+    layers."""
+    return _walled(r, tuple(sorted(ld.items())), bed, roof)
+
+
+def footed(r, wall, long, bed):
+    """How much of a lying socket's length stands on the bed `bed` under its axis, m: the rest comes in from there, its mouth's wall whole."""
+    return max(long - (bed - bore_r(r) - wall) / STEEP, 0.0)
+
+
+def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=()):
+    """[(tri, colour)]: a socket about the tube's axis, its floor at y = 0 and its mouth `long` off toward `way` (+1 up, -1 down), its layers across x
+    and grown toward `grow` (+1 or -1): `section`'s, its mouth chamfered outside and in; its foot on the bed `foot` m from the floor,
+    from there in at STEEP - all of it on the bed where none is told; one solid with the loft through the rings `on` [(k, 3)] m it stands
+    on, the bore through both."""
+    outside, bore = section(r, wall, bed, roof)
+    laid = lambda ring: [(round(grow * u, 9), round(v, 9)) for u, v in ring][::int(grow)]
+    outer, inner, tall = laid(outside), laid(bore), round(long, 9)
+    reach = round(2.0 * (bed + roof + bore_r(r) + wall), 9)                  # past all of it: what cuts its foot in
+
+    def make():
+        import cadquery as cq
+        up = cq.Vector(0.0, 1e3 * way * tall, 0.0)
+        body: Any = cq.Solid.extrudeLinear(primitives.flat_face(outer, 0.0, 1), up)
+        if foot is not None and foot < tall:
+            x0, y0, far = -1e3 * grow * bed, 1e3 * way * foot, 1e3 * reach
+            side = [(x0 - grow * STEEP * far, y0 - way * far), (x0 + grow * STEEP * far, y0 + way * far), (x0 - grow * STEEP * far, y0 + way * far)]
+            wedge = cq.Workplane('XY', origin=(0.0, 0.0, -far)).polyline(side).close().extrude(2.0 * far).val()
+            body = body.cut(wedge)
+        mouth = 1e3 * way * tall
+        body = primitives.worn(body, 1e3 * EDGE_M, ('chamfer', _at(body, mouth)))
+        if len(on):
+            body = body.fuse(cq.Solid.makeLoft([primitives.wire(ring) for ring in on], True))
+        hole = cq.Solid.extrudeLinear(primitives.flat_face(inner, 0.0, 1), up * PAST)
+        body = body.cut(hole)
+        rim = [e for e in _at(body, mouth) if max(abs(e.Center().x), abs(e.Center().z)) < 1e3 * bore_r(r) * math.sqrt(2.0)
+               and _within(e, 1e3 * bore_r(r) * math.sqrt(2.0) + 1e-3)]
+        return primitives.worn(body, 1e3 * LEAD_M, ('chamfer', rim))
+    tris = primitives.kept('socket', make, *(inspect.getsource(f) for f in (_at, _within)), repr((outer, inner)), tall, way, foot, reach,
+                           *(ring.tobytes() for ring in on))
+    return [(t, em.FRAME) for t in tris]
+
+
+def ringed(r, ld):
+    """The least wall, m, of a standing socket round a tube `r` round that carries `ld` where the tube ends in it: its bending across its
+    layers (`sockets.collared`, no spigot in the tube)."""
+    from machine.body import structural
+    wall, allow = kl.WALL, structural.PAHT_CF[2]
+    inner, moment = 1e3 * bore_r(r), math.hypot(ld['swing'], ld['lateral'])
+    while wall < 1e3 * MOST_M:
+        outer = inner + wall
+        second, area = 0.25 * math.pi * (outer ** 4 - inner ** 4), math.pi * (outer ** 2 - inner ** 2)
+        along, shear = moment * outer / second + ld['axial'] / area, 0.5 * ld['torsion'] * outer / second
+        if along <= kl.ACROSS * allow and 0.5 * along + math.hypot(0.5 * along, shear) <= allow:
+            break
+        wall += 1e3 * STEP_M
+    return round(1e-3 * wall, 6)
+
+
+def coned(r):
+    """How deep the cone is that closes a standing socket's bore round a tube `r`, m: its point at the socket's foot."""
+    return round(STEEP * bore_r(r), 6)
+
+
+def standing(r, wall, long, way, *, base):
+    """[(tri, colour)]: a socket about the tube's axis, printed on its mouth: it stands at y = 0 on what `base` [(x, z)] m outlines there - convex,
+    the axis in it -, its flare coming in from that at STEEP where it is widest, the tube's end `coned` off it and the tube `long` in it
+    toward `way` (+1 up, -1 down)."""
+    import numpy as np
+    outer, inner, well = bore_r(r) + wall, bore_r(r), coned(r)
+    tall = round(long + well, 9)
+    turns = np.linspace(0.0, 2.0 * math.pi, FLARE_N, endpoint=False)
+    ways, ring = np.c_[np.cos(turns), np.sin(turns)], np.asarray(base, float)
+    side = np.roll(ring, -1, axis=0) - ring              # how far off the axis the outline stands each way: the nearest side ahead
+    normal = np.c_[side[:, 1], -side[:, 0]] * np.sign(np.sum(ring[:, 0] * np.roll(ring[:, 1], -1) - np.roll(ring[:, 0], -1) * ring[:, 1]))
+    ahead = ways @ normal.T
+    far = np.where(ahead > 1e-12, np.sum(normal * ring, axis=1) / np.where(ahead > 1e-12, ahead, 1.0), np.inf).min(axis=1)
+    rise = round(STEEP * float(max(far.max() - outer, 0.0)), 6)
+    low, high = np.round(ways * far[:, None], 9), np.round(ways * outer, 9)
+
+    def make():
+        import cadquery as cq
+        up, mm = cq.Vector(0.0, float(way), 0.0), 1e3
+        level = lambda flat, y: cq.Wire.makePolygon([cq.Vector(mm * x, mm * way * y, mm * z) for x, z in flat], close=True)
+        body: Any = cq.Solid.makeCylinder(mm * outer, mm * tall, cq.Vector(0.0, 0.0, 0.0), up)
+        body = primitives.worn(body, mm * EDGE_M, ('chamfer', _at(body, mm * way * tall)))
+        if rise > 1e-4:
+            body = body.fuse(cq.Solid.makeLoft([level(low, 0.0), level(high, rise)], True))
+        far_ = PAST * mm * way * tall
+        side = cq.Workplane('XY').polyline([(0.0, 0.0), (mm * inner, mm * way * well), (mm * inner, far_), (0.0, far_)])
+        body = body.cut(side.close().revolve(360.0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)).val())
+        rim = [e for e in _at(body, mm * way * tall) if _within(e, mm * inner + 1e-3)]
+        return primitives.worn(body, mm * LEAD_M, ('chamfer', rim))
+    tris = primitives.kept('standing socket', make, *(inspect.getsource(f) for f in (_at, _within)), low.tobytes(), high.tobytes(),
+                           (outer, inner, tall, well, way, rise))
+    return [(t, em.FRAME) for t in tris]
+
+
+def _at(body, y):
+    """The edges of a CadQuery solid that lie in the plane y = `y`, mm."""
+    return [e for e in body.Edges() if max(abs(e.BoundingBox().ymin - y), abs(e.BoundingBox().ymax - y)) < 1e-4]
+
+
+def _within(edge, r):
+    """Whether both ends of `edge` stand within `r` mm of the y axis."""
+    return all(math.hypot(p.x, p.z) < r for p in (edge.startPoint(), edge.endPoint()))

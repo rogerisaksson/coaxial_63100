@@ -6,14 +6,13 @@ The knee's stack and the ankle's two drives under it as `skeleton.cans` lays the
 each inverter on its motor's back between them -, the leg's tubes' radii as `[skeleton] hung` has them. Printed
 pieces, each laid on a bed face across the knee's axis and grown from it with nothing past 45 degrees. The stator
 clamp (the thigh's side), printed from its front face: a slit band round the motor and on round the gearbox's still
-housing to that face, the saddle up to the thigh's seat, its waist the least that holds over what of it stands on
-the band; where the knee's inverter rides its motor's back, the board's cover behind it (`covered`) - its face flush
+housing to that face, the saddle up to where the thigh's tube ends and that tube's socket on it (`socketed`), one print with
+the clamp; where the knee's inverter rides its motor's back, the board's cover behind it (`covered`) - its face flush
 with the clamp's back, an open black honeycomb, the bus's hose in a holder of its ring and its lid off beside it
 (`fittings`), the saddle over it - else a lip the motor is pushed back against. The multi-clamp (the shank's side),
 printed from its front face and pushed onto the knee's output ring: a sleeve round that ring, webs, a slit band
 round the pitch drive's motor and on from its back a solid black cage round both inverters, a narrow slot for each
-phase, and the shank's seat on a foot under it - the foot on the cage and on past it on the pitch drive's band,
-its waist the least that holds over both. The pitch drive goes in through the cage's open top, its inverter resting on the cage's floor; the roll
+phase, and the shank's tube's socket on a foot under it - the foot on the cage and on past it on the pitch drive's band. The pitch drive goes in through the cage's open top, its inverter resting on the cage's floor; the roll
 drive, its inverter first, after it, held by a collar - the third piece, printed from its flange - screwed onto the
 cage's top. The drives let down the shank just so far that the cage keeps AIR_M off the knee's stator (`laid`); the
 thigh's tube on a line through the hip's axis, leant (`tilt`) to pass `ahead` of the knee's by the least that lets the
@@ -36,15 +35,17 @@ from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import leaves  # noqa: E402
-from tools.render import sized as ks, sockets  # noqa: E402
+from tools.render import sized as ks, socketed as so  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 #: The air each clamp keeps off what it passes, how far a lip overlaps the face of the drive pushed against it and
 #: how thick the stator clamp's lip is along the axis, m.
 AIR_M, LIP_M, LIP_X = 0.002, 0.004, 0.007
-#: The depth of the foot the shank's seat stands on, m (its waist and the web's from the loads, `sized.neck`).
-FOOT_M = 0.012
+#: The depth of the foot the shank's socket stands on, m; how far past its socket a tube is drawn, m; how high up the thigh's socket its saddle's
+#: flanks leave it, m - the tube has handed on half its moment there, and no corner stands under it -; how far past the cover's face that socket's
+#: back stands, m.
+FOOT_M, STUB_M, FLARE_M, PROUD_M = 0.012, 0.060, 0.020, 0.002
 #: The least wall of the stator clamp's band, m: as thin as its hoop and its screws ask, 7.5 mm, its room carried the knee's loads x0.96 where the
 #: saddle meets the band; this x1.17 at the least place of its grid.
 STATOR_M = 0.0085
@@ -57,10 +58,11 @@ APART_M = 0.05
 #: A band clear of a drive's still housing; a band's ends in from its motor's and into a saddle's plate; the room a
 #: screw's mark stands off its head, m.
 SPLIT_M, IN_M, SKIN_M = em.SPLIT_M, 0.002, m.SKIN_M
-#: The outlet's collar past its pipe's radius, m; a web's corners' round, m.
-RIM_PAST_M, WEB_SOFT_M = tees.COLLAR_PAST, 0.003
+#: The outlet's collar past its pipe's radius, m; the round a web leaves its circles by, m, and how many times as deep it is as the neck a hand
+#: check asks (`sized.neck`): as deep alone it bore the knee's swing x1.04 by the elements, all solid.
+RIM_PAST_M, WEB_SOFT_M, WEB_X = tees.COLLAR_PAST, 0.018, 1.2
 #: The printed pieces: (still's, turning's, turning's, still's) parts each takes in.
-PIECES = (('stator band', 'saddle', 'thigh seat'), ('output band', 'web', 'pitch band', 'cage', 'shank seat'),
+PIECES = (('stator band', 'saddle'), ('output band', 'web', 'pitch band', 'cage', 'shank seat'),
           ('collar',), ('board cover',), ('board lid',))
 
 
@@ -120,9 +122,9 @@ def laid() -> dict[str, Any]:
     bed_s = max(g1, pg0 + em.OUTPUT_SHARE * (pg1 - pg0) - SPLIT_M)   # the pitch drive's housing's end
     board = knee_board()
     bed_t = board[0] - AIR_M - cv.WALL_M if board else m0 - LIP_X   # the cover's face, else the lip behind the motor
-    half_t = em.flanged(thigh, kl.loads('knee'))[2]      # the thigh's socket's flange, as wide as its collar asks
-    bone = bed_t + half_t[0]                             # the thigh's seat flush with the stator clamp's back
-    front = min(bone + half_t[0], min(k_split + SPLIT_M, pm0) - AIR_M)   # its saddle's front, AIR_M
+    back = bed_t - PROUD_M                               # the thigh's socket's back, PROUD_M past the cover's face
+    bone = back + so.roofed(thigh)
+    front = min(bone + so.roofed(thigh), min(k_split + SPLIT_M, pm0) - AIR_M)   # its saddle's front, AIR_M
     knee, ankle = kl.loads('knee')['swing'], ks.torque('ankle')                       # short of the multi-clamp
     grips = {'stator': (knee, 1e3 * can, 1e3 * (min(m1 - IN_M, front) - m0)), 'output': (knee, 1e3 * ring, 1e3 * (
         g1 - k_split - SPLIT_M)), 'pitch': (ankle, 1e3 * r_m, 1e3 * (bed_s - pm0)), 'collar': (ankle, 1e3 * r_m, 1e3 * (
@@ -147,7 +149,7 @@ def laid() -> dict[str, Any]:
     cy = min(py, -math.sqrt(max(_need(held, still) ** 2 - pz ** 2, 0.0)))
     return {'bone': bone, 'bed': (bed_t, bed_s, rm1), 'stator': stator, 'output': output, 'pitch_band': pitch_band,
             'cage': cage, 'collar': collar, 'pitch': (pitch, (cy, pz)), 'roll': (roll, (cy, rz)), 'drop': py - cy,
-            'walls': walls, 'cover': cover, 'rim': rim, 'saddle': (bed_t, front)}
+            'walls': walls, 'cover': cover, 'rim': rim, 'saddle': (back, front)}
 
 
 @functools.lru_cache(maxsize=None)
@@ -179,14 +181,14 @@ def fittings():
 
 
 def seats(ahead=0.0):
-    """(top, low), m: the stator clamp's saddle's top on its band, the seat's depth `ahead` of the axis, and the
-    multi-clamp's foot's bottom under the cage - the levels the two tubes' seats sit on."""
+    """(top, low), m: the stator clamp's saddle's top on its band, the socket's width `ahead` of the axis, and the
+    multi-clamp's foot's bottom under the cage - where the two tubes end, each in its socket from there on."""
     (_m0, _m1, can), _gear, _ankles, thigh, _shank = stack()
     lay = laid()
     over = can + lay['walls']['stator'] - 0.001
     over = max(over, cv.span(*lay['cover'])[2] + cv.FIT_M) if lay['cover'] else over   # over the board's cover
-    deep_t = em.flanged(thigh, kl.loads('knee'))[2][1]
-    z_t = (ahead - deep_t, ahead + deep_t)
+    half = so.bore_r(thigh) + socketed_in('thigh')[0]
+    z_t = (ahead - half, ahead + half)
     near = 0.0 if z_t[0] <= 0.0 <= z_t[1] else min(abs(z_t[0]), abs(z_t[1]))
     top = math.sqrt(max(over ** 2 - near ** 2, 0.0)) + em.SADDLE_M
     return top, lay['pitch'][1][0] - (lay['cage'][3] - 0.001) - FOOT_M
@@ -224,15 +226,22 @@ def _drums(stack, y, z, turn=0.0):
     return out
 
 
-def _bored():
-    """How far off the thigh's and the shank's tubes' axes their cables' bores stand, m (`sockets.bored`)."""
-    return tuple(sockets.bored(tube, em.BORE_R) for tube in stack()[3:])
+@functools.lru_cache(maxsize=None)
+def socketed_in(limb):
+    """(its wall, how far under the tube's axis its flat on the bed is, how far over it its top is cut flat), m, of the socket the `limb`'s tube
+    ('thigh', 'shank') stands in at the knee (`socketed`): the least wall that bears the knee's loads and closes over its bore's roof -
+    the clamps' beds ahead of the tubes' line, their backs behind it."""
+    lay, (thigh, shank) = laid(), stack()[3:]
+    back, tube = lay['bone'] - lay['saddle'][0], thigh if limb == 'thigh' else shank
+    bed = (lay['saddle'][1] if limb == 'thigh' else lay['bed'][1]) - lay['bone']
+    return so.walled(tube, kl.loads('knee'), bed, back), bed, back
 
 
-def _still(ahead, socket, apart):
+def _still(ahead):
     """({name: tris} of the thigh's side, leant to the hip, its tube's face's height): the knee's drive, its inverter under
-    its guard - its bus's terminals beside the hose's holder, its lid off -, the stator clamp, the thigh's seat and
-    its tube."""
+    its guard - its bus's terminals beside the hose's holder, its lid off -, the stator clamp - its band, and its saddle one with
+    the socket of the thigh's tube -, and that tube."""
+    import numpy as np
     (m0, m1, can), (g0, g1, ring), _ankles, thigh, _shank = stack()
     lay, board = laid(), knee_board()
     still = {'knee drive': em.drum(can, m0, m1, em.SERVO) + em.drum(ring, g0, g0 + em.OUTPUT_SHARE * (g1 - g0), em.GEAR)}
@@ -252,16 +261,14 @@ def _still(ahead, socket, apart):
         _a, first, outside = cv.span(*lay['cover'])      # over the cover the saddle keeps off it, on the band it holds
         wide = max(over, outside + cv.FIT_M)
     still['stator band'] = cl.turned(lay['stator'], math.pi)
-    reach_t, deep_t = em.flanged(thigh, kl.loads('knee'))[2]
-    top, bone = seats(ahead)[0], lay['bone']
-    still['saddle'] = cl.saddled(x_t, over, top, (ahead - deep_t, ahead + deep_t), first, wide)
-    still['thigh seat'] = em.rounded(cl.oval(reach_t, deep_t, (bone, ahead)), top - IN_M, top + em.SEAT_M,
-                                      em.PLATE, r=cl.EDGE_M, steps=1)
-    dress, limb = em.limb_seat(top + em.SEAT_M, 1.0, thigh, -_bored()[0], socket, apart, kl.loads('knee'))
-    still['thigh tube'] = _moved(dress + limb, x=bone, z=ahead)
-    for k in ('saddle', 'thigh seat', 'thigh tube'):     # the thigh's side drawn upright, then leant to the hip
+    top, bone, (wall, bed, roof) = seats(ahead)[0], lay['bone'], socketed_in('thigh')
+    half = so.bore_r(thigh) + wall
+    round_ = [np.round(ring - (bone, top, ahead), 9) for ring in cl.saddled(x_t, over, top + FLARE_M, (ahead - half, ahead + half), first, wide)]
+    still['saddle'] = _moved(so.lying(thigh, wall, so.deep(thigh), 1.0, grow=-1.0, bed=bed, roof=roof, on=round_), bone, top, ahead)
+    still['thigh tube'] = m.prism(m.circle(thigh, em.TUBE_N, (bone, ahead)), top, top + so.deep(thigh) + STUB_M, em.CARBON)
+    for k in ('saddle', 'thigh tube'):                   # the thigh's side drawn upright, then leant to the hip
         still[k] = cl.tilted(still[k], -tilt(ahead), (0.0, 0.0))
-    return still, top + em.SEAT_M
+    return still, top
 
 
 def _screwed(lay, socket):
@@ -279,20 +286,18 @@ def _screwed(lay, socket):
 
 
 def _seated(lay, low):
-    """[(tri, colour)]: the foot the shank's seat stands on at `low` (y), and the seat: on the cage and on past it on the
-    pitch drive's band, its waist the least that holds over both."""
-    reach, deep = em.flanged(stack()[4], kl.loads('knee'))[2]
-    (cy, cz), (c0, c1, _r_c, o_c), ahead, bone = lay['pitch'][1], lay['cage'], shank_line(), lay['bone']
-    zs, (first, last) = (ahead - deep, ahead + deep), (bone - reach, lay['bed'][1])
-    girth, foot = 1e-3 * ks.neck(1e3 * (last - max(first, c0))), []
+    """[(tri, colour)]: the shank's seat: the foot its tube's socket stands on at `low` (y), on the cage and on past it on the pitch drive's
+    band, straight down as wide as the socket - and that socket, its own foot on the print's bed."""
+    shank, (cy, cz), (c0, c1, _r_c, o_c), ahead, bone = stack()[4], lay['pitch'][1], lay['cage'], shank_line(), lay['bone']
+    (wall, bed, roof), long_ = socketed_in('shank'), so.deep(shank)
+    half, foot = so.bore_r(shank) + wall, []
+    zs, (first, last) = (ahead - half, ahead + half), (bone - roof, lay['bed'][1])
     for round_, x0, x1 in ((o_c - 0.001, c0, c1), (lay['pitch_band'][-1][2] - 0.001, c1, last), (o_c + AIR_M, first, c0)):
-        foot += em.rounded(cl.filleted(cl.necked((cy, cz), round_, low, zs, girth)), x0, x1, em.FRAME, axis=0,
-                            r=cl.EDGE_M, steps=1)
-    return foot + em.rounded(cl.oval(reach, deep, (bone, ahead)), low + IN_M, low - em.SEAT_M, em.PLATE,
-                              r=cl.EDGE_M, steps=1)
+        foot += em.rounded(cl.cupped((cy, cz), round_, low, zs), x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+    return foot + _moved(so.lying(shank, wall, long_, -1.0, grow=-1.0, bed=bed, roof=roof, foot=so.footed(shank, wall, long_, bed)), bone, low, ahead)
 
 
-def _turning(low, socket, apart):
+def _turning(low, socket):
     """{name: tris} of the shank's side, the leg straight: the knee's output ring, the multi-clamp round it, the calf's two
     drives in the cage and the collar with their leads, the shank's seat at `low` (y) and its tube."""
     _motor, (g0, g1, ring), _ankles, _thigh, shank = stack()
@@ -306,13 +311,13 @@ def _turning(low, socket, apart):
            'cage': _moved(cl.slotted(r_c, o_c, c0, c1, cw.slots(lay), cv.BLACK), y=py, z=pz),
            'collar': _moved(cl.turned(lay['collar'], em.SLIT), y=py, z=pz), 'collar screws': _screwed(lay, socket)}
     first, bed, web = lay['output'][0][0], lay['bed'][1], []     # the web starts at the cage's end or its band
-    depth = 1e-3 * ks.neck(1e3 * (bed - first))         # from the knee's output band down to the cage, then the band
+    depth = 1e-3 * WEB_X * ks.neck(1e3 * (bed - first))  # from the knee's output band down to the cage, then the band
     for x0, x1, outside in ((first, c1, o_c), (c1, bed, lay['pitch_band'][-1][2])):
         if x1 > x0:
-            outline = cl.bridged((0.0, 0.0), lay['output'][-1][2] - 0.001, (py, pz), outside - 0.001, depth)
-            web += em.rounded(cl.filleted(outline, WEB_SOFT_M), x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    dress, limb = em.limb_seat(low - em.SEAT_M, -1.0, shank, -_bored()[1], socket, apart, kl.loads('knee'))
-    out.update({'web': web, 'shank seat': _seated(lay, low), 'shank tube': _moved(dress + limb, x=lay['bone'], z=shank_line())})
+            outline = cl.bridged((0.0, 0.0), lay['output'][-1][2] - 0.001, (py, pz), outside - 0.001, depth, WEB_SOFT_M)
+            web += em.rounded(outline, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+    out.update({'web': web, 'shank seat': _seated(lay, low), 'shank tube': m.prism(
+        m.circle(shank, em.TUBE_N, (lay['bone'], shank_line())), low - so.deep(shank) - STUB_M, low, em.CARBON)})
     return out
 
 
@@ -333,15 +338,13 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
     """(parts, cables, still {name: tris}, turning {name: tris}) of the knee's trial, the shank's side turned by
     `flex` degrees, the thigh's tube's line through the hip's axis and `ahead` of the knee's, the shank's on its own
     (`shank_line`), m. known(form: the cables' drawn length and round, m)"""
-    (still, face_t), low = _still(ahead, socket, apart), seats(ahead)[1]
-    turning = _turning(low, socket, apart)
+    (still, face_t), low = _still(ahead), seats(ahead)[1]
+    turning = _turning(low, socket)
     if apart:
         return _pulled(still, turning), [], still, turning
-    (e_t, e_s), bone, face_s, run, ahead_s = _bored(), laid()['bone'], low - em.SEAT_M, em.FLANGE_M + 0.07, shank_line()
-    cables = cl.tilted(km.wire([(bone - e_t, face_t + run, ahead), (bone - e_t, face_t, ahead)], 0.002, em.CABLE),
-                       -tilt(ahead), (0.0, 0.0))
-    cables += km.turn(km.wire([(bone - e_s, face_s, ahead_s), (bone - e_s, face_s - run, ahead_s)], 0.002, em.CABLE),
-                      flex)
+    bone, run, ahead_s = laid()['bone'], so.deep(stack()[3]) + STUB_M, shank_line()
+    cables = cl.tilted(km.wire([(bone, face_t + run, ahead), (bone, face_t, ahead)], 0.002, em.CABLE), -tilt(ahead), (0.0, 0.0))
+    cables += km.turn(km.wire([(bone, low, ahead_s), (bone, low - run, ahead_s)], 0.002, em.CABLE), flex)
     parts = [t for v in still.values() for t in v] + km.turn([t for v in turning.values() for t in v], flex)
     return parts, cables, still, turning
 

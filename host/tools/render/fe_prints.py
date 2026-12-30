@@ -42,10 +42,7 @@ HAND = ('guard', 'lid', 'cover', 'shim', 'cage')
 #: None: the loading parts' own box)}: the bearing pieces no drive touches in their sketch - a tube's feet and
 #: heads, the ankle's fork and levers -, held where they bear on all else. A cross is a joint: through it pass the
 #: leg's forces, no moment about its pins ('cross': the leg's axial along and across).
-PATHS = {'thigh foot': ('knee axes', ('thigh seat',), 'knee drive'),
-         'shank head': ('knee axes', ('shank seat',), 'output ring'),
-         'multi-clamp': ('knee axes', ('output ring',), 'output ring', ('shank tube', 'shank seat')),
-         'shank foot': ('cross', ('fork', 'fork flange'), None), 'fork': ('cross', ('cross',), None),
+PATHS = {'multi-clamp': ('knee axes', ('output ring',), 'output ring', ('shank tube',)), 'fork': ('cross', ('cross',), None),
          'pitch lever': ('ankle', ('bands', 'lugs'), 'bands'),
          'roll lever': ('ankle_roll', ('bands', 'lugs'), 'bands')}
 #: A path's fourth, where given: the parts that hold it alone.

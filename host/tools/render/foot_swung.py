@@ -74,7 +74,7 @@ def _stays():
     low = lc.shank()
     _p, _c, _thigh, turning = kc.bodies(ahead=lc.stated())
     return dict({'knee ' + k: v for k, v in turning.items() if v},
-                **{k: low[k] for k in ('fork', 'fork flange', 'shank tube', 'crank covers')})
+                **{k: low[k] for k in ('fork', 'shank tube', 'crank covers')})
 
 
 @functools.lru_cache(maxsize=None)

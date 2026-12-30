@@ -186,7 +186,7 @@ def test_every_limb_print_stands_and_fits_a_plate(report):
 
 def test_every_upper_print_stands_and_fits_a_plate(report):
     """Every printed PAHT-CF piece of the arms, shoulders, neck and bay (`solids.UPPER`) stands <=45 deg and fits plates."""
-    _check_prints(report, 'upper-body', 's.UPPER', 'p.upper()')
+    _check_prints(report, 'upper-body', 's.UPPER', 'p.upper_printed.rows()')
 
 
 def test_every_print_down_the_back_stands_and_fits_a_plate(report):

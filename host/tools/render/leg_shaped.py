@@ -13,7 +13,7 @@ arm's pad and bears the thigh's tube in its collar and spigot. The yoke is held 
 hub and bears all the block hands on at the block's four screws. The block is held by those screws through its
 ears; the pin turns in its needles' bore - the forces and the moments across the pin there - and the roll's moment
 comes through the sector into the pinion: the tooth's push on the bore and back on the roll drive's band. The
-knee's stator clamp is held by its saddle's top under the thigh's tube's foot and bears the knee's loads in its band
+knee's stator clamp is held by the thigh's tube bonded in its socket and bears the knee's loads in its band
 round the knee's motor (`knee_loads.loads`). The stator clamp, a slab up the way it prints, is
 shaped extruded - each column through one density, the pockets through, the outline drawn smooth
 (`topo.outlined`) -, the rest grown standing (`topo.printed`). `topo.shaped`
@@ -44,6 +44,8 @@ from tools.render import sockets  # noqa: E402
 SHAPED = {'thigh arm': (3.0, 0.7), 'thigh knuckle': (3.0, 0.4), 'yoke': (3.0, 0.5), 'block': (3.0, 0.65),
           'stator clamp': (3.0, 0.6)}
 BOSS_MM, SEAT_MM = 9.0, 4.0
+#: How deep a bonded bore's skin is held, voxels.
+SKIN_H = 1.5
 #: How far past a bore's ends the block's room is cleared, mm; how deep past an ear its screws' boss is kept, and how
 #: far past the needles' housing's wall their bore is loaded, m.
 CLEARED_MM, EAR_PAST_M, BORE_PAST_M = 5.0, 0.004, 0.006
@@ -199,16 +201,18 @@ def _knee_loads(patch, turn, corner):
 
 
 def _stator(name, h, share, place=topo.PLACES[0]):
-    """The knee's stator clamp's case: held by its saddle's top where the thigh's tube's foot is seated, its band
-    round the knee's motor and on round the gearbox's housing kept, the motor's housing mounted in it
-    (`topo.housed`), the knee's loads on that housing - its stator's, the drive's torque and what the shank hands
-    up through the drive's bearings."""
+    """The knee's stator clamp's case: held by the thigh's tube bonded in its socket, its band round the knee's motor and
+    on round the gearbox's housing kept, the motor's housing mounted in it (`topo.housed`), the knee's loads on that
+    housing - its stator's, the drive's torque and what the shank hands up through the drive's bearings."""
     import numpy as np
-    from tools.render import knee_clamped as kc, leg_clamped as lc
+    from tools.render import knee_clamped as kc, leg_clamped as lc, socketed as so
     room, turn, corner, (x, y, z), _up = _room(name, h, place)
-    lay, top, (m0, m1, can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc.stack()[0]
+    ahead, lay, (m0, m1, can), thigh = lc.stated(), kc.laid(), kc.stack()[0], kc.stack()[3]
     (x0, _r0, _o0), (x1, _r1, out) = lay['stator'][0], lay['stator'][-1]
-    held = room & (y >= top - 1.5 * h)
+    c, s = math.cos(kc.tilt(ahead)), math.sin(kc.tilt(ahead))
+    up, fore = c * y - s * z, s * y + c * z              # the socket upright, as it is drawn before the thigh's lean
+    round_ = np.hypot(x - 1e3 * lay['bone'], fore - 1e3 * ahead)
+    held = room & (up >= 1e3 * kc.seats(ahead)[0]) & (round_ <= 1e3 * so.bore_r(thigh) + SKIN_H * h)
     band = room & (np.hypot(y, z) <= 1e3 * out + SEAT_MM) & (x >= 1e3 * x0) & (x <= 1e3 * x1)
     motor = topo.housed(np.hypot(y, z), 1e3 * can, (x >= 1e3 * m0) & (x <= 1e3 * m1), room, h)
     grip = motor > 0.0 if motor.any() else band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - kc.IN_M))    # none stated: its band

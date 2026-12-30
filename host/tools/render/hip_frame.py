@@ -364,7 +364,7 @@ def thigh(stack, riser):
     spots = [(-r, w) for r, w in hl.KNUCKLE_AT]
     screws = (_screwed(spots, x1, 1.0, 0, plate=flat(hl.jog(chin, hl.CHIN_M)))
               + _screwed(spots, xi, -1.0, 0, 'nut', flat(hl.jog(chin, collar))))
-    knee = -THIGH * math.cos(kc.tilt(kl.stated())) + kc.seats(kl.stated())[0] + em.SEAT_M + em.FLANGE_M
+    knee = -THIGH * math.cos(kc.tilt(kl.stated())) + kc.seats(kl.stated())[0]
     x_f, off, w = riser
     way = [(xi, -(top + hl.ENTRY_M), w), (x_f, -(top + hl.ENTRY_M), w), (x_f, -off - 0.007, w), (x_f, -off, w)]
     pipe = [t for a, b in zip(way[:-2], way[1:-1]) for t in km.rod(np.array(a), np.array(b), tees.PIPE[1], tees.PIPE_INK)]

@@ -47,13 +47,10 @@ _ALL_PIECES = (
     ('roll guard', 'yaw', ('roll guard',), Z, 1), ('roll lid', 'yaw', ('roll lid',), Z, 1),
     ('cradle', 'roll', ('cradle band', 'saddle'), X, 1), ('pitch guard', 'roll', ('pitch guard',), X, 1),
     ('pitch lid', 'roll', ('pitch lid',), X, 1), ('thigh arm', 'thigh', ('neck',), IN, 1),
-    ('thigh knuckle', 'thigh', ('knuckle',), None, 1), ('thigh foot', 'still', ('thigh tube',), None, 1),
-    ('thigh shim', 'still', ('thigh seat',), None, 1), ('stator clamp', 'still', ('stator band', 'saddle'), IN, 1),
+    ('thigh knuckle', 'thigh', ('knuckle',), None, 1), ('stator clamp', 'still', ('stator band', 'saddle'), IN, 1),
     ('knee guard', 'still', ('board cover',), X, 1), ('knee lid', 'still', ('board lid',), X, 1),
     ('multi-clamp', 'turning', ('output band', 'web', 'pitch band', 'cage', 'shank seat'), IN, 1),
-    ('shank shim', 'turning', ('shank seat',), None, 1), ('collar', 'turning', ('collar',), IN, 1),
-    ('shank head', 'turning', ('shank tube',), None, 1), ('shank foot', 'shank', ('fork flange',), None, 1),
-    ('fork shim', 'shank', ('fork',), None, 1), ('fork', 'shank', ('fork',), (0.0, -1.0, 0.0), 1),
+    ('collar', 'turning', ('collar',), IN, 1), ('fork', 'shank', ('fork',), (0.0, -1.0, 0.0), 1),
     ('pitch lever', 'shank', ('lever ankle',), X, 1), ('roll lever', 'shank', ('lever ankle_roll',), IN, 1),
     ('pitch cover', 'shank', ('cover ankle',), IN, 1), ('roll cover', 'shank', ('cover ankle_roll',), X, 1),
     ('pitch leaf head', 'rods', ('head ankle',), IN, 1), ('roll leaf head', 'rods', ('head ankle_roll',), IN, 1),
@@ -64,12 +61,10 @@ _ALL_PIECES = (
 PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
           if mechatronics.robot().get('frame', {}).get('shell') == 'tube' else _ALL_PIECES)
 #: The pieces told by other inks than PRINTED: the seats' own, and the clamps' without their seats.
-INKS = {**{name: (em.PLATE,) for name in ('thigh shim', 'shank shim', 'fork shim', 'trunk tube shim', 'upper elbow shim', 'upper forearm shim',
-                                         'upper arm shim', 'upper spine shim')},
+INKS = {**{name: (em.PLATE,) for name in ('trunk tube shim', 'upper elbow shim', 'upper forearm shim', 'upper arm shim', 'upper spine shim')},
         'upper bay puck': (em.FRAME,)}
 #: The tubes' feet and heads, each grown up its tube: (the sketch, the part its tube is drawn in).
-ON_TUBE = {'thigh knuckle': ('thigh', 'thigh tube'), 'thigh foot': ('thigh', 'thigh tube'),
-           'shank head': ('shank', 'shank tube'), 'shank foot': ('shank', 'shank tube')}
+ON_TUBE = {'thigh knuckle': ('thigh', 'thigh tube')}
 
 
 def trunk():
@@ -149,12 +144,11 @@ def _way(points, way=None):
     return way if wide[0] >= wide[1] else -way
 
 
-def _tube(name):
+def _tube(sketch, part):
     """(a tube's middle, its way, its points): the carbon tube a piece of ON_TUBE stands on, or one of `cut`'s - of
     its corners each once, so that no cut of a face weights them: a corner stands in as many triangles as the kernel
     cut round it, and two hosts' kernels cut one end's disc along other diagonals."""
     import numpy as np
-    sketch, part = ON_TUBE[name]
     points = np.unique(np.concatenate([tri for tri, c in drawn_parts()[sketch][part] if tuple(c) == em.CARBON]), axis=0)
     middle = points.mean(axis=0)
     return middle, np.linalg.svd(points - middle, full_matrices=False)[2][0], points
@@ -164,8 +158,8 @@ def cut():
     """[(name, its diameter, its length, m)]: the leg's carbon tubes, cut to length - not printed."""
     import numpy as np
     out = []
-    for name, foot in (('thigh tube', 'thigh foot'), ('shank tube', 'shank foot')):
-        middle, way, points = _tube(foot)
+    for sketch, name in (('thigh', 'thigh tube'), ('shank', 'shank tube')):
+        middle, way, points = _tube(sketch, name)
         along = (points - middle) @ way
         out.append((name, 2.0 * float(np.linalg.norm(points - middle - np.outer(along, way), axis=1).max()),
                     float(np.ptp(along))))
@@ -182,26 +176,27 @@ def piece(name):
     drawn = {'trunk': _trunk, 'upper': upper_printed.drawn, 'back': _back}.get(sketch, lambda: drawn_parts()[sketch])()
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
     points = np.unique(np.concatenate([tri for tri, _c in tris]), axis=0)          # each corner once (`_tube`)
-    return tris, np.asarray(way, float) if way else _way(points, _tube(name)[1] if name in ON_TUBE else None)
+    return tris, np.asarray(way, float) if way else _way(points, _tube(*ON_TUBE[name])[1] if name in ON_TUBE else None)
 
 
 @functools.lru_cache(maxsize=None)
 def laid(name):
     """(tris, (across, deep, tall) m): a piece on its bed - the plane y = 0, the piece grown up it -, its footprint
-    the least rectangle round it, its sides along x and z, a corner at their zero."""
+    the least rectangle round it that a plate takes - a long one lies across it -, its sides along x and z, a corner at their zero."""
     import numpy as np
     tris, up = piece(name)
     points = np.concatenate([tri for tri, _c in tris])
     side = np.cross(up, X if abs(up[0]) < primitives.ALONG else Y)
     side /= np.linalg.norm(side)
     turn = np.array([side, up, np.cross(side, up)])
-    flat, best = points @ turn.T, (math.inf, turn, np.zeros(3))
-    for deg in range(0, 90, 3):                            # the least rectangle round its footprint
+    flat, best = points @ turn.T, ((True, math.inf), turn, np.zeros(3))
+    for deg in range(0, 90, 3):                            # the least rectangle round its footprint a plate takes, else the least
         c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
         spin = np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
         size = np.ptp(flat @ spin.T, axis=0)
-        if size[0] * size[2] < best[0]:
-            best = (size[0] * size[2], spin @ turn, size)
+        by = (bool(max(size[0], size[2]) > PLATE_M - 2.0 * AIR_M), float(size[0] * size[2]))
+        if by < best[0]:
+            best = (by, spin @ turn, size)
     _area, turn, size = best
     low = (points @ turn.T).min(axis=0)
     return [(tri @ turn.T - low, c) for tri, c in tris], (float(size[0]), float(size[2]), float(size[1]))

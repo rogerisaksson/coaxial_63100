@@ -32,7 +32,7 @@ BOARD_M = 0.02
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 #: What goes with another bundle than its sketch's: the thigh's seat and foot on the knee's clamp, the knee's
 #: output's on the calf's side, the shank's seat and head under the cage, the levers and covers on the drives.
-THIGH, KNEE, SHANK, CALF = ('thigh seat', 'thigh tube'), ('output ring', 'output band', 'web'), (
+THIGH, KNEE, SHANK, CALF = ('thigh tube',), ('output ring', 'output band', 'web'), (
     'shank seat', 'shank tube'), ('bands', 'lugs', 'crank covers')
 
 

@@ -160,20 +160,27 @@ def _bodied(body):
 @functools.lru_cache(maxsize=None)
 def whole(name) -> Any:
     """(the print `name` (`prints.piece`) as one CadQuery shape, mm, in its drawing's frame: every solid it is drawn of fused, a body
-    drawn of flat faces alone sewn first (`cad.sewn`); its honeycombs (COMB), as they are drawn)."""
+    drawn of flat faces alone sewn first (`cad.sewn`), its wells, channels and holes cut from it (`bored`); its honeycombs (COMB), as
+    they are drawn)."""
     import numpy as np
-    from tools.render import primitives, prints
+    from tools.render import bored, primitives, prints
     primitives.remember()
     tris = np.array([tri for tri, _c in prints.piece(name)[0]], float)
     made, loose = solids(tris)
     made = [m if m.isValid() else m.fix() for m in made + [_bodied(1e3 * body) for body in _parted(loose)]]
     combs = [m for m in made if len(m.Faces()) >= COMB]
     rest = [m for m in made if len(m.Faces()) < COMB]
-    if len(rest) < 2:
-        return (rest or [None])[0], combs
-    fused = rest[0].fuse(*rest[1:], tol=FUSE_MM)
-    merged = fused.clean()                               # its faces that are one made one, where that loses none of it
-    return _uncrumbed(merged if _still(merged, fused, MERGED) else fused), combs
+    if not rest:
+        return None, combs
+    one, cuts = _fused(rest) if len(rest) > 1 else rest[0], bored.tools(name)
+    return _uncrumbed(one.cut(*cuts)) if cuts else one, combs
+
+
+def _fused(shapes):
+    """One shape of the solids `shapes`, its faces that are one made one, where that loses none of it."""
+    fused = shapes[0].fuse(*shapes[1:], tol=FUSE_MM)
+    merged = fused.clean()
+    return _uncrumbed(merged if _still(merged, fused, MERGED) else fused)
 
 
 def meshed(shape):

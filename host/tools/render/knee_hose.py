@@ -28,6 +28,7 @@ from tools.render import knee_clamped as kc
 from tools.render import knee_loads as kl
 from tools.render import knee_mount as km
 from tools.render import mounting as m
+from tools.render import socketed as so
 from tools.render import tees
 
 #: The air the hose keeps off what it passes, m (the clamps' own).
@@ -42,7 +43,7 @@ SEAT_IN_M, STEP_M = 0.008, 0.002
 def knee(flex=0.0) -> dict[str, Any]:
     """{'knee pipes', 'knee hose', 'calf clips': tris} of the knee's cables, the knee's frame, the shank's side
     turned `flex` deg."""
-    span_, pipes, pipe_s, clips = _fitted()
+    span_, pipes, pipe_s, clips, _ends = _fitted()
     return {'knee pipes': pipes + km.turn(pipe_s, flex), 'knee hose': tees.hose(hung.path(span_, flex)),
             'calf clips': km.turn(clips, flex)}
 
@@ -110,7 +111,21 @@ def _fitted():
     span_ = {'name': 'knee', 'kind': 'bus', 'travel': tuple(drives.TRAVEL['knee']),
              'from': ('still', tuple(fit_t), (0.0, aim[0], aim[1])),
              'to': ('turning', tuple(fit_s), (0.0, toward[0], toward[1])), 'solids': solids}
-    return span_, pipes, pipe_s, clips
+    return span_, pipes, pipe_s, clips, (np.array(left), (line[-1], (line[-1] - line[-2]) / np.linalg.norm(line[-1] - line[-2])))
+
+
+def outlets():
+    """(where the trunk leaves the thigh's saddle's back (3,), (where it enters the shank's seat (3,), which way (3,))), m, the knee's frame, the
+    leg straight: the two ends of the channels from the tubes (`bored`)."""
+    return _fitted()[4]
+
+
+def out(arm, under):
+    """(3,) m: where the foot's cable leaves the fork's yoke's underside, `under` m up the knee's frame, its arms' inner faces `arm` off the
+    leg's middle: out of the well under the shank's tube's end, ahead."""
+    import numpy as np
+    aside, well = -(arm - AIR_M - tees.PIPE[1]), kc.stack()[4] - so.LEDGE_M - tees.PIPE[1]
+    return np.array([aside, under, kc.shank_line() + math.sqrt(max(well ** 2 - (aside - kc.laid()['bone']) ** 2, 0.0))])
 
 
 def ankle(under, fork):
@@ -126,11 +141,9 @@ def ankle(under, fork):
     import numpy as np
     from machine.body import skeleton
     from machine.body.figure import BALL, SHANK
-    shank = kc.stack()[4]
-    ahead, deep = kc.shank_line(), em.flanged(shank, kl.loads('knee'))[2][1]
     pts = km.points(list(fork), STEP_M)
     arm = float(np.abs(pts[pts[:, 1] < under - 0.002][:, 0]).min())   # the fork's arms' inner faces
-    top = np.array([-(arm - AIR_M - tees.PIPE[1]), under, ahead + deep - tees.PIPE[1] - AIR_M])   # under its front
+    top = out(arm, under)
     end = top - (0.0, tees.PIPE_LEG, 0.0)
     ring = tees.PIPE[1] + 0.0016
     pipe = (km.rod(top + (0.0, 0.002, 0.0), end, tees.PIPE[1], tees.PIPE_INK)
