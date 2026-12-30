@@ -1,8 +1,8 @@
-"""What a cold start lays before the front page, a task each: the cores, the images, the meshes.
+"""What a start finds behind its sources, a task each: cores, images, a page's machine, meshes.
 
     todo = cold.tasks(port, simulated, state, page=quad)       # [(key, label, runner)]: what the page asked for is without
     cold.refused(runner, step)                                 # a task run: '', or why its product is not here
-    cold.stop()                                                # the processes the meshes are made in ended
+    cold.stop()                                                # the processes the tasks began ended
 
 A core is a task of its own, so the curtain (`terminal.warmup`) has them compiled side by side, `build` holding the
 compilers to the processors there are: in two rows, one after another, the last was laid 36 s after the first began. The
