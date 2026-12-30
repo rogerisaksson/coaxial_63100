@@ -46,7 +46,7 @@ def _unsaid(tb, said):
     """The numbers the phases of `tb` read that its `said` does not say."""
     reads = {'tol'} | {n for e in tb.over for n in READS[e]}
     for on, names in ((tb.counts.any() or (tb.asks == SHORT).any(), ('strokes',)),
-                      (tb.grips.any(), ('grip-lo', 'grip-hi')), (tb.shifts.any(), ('home',)), (tb.yields.any(), ('yield-from',)),
+                      (tb.grips.any(), ('grip-lo', 'grip-hi', 'still')), (tb.shifts.any(), ('home',)), (tb.yields.any(), ('yield-from',)),
                       ((tb.how == TRUNK).any(), ('trunk-gain', 'hip-lo', 'hip-hi', 'arrive')),
                       ((tb.how == POISE).any(), ('poise-gain', 'ankle-lo', 'ankle-hi', 'arrive')),
                       ('ramp' in said, ('arrive',))):

@@ -80,12 +80,13 @@ def test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle(report):
                      '%s, led %s, ended %s' % (', '.join('%s %.2f' % kv for kv in o.items()), led, ended))
 
 
-def _table(**said):
-    """A move of one phase that opens the near knee 60 deg at 100 deg/s and folds the far one, `said` its numbers' own."""
+def _table(ends=':reached', **said):
+    """A move of one phase that opens the near knee 60 deg at 100 deg/s and folds the far one, over by `ends`, `said` its numbers'
+    own."""
     from machine.texts import defmove
     numbers = {'tol': 1.0, 'home': 100.0, **said}
     return defmove.built('kit', {'constants': numbers, 'holds': False, 'phases': (
-        {'name': ':go', 'ends': ':reached', 'swaps': True, 'grips': 'grip-lo' in said, 'shifts': True,
+        {'name': ':go', 'ends': ends, 'swaps': True, 'grips': 'grip-lo' in said, 'shifts': True,
          'near': {'knee': (60.0, 100.0)}, 'far': {'knee': (20.0, 100.0)}, 'goals': {'waist': (5.0, 50.0), 'hip-roll': (8.0, 100.0)}},
         {'name': ':done', 'ends': ':reached'})})
 
@@ -105,8 +106,9 @@ def _played(tb, passes, **senses):
 
 def test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted(report):
     """A joint comes up to its rate in RAMP and in to its goal without a step in its speed, never past it; a phase that grips opens the knees
-    none under GRIP-LO of the robot on its soles and half as fast halfway to GRIP-HI; the near and far sides go to their own
-    goals, and change over; aside of the middle the hips roll together, 100 deg a metre, to shift the pelvis there."""
+    none under GRIP-LO of the robot on its soles and half as fast halfway to GRIP-HI, and is over there once the robot is still;
+    the near and far sides go to their own goals, and change over; aside of the middle the hips roll together, 100 deg a metre,
+    to shift the pelvis there."""
     import numpy as np
     from machine.moves import sensed
     eased, _state = _played(_table(ramp=0.2, arrive=0.1), 900)
@@ -117,9 +119,13 @@ def test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted(report):
                  abs(eased[-1, 0] - 60.0) < 1.0 and abs(eased[-1, 1] - 20.0) < 1.0 and eased[:, 0].max() <= 60.0 and v.max() <= 100.0 + 1e-9
                  and stepped <= 100.0 / 0.2 * 1e-3 * 1.01 + 1e-9 and abs(v[99] - 50.0) < 1.0 and abs(straight[99, 0] - 10.0) < 1e-9,
                  'ends %s, a pass changes it %.2f deg/s, at 0.1 s %.1f' % (eased[-1].round(1).tolist(), stepped, v[99]))
-    slack, half, whole = (_played(_table(**{'grip-lo': 0.4, 'grip-hi': 0.6}), 100, soles=x)[0][-1, 0] for x in (0.4, 0.5, 0.6))
+    grip = {'grip-lo': 0.4, 'grip-hi': 0.6, 'still': 0.02}
+    slack, half, whole = (_played(_table(**grip), 100, soles=x)[0][-1, 0] for x in (0.4, 0.5, 0.6))
     report.check('a push opens its knees only as fast as its feet bear', slack == 0.0 and abs(half / whole - 0.5) < 1e-9,
                  '%.2f %.2f %.2f deg in 0.1 s' % (slack, half, whole))
+    over = [_played(_table(':middle', **grip), 50, along=1.0, soles=soles, speed=speed)[1][sensed.PHASE]
+            for soles, speed in ((0.4, 0.0), (0.4, 0.1), (0.6, 0.0))]
+    report.check('a push its feet hold back is over once the robot is still, not on a bounce', over == [1.0, 0.0, 0.0], over)
     rolled = [_played(_table(), 700, aside=o)[0][-1, 3:].round(1).tolist() for o in (0.0, 0.05, -0.5)]
     turned, state = _played(_table(), 700)
     report.check('the sides change over, and the hips turn together toward the middle, SHIFTED at most',

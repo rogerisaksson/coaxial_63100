@@ -28,10 +28,31 @@ aside of the end's middle, up to 8 cm further off it, up to 5 deg askew.
   over. 20-24 cm a wave, two or three waves, the middle in 13.7-13.9 s (one of
   15.9), 11 of 11: within 7.3 cm along the bed and 8 aside (12 begun 12 aside),
   rolled 25 deg at the most, 18 off the bed's line.
-- A push opens the knees only as fast as the feet bear: none at 0.45 of the
-  robot, whole at 0.60, over where they lose it. Opened at their rate whatever
-  they bore, the first push slid the feet 21 cm back off the bed's end and the
-  robot never came up the bed.
+- A push opens the knees only as fast as the feet bear. Opened at their rate
+  whatever they bore, the first push slid the feet 21 cm back off the bed's end
+  and the robot never came up the bed.
+- Foam springs. With its shoulder blades on the bed the robot bore 0.60 on its
+  feet as it lifted and 0.42 a tenth of a second on: a grip had and lost, the
+  push over with the knees at 134 and 148. What came next asked for the hips'
+  angle alone, so it let its legs down 58 cm short of the middle, from 22 starts
+  of 22. The way off the wave asks how far it is short now: ten waves of 6 to 8
+  cm, 18 s to the middle.
+- The arms lay by its sides all that while. Now the elbows go 50 degrees aside
+  as the feet come in, dig 36 degrees down into the foam as it lifts, and are
+  drawn in to its sides as it pushes, its upper back borne off the bed, a
+  shoulder at 35 N m of its 51.
+- From one start of five the robot then stood 16 s in a push, at the edge of a
+  grip it never had whole: the knees, 3 degrees short, told on at next to
+  nothing. A push is over where the feet hold the knees back so and the robot is
+  still. Over at the first dip instead, strokes ended on the bounce, 4 cm on;
+  told on at a seventh of their rate whatever the feet bore, 12.
+- Along the bed the arms pushed with 30 N and the feet with none, far from
+  sliding: their limits, 0.45 and 0.60 of the robot, were a push's without arms.
+  0.32 and 0.47 now.
+- A push begun at half the robot on its feet, 0.15 s into the lift, bridged up
+  and went nowhere: 19 cm lost as the pelvis sank. The lift is done first now,
+  pelvis up and elbows dug in: 22, 23 and 16 cm, 18.1 s in all, from every start
+  of nine from 8 cm aside to 10 the other way.
 - The hips shift the pelvis over the feet toward the middle as they push, 200
   deg a metre the robot lies aside, 12 at the most: begun 8 cm aside it ends
   within 8, 5 deg askew within 8; left to itself 12 and 15.

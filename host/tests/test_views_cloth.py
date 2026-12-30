@@ -17,8 +17,10 @@ AT_REST, MOVED, MOST = 0.05, 0.10, 95
 #: How much shorter than it was cut the middle one of a garment's cells may stand its shortest way as it hangs, and how much longer
 #: its longest: threads held and nothing across them left half of a tee's 22 % short one way and 17 % long the other.
 PRESSED, DRAWN_OUT = 0.07, 0.07
-#: How far in the small of a tee's back falls from the line between its blades and its seat, m; its heights over the pelvis.
-SWAY_M, BLADES_M, SMALL_M, SEAT_M = 0.010, 0.36, 0.18, 0.02
+#: How far the middle of a tee's back may lie out past the straight way from its blades to its seat, or in past where a cloth of no stiffness hangs by
+#: its own weight, m: a fold's. Let in to a tape round the waist it lay 13 mm in for that cloth's 8, as if stuck to the robot. The three heights
+#: over the pelvis, m.
+FOLD_M, BACK_M = 0.003, (0.36, 0.18, 0.02)
 #: The robot's pace as it goes, m/s, and the time it takes it up in, s: thrown at it at once, a hem stood 35 % long.
 WALKED_M_S, TAKEN_UP_S = 0.7, 0.5
 #: How deep a corner of the cloth may stand in a shell of the limb its row goes round, m, the jeans' and the tee's: against shells
@@ -114,6 +116,7 @@ def test_the_clothes_are_sewn_whole_and_hang_loose(report):
     one way out. Hung on the robot as it stands no thread is stretched, every row goes round its limb, and what the robot is built
     of stands inside."""
     import numpy as np
+    from tee_kit import fallen
     from coaxial.graphics import cloth_worn
     from machine.body import figure
     sewn = _body().sewn
@@ -142,11 +145,9 @@ def test_the_clothes_are_sewn_whole_and_hang_loose(report):
         short, wide = np.median(_cells(garment, drawn), axis=1)
         report.check('the %s keeps the shape it was cut to: its cells neither pressed nor drawn out' % garment.cut.name,
                      short > 1.0 - PRESSED and wide < 1.0 + DRAWN_OUT, 'the middle one %.2f and %.2f of its cut' % (short, wide))
-    tee = worn.garments[0].corners()
-    back = [float(tee[np.abs(tee[:, 1] - height) < 0.03, 2].min()) for height in (BLADES_M, SMALL_M, SEAT_M)]
-    share = (BLADES_M - SMALL_M) / (BLADES_M - SEAT_M)
-    falls = back[1] - ((1.0 - share) * back[0] + share * back[2])
-    report.check('and the tee falls in at the small of the back', falls > SWAY_M, '%.0f mm in from its blades to its seat' % (1000.0 * falls))
+    falls, hangs = fallen(worn.garments[0].corners(), BACK_M)
+    report.check("and the tee's back hangs by its own weight from the blades over the seat, neither out from there nor drawn in",
+                 -FOLD_M < falls < hangs + FOLD_M, '%.1f mm in, a cloth of no stiffness %.1f' % (1000.0 * falls, 1000.0 * hangs))
 
 
 def test_the_clothes_are_drawn_as_they_are_sewn(report):

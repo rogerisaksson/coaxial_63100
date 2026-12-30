@@ -11,7 +11,7 @@ A phase's goals are both sides' (`:goals`) or a near and a far side's (`:near`, 
 the near one - its left as it begins, or, TOPMOST, the one on top -; at a phase that `:swaps` the sides change over. In one
 that `:shifts` the robot's pelvis goes sideways over its feet toward the furniture's middle: its hips' rolls turned together,
 HOME deg a metre it lies aside. One that `:grips` opens the knees and ankles only as fast as the soles bear, none at GRIP-LO
-of the robot and whole at GRIP-HI, and a stroke is over where they lose it. In one that `:yields` a joint is told less of its
+of the robot and whole at GRIP-HI, and a stroke is over where they hold them back and the robot is still. In one that `:yields` a joint is told less of its
 rate as its drive nears all its torque. Told a RAMP each joint's speed is carried from phase to phase, up to its rate in it
 and in to its goal over ARRIVE (`anatomy.eased`), a phase over once within its `:within` deg.
 """

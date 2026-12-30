@@ -40,15 +40,16 @@ from machine.texts import defmove
 #: stroke left it, m: none.
 SHIFTED, SPAN, SPENT = 12.0, 1e-9, -9.0
 #: How far ahead of each joint its command has its drive give all its torque (deg, `servos.SERVO`'s torque over its
-#: stiffness), and the least of its rate a joint that yields is told there.
+#: stiffness), and the least of its rate a joint that yields is told there: one its soles hold back to
+#: that, the robot still, goes no further.
 REACH = np.array([math.degrees(SERVO[k][0] / SERVO[k][1]) for k in (drives.kind(JOINTS[j]) for j in JOINT)])
 CREEP = 0.15
 #: Each part's place among the joints, its left side near and its right (PART turned about).
 PLACE = np.argsort(PART, axis=1)
 #: The state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till its first
 #: pass), how short of it the robot's last counted stroke left it (m, 0 till one has), the near side (0 its left, 1 its
-#: right), whether its phase has gripped, then each joint's speed (deg/s).
-PHASE, COUNT, WAY, WAS, SIDE, HAD, SPEED = range(7)
+#: right), then each joint's speed (deg/s).
+PHASE, COUNT, WAY, WAS, SIDE, SPEED = range(6)
 SLOTS = SPEED + len(JOINT)
 
 
@@ -67,6 +68,12 @@ def _yielding(tb, k, x, q):
     return np.where(tb.yields[k] > 0.0, np.minimum(np.maximum(share, CREEP), 1.0), 1.0)
 
 
+def _borne(n, s):
+    """How far what the soles bear of the robot, `s` its senses (Senses), is from the share a grip's knees go from to the one
+    they go at their rate at, by the move's numbers `n`: 0 to 1."""
+    return min(max((s.soles - n.grip_lo) / max(n.grip_hi - n.grip_lo, SPAN), 0.0), 1.0)
+
+
 def _told(tb, k, side, x, q, s):
     """(how each joint goes in phase `k` of `tb`, its goal, deg, its rate, deg/s) from its command `x`, where it is `q` (deg),
     with side `side` near and the robot's senses `s` (Senses): its goals turned to that side and shifted toward the
@@ -75,12 +82,11 @@ def _told(tb, k, side, x, q, s):
     n, part = tb.numbers, PART[side]
     how = tb.how[k, part]
     shift = tb.shifts[k] * min(max(n.home * s.aside, -SHIFTED), SHIFTED)
-    bears = min(max((s.soles - n.grip_lo) / max(n.grip_hi - n.grip_lo, SPAN), 0.0), 1.0)
     goal = anatomy.aimed(how, tb.goal[k, part] * SIGN[side] + shift * SIDEWAYS, x)
     hung = np.minimum(np.maximum(x + n.trunk_gain * n.arrive * (s.pitch - goal), n.hip_lo), n.hip_hi)
     poised = np.minimum(np.maximum(x + n.poise_gain * n.arrive * (s.poise - goal), n.ankle_lo), n.ankle_hi)
     return (how, np.where(how == TRUNK, hung, np.where(how == POISE, poised, goal)),
-            tb.rates[k, part] * (1.0 - tb.grips[k] * GRIPPING * (1.0 - bears)) * _yielding(tb, k, x, q))
+            tb.rates[k, part] * (1.0 - tb.grips[k] * GRIPPING * (1.0 - _borne(n, s))) * _yielding(tb, k, x, q))
 
 
 def _moved(n, how, goal, rate, x, v, dt):
@@ -97,13 +103,20 @@ def _foot_due(n, reached, s):
             reached or (s.soles >= n.plant and s.heels >= n.heel))
 
 
-def _due(tb, k, reached, stopped, lost, remaining, s):
-    """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, or `stopped` as far as each joint goes, its
-    grip `lost`, `remaining` m short of where it goes, the robot's senses `s` (Senses)."""
-    n = tb.numbers
-    still = stopped and s.speed <= n.still
+def _lost(tb, k, halted, s):
+    """Whether phase `k` of `tb` has lost its grip, the robot's senses `s` (Senses): it `halted`, its soles hold its knees back to
+    CREEP of their rate. Over at the first dip of what they bore, a stroke ended on the foam's bounce, 4 cm on; with no such
+    end it stood 16 s at the edge of its grip, a knee 3 deg short."""
+    return halted and tb.grips[k] > 0.0 and _borne(tb.numbers, s) <= CREEP
+
+
+def _due(tb, k, reached, stopped, remaining, s):
+    """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, or `stopped` as far as each joint goes,
+    `remaining` m short of where it goes, the robot's senses `s` (Senses)."""
+    n, halted = tb.numbers, s.speed <= tb.numbers.still
+    still = stopped and halted
     return (reached, reached or s.soles >= n.plant, s.half - remaining >= n.pull_in or still, reached and s.pitch <= n.lain,
-            still, reached or remaining <= n.short or lost, reached or s.over >= 0.0,
+            still, reached or remaining <= n.short or _lost(tb, k, halted, s), reached or s.over >= 0.0,
             s.hands >= n.catch or s.pitch <= n.leant, s.pitch <= n.tipped or still, reached or s.soles >= n.bear,
             reached or s.poise <= n.poised, reached or s.chest <= n.sided, reached or s.up <= n.flat,
             *_foot_due(n, reached, s))[tb.over[k]]
@@ -153,13 +166,12 @@ def step(tb, state, cmd, q_deg, t, dt, *senses):
     remaining = s.ahead if n.outward > 0.0 else way * s.along
     how, goal, rate = _told(tb, k, side, cmd[JOINT], q_deg[JOINT], s)
     cmd[JOINT], state[SPEED:SLOTS] = _moved(n, how, goal, rate, cmd[JOINT], state[SPEED:SLOTS], dt)
-    gripped = tb.grips[k] * max(state[HAD], float(s.soles >= n.grip_hi))
     # a joint of a phase that yields, blocked at all its drive's torque, is as far as it goes: an arm the robot lay on crept
     # after its goal for 14 s
     left, blocked = np.abs(goal - cmd[JOINT]), tb.yields[k] * (np.abs(cmd[JOINT] - q_deg[JOINT]) >= REACH)
     due = _due(tb, k, float(np.max(left)) <= tb.within[k], float(np.max(left * (1.0 - blocked))) <= tb.within[k],
-               gripped > 0.0 and s.soles < n.grip_lo, remaining, s)
-    state[WAY], state[HAD] = way, gripped * (1.0 - float(due))
+               remaining, s)
+    state[WAY] = way
     counted = tb.counts[k] * float(due)
     state[COUNT] = state[COUNT] + counted
     more = state[COUNT] < n.strokes and (state[WAS] == 0.0 or remaining < state[WAS])

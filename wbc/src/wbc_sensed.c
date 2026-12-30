@@ -13,21 +13,23 @@ void wbc_sensed_laid(double *state)
   }
 }
 
-/** The most its hips turn to shift its pelvis, deg; a grip's least span; the least of its rate a joint that yields is told;
-    how short of where it goes the robot is told with no stroke left it, m (machine.moves.sensed). */
+/** The most its hips turn to shift its pelvis, deg; a grip's least span; the least of its rate a joint that yields is told -
+    one its soles hold back to that, the robot still, goes no further -; how short of where it goes the robot is told with no
+    stroke left it, m (machine.moves.sensed). */
 #define SHIFTED 12.0
 #define SPAN    1e-9
 #define CREEP   0.15
 #define SPENT   (-9.0)
 
 /** What of a pass the ends read: whether its goals are reached, or in a phase that yields as far as each joint goes - one
-    blocked at all its drive's torque is there -, and its grip lost; how short of the furniture's middle it is, or, going
-    out, of the end ahead of its feet (m). */
+    blocked at all its drive's torque is there -, and the robot still; how much of a grip its soles bear, 0 to 1; how short of
+    the furniture's middle it is, or, going out, of the end ahead of its feet (m). */
 typedef struct
 {
   int    reached;
   int    stopped;
-  int    lost;
+  int    halted;
+  double bears;
   double remaining;
 } ended_t;
 
@@ -38,7 +40,9 @@ static bool due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double 
   const double pitch = senses[WBC_SENSED_PITCH];
   const int    over = (int)b->over[k];
   const bool   reached = e->reached != 0;
-  const bool   still = (e->stopped != 0) && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
+  const bool   halted = e->halted != 0;
+  const bool   still = (e->stopped != 0) && halted;
+  const bool   lost = halted && (b->grips[k] > 0) && (e->bears <= CREEP);
   bool         kinds[15];
 
   kinds[0] = reached;
@@ -46,7 +50,7 @@ static bool due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double 
   kinds[2] = ((senses[WBC_SENSED_HALF] - e->remaining) >= b->pull_in) || still;
   kinds[3] = reached && (pitch <= b->lain);
   kinds[4] = still;
-  kinds[5] = reached || (e->remaining <= b->brief) || (e->lost != 0);
+  kinds[5] = reached || (e->remaining <= b->brief) || lost;
   kinds[6] = reached || (senses[WBC_SENSED_OVER] >= 0.0);
   kinds[7] = (senses[WBC_SENSED_HANDS] >= b->hands) || (pitch <= b->leant);
   kinds[8] = (pitch <= b->tipped) || still;
@@ -255,13 +259,12 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   const double soles = senses[WBC_SENSED_SOLES];
   const double way = (state[WBC_SENSED_WAY] != 0.0) ? state[WBC_SENSED_WAY] : ((along < 0.0) ? -1.0 : 1.0);
   const double pitch = senses[WBC_SENSED_PITCH];
-  const pass_t at = {k, side, shift_of(b, k, senses), 1.0 - bears_of(b, soles), pitch, senses[WBC_SENSED_POISE], dt};
-  const double holds = (soles >= b->grip_hi) ? 1.0 : 0.0;
-  const double gripped = (double)b->grips[k] * ((holds > state[WBC_SENSED_HAD]) ? holds : state[WBC_SENSED_HAD]);
+  const double bears = bears_of(b, soles);
+  const pass_t at = {k, side, shift_of(b, k, senses), 1.0 - bears, pitch, senses[WBC_SENSED_POISE], dt};
   double       left = 0.0;
   double       free = 0.0;
   double       z[WBC_SENSED_WHERE];
-  ended_t      e = {0, 0, 0, 0.0};
+  ended_t      e = {0, 0, 0, bears, 0.0};
 
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
   {
@@ -272,11 +275,10 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   }
   e.reached = (left <= b->within[k]) ? 1 : 0;
   e.stopped = (free <= b->within[k]) ? 1 : 0;
-  e.lost = ((gripped > 0.0) && (soles < b->grip_lo)) ? 1 : 0;
+  e.halted = (senses[WBC_SENSED_PELVIS_SPEED] <= b->still) ? 1 : 0;
   e.remaining = (b->outward > 0.0) ? senses[WBC_SENSED_AHEAD] : (way * along);
   const int due = due_of(b, k, &e, senses) ? 1 : 0;
   state[WBC_SENSED_WAY] = way;
-  state[WBC_SENSED_HAD] = gripped * (1.0 - (double)due);
   const double counted = (double)b->counts[k] * (double)due;
   state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + counted;
   const int more = more_of(b, state, e.remaining);

@@ -1,4 +1,6 @@
-"""What stands out through the robot's clothes: the jeans, the mechanism (test_views_cloth)."""
+"""What stands out through the robot's clothes, and how its tee's back hangs (test_views_cloth)."""
+import math
+
 import numpy as np
 
 #: How far out of the tee a corner of the jeans counts as through it, m, and how far along the tee's cloth from its nearest corner it may
@@ -7,6 +9,9 @@ OUT_M, BESIDE_M = 0.0005, 0.012
 #: Where more of the tee is looked for beyond a corner that stands out, m: so far on the way its nearest corner of the tee faces, and how near
 #: one of it is to lie over it. In the belly's folds, as the robot bows, the jeans' waist lies between two layers: out of the one, under the other.
 BEYOND_M, OVER_M = (0.012, 0.022, 0.032, 0.042, 0.052, 0.062, 0.072, 0.082, 0.092), 0.008
+#: The middle of a tee's back: within how far of the robot's, and how near a height a corner lies to be of it, m: the middle one of those, for
+#: the furthest back of them is a fold's.
+MIDDLE_M, NEAR_M = 0.05, 0.03
 
 
 def through(worn, laid):
@@ -43,3 +48,15 @@ def within(worn, laid, frames, faces):
                 inside |= (own @ shell[:, :3].T + shell[:, 3]).max(axis=1) < 0.0
         out.append(float(inside.mean()))
     return out
+
+
+def fallen(tee, heights):
+    """(how far in the middle of a hung `tee`'s back lies at the second of `heights` from the straight way between the first and the last, how far in a
+    cloth of no stiffness would, hung from the first over the last by its own weight down to the hem), m; `heights` over the pelvis, from the top."""
+    from coaxial.graphics import cloth_tee
+    middle = tee[(np.abs(tee[:, 0]) < MIDDLE_M) & (tee[:, 2] < 0.0)]
+    top, small, low = (float(np.median(middle[np.abs(middle[:, 1] - height) < NEAR_M, 2])) for height in heights)
+    straight = top + (low - top) * (heights[0] - heights[1]) / (heights[0] - heights[2])
+    # As much of it hangs under each height: its way out from the plumb line goes by what that weighs.
+    over = [math.log(height - cloth_tee.TEE_HEM_M) for height in heights]
+    return small - straight, top + (low - top) * (over[0] - over[1]) / (over[0] - over[2]) - straight

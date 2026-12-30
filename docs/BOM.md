@@ -11,7 +11,7 @@ and its printed frame (`machine/body/prints/`); written by
 | 14 | bond, epoxy: a print on its bone |
 | 6 | crank and horn, printed plates |
 | 4 | crank, printed |
-| 4.40 | filament paht_cf, kg |
+| 4.17 | filament paht_cf, kg |
 | 19 | gearbox B, 1:30 |
 | 4 | gearbox B45, 1:45 |
 | 21 | inverter 100 mm |
@@ -21,7 +21,7 @@ and its printed frame (`machine/body/prints/`); written by
 | 4 | pin 14 mm, the ankles' crosses |
 | 4 | pin 14 mm, the hips' trunnions |
 | 2 | pin 14 mm, the trunk's roll |
-| 127 | print, paht_cf |
+| 125 | print, paht_cf |
 | 3 | rod 12 mm |
 | 4 | rod 12 mm, bent |
 | 14 | rod end |
@@ -46,7 +46,7 @@ and its printed frame (`machine/body/prints/`); written by
 ## The frame, as it is put together
 
 - The limbs' bones are carbon tubes cut from stock, never prints.
-- Every printed piece is of `paht_cf`: 127 pieces, each with walls 1.26 mm
+- Every printed piece is of `paht_cf`: 125 pieces, each with walls 1.26 mm
   deep round a gyroid core filled to 15 %; what a bearing piece needs past
   that is not yet in this count.
 - A print that sits on a bone or on the foot's carbon plate is bonded there

@@ -29,8 +29,13 @@ to the same side (`tees.BOWED_DEG`), nothing else moved:
 | Joint | Least bend facing, right lie and wrong | Bowed one way |
 | --- | --- | --- |
 | knee | 28.3 | 30.4 |
-| elbow | 21.5 and 11.6 | 22.1 |
+| elbow, the other way round | 21.5 and 11.6 | 21.7 |
 | shoulder, its own angles | 20.6 and 12.3 | 22.8 |
+
+Bowed as the knee is, the elbow's cross stood 56 mm behind the arm. With the
+arms hanging it went into the back's plates from 44 degrees of the waist's turn
+on. Bowed the other way and 60 degrees round it stands up along the upper arm
+and clears them by 8 mm at the end of the turn (`elbow_hosed.BOWED_DEG`).
 
 There and back they lie alike to a tenth of a millimetre, seen along the joint.
 The hip turns through 210 degrees and its thigh's outlet is a straight riser:
