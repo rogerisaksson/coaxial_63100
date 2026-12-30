@@ -198,23 +198,39 @@ def _loop(figure):
                  tuple((k / n, at(k / n), to(k / n), UPRIGHT) for k in range(1, n + 1)))
 
 
-def tips(n, launched=0):
-    """`leasttime.Line`'s tip a node: the quad's, LAUNCH_ROOM_M over the floor over its first `launched`."""
+class Craft(NamedTuple):
+
+    """What a line is kept clear for: how high a craft's middle stands, how high its discs are over that, how far from it its
+    tips reach, m."""
+
+    stands: float
+    discs: float
+    reach: float
+
+
+def own():
+    """The quad's (`Craft`), as it is sized."""
+    return Craft(quad.SKID_M + quad.FOOT_M, quad.DISC_M - quad.DISC_HALF_M, quad.reach())
+
+
+def tips(n, launched=0, craft=None):
+    """`leasttime.Line`'s tip a node: the `craft`'s, the quad's unless told, LAUNCH_ROOM_M over the floor over its first `launched`."""
     room = np.where(np.arange(n) < launched, LAUNCH_ROOM_M, FLOOR_ROOM_M)
-    return np.stack([np.full(n, quad.SKID_M + quad.FOOT_M), np.full(n, quad.DISC_M - quad.DISC_HALF_M),
-                     np.full(n, quad.reach()), room], 1)
+    return np.stack([*(np.full(n, m) for m in craft or own()), room], 1)
 
 
-def standing(field, over=()):
-    """What stands on `field` grown by the quad's reach and ROOM_M, `leasttime.Line`'s rods and boxes; `over` more rods."""
-    r = quad.reach() + ROOM_M
+def standing(field, over=(), craft=None, room=ROOM_M):
+    """What stands on `field` grown by the `craft`'s reach, the quad's unless told, and `room`: `leasttime.Line`'s rods and boxes;
+    `over` more rods."""
+    reach = (craft or own()).reach
+    r = reach + room
     rods = [(x, z, crown + r, high + r) for x, z, high, crown in field.TREES] + list(over)
     car = math.hypot(grounds.CAR_M[0], grounds.CAR_M[2]) / 2.0
     rods += [(x, z, car + r, grounds.CAR_M[1] + r) for x, z, _heading in field.CARS]
     rods += [(x, z, side * math.sqrt(0.5) + r, high + r) for x, z, side, high in field.MASTS]
     boxes = [(x, z, wide / 2.0 + r, deep / 2.0 + r, ridge + r) for x, z, wide, deep, _wall, ridge in field.HOUSES]
     boxes += [(m[0], m[2], h[0] + r, h[2] + r, m[1] + h[1] + r) for hall in field.HALLS
-              for m, h in grounds.walls(hall)[0] if m[1] == h[1] and h[1] > quad.reach()]
+              for m, h in grounds.walls(hall)[0] if m[1] == h[1] and h[1] > reach]
     return rods, boxes
 
 

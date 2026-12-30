@@ -65,6 +65,10 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
 - A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
   520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
   the 700's does and less. One blade of the two bears 2 % more.
+- The heliquad is four of the helicopter's heads, each at a speed of its own: what
+  their blades and their belts' wheels sound lies in fours that beat. Beside the 700's
+  it is 8 dB softer at 63 Hz, 2 to 8 from 250 Hz to 2 kHz, as loud over that. The hull
+  hums at 92 Hz, a quarter of a wave, best in 9 m/s.
 - Where the flow leaves a wing it is 10 dB louder at a third of its Hz: by the
   lift it would have as it goes through the air, its propeller's wash with it. In
   that stand the aerobat's wheels, legs and tail.
@@ -153,7 +157,10 @@ and at no beat.
   on all 90 A, then is let go. The broken blades hit something every other turn or so, each
   turn takes 3 % of what the head holds, and their stumps drag it to a stand in 2.6 s.
 - The first blade to go throws the frame over. Two things held it upright that a broken head
-  has not: the disc's bearing on the ground, and the blades' own hold of the mast.
+  has not: the disc's bearing on the ground, and the blades' own hold of the mast. Dealt at
+  a venture that blow went against the frame's own way as often as not: of twelve, thrown
+  down 50 ms apart, three stood on their skids. Dealt the way the frame already goes, on
+  the side that rises, all twelve lie over; on the side that sinks ten stood, lifted there.
 - 30 to 66 knocks a second then, but each out of silence: the loudest of a tenth of a second
   stood 40 to 280 times over its middle, 5 to 18 in the film. What breaks was not there. A
   burst of small cracks at every hit brought that to 7 to 17 and was heard as too much, a

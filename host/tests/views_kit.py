@@ -55,7 +55,8 @@ VIEW_TIMEOUT = 120
 #: What a view draws that a tree builds once and keeps (`.cache`), built before the view is timed, and how long that
 #: may take, s: VIEW_TIMEOUT guards against a view that hangs, not against a fresh tree's first CAD build of the
 #: robot's mechanism (`coaxial.graphics.mecha_coax.meshes`) - past 240 s on a cold tree, the view 11 s after it.
-WARM, WARM_TIMEOUT = {'show_humanoid.py': 'from coaxial.graphics import mecha_coax; mecha_coax.meshes()'}, 1800
+WARM, WARM_TIMEOUT = {'show_humanoid.py': 'from coaxial.graphics import mecha_coax; mecha_coax.meshes()',
+                      'show_heliquad.py': 'from coaxial.graphics import heliquad; heliquad.warm_meshes()'}, 1800
 
 
 #: A view out of time says this many of its last lines.

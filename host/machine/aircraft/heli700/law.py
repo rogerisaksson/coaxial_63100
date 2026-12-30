@@ -8,7 +8,7 @@ from machine.aircraft.heli700.airframe import (ACROSS, AGAINST, ATT_KD, ATT_KP, 
                                                   IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, QUICK, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ, TICTOC_IN, TICTOC_RAD, W_TOP, WO_TURN,
-                                                  WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR, inflow_v0,
+                                                  WO_WIND, YAW_ACC, YAW_KD, YAW_KP, YAWS, CLEAR, inflow_v0,
                                                   WHOLE_MS2, asked_turn, gyred, held_back, pitched, rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.flown import flown_step
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, jerked, learnt,
@@ -39,6 +39,8 @@ class Core:
 
     #: The smooth target's quickness on this craft's attitude loop (`kit.quick`).
     quick = QUICK
+    #: What that has of its tail (`airframe.YAWS`).
+    yaws = YAWS
 
     def __init__(self):
         self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_HEAD, P.OUT_BASE)

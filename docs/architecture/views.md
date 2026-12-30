@@ -22,7 +22,7 @@ terminal/           python -m terminal: the loader (pages/ read, listed on the
 terminal/pages/     the front page's entries, a module each, in ORDER: SESSION,
                     BOARD ATTITUDE, SHAFT ANGLE, METER BRIDGE, MOTOR CONTROLLER
                     (GATE DRIVERS or ROTOR OBSERVER), THERMAL OBSERVER,
-                    HUMANOID, QUAD ACRO FLYING, HELICOPTER 3D FLYING,
+                    HUMANOID, QUAD 3D FLYING, HELICOPTER 3D FLYING,
                     ORNITHOPTER DUNE FLYING, AIRCRAFT XE AEROBATICS, BOARD CHAT
                     (CCC, the local model; or the board's tools over MCP),
                     SYSTEM ATLAS

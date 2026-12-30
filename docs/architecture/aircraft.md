@@ -1,20 +1,19 @@
 # Architecture: Aircraft
 
 The crafts beside the quad under `machine/aircraft/`: the helicopter, the
-ornithopter and the aerobat, a package each on the same parts. A craft's
-`airframe` compiles the craft's text (`lisp/aircraft/<craft>.lisp`, or the
-variant `COAXIAL_<KIND>` names) to the craft's numbers, card, drives and
+heliquad, the ornithopter and the aerobat, a package each on the same parts. A
+craft's `airframe` compiles the craft's text (`lisp/aircraft/<craft>.lisp`, or
+the variant `COAXIAL_<KIND>` names) to the craft's numbers, card, drives and
 MuJoCo XML; `sky` is the frame in MuJoCo, the quad's `Sky` stepped on the
-drives' speeds and the servos' controls; `law` is the SO(3) `Core`,
-`observer` the estimates the `Core` reads, `step` the law's pass on flat
-arrays compiled to C (`tools.cores.bodied`). A pass:
-`core.step(law, row, sky.state(), dt, reach)` answers the speeds and
-controls `sky.step` flies. The top-level modules the crafts share: the
-loops solved of a craft's blocks, the servos, the compiled law's layouts
-and primitives, the aerobat's form the compiler reads. The quad:
+drives' speeds and the servos' controls; `law` is the SO(3) `Core`, `observer`
+the estimates the `Core` reads, `step` the law's pass on flat arrays compiled to
+C (`tools.cores.bodied`). A pass: `core.step(law, row, sky.state(), dt, reach)`
+answers the speeds and controls `sky.step` flies. The top-level modules the
+crafts share: the loops solved of a craft's blocks, the servos, the compiled
+law's layouts and primitives, the aerobat's form the compiler reads. The quad:
 [quad](quad.md); the flight stack the crafts fly on - texts, compiler,
-kinematics, courses, wing, planner: [aerodynamics](aerodynamics.md).
-Findings: [aircraft](../findings/aircraft.md),
+kinematics, courses, wing, planner: [aerodynamics](aerodynamics.md). Findings:
+[aircraft](../findings/aircraft.md), [heliquad](../findings/heliquad.md),
 [aerobat](../findings/aerobat.md).
 
 Each module in its own words, as it stands:
@@ -40,6 +39,26 @@ says what the module does not.
 | helicopter/scraped | the runs down the runway the helicopter flies after its sweep, the blades touching it: the tic-toc carried along side on, the throw from side to side, the rows `sweep.Swept` goes on with |
 | helicopter/sky | the helicopter in MuJoCo, the quad's `Sky`: six command slots (two speeds, collective, two cyclic, tail pitch) through the servo rack, the drive spun under the rotors' loads (`pull.spin`), the rotor's thrust with ground effect, the tail's push, the rotor's drag torque; `_init_sky` the frame the ornithopter and the aerobat lay too |
 | helicopter/step | the helicopter's law as one branchless numpy pass over `so3_pack`'s arrays, compiled to C by `tools.cores.bodied`, a library a text (`HELI_TAG`) |
+
+## Heliquad
+
+| Module | Is |
+| --- | --- |
+| heliquad | a quad of variable pitch, 8.9 kg on four 63100 drives in one hull, a belt to each rotor: one speed, each rotor's pitch by its servo, either way up |
+| heliquad/airframe | the heliquad's numbers compiled from `heliquad.lisp`, a rotor's thrust, the four's push and moment, the drives' loads, the MuJoCo XML |
+| heliquad/law | the heliquad's `Core` on the helicopter's planner, a line's row told to it whole |
+| heliquad/line_rows | the kept show's figures, written by `tools/sim/heliquad_lines.py --write` |
+
+The views' own: `terminal/views/heliquad/shaft` turns a side's two rotors on one
+electronic shaft; `terminal/fusta_craft` serves any craft's flight to a page on
+another machine. The show is asked for in `tools/sim/heliquad_figures`, solved a
+figure at a time by `heliquad_laying`, kept and flown by `heliquad_lines`. The
+solids are `tools/render/heliquad_*`, a module a part of the craft: put together
+by `heliquad_solid` for the page and for a CAD program, weighed by
+`heliquad_weighed`, parted into prints by `heliquad_prints`, held still by
+`heliquad_held`; what moves of them, and how far, is
+`coaxial/graphics/heliquad_moved`. A commit that changes a craft holds it still
+first (`tools/dev/crafts_held`).
 
 ## Ornithopter
 

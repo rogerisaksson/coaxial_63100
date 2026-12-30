@@ -39,12 +39,17 @@ def solref_period(sag_m, gravity, floor_s=0.0):
     return max(float(floor_s), round(math.tau * math.sqrt(float(sag_m) / float(gravity)), 2))
 
 
-def blade_sag(weight_n, inertia, speed, radius_m):
-    """How deep, m, the tips of a rotor's two blades go into a floor that bears `weight_n` on them, the disc on edge: a tip
-    pushed up `d` is pulled back by what its blade is flung out with, `inertia * speed^2 / (2 radius^2)` N a metre - the
-    rotor's, kg m^2 at rad/s, a blade its half -, over the share of a turn it is down for, sqrt(2 d / radius) / pi each."""
+def blade_borne(depth_m, inertia, speed, radius_m, leant=1.0):
+    """What the tips of a rotor's two blades bear `depth_m` into a floor, N, the disc on edge, or `leant` to the floor by an angle of that
+    sine: a tip pushed up `d` is pulled back by what its blade is flung out with, `inertia * speed^2 / (2 radius^2)` N a metre - the rotor's, kg m^2
+    at rad/s, a blade its half -, over the share of a turn it is down for, sqrt(2 d / (radius leant)) / pi each."""
     k = inertia * speed * speed / (2.0 * radius_m * radius_m)
-    borne, root = weight_n / (4.0 / (3.0 * math.pi) * math.sqrt(2.0 / radius_m) * k), 1.0
+    return 4.0 / (3.0 * math.pi) * math.sqrt(2.0 / (radius_m * leant)) * k * depth_m * math.sqrt(depth_m)
+
+
+def blade_sag(weight_n, inertia, speed, radius_m):
+    """How deep, m, the tips of a rotor's two blades go into a floor that bears `weight_n` on them, the disc on edge (`blade_borne`)."""
+    borne, root = weight_n / blade_borne(1.0, inertia, speed, radius_m), 1.0
     for _ in range(ROOTED):                 # sqrt(d), whose cube is what is borne: Newton's, no power of the platform's
         root -= (root * root * root - borne) / (3.0 * root * root)
     return root * root

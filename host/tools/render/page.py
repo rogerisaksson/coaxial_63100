@@ -50,6 +50,7 @@ PAGES = {
     'gate_drivers': 'terminal.views.show_gate_drivers',
     'heli700': 'terminal.views.show_heli700',
     'helicopter': 'terminal.views.show_helicopter',
+    'heliquad': 'terminal.views.show_heliquad',
     'humanoid': 'terminal.views.show_humanoid',
     'orientation': 'terminal.views.show_orientation',
     'ornithopter': 'terminal.views.show_ornithopter',

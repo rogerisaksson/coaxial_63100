@@ -10,20 +10,23 @@ def test_figures_are_watched_from_beside_the_field(report):
     import numpy as np
     from coaxial.graphics import (aerobat as aero_gfx, engine, helicopter as heli_gfx,
                                   ornithopter as orni_gfx, quadcopter, scenery, shapes)
-    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, course, helicopter, ornithopter, quad, sweep
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, course, helicopter, heliquad, ornithopter, quad, sweep
+    from machine.aircraft.heliquad import laps
     from terminal.views import show_aerobat, show_helicopter, show_ornithopter, show_quad
     from terminal.views.aerobat import flight as aero_flown
     from terminal.views.helicopter import flight as heli_flown
+    from terminal.views.heliquad import flight as hq_flown
     from terminal.views.ornithopter import flight as orni_flown
     from terminal.views.quad import flight as quad_flown
-    report.check('all four aircraft run their own warm-ups before their course, two swept past the spectator first, '
+    report.check('all five aircraft run their own warm-ups before their course, two swept past the spectator first, '
                  'each rotary craft on its own dedicated line',
                  all(page.CARD == sweep.opened(c.CARD, c.SWEEP) + lap for page, c, lap in (
                      (heli_flown, helicopter, helicopter.COURSE_CARD), (orni_flown, ornithopter, ornithopter.COURSE_CARD)))
-                 and quad_flown.CARD == aerobatics.CARD + course.CARD and aero_flown.CARD == aerobat.CARD + airfield.CARD)
+                 and quad_flown.CARD == aerobatics.CARD + course.CARD and aero_flown.CARD == aerobat.CARD + airfield.CARD
+                 and hq_flown.CARD == heliquad.CARD + heliquad.COURSE_CARD)
     chased = {name: [quad_flown.lined({'card': card, 'row': k}) for k in range(len(card))] == [
         k >= n for k in range(len(card))] for name, card, n in (
-        ('quad', quad_flown.CARD, len(aerobatics.CARD)),
+        ('quad', quad_flown.CARD, len(aerobatics.CARD)), ('heliquad', hq_flown.CARD, len(heliquad.CARD)),
         ('helicopter', heli_flown.CARD, len(helicopter.CARD) + 1 + len(helicopter.SWEEP.then)),
         ('ornithopter', orni_flown.CARD, len(ornithopter.CARD) + 1), ('aerobat', aero_flown.CARD, len(aerobat.CARD)))}
     report.check('each page chases its course alone, the aerobat its laps and not its opening',
@@ -32,12 +35,14 @@ def test_figures_are_watched_from_beside_the_field(report):
     q_line = scenery.asked(grounds, quad_flown.ways(quad_flown.CARD))[0]
     h_line = scenery.asked(grounds, quad_flown.ways(heli_flown.CARD))[0]
     o_line = scenery.asked(grounds, quad_flown.ways(orni_flown.CARD))[0]
+    hq_line = scenery.asked(grounds, quad_flown.ways(hq_flown.CARD))[0]
     report.check('each page draws the distinct line its lap\'s giver flies',
                  quad_flown.ways(quad_flown.CARD) is True
                  and quad_flown.ways(heli_flown.CARD) == course.HELI_WAYS
                  and quad_flown.ways(orni_flown.CARD) == course.ORNI_WAYS
                  and np.array_equal(h_line, scenery.asked(grounds, course.HELI_WAYS)[0])
                  and np.array_equal(o_line, scenery.asked(grounds, course.ORNI_WAYS)[0])
+                 and quad_flown.ways(hq_flown.CARD) == laps.line.ways and not np.array_equal(q_line, hq_line)
                  and not np.array_equal(h_line, q_line)
                  and not np.array_equal(o_line, q_line)
                  and not np.array_equal(h_line, o_line))

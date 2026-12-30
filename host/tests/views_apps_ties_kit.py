@@ -10,7 +10,7 @@ def page_of(tree, name):
 
 
 def craft_of(name):
-    """The craft the page `name` flies: the control system it lays (its COMPILED), the helicopter's page the 700 class one."""
+    """The craft the page `name` flies: the control system it lays (its COMPILED), the quad's page the heliquad, the helicopter's the 700 class one."""
     return importlib.import_module('terminal.pages.%s' % name).COMPILED
 
 
@@ -42,7 +42,7 @@ def test_each_page_comes_to_its_own(report):
     rows = dict(atlas_calls.named(ast.parse("import x\nx.y = 1\ndef main():\n    x.go()\nif __name__ == '__main__':\n"
                                             "    main()\nelse:\n    x.seen()\n")))
     scripts = [k for keys in reached.values() for k in keys if k.endswith('::' + atlas_calls.SCRIPT)]
-    quad_main = sorted(scene.short(tree, p) for p in flyers if 'host/terminal/views/show_quad.py::main' in reached[p])
+    quad_main = sorted(scene.short(tree, p) for p in flyers if 'host/terminal/views/show_heliquad.py::main' in reached[p])
     report.check("a module imported runs its own code, a script's guard not - its else does -, the guard a row "
                  "of its own: no page comes to what another page's view runs as a script",
                  rows[''] == ['x', 'x.seen', 'x.y'] and rows[atlas_calls.SCRIPT] == ['main'] and not scripts

@@ -37,16 +37,16 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
 
     # A craft queued as WAITING behind a compiling humanoid must remain pickable without locking out the view.
     from terminal import loader, menu, menu_roster
-    quad_at = menu_roster.MACHINES.index('quad')
+    quad_at = menu_roster.MACHINES.index('heliquad')
     with compiling.LOCK:
         compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
-        compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
+        compiling.STATE['heliquad'] = [0.0, 'WAITING', 0.0]
     try:
         quad_pick = menu.chosen({'picked': 0, 'who': None}, quad_at)
     finally:
         with compiling.LOCK:
             compiling.STATE.pop('robot', None)
-            compiling.STATE.pop('quad', None)
+            compiling.STATE.pop('heliquad', None)
 
     stop = threading.Event()
     stop.set()

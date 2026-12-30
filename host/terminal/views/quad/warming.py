@@ -6,12 +6,15 @@ from terminal.views.quad import flight as qflight
 
 def warm_tracks(flown, flight, craft):
     """Lay the lines of `craft`'s flights (`flown`) before its first pass: the quad's own plans, a sweep's, an airfield's, a
-    lap's and its speeds in the sphere the craft's pull of `flight` gives it."""
+    lap's and its speeds in the sphere the craft's pull of `flight` gives it; whatever line a figure carries its laying of
+    (`lays`)."""
     from machine.aircraft import course, planned, raced, sweep
     givers = [row[1] for row in flown.CARD]
     if raced.line in givers:
         raced.whole(raced.LAPS)
         planned.kept('figures')
+    for lays in {giver.lays for giver in givers if hasattr(giver, 'lays')}:
+        lays()
     for giver in givers:
         if 'swept' in getattr(giver, 'keywords', {}):
             sweep.line(giver.keywords['swept'])

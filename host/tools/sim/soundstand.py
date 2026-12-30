@@ -31,7 +31,7 @@ PLAN = ((0.0, 0.0, 0.2, 0.0, False), (1.0, 1.0, 0.2, 0.0, False), (2.0, 1.0, 0.3
         (2.6, 1.25, 1.0, 0.0, False), (2.7, 1.0, 0.35, 0.0, False), (3.2, 1.05, 0.4, 16.0, True), (5.2, 1.05, 0.4, 16.0, True),
         (5.4, 1.0, 0.2, 8.0, False), (6.4, 0.0, 0.0, 0.0, False))
 #: Each craft's drives' speed held up, rad/s, each next one's a share faster; what one takes at that, A.
-SPIN, APART, AMPS = {'quad': 420.0, 'helicopter': 650.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 450.0}, 0.01, 30.0
+SPIN, APART, AMPS = {'quad': 420.0, 'heliquad': 700.0, 'helicopter': 650.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 450.0}, 0.01, 30.0
 #: Where it hangs, m: left of the ear, over the floor, before it; how it is banked, the cosine and the sine; its tail's pitch as its
 #: head's is none, and the more by it.
 STANDS_M, BANKED, TAIL = (-18.0, 4.0, 6.0), (0.8, 0.6), (0.1, 0.3)

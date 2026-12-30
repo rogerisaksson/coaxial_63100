@@ -230,7 +230,7 @@ class Flight:
                 raise failed
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
-            self.t, self.epoch, self.aim, self.frame = 0.0, 0, gimbal.REST, self.sky.state()
+            self.t, self.epoch, self.aim, self.turn_was, self.frame = 0.0, 0, gimbal.REST, None, self.sky.state()
             self.seat = gimbal.seated(craft.__name__.rpartition('.')[2])
             self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
         except BaseException:
@@ -259,8 +259,10 @@ class Flight:
         of the pace. Emulated boards are handed the rotors' asks after it (`Mirrored`)."""
         for self.t, self.frame in self.flown.passed(self.rotors, self.sky, self.route, self.law,
                                                     self.flight, self.t, qflight.STEP_S):
-            self.aim = self.frame['aim'] = gimbal.step(self.aim, self.frame['turn'], self.frame['vel'], qflight.STEP_S, self.seat)
-        went_on(self)
+            turn, was = self.frame['turn'], self.turn_was
+            self.aim = self.frame['aim'] = gimbal.step(self.aim, turn, self.frame['vel'], qflight.STEP_S, self.seat, was)
+            self.turn_was = turn.copy()                                    # the frame's own is written over, a step on
+            went_on(self)
         if self.mirror is not None:
             self.mirror.asked(self.rotors)
         return 0.0

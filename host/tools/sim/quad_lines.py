@@ -61,7 +61,7 @@ def _kept_figures():
     return line, UNIT_M * np.array(row['at'], float)
 
 
-def _kept(names, line, points):
+def kept_row(names, line, points):
     """A line as it is kept: its pieces by `names`, its places in UNIT_M."""
     return {'pieces': tuple((n, p.spans, round(float(p.seconds), 6)) for n, p in zip(names, line.pieces)),
             'at': tuple(tuple(int(round(float(c) / UNIT_M)) for c in p) for p in points)}
@@ -101,7 +101,7 @@ def onward(name):
     points = np.vstack([kept[-quad_lap.JOINED - 1:-1], guess[began:]])
     rows = []
     for line, points, _which in quad_tries.holding([(line, points, 0.0)], (ONWARD_SHAKES, 0), lt.HOPE, (), ONWARD_SEEDS):
-        rest = _kept([None, *names[cut:]], line, points)
+        rest = kept_row([None, *names[cut:]], line, points)
         rows.append(_paced({'pieces': (*before, *rest['pieces'][1:]), 'at': (*row['at'][:node], *rest['at'][quad_lap.JOINED:])}))
     return _soonest('figures', [{'figures': row} for row in rows])
 
@@ -116,7 +116,7 @@ def alone(word):
     if not done:
         return None
     line, points = min(done, key=lambda got: got[0].line_seconds())
-    return _paced(_kept([f.name for f in figures], line, points))
+    return _paced(kept_row([f.name for f in figures], line, points))
 
 
 def _breaks(line, points):
@@ -187,7 +187,7 @@ def homed():
             *(p.seconds for p in begun.pieces[:begins]), *(p.seconds for p in pieces[begins:last]), *seconds])]
         through = np.vstack([points[:n], at[n:m], places])
         if whole.bounds_hold(through):
-            rows.append(_paced(_kept(names, whole, through)))
+            rows.append(_paced(kept_row(names, whole, through)))
     return _nearest(rows)
 
 
@@ -237,9 +237,9 @@ def _paced(row):
 def _course():
     """The course's rows: its lap the shortest, each of its ways the one flown best with the other's shortest."""
     lap, points, _which = quad_tries.shortest([(*quad_lap.lapped(seconds), 0.0) for seconds in quad_lap.LAP_S], quad_lap.LAP_SHAKES)
-    row = dict(_kept(['lap'], lap, points), gates=tuple(int(w.near) for w in lap.windows))
-    offs = [(_kept(['off', 'join'], line, at), int(k)) for line, at, k in quad_lap.off_the_pad(lap, points)]
-    outs = [(_kept(['leave', 'out'], line, at), int(k)) for line, at, k in quad_lap.onto_the_stand(lap, points)]
+    row = dict(kept_row(['lap'], lap, points), gates=tuple(int(w.near) for w in lap.windows))
+    offs = [(kept_row(['off', 'join'], line, at), int(k)) for line, at, k in quad_lap.off_the_pad(lap, points)]
+    outs = [(kept_row(['leave', 'out'], line, at), int(k)) for line, at, k in quad_lap.onto_the_stand(lap, points)]
 
     def whole(off, out):
         """The course with those two ways."""
@@ -263,7 +263,7 @@ def laid(name, begin=None, home=False):
     done = [quad_tries.laid((line, points, 0, (0, 0), lt.HOPE, ()))
             for line, points in (_kept_figures(), quad_figures.laid_out(limits()))]
     line, points = min((got for got in done if got[1] is not None), key=lambda got: got[0].line_seconds())
-    return {'figures': _paced(_kept([f.name for f in quad_figures.FIGURES], line, points))}
+    return {'figures': _paced(kept_row([f.name for f in quad_figures.FIGURES], line, points))}
 
 
 def write(lines):
@@ -295,9 +295,9 @@ def held():
     off_s, out_s = kept['off']['pieces'][0][2], kept['out']['pieces'][-1][2]
     lines = {
         'figures': _kept_figures()[0], 'lap': lap,
-        'off': quad_lap.way_at(lap, points['lap'], a=first, b=join, seconds=off_s, off=True,
+        'off': quad_lap.way_at(lap, points['lap'], (first, join), seconds=off_s, off=True,
                                near=quad_lap.off_near(step, (join - first) * step)),
-        'out': quad_lap.way_at(lap, points['lap'], a=leave, b=first, seconds=out_s, off=False, near=quad_lap.out_near(step, out_s))}
+        'out': quad_lap.way_at(lap, points['lap'], (leave, first), seconds=out_s, off=False, near=quad_lap.out_near(step, out_s))}
     for name, line in lines.items():
         line.pieces = [p._replace(seconds=seconds) for p, (_part, _spans, seconds) in zip(line.pieces, kept[name]['pieces'])]
         line = line.renoded(np.zeros((line.n, 3)), [spans for _part, spans, _seconds in kept[name]['pieces']])[0]

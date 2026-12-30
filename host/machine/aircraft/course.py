@@ -94,12 +94,21 @@ def _span(a, b, u):
     return tuple(out)
 
 
+class Solved(NamedTuple):
+
+    """A craft's own lap solved whole (`raced.kept_lap`), in place of its crossings: its places, and where along them it crosses
+    each gate."""
+
+    at: tuple
+    marks: tuple
+
+
 @functools.lru_cache(maxsize=16)
 def track(ways=None) -> dict[str, Any]:
-    """The course's line through its gates (`laid`): the quad's kept lap, or a craft's own crossings `ways` (`HELI_WAYS`,
-    `ORNI_WAYS`), smoothed."""
-    if ways is None:
-        return laid(*raced.kept_lap())
+    """The course's line through its gates (`laid`): the quad's kept lap, a craft's own (`Solved`), or its own crossings `ways`
+    (`HELI_WAYS`, `ORNI_WAYS`), smoothed."""
+    if ways is None or isinstance(ways, Solved):
+        return laid(*(ways or raced.kept_lap(*raced.own())))
     fine, marks, gates = [], [], grounds.GATES
     count = len(gates)
     rises = [SLOPE * (gates[(i + 1) % count][1] - gates[i - 1][1]) / (
@@ -242,7 +251,7 @@ def craft_card(ways, by, spool_s=SPOOL_S):
         """The lap's row for now."""
         return flown(route, track(ways), LAPS, 'lapped', by)
 
-    return _card(carrying(giver, ways=ways, by=by), spool_s)
+    return carded(carrying(giver, ways=ways, by=by), spool_s)
 
 
 def craft_setup(craft, ways, smooth_pole, laid_g=math.inf):
@@ -380,7 +389,7 @@ def flown(route, line_, laps, word, by, most_m_s=math.inf):
 _LEVEL = (('level', GRID, 1.5, 1.0, 'held'), ('descend', OVER, 1.5, 1.5, ''), ('land', PRESSED, 3.0, 3.0, ''))
 
 
-def _card(giver, spool_s=SPOOL_S, down=_LEVEL, ends='lapped'):
+def carded(giver, spool_s=SPOOL_S, down=_LEVEL, ends='lapped'):
     """The course's flight on `giver`'s line: off its pad straight into its laps on all its sphere, till it `ends`, and
     `down`; its rotors' speed asked over SPOOL_S at the most of the `spool_s` they have to come to it."""
     return (('idle', DOWN, 2.0, 0.0, 'fit'), ('spool', PRESSED, spool_s, min(spool_s, SPOOL_S), 'turning'),
@@ -389,4 +398,4 @@ def _card(giver, spool_s=SPOOL_S, down=_LEVEL, ends='lapped'):
 
 #: The quad's course flight; the helicopter and ornithopter build their own `COURSE_CARD` and `COURSE_SPHERE`
 #: (`craft_setup`).
-CARD = _card(raced.line, 0.60, (('land', PRESSED, 2.6, 2.6, ''),), 'lapped held')
+CARD = carded(raced.line, 0.60, (('land', PRESSED, 2.6, 2.6, ''),), 'lapped held')

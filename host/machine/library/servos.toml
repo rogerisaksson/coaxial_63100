@@ -43,6 +43,18 @@ dead_band_deg = 0.08
 mass_kg = 0.073
 travel_deg = 60.0
 
+[X12_708]
+# KST brushless micro cyclic (a 380-420 helicopter's swashplate), 23 x 12 x 27.5 mm, 20 g. KST's X12-708 sheet: 6.3 kgf cm at 6.0 V, 9.3 at 8.4 V; its
+# sellers' pages: 0.09 s and 0.07 s, 1520 us at 333 Hz, 50 deg either way. No page read states the dead band: 0.1 deg is taken.
+volts = [6.0, 8.4]
+seconds_60deg = [0.09, 0.07]
+stall_nm = [0.6178, 0.9120]
+neutral_us = 1520
+frame_hz = 333
+dead_band_deg = 0.1
+mass_kg = 0.020
+travel_deg = 50.0
+
 [BLS272SV]
 # Heli cyclic. futabausa.com BLS272SV spec sheet: 0.09 s / 11.2 kgf cm at 6.6 V, 0.08 s at 7.4 V;
 # 7.4 V torque 166 oz in (AMain's listing). Frame: Spirit System's servo list, Futaba's 1520 us

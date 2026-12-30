@@ -15,7 +15,7 @@ configs via `machine.solver` and caching in `.cache/compiled/`.
 import os
 
 from machine.aircraft import (aerobat_form as _aerobat_form, airframes, compile_control, compile_drive as _drive, compile_heli700,
-                              compile_parts, design as _d, polars, servoed)
+                              compile_parts, design as _d, heliquad_blocks, heliquad_form, polars, servoed)
 from machine.aircraft.compile_drive import hovering, pull_config, world_step_s
 from machine.aircraft.heli_form import form as _heli_form, weighed_rows as _heli_weighed
 from machine.body import mechatronics
@@ -58,7 +58,8 @@ MAX_SYS_K = round(_d.MAX_SYS_K_PWM_SHARE * float(_INV['pwm_hz']), 1)
 #: The compiler's own files beside the spec's and the solver's (`mechatronics.craft_sources`): a build's and a craft file's
 #: cache is laid anew where one of them changes.
 _LAID_BY = (os.path.abspath(__file__),) + tuple(os.path.abspath(str(m.__file__)) for m in (
-    airframes, polars, _d, _aerobat_form, _heli_form, _heli_weighed, _drive, servoed, compile_control, compile_heli700, compile_parts))
+    airframes, polars, _d, _aerobat_form, _heli_form, _heli_weighed, _drive, servoed, compile_control, compile_heli700, compile_parts, heliquad_blocks,
+    heliquad_form))
 
 
 def build_aircraft(crafts=None):

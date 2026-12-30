@@ -26,6 +26,15 @@ diameter_m = 1.250
 chord_m = 0.0568
 blades = 2
 
+# The heliquad's: two bought blades of a 400 helicopter's a rotor, MS Composit RAPID2 FBL 385: 385 mm from its bolt's hole to its tip, a straight chord of
+# 43, 6.5 mm thick, 43 g; its root 5 mm thick on a 3 mm bolt, that 42 mm from the shaft.
+[rotor_427_2b]
+diameter_m = 0.854
+chord_m = 0.043
+blades = 2
+blade_kg = 0.043
+bolt_m = 0.042
+
 [tail_110]
 extends = "rotor_550"
 diameter_m = 0.220

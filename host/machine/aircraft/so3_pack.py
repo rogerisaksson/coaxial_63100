@@ -63,11 +63,11 @@ def tag_of(lisp_path):
     return ''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in stem)
 
 
-def buffers(mem_n, out_n):
+def buffers(mem_n, out_n, in_n=IN_SIZE):
     """Allocate `(mem, inp, out, mem_v, inp_v, out_v)` contiguous float64 buffers and memoryviews."""
     os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
     import numpy as np
-    mem, inp, out = np.zeros(mem_n), np.zeros(IN_SIZE), np.zeros(out_n)
+    mem, inp, out = np.zeros(mem_n), np.zeros(in_n), np.zeros(out_n)
     return mem, inp, out, memoryview(mem), memoryview(inp), memoryview(out)
 
 

@@ -16,7 +16,7 @@ import math
 
 from coaxial.control import motion
 from coaxial.control.motion import SETTLE_S
-from machine.aircraft import pull
+from machine.aircraft import pull, quad
 from tools.cores.stand import ANGLE_WRAP
 
 #: Where a rotor's drive stands, but for a start's own (`Start`).
@@ -155,9 +155,9 @@ def _driven(rotor, idle):
 
 
 def spooled(rotor, volts, dt, idle):
-    """A rotor on its way to `idle`, rad/s, a pass: started as a stepper is - its vector turned up to the idle, then the
-    law's estimate on its back-EMF - and driven once its loop has it; one that turns too fast to be caught on the flight's
-    clamp run down first; a driven one kept there."""
+    """A rotor on its way to `idle`, rad/s, a pass: started as a stepper is - its vector turned up to the idle, a quad's at the
+    most, then the law's estimate on its back-EMF - and driven once its loop has it, that takes it the rest of the way; one
+    that turns too fast to be caught on the flight's clamp run down first; a driven one kept there."""
     drive = rotor['rig'].board.drive
     amps = pull.caught(rotor['w'], rotor.get('rotor', pull.ROTOR), START_A, drive.params()['drv_w_hi'])
     if rotor['run'] == DRIVEN or (rotor['run'] == FREE and amps > pull.I_MAX):
@@ -165,7 +165,7 @@ def spooled(rotor, volts, dt, idle):
         turned(rotor, dt)
         return
     if not isinstance(rotor['run'], Start):
-        _begun(rotor, amps, idle * rotor['pairs'], volts)
+        _begun(rotor, amps, min(idle, quad.IDLE_RAD_S) * rotor['pairs'], volts)
     was, up_s, left = rotor['run'], start_s(rotor), dt
     now = Start(was + dt)
     if was < up_s <= now:

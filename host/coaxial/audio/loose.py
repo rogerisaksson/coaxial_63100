@@ -1,6 +1,7 @@
 """What is loose on a helicopter, what that strikes, and how its canopy hums, off its own form.
 
     loose.head(kg, gravity)                    # a `Loose` of its head: clicks in its grips, a servo's tremble, a small screw and a lead in its canopy
+    loose.grips(kg, gravity)                   # ... of a head that stands off its hull, out on an arm: its grips and its servo alone
     loose.tail(loose.BELT_700, heli, tube)     # ... of its tail: its belt's slack strand in its boom
     loose.hollow(long_m, half_m, mouth_m)      # its canopy's hum by the wind, an airframe's noise's law (sound_score.h's SD_OF_SHED)
 
@@ -79,6 +80,11 @@ class Tube(NamedTuple):
 
 #: The 700's; the 550's as drawn.
 BOOM_700, BOOM_550 = Tube(form.BOOM.r, form.BOOM.wall, form.BOOM.root - form.BOOM.end), Tube(0.011, 0.001, 0.70)
+
+
+def grips(kg, gravity):
+    """What is loose at a head that bears `kg` out on an arm: a blade's click in its grip, a servo's tremble."""
+    return Loose(CLICK_PA, SHAKE_PA, hangs=kg * gravity)
 
 
 def head(kg, gravity):

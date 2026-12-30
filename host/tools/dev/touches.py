@@ -3,13 +3,14 @@ from tools.dev.suites import HEATED, OLLAMA, QUADS, VIEWS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT_CLIENT, BORNE,
                                     BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER,
                                     CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
-                                    EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, FINGER, GROUND, GVS, HELI700_FLOWN, HANDS, HELICOPTER, HOTSWAP, KERNEL,
+                                    EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, FINGER, GROUND, GVS, HELI700_FLOWN, HANDS, HELICOPTER, HELIQUAD,
+                                    HELIQUAD_DRIVES, HOTSWAP, KERNEL,
                                     LAYOUT, LEAP, LIBM, MCP, MIRRORS, MODBUS_CORE, MPPI_CORE, NATIVE, NATIVE_BODY, NATIVE_HEAT,
                                     NATIVE_SYSID, OLLAMA_LINK, OLLAMA_RUNNER, ORTHO, PAINT, PARITY, PLACED, PLATFORM,
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
                                     SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED,
                                     SOUND, SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
-                                    VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WALKED, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
+                                    VERIFIED, VIEWS_FLOOR, VIEWS_FRONT, VIEWS_HUMANOID, VIEWS_KEYS, WALKED, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_boots import BOOTS
 from tools.dev.touches_cores import CORES
@@ -82,6 +83,9 @@ TOUCHES = (
     ('host/lisp/aircraft/helicopter.lisp',     (HELICOPTER, STRUCTURE)),
     ('host/lisp/aircraft/heli700.lisp',        (HELI700_FLOWN, STRUCTURE)),
     ('host/lisp/aircraft/flights/heli700.lisp', (HELI700_FLOWN, STRUCTURE)),
+    ('host/lisp/aircraft/heliquad.lisp',       (HELIQUAD, HELIQUAD_DRIVES, STRUCTURE)),
+    ('host/lisp/aircraft/flights/heliquad.lisp', (HELIQUAD, HELIQUAD_DRIVES, STRUCTURE)),
+    ('host/terminal/views/heliquad/',          (HELIQUAD, HELIQUAD_DRIVES, VIEWS_FRONT, STRUCTURE)),
     ('host/lisp/aircraft/ornithopter.lisp',    (HELICOPTER, STRUCTURE)),
     ('host/tools/cores/mppi',                  (MPPI_CORE, HELICOPTER, STRUCTURE)),
     ('mppi/',                                  (MPPI_CORE, HELICOPTER, STRUCTURE)),

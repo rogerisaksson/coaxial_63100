@@ -19,7 +19,7 @@ from tools.dev import background  # noqa: E402
 from tools.render import banded, heli_solids, heli_wired  # noqa: E402
 
 #: The box the leads run in, mm.
-LOW, HIGH = (-64.0, 24.0, -64.0), (64.0, 200.0, 192.0)
+LOW, HIGH = (-64.0, 24.0, -64.0), (64.0, 200.0, 280.0)
 #: What of the wiring stands itself, and is no lead or what one lies in.
 STANDS = ('link plug', 'servo supply', *(name for name in heli_wired.PARTS if name.startswith('box ')))
 #: Every how many of a line's places is told in the table, between the first and the last, that say which way it leaves its ends.

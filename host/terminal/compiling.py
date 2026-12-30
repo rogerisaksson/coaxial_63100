@@ -42,6 +42,7 @@ PAGE_WARMED = {
     'humanoid': ('raster',),
     'quad': ('raster',),
     'helicopter': ('raster',),
+    'heliquad': ('raster',),
     'ornithopter': ('raster',),
     'aerobat': ('raster',),
     'atlas': ('raster',),

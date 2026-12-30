@@ -372,7 +372,8 @@ class Commissioning:
              seconds=_cf.FLUX_SECONDS):
         """lambda from an I/f spin, backing off accel if a flywheel slips poles. A rotor light on its bearings swings in the held vector, all
         but undamped, and its back-EMF's mean with it: 0.82 of a 4530's flux over two swings of 9 Hz. How far the voltages stray is told
-        with their means, and the back-EMF's square is both."""
+        with their means, and the back-EMF's square is both. The vector is brought down as it was brought up: let go at speed, a 4035's
+        rotor coasted on through the next step's hold, and a turn of it was lost to the count of its poles, 9 for 7."""
         self._stage()
         p = self.drive.params()
         r, ld, lq = p['motor_r'], p['motor_ld'], p['motor_lq']
@@ -392,6 +393,7 @@ class Commissioning:
             w = self._window(omega / rate + _cf.FLUX_SETTLE_PAD_S, seconds)
             state = self.drive.state()
             self.drive.write(omega_target=0.0)
+            self._waited(omega / rate)
             self.drive.off()
             f = w['fields']
             iid, iq, vd, vq = (f[k]['mean'] for k in ('id', 'iq', 'vd', 'vq'))

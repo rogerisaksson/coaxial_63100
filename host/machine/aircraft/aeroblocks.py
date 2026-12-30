@@ -17,6 +17,9 @@ AERO_BLOCKS = {
     'tail_rotor': _sp('boom_arm radius tail_gear pitch_limit k_thrust k_drag rotor_inertia yaw_slew servo_frame'),
     'rotors': _sp('rotors arm_length disc_height disc_radius disc_half_height k_thrust k_drag '
                   'inflow_j0 blade_pitch prop_inertia'),
+    'collective_rotors': _sp('rotors hub_x hub_z cant disc_height radius gear collective_limit stall_limit k_thrust k_drag '
+                             'k_pitch k_roll k_yaw turn_share tilt_share profile_drag_share induced_drag_share inflow_j0 '
+                             'inflow_floor blade_pitch rotor_inertia drive_torque pitch_slew roll_slew yaw_slew servo_frame excursion'),
     'flapping_wings': _sp('wing_span wing_chord shoulder_x fore_z aft_z shoulder_y '
                           'stroke_limit pitch_limit sweep_fold_limit k_thrust k_lift '
                           'k_pitch k_roll k_yaw k_drag rotor_inertia blade_pitch inflow_j0 '
@@ -174,9 +177,10 @@ def _whole(out, amap, rmap):
 
 def _aerodynamics(out, c):
     """The aerodynamics' blocks whole for their kind of craft, and its most thrust named for what its text asks later."""
-    kind = next((k for k in ('rotors', 'main_rotor', 'flapping_wings', 'aero_surfaces') if k in out), None)
-    req = (('airframe',) if out['name'] == 'shared' and not kind else ('rotors', 'airframe')
-           if kind == 'rotors' else (kind, 'airframe', 'drive_load')
+    many = ('rotors', 'collective_rotors')               # a motor a rotor, its torque the most its board's amps give
+    kind = next((k for k in (*many, 'main_rotor', 'flapping_wings', 'aero_surfaces') if k in out), None)
+    req = (('airframe',) if out['name'] == 'shared' and not kind else (kind, 'airframe')
+           if kind in many else (kind, 'airframe', 'drive_load')
            if kind in ('flapping_wings', 'aero_surfaces')
            else ('main_rotor', 'tail_rotor', 'airframe', 'drive_load'))
     if any(b not in out for b in req):
@@ -185,10 +189,10 @@ def _aerodynamics(out, c):
         c.symbols[RADIUS] = out[kind]['radius']
     c.main_rotor = out.get('main_rotor')
     if kind:
-        tau = _ROTOR_MAX_NM if kind == 'rotors' else out['drive_load']['main_ceiling']
+        tau = out[kind].get('drive_torque', _ROTOR_MAX_NM) if kind in many else out['drive_load']['main_ceiling']
         w2 = tau / max(out[kind]['k_drag'], 1e-9)
         c.symbols['MAX_SYS_THRUST'] = (out[kind]['k_thrust']
-                                       * (out[kind].get('rotors', 4.0) if kind == 'rotors' else 1.0) * w2)
+                                       * (out[kind].get('rotors', 4.0) if kind in many else 1.0) * w2)
 
 
 def _dynamics(out, c):

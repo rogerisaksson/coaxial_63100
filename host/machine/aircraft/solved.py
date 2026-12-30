@@ -83,6 +83,9 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
         q_main = aero['drive_load']['main_ceiling'] * mr['k_drag'] * mr['main_gear'] * w_m2
         yaw = max(0.0, tr['boom_arm'] * tr['k_thrust'] * w_t2 - q_main)
         return {**_slewed(mr, {'pitch': cyclic, 'roll': cyclic}), **_slewed(tr, {'yaw': yaw})}
+    if 'collective_rotors' in aero:
+        cr = aero['collective_rotors']
+        return _slewed(cr, {'pitch': cr['k_pitch'] * w_m2, 'roll': cr['k_roll'] * w_m2, 'yaw': cr['k_yaw'] * w_m2})
     if 'flapping_wings' in aero:
         fw = aero['flapping_wings']
         w_sq = 0.5 * (w_m2 + w_t2)
@@ -108,13 +111,18 @@ def yaw_acc(aero, dynamics):
     return drive(aero, dynamics, None, None)['yaw'][0] / dynamics['rigid_body']['inertia_yy']
 
 
+def _missed(aero, targets):
+    """The miss of its attitude that all a craft's drive answers, rad: its own block's, else the crafts'."""
+    return next((block['excursion'] for block in aero.values() if isinstance(block, dict) and 'excursion' in block), math.radians(float(targets['excursion_deg'])))
+
+
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
     """`{axis: (Loop, needs, ceilings)}` for `pitch`, `roll` and `yaw` on unit inertia."""
     body, gov = dynamics['rigid_body'], dynamics['governor']
     zeta = max(float(targets['damping_ratio']), loops.lqr_zeta(design.ATT_LQR_VEL_W))
     mf, cf, ff = float(targets['motion_factor']), float(targets['cascade_factor']), float(targets['fall_factor'])
     delay_rad = math.radians(float(targets['delay_phase_deg']))
-    excursion = math.radians(float(targets['excursion_deg']))
+    excursion = _missed(aero, targets)
     dead_s = DEAD_STEPS * gov['step_time'] + servo_hold(aero)
     slew = 'rotor slew' if 'rotors' in aero else 'servo slew'
 

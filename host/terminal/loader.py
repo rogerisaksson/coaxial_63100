@@ -26,13 +26,14 @@ HANDED = 65
 #: take codes past the list.
 FIRST = 101
 #: The pages with a model of their own, that read no board's mesh.
-OWN_MODEL = ('humanoid', 'quad', 'helicopter', 'ornithopter', 'aerobat')
+OWN_MODEL = ('humanoid', 'quad', 'helicopter', 'heliquad', 'ornithopter', 'aerobat')
 #: A megabyte and a gigabyte, bytes; Linux's page count of this process.
 MIB, GIB, STATM = 2**20, 2**30, '/proc/self/statm'
 #: Single-worker 3D GPU renderers `(module, function, laid)` pre-warmed on menu hover or direct CLI launch.
 HOVER_AHEAD = {
     'imu': ('coaxial.draw.easel', 'render', False),
     'quad': ('coaxial.graphics.quadcopter', 'render', True),
+    'heliquad': ('coaxial.graphics.heliquad', 'render', True),
     'helicopter': ('coaxial.graphics.heli700', 'render', True),
     'ornithopter': ('coaxial.graphics.ornithopter', 'render', True),
     'aerobat': ('coaxial.graphics.aerobat', 'render', True),

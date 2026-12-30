@@ -104,7 +104,8 @@ def test_parts_in_one_another_are_told_and_how_much(report):
 
 
 def test_a_print_is_told_to_hang_where_it_does(report):
-    """A cone that leans 44 degrees off upright and a bore's roof: none; one that leans 48, a shelf 9 mm out: told, as broad as they are; one too tall for its printer."""
+    """A cone that leans 44 degrees off upright and a bore's roof: none; one that leans 48, a shelf 9 mm out, a window's straight head in a thin wall: told, as far as each is bridged
+    over nothing; one too tall for its printer."""
     import cadquery as cq
     from tools.render import cad, overhung
     up = (0.0, 0.0, 1.0)
@@ -120,18 +121,45 @@ def test_a_print_is_told_to_hang_where_it_does(report):
     bored = cq.Workplane('XY').box(30, 30, 30).cut(cq.Workplane('XZ').circle(3.0).extrude(40.0, both=True))
     fine = {'44 degrees': said(cone(44.0)), 'a 6 mm bore': said(bored)}
     report.check('what leans 44 degrees, and a bore 6 mm across, ask for no support', not any(fine.values()), str(fine))
-    broad = overhung.broadest(overhung.stood(1e3 * cad.told(shelf), up))
-    report.check('a shelf 9 mm out hangs 9 mm', abs(broad - 9.0) < 0.05 and len(said(shelf)) == 1, '%.2f mm' % broad)
+
+    def bridged(solid):
+        """How far, mm, a printer would bridge over nothing in it."""
+        return overhung.bridged(overhung.stood(1e3 * cad.told(solid), up))
+    report.check('a shelf 9 mm out, that one side alone bears, is as bad as a bridge of 18', abs(bridged(shelf) - 18.0) < 0.05 and len(said(shelf)) == 1, '%.2f mm' % bridged(shelf))
+    wall = cq.Workplane('XY').box(80.0, 2.0, 60.0)
+    head = wall.cut(cq.Workplane('XY').box(40.0, 9.0, 20.0))
+    report.check("a window's head 40 mm long in a wall 2 mm thick is a bridge of 40, not of 2", abs(bridged(head) - 40.0) < 0.05 and len(said(head)) == 1, '%.2f mm' % bridged(head))
+    gable = wall.cut(cq.Workplane('XZ').polyline([(20.0, -10.0), (20.0, 0.0), (0.0, 20.0), (-20.0, 0.0), (-20.0, -10.0)]).close().extrude(20.0, both=True))
+    report.check('and one with a gable is none', bridged(gable) == 0.0 and said(gable) == [], '%.2f mm' % bridged(gable))
     report.check('what leans 48 degrees hangs', len(said(cone(48.0))) == 1, str(said(cone(48.0))))
     low = said(cq.Workplane('XY').box(10, 10, 60), 50.0)
     report.check('a tall one is told on a low printer', low == ['60 mm tall, the printer 50'], str(low))
 
 
-def _joints(rolled, panned, tilted):
-    """{a stage of the eyes: how it stands}, out in, each on the last, rad."""
+def test_a_prints_corners_are_broken(report):
+    """A box, an ell and a box with a window through it: every corner up them cut off, or filled, by what it is told to, to the kernel's own volume; none is left, and one along an edge
+    that leans goes down past no bed."""
+    import cadquery as cq
+    from tools.render import eased
+    up, off = (0.0, 0.0, 1.0), 0.5 * eased.EASE ** 2 * 5.0                                  # a corner's own bar, 5 mm high
+    box = cq.Workplane('XY').box(20.0, 10.0, 5.0)
+    ell = cq.Workplane('XY').box(20.0, 20.0, 5.0).cut(cq.Workplane('XY').box(20.0, 20.0, 10.0).translate((10.0, 10.0, 0.0)))
+    holed = box.cut(cq.Workplane('XY').box(6.0, 4.0, 9.0))
+    for what, solid, many, less in (('a box', box, 4, 4.0), ('an ell', ell, 6, 4.0), ('a box with a window', holed, 8, 0.0)):
+        done = eased.eased(solid, up)
+        lost = solid.val().Volume() - done.val().Volume()
+        report.check('%s has %d corners, and none after' % (what, many), len(eased.sharp(solid, up)) == many and eased.sharp(done, up) == [], str(eased.sharp(done, up)))
+        report.check('... its outer ones cut off, its inner ones filled', abs(lost - less * off) < 1e-6 and done.val().isValid(), '%.4f mm3 of %.4f' % (lost, less * off))
+    leant = cq.Workplane('XY').box(30.0, 30.0, 20.0).cut(cq.Workplane('XY').box(12.0, 12.0, 60.0).rotate((0, 0, 0), (0, 1, 0), 30.0))
+    low = eased.eased(leant, up).val().BoundingBox().zmin
+    report.check('a filled corner that leans stands on the bed the rest does', abs(low + 10.0) < 1e-6, '%.3f' % low)
+
+
+def _joints(panned, raised):
+    """{a stage of the eyes: how it stands}, out in, the second on the first, rad."""
     from coaxial.graphics import eyes_moved
     from machine.aircraft import gimbal
-    return dict(zip(eyes_moved.LOOKS, gimbal.stages(rolled, panned, tilted)))
+    return dict(zip(eyes_moved.LOOKS, gimbal.stages(panned, raised)))
 
 
 def _stood(pieces, at):
@@ -148,20 +176,52 @@ def _stood(pieces, at):
     return out
 
 
-def test_the_eyes_turn_in_the_mouth_and_touch_nothing(report):
-    """The ball of the two cameras at rest and at every end of its three motors: no stage of it in another; its ball's shell asks for no support."""
+def test_the_eyes_turn_on_their_two_servos_and_touch_nothing(report):
+    """The stereo camera at rest and all over what its two servos turn: no stage of it in another nor in the dome round it, nothing of it farther from where its axes cross than it is told
+    to come, that crossing the dome's own middle, its lenses as far apart as bought; its three prints ask for no support."""
     from coaxial.graphics import eyes_moved
-    from tools.render import cad, crossings, gimbal_eyes, overhung
-    pieces = {name: solid for name, (_group, _ink, solid) in gimbal_eyes.laid(0.0, 0.0).items()}
-    (low, high), worst, stage = zip(*(map(math.radians, pair) for pair in gimbal_eyes.ENDS)), {}, eyes_moved.LOOKING.get
-    low, high = (low[0], low[1], -high[2]), (high[0], high[1], -low[2])                    # the tilt's motor lowers the sight as it turns on
-    for ways in [(0.0, 0.0, 0.0), *itertools.product(*zip(low, high))]:
-        for hit in crossings.found(_stood(pieces, _joints(*ways))):
-            if stage(hit.one) != stage(hit.other):
-                worst[hit.one, hit.other] = max(worst.get((hit.one, hit.other), 0.0), hit.mm3)
-    report.check('at rest and at its ends no stage of the eyes stands in another', not worst, str({k: round(v, 1) for k, v in worst.items()}))
-    said = overhung.told(1e3 * cad.told(pieces['ball']), (0.0, 0.0, 1.0), BED, TALL)
-    report.check("the ball's shell asks for no support", said == [], str(said))
+    from tools.render import cad, crossings, domed, gimbal_eyes, overhung
+    laid = gimbal_eyes.laid(0.0, 0.0)
+    pieces, stage, worst, far = {name: solid for name, (_group, _ink, solid) in laid.items()}, eyes_moved.LOOKING.get, {}, 0.0
+    for ways in itertools.product(*((low, 0.5 * low, 0.0, 0.5 * high, high) for low, high in gimbal_eyes.ENDS)):
+        stood = _stood(pieces, _joints(*map(math.radians, ways)))
+        far = max(far, *(float((body.faces ** 2).sum(-1).max()) ** 0.5 for name, bodies in stood.items() if stage(name) for body in bodies))
+        for hit in crossings.found(stood):
+            if stage(hit.one) != stage(hit.other) and hit.mm3 > TOUCH:
+                worst[hit.one, hit.other] = max(worst.get((hit.one, hit.other), (0.0, ())), (hit.mm3, ways))
+    report.check('nowhere its servos go does one stage of the eyes stand in another', not worst, str({k: (round(v, 1), at) for k, (v, at) in worst.items()}))
+    (out, high, _rim, wall), glass = domed.DOME, stood['eye dome'][0].faces.reshape(-1, 3)
+    round_ = (glass[glass[:, 2] > 0.0] ** 2).sum(-1) ** 0.5
+    report.check('nor does any of it come farther from their crossing than told, a millimetre inside the dome', far < gimbal_eyes.SWEPT <= out - wall - 1.0, '%.1f mm of %.1f' % (far, gimbal_eyes.SWEPT))
+    report.check('that is round about the crossing itself, so its glass is alike wherever they look', abs(round_.max() - out) < 0.05 and abs(round_.min() - out + wall) < 0.05,
+                 '%.2f to %.2f mm off' % (round_.min(), round_.max()))
+    report.check('and as high as bought', abs(float(glass[:, 2].max() - glass[:, 2].min()) - high) < 0.05, '%.2f mm' % (glass[:, 2].max() - glass[:, 2].min()))
+    middles = sorted(one.Center().x for one in pieces['eye lenses'].vals()[0].Solids()) if len(pieces['eye lenses'].vals()) == 1 else sorted(one.Center().x for one in pieces['eye lenses'].vals())
+    report.check('its lenses are 60 mm apart', abs(middles[-1] - middles[0] - 60.0) < 0.01, str(middles))
+    for name, up in (('eye tray', (1.0, 0.0, 0.0)), ('eye cradle', (0.0, 0.0, -1.0)), ('eye mask', (0.0, 0.0, -1.0))):
+        said = overhung.told(1e3 * cad.told(pieces[name]), up, BED, TALL)
+        report.check('the %s asks for no support' % name, said == [], str(said))
+
+
+def test_a_bezel_flows_from_a_hull_into_its_dome(report):
+    """The bezel round a dome on an end of eight unlike sides: one body with no sharp corner that prints standing, over all of the outline's sides, its lip as far ahead round the glass as told and
+    no nearer it than its room, and the dome goes in from behind."""
+    from tools.render import cad, craft_prints, crossings, domed
+    outline = [(60.6, 24.0), (26.6, 58.0), (-26.6, 58.0), (-60.6, 24.0), (-60.6, -24.0), (-26.6, -58.0), (26.6, -58.0), (60.6, -24.0)]
+    solid, dome = domed.bezel(outline, [23.0, 114.0, 203.0, 294.0]), domed.dome()
+    row = craft_prints.broken('parts', 'bezel', solid, 'mark', (0.0, 0.0, 1.0))
+    wrong = craft_prints.wrong('parts', {'bezel': row}, ('mark',))
+    report.check('a bezel is one print that asks for no support and has no sharp corner', wrong == [], str(wrong))
+    faces = 1e3 * cad.told(solid)
+    spots = faces.reshape(-1, 3)
+    off, round_ = (spots ** 2).sum(-1) ** 0.5, [max(p[2] for p in spots if abs(math.atan2(p[1], p[0]) - a) < 0.12) for a in (0.0, 0.5 * math.pi, -0.5 * math.pi)]
+    beside, over, under = domed.AHEAD
+    report.check('its lip is on the glass as far ahead as told, beside, over and under', all(abs(got - told) < 0.4 for got, told in zip(round_, (beside, over, under))), str([round(float(v), 2) for v in round_]))
+    report.check('and no nearer the glass than its room', off[spots[:, 2] > 0.0].min() > domed.ROOM - 0.02, '%.2f mm of %.2f' % (off[spots[:, 2] > 0.0].min(), domed.ROOM))
+    report.check('its foot is the outline itself', abs(spots[:, 0].max() - 60.6) < 0.01 and abs(spots[:, 1].max() - 58.0) < 0.01, '%.2f, %.2f' % (spots[:, 0].max(), spots[:, 1].max()))
+    hits = [hit for back in (0.0, 2.0, 10.0, 40.0) for hit in crossings.found({'bezel': [crossings.Body(faces, lambda: solid.val())], 'dome': [
+        crossings.Body(1e3 * cad.told(dome.translate((0.0, 0.0, -back))), lambda back=back: dome.translate((0.0, 0.0, -back)).val())]})]
+    report.check('the dome goes into it from behind and stands in nothing', hits == [], str(hits[:2]))
 
 
 def test_what_is_kept_is_known_by_all_it_is_laid_by(report):
@@ -195,7 +255,8 @@ def test_a_broken_solid_is_refused(report):
 
 
 ROSTER = (test_a_hull_is_laid_of_planes_its_edges_round_where_asked, test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support, test_parts_in_one_another_are_told_and_how_much,
-          test_a_print_is_told_to_hang_where_it_does, test_the_eyes_turn_in_the_mouth_and_touch_nothing, test_what_is_kept_is_known_by_all_it_is_laid_by,
+          test_a_print_is_told_to_hang_where_it_does, test_a_prints_corners_are_broken, test_the_eyes_turn_on_their_two_servos_and_touch_nothing, test_a_bezel_flows_from_a_hull_into_its_dome,
+          test_what_is_kept_is_known_by_all_it_is_laid_by,
           test_a_broken_solid_is_refused)
 
 

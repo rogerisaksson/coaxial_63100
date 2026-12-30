@@ -126,6 +126,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     waits = aerobatics.waited(route)
     if qflight.readied(rotors, sky, flight, waits, dt, craft):
         sky.rests()
+        flight.get('shaft', APART).let_go()
     else:
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
     if 'fit' in waits and not fit:
@@ -173,9 +174,33 @@ def _whole(rotor, _load):
     return rotor
 
 
+class Apart:
+
+    """Rotors with no shaft between them: each drive goes at the speed its law asks (`heliquad.shaft.Shaft` holds some in step)."""
+
+    def caught(self, rotors):
+        """Nothing is laid where the `rotors` are."""
+
+    def let_go(self):
+        """Nothing holds them."""
+
+    def limits(self, limits):
+        """The drives' own `limits`, rad/s, as the law is told them."""
+        return limits
+
+    def asked(self, _rotors, speeds, _dt):
+        """The law's own `speeds`, rad/s."""
+        return speeds
+
+
+#: The shafts of a flight that has laid none.
+APART = Apart()
+
+
 def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
-    (`sky.step`) across `dt` s in substeps of `TICK_S`, no rotor asked slower than its idle."""
+    (`sky.step`) across `dt` s in substeps of `TICK_S`, no rotor asked slower than its idle, each what the flight's
+    'shaft' makes of the law's speeds (`Apart`)."""
     cells, air, eyes = flight['cells'], flight.get('air'), flight.get('eyes')
     volts, clamp = cells['volts'], pull.I_WEP
     holds = [0.0 if r['fault'] else min(clamp, (r['budget'] or {}).get('hold_amps', clamp))
@@ -195,7 +220,8 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
             b=rm.b + 2.0 * rm.drag * abs(w),
             load=(sc - 2.0) * rm.drag * w * abs(w), vdc=volts)
     softly = _softly(craft, sky.state(False)['h'])
-    periods = int(round(TICK_S * inverter.FSW))
+    periods, shaft = int(round(TICK_S * inverter.FSW)), flight.get('shaft', APART)
+    shaft.caught(rotors)
     for _ in range(count):
         step_drives(rotors, periods)
         limits = [max(craft.IDLE_RAD_S,
@@ -203,9 +229,10 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, borne, tops, holds)]
         sky.turning(rotors[d]['w'] for d in sky._turns)
-        out = core.step(law, row, senses.told(eyes, sky.state(False), TICK_S), TICK_S, flight['pull'],
-                        [limits[d] for d in sky._turns], along)
-        for rotor, speed in zip(rotors, out.speeds):
+        told: dict[str, Any] = senses.told(eyes, sky.state(False), TICK_S)
+        told['given'] = min(pull.given(r['w_hat'], volts, hold, rm) for r, rm, hold in zip(rotors, drive_rotors, holds))
+        out = core.step(law, row, told, TICK_S, flight['pull'], shaft.limits([limits[d] for d in sky._turns]), along)
+        for rotor, speed in zip(rotors, shaft.asked(rotors, out.speeds, TICK_S)):
             rotor['ask'] = max(craft.IDLE_RAD_S, speed)
         if air is not None:
             weather.blown(air, TICK_S)

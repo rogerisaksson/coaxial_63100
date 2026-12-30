@@ -28,8 +28,8 @@ from tools.dev import background
 MOST_VOXELS, MOST_GB = 200_000_000, background.FIELD_GB
 #: How many cells a side `crossed` looks through of a triangle's box at once, some 200 bytes each: one across a whole room asked for all of them.
 LOOKED = 100
-#: A kept thing's file, its name and its key.
-KEPT = '%s-%s.npz'
+#: A kept thing's file, its name and its key; the folder of .cache CAD's solids and what is found of them are kept in.
+KEPT, SOLIDS = '%s-%s.npz', 'solids'
 
 
 def cells(lo, hi, h, most=MOST_VOXELS):

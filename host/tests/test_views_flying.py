@@ -307,7 +307,7 @@ def test_a_craft_s_flight_is_kept_as_its_page_lays_it(report):
     import types
     from terminal import loader
     from terminal.views.quad import flying
-    views = {'quad': 'show_quad', 'helicopter': 'show_heli700', 'ornithopter': 'show_ornithopter',
+    views = {'heliquad': 'show_heliquad', 'helicopter': 'show_heli700', 'ornithopter': 'show_ornithopter',
              'aerobat': 'show_aerobat'}
     apart = []
     for name, view in views.items():

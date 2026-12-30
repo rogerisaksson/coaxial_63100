@@ -16,6 +16,8 @@ from typing import Any, NamedTuple
 from tools.render import faceted
 from tools.render.sketched import across, on
 
+#: How long the straight edge at either end of a hole in the skin is, mm: a printer bridges that.
+EAVE = 3.0
 #: How far a cheek leans in for each mm it goes up; how round the outside's edges are, mm.
 CHEEK, SOFT = 0.22, 1.5
 #: A print's wall; how deep its sides are drawn under the skin before they are cut to it; its foot: how broad round it and how thick; the lip's floor's thickness, mm; what a
@@ -60,18 +62,26 @@ def _faced(skin, rows, within, below):
 
 
 def _outline(rows, below, start, more):
-    """The foot's outline stood through the skin, `more` mm outside it: FOOT round the print's sides, from `start` mm behind its open end."""
+    """The foot's outline stood through the skin, `more` mm outside it: FOOT round the print's sides, from `start` mm behind its open end.
+    known(shape: how far its slanted corner goes out with the rest, a share)"""
     broad, way = FOOT[0] + more, _way(rows)
-    plan = [(base + broad, z - way * (start - more if not k else 0.0)) for k, (z, _high, base, _cut) in enumerate(rows)]
+    plan = [(base + broad, z - way * (start + FOOT[0] if start and not k else -more if not k else 0.0)) for k, (z, _high, base, _cut) in enumerate(rows)]
     plan[-1] = plan[-1][0], plan[-1][1] - way * broad
+    if start:                                                                # out from the cheeks no faster than on, for the print
+        plan.insert(0, (rows[0][2] - 0.6 * more, rows[0][0] - way * (start - more)))
     return on(-OUT if below else 0.0).polyline([(x, -z) for x, z in plan] + [(-x, -z) for x, z in reversed(plan)]).close().extrude(OUT)
 
 
 def _through(holes, below, less=0.0):
-    """The holes through the skin, `less` mm inside their edges."""
+    """The holes through the skin, `less` mm inside their edges, their corners cut off at 45 degrees but for EAVE amid either end: the skin and what is glued in it are printed stood on
+    end, one this way up and one that, and neither has a long straight edge over an opening."""
     import cadquery as cq
-    foot = -OUT if below else 0.0
-    return cq.Workplane().newObject([v for half, low, high in holes for v in on(foot).center(0.0, -0.5 * (low + high)).rect(2.0 * (half - less), high - low - 2.0 * less).extrude(OUT).vals()])
+    foot, out = -OUT if below else 0.0, []
+    for half, low, high in holes:
+        a, b, off = half - less, 0.5 * (high - low) - less, min(half - 0.5 * EAVE, 0.5 * (high - low) - 1.0)
+        off = max(0.1, off - less * (2.0 - math.sqrt(2.0)))
+        out += on(foot).center(0.0, -0.5 * (low + high)).polyline([(a, b - off), (a - off, b), (off - a, b), (-a, b - off), (-a, off - b), (off - a, -b), (a - off, -b), (a, off - b)]).close().extrude(OUT).vals()
+    return cq.Workplane().newObject(out)
 
 
 def _between(skin, near, far):
@@ -93,13 +103,21 @@ def _railed(skin, rows, holes, below):
     return walls
 
 
-def _under(skin, rows, below, high, deep):
-    """What is cut away under a lip: a wedge `high` over the skin and `deep` back, its back aslant so that the slow air is led aside. known(shape: how
-    far out of the print it is begun)."""
+def _behind(gap):
+    """How far behind an open end its foot begins: past the gap under its lip, (how high, how deep[, how much further back its back goes for each mm down])."""
+    if not gap:
+        return 0.0
+    high, deep, *run = gap
+    return deep + high * (run[0] if run else 1.0)
+
+
+def _under(skin, rows, below, high, deep, run=1.0):
+    """What is cut away under a lip: a wedge `high` over the skin and `deep` back, its back aslant, `run` back for each mm down, so that the slow air is led aside and the print
+    needs no support. known(shape: how far out of the print it is begun)."""
     at, up = _side(skin, below)
     z, way = rows[0][0], _way(rows)
     level, back = at(z), at(z - way * deep)
-    return across(-OUT).polyline([(level - up * 9.0, z + way * 5.0), (level + up * high, z + way * 5.0), (back + up * high, z - way * deep), (back - up * 9.0, z - way * (deep + high + 9.0))]).close().extrude(
+    return across(-OUT).polyline([(level - up * 9.0, z + way * 5.0), (level + up * high, z + way * 5.0), (back + up * high, z - way * deep), (back - up * 9.0, z - way * (deep + (high + 9.0) * run))]).close().extrude(
         2.0 * OUT)
 
 
@@ -144,7 +162,8 @@ def scoop(skin, rows, holes, *, below=False, gap=None, rooms=None, bite=0.0, van
     body = body.cut(_under(skin, rows, below, *gap)) if gap else body
     whole: Any = body.val()
     body = body.newObject([whole.cut(*(solid for one in rooms or [room(skin, rows, below, gap)] for solid in one.vals()))])
-    foot = _between(skin, 0.0, FOOT[1]).intersect(_outline(rows, below, sum(gap) if gap else 0.0, 0.0)).cut(_through(holes, below, GLUE + RAIL[0]))
+    foot = _between(skin, 0.0, FOOT[1]).intersect(_outline(rows, below, _behind(gap), 0.0)).cut(_through(holes, below, GLUE + RAIL[0]))
+    foot = foot.cut(_under(skin, rows, below, *gap)) if gap else foot
     made = body.union(foot).union(_railed(skin, rows, holes, below))
     for vane in vanes:
         inside = room(skin, rows, below).cut(skin.form(0.0)).union(_through(holes, below, 0.5 * GLUE + 0.5 * RAIL[0]).intersect(_between(skin, -0.5, vane[1])))
@@ -155,6 +174,6 @@ def scoop(skin, rows, holes, *, below=False, gap=None, rooms=None, bite=0.0, van
 def pocket(skin, rows, holes, *, below=False, gap=None):
     """(what doubles the skin inside under a print through `rows`, what is cut in the skin for its foot and its holes). known(shape: how far into the skin it is
     fused)."""
-    start, thick = sum(gap) if gap else 0.0, FOOT[1]
+    start, thick = _behind(gap), FOOT[1]
     under = _between(skin, skin.wall - 0.3, skin.wall + thick).intersect(_outline(rows, below, start, DOUBLED)).cut(_through(holes, below))
     return under, [_between(skin, -1.0, thick + GLUE).intersect(_outline(rows, below, start, GLUE)), _through(holes, below)]

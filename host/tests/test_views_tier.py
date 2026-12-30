@@ -132,8 +132,8 @@ def test_the_front_page_node_plan_and_graphics(report):
 
     sess_emu = menu_nodes.plan_of('session', 'emulator://', free=6, has_renode=True)
     imu_emu = menu_nodes.plan_of('imu', 'emulator://', free=6, has_renode=True)
-    quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=6, has_renode=True)
-    quad_2c = menu_nodes.plan_of('quad', 'emulator://', free=2, has_renode=True)
+    quad_emu = menu_nodes.plan_of('heliquad', 'emulator://', free=6, has_renode=True)
+    quad_2c = menu_nodes.plan_of('heliquad', 'emulator://', free=2, has_renode=True)
     hum_6c = menu_nodes.plan_of('humanoid', 'emulator://', free=6, has_renode=True)
     hum_12c = menu_nodes.plan_of('humanoid', 'emulator://', free=12, has_renode=True)
     hum_30c = menu_nodes.plan_of('humanoid', 'emulator://', free=30, has_renode=True)
@@ -203,8 +203,8 @@ def test_the_front_page_node_plan_and_graphics(report):
 
     worlds.let_go()
     emu_args = types.SimpleNamespace(port='emulator://', simulated=False)
-    menu_hover.craft_flight('quad', emu_args)
-    no_emu_hover = worlds.take('quad', ('machine.aircraft.quad', 'terminal.views.quad.flight', 4, 'emulator://')) is None
+    menu_hover.craft_flight('heliquad', emu_args)
+    no_emu_hover = worlds.take('heliquad', ('machine.aircraft.heliquad', 'terminal.views.heliquad.flight', 4, 'emulator://')) is None
     kept_quad = worlds.keep('quad', 1, _World)
     warmer = menu_hover.HoverWarmer(threading.Event(), emu_args)
     warmer.maybe_start(None, 'session')
@@ -225,7 +225,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     from terminal.ui.marquee import HAS_WIDE
 
     cases = (('humanoid', 'emulator://', 29, 'emulated'), ('humanoid', 'emulator://', 5, 'emulated'),
-             ('humanoid', 'native://', 29, False), ('quad', 'emulator://', 5, 'emulated'),
+             ('humanoid', 'native://', 29, False), ('heliquad', 'emulator://', 5, 'emulated'),
              ('helicopter', 'emulator://', 5, 'emulated'), ('ornithopter', 'emulator://', 5, 'emulated'),
              ('aerobat', 'emulator://', 5, 'emulated'), ('session', 'emulator://', 5, 'emulated'),
              ('session', 'COM4', 5, True), ('session', 'COM4', 5, 'emulated'), ('atlas', 'emulator://', 5, 'emulated'))
@@ -250,11 +250,11 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     menu_thumbs.warm_sync('atlas', 34, 16, steps=menu_thumbs.N_FRAMES)
     smooth_ok = len(menu_thumbs.CACHE[('atlas', 34, 16)]) == menu_thumbs.N_FRAMES
     spin_ok = 'LOADING 3D' in '\n'.join(r.plain for r in menu_diagram.diagram_lines(
-        menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True), 108, now=0.5, art_h=17, allow_3d=False))
+        menu_nodes.plan_of('heliquad', 'emulator://', free=5, has_renode=True), 108, now=0.5, art_h=17, allow_3d=False))
 
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
-    quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True)
+    quad_emu = menu_nodes.plan_of('heliquad', 'emulator://', free=5, has_renode=True)
     sess_hw = menu_nodes.plan_of('session', 'COM4', board=True, free=5, has_renode=True)
     tr_rows = menu_diagram.diagram_lines(hum_tr, 128, now=0.0, art_h=17, allow_3d=True)
     desk_rows = menu_diagram.diagram_lines(hum_desk, 108, now=0.0, art_h=17, allow_3d=True)

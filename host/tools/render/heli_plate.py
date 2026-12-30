@@ -40,9 +40,8 @@ LIFT_G, UPPER_SHARE, PITCH_RAD_S2, MAST_NM, LAND_G, NOSE_G = 8.0, 0.3, 290.0, 20
 TAIL_N, SERVO_N, TAIL_SHARE = 101.0, 235.0, 0.5
 #: A side's thickness, mm; the pitch of the boom's root's pull in the lift, N m.
 THICK_MM, DROOP_NM = MM * (form.SIDE.outside - form.SIDE.inside), 8.5
-#: How far off the line past it a corner of a ring lies that is told, mm, and to how many decimals; how long the wiggles are that are evened out of
-#: a ring, mm; the least pocket that is one, mm2; the fewest corners a ring is told in.
-OFF_MM, DIGITS, SMOOTH_MM, LEAST_MM2, CORNERS = 0.12, 1, 5.0, 40.0, 16
+#: The least pocket that is one, mm2.
+LEAST_MM2 = 40.0
 G_M_S2 = float(mechatronics.environment(None)['g_m_s2'])
 PATH = os.path.join(os.path.dirname(os.path.abspath(form.__file__)), 'plate_rows.py')
 NOTICE = "The 700 class helicopter's sides' outline: written by host/tools/render/heli_plate.py, not by hand."
@@ -173,15 +172,11 @@ def carries(rings):
 def rings(share=SHARE):
     """[[(z, y) mm]]: the shaped side's outline, then its pockets', smooth and within its room; a corner told where a ring turns off a
     straight line."""
-    from tools.render import topo, topo_outline
+    from tools.render import topo, topo_outline, topo_rings
     c, lo = case(share)
     (_z0, _z1, found), = topo_outline.runs(topo.shaped(c)['solid'], H_MM, FINE, EASED)
-    out = [_eased(_kept_in(_smooth([(float(lo[0] + across), float(lo[1] + deep)) for deep, across in ring]))) for ring in found]
-    return sorted((ring for ring in out if len(ring) > 2 and abs(_area(ring)) > LEAST_MM2), key=lambda ring: -abs(_area(ring)))
-
-
-def _area(ring):
-    return 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))
+    out = [topo_rings.eased(_kept_in(topo_rings.smooth([(float(lo[0] + across), float(lo[1] + deep)) for deep, across in ring]))) for ring in found]
+    return sorted((ring for ring in out if len(ring) > 2 and abs(topo_rings.area(ring)) > LEAST_MM2), key=lambda ring: -abs(topo_rings.area(ring)))
 
 
 def _kept_in(ring):
@@ -193,37 +188,6 @@ def _kept_in(ring):
     near = corners + share[..., None] * way
     best = np.hypot(*(p[:, None] - near).transpose(2, 0, 1)).argmin(axis=1)
     return list(map(tuple, np.where(_within(corners, p[:, 0], p[:, 1])[:, None], p, near[np.arange(len(p)), best])))
-
-
-def _smooth(ring):
-    """The `ring` a point a mm with what turns within SMOOTH_MM of it evened out, and as wide as it was: the grid's steps along a slant
-    are no edge to print."""
-    import numpy as np
-    p = np.array([*ring, ring[0]])
-    along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
-    n = max(CORNERS, round(along[-1]))
-    at = np.arange(n) * along[-1] / n
-    q = np.stack([np.interp(at, along, p[:, k]) for k in range(2)], 1)
-    keeps = np.exp(-2.0 * (np.pi * SMOOTH_MM * np.fft.fftfreq(n, along[-1] / n)) ** 2)
-    keeps = keeps * (2.0 - keeps)                                # once more what the first pass took: a small pocket keeps its size
-    return list(map(tuple, np.fft.ifft(np.fft.fft(q, axis=0) * keeps[:, None], axis=0).real))
-
-
-def _eased(ring):
-    """The `ring` without the corners that lie within OFF_MM of the line past them (Douglas and Peucker's), from its two farthest apart."""
-    import numpy as np
-    p = np.array(ring)
-    far = int(np.argmax(np.hypot(*(p - p[0]).T)))
-
-    def kept(a, b):
-        if b - a < 2:
-            return []
-        way = p[b % len(p)] - p[a]
-        off = np.abs(way[0] * (p[a + 1:b, 1] - p[a, 1]) - way[1] * (p[a + 1:b, 0] - p[a, 0])) / max(float(np.hypot(*way)), 10.0 ** -DIGITS)
-        k = a + 1 + int(np.argmax(off))
-        return [*kept(a, k), k, *kept(k, b)] if off.max() > OFF_MM else []
-    told = [(round(float(p[k, 0]), DIGITS), round(float(p[k, 1]), DIGITS)) for k in (0, *kept(0, far), far, *kept(far, len(p)))]
-    return [a for a, b in zip(told, told[1:] + told[:1]) if a != b]
 
 
 def outline():

@@ -172,10 +172,10 @@ def test_its_camera_rides_a_gimbal(report):
 
 
 def test_a_crafts_own_seat_stops_where_its_motors_do(report):
-    """A camera seated a craft's own way (`gimbal.Seat`): so far over the way it goes, less a share of what the frame leans ahead; its motors stand for that sight as
-    far as they go, and past that the frame carries it along; its lens where it sits. The crafts with none of their own have the shared one."""
+    """A camera seated a craft's own way (`gimbal.Seat`): so far over the way it goes, less a share of what the frame leans ahead; its two servos stand for that sight as
+    far as they go, and past that the frame carries it along, and no faster than they turn; its lens where it sits. The crafts with none of their own have the shared one."""
     from machine.aircraft import gimbal
-    seat = gimbal.Seat((0.0, -0.01, 0.4), math.radians(-4.0), 0.2, tuple(tuple(map(math.radians, pair)) for pair in ((-40, 40), (-40, 40), (-35, 50))))
+    seat = gimbal.Seat((0.0, -0.01, 0.4), math.radians(-4.0), 0.2, tuple(tuple(map(math.radians, pair)) for pair in ((-40, 40), (-25, 40))), 11.6)
 
     def ahead(deg, seconds=3.0):
         """(a frame leant `deg` ahead, its sight once it has settled at 11 m/s level, deg over the horizon)."""
@@ -188,11 +188,18 @@ def test_a_crafts_own_seat_stops_where_its_motors_do(report):
     over = {deg: math.degrees(aim[1]) for deg, (_turn, aim) in looks.items()}
     report.check('its sight stands 4 deg over the way, a fifth of the lean ahead taken off', all(abs(q - (4.0 - 0.2 * deg)) < 0.01 for deg, q in over.items()), str({k: round(v, 2) for k, v in over.items()}))
     stands = {deg: [round(math.degrees(q), 2) for q in gimbal.motors(turn, aim)] for deg, (turn, aim) in looks.items()}
-    report.check('its tilt motor makes up for the frame, the other two stand still',
-                 all(abs(q[2] + over[deg] + deg) < 0.02 and abs(q[0]) < 0.02 and abs(q[1]) < 0.02 for deg, q in stands.items()), str(stands))
+    report.check('its tilt servo makes up for the frame, the pan stands still',
+                 all(abs(q[1] - over[deg] - deg) < 0.02 and abs(q[0]) < 0.02 for deg, q in stands.items()), str(stands))
     turn, aim = ahead(60.0)
-    report.check('past its end the frame carries the sight along', abs(math.degrees(aim[1]) + 10.0) < 0.05 and abs(math.degrees(gimbal.motors(turn, aim)[2]) + 50.0) < 0.05, '%.2f deg' % math.degrees(aim[1]))
-    report.check('a sight its motors reach is left as it is', gimbal.held(looks[3.0][0], looks[3.0][1], seat.ends) == looks[3.0][1])
+    report.check('past its end the frame carries the sight along', abs(math.degrees(aim[1]) + 20.0) < 0.05 and abs(math.degrees(gimbal.motors(turn, aim)[1]) - 40.0) < 0.05, '%.2f deg' % math.degrees(aim[1]))
+    report.check('a sight its servos reach is left as it is', gimbal.held(looks[3.0][0], looks[3.0][1], seat) == looks[3.0][1])
+    (level, aim), (leant, _aim), dt = looks[0.0], looks[10.0], 0.003
+    one = gimbal.step(aim, leant, (0.0, 0.0, 11.0), dt, seat, level)
+    went = math.degrees(gimbal.motors(leant, one)[1] - gimbal.motors(level, aim)[1])
+    report.check('leant 10 deg in a step it goes on as far as a servo turns in one, 2 deg', abs(went - math.degrees(11.6 * dt)) < 0.01, '%.2f deg' % went)
+    rolled = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    report.check('and its picture is turned level in a frame on its side: no servo rolls it', abs(gimbal.step(aim, rolled, (0.0, 0.0, 11.0), dt, seat, rolled)[2]) < 0.05,
+                 str(gimbal.step(aim, rolled, (0.0, 0.0, 11.0), dt, seat, rolled)))
     eye = gimbal.lens((1.0, 2.0, 3.0), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), seat.mount)
     report.check('its lens is where it sits; a craft with no seat of its own has the shared one', all(abs(a - b) < 1e-12 for a, b in zip(eye, (1.0, 1.99, 3.4))) and gimbal.seated('quad') is gimbal.SHARED, str(eye))
 

@@ -1,8 +1,10 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
-from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FINGER, FLEXED, GYNOID, HAND_SOLIDS, HELI700, RENDER, STRUCTURE,
-                                    VIEWS_BACK, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
-                                    VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
+from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, CRAFTS_DRAWN, DUCTED, ERRANDS, FINGER, FLEXED, GYNOID, HAND_SOLIDS, HELIQUAD,
+                                    HELIQUAD_BUILT, HELI700,
+                                    RENDER, STRUCTURE, VIEWS_BACK, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES,
+                                    VIEWS_CLOTH_CORE, VIEWS_FRONT, VIEWS_FACE, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS,
+                                    VIEWS_MARKS, VIEWS_SEAT)
 
 _BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
          VIEWS_CLOTHES, VIEWS_LETTERING)
@@ -17,13 +19,18 @@ DRAWN = (
     ('host/tools/render/shells.py',            (FLEXED, STRUCTURE)),
     ('host/tools/render/ducted',               (DUCTED, STRUCTURE)),
     # The crafts' shared CAD parts and the checks they are held to.
+    *((path, (CRAFT_PARTS, HELIQUAD_BUILT, HELI700, STRUCTURE)) for path in ('host/tools/render/gimbal_eyes.py', 'host/tools/render/domed.py', 'host/tools/render/craft_prints.py')),
     *((path, (CRAFT_PARTS, STRUCTURE)) for path in ('host/tools/render/%s.py' % name for name in (
-        'faceted', 'scooped', 'gimbal_eyes', 'laid_by', 'craft_inks', 'craft_boxes'))),
-    *(('host/tools/render/%s.py' % name, (CRAFT_PARTS, HAND_SOLIDS, STRUCTURE)) for name in ('crossings', 'overhung', 'sketched')),
+        'faceted', 'scooped', 'eased', 'topo_rings', 'laid_by', 'craft_inks', 'craft_boxes'))),
+    *(('host/tools/render/%s.py' % name, (CRAFT_PARTS, HAND_SOLIDS, HELIQUAD_BUILT, STRUCTURE)) for name in ('crossings', 'overhung', 'sketched')),
     # The robot's hand's; its strength is reckoned off its walls and its lids as they are drawn.
     ('host/tools/render/hand_',                (HAND_SOLIDS, FINGER, STRUCTURE)),
     ('host/tools/render/spur.py',              (HAND_SOLIDS, STRUCTURE)),
-    ('host/coaxial/graphics/eyes_moved.py',    (CRAFT_PARTS, STRUCTURE)),
+    ('host/coaxial/graphics/eyes_moved.py',    (CRAFT_PARTS, HELIQUAD_BUILT, STRUCTURE)),
+    # The heliquad's solids, what moves of them, its page; the other crafts, drawn of primitives, held still.
+    ('host/tools/render/heliquad_',            (HELIQUAD_BUILT, HELIQUAD, VIEWS_FRONT, STRUCTURE)),
+    ('host/coaxial/graphics/heliquad',         (HELIQUAD, HELIQUAD_BUILT, VIEWS_FRONT, STRUCTURE)),
+    ('host/tools/render/crafts_drawn.py',      (CRAFTS_DRAWN, STRUCTURE)),
     ('host/coaxial/graphics/gynoid.py',        (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/gynoid_form.py',   (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/shapes.py',        (RENDER, *VIEWS, GYNOID)),

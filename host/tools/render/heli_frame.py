@@ -8,7 +8,7 @@ in and its screws; the left one is the right one's mirror.
 """
 
 from machine.aircraft.heli_form import form
-from tools.render import cad_shapes as hs, fasteners, heli_screws
+from tools.render import cad_shapes as hs, fasteners, gimbal_eyes, heli_screws
 
 #: What a maker says his part weighs, kg: a pack of eight cells of 5 Ah, 100 C, and one of seven, 50 C; the straps.
 EIGHT_KG, SEVEN_KG, STRAPS_KG = 0.962, 0.853, 0.012
@@ -25,12 +25,16 @@ HEADS = 9.0
 #: A skid's tube's wall, mm; where its nose bends, shares of its way ahead and up.
 SKID_WALL, NOSE_BEND = 1.0, (0.62, 0.35)
 #: The deck: how far ahead of the packs it goes and out past their bays; its two walls, inside the sides, that the rails' screws go in: their thickness, their foot, their
-#: play there, from and to along; the boss's half breadth at a screw and how far in it goes, mm.
-PAST, EAVE, WALL, WALL_FOOT, PLAY, WALLED, BOSS, BOSS_IN = 5.0, 3.0, 3.5, 57.0, 0.1, (57.0, 166.5), 4.5, 6.6
-#: The deck's pockets under each pack: from and to off its after end, half their breadth; the walls' windows: from and to along, up; the tie between the walls' feet: from and to along.
-POCKETS, POCKET_HALF, WINDOWS, TIED = ((8.0, 34.0), (48.0, 88.0), (112.0, 138.0)), 9.0, (((76.0, 84.0, 122.0), 78.0, 102.0),), (92.0, 142.0)
-#: What the eyes' mount is screwed on at the walls' front ends: how far in, how deep along, each one's height and half its own, mm.
-MOUNTED, MOUNT_DEEP, MOUNT_AT, MOUNT_HALF = 9.6, 9.0, (66.0, 98.0), 5.0
+#: play there; the boss's half breadth at a screw and how far in it goes; the eyes' mount's thickness, that they end at; from and to along, mm.
+PAST, EAVE, WALL, WALL_FOOT, PLAY, BOSS, BOSS_IN, MOUNT = 5.0, 3.0, 3.5, 57.0, 0.1, 4.5, 6.6, 3.0
+WALLED = hs.mm(form.TRAY.aft), hs.mm(form.EYES.z) + gimbal_eyes.WALLED[0] - MOUNT
+#: ... ahead of the packs their upper edge goes down out of the eyes' way: from and to along at the deck and at their end, mm.
+SLOPED = (-51.0, -32.0)
+#: The deck's pockets under each pack: from and to off its after end, half their breadth; the walls' window: along, its upper and its lower corner behind and its point ahead, from and to up; the
+#: tie between the walls' feet, that the controller stands on: from where that stands, to where it ends; how much of it is left along the walls behind that.
+POCKETS, POCKET_HALF, WINDOW, TIED, TIE = ((8.0, 34.0), (48.0, 88.0), (112.0, 138.0)), 9.0, ((76.0, 84.0, 130.0), (78.0, 102.0)), (92.0, 142.0), 5.0
+#: What the eyes' mount is screwed on at the walls' front ends: how far in, how deep along, its height and half its own, mm.
+MOUNTED, MOUNT_DEEP, MOUNT_AT, MOUNT_HALF = 9.6, 9.0, 64.5, 5.0
 #: How far out the tail's servo's seat is screwed under a boom's clamp, mm; how round a bow's corners are, those that go in and those that go out, and the one the
 #: side's leg stands in.
 SEAT_X, BOWED, LEG_ROUND = 4.0, (5.0, 1.2), 1.5
@@ -168,26 +172,35 @@ def _tray():
     end, over, top = near_ + long_ + PAST, decked(), foot + thick
     line = [(-over, foot), (-wide, foot), (-wide, WALL_FOOT), (WALL - wide, WALL_FOOT), (WALL - wide, foot), (wide - WALL, foot), (wide - WALL, WALL_FOOT), (wide, WALL_FOOT), (wide, foot), (over, foot),
             (over, top), (-over, top)]
-    out = hs.prism(line, 'z', *WALLED, hs.INNER, 0.0).union(hs.block((-over, over), (foot, top), (aft, end)))
+    (_x, eyes, ahead), (high, low) = hs.mm(form.EYES), SLOPED
+    past = [(ahead + low, eyes + gimbal_eyes.WALLED[1]), (ahead + high, foot), (ahead + high, top + hs.THROUGH), (ahead, top + hs.THROUGH), (ahead, eyes + gimbal_eyes.WALLED[1])]
+    out = hs.prism(line, 'z', *WALLED, hs.INNER, 0.0).cut(hs.prism(past, 'x', -hs.ALL, hs.ALL)).union(hs.block((-over, over), (foot, top), (aft, end)))
+    lip = [(near_ + SOLDERED, top - hs.THROUGH), (near_ + SOLDERED, top), (near_ + SOLDERED + LIP_HIGH, top + LIP_HIGH), (end, top + LIP_HIGH), (end, top - hs.THROUGH)]
     for x in (packed() - LIP, -0.5 * LIP, -packed()):
-        out = out.union(hs.block((x, x + LIP), (top - hs.THROUGH, top + LIP_HIGH), (near_ + SOLDERED, end)))
+        out = out.union(hs.prism(lip, 'x', x, x + LIP))                                             # up no faster than it goes ahead, for the print
     stop = hs.prism([(end, top - hs.THROUGH), (end, top + STOP), (end - LIP, top + STOP), (end - LIP - STOP, top), (end - LIP - STOP, top - hs.THROUGH)], 'x', -packed(), packed())
-    out = out.union(stop).union(hs.block((-wide, wide), (WALL_FOOT, WALL_FOOT + thick), TIED))
+    out = out.union(stop).union(hs.block((-wide, wide), (WALL_FOOT, WALL_FOOT + thick), (WALLED[0], TIED[1])).cut(_tie_window(wide - WALL - TIE, WALL_FOOT + thick)))
     for side in (-1.0, 1.0):
         for z, y in form.SCREWS['rail']:
             out = out if hs.MM * z < WALLED[0] else out.union(hs.block((side * (wide - BOSS_IN), side * wide), (WALL_FOOT, hs.MM * y + BOSS), (hs.MM * z - BOSS, hs.MM * z + BOSS)))
-        for up in MOUNT_AT:
-            foot_ = [(side * (wide - MOUNTED), WALLED[1]), (side * wide, WALLED[1]), (side * wide, WALLED[1] - MOUNT_DEEP - MOUNTED), (side * (wide - MOUNTED), WALLED[1] - MOUNT_DEEP)]
-            out = out.union(hs.prism(foot_, 'y', up - MOUNT_HALF, up + MOUNT_HALF))               # grown out of the wall no faster than it goes ahead
-            out = out.cut(fasteners.seat((side * mount_out(), up, WALLED[1]), (0.0, 0.0, -1.0), 3))
-        for (a, b, c), low, high in WINDOWS:
-            out = out.cut(hs.prism([(a, high), (b, low), (c, low), (c, high)], 'x', side * (wide - 0.5 * WALL - 2.0), side * (wide + hs.THROUGH), 0.0, 3.0))
+        foot_ = [(side * (wide - MOUNTED), WALLED[1]), (side * wide, WALLED[1]), (side * wide, WALLED[1] - MOUNT_DEEP - MOUNTED), (side * (wide - MOUNTED), WALLED[1] - MOUNT_DEEP)]
+        out = out.union(hs.prism(foot_, 'y', MOUNT_AT - MOUNT_HALF, MOUNT_AT + MOUNT_HALF))       # grown out of the wall no faster than it goes ahead
+        out = out.cut(fasteners.seat((side * mount_out(), MOUNT_AT, WALLED[1]), (0.0, 0.0, -1.0), 3))
+        ((a, b, c), (low, high)), half = WINDOW, 0.5 * (WINDOW[1][1] - WINDOW[1][0])
+        line = [(a, high), (b, low), (c - half, low), (c, low + half), (c - half, high)]                # closed ahead to a point, for the print
+        out = out.cut(hs.prism(line, 'x', side * (wide - 0.5 * WALL - 2.0), side * (wide + hs.THROUGH), 0.0, 3.0))
         for near, far in POCKETS:
             middle = side * (0.5 * LIP + BAY_PLAY + half)
-            pocket = [(middle + way * POCKET_HALF, near_ + at) for way, at in ((-1.0, near), (1.0, near), (1.0, far), (-1.0, far))]
+            pocket = [(middle + way * POCKET_HALF, near_ + at) for way, at in ((-1.0, near), (1.0, near), (1.0, far - POCKET_HALF), (0.0, far), (-1.0, far - POCKET_HALF))]
             out = out.cut(hs.prism(pocket, 'y', foot - hs.THROUGH, top + hs.THROUGH, 0.0, hs.INNER))
     out = heli_held.walled(heli_held.floored(out.cut(_strapped(STRAP_ROOM))))
     return heli_screws.seated(out, hs.mm(form.SIDE.inside), ('rail',))
+
+
+def _tie_window(half, top):
+    """What is open behind the controller in the tie under `top`, `half` broad either way, closed ahead to a point, for the print: the tie grows out of the walls."""
+    foot, aft, end = WALLED[0] - hs.THROUGH, TIED[0] - half, TIED[0]
+    return hs.prism([(-half, foot), (half, foot), (half, aft), (0.0, end), (-half, aft)], 'y', WALL_FOOT - hs.THROUGH, top + hs.THROUGH)
 
 
 def mount_out():

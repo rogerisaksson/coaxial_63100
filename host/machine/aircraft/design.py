@@ -10,6 +10,8 @@ numbers live in one place.
 HELI_TIP_MACH = 0.38
 #: The helicopter's card's pirouettes, deg/s, a 3D machine's: under the tail's authority on the heavy build too.
 HELI_PIRO_DEG_S = 600.0
+#: How often the heliquad's tic-toc swings over and back, Hz: its pitch goes from full to full in 24 ms, its frame over in 0.2 s.
+HELIQUAD_TICTOC_HZ = 1.6
 FORCE_SHARE = 0.25
 MAX_SYS_K_PWM_SHARE = 0.16
 

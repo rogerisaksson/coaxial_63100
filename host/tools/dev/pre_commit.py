@@ -15,7 +15,8 @@ a traceback, a failed line, an exit past 1 or no summary is a fault. Only a new 
 the paths without host/'s packages: two tracebacks stood there unseen. What the staged tree asks
 of a new machine and writes nowhere stops it too (tools/dev/depends.py: a module in no
 requirements file, a requirements file setup never reads, a program setup never names), read
-while setup runs. README.md is laid out of docs/README.src.md and that tree (tools/dev/readme.py)
+while setup runs. So does a craft whose mechanics do not hold still (tools/dev/crafts_held.py: parts in one another, a print that
+hangs, a frame that does not bear its rotors), a craft the commit changes alone. README.md is laid out of docs/README.src.md and that tree (tools/dev/readme.py)
 and staged where it is behind, so a commit carries the README its tree says; one that names what
 the tree does not hold stops it. What GitHub's last host run left red is laid at the head of
 suites_failed.FAILED_FIRST and staged too (tools/dev/ci.py): a run here leads with it. A tree no whole relay
@@ -37,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import blobs, ci, commit_rules, depends, misra, pythons, readme, stacked, token_budget, typed
+from tools.dev import blobs, ci, commit_rules, crafts_held, depends, misra, pythons, readme, stacked, token_budget, typed
 
 
 def _git(*args):
@@ -319,12 +320,14 @@ def _last_told(code):
 def main():
     items = list(staged())
     codes = [commit_rules.texts(items)]
-    with ThreadPoolExecutor(1 + len(commit_rules.TREES)) as pool:
+    with ThreadPoolExecutor(2 + len(commit_rules.TREES)) as pool:
         typing, trees = pool.submit(rows_of, typed), commit_rules.asked(pool)
+        crafts = pool.submit(crafts_held.asked, _git('diff', '--cached', '--name-only').splitlines())
         codes.append(rows_held(misra, 'MISRA C:2012', rows_of(misra)))
         codes.append(stack_held(_git('diff', '--cached', '--name-only').splitlines()))
         found, seconds, needs, counted, laid, unheld, red = checked()
-        codes += [rows_held(typed, 'pyright strict', typing.result()), commit_rules.settled(trees)]
+        codes += [rows_held(typed, 'pyright strict', typing.result()), commit_rules.settled(trees),
+                  commit_rules.listed('a craft does not hold still: mend its form, or what holds it (tools/dev/crafts_held.py)', crafts.result())]
     codes += [_setup_told(found, seconds), _needs_told(needs, counted), _readme_told(laid, unheld), _red_told(red)]
     _last_told(max(codes))
     return max(codes)

@@ -31,8 +31,8 @@ class Limits(NamedTuple):
 
     """What a craft's pull may be: gravity, m/s^2; its drag, 1/m; the most and the least it is asked, m/s^2; how fast its way
     turns, rad/s, and that turn's change, rad/s^2; and what its rotors have for both at once: the most of them standing, m/s^2,
-    the speed along their axis that is gone at, the least they are run at, and what a turn's change takes of one side's
-    pull and lays on the other's, m/s^2 a rad/s^2."""
+    the speed along their axis that is gone at, the least they are run at - without end below for blades that pull either way -,
+    and what a turn's change takes of one side's pull and lays on the other's, m/s^2 a rad/s^2."""
 
     gravity: float
     drag: float
@@ -48,12 +48,14 @@ class Limits(NamedTuple):
 
 class Window(NamedTuple):
 
-    """A place crossed along `way`, within `half` (across, under, over) of its `middle`, m, near the line's node `near`."""
+    """A place crossed along `way`, within `half` (across, under, over) of its `middle`, m, near the line's node `near`;
+    `swept` (a craft's reach, its opening as `half` is), none told, none held: what goes through aslant sweeps wider."""
 
     middle: tuple
     way: tuple
     half: tuple
     near: int
+    swept: tuple = ()
 
 
 class Figure(NamedTuple):
@@ -222,7 +224,7 @@ def _shared(line, m, k, change, slopes):
     yield c * (change[q] - lim.more), k[q][:, None] + about, c * slopes[q], 'more', c
     size, way, v, c = m['size'][k], m['way'][k], m['v'][k], W_PULL / lim.most
     for name, sign, end in (('rotors', 1.0, lim.static), ('idle', -1.0, lim.idle)):
-        air = math.sqrt(end * lim.static) / lim.gone
+        air = math.sqrt(max(0.0, end) * lim.static) / lim.gone
         past = sign * (size - end + air * along(v, way)) + lim.arm * change
         q = np.nonzero((past > 0.0) & ~line.inside[k])[0]
         by = way[q] + air * _through(v[q], m['turned'][k[q], None])[:, 0]
@@ -265,6 +267,18 @@ def _framed(way):
     return way, right, up * math.copysign(1.0, up[1] or 1.0)
 
 
+def _swept(window, here, onto, step, share):
+    """[(how far past a `window`'s opening a craft comes that goes through it aslant, m; its slopes by the two nodes it goes
+    through between)]: `here` off its middle, `share` of the `step` on, a frame parts its reach over the cosine from its way."""
+    (way, right, up), (reach, opening) = _framed(window.way), window.swept
+    size, through = math.sqrt(blas.dot(step, step)), blas.dot(step, way)
+    wide, by_step = reach * size / through, reach / through * (step / size - size / through * way)
+    for by, half in ((right, (opening[0],) * 2), (up, opening[1:])):
+        miss = blas.dot(here, by)
+        slope = math.copysign(1.0, miss) * blas.mm(by, onto)
+        yield abs(miss) + wide - half[int(miss > 0.0)], (1.0 - share) * slope - by_step, share * slope + by_step
+
+
 def crossings(line, points):
     """(the rows of the windows crossed inside: where the line goes through each one's plane its way, or, never, drawn to it;
     the windows, each near the node it is crossed at). The line keeps its own till it goes there: moved by a look at a step
@@ -297,6 +311,8 @@ def crossings(line, points):
                 slope = W_PLACE * math.copysign(1.0, miss) * blas.mm(by, onto)
                 rows.append((np.array([W_PLACE * over]), np.array([[k, (k + 1) % line.n]]),
                              np.array([[(1.0 - share) * slope, share * slope]]), 'window %d' % w, W_PLACE))
+        rows += [(np.array([W_PLACE * over]), np.array([[k, (k + 1) % line.n]]), W_PLACE * np.array([slopes]), 'window %d aslant' % w, W_PLACE)
+                 for over, *slopes in (_swept(window, here, onto, step, share) if window.swept else ()) if over > 0.0]
     return rows, windows
 
 

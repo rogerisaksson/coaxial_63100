@@ -1,4 +1,4 @@
-"""The 700 class helicopter's canopy: one skin from its nose's ball to its boom, parted along lines.
+"""The 700 class helicopter's canopy: one skin from its nose's dome to its boom, parted along lines.
 
     faces, inks = skin()                    # (n, 3, 3) m, the outside's, and each one's ink
     split(faces, value)                     # faces cut where `value` is nought: (the pieces, whether each is over it)
@@ -7,8 +7,8 @@
     pieces()                                # its two prints' skins and which way each stands; `hangs` and `edges` tell how they lean
 
 The form's sections (`form.CANOPY`) have eight straight sides, and it goes straight from each to the next: every side of it between two of them is flat,
-so that what one sees through it is cut of flat panes (`heli_glass`). The skin is a grid of them, cut where the belly's line, the collar about the mast, and the ball's
-mouth cross it - an edge a line, whatever the grid.
+so that what one sees through it is cut of flat panes (`heli_shells`). The skin is a grid of them, cut where the belly's line and the collar about the mast cross it -
+an edge a line, whatever the grid.
 """
 import functools
 import math
@@ -123,18 +123,13 @@ def off(at):
 
 
 def covered(at):
-    """Which of the points `at` the canopy goes past: from its mouth to its other end, over its belly's line, out of its collar."""
-    return (_mouth(at) > 0.0) & (at[:, 2] > form.CANOPY[-1].z) & (_belly(at) > 0.0) & (_collar(at) > 0.0)
+    """Which of the points `at` the canopy goes past: from its end ahead to its other, over its belly's line, out of its collar."""
+    return (at[:, 2] < form.CANOPY[0].z) & (at[:, 2] > form.CANOPY[-1].z) & (_belly(at) > 0.0) & (_collar(at) > 0.0)
 
 
 def ahead(at):
     """How far ahead of where the canopy parts the points `at` are, m."""
     return at[:, 2] - form.PART
-
-
-def _mouth(at):
-    """Behind the plane of the canopy's face."""
-    return (form.FACE.z + form.RAKED * (form.FACE.y - at[:, 1]) - at[:, 2]) / math.hypot(1.0, form.RAKED)
 
 
 def _belly(at):
@@ -200,7 +195,7 @@ def skin(along=ALONG, around=ROUND):
     """((n, 3, 3) m: the canopy's outside's faces, (n, 3) their inks) on a grid of `along` sections, `around` corners each."""
     import numpy as np
     faces = _grid(along, around)
-    for value in (_belly, _collar, _mouth):
+    for value in (_belly, _collar):
         faces, over = split(faces, value)
         faces = faces[over]
     inks = np.broadcast_to(np.array(HULL), (len(faces), 3))

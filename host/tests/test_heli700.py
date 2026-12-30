@@ -128,12 +128,12 @@ def test_the_whole_balances_under_its_mast(r):
 
 
 def test_every_print_stands_with_no_support(r):
-    """Each print on its bed: within the printer, nothing hung over broader than a print bridges."""
+    """Each print on its bed, its corners broken: within the printer, nothing hung over broader than a print bridges, no corner sharp (`craft_prints`)."""
     if not _solid(r):
         return
-    from tools.render import heli_checked
-    hanging = heli_checked.hanging()
-    r.check('each print fits the printer and none asks for a support', not hanging, '; '.join(hanging[:6]))
+    from tools.render import heli_prints
+    wrong = heli_prints.wrong()
+    r.check('each print fits the printer, none asks for a support or has a sharp corner', not wrong, '; '.join(wrong[:6]))
 
 
 ROSTER = [test_the_drive_stands_in_one_line, test_the_leads_solver_asks_no_memory_for_what_is_broken, test_the_sides_carry_their_loads,

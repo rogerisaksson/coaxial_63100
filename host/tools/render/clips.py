@@ -3,6 +3,8 @@
     clips.crossed(a, b)       # how many triangle pairs of `a` and `b` [(tri, colour)] cross: an edge of one through
                               # the other's face - cloth through a guard, a strut through a cage
     clips.cut(clips.boxed(p), clips.boxed(q))   # ... of two (n, 3, 3), each boxed once for all it is tried against
+    clips.near(one, other, gap)                 # whether two boxed ones may be nearer than `gap`, m: a first look, dear ones asked after
+    clips.round_(tris, at)                      # how much of the whole turn closed faces stand round a point: one within, none without
     clips.finer(tris, edge)   # `tris` split until no edge is longer than `edge`, m
 
 The pairs are found a grid cell at a time: each triangle's box marks its cells, and only triangles of the two sharing
@@ -12,6 +14,8 @@ until it holds it, so it marks eight cells at the most, however large: on one gr
 marked 580 million, and the desk's memory went in seconds to a corner a division by nearly nothing had thrown so far. A
 corner that is no number is refused: whoever laid it is told, not the reader of a count that passed it by.
 """
+import math
+
 import numpy as np
 
 from machine.errors import MachineError
@@ -129,6 +133,23 @@ def cut(a, b):
                 hit |= _pierced(one[:, i], one[:, (i + 1) % 3], other[:, 0], other[:, 1], other[:, 2])
         out += int(hit.sum())
     return out
+
+
+def near(a, b, gap):
+    """Whether a triangle's box of `a` comes within `gap` of one of `b`'s (`boxed`): where none does, no two points of them are so near."""
+    (_ta, a_lo, a_hi, a_low, a_high), (_tb, b_lo, b_hi, b_low, b_high) = a, b
+    ma = (a_hi + gap >= b_low).all(axis=1) & (a_lo - gap <= b_high).all(axis=1)
+    mb = (b_hi >= a_low - gap).all(axis=1) & (b_lo <= a_high + gap).all(axis=1)
+    return bool(ma.any() and mb.any() and len(_pairs(a_lo[ma] - gap, a_hi[ma] + gap, b_lo[mb], b_hi[mb])))
+
+
+def round_(tris, at):
+    """How much of the whole turn the closed faces `tris` (n, 3, 3) stand round the point `at`: 1 within them, 0 without, a half on one: the solid angles each is seen
+    by, summed (Van Oosterom and Strackee, IEEE Trans. Biomed. Eng. 30, 1983)."""
+    a, b, c = np.moveaxis(tris - at, 1, 0)
+    la, lb, lc = (np.sqrt(np.einsum('ij,ij->i', v, v)) for v in (a, b, c))
+    under = la * lb * lc + np.einsum('ij,ij->i', a, b) * lc + np.einsum('ij,ij->i', b, c) * la + np.einsum('ij,ij->i', c, a) * lb
+    return abs(float(np.arctan2(np.einsum('ij,ij->i', a, np.cross(b, c)), under).sum())) / (2.0 * math.pi)
 
 
 def finer(tris, edge):

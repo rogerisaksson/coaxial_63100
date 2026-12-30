@@ -117,6 +117,10 @@ QUICK = design.HELI_OVER_SHARE * TURNS_RAD_S / (_SMOOTH['smooth_wmax_base'] + _S
 #: The most each axis's acceleration changes in a second (`solved.jerk`), the nose's no faster than its smooth target asks no more of the tail than YAW_ACC:
 #: asked all the tail has to come round by, it had none left to hold the nose with as the frame turned over.
 JERK = (_JERK[0], min(_JERK[1], 2.0 * QUICK * (_SMOOTH['smooth_pole_base'] + _SMOOTH['smooth_pole_boost']) * YAW_ACC), _JERK[2])
+#: What its smooth target has of its tail: the most, rad/s^2, and what of that the frame takes as it goes over both ways at once, for each rad/s of the one and
+#: of the other: it is long, and spun about its own length it comes round with nothing asked. Out of its funnel at 12 and 11 rad/s that took as much as the
+#: turn it was asked, and both 0.87 of the tail.
+YAWS = YAW_ACC, (INERTIA[0] - INERTIA[2]) / INERTIA[1]
 TRAILS_S = MAIN_GEAR / (COMES * GOV_RAD_S) + solved.servo_hold(AERO)
 SWINGS_S = 2.0 / (design.HELI_OVER_SHARE * TURNS_RAD_S)
 #: How many quarters of its beat a tic-toc is come into over, the disc on edge at the end of them: in one, 0.15 s, its head turns it a quarter as far.

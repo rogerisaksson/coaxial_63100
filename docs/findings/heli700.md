@@ -16,8 +16,8 @@ it did, by `terminal/views/show_helicopter.py`.
 | drive | a 4530 class motor on the 63100 board, 11.56 : 1 in one ring of 57 teeth, 21 + 18 and 27 + 15 |
 | tail | a belt inside the boom off a pulley on the mast: HTD, 3 mm pitch, 687 teeth, on 66 and 11, 6 : 1 |
 | pack | 8S and 7S of 5 Ah in series, 63 V, side by side on a deck |
-| weight | 6.69 kg, balanced 3 mm ahead of its mast |
-| inertia, kg m2 | 0.339 pitch, 0.386 yaw, 0.125 roll |
+| weight | 6.75 kg, balanced 7 mm ahead of its mast |
+| inertia, kg m2 | 0.346 pitch, 0.394 yaw, 0.125 roll |
 
 The board, the motor, the gear, the pulley, the mast, the swashplate and the
 head stand on one axis. The belt's length says where the tail stands
@@ -196,19 +196,24 @@ blades beat twice a turn, 73 Hz, over all three.
   nearer the beat, and shakes the tail three times as much.
 - A power line's damper hangs under the boom's end, two M8 nuts on arms of urethane, laid to
   the swing the beat comes nearest, 68 Hz.
+- Out of its funnel the frame goes over at 12 rad/s and rolls at 11, and being long
+  it comes round by that alone: that took some 40 N m of the tail's 90, as much as
+  the turn it was asked. Both together asked 0.80 to 0.87 of its pitch in six airs.
+  The smooth target now asks of the tail what the frame leaves of its share
+  (`airframe.YAWS`): 0.60 to 0.63, and a gust that had the tail at its stop on the
+  dash back leaves a third over.
 
 ## The canopy
 
-A head with a flat face, flat panes and a raked mouth for the eyes, a hood
-behind the mast on quarter turn fasteners, one of them upright so that it cannot
-shake loose into the rotor. The bubble snaps on two sprung buttons.
+A head with flat panes that ends square round the eyes' dome, a hood behind the
+mast on quarter turn fasteners, one of them upright so that it cannot shake loose
+into the rotor. The bubble snaps on two sprung buttons.
 
 - Flat between its sections, eight sides each: every pane is a flat print of clear
   polyetherimide in an L shaped rebate, and the kernel builds the shell in 10 s
   where a lofted one took minutes.
-- One filament a print. The hull is grey ASA, the frame and the face black carbon
-  filled nylon, the ring round the mouth orange PETG glued in; a wing's mark is
-  its first layer.
+- One filament a print. The hull is grey ASA, the frame black carbon filled nylon,
+  the ring round the dome orange PETG; a wing's mark is its first layer.
 - Hollowed by several near parallel cuts the shell came out inside out: one cut.
 
 ## The leads
@@ -226,15 +231,29 @@ them and off the others, all at once.
 
 ## The eyes
 
-The crafts' own ball on its three motors in the nose, its mount turned 12
-degrees up, as much as it leans ahead at 11 m/s. On the motors alone the sight
-stood at an end 23 % of a lap. The picture taken off the middle of a wide lens
-too, 60 degrees off the mount's ahead at the most, it keeps its way.
+The heliquad's stereo camera, servos and dome (`docs/findings/heliquad.md`), their
+axes crossing 260 mm ahead of the mast: there all that turns goes by the packs
+with their deck over it. Under the deck, as the ball before it stood, a sight 60
+degrees up met it, and the dome asked for a nose 20 mm over the ground.
+
+- The dome goes off with the bubble; the servos stand on the frame, on a wall
+  screwed to the ends of the deck's own. No wire goes to the bubble.
+
+## The law and the floor
+
+The helicopter learns in flight what its cyclic gives. In the pad's ring the blades' tips
+bear on the floor all the way round, and that push was told as the cyclic's: in
+nine airs the law came to think it 6 to 28 % more or less than it was. In a row
+that skims it learns nothing now, and is 2 % off at the most.
 
 ## Prints and room
 
-- No print asks for a support: what leans more than 45 degrees over the bed is
-  7 mm broad or less (`heli_prints.overhung`), and each fits the 256 mm printer.
+- One set of rules for every craft's prints (`craft_prints`): every corner broken,
+  none asks for a support, each on a bed of 250 mm.
+- What hangs is told by how far it is from what bears it, bridged over 7 mm at the
+  most. Told by how broad the patch is, as first, ten had passed: a hood's gills
+  at 48 degrees, a hole's flat end 33 mm long in a 2 mm skin, a yoke's rim begun
+  in the air, a tray's walls a millimetre off the bed. A window ends in a point.
 - `heli_checked.py` asks the kernel wherever two parts' faces cross. Tried without
   the shells, as it was first, it passed a hood with no holes for its wings'
   screws and one stud's head under a plate.

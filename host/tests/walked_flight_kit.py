@@ -406,8 +406,9 @@ def test_a_held_row_is_all_in(report):
     easing is, not where the row goes: a stand 1.2 m under a line's end was passed in a step."""
     from terminal.views.aerobat import flight as aflight
     from terminal.views.heli700 import flight as h7flight
+    from terminal.views.heliquad import flight as hqflight
     from terminal.views.ornithopter import flight as oflight
-    rows = [(name, *row) for name, page in (('quad', qflight), ('helicopter', hflight), ('heli700', h7flight), ('ornithopter', oflight),
+    rows = [(name, *row) for name, page in (('quad', qflight), ('heliquad', hqflight), ('helicopter', hflight), ('heli700', h7flight), ('ornithopter', oflight),
                                             ('aerobat', aflight))
             for row in page.CARD]
     held = [(name, stage, seconds, over) for name, stage, _give, seconds, over, waits in rows if 'held' in waits.split()]

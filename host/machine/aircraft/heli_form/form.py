@@ -215,16 +215,6 @@ class Collar(NamedTuple):
     blunt: float
 
 
-class Ball(NamedTuple):
-
-    """The ball in the nose the two cameras look out of: its radius, its middle's height and z, how far up its mount looks, rad."""
-
-    r: float
-    y: float
-    z: float
-    up: float
-
-
 class Arch(NamedTuple):
 
     """How the canopy's opening below closes ahead: the z of its point, the height that is told from, and how much of the way behind the point it goes round
@@ -283,21 +273,19 @@ SCREWS = {'gear': ((-0.026, 0.116), (0.026, 0.116), (-0.026, 0.135), (0.026, 0.1
 PACK, TRAY = Pack(half=0.024, up=(0.059, 0.052), long=0.155, aft=0.0575), Tray(foot=0.109, thick=0.0030, aft=0.056)
 SKIDS = Skids(out=0.093, r=0.006, aft=-0.155, ahead=0.145, nose=(0.020, 0.176))
 BOWS = Bows(at=(0.110, -0.083), top=(0.0435, 0.037))
-#: The ball in the nose, the crafts' own, its mount up by as much as the craft leans ahead in level flight at 11 m/s (40 km/h): there the cameras look level
-#: in the middle of their turns; what the canopy leaves round it.
-BALL, ROUND_BALL = Ball(r=0.036, y=0.0700, z=0.2260, up=0.2094), 0.0012
-#: The canopy, nose to back: flat from one of these to the next, an insect's: a head as broad as the two packs, its sides flat all the way to its face so that no post stands in what is seen from it, the back. The shell, and
+#: Where the two axes of its stereo camera's gimbal cross, ahead of the packs, the middle of the round dome it looks out of too (`tools.render.domed`): its glass is alike before
+#: the lenses wherever they look. Where the canopy ends round it: square, at that dome's rim.
+EYES, FACE = Point(x=0.0, y=0.0875, z=0.2600), 0.2541
+#: The canopy, nose to back: flat from one of these to the next, an insect's: a head as broad as the two packs, its foremost section the least there is round its dome's rim, the back. The shell,and
 #: as thick as that is at its edges and in the bubble's frame, where it is taken hold of and borne.
 CANOPY = tuple(Section(*row) for row in (
-    (0.2620, 0.0295, 0.1455, 0.0605, 0.0220, 0.0340), (0.2085, 0.0300, 0.1765, 0.0615, 0.0120, 0.0260),
+    (FACE, 0.0295, 0.1455, 0.0606, 0.0340, 0.0340), (0.2085, 0.0300, 0.1765, 0.0615, 0.0120, 0.0260),
     (0.1050, 0.0320, 0.2030, 0.0635, 0.0200, 0.0260), (0.0435, 0.0540, 0.2240, 0.0660, 0.0340, 0.0300), (-0.0500, 0.0770, 0.2285, 0.0620, 0.0330, 0.0300),
     (-0.1060, 0.0910, 0.2150, 0.0530, 0.0300, 0.0300), (-0.1930, 0.1301, 0.1789, 0.0244, 0.0143, 0.0143)))
 SHELL, EDGE = 0.0020, 0.0030
 #: Where the canopy parts, straight across, z: the bubble ahead of it is one print stood on that rim, the hood behind one stood on its tail, as tall as the
 #: printer has room for either.
 PART = 0.0435
-#: The canopy's face, a flat print of its own ahead of the packs, square to the ball's line: the plane its outside lies in, as its z at a height, and how far that comes on ahead for each metre down.
-FACE, RAKED = Point(x=0.0, y=0.1680, z=0.2170), 0.2126
 #: The canopy stands neither under its belly's line (z, y) nor about the mast over the collar. As it is printed neither edge hangs over more than 45 degrees:
 #: both close ahead to a point.
 BELLY = ((0.215, 0.060), (0.145, 0.060), (0.110, 0.070), (0.0435, 0.098), (-0.030, 0.119), (-0.110, 0.134), (-0.190, 0.148), (-0.240, 0.1485))

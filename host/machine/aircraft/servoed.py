@@ -63,10 +63,12 @@ def _swashed(servos, he, turned_deg=()):
 
 def racks(crafts, servos):
     """{craft: its rack} off the crafts' spec and the servos as bought: the helicopters' swashplates and tails (`_swashed`), the 700 class one's
-    servos turned as its own horns and linkage ask; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
+    servos turned as its own horns and linkage ask; the heliquad's, one a rotor; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
+    from machine.aircraft import heliquad_blocks
     volts, big = float(crafts['shared']['servo_volts']), crafts['heli700']
     ae, orn = crafts['aerobat'], crafts['ornithopter']
     return {'helicopter': _swashed(servos, crafts['helicopter']), 'heli700': _swashed(servos, big, [big['swash_travel_deg']] * 3 + [big['tail_travel_deg']]),
+            'heliquad': heliquad_blocks.rack(crafts['heliquad'], servos, _rack),
             'aerobat': _rack(servos, [ae['surface_servo']] * 3, volts,
                              [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
                              ('pitch', 'yaw', 'roll')),          # its elevator, ailerons about its nose, rudder

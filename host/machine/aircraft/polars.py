@@ -273,6 +273,7 @@ def _surface_gains(ae, qc, g, q_kt, a_pd, a_pw, limits):
 def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     """{name: (kind, fields)} the aerodynamics' blocks of the spec's `crafts` in air of `rho` kg/m^3: what a craft's text
     `use`s by name."""
+    from machine.aircraft import heliquad_blocks
     if g is None:
         g = float(mechatronics.environment(None)['g_m_s2'])
     lb = mechatronics.library() if lib is None else lib
@@ -302,6 +303,8 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),
+        'heliquad_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(crafts['heliquad']['parasite_cda'])}),
+        **heliquad_blocks.aero(crafts, lb, rho, (j0, inf_fl), servoed.slews(rk['heliquad'])),
         'quad_x_16x14': ('rotors', q_rot),
         'quad_x_15x13': ('rotors', q15_rot),
         **_helicopter_blocks(he, mat, lb, rho, j0, inf_fl, rack=rk['helicopter']),

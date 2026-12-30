@@ -129,6 +129,12 @@ def _parting():
     return hs.block((HALF - SKIN, hs.ALL), (-hs.ALL, hs.ALL), (-hs.ALL, _tube() - 1.5))
 
 
+def _bored():
+    """The way the boom's tube goes in, and where its end stands: a step that a cone leads up to, for the print."""
+    near, tube = _tube(), hs.mm(form.BOOM.r)
+    return hs.bar((0.0, 0.0, near), (0.0, 0.0, hs.ALL), tube + TIGHT).union(hs.bar((0.0, 0.0, near), (0.0, 0.0, near - STEP), tube, tube - STEP))
+
+
 def _cowl():
     """The shell round the belt but its lid: walls, posts, the socket and its clamp, the tower to the rotor, the crank's lugs."""
     (whole, room), tower = _whole(), TOWER[1]
@@ -136,7 +142,7 @@ def _cowl():
     out = whole.cut(room)
     for up, ahead in SCREWS:
         out = out.union(_post(SKIN - HALF - 0.5, HALF - SKIN, up, ahead).intersect(whole))
-    out = out.cut(_parting()).cut(hs.bar((0.0, 0.0, near), (0.0, 0.0, hs.ALL), tube + TIGHT)).cut(hs.bar((0.0, 0.0, near), (0.0, 0.0, near - STEP), tube, tube - STEP))
+    out = out.cut(_parting()).cut(_bored())
     out = out.cut(hs.bar((-hs.ALL, 0.0, 0.0), (hs.ALL, 0.0, 0.0), BEARING[1] + SHAFT_ROOM)).cut(_seat(tower - 1.0, tower + broad, seat))
     out = fasteners.parted(out, _clamp(), tube)
     out = out.cut(hs.bar((0.0, 0.0, near + 0.5 * SOCKET), (-hs.ALL, 0.0, near + 0.5 * SOCKET), PIN_R + TIGHT))
@@ -144,9 +150,9 @@ def _cowl():
         out = out.cut(fasteners.seat((HALF - SKIN, up, ahead), (-1.0, 0.0, 0.0), 3))
     out = laid(out)
     for lug in _lugs():
-        out = out.union(lug)
+        out = out.union(lug.cut(laid(room)))
     x, z = hs.mm(form.TAIL.x + linkage.PIN[0]), hs.mm(form.TAIL.z + linkage.PIN[1])
-    return out.cut(hs.bar((x, 0.0, z), (x, hs.ALL, z), CRANK_PIN)).cut(laid(hs.bar((0.0, 0.0, near), (0.0, 0.0, hs.ALL), tube + TIGHT)))
+    return out.cut(hs.bar((x, 0.0, z), (x, hs.ALL, z), CRANK_PIN)).cut(laid(_bored()))
 
 
 def _lid():

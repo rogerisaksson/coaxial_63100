@@ -70,7 +70,7 @@ strut_fore_m = 0.16
 main_rotor = "rotor_700"
 tail_rotor = "tail_115"
 motor = "outrunner_4530_5p"
-mass_kg = 6.69
+mass_kg = 6.75
 # The three swashplate servos (CCPM at 120 degrees) and the tail pitch servo, as the class is flown hardest, on a bus of 8.4 V: 28 degrees of
 # a blade's pitch, turned at 2 200 rpm, want 2.7 N m of a cyclic servo at the most, and it has 4.7; the tail's two blades 1.1 at their whole
 # pitch, turning themselves flat, and it has 2.9 - one of 1.0 stood still there. The onboard computer drives the tail's at 1 kHz.
@@ -114,14 +114,12 @@ strut_aft_m = -0.158
 strut_fore_m = 0.142
 
 [heli700.gimbal]
-# Two cameras in a ball in its nose, its mount turned 12 deg up (`heli_form.form.BALL`), as much as it leans ahead at 40 km/h: there they look
-# level in the middle of their turns. They look along the way it goes, a little under it, and take a fifth of what it leans ahead, so that a
-# spurt is felt. How far the sight goes from the frame's own ahead, deg: roll, pan, tilt. The ball's motors go 40 either way of the mount; past
-# that the picture, 84 wide, is taken from the edge of what the lenses see, 160, and turned upright in the camera's own unit. On the motors alone
-# they stood at an end for 23 % of a lap, 62 off the way one frame in twenty; so, 25.
+# The heliquad's own stereo camera on its two servos, amid the same dome ahead of the packs (`heli_form.form.EYES`). They look along the way it
+# goes, a little under it, and take a fifth of what it leans ahead, so that a spurt is felt.
 tilt_deg = 3.0
 bow_share = 0.2
-ends_deg = [[-180.0, 180.0], [-60.0, 60.0], [-48.0, 72.0]]
+ends_deg = [[-60.0, 60.0], [-25.0, 60.0]]
+turn_deg_s = 667.0
 
 # Two packs of 5 Ah in series, eight cells and seven, 63 V full, as they are sold for the class (`heli_form.form.PACK`): a cell of that size has
 # 1.2 mohm, the leads, the plug and the pair in the hose 2.6.
@@ -180,3 +178,50 @@ skid_h_m = 0.264
 skid_span_m = 0.147
 strut_aft_m = -0.819
 strut_fore_m = 0.093
+
+[heliquad.gimbal]
+# A stereo camera on two micro servos behind its nose's glass (`tools/render/gimbal_eyes.py`; where is its form's). They look along the way it goes and TILT over it:
+# at 40 km/h it leans 3 deg ahead, more as it hurries. bow_share: what of its frame's lean ahead they take, so that a spurt is felt.
+# How far its servos go, deg: pan, all that one turns, and tilt - further up than down, where its camera's board comes by the pan's servo, for it is when it leans ahead that it
+# needs to look up -, and how fast: 60 deg in 0.09 s at 4.8 V.
+tilt_deg = -4.0
+bow_share = 0.2
+ends_deg = [[-60.0, 60.0], [-25.0, 60.0]]
+turn_deg_s = 667.0
+
+[heliquad]
+# A quad of variable pitch: four slow outrunners in one hull, each on its own board, a belt out to each rotor. Every
+# measure is its form's (`heliquad_form`).
+motor = "outrunner_4035_7p"
+rotor = "rotor_427_2b"
+# The blades' pitch, a servo a rotor on a rod in the boom: at the linkage's end a rotor's two blades ask 0.38 N m of their slider, 0.40 of the servo's 0.91; they are
+# swung whole by servo_deg of its 50 each way. servo_volts: its own bus, a 2S HV pack's whole 8.4 V.
+pitch_servo = "X12_708"
+servo_deg = 17.8
+servo_volts = 8.4
+# Weighed of its solids (`tools/render/heliquad_weighed.py`): the motors 1.80 kg, their boards with their sinks 0.8, the pack
+# 1.04, the servos 0.08, the rotors with their belts, hubs and housings 2.1, the four arms 0.56, the printed frame 1.1, the hull on it with its scoops
+# and its dome 0.65, the wiring in its hose 0.35, the skids 0.15, the eyes on their gimbal 0.05 and as much left for what reads them; a heavy one carries another pack.
+mass_kg = 8.98
+heavy_kg = 10.02
+# The three packs (`flight_pack`), kg.
+pack_kg = 1.04
+# The blades' pitch, deg: all four's together at the most, what a tilt adds to a pair and takes of the other, what a turn
+# does, and where the section stalls. At 14 a rotor gives 131 N at 150 m/s of tip, 2.1 kW, on its board's whole 90 A: its most.
+# A turn has a little more than a tilt: on 8.0 the frame, its arms' rotors 0.56 m out, turned a third of a hundredth too slowly for its own loop's least.
+collective_deg = 14.0
+tilt_deg = 8.0
+turn_deg = 8.1
+stall_deg = 21.0
+tip_m_s = 150.0
+# The miss of its attitude that a whole tilt answers, deg, for the crafts' 21 (`control.toml`): what it is told to do is fed ahead, so its miss is small. A stiffer
+# loop asks more of the pitch than the drives' torque follows: at 9.3, 12 and 16 its rotors come 77, 56 and 42 deg out of step at the most in seven airs, and their
+# blades meet from 80.
+excursion_deg = 16.0
+# The craft's drag's area, m^2: a hull 0.11 m wide and 0.9 long, its booms and its heads.
+parasite_cda = 0.06
+
+# Three packs of the crafts' 15 cells abreast, each on its own leads: 3 A h.
+[heliquad.flight_pack]
+parallel = 3
+lead_ohm = 0.00133333

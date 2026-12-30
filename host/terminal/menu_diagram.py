@@ -33,14 +33,14 @@ FITS = ((21, 17), (17, 15), (14, 13), (12, 11), (10, 9), (7, 7), (5, 5), (4, 4))
 def _bus_labels(plan: Plan):
     if plan.total == 0:
         return 'LOCAL', 'FILES'
-    if plan.name in ('humanoid', 'quad', 'ornithopter'):
-        return 'RS485', {'humanoid': '5x10M', 'quad': '4xBUS', 'ornithopter': '2xBUS'}[plan.name]
+    if plan.name in ('humanoid', 'quad', 'heliquad', 'ornithopter'):
+        return 'RS485', {'humanoid': '5x10M', 'quad': '4xBUS', 'heliquad': '4xBUS', 'ornithopter': '2xBUS'}[plan.name]
     return 'RS485', '10M' if plan.nat else 'MODBUS'
 
 
 def _actuator_footer(plan: Plan):
     return {'humanoid': '20x BLDC SERVOS', 'quad': '4x 63100 BLDC', 'helicopter': 'MAIN + TAIL 63100',
-            'ornithopter': '2x FLAP SERVOS', 'aerobat': 'PROP 63100 + CTRL'}.get(
+            'heliquad': '4x BLDC + PITCH', 'ornithopter': '2x FLAP SERVOS', 'aerobat': 'PROP 63100 + CTRL'}.get(
         plan.name, '0 MCU BOARDS' if plan.total == 0 else '3-PH 63100 BLDC')
 
 
@@ -181,7 +181,7 @@ def _fanout_rows(plan, h_rows, in_row, mid_w, wide):
     dim = tier_palette(plan)[1]
     if plan.name == 'humanoid':
         bus_map = _humanoid_fan(plan, h_rows, wide, dim)
-    elif plan.name == 'quad':
+    elif plan.name in ('quad', 'heliquad'):
         bus_map = _quad_fan(plan, h_rows, wide)
     elif plan.name == 'ornithopter':
         bus_map = _ornithopter_fan(plan, h_rows, in_row, wide)

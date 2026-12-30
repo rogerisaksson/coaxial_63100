@@ -3,9 +3,10 @@
     hits = crossings.found(parts, MEANT)           # [Hit(mm3, a part, the other)], the most first, of {a part's name: [Body, ...]}; none that is MEANT so
     hits = crossings.found(load, MEANT, jobs)      # the same in processes: each calls `load()` for the parts and tries its share of the pairs
 
-Every two bodies whose boxes meet are tried by their faces as they are drawn first (`clips.cut`): 3 600 pairs of a craft's take ten seconds. Only where those cross, or where
-one may lie whole in the other, is the CAD's kernel asked what room the two share, and that is what is told: a face as it is drawn stands a little off a round
-one, so a shaft crosses its bearing in the drawing and not in the solids.
+Every two bodies whose boxes meet are tried by their faces as they are drawn first: whether they cross (`clips.cut`), and whether one stands whole in the other
+(`clips.round_`), 3 600 pairs of a craft's in twenty seconds. Only of those is the CAD's kernel asked what room the two share, and that is what is told: a face as
+it is drawn stands a little off a round one, so a shaft crosses its bearing in the drawing and not in the solids. Asked of each pair whether one holds a corner of
+the other, the kernel took 48 s for a craft's 1 500 pairs, the faces one; the 26 they told apart only touch.
 """
 import re
 from collections.abc import Callable
@@ -16,8 +17,8 @@ from tools.render import cad, clips
 
 #: Two parts that share less than this, mm3, only touch.
 TOUCH_MM3 = 1.0
-#: How much two boxes have to share along each axis for their bodies to be tried, mm; how near a face a point is told to be in a solid, mm.
-MET, NEAR = 0.02, 0.02
+#: How much two boxes have to share along each axis for their bodies to be tried, mm; how much of the whole turn a body's faces stand round a corner in it, at the least.
+MET, ROUND = 0.02, 0.25
 #: What a worker that tries pairs may hold, GB: the whole craft's faces and the solids it tries held 1.7 at the most.
 CROSSED_GB = 3.0
 #: What a pair is told to share where the kernel finds no answer, mm3: more than any does.
@@ -52,11 +53,9 @@ def pairs(parts):
 
 
 def _within(one, other):
-    """Whether a corner of `one`, whose box lies in the `other`'s, lies in it."""
-    a, b = one.faces.reshape(-1, 3), other.faces.reshape(-1, 3)
-    if (a.min(0) < b.min(0)).any() or (a.max(0) > b.max(0)).any():
-        return False
-    return bool(other.solid().isInside(one.solid().Vertices()[0].Center(), NEAR))
+    """Whether a corner of `one`, whose box lies in the `other`'s, lies in it (`clips.boxed`)."""
+    (tris, _lo, _hi, low, high), (faces, _los, _his, least, most) = one, other
+    return bool((low >= least).all() and (high <= most).all()) and clips.round_(faces, tris[0, 0]) > ROUND
 
 
 def _shared(one, other):
@@ -67,8 +66,8 @@ def _shared(one, other):
         return UNSOLVED
 
 
-def _tried(parts, meant, share):
-    """{(a part, another): mm3 they share} of a `share` (k, n) of the pairs, every n-th from the k-th; those `meant` are not tried."""
+def _tried(parts, meant, share, among=None):
+    """{(a part, another): mm3 they share} of a `share` (k, n) of the pairs, every n-th from the k-th; those `meant` are not tried, nor one with neither `among` those named."""
     boxed: dict = {}
 
     def at(name, k):
@@ -77,11 +76,11 @@ def _tried(parts, meant, share):
             boxed[name, k] = clips.boxed(1e-3 * parts[name][k].faces)
         return boxed[name, k]
     out: dict = {}
-    asked = [row for row in pairs(parts) if not _meant(row[0], row[2], meant)]
+    asked = [row for row in pairs(parts) if not _meant(row[0], row[2], meant) and (among is None or row[0] in among or row[2] in among)]
     for a, i, b, j in asked[share[0]::share[1]]:
-        one, other = parts[a][i], parts[b][j]
-        if clips.cut(at(a, i), at(b, j)) or _within(one, other) or _within(other, one):
-            out[a, b] = out.get((a, b), 0.0) + _shared(one, other)
+        one, other = at(a, i), at(b, j)
+        if clips.cut(one, other) or _within(one, other) or _within(other, one):
+            out[a, b] = out.get((a, b), 0.0) + _shared(parts[a][i], parts[b][j])
     return out
 
 
@@ -90,11 +89,11 @@ def _worked(load, meant, share):
     return _tried(load(), meant, share)
 
 
-def found(parts, meant=(), jobs=1):
-    """[Hit]: which of `parts` share more than TOUCH_MM3, the most first; those `meant` {(a kind of part, another): why} are not tried. In more `jobs` than one each process
-    calls `parts`, a module's own function that gives them, and tries its share of the pairs."""
+def found(parts, meant=(), jobs=1, among=None):
+    """[Hit]: which of `parts` share more than TOUCH_MM3, the most first; those `meant` {(a kind of part, another): why} are not tried, nor, where names are told, a pair with neither
+    `among` them. In more `jobs` than one each process calls `parts`, a module's own function that gives them, and tries its share of the pairs."""
     if jobs < 2:
-        total = _tried(parts() if callable(parts) else parts, meant, (0, 1))
+        total = _tried(parts() if callable(parts) else parts, meant, (0, 1), among)
     else:
         total = {}
         with background.pooled(jobs, CROSSED_GB) as pool:

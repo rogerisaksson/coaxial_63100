@@ -223,6 +223,11 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
         raw = heli700.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)], width, height,
                              yaw=yaw_deg, pitch=20.0, reach=1.28, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
+    if kind == 'heliquad':
+        from coaxial.graphics import heliquad
+        raw = heliquad.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 4, width, height,
+                              yaw=yaw_deg, pitch=26.0, reach=0.91, world=False, colour=True)
+        return _normalize_ansi(list(raw), width, height)
     if kind == 'ornithopter':
         from coaxial.graphics import ornithopter
         flap = FLAP_MIDDLE + FLAP_SWAY * math.sin(math.radians(yaw_deg * 2.0))
@@ -261,6 +266,14 @@ def _store(key: tuple[str, int, int], baked: tuple[tuple[Text, ...], ...]) -> No
         CACHE[key] = baked
 
 
+def _unmade(kind: str) -> bool:
+    """Whether the solids `kind` is drawn of are still to be made: its page makes them, on its own strip."""
+    if kind != 'heliquad':
+        return False
+    from coaxial.graphics import heliquad
+    return not heliquad.meshes_current()
+
+
 def _worker_loop() -> None:
     """Single serialized daemon baker: instant 15-angle pass 1, then silky 90-angle pass 2."""
     while True:
@@ -272,6 +285,8 @@ def _worker_loop() -> None:
                 _QUEUE.clear()
                 return
             key = _QUEUE.pop(0)
+        if _unmade(key[0]):
+            continue                    # pending still: asked for again as the front page next opens
         try:
             existing = CACHE.get(key)
             coarse = _bake(key, steps=N_COARSE, stop_check=True) if existing is None else None

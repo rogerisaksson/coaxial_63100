@@ -140,5 +140,5 @@ def world(he, head, g, foot_r, rad_s):
 
 
 def eyes_at(he, foot_r):
-    """Where its two eyes are, m from where it balances: the middle of the ball in its nose (`heli_form.form.BALL`)."""
-    return 0.0, round(form.BALL.y - float(he['skid_h_m']) - foot_r, 4), form.BALL.z
+    """Where its two eyes are, m from where it balances: amid the dome in its nose (`heli_form.form.EYES`)."""
+    return 0.0, round(form.EYES.y - float(he['skid_h_m']) - foot_r, 4), form.EYES.z

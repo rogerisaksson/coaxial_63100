@@ -4,7 +4,7 @@
     python -X utf8 tools/render/heli_solids.py                    # each part's mass, the whole's, where it balances, its inertia
     python -X utf8 tools/render/heli_solids.py --clear            # ... and what the swashplate clears, what comes near the canopy's skin
     python -X utf8 tools/render/heli_solids.py --step HELI.step --picture HELI.png
-    python -X utf8 tools/render/heli_solids.py --prints FOLDER    # each print as an STL, stood its way up: none asks for a support
+    python -X utf8 tools/render/heli_solids.py --prints FOLDER    # a STEP file a print, its filament in its name
     python -X utf8 tools/render/heli_solids.py --write            # each part's mass, middle and inertia laid in weighed_rows.py for the flight
 
     solids()                                                      # {a part's name: its `Part`}, mm, the form's axes; each built once, and kept
@@ -76,7 +76,7 @@ def _built(name):
         out, solid = io.BytesIO(), next(maker.PARTS[name][0] for maker in MAKERS if name in maker.PARTS)()
         cq.Compound.makeCompound(hs.bodies(solid)).exportBin(out)
         return {'solid': np.frombuffer(out.getvalue(), np.uint8)}
-    return roomed.kept('heli700 ' + name, _made_by(), make, folder='solids')['solid']
+    return roomed.kept('heli700 ' + name, _made_by(), make, folder=roomed.SOLIDS)['solid']
 
 
 def _laid(name):
@@ -91,7 +91,7 @@ def solids():
     from tools.dev import background
     from tools.render import roomed
     names = [name for maker in MAKERS for name in maker.PARTS]
-    missing = sorted((name for name in names if not roomed.has('heli700 ' + name, _made_by(), folder='solids')), key=lambda name: name not in LONGEST)
+    missing = sorted((name for name in names if not roomed.has('heli700 ' + name, _made_by(), folder=roomed.SOLIDS)), key=lambda name: name not in LONGEST)
     if len(missing) > 1:
         with background.pooled(background.workers(WORKER_GB, most=len(missing)), WORKER_GB) as pool:
             list(pool.map(_laid, missing))
@@ -195,11 +195,11 @@ def main(argv=None):
     p.add_argument('--step', help='the whole as one STEP file')
     p.add_argument('--picture', help='the whole drawn, a PNG')
     p.add_argument('--bare', action='store_true', help='... without its canopy')
-    p.add_argument('--prints', help='the folder each print is told into as an STL, stood its way up')
+    p.add_argument('--prints', help='the folder a STEP file a print is laid in')
     p.add_argument('--write', action='store_true', help="each part's mass, middle and inertia laid in weighed_rows.py")
     args = p.parse_args(argv)
     from tools.dev import background
-    from tools.render import heli_prints
+    from tools.render import craft_prints, heli_prints
     background.guarded(HELD_GB, alone=True)
     rows = weighed()
     for name, kg, at, _own in sorted(rows, key=lambda row: -row[1]):
@@ -218,8 +218,8 @@ def main(argv=None):
         cad.stepped([v for part in solids().values() for v in hs.bodies(part.solid)], args.step)
     if args.picture:
         pictured(args.picture, bare=args.bare)
-    for name, size, kg, broad in heli_prints.told(args.prints) if args.prints else ():
-        print('  %-14s %4.0f x %3.0f x %3.0f mm, %4.0f g; hangs over %.1f mm broad at the most' % (name, *size, 1e3 * kg, broad))
+    if args.prints:
+        craft_prints.stepped(heli_prints.stood(), heli_prints.PRINTED, args.prints)
     return 0
 
 

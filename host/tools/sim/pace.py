@@ -63,7 +63,7 @@ WARM, WARM_AT, COLD = threading.Event(), [0.0], [False]
 #: Set as an errand closes: its processes apart waited out, none of either - 4 % of a walk's hot samples were it.
 SHUT = threading.Event()
 #: The crafts flown as errands, each its page's flight; how long of its card each is flown, s.
-CRAFTS, FLOWN_S = ('quad', 'heli700', 'helicopter', 'ornithopter', 'aerobat'), 20.0
+CRAFTS, FLOWN_S = ('quad', 'heliquad', 'heli700', 'helicopter', 'ornithopter', 'aerobat'), 20.0
 #: The robot as the compile names it among the machines (`tools.sim.warmed`), beside the crafts.
 ROBOT = 'robot'
 class Run:

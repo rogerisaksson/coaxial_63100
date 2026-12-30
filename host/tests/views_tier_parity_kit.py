@@ -10,7 +10,7 @@ def test_l_tier_parity_across_nat_sim_and_standin(report):
     hum_nat_pr = menu_nodes.plan_of('humanoid', 'COM4', board=None, free=5, has_renode=True)
     hum_sim = menu_nodes.plan_of('humanoid', 'native://', board=True, free=5, has_renode=True)
     hum_stand = menu_nodes.plan_of('humanoid', 'native://', simulated=True, board=False, free=5, has_renode=True)
-    quad_nat = menu_nodes.plan_of('quad', 'COM4', board='emulated', free=5, has_renode=True)
+    quad_nat = menu_nodes.plan_of('heliquad', 'COM4', board='emulated', free=5, has_renode=True)
     sess_nb = menu_nodes.plan_of('session', 'COM4', board='emulated', free=5, has_renode=True)
 
     nat_rows = menu_diagram.diagram_lines(hum_nat_nb, 108, now=0.0, art_h=17, allow_3d=False)

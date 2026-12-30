@@ -385,8 +385,10 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt, *, jerk=None, a_was=
         s2p, apk = 2.0 * pole, a_p / am0
         m0, m1, m2 = min(m0, j_eff[0] / s2p), min(m1, j_eff[1] / s2p), min(m2, j_eff[2] / s2p)
         ap0, ap1, ap2 = apk * m0, apk * m1, apk * m2
+    (most, part), took = getattr(core, 'yaws', (math.inf, 0.0)), w_prev[0] * w_prev[2]
+    took *= part
     a_cmd = (max(-m0, min(m0, kd * (allowed_rate(er[0], ap0, pole) + wt[0] - w_prev[0]))),
-             max(-m1, min(m1, kd * (allowed_rate(er[1], ap1, pole) + wt[1] - w_prev[1]))),
+             max(-min(m1, max(0.0, most + took)), min(m1, max(0.0, most - took), kd * (allowed_rate(er[1], ap1, pole) + wt[1] - w_prev[1]))),
              max(-m2, min(m2, kd * (allowed_rate(er[2], ap2, pole) + wt[2] - w_prev[2]))))
     a_in = (0.0, 0.0, 0.0) if a_was is None else a_was
     a_fed = a_cmd if j_eff is None else jerked(a_in, a_cmd, j_eff, dt)

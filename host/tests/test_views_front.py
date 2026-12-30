@@ -11,6 +11,8 @@ from views_kit import HOST, Report, run_view, view_s, views
 #: How long by hand a feed's thread may take to keep what its read raised, s - in a relay's job what is left of its
 #: limit (`job_limit.bounded`): 50 looks 10 ms apart it was.
 RAISED_S = 0.5
+#: The view and the page another suite runs, which has what they are drawn of at hand: the heliquad's solids, a CAD kernel's minutes (test_heliquad_built.py).
+ELSEWHERE = ('show_heliquad.py', 'heliquad')
 
 
 def _raised(text):
@@ -25,7 +27,7 @@ def _raised(text):
 
 
 def test_each_view_draws_two_frames(report):
-    for name in views():
+    for name in [name for name in views() if name not in ELSEWHERE]:
         done = run_view(name)
         text = done.stdout + done.stderr
         tail = text.strip().splitlines()
@@ -64,11 +66,13 @@ def test_the_loader_reads_the_pages(report):
     report.check('loader: every name answers - the pages and the items',
                  names == sorted(['session', 'imu', 'angle', 'adc', 'gate_drivers',
                                   'rotor_observer', 'thermal_observer', 'humanoid',
-                                  'quad', 'helicopter', 'ornithopter', 'aerobat',
+                                  'heliquad', 'helicopter', 'ornithopter', 'aerobat',
                                   'chat', 'claude', 'atlas'])
                  and all(loader.by_name(n)[1] == n for n in names), str(names))
     args = argparse.Namespace(port='COM4', simulated=True, frames=2)
     for code, (page, name) in sorted(picks.items()):
+        if name in ELSEWHERE:
+            continue
         got = loader.run_page(page, name, args)
         report.check('loader: %s runs here for two frames and answers 0' % name,
                      got == 0, 'answered %r' % (got,))

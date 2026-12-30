@@ -34,6 +34,12 @@ def _spends(rotor, sky):
     return sky.whips * 0.5 * rotor['rotor'].j * rotor['w'] * rotor['w']
 
 
+def _over(sky):
+    """The way its hub goes as the frame goes over, rad from x to z."""
+    xm, (wx, _wy, wz) = sky._xm, sky._qv[3:6]
+    return math.atan2(wx * xm[8] - wz * xm[6], wx * xm[2] - wz * xm[0])
+
+
 def whipped(rotors, sky, flight, dt):
     """The wreck `dt` s older: its rotors on while they are stuck, let go then, both against their blades' hits; its frame thrown by each hit."""
     old, head = flight['wreck']['for'], rotors[0]
@@ -45,8 +51,10 @@ def whipped(rotors, sky, flight, dt):
     place = sky.state(False)['at']
     dice, reach = random.Random(int(PASSES * old) + int(PLACES * abs(place[0] + place[2]))), REACH * sky._disc[1]
     later = spends / max(1.0, math.tau * turns * reach)                       # a hit's N s: the energy it takes of a blade over how fast that goes
-    hits = [(BREAKS_NS, 1.0)] * int(old <= dt) + [(later, UPWARD * dice.random())] * int(turns * dt * HITS_A_TURN + dice.random())
-    for push, up in hits:
-        way, at = math.tau * dice.random(), math.tau * dice.random()
+    # the first goes on with what threw it down: pushed that way, lifted on the side that rises
+    over = _over(sky)
+    hits = [(BREAKS_NS, 1.0, over, over + math.pi)] * int(old <= dt)
+    hits += [(later, UPWARD * dice.random(), math.tau * dice.random(), math.tau * dice.random())] * int(turns * dt * HITS_A_TURN + dice.random())
+    for push, up, way, at in hits:
         sky.thrown((push * math.cos(way), up * push, push * math.sin(way)), (reach * math.cos(at), 0.0, reach * math.sin(at)))
     sky.step([r['w'] for r in rotors], dt, flight.get('air'), driven=True)

@@ -9,7 +9,7 @@ blocks (`solved.impedance`) and the observers' bandwidths off the quad's.
 import math
 from typing import Any
 
-from machine.aircraft import compile_heli700 as _big, design as _d, polars, solved
+from machine.aircraft import compile_heli700 as _big, design as _d, heliquad_blocks, polars, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
@@ -23,6 +23,7 @@ IMPEDANCES = {
     'heli700_impedance': (_big.BODY, _big.CRAFT, ('standard_airframe', _big.HEAD, _big.TAIL, _big.LOAD)),
     'ornithopter_impedance': ('ornithopter_carapace_body', 'orni', ('standard_airframe', 'dune_4wing_flapper',
                                                                     'ornithopter_wing_load')),
+    'heliquad_impedance': ('heliquad_body', 'heliquad', ('heliquad_airframe', 'heliquad_rotors')),
     'aerobat_3d_impedance': ('aerobat_monoplane_body', 'aero', ('monoplane_airframe', 'unlimited_3d_monoplane',
                                                                 'aerobat_prop_load')),
 }
@@ -90,10 +91,12 @@ def _oscillators(crafts, ar, o_cl):
     by its wing's lift `o_cl`."""
     tt_hz, tt_base = float(ar['tictoc_hz']), float(ar['tictoc_deg'])
     pitch = {'quad': 0.0, 'heli': 0.5 * float(crafts['helicopter']['collective_deg']),
+             'heliquad': 0.5 * float(crafts['heliquad']['collective_deg']),
              'orni': _d.OSC_ORNI_PITCH_SHARE * float(crafts['ornithopter']['pitch_deg']),
              'aero': _d.OSC_AERO_STALL_SHARE * float(crafts['aerobat']['stall_deg'])}
     laid = {craft: {'tictoc_frequency': tt_hz, 'tictoc_amplitude': math.radians(tt_base + own)} for craft, own in pitch.items()}
     laid['orni']['tictoc_frequency'] = round(tt_hz * (1.0 + 0.5 * o_cl), 2)
+    laid['heliquad']['tictoc_frequency'] = _d.HELIQUAD_TICTOC_HZ
     return laid
 
 
@@ -129,6 +132,7 @@ def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg,
     link = pull_cfg['v_frac'] * drivetrain.noload_rad_s(float(fp['series']) * float(fp['cell_v'][0][1]), pull_cfg['pairs'],
                                                         pull_cfg['lam'])
     governors = _governors(crafts, inv, ar, hover, step_s=step_s, amb=amb, ctl=ctl, lib=lib, link=link)
+    governors['heliquad'] = heliquad_blocks.governed(governors['heli'], aero_blk['heliquad_rotors'][1], body_blk['heliquad_body'][1], float(crafts['heliquad']['tip_m_s']))
     arena = _arena(crafts['aerobat'], inv, ar, hover[1])
     swings = _oscillators(crafts, ar, float(aero_blk['dune_4wing_flapper'][1]['k_lift']))
     big = crafts[_big.CRAFT]
@@ -142,6 +146,7 @@ def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg,
         'heli_3d_governor': ('governor', governors['heli']),
         'heli700_governor': ('governor', governors[_big.CRAFT]),
         'ornithopter_governor': ('governor', governors['orni']),
+        'heliquad_governor': ('governor', governors['heliquad']),
         'aerobat_3d_governor': ('governor', governors['aero']),
         **impedances,
         'eso_3d_observers': ('observers', _observers(ar, tilt_k, step_s=step_s, ctl=ctl, env=env)),
@@ -153,6 +158,7 @@ def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg,
         'base_tictoc_oscillator': ('oscillator', swings['quad']),
         'heli_tictoc_oscillator': ('oscillator', swings['heli']),
         'heli700_oscillator': ('oscillator', swings[_big.CRAFT]),
+        'heliquad_tictoc_oscillator': ('oscillator', swings['heliquad']),
         'ornithopter_flap_oscillator': ('oscillator', swings['orni']),
         'aerobat_harrier_oscillator': ('oscillator', swings['aero']),
         'hold_tolerances': ('hold', arena['hold']),

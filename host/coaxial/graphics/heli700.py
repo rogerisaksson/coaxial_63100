@@ -9,8 +9,8 @@ panes is seen through them.
 `pose` is `machine.aircraft.heli700.Sky.state()`'s, its 'turn', 'at' and 'controls'; `rotors` its one
 drive's (angle rad, speed rad/s, can C, board C[, sink C]), its can, board and heatsink painted
 their heat (`ansi.thermal_rgb`). What the controls move is drawn as they have it (`heli_form.linked`): the
-servos' horns, the swashplate, the links and the grips, the tail's crank and collar, and the ball in its nose on its three motors as the
-pose's 'aim' has them look (`eyes_moved`). A rotor slower than
+servos' horns, the swashplate, the links and the grips, the tail's crank and collar, and the eyes in its nose's dome on their two servos as
+the pose's 'aim' has them look (`eyes_moved`). A rotor slower than
 BLADES_RAD_S shows its blades; faster, the disc they sweep, its rim dotted where the frame does not cover
 it, and its head as a stroboscope would light it, turning slowly. The collective's arrow points up the mast
 on positive pitch and down it when inverted on negative pitch.
@@ -24,7 +24,6 @@ from coaxial.graphics import craft_view, eyes_moved
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import GLOW, paint
 from coaxial.graphics.quadcopter import ARROW_M_PER_N, BLADES_RAD_S, CELLS, Mesh, pose_meshes, render_craft, swept_rings
-from machine import blas
 from machine.aircraft import gimbal, heli700 as heli_phys
 from machine.aircraft.heli_form import form, linkage, linked, solid_rows
 
@@ -36,9 +35,8 @@ SIGHT, REACH = craft_view.SIGHT, 1.05
 #: form stands on that ground, its mast where the craft balances.
 DISC_M, ROTOR_R, TAIL_R = heli_phys.DISC_M, heli_phys.ROTOR_R, heli_phys.TAIL_R
 GROUND = heli_phys.SKID_M + heli_phys.FOOT_M
-#: The layer that is seen through, the panes, and the share of what lies behind one that it covers; the piece of the eyes that shines by itself and the one
-#: that is a pane; how those are seated.
-GLASS, LIT, VISOR, SEAT = ('glass', 0.22), 'eye lit', 'visor', gimbal.seated('heli700')
+#: The layer that is seen through, the panes and the dome, and the share of what lies behind one that it covers; how the eyes are seated.
+GLASS, SEAT = ('glass', 0.34), gimbal.seated('heli700')
 #: What is drawn of a layer, by how a part's name begins: the airframe is all but the canopy; bare, what turns on the mast's axis, and the tail's.
 CANOPY, BARE = ('canopy', 'glass'), ('servo', 'tail servo', 'tail shaft', 'tail pulley', 'can0', 'board', 'sink0', 'gear', 'pulley')
 #: What moves with another part, drawn as one with it; how fast a head past BLADES_RAD_S is seen to turn, Hz; the controls let go.
@@ -111,30 +109,13 @@ def _built(which, see):
 
 
 @functools.cache
-def _mounted():
-    """How the eyes' mount is turned in the frame: its front up (`form.BALL.up`)."""
-    from coaxial.model.blocks import numpy as np
-    c, s = math.cos(form.BALL.up), math.sin(form.BALL.up)
-    return np.array(((1.0, 0.0, 0.0), (0.0, c, s), (0.0, -s, c)))
-
-
-@functools.cache
 def looking():
-    """{a joint of the eyes', or their visor: its `Mesh`}, in the mount's own axes about the ball's middle, once."""
-    from coaxial.model.blocks import numpy as np
-    middle, up, held = np.array((0.0, form.BALL.y, form.BALL.z)), _mounted(), {}
+    """[the `Mesh` of each joint of the eyes' (`eyes_moved.LOOKS`)], looking straight ahead, in the helicopter's own axes, once."""
+    held = {}
     for name, ink, corners, faces in _solids():
-        joint = VISOR if name == VISOR else eyes_moved.LOOKING.get(name)
-        if joint:
-            held.setdefault(joint, []).append((name, _mesh(ink, (corners - middle) @ up, faces, GLOW * (name == LIT))))
-    return {joint: Mesh(parts) for joint, parts in held.items()}
-
-
-def _looked(pose):
-    """{a joint of the eyes': how it is turned and where its middle is in the frame} for the sight the pose holds: the ball turns back what the frame turns."""
-    up = _mounted()
-    turns, _spots = eyes_moved.looked(blas.mm(pose['turn'], up), pose.get('aim') or gimbal.REST, (0.0, 0.0, 0.0))
-    return {joint: (blas.mm(up, turn), (0.0, form.BALL.y - GROUND, form.BALL.z)) for joint, turn in zip(eyes_moved.LOOKS, turns)}
+        if name in eyes_moved.LOOKING:
+            held.setdefault(eyes_moved.LOOKING[name], []).append((name, _mesh(ink, _placed(corners), faces, GLOW * (name == eyes_moved.LIT))))
+    return [Mesh(held[joint]) for joint in eyes_moved.LOOKS]
 
 
 def _spun(rotors, clock):
@@ -149,14 +130,14 @@ def _spun(rotors, clock):
 def _posed(pose, rotors, dense, see='shell', clock=0.0):
     """(positions, normals, uv, materials, index) in the world: the helicopter frame at `pose`, each part its controls move where they have
     it, the eyes where they look, and a slow rotor's blades."""
-    eyes = _looked(pose)
     if see == GLASS[0]:
-        return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), [(looking()[VISOR], *eyes[eyes_moved.LOOKS[-1]])])
+        return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), [])
+    eyes = zip(*eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
     (head, w_head), (tail, w_tail) = _spun(rotors, clock)
     hidden = [name for name in linkage.BLADES if abs(w_tail if name.startswith('tail') else w_head) >= BLADES_RAD_S and see != 'bare']
     moving = [(heli_mesh(name), turn, (x, y - GROUND, z))
               for name, (turn, (x, y, z)) in linked.moved(pose.get('controls') or LEVEL, head, tail).items() if name not in hidden and name not in WITH]
-    return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), moving + [(looking()[joint], *at) for joint, at in eyes.items()])
+    return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), moving + [(part, *at) for part, at in zip(looking(), eyes)])
 
 
 @functools.cache

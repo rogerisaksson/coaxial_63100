@@ -2,7 +2,7 @@
 import math
 from typing import NamedTuple
 
-from machine.aircraft import design as _d, polars
+from machine.aircraft import design as _d, heliquad_blocks, polars
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, inertia as solver_inertia
 
@@ -200,6 +200,7 @@ def body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib=None):
         'quad_x_body': ('rigid_body', quad_rb),
         'quad_x_body_heavy': ('rigid_body', {**quad_rb, 'mass': float(qc['heavy_kg']),
                                              'inertia_xx': qh_c, 'inertia_yy': 2.0 * qh_c, 'inertia_zz': qh_c}),
+        **heliquad_blocks.body(crafts, lb, mat, g),
         'heli_pod_boom_body': ('rigid_body', pod('helicopter', he)),
         'heli_pod_boom_body_heavy': ('rigid_body', pod('helicopter', he, 'heavy_kg')),
         'ornithopter_carapace_body': ('rigid_body', pod('ornithopter', or_)),

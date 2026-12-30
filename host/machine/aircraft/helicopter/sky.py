@@ -22,7 +22,7 @@ UNDRAGGED, UNPRESSED = (0.0,) * 6, (0.0, (0.0, 0.0, 0.0))
 
 def init_sky(sky, xml, rest, touch=None):
     quad.Sky.__init__(sky, xml=xml, rest=rest, touch=touch)
-    sky.speeds, sky.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+    sky.speeds, sky.controls = (0.0,) * len(sky._turns), (0.0, 0.0, 0.0, 0.0)
     sky.rack = servoed.Rack(aircraft_compile.part('servos')[sky._kind])
 
 
@@ -63,7 +63,7 @@ class Sky(quad.Sky):
             self.bladed(True)
         super().reset(at)
         setattr(self, self._force_key, 0.0)
-        self.speeds, self.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+        self.speeds, self.controls = (0.0,) * len(self._turns), (0.0, 0.0, 0.0, 0.0)
         self.dragged, self.brake, self.carries = UNDRAGGED, 0.0, 0.0
         self.rack.reset()
 
@@ -131,16 +131,17 @@ class Sky(quad.Sky):
         return (fx, fy, fz, *turned), -self._way * about
 
     def _unpack_and_wind(self, command, dt, air, driven=False):
-        """Unpack 6-element `command` into `controls` and rotor `speeds` (each drive stepped through its
-        own inertia under the loads of the rotors it turns (`_turns`), via `pull.spin`, unless already
+        """Unpack `command`, a speed a rotor (`_turns`) and four controls, into `controls` and rotor `speeds` (each
+        drive stepped through its own inertia under the loads of the rotors it turns, via `pull.spin`, unless already
         `driven` by board stand-ins), returning
-        `((w0, w1), controls, (wx, wy, wz), along, v_horiz)` at the current pose."""
-        c = tuple(float(x) for x in command[:6])
-        if len(c) < 6:
-            c = c + (0.0,) * (6 - len(c))
-        self.controls = self.rack.step(c[2:], dt)
+        `(speeds, controls, (wx, wy, wz), along, v_horiz)` at the current pose."""
+        many = len(self._turns)
+        c = tuple(float(x) for x in command[:many + 4])
+        if len(c) < many + 4:
+            c = c + (0.0,) * (many + 4 - len(c))
+        self.controls = self.rack.step(c[many:], dt)
         if driven:
-            self.speeds = c[:2]
+            self.speeds = c[:many]
         else:
             scales, turns = self._loads(self.controls, getattr(self, 'share', 1.0)), self._turns
             loads = [0.0] * len(self._rotors)

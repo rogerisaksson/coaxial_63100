@@ -61,12 +61,12 @@ def placed(row, at):
     return (name, dict(figure, x=at[0], z=at[1]), *rest)
 
 
-def _carded(rows):
+def carded(rows, stages):
     """The text's `rows` as a card: its own on the show's pad (`runway.PAD`), where the line it names begins and ends, and of
-    that line a row a figure."""
+    that line a row a figure (`stages`)."""
     cut = [figure is None for _name, figure, *_rest in rows].index(True)
     own = [placed(row, runway.PAD) for row in rows[:cut] + rows[cut + 1:]]
-    return (*own[:cut], *planned.stages(rows[cut][0]), *own[cut:])
+    return (*own[:cut], *stages(rows[cut][0]), *own[cut:])
 
 
 #: What a flight's last row waits for besides its own words: its rotors run down till they stand; what it waits for as they are let go to (`waited`).
@@ -76,7 +76,7 @@ SPUN_DOWN, LET_GO = 'spun down', frozenset(('down',))
 #: 0.2 to 0.3 m off. A 700 told down so struck as it landed, 2 flights of 26, and none with its signal.
 BLIND = (frozenset(), frozenset(('held',)))
 
-CARD = _carded(quad.MANIFEST['routines']['quadcopter'])
+CARD = carded(quad.MANIFEST['routines']['quadcopter'], planned.stages)
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things

@@ -3,6 +3,7 @@
     w = pull.top(left, amps)                 # the four's steady top on the pack, rad/s
     w = pull.ceiling(volts, amps)            # a rotor's, its link held at those volts
     a = pull.reach(w, volts, amps)           # what its speed gains there at the most, rad/s^2
+    t = pull.given(w, volts, amps)           # what its drive gives it there, N m
     p = pull.watts(w, iq, amps)              # what its stage takes, W
 
 A rotor's top is where its clamp's current or its link's volts end: the propeller's torque
@@ -190,10 +191,15 @@ def top(left, amps, rotor=ROTOR, rotors=ROTORS, wep=0.0, pack=None):
 TOP = top(1.0, I_MAX)
 
 
+def given(w, volts, amps, rotor=ROTOR):
+    """What a drive gives its rotor at `w`, N m: on `amps`, or what of them its link's `volts` leave it."""
+    return rotor.kt * min(amps, room(w, volts, rotor))
+
+
 def reach(w, volts, amps, rotor=ROTOR):
     """What a rotor's speed gains at `w` at the most, rad/s^2: on `amps`, or what of them its
     link's `volts` leave it, over what turning takes."""
-    return (rotor.kt * min(amps, room(w, volts, rotor)) - torque(w, rotor)) / rotor.j
+    return (given(w, volts, amps, rotor) - torque(w, rotor)) / rotor.j
 
 
 def spin(w, ask, dt, rotor=ROTOR, load=1.0, volts=FULL_VOLTS, amps=I_WEP):
@@ -203,7 +209,7 @@ def spin(w, ask, dt, rotor=ROTOR, load=1.0, volts=FULL_VOLTS, amps=I_WEP):
     drag = load * rotor.drag * w * abs(w) + rotor.b * w
     cut = float(ask <= 0.0)
     coast = max(0.0, w - (drag / rotor.j) * dt)
-    avail = rotor.kt * min(amps, room(w, volts, rotor))
+    avail = given(w, volts, amps, rotor)
     lim = slew(amps, w, rotor)
     up = min(lim, (avail - drag) / rotor.j)
     dn = min(lim, (avail + drag) / rotor.j)

@@ -8,7 +8,7 @@ from machine.aircraft.heli700.airframe import (ACROSS, AGAINST, ATT_KD, ATT_KP, 
                                                   QUICK, RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, ROUND, SKID_M, STILL_M_S,
                                                   STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_M, TAIL_TURNS,
                                                   TICTOC_HZ, TICTOC_IN, TICTOC_RAD, W_TOP, WHOLE_MS2,
-                                                  WO_PULL, WO_TURN, WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR, DISC)
+                                                  WO_PULL, WO_TURN, WO_WIND, YAW_ACC, YAW_KD, YAW_KP, YAWS, CLEAR, DISC)
 from machine.aircraft.heli700 import airframe as _af
 from machine.aircraft.helicopter.kit import SO3, observer_params
 from machine.aircraft.learnt_step import learnt_np, travel_np
@@ -18,7 +18,7 @@ from machine.aircraft.stunt_step import nose_modes_np
 _OBS_P = observer_params(_af)
 #: What the rotor crafts' shared passes read of the helicopter.
 _BUILD = rotor_step.Build(MASS_KG, GRAVITY, K_THRUST, IDLE_RAD_S, ROTOR, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
-                          (ATT_KD, YAW_KD, ROLL_KD), JERK, TICTOC_HZ, YAW_ACC, F_SLEW, TICTOC_IN, QUICK, 0.0, 1.0)
+                          (ATT_KD, YAW_KD, ROLL_KD), JERK, TICTOC_HZ, YAW_ACC, F_SLEW, TICTOC_IN, QUICK, 0.0, 1.0, YAWS)
 TAG = P.tag_of(LISP_PATH)
 #: How fast each axis's loop comes round to what it is asked, 1/s: the turn the head's resistance is held against, a rad it stands off.
 _SETTLES = (ATT_KP / ATT_KD, 0.0, ROLL_KP / ROLL_KD)

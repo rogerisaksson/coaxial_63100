@@ -221,9 +221,11 @@ def stood():
 
 
 def hanging():
-    """Which prints ask for a support, or for a larger printer."""
+    """Which prints ask for a support, or for a larger printer, by how broad what hangs is: by how far it is bridged (`overhung.bridged`) two cheeks, the tip and both boxes ask for
+    8 to 16 mm, 7 at the most."""
     from tools.render import overhung, prints
-    return ['%s: %s' % (name, fault) for name, (part, up, _count) in stood().items() for fault in overhung.told(MM * cad.told(part.solid), up, mm(prints.PLATE_M), mm(prints.TALL_M))]
+    size = mm(prints.PLATE_M), mm(prints.TALL_M)
+    return ['%s: %s' % (name, fault) for name, (part, up, _count) in stood().items() for fault in overhung.told(MM * cad.told(part.solid), up, *size, overhung.broadest)]
 
 
 def faults():

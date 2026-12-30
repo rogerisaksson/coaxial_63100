@@ -13,6 +13,7 @@ import sys
 from typing import Any
 
 from coaxial.audio import heard, told
+from coaxial.comm.session import Origin
 from coaxial.graphics import craft_view, foc_panel, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad, repertoire
 from machine.body.heat import AMBIENT_C
@@ -64,6 +65,15 @@ def _compiled_craft(craft_name):
     with boot('COMPILING CONTROL SYSTEM') as step:
         ok, told = warmed.ensure(step, machines=(craft_name,))
     say('ok' if ok else 'fail', 'control system', told)
+
+
+def _made(gfx):
+    """The solids `gfx` draws its craft of, where it draws one so (its `meshes_current`), made on the boot strip where they are not kept."""
+    current = getattr(gfx, 'meshes_current', None)
+    if current is None or current():
+        return
+    with boot('MAKING 3D PARTS') as step:
+        gfx.warm_meshes(step)
 
 
 def flown_row(clock, frame, cells, rotors, keys=''):
@@ -130,11 +140,12 @@ class _RemoteFlight:
     def __init__(self, client):
         self._cli = client
 
-    def said(self, told=None):
+    def said(self, told=None) -> list[Any]:
+        """Every state said since the last asked, where its boards are made its own word of the wire's."""
         _ = told
         out: list = []
         self._cli.latest(into=out)
-        return out
+        return [dict(state, origin=Origin(*state['origin'])) for state in out if 'origin' in state]
 
     def first(self, wait_s=flying.FIRST_S, told=None):
         import time
@@ -424,6 +435,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     args = p.parse_args(argv)
     if not args.frames:
         _compiled_craft(craft.__name__.rpartition('.')[2])
+    _made(gfx)
     board_view = stage()
     apart, drawing, said, origin, emu = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
     renode_n = int((said[0].get('renodes') if said else None) or (len(labels) if emu else 0))

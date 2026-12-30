@@ -21,7 +21,8 @@ class Build(NamedTuple):
     """What the shared passes read of a craft: its mass, its rotor's thrust, idle and drive, its impedance, its jerk,
     and the rate its held stunt (a tic-toc, a rock) swings at; in how many quarters of its beat that is come into, how quick its smooth
     target is where its attitude loop does not say (`helicopter.kit.quick`), how much of a turn asked with a flip or a roll gathers and lets
-    go as that does, and how much of one asked with such a swing goes about the craft's own mast, not the world's upright."""
+    go as that does, how much of one asked with such a swing goes about the craft's own mast, not the world's upright, and what its smooth
+    target has of its tail (`heli700.airframe.YAWS`)."""
 
     mass: float
     gravity: float
@@ -39,6 +40,13 @@ class Build(NamedTuple):
     quick: float | None = None
     gathers: float = 1.0
     own: float = 0.0
+    yaws: Any = (math.inf, 0.0)
+
+
+def built(frame):
+    """`Build` of the craft whose airframe is the module `frame`."""
+    return Build(frame.MASS_KG, frame.GRAVITY, frame.K_THRUST, frame.IDLE_RAD_S, frame.ROTOR, frame.INERTIA, (frame.ATT_KP, frame.YAW_KP, frame.ROLL_KP),
+                 (frame.ATT_KD, frame.YAW_KD, frame.ROLL_KD), frame.JERK, frame.TICTOC_HZ, frame.YAW_ACC, frame.F_SLEW)
 
 
 class Posed(NamedTuple):
@@ -161,7 +169,7 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
     h_axis = (libm.cos(hinge), 0.0, libm.sin(hinge))
     r_ns, w_ns, a_ns, a_end, sense_sm = smooth_target_np(
         mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up, sign, told, rate=rate,
-        pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]) if build.quick is None else build.quick, gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3],
+        pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]) if build.quick is None else build.quick, yaws=build.yaws, gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3],
         jerk=build.jerk, a_was=mem[P.M_AFF:P.M_AFF + 3], has_a=mem[P.M_HAS_AFF], sense=sense_in, axis=h_axis)
     ax, ay, az = thrust_acc
     f_ns = build.mass * (ax * turn[0, 1] + ay * turn[1, 1] + az * turn[2, 1])

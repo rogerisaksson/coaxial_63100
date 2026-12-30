@@ -236,13 +236,22 @@ def test_an_ear_weighs_what_it_hears(r):
 
 def _flown(kind, voice, t, fast=9.0, up=5.0):
     """The state at `t` of a craft flown round the ear at `fast` m/s, `up` m over the ground, its drives and its controls swung."""
-    base = {'quad': 420.0, 'helicopter': 700.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
+    base = {'quad': 420.0, 'heliquad': 700.0, 'helicopter': 700.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
     a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
     c, s = math.cos(turn), math.sin(turn)
     vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
     return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
             0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S)]
+
+
+def _by_lift(row):
+    """A state's `row`, each hub's stall told as the lift past its beginning that it comes of, on one: the share goes by that one's square there, so a blade just stalled has a
+    lift's last digits for its first, on whatever craft a state happens to meet it."""
+    out = np.array(row)
+    shares = out[sound.MOVES + STALL:sound.MOVES + sound.HUBS * sound.OF_HUB:sound.OF_HUB]
+    shares[:] = 1.5 - np.sin(np.arcsin(1.0 - 2.0 * shares) / 3.0)              # `acoustics.left` turned round
+    return out
 
 
 def test_a_crafts_state_is_told_as_it_loads(r):
@@ -257,7 +266,7 @@ def test_a_crafts_state_is_told_as_it_loads(r):
         laws = score.Score(voiced.engine(told.hubs), told)
         for n in range(200):
             raw = _flown(kind, voice, 0.02 * n, up=2.6 + 2.5 * math.sin(0.06 * n))      # ... down into its own grains and up
-            row, said = np.array(voice.row(raw)), np.array(laws.voiced(told.told(raw)))
+            row, said = _by_lift(voice.row(raw)), _by_lift(laws.voiced(told.told(raw)))
             off = max(off, float(np.max(np.abs(said - row) / np.maximum(least, np.abs(row)))))
         r.check("the %s's state is the C's as its twin's" % kind, off < 1e-7, '%.1e' % off)
     heli = voiced.voice('helicopter')

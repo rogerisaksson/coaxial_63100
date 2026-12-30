@@ -143,7 +143,7 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
 
 
 def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt,
-                     quick=1.0, gives=1.0, jerk=None, a_was=None, has_a=0.0, sense: Any = 0.0,
+                     quick=1.0, yaws=(math.inf, 0.0), gives=1.0, jerk=None, a_was=None, has_a=0.0, sense: Any = 0.0,
                      axis=(1.0, 0.0, 0.0)) -> Any:
     """Rate-, acceleration- and optionally jerk-bounded SO(3) target filter (`kit.smooth_target`)."""
     import numpy as np
@@ -168,7 +168,9 @@ def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, ra
     near = a_p / (pole * pole)
     far = np.where(d > near, 1.0, 0.0)
     allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er)
-    a_cmd = np.clip(kd * (allow + wt - w_ff_in), -a_max, a_max)
+    took = yaws[1] * w_ff_in[0] * w_ff_in[2]
+    down, up = (np.minimum(a_max, np.stack([math.inf, np.maximum(0.0, yaws[0] + s * took), math.inf])) for s in (1.0, -1.0))
+    a_cmd = np.clip(kd * (allow + wt - w_ff_in), -down, up)
     cold = (has_r < 0.5) | (dt <= 1e-6)
     if j_eff is None:
         w_ff_s = np.clip(w_ff_in + a_cmd * dt, wt - w_max, wt + w_max)

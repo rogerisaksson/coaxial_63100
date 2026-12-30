@@ -178,6 +178,21 @@ flux_vs = 0.002098
 pole_pairs = 5
 viscous_nms = 4.0e-5
 
+# A slow outrunner of a 700 helicopter's own stator, 40 x 35 mm, Scorpion SII-4035-250KV: 250 rpm a volt, 12 slots on 14 poles, 0.450 kg, its can
+# 48.8 mm, 64.9 long, its shaft 8 mm; 65 A steady, 2.7 kW (its maker's page). The winding's 37 mohm is taken across two leads, 18.5 a phase; its flux
+# its KV's as the 63100's is (5.513 / 250 over 7 pole pairs, 3.15 mWb); 0.69 A unloaded at 10 V is the drag taken, 0.026 N m at 262 rad/s. The page
+# states no inductance: 28 uH a phase is estimated from the class's electrical time, 1.5 ms. The heliquad's, each on its own board, two turns a
+# rotor's by its belt.
+[outrunner_4035_7p]
+can_m = 0.0488
+height_m = 0.0649
+kg = 0.450
+ohm = 0.0185
+lq_h = 2.8e-5
+flux_vs = 0.00315
+pole_pairs = 7
+viscous_nms = 1.0e-4
+
 # A disc outrunner of the 80 mm class, 36 slots on 42 poles, 0.45 kg. The makers' sheets have the motor wound 100 KV:
 # 0.07 ohm a phase, 40 A for three minutes. Wound 130 KV here, ten thirteenths the turns: 0.041 ohm, 52 A at the
 # same copper loss, the motor's flux its KV's as the 63100's is (14 x 0.00207 x 190 / 130 over 21 pole pairs,

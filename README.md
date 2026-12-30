@@ -248,7 +248,7 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | `imu` | BOARD ATTITUDE | the board turned by the IMU, drawn from the STL |
 | `motor` | MOTOR CONTROLLER | the gate drivers, or the rotor observer - the second question |
 | `ornithopter` | ORNITHOPTER | two coaxial boards flying a 4-wing Dune ornithopter through stunts and gates |
-| `quad` | QUAD | four coaxial boards lifting a frame, full tilt into the sky and a stop over the pad |
+| `quad` | HELIQUAD | four coaxial boards in one hull, four rotors of variable pitch, flown either way up |
 | `session` | SESSION | one dash over one port - analog, thermals, bridges, DIO, the IMU, the shaft angle |
 | `thermal` | THERMAL OBSERVER | where the heat sits, drawn on the board |
 
@@ -323,7 +323,7 @@ python host/tools/dev/cover.py --readme        # the gate under coverage, into d
 python -X utf8 docs/structure.py               # every folder's purpose; a folder: its files' synopses
 ```
 
-205 suites in `host/tests/`, each a plain script with a separate tally.
+209 suites in `host/tests/`, each a plain script with a separate tally.
 
 A run starts by measuring the host - the cores, the pace with every baton
 busy (`host/tools/dev/machine_detector.py`) - and lays a suite's shards and
@@ -342,7 +342,7 @@ runs every suite whole.
 
 | Hook | What the hook does |
 | --- | --- |
-| `pre-commit` | by `host/tools/dev/commit_rules.py`, stops a commit on a file past the token budget, a brief past 100 characters, text not English, a string declared twice, own C past its MISRA row (`misra.py`), own Python past pyright's (`typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`depends.py`), a wait with no end or a broken hot-loop rule (`hang_static.py`, `hot_static.py`), array work a loop leaves to the interpreter (`hot_numpy.py`), a value nothing states (`magic_static.py`), a function past an aerospace limit (`measured.py`), a name gone (`module_names.py`, `doc_names.py`); lays and stages this README; puts the suites CI last left red first in line (`ci.py`); tells, never stops, where no whole relay ran the tree (`verified.py`); then drops recordings over two days old |
+| `pre-commit` | by `host/tools/dev/commit_rules.py`, stops a commit on a file past the token budget, a brief past 100 characters, text not English, a string declared twice, own C past its MISRA row (`misra.py`), own Python past pyright's (`typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`depends.py`), a wait with no end or a broken hot-loop rule (`hang_static.py`, `hot_static.py`), array work a loop leaves to the interpreter (`hot_numpy.py`), a value nothing states (`magic_static.py`), a function past an aerospace limit (`measured.py`), a craft whose parts stand in one another, hang or bend (`crafts_held.py`), a name gone (`module_names.py`, `doc_names.py`); lays and stages this README; puts the suites CI last left red first in line (`ci.py`); tells, never stops, where no whole relay ran the tree (`verified.py`); then drops recordings over two days old |
 | `commit-msg` | English only in a commit's message |
 | `pre-push` | the same rules on what goes to `main`; every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
 | `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; what came in held to the same rules, the faults told (`host/tools/dev/incoming.py`) |

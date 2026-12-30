@@ -32,6 +32,8 @@ SCREWS = 'screws'
 HEATED = {'motor': 'can0', 'board': 'board0', 'sink': 'sink0'}
 #: How the names begin of what the two covers take off with them, and of the panes in them.
 COVER, PANE = 'canopy ', 'glass '
+#: The bought dome among them.
+DOME = 'dome'
 PATH = os.path.join(os.path.dirname(os.path.abspath(form.__file__)), 'solid_rows.py')
 NOTICE = "The 700 class helicopter's faces for its page: written by tools/render/heli_page.py, not by hand."
 #: How long a line of the table's text is, characters.
@@ -60,7 +62,7 @@ def _welded(faces):
 
 def _called(name):
     """A part's name on the page."""
-    if name in heli_shells.PANES:
+    if name in heli_shells.PANES or name == DOME:
         return PANE + name
     return COVER + name if name in heli_shells.PARTS or name in heli_wings.PARTS else HEATED.get(name, name)
 

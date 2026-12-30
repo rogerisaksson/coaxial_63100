@@ -21,7 +21,7 @@ from tools.render import cad_shapes as hs, fasteners, heli_canopy, heli_frame, h
 WEB, WEB_TOP, FLARE, FOOT, FOOT_UP, FOOT_LONG, FOOT_SCREWS = 2.0, 189.0, 1.5, 3.5, (109.0, 141.0), (18.0, 52.0), ('gear',)
 #: The post's rim under the skins: its thickness; [(up, how far aft of where the canopy parts, how far ahead)]: broader no faster than up; the web's window: its middle and its
 #: half height, a diamond, mm, as broad as this share of its height.
-RIM, RIM_ROWS, WINDOW = 2.5, ((120.0, 2.0, 2.0), (138.0, 16.0, 20.0), (174.0, 16.0, 20.0), (189.0, 4.0, 6.0)), (160.0, 9.0)
+RIM, RIM_ROWS, WINDOW = 2.5, ((123.0, 2.0, 2.0), (138.0, 16.0, 20.0), (174.0, 16.0, 20.0), (189.0, 4.0, 6.0)), (160.0, 9.0)
 DIAMOND = 0.62
 #: The soft strip on the rim, as thick as the rim's room to the skins, and how much it is pressed, mm.
 STRIP, PRESSED = 1.2, 0.1
@@ -30,7 +30,7 @@ STUD = (157.0, 10.5)
 #: The bubble's snap: its tongue's middle ahead of the parting, half its breadth, the slit beside it; [(up, its thickness)] from its root up; its button: how high, its
 #: radius; the dish round its hole: the wall left in it and its radius; how far the button stands out of that, the hole's room, mm.
 TONGUE, TONGUE_HALF, SLIT, TONGUE_ROWS = 10.5, 5.0, 1.2, ((134.0, 2.5), (146.0, 1.8), (171.0, 1.8))
-BUTTON, BUTTON_R, DISH, DISH_R, PROUD, HOLE = 163.0, 4.8, 1.5, 9.0, 0.8, 0.3
+BUTTON, BUTTON_R, DISH, DISH_R, PROUD, HOLE = 163.0, 4.6, 1.5, 9.0, 0.8, 0.3
 #: The tail's grip: its length, how far under the boom's middle it reaches, how much tighter than the boom it is there, half the gap at its top; its liner, mm.
 GRIP_LONG, GRIP_UNDER, TIGHTER, GRIP_GAP, LINER = 10.0, 6.0, 0.3, 10.0, 1.2
 #: A pad: its length, how far under the tray's floor it holds on by and in over it; where the pads stand along, mm.
@@ -237,8 +237,8 @@ def _post():
     solid = solid.cut(over).cut(quarter_turn.hole(at, way, 0.5))
     for tool in quarter_turn.seats(at, way, ACROSS, behind + RIM).vals():
         solid = solid.cut(solid.newObject([tool]).intersect(hs.block((-near, near), (at[1] - 3.0 * near, hs.ALL), (-hs.ALL, hs.ALL))))
-    wire = quarter_turn.HALF + quarter_turn.RIVET_HEAD + hs.AIR, quarter_turn.RIVET_HEAD + hs.AIR
-    solid = solid.cut(hs.turned(hs.block((-wire[0], wire[0]), (at[1] - behind - RIM - 2.0 * near, at[1] - behind - RIM), (at[2] - wire[1], at[2] + wire[1])), at, lean))
+    wire = quarter_turn.HALF + quarter_turn.RIVET_HEAD + hs.AIR, quarter_turn.RIVET_HEAD + hs.AIR                 # its room is open ahead, upward as it is printed
+    solid = solid.cut(hs.turned(hs.block((-wire[0], wire[0]), (at[1] - behind - RIM - 2.0 * near, at[1] - behind - RIM), (at[2] - wire[1], hs.ALL)), at, lean))
     for x, along in _post_screws():
         solid = solid.cut(hs.bar((x, 0.0, along), (x, hs.ALL, along), fasteners.PASSED[3])).cut(hs.bar((x, foot + POST_FOOT, along), (x, foot + 2.0 * POST_FOOT + 3.0, along), fasteners.CAP[3][0] + hs.AIR))
     return solid

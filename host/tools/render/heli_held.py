@@ -113,13 +113,13 @@ def walled(solid):
 
 
 def _plug_clip():
-    """The plug's clip: a plate up the trough's outside, two walls round the plug that close on it outside, under them 45 degrees."""
+    """The plug's clip: a plate up the trough's outside, two walls round the plug that close on it outside; printed lying on the plate."""
     (x, y, z), (across, _up, along) = heli_wired.PLUG, heli_wired.PLUG_SIZE
     half, long_, wall = 0.5 * (across + heli_wired.PLUG_LIP) + PLAY, 0.5 * (along + heli_wired.PLUG_LIP) + PLAY, -heli_frame.beside()
     low, high = (y + v for v in HOLDS)
     inner, outer = x + half, x - half
     plate = hs.block((wall, inner), (DOWN, high), (z - long_ - CLIP, z + long_ + CLIP))
-    line = [(inner, low - (inner - outer) - CLIP), (outer - CLIP, low), (outer - CLIP, high), (inner, high)]
+    line = [(inner, low), (outer - CLIP, low), (outer - CLIP, high), (inner, high)]
     out = plate
     for way in hs.SIDES:
         out = out.union(hs.prism(line, 'z', z + way * long_, z + way * (long_ + CLIP)))

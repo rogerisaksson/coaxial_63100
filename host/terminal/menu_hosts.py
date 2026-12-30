@@ -11,7 +11,7 @@ PLANT_MOST, PLANT_LEAST = 34, 17
 LOCAL_FROM, LOCAL_WIDE, LOCAL_SLIM = 80, (20, 6, 21), (15, 4, 19)
 #: Single-node box widths (matching `menu_diagram.NODE_WIDE` / `NODE_SLIM`) and multi-bus fan-out pages.
 SINGLE_WIDE, SINGLE_SLIM = 17, 15
-_FANOUT_NAMES = frozenset(('humanoid', 'quad', 'ornithopter'))
+_FANOUT_NAMES = frozenset(('humanoid', 'quad', 'heliquad', 'ornithopter'))
 #: The host's boxes side by side: the columns three take, or three before a real board, or two; their insides and the
 #: wire after them, cells; the columns the tree takes a cell more from; the plant's least.
 ABREAST_3, ABREAST_3_NAT, ABREAST_2 = 132, 127, 110

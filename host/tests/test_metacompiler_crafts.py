@@ -21,12 +21,19 @@ from structure_kit import HOST, Report, sources
 #: The crafts' spec's compilers, where a key it states is read: its polars, its blocks and its resolver.
 CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py',
                  'machine/body/mechatronics.py', 'machine/aircraft/airframes.py', 'machine/aircraft/servoed.py',
-                 'machine/aircraft/compile_control.py', 'machine/aircraft/compile_parts.py', 'machine/aircraft/compile_heli700.py')
+                 'machine/aircraft/compile_control.py', 'machine/aircraft/compile_parts.py', 'machine/aircraft/compile_heli700.py',
+                 'machine/aircraft/heliquad_blocks.py')
 
 
 def _scalars(block) -> dict[str, float]:
     """A block's numbers by their names, what it nests left out."""
     return {k: float(v) for k, v in block.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
+def _flat(table):
+    """A table's values by their keys, a nested one's each by both."""
+    return {at: value for key, held in table.items() for at, value in
+            ([((key, k), v) for k, v in held.items()] if isinstance(held, dict) else [((key,), held)])}
 
 
 def test_a_craft_states_its_own_alone(r):
@@ -55,20 +62,20 @@ def test_a_craft_states_its_own_alone(r):
             (unread, stated & derived))
     props = mechatronics.library()['propellers']
     missing_props = [(n, k, c[k]) for n, c in mechatronics.crafts().items()
-                     for k in ('propeller', 'main_rotor', 'tail_rotor') if k in c and c[k] not in props]
+                     for k in ('propeller', 'rotor', 'main_rotor', 'tail_rotor') if k in c and c[k] not in props]
     r.check('every craft propeller and rotor names an entry in library/propellers.toml',
             len(props) >= 5 and not missing_props, missing_props)
-    resolved, shared = mechatronics.crafts(), raw['shared']
+    resolved = {name: _flat(cfg) for name, cfg in mechatronics.crafts().items()}
     again, apart = [], []
     for name, cfg in raw.items():
-        base = resolved[cfg['extends']] if 'extends' in cfg else shared
-        own = {key: value for key, value in cfg.items() if key != 'extends'}
+        base = resolved[cfg['extends']] if 'extends' in cfg else _flat(raw['shared'])
+        own = _flat({key: value for key, value in cfg.items() if key != 'extends'})
         again += [(name, key) for key, value in own.items() if name != 'shared' and base.get(key) == value]
         laid = mechatronics.merged_table(base, own)               # a table of its own laid on the shared one, row by row
         apart += [(name, key) for key in {*base, *own} if name != 'shared' and resolved[name].get(key) != laid[key]]
     r.check('no craft states again what it has of the shared or of its craft', not again, again)
     r.check("a craft resolved is the shared with its own laid on it, a variant its craft's",
-            not apart and not any('extends' in cfg for cfg in resolved.values()), apart)
+            not apart and not any(('extends',) in cfg for cfg in resolved.values()), apart)
 
 
 def test_a_wings_lift_slope_is_its_aspect_ratios(r):
@@ -180,10 +187,14 @@ def test_a_quads_hover_is_solved_once(r):
         spin = blocks['quad_direct_governor'][1]['spin_time']
         q_imp = blocks['quad_attitude_impedance'][1]
         stiff, damp = q_imp['stiffness']['attitude_pitch'], q_imp['damping']['attitude_pitch']
-        idles = {block['idle_speed'] for kind, block in blocks.values() if kind == 'governor'}
+        idles = {block['idle_speed'] for key, (kind, block) in blocks.items() if kind == 'governor' and key != 'heliquad_governor'}
+        pitched, frame = blocks['heliquad_rotors'][1], blocks['heliquad_body'][1]
+        own = math.sqrt(frame['mass'] * frame['gravity'] / (pitched['rotors'] * pitched['k_thrust']))
         speeds.append(hover)
         r.check('%s: its hover thrust is its weight, every governor idles at its hover speed over root six' % name,
                 built['defaults'][0] == weight and idles == {float(round(hover / math.sqrt(6.0)))}, idles)
+        r.check("%s: the heliquad idles by the same rule at its own hover, its blades' whole pitch bearing it" % name,
+                blocks['heliquad_governor'][1]['idle_speed'] == float(round(own / math.sqrt(6.0))), (blocks['heliquad_governor'][1]['idle_speed'], own))
         r.check("%s: the spin time, the solved attitude and Bessel rate gains and the parts' gains go by that speed" % name,
                 spin == round(math.sqrt(0.5) * math.pi * (pull['can_j'] + pull['prop_j']) * hover
                               / craft.ROTOR_MAX_NM, 2)
