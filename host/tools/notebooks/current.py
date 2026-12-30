@@ -167,6 +167,24 @@ def _failed():
         return {}
 
 
+def _rerun(run, failed, out_dir, jobs):
+    """The papers `run` run apart, those that ran whole laid in `out_dir`, what each that failed ran put down in `failed`
+    and kept (FAILED): those that failed."""
+    print('NOTEBOOKS  %d behind, their code changed (%s): running' % (len(run), ', '.join(run)), flush=True)
+    os.makedirs(STAGED, exist_ok=True)
+    fell = make_notebooks.executed(run, argparse.Namespace(out=STAGED, mode=None, jobs=jobs))
+    for name in run:
+        failed.pop(name, None)
+    failed.update({name: _run_by(name) for name in fell})
+    for name in [name for name in run if name not in fell]:
+        os.replace(os.path.join(STAGED, name + '.ipynb'), os.path.join(out_dir, name + '.ipynb'))
+    with io.open(FAILED, 'w', encoding='utf-8') as handle:
+        json.dump(failed, handle, indent=1, sort_keys=True)
+    if fell:
+        print('NOTEBOOKS  %s failed: the papers that stood are kept' % ', '.join(fell), flush=True)
+    return fell
+
+
 def current(names, out_dir=OUT_DIR, jobs=None):
     """The papers of `names` behind their sources laid in `out_dir` - with the outputs they have where their
     code is what ran, run apart and laid where they ran whole where it changed - and the index beside them;
@@ -194,21 +212,7 @@ def current(names, out_dir=OUT_DIR, jobs=None):
         print('NOTEBOOKS  %s stands behind: it failed on this code (make_notebooks.py --execute %s says where)'
               % (name, name), flush=True)
     run = [name for name in late if books[name] is None and name not in stuck]
-    if run:
-        print('NOTEBOOKS  %d behind, their code changed (%s): running' % (len(run), ', '.join(run)), flush=True)
-        os.makedirs(STAGED, exist_ok=True)
-        fell = make_notebooks.executed(run, argparse.Namespace(out=STAGED, mode=None, jobs=jobs))
-        for name in run:
-            if name in fell:
-                failed[name] = _run_by(name)
-            else:
-                failed.pop(name, None)
-                os.replace(os.path.join(STAGED, name + '.ipynb'), os.path.join(out_dir, name + '.ipynb'))
-        with io.open(FAILED, 'w', encoding='utf-8') as handle:
-            json.dump(failed, handle, indent=1, sort_keys=True)
-        if fell:
-            print('NOTEBOOKS  %s failed: the papers that stood are kept' % ', '.join(fell), flush=True)
-        stuck += fell
+    stuck += _rerun(run, failed, out_dir, jobs) if run else []
     return 1 if stuck else 0
 
 

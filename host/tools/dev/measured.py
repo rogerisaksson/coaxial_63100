@@ -7,8 +7,9 @@
     python -X utf8 host/tools/dev/measured.py            # what stands past each limit, by folder
     python -X utf8 host/tools/dev/measured.py --path P   # ... each function of it in the files P names
 
-Own C and Python, function by function, and the Lisp texts' defining forms by their paths and levels, tests aside
-(docs/MISRA.md says where each limit is from):
+Own C and Python, function by function, and the Lisp texts' defining forms by their paths and levels; the tests, the
+headers, the papers' texts and the pages of rows by their branches alone, FN_NESTED and FN_MOVES (docs/MISRA.md says
+where each limit is from):
 
 - FN_PATHS: a Python function's cyclomatic complexity - the decisions that fork its path and one - past PATHS; C's are
   misra_rows' p10.cc.
@@ -78,12 +79,15 @@ C_BRANCHES = ('if', 'else')
 
 
 def owned(path):
-    """Whether `path` is read: own C, Python and Lisp, no test's, no table's."""
-    if '/tests/' in path or '/test/' in path or path.endswith(TABLE) or '/notebook' in path:
-        return False
+    """Whether `path` is read: own C, its headers too, Python and Lisp."""
     if path.endswith(('.py', '.lisp')):
         return path.startswith('host/')
-    return path.endswith('.c') and misra.own(path)
+    return misra.own(path)
+
+
+def _aside(path):
+    """Whether `path` is held by its branches alone (BRANCHED): a test, a header, a paper's, a page of rows."""
+    return path.endswith(('.h', TABLE)) or any(folder in path for folder in ASIDE)
 
 
 def _blocks(body):
@@ -283,20 +287,22 @@ def _lisp_word(stack, row, word):
 #: Each rule's limit: what a function may hold of it.
 LIMITS = {'FN_PATHS': PATHS, 'FN_DEPTH': DEPTH, 'FN_NESTED': 0, 'FN_MOVES': MOVES, 'FN_LINES': power10.PAGE, 'FN_PARAMS': PARAMS, 'FN_LOOP': 0,
           'FN_AOS': 0}
+#: What a test, a header, a paper's text and a page of rows are held to, and the folders of the first and the third.
+BRANCHED, ASIDE = frozenset({'FN_NESTED', 'FN_MOVES'}), ('/tests/', '/test/', '/notebook')
 
 
 def read(path, text):
-    """[name, line, {rule: how much}] of `path`'s functions past a limit, those waived at their line left out."""
+    """[name, line, {rule: how much}] of `path`'s functions past a limit it is held to, those waived at their line left out."""
     if token_budget.GENERATED in text.split('\n', 1)[0]:
         return []
     try:
         told = of_python(text) if path.endswith('.py') else of_lisp(text) if path.endswith('.lisp') else of_c(path, text)
     except SyntaxError:                                                     # magic_static tells a text that is no Python
         return []
-    lines, out = text.splitlines(), []
+    lines, out, held = text.splitlines(), [], BRANCHED if _aside(path) else frozenset(LIMITS)
     for name, line, got in told:
         waived = set(WAIVED.findall('\n'.join(lines[max(0, line - 2):line])))
-        past = {rule: n for rule, n in got.items() if n > LIMITS[rule] and rule not in waived}
+        past = {rule: n for rule, n in got.items() if n > LIMITS[rule] and rule in held - waived}
         if past:
             out.append([name, line, past])
     return out

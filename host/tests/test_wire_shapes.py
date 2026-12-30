@@ -56,6 +56,18 @@ def _c_writes(rel, name):
     return c_writes_in(text, body, c_defines(text))
 
 
+def _width_read(node, reader):
+    """The width the call `node` of a `reader`'s reads: a `maybe`'s its own, a sized read's the one it is asked."""
+    name, asked = node.func.attr, node.args[0] if node.args else None
+    if name == 'maybe' and isinstance(asked, ast.Constant):
+        return asked.value
+    if name == 'maybe':
+        raise ValueError('a maybe() this check cannot size: %s' % reader)
+    if name not in _READS:
+        raise ValueError('a read this check cannot size: %s.%s' % (reader, name))
+    return asked.value if name in _WIDTH_ARG and isinstance(asked, ast.Constant) else _READS[name]
+
+
 def _py_reads(module, cls, method):
     """The widths a decoder reads, in order, the same way: a loop over a
     module's tuple or a constant is its body that many times, a loop over
@@ -109,31 +121,17 @@ def _py_reads(module, cls, method):
             visit(source_, heads, reader, depth)
             out.extend(heads)
             repeat = None if heads else count(source_)
-            if inner:
-                out.extend(inner * repeat if repeat else [('*', tuple(inner))])
+            out.extend(inner * repeat if repeat else [('*', tuple(inner))] if inner else [])
             return
-        if isinstance(node, ast.Call):
-            if (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == reader):
-                name = node.func.attr
-                if name == 'maybe':
-                    width = node.args[0]
-                    if not isinstance(width, ast.Constant):
-                        raise ValueError('a maybe() this check cannot size: %s' % reader)
-                    out.append(width.value)
-                elif name in _READS:
-                    width = _READS[name]
-                    if name in _WIDTH_ARG and node.args and isinstance(node.args[0], ast.Constant):
-                        width = node.args[0].value
-                    out.append(width)
-                else:
-                    raise ValueError('a read this check cannot size: %s.%s' % (reader, name))
-            handed = [k for k, a in enumerate(node.args)
-                      if isinstance(a, ast.Name) and a.id == reader]
-            fn = helper(node) if handed else None
-            if fn is not None and depth < 4:
-                function_reads(fn, handed[0], out, depth)
-                return
+        called = isinstance(node, ast.Call)
+        if (called and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == reader):
+            out.append(_width_read(node, reader))
+        handed = [k for k, a in enumerate(node.args) if isinstance(a, ast.Name) and a.id == reader] if called else []
+        fn = helper(node) if handed else None
+        if fn is not None and depth < 4:
+            function_reads(fn, handed[0], out, depth)
+            return
         for child in ast.iter_child_nodes(node):
             visit(child, out, reader, depth)
 

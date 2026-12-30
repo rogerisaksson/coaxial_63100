@@ -29,9 +29,9 @@ def _same(a, b):
     if isinstance(a, dict) or isinstance(b, dict):
         return (isinstance(a, dict) and isinstance(b, dict) and list(a) == list(b)
                 and all(_same(a[k], b[k]) for k in a))
-    if isinstance(a, (tuple, list, str)) or isinstance(b, (tuple, list, str)):
-        if isinstance(a, str) or isinstance(b, str):
-            return a == b
+    if isinstance(a, str) or isinstance(b, str):
+        return a == b
+    if isinstance(a, (tuple, list)) or isinstance(b, (tuple, list)):
         return (isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)) and len(a) == len(b)
                 and all(_same(x, y) for x, y in zip(a, b)))
     if a is None or b is None:

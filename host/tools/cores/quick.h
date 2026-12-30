@@ -140,23 +140,13 @@ PyObject     *quick_map_boxed(PyObject *self, PyObject *const *args, Py_ssize_t 
  * nothing once it is - no call is made with an exception pending. */
 static inline double quick_float(PyObject *o, int *ok)
 {
-  double r = 0.0;
+  const int    own = PyFloat_CheckExact(o);
+  const int    asked = (own == 0) && (*ok != 0);      /* none is, once a read before it failed */
+  const double r = (own != 0) ? PyFloat_AS_DOUBLE(o) : ((asked != 0) ? PyFloat_AsDouble(o) : 0.0);
 
-  if (PyFloat_CheckExact(o) != 0)
+  if ((asked != 0) && (r == -1.0) && (PyErr_Occurred() != NULL))
   {
-    r = PyFloat_AS_DOUBLE(o);
-  }
-  else if (*ok != 0)
-  {
-    r = PyFloat_AsDouble(o);
-    if ((r == -1.0) && (PyErr_Occurred() != NULL))
-    {
-      *ok = 0;
-    }
-  }
-  else
-  {
-    /* a previous read failed */
+    *ok = 0;
   }
   return r;
 }

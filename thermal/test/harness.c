@@ -397,10 +397,7 @@ API void thm_power_r(const float *load, const float *phase_c, float r_phase,
     load_from(&in, load);
 
     thermal_losses(&loss);
-    if (r_phase > 0.0f)
-    {
-      loss.r_phase = r_phase;
-    }
+    loss.r_phase = (r_phase > 0.0f) ? r_phase : loss.r_phase;
     thermal_power_estimate(&p, &in, &loss, phase_c);
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
@@ -451,7 +448,7 @@ API int thm_ident_run(ident_box_t *box, thermal_t *th, const float *watt,
   thermal_power_t p;
   thermal_sense_t seen;
   thermal_load_t load;
-  int moved_out = 0;
+  bool moved = false;
 
   if ((box != NULL) && (th != NULL) && (watt != NULL))
   {
@@ -468,20 +465,17 @@ API int thm_ident_run(ident_box_t *box, thermal_t *th, const float *watt,
 
     thermal_ident_apply(&box->id, &box->base, &th->cfg);
     thermal_step(th, &p, &seen, &load, dt_s);
-    const bool moved = thermal_ident_step(&box->id, th, &box->base, &p, &load,
-                                          &seen, dt_s);
+    moved = thermal_ident_step(&box->id, th, &box->base, &p, &load, &seen, dt_s);
 
     /* The room is the identification's: what the board's glue does after every
        step. */
     th->ambient = thermal_ident_ambient(&box->id);
-
-    if (moved)
-    {
-      thermal_ident_apply(&box->id, &box->base, &th->cfg);
-    }
-    moved_out = moved ? 1 : 0;
   }
-  return moved_out;
+  if (moved)
+  {
+    thermal_ident_apply(&box->id, &box->base, &th->cfg);
+  }
+  return moved ? 1 : 0;
 }
 
 API float thm_ident_scale(const ident_box_t *box, int which)

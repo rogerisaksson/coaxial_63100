@@ -44,6 +44,12 @@ def _caps_openblas(node):
             and bool(call.args) and getattr(call.args[0], 'value', None) == 'OPENBLAS_NUM_THREADS')
 
 
+def _told(args):
+    """The names a function's parameters `args` bind; none where it is a class."""
+    every = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg] if args else []
+    return {one.arg for one in every if one}
+
+
 def _bound(tree):
     """Every name a module binds, anywhere: imports, defs, targets, args."""
     names = set(vars(builtins)) | {'__file__', '__name__', '__doc__', '__package__'}
@@ -54,14 +60,9 @@ def _bound(tree):
             names |= {a.asname or a.name for a in node.names}
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
-            args = getattr(node, 'args', None)
-            if args:
-                for group in (args.args, args.posonlyargs, args.kwonlyargs):
-                    names |= {a.arg for a in group}
-                names |= {one.arg for one in (args.vararg, args.kwarg) if one}
+            names |= _told(getattr(node, 'args', None))
         elif isinstance(node, ast.Lambda):
-            for group in (node.args.args, node.args.kwonlyargs, (node.args.vararg, node.args.kwarg)):
-                names |= {a.arg for a in group if a}
+            names |= _told(node.args)
         elif isinstance(node, ast.ExceptHandler) and node.name:
             names.add(node.name)
         elif isinstance(node, ast.Global):
@@ -224,12 +225,12 @@ def test_numpy_enters_behind_the_thread_cap(r):
     for path, _text, tree in sources(beside=False):
         if not path.startswith(PACKAGES):
             continue
-        for i, node in enumerate(tree.body):
-            if 'numpy' in _names_imported(node):
-                importers.append(path)
-                if not any(_caps_openblas(n) for n in tree.body[:i]):
-                    uncapped.append(path)
-                break
+        at = next((i for i, node in enumerate(tree.body) if 'numpy' in _names_imported(node)), None)
+        if at is None:
+            continue
+        importers.append(path)
+        if not any(_caps_openblas(n) for n in tree.body[:at]):
+            uncapped.append(path)
     r.check('numpy enters the packages at module level in blocks.py, cyclic.py and the whole-body loop alone',
             sorted(importers) == sorted([os.path.join('coaxial', 'model', 'blocks.py')] + list(NUMPY_AT_IMPORT)),
             ', '.join(importers) or 'nowhere')

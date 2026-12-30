@@ -114,11 +114,10 @@ def test_the_trees_campaign_on_native_boards(report):
         got['condition'] > 1e-6)
     off = {}
     for p, tol in (('f', TREE_FRICTION), ('b', TREE_VISCOUS)):
-        for k, name in enumerate(names):
-            if name.endswith('.' + p):
-                err = abs(got['theta'][k] - true[k]) / (max(abs(true[k]), TREE_VISCOUS) if p == 'f' else 1.0)
-                if err > tol:
-                    off[name] = '%.3f for %.3f' % (got['theta'][k], true[k])
+        for k, name in [(k, name) for k, name in enumerate(names) if name.endswith('.' + p)]:
+            err = abs(got['theta'][k] - true[k]) / (max(abs(true[k]), TREE_VISCOUS) if p == 'f' else 1.0)
+            if err > tol:
+                off[name] = '%.3f for %.3f' % (got['theta'][k], true[k])
     report.check('every drive\'s Coulomb friction within %.0f %% on native:// boards' % (100 * TREE_FRICTION),
                  not [n for n in off if n.endswith('.f')],
                  '; '.join('%s %s' % kv for kv in off.items() if kv[0].endswith('.f')))

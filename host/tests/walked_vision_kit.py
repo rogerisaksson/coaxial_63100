@@ -30,13 +30,17 @@ class _Process:
 
     def recv(self):
         if self.dead or self.process is None:
-            self.process, self.dead = None, False
-            self.owed.clear()                       # what it was asked since died with it
-            raise MachineError('its vision ended')
-        if self.cut:
-            self.cut = False
+            raise self._ended()
+        cut, self.cut = self.cut, False
+        if cut:
             raise KeyboardInterrupt
         return self.owed.popleft()
+
+    def _ended(self):
+        """The process let go, dead or never there, and what it was asked with it: the news of it."""
+        self.process, self.dead = None, False
+        self.owed.clear()
+        return MachineError('its vision ended')
 
     def dies(self):
         self.owed.clear()

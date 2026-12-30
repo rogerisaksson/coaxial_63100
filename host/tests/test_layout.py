@@ -384,6 +384,16 @@ DOC_REF = re.compile(
     r'|host/\w+\.(?:py|ps1)|(?:tests/)?test_[a-z_]\w*\.py|machine\.([a-z_]\w*))\b')
 
 
+def _named_at(host_dir, mod, words):
+    """The file a document's `words` name: a module `mod` of the machine's, a suite, a path of the tree's or of host/'s."""
+    base = os.path.join(host_dir, 'machine', mod or '')
+    if mod:
+        return os.path.join(base, '__init__.py') if os.path.isdir(base) else base + '.py'
+    if words.startswith('test_'):
+        return os.path.join(HERE, words)
+    return os.path.join(REPO if words.startswith('host/') else host_dir, *words.split('/'))
+
+
 def test_docs_name_only_the_tree(r):
     """No document in docs/ names a module, a tool or a suite not in the tree."""
     host_dir = os.path.dirname(HERE)
@@ -395,19 +405,7 @@ def test_docs_name_only_the_tree(r):
         with io.open(path, encoding='utf-8', errors='replace') as fh:
             text = fh.read()
         for m in DOC_REF.finditer(text):
-            mod = m.group(1)
-            if mod:
-                base = os.path.join(host_dir, 'machine', mod)
-                target = os.path.join(base, '__init__.py') if os.path.isdir(base) else base + '.py'
-            else:
-                tok = m.group(0)
-                if tok.startswith('test_'):
-                    target = os.path.join(HERE, tok)
-                elif tok.startswith('host/'):
-                    target = os.path.join(REPO, *tok.split('/'))
-                else:
-                    target = os.path.join(host_dir, *tok.split('/'))
-            if not os.path.isfile(target):
+            if not os.path.isfile(_named_at(host_dir, m.group(1), m.group(0))):
                 gone.append('%s: %s' % (rel, m.group(0)))
     r.check('every module, tool and suite named in docs/ is in the tree',
             not gone, '; '.join(gone[:4]))

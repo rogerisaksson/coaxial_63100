@@ -75,6 +75,18 @@ def test_a_quieted_app_is_lowered_and_set_back(report):
                  and woke == (True, (own, mask, 0)), (own, quiet, woke))
 
 
+def _job_class():
+    """The priority class a relay's job holds every process in it at, or None: no job's, or no Windows."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+    from tools.dev import background
+    held = background.Limits()
+    told = ctypes.windll.kernel32.QueryInformationJobObject(None, background.BASIC_LIMITS, ctypes.byref(held),
+                                                           ctypes.sizeof(held), None)
+    return held.priority if told and held.flags & background.LIMIT_PRIORITY else None
+
+
 def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
     """The front page's compile, a page opened, runs on at the lowest priority with every process it started, and
     below normal again at the front page (POSIX: niceness 19, it only goes lower); none running, nothing is set.
@@ -104,14 +116,8 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
         run.wait()                                      # killed: reaped at once, never left behind
     lowest, below = ((psutil.IDLE_PRIORITY_CLASS, psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt'
                      else (19, 19))
-    if os.name == 'nt':
-        import ctypes
-        from tools.dev import background
-        held = background.Limits()
-        if (ctypes.windll.kernel32.QueryInformationJobObject(None, background.BASIC_LIMITS, ctypes.byref(held),
-                                                            ctypes.sizeof(held), None)
-                and held.flags & background.LIMIT_PRIORITY):
-            lowest = below = held.priority      # a relay's job holds every process in it at its own class
+    held = _job_class()
+    lowest, below = (lowest, below) if held is None else (held, held)
     each = 2 if os.name == 'nt' and getattr(sys, '_base_executable', sys.executable) != sys.executable else 1
     report.check('beside a page the compile and its children at the lowest priority, below normal back at the menu',
                  len(tree) == 2 * each and low == [lowest] * len(tree) and back == [below] * len(tree), (low, back))

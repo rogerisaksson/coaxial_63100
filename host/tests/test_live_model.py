@@ -229,6 +229,134 @@ def build(model, port, simulated, compile_intent=True):
     return session, chat, found
 
 
+def _tools_asked(chat, report, args, results):
+    """Which tool each question reaches for, each from a clean history."""
+    print(chr(10) + '-- which tool the question reaches for --')
+    for question, must, must_not in matching(TOOL_CHOICE, args.match,
+                                             lambda row: row[0]):
+        before = len(chat.toolbox.log)
+        del results[:]
+        answer = chat.ask(question)
+        # `link` is dropped: _probe_link makes that call itself when an
+        # answer comes back blank, so counting it would measure the
+        # host's recovery rather than the model's choice of tool.
+        called = [name for name, _ in chat.toolbox.log[before:]
+                  if name != 'link']
+        # prompt_history as well as history: trim() puts the last five
+        # questions in the system message as "already tried in this
+        # conversation"; with the same list asked twice in two
+        # languages by the third row, the model answered "list every
+        # analog channel" with no call, as a question already done
+        # (measured).
+        chat.history = []
+        chat.prompt_history = ()
+        chat.last_channels = None
+
+        # "Answered" is not "wrote a sentence": the host silences a
+        # retyped list on purpose, because the trace above it is the
+        # answer.
+        report.check('%s -> the operator got something'
+                     % safe(question, 40),
+                     bool(answer.strip()) or bool(results),
+                     safe(answer, 40) or '(the trace)')
+        if must is not None:      # else must_not alone applies - see TOOL_CHOICE
+            wanted = (must,) if isinstance(must, str) else must
+            report.check('%s -> %s' % (safe(question, 40),
+                                       '/'.join(wanted)),
+                         any(w in called for w in wanted),
+                         ', '.join(called) or 'no calls')
+        wrong = [name for name in must_not if name in called]
+        report.check('%s -> not %s' % (safe(question, 40),
+                                       '/'.join(must_not)),
+                     not wrong, ', '.join(wrong) or 'none')
+
+        # And the answer is not the trace typed out again.
+        said_twice = _twice(answer, results)
+        report.check('%s -> said once, not twice' % safe(question, 40),
+                     not said_twice, said_twice or 'once')
+
+
+def _sequence_asked(chat, report, args, results):
+    """One question after another, the history kept."""
+    print(chr(10) + '-- one question after another, history kept --')
+    for pair in matching(SEQUENCES, args.match,
+                         lambda row: ' '.join(q for q, _, _ in row)):
+        chat.history = []
+        chat.prompt_history = ()
+        chat.last_channels = None
+        seen = []
+        for question, must, must_not in pair:
+            before = len(chat.toolbox.log)
+            del results[:]
+            answer = chat.ask(question)
+            called = [name for name, _ in chat.toolbox.log[before:]
+                      if name != 'link']
+            shown = ''.join(str(r) for r in results)
+            label = safe(question, 44)
+            report.check('%s -> %s' % (label, must),
+                         must in called,
+                         ', '.join(called) or 'no calls')
+            report.check('%s -> not %s' % (label, must_not),
+                         must_not not in called,
+                         ', '.join(called) or 'none')
+            report.check('%s -> the operator got something' % label,
+                         bool(answer.strip()) or bool(results),
+                         safe(answer, 40) or '(the trace)')
+            # The symptom this section guards: the second question put
+            # the first question's block on screen again, character
+            # for character.
+            if seen:
+                report.check('%s -> and not the block above it again'
+                             % label,
+                             shown.strip() != seen[-1].strip(),
+                             safe(shown, 44) or '(nothing)')
+            seen.append(shown)
+
+
+def _language_asked(chat, report, _args, _results):
+    """The language kept, and a reading told from a description."""
+    print(chr(10) + '-- language, and reading against describing --')
+    for question, needs_board, expect in TURNS:
+        before = len(chat.toolbox.log)
+        spent = chat.client.usage()['eval_tokens']
+        answer = chat.ask(question)
+        called = [name for name, _ in chat.toolbox.log[before:]]
+        chat.history = []          # every question starts from nothing
+
+        print('\n-- %s --' % safe(question, 70))
+        report.check('answered at all', bool(answer.strip()),
+                     safe(answer))
+
+        bare = language.bare_switch(question)
+        if bare:
+            # No model turn at all, so there is nothing for it to get
+            # wrong: the word, and the lock, are the host's.
+            report.check('a bare switch costs no model tokens',
+                         chat.client.usage()['eval_tokens'] == spent,
+                         '%d eval' % (chat.client.usage()['eval_tokens']
+                                      - spent))
+            report.check('answered with the one word for %s' % expect,
+                         answer == language.okay(expect), safe(answer))
+            report.check('and the session moved to %s' % expect,
+                         chat.language == expect, str(chat.language))
+            continue
+
+        report.check('%s the board for a reading'
+                     % ('reached' if needs_board
+                        else 'did not reach'),
+                     (READING in called) == needs_board,
+                     ', '.join(called) or 'no calls')
+        # detect() is the same judge the session prompt is built from,
+        # so a disagreement here is the operator's screen disagreeing
+        # too.
+        spoke = language.detect(answer)
+        report.check('answered in %s' % expect, spoke in (expect, None),
+                     'no words to judge' if spoke is None
+                     else '%s: %s' % (spoke, safe(answer, 44)))
+        report.check('and the lock is still %s' % expect,
+                     chat.language == expect, str(chat.language))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('-m', '--model', default='gemma4:12b')
@@ -288,128 +416,13 @@ def main(argv=None):
             want = {'tools', 'sequence', 'language'}
 
         if 'tools' in want:
-            print(chr(10) + '-- which tool the question reaches for --')
-            for question, must, must_not in matching(TOOL_CHOICE, args.match,
-                                                     lambda row: row[0]):
-                before = len(chat.toolbox.log)
-                del results[:]
-                answer = chat.ask(question)
-                # `link` is dropped: _probe_link makes that call itself when an
-                # answer comes back blank, so counting it would measure the
-                # host's recovery rather than the model's choice of tool.
-                called = [name for name, _ in chat.toolbox.log[before:]
-                          if name != 'link']
-                # prompt_history as well as history: trim() puts the last five
-                # questions in the system message as "already tried in this
-                # conversation"; with the same list asked twice in two
-                # languages by the third row, the model answered "list every
-                # analog channel" with no call, as a question already done
-                # (measured).
-                chat.history = []
-                chat.prompt_history = ()
-                chat.last_channels = None
-
-                # "Answered" is not "wrote a sentence": the host silences a
-                # retyped list on purpose, because the trace above it is the
-                # answer.
-                report.check('%s -> the operator got something'
-                             % safe(question, 40),
-                             bool(answer.strip()) or bool(results),
-                             safe(answer, 40) or '(the trace)')
-                if must is None:
-                    pass          # only must_not applies - see TOOL_CHOICE
-                else:
-                    wanted = (must,) if isinstance(must, str) else must
-                    report.check('%s -> %s' % (safe(question, 40),
-                                               '/'.join(wanted)),
-                                 any(w in called for w in wanted),
-                                 ', '.join(called) or 'no calls')
-                wrong = [name for name in must_not if name in called]
-                report.check('%s -> not %s' % (safe(question, 40),
-                                               '/'.join(must_not)),
-                             not wrong, ', '.join(wrong) or 'none')
-
-                # And the answer is not the trace typed out again.
-                said_twice = _twice(answer, results)
-                report.check('%s -> said once, not twice' % safe(question, 40),
-                             not said_twice, said_twice or 'once')
+            _tools_asked(chat, report, args, results)
 
         if 'sequence' in want:
-            print(chr(10) + '-- one question after another, history kept --')
-            for pair in matching(SEQUENCES, args.match,
-                                 lambda row: ' '.join(q for q, _, _ in row)):
-                chat.history = []
-                chat.prompt_history = ()
-                chat.last_channels = None
-                seen = []
-                for question, must, must_not in pair:
-                    before = len(chat.toolbox.log)
-                    del results[:]
-                    answer = chat.ask(question)
-                    called = [name for name, _ in chat.toolbox.log[before:]
-                              if name != 'link']
-                    shown = ''.join(str(r) for r in results)
-                    label = safe(question, 44)
-                    report.check('%s -> %s' % (label, must),
-                                 must in called,
-                                 ', '.join(called) or 'no calls')
-                    report.check('%s -> not %s' % (label, must_not),
-                                 must_not not in called,
-                                 ', '.join(called) or 'none')
-                    report.check('%s -> the operator got something' % label,
-                                 bool(answer.strip()) or bool(results),
-                                 safe(answer, 40) or '(the trace)')
-                    # The symptom this section guards: the second question put
-                    # the first question's block on screen again, character
-                    # for character.
-                    if seen:
-                        report.check('%s -> and not the block above it again'
-                                     % label,
-                                     shown.strip() != seen[-1].strip(),
-                                     safe(shown, 44) or '(nothing)')
-                    seen.append(shown)
+            _sequence_asked(chat, report, args, results)
 
         if 'language' in want:
-            print(chr(10) + '-- language, and reading against describing --')
-            for question, needs_board, expect in TURNS:
-                before = len(chat.toolbox.log)
-                spent = chat.client.usage()['eval_tokens']
-                answer = chat.ask(question)
-                called = [name for name, _ in chat.toolbox.log[before:]]
-                chat.history = []          # every question starts from nothing
-
-                print('\n-- %s --' % safe(question, 70))
-                report.check('answered at all', bool(answer.strip()),
-                             safe(answer))
-
-                bare = language.bare_switch(question)
-                if bare:
-                    # No model turn at all, so there is nothing for it to get
-                    # wrong: the word, and the lock, are the host's.
-                    report.check('a bare switch costs no model tokens',
-                                 chat.client.usage()['eval_tokens'] == spent,
-                                 '%d eval' % (chat.client.usage()['eval_tokens']
-                                              - spent))
-                    report.check('answered with the one word for %s' % expect,
-                                 answer == language.okay(expect), safe(answer))
-                    report.check('and the session moved to %s' % expect,
-                                 chat.language == expect, str(chat.language))
-                    continue
-
-                report.check('%s the board for a reading'
-                             % ('reached' if needs_board
-                                else 'did not reach'),
-                             (READING in called) == needs_board,
-                             ', '.join(called) or 'no calls')
-                # detect() is the same judge the session prompt is built from,
-                # so a disagreement here is the operator's screen disagreeing
-                # too.
-                spoke = language.detect(answer)
-                report.check('answered in %s' % expect, spoke in (expect, None),
-                             'no words to judge' if spoke is None
-                             else '%s: %s' % (spoke, safe(answer, 44)))
-                report.check('and the lock is still %s' % expect,
-                             chat.language == expect, str(chat.language))
+            _language_asked(chat, report, args, results)
     finally:
         try:
             session.close()

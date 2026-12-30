@@ -134,8 +134,7 @@ def test_a_fist_said_to_a_point_gets_there(report):
             hands = {1: (laid['at'], still, still)} if ahead else {}
             ask = dict(sim.law(s, st, laid['mid']), **({} if ahead is None else {'hands': hands}))
             if ahead and laid_c and len(seen) % EVERY == 0:
-                if 'solve' not in laid_c:
-                    laid_c['solve'] = laid_c['lay'](body)
+                laid_c['solve'] = laid_c['solve'] if 'solve' in laid_c else laid_c['lay'](body)
                 got, want = laid_c['solve'](body, s, ask), wrench.step(body, s, ask)
                 pairs = [(np.asarray(got[f], float), np.asarray(want[f], float)) for f in fields]
                 tally[0] += 1

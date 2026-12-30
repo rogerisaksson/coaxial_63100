@@ -256,10 +256,9 @@ def test_organic_shortcut_and_fluid_docking(report, _c=None):
         for ci in range(int(d.ncon)):
             con = d.contact[ci]
             g1, g2 = int(con.geom1), int(con.geom2)
-            if (g1 in robot_geoms) != (g2 in robot_geoms):
-                og = g2 if g1 in robot_geoms else g1
-                if og not in floor_geoms and con.dist < -0.002:
-                    bumps.append(m.body(int(m.geom_bodyid[og])).name or m.geom(og).name or str(og))
+            og = g2 if g1 in robot_geoms else g1
+            if (g1 in robot_geoms) != (g2 in robot_geoms) and og not in floor_geoms and con.dist < -0.002:
+                bumps.append(m.body(int(m.geom_bodyid[og])).name or m.geom(og).name or str(og))
     for _ in range(int(round(3.0 / worker.DT))):
         worker.stepped(s)
     direct_place = 'place' not in phases or phases[phases.index('place') - 1] == 'turn'

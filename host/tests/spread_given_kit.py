@@ -86,10 +86,11 @@ def _followed(run, jobs):
         if method != 'GET':
             done.append((method, path.rsplit('/', 1)[-1]))
             return {}
-        if '/jobs' in path:
-            listed[0] += 1
-            if jobs is None and listed[0] == 1:
-                raise TimeoutError('no answer')
+        asked_jobs = '/jobs' in path
+        listed[0] += asked_jobs
+        if asked_jobs and jobs is None and listed[0] == 1:
+            raise TimeoutError('no answer')
+        if asked_jobs:
             return {'jobs': jobs or []}
         looks[0] += 1
         return dict(run, status='completed') if looks[0] > 1 else run
@@ -144,15 +145,19 @@ class _Scarce:
     def __init__(self, ends):
         self.ends, self.asks, self.looks, self.done, self.over = ends, 0, 0, [], set()
 
+    def _dispatched(self, path, data):
+        """A run asked for, ended as `ends` has the ask: refused, unanswered or begun."""
+        end, self.asks = self.ends[self.asks], self.asks + 1
+        if end == 'refused':
+            raise urllib.error.HTTPError(path, 422, 'no such input', None, None)    # type: ignore[arg-type]
+        if end == 'unanswered':
+            raise TimeoutError('no answer')
+        self.done.append(('asked', self.asks, path.split('/workflows/', 1)[1].split('/', 1)[0], data))
+        return {'workflow_run_id': self.asks}
+
     def asked(self, method, path, _token, data=None):
         if path.endswith('/dispatches'):
-            end, self.asks = self.ends[self.asks], self.asks + 1
-            if end == 'refused':
-                raise urllib.error.HTTPError(path, 422, 'no such input', None, None)    # type: ignore[arg-type]
-            if end == 'unanswered':
-                raise TimeoutError('no answer')
-            self.done.append(('asked', self.asks, path.split('/workflows/', 1)[1].split('/', 1)[0], data))
-            return {'workflow_run_id': self.asks}
+            return self._dispatched(path, data)
         found = re.search(r'/runs/(\d+)(/jobs)?', path)
         run, jobs = (int(found[1]), found[2]) if found else (0, None)
         if method != 'GET':

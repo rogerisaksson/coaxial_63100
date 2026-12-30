@@ -54,11 +54,12 @@ def image_of(row):
     """Baseline `row`'s image, built first where it is not built here - the build then told in the table's line,
     its size and CRC beside the pin's."""
     found = baselines.cached(row)
+    if found is not None:
+        return found[1]
+    found = built.build(row)
     if found is None:
-        found = built.build(row)
-        if found is None:
-            raise RigError('baseline %s did not build' % row.name)
-        print(built.told(row), flush=True)
+        raise RigError('baseline %s did not build' % row.name)
+    print(built.told(row), flush=True)
     return found[1]
 
 

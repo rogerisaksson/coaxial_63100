@@ -333,13 +333,14 @@ def main(argv=None):
     if not groups:
         print('\n0 passed, 0 failed')
         return 0
-    if find_renode() is None or not (os.path.exists(ELF) and os.path.exists(BOOT_ELF)):
-        required = os.environ.get('COAXIAL_EMULATOR') == 'required'
+    bare = find_renode() is None or not (os.path.exists(ELF) and os.path.exists(BOOT_ELF))
+    required = os.environ.get('COAXIAL_EMULATOR') == 'required'
+    if bare:
         print('no Renode or no images (%s, %s): the baselines run on the emulator' % (ELF, BOOT_ELF))
         groups = [g for g in groups if g in APART and not required]
-        if not groups:
-            print('\n0 passed, %d failed' % int(required))
-            return int(required)
+    if not groups:
+        print('\n0 passed, %d failed' % int(required))
+        return int(required)
     if len(groups) > 1:
         return run_groups(__file__, groups, _limit(len(groups)))
     watchdog(lambda: _limit(1))

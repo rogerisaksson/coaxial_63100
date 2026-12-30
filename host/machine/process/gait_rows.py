@@ -160,11 +160,11 @@ def retarget_brake(g, by, entry, spd, t0=None):
     cut(g, max(t_st, g['t']) + 1e-4 if t_st is not None else g['t'])
     g[braking.KEY], g['active_entry'] = was._replace(then=None), name
     sync_nominal_twist(g, name)
-    if t_st is not None:
-        if name != 'stand':
-            ts, tg = se2.stand_lead(spd)
-            start_mode(g, by, entry, at=max(t_st, g['t']) + max(SE2['retarget_pad_s'], tg - ts))
-        g[braking.KEY] = braking.of(g)._replace(was=bf)
-        return None
-    g[braking.KEY] = was._replace(halt=None, then=None)
-    return _finish_brake(g, by, entry, g['t'], spd, bf, retarget=True)
+    if t_st is None:
+        g[braking.KEY] = was._replace(halt=None, then=None)
+        return _finish_brake(g, by, entry, g['t'], spd, bf, retarget=True)
+    if name != 'stand':
+        ts, tg = se2.stand_lead(spd)
+        start_mode(g, by, entry, at=max(t_st, g['t']) + max(SE2['retarget_pad_s'], tg - ts))
+    g[braking.KEY] = braking.of(g)._replace(was=bf)
+    return None

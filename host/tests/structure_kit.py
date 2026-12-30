@@ -208,42 +208,44 @@ def c_function(text, name):
     return None if m is None else text[text.index('{', m.end()):]
 
 
+def _times(bound, defines):
+    """How often a loop bounded by the word `bound` runs: its number, its define's, or '*' where neither tells."""
+    digits = bound.rstrip('U')
+    return int(digits) if digits.isdigit() else defines.get(bound, '*')
+
+
+def _run(widths, repeat, left):
+    """What a block closed adds to the one around it: its `widths` as often as its loop runs, none where it `left`."""
+    if repeat == '*':
+        return [('*', tuple(widths))] if widths else []
+    return widths * repeat if repeat is not None else [] if left else widths
+
+
 def c_writes_in(text, body, defines, depth_limit=4):
     """The widths a body writes, in order. A block that refuses in words and leaves is a
     refusal, not the reply: a data op's own (MINOR 21)."""
     stack = [[[], None, False]]      # [writes, repeat-or-'*'-or-None, ends-in-leave]
     depth, bound, refusing = 0, None, None
     for m in _C_TOKENS.finditer(body):
+        depth += bool(m.group('open')) - bool(m.group('close'))
         if m.group('open'):
-            depth += 1
-            if bound is not None:
-                repeat = (int(bound.rstrip('U')) if bound.rstrip('U').isdigit()
-                          else defines.get(bound, '*'))
-                stack.append([[], repeat, False])
-                bound = None
-            elif depth > 1:
-                stack.append([[], None, False])
+            looped = bound is not None
+            stack += [[[], _times(bound, defines) if looped else None, False]] if looped or depth > 1 else []
+            bound = None
             continue
+        if m.group('close') and depth == 0:
+            break
         if m.group('close'):
-            depth -= 1
-            if depth == 0:
-                break
-            writes, repeat, left = stack.pop()
-            if repeat == '*':
-                if writes:
-                    stack[-1][0].append(('*', tuple(writes)))
-            elif repeat is not None:
-                stack[-1][0].extend(writes * repeat)
-            elif not left:
-                stack[-1][0].extend(writes)
+            closed = _run(*stack.pop())
+            stack[-1][0].extend(closed)
             stack[-1][2] = False
             continue
+        if m.group('leave') and refusing == depth:
+            stack[-1][0], stack[-1][2], refusing = [], True, None
+            continue
+        if m.group('leave') and depth > 1 and stack[-1][0] and re.search(r'\breturn\b(?![^;]*CMD_ERR)', m.group('leave')):
+            return [w for level in stack for w in level[0]]
         if m.group('leave'):
-            if refusing == depth:
-                stack[-1][0], stack[-1][2], refusing = [], True, None
-                continue
-            if depth > 1 and stack[-1][0] and re.search(r'\breturn\b(?![^;]*CMD_ERR)', m.group('leave')):
-                return [w for level in stack for w in level[0]]
             stack[-1][2] = True
             continue
         stack[-1][2] = False
@@ -251,10 +253,8 @@ def c_writes_in(text, body, defines, depth_limit=4):
             bound = m.group('bound')
             continue
         if m.group('refuse'):
-            if depth > 1:
-                refusing = depth
-            else:
-                stack[-1][0].append('u8')
+            refusing = depth if depth > 1 else refusing
+            stack[-1][0].extend([] if depth > 1 else ['u8'])
             continue
         callee = m.group('callee')
         w = re.fullmatch(r'wr_(u8|i8|u16|i16|u32|i32|str|bytes|took)', callee)
@@ -290,9 +290,9 @@ def shapes_agree(wrote, read, i=0, j=0):
     a, b = wrote[i], read[j]
     if (isinstance(a, tuple) and a[0] == 'rest') or (isinstance(b, tuple) and b[0] == 'rest'):
         return True, len(wrote)
+    if isinstance(a, tuple) and isinstance(b, tuple) and a[0] == b[0] == '?' and a[1] == b[1]:
+        return shapes_agree(wrote, read, i + 1, j + 1)
     if isinstance(a, tuple) and a[0] == '?':
-        if isinstance(b, tuple) and b[0] == '?' and a[1] == b[1]:
-            return shapes_agree(wrote, read, i + 1, j + 1)
         taken = shapes_agree(wrote, read, i + 1, j + 1) if b == a[1] else (False, i)
         return taken if taken[0] else shapes_agree(wrote, read, i + 1, j)
     if isinstance(b, tuple) and b[0] == '?':
@@ -300,26 +300,24 @@ def shapes_agree(wrote, read, i=0, j=0):
         return taken if taken[0] else shapes_agree(wrote, read, i, j + 1)
     if isinstance(a, tuple) and isinstance(b, tuple):
         return shapes_agree(wrote, read, i + 1, j + 1) if a[1] == b[1] else (False, i)
-    if isinstance(a, tuple) or isinstance(b, tuple):
-        # the side with the repeat, and the side laying the run out
-        laid, body = ((read, list(a[1])) if isinstance(a, tuple)
-                      else (wrote, list(b[1])))
-        at = j if isinstance(a, tuple) else i
-        n = 0
-        while body and laid[at + n * len(body):at + (n + 1) * len(body)] == body:
-            n += 1
-        furthest = i
-        for k in range(n, 0, -1):
-            ni, nj = ((i + 1, j + k * len(body)) if isinstance(a, tuple)
-                      else (i + k * len(body), j + 1))
-            ok, reached = shapes_agree(wrote, read, ni, nj)
-            if ok:
-                return True, reached
-            furthest = max(furthest, reached)
-        return False, furthest
-    if a != b:
-        return False, i
-    return shapes_agree(wrote, read, i + 1, j + 1)
+    if not isinstance(a, tuple) and not isinstance(b, tuple):
+        return shapes_agree(wrote, read, i + 1, j + 1) if a == b else (False, i)
+    # the side with the repeat, and the side laying the run out
+    laid, body = ((read, list(a[1])) if isinstance(a, tuple)
+                  else (wrote, list(b[1])))
+    at = j if isinstance(a, tuple) else i
+    n = 0
+    while body and laid[at + n * len(body):at + (n + 1) * len(body)] == body:
+        n += 1
+    furthest = i
+    for k in range(n, 0, -1):
+        ni, nj = ((i + 1, j + k * len(body)) if isinstance(a, tuple)
+                  else (i + k * len(body), j + 1))
+        ok, reached = shapes_agree(wrote, read, ni, nj)
+        if ok:
+            return True, reached
+        furthest = max(furthest, reached)
+    return False, furthest
 
 
 #: The requests' side of the same check. Every `case PREFIX_OP_NAME: return
@@ -340,6 +338,11 @@ _RD_TOKENS = re.compile(
 DISPATCH = re.compile(r'case\s+(\w+?)_OP_(\w+)\s*:\s*(?:return\s+|\w+\s*=\s*)(\w+)\s*\(\s*(in|out)')
 
 
+def _armed(token, was):
+    """Whether what comes after `token` is read under a guard: from an `rd_left` till its block opens or its statement ends."""
+    return True if token.group('guard') else was and not (token.group('open') or token.group('semi') or token.group('leave'))
+
+
 def c_reads(text, name, defines):
     """The widths a handler reads off its request, in order: a field read
     under an `rd_left` guard - a ternary, or a block the guard opens - is
@@ -352,44 +355,26 @@ def c_reads(text, name, defines):
         return []
     body = text[text.index('{', m.end()):]
     stack = [[[], None, False, False]]   # [reads, repeat, ends-in-leave, optional]
-    depth, bound, armed = 0, None, False
+    depth, bound, now = 0, None, False
     for t in _RD_TOKENS.finditer(body):
+        armed, now = now, _armed(t, now)
+        depth += bool(t.group('open')) - bool(t.group('close'))
         if t.group('open'):
-            depth += 1
-            optional = armed or stack[-1][3]
-            if bound is not None:
-                repeat = (int(bound.rstrip('U')) if bound.rstrip('U').isdigit()
-                          else defines.get(bound, '*'))
-                stack.append([[], repeat, False, optional])
-                bound = None
-            elif depth > 1:
-                stack.append([[], None, False, optional])
-            armed = False
+            looped = bound is not None
+            stack += [[[], _times(bound, defines) if looped else None, False, armed or stack[-1][3]]] if looped or depth > 1 else []
+            bound = None
             continue
+        if t.group('close') and depth == 0:
+            break
         if t.group('close'):
-            depth -= 1
-            if depth == 0:
-                break
-            reads, repeat, left, _ = stack.pop()
-            if repeat == '*':
-                if reads:
-                    stack[-1][0].append(('*', tuple(reads)))
-            elif repeat is not None:
-                stack[-1][0].extend(reads * repeat)
-            elif not left:
-                stack[-1][0].extend(reads)
+            closed = _run(*stack.pop()[:3])
+            stack[-1][0].extend(closed)
             stack[-1][2] = False
             continue
         if t.group('semi'):
-            armed = False
             continue
-        if t.group('leave'):
-            stack[-1][2] = True
-            armed = False
-            continue
-        stack[-1][2] = False
-        if t.group('guard'):
-            armed = True
+        stack[-1][2] = bool(t.group('leave'))
+        if t.group('leave') or t.group('guard'):
             continue
         if t.group('bound'):
             bound = t.group('bound')

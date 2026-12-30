@@ -7,6 +7,7 @@
 #include "harness_world.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -20,6 +21,25 @@
 
 #define SPIN_AWAKE 16384
 #define SPIN_JOIN  32768
+/* A look of the clock comes after this many spins, a wait's two hundredth part of a second. */
+#define SPINS_A_LOOK 64
+#define WAITS_A_S    200
+
+/* How a stage stands: none, asked, done, asked with its caller asleep on it. */
+#define STAGE_NONE   0
+#define STAGE_ASKED  1
+#define STAGE_DONE   2
+#define STAGE_SLEPT  3
+/* What a stage's thread and its lock and conditions come to, counted as each is made. */
+#define STAGE_PARTS  4
+/* A pass of the world that did not move its clock. */
+#define WORLD_STUCK  (-1)
+
+/* Whether `state` asks the stage's thread for a pass. */
+static int asks(int state)
+{
+  return ((state == STAGE_ASKED) || (state == STAGE_SLEPT)) ? 1 : 0;
+}
 
 #ifdef _WIN32
 /* A core's processors, beside each other in a mask: two on x86-64, one on Arm. */
@@ -50,49 +70,37 @@ static DWORD_PTR neighbour_mask(int *narrowed)
   return rest;
 }
 
-static int spin_awake(const int *state, int narrowed)
+static LONGLONG counted(void)
 {
-  int           st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
-  int           spins = ((st == 1) || (st == 3)) ? 0 : SPIN_AWAKE;
-  LARGE_INTEGER freq;
+  LARGE_INTEGER now;
 
-  if ((spins != 0) && (narrowed != 0))
-  {
-    if (QueryPerformanceFrequency(&freq) != 0)
-    {
-      const LONGLONG limit = freq.QuadPart / 200;
-      LARGE_INTEGER  start;
-      LARGE_INTEGER  now;
-      int            on = 1;
+  (void)QueryPerformanceCounter(&now);
+  return now.QuadPart;
+}
 
-      spins = 0;
-      (void)QueryPerformanceCounter(&start);
-      while (on != 0)
-      {
-        for (int spin = 0; (spin < 64) && (on != 0); spin++)
-        {
-          YieldProcessor();
-          st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
-          on = ((st == 1) || (st == 3)) ? 0 : 1;
-        }
-        if (on != 0)
-        {
-          (void)QueryPerformanceCounter(&now);
-          on = ((now.QuadPart - start.QuadPart) >= limit) ? 0 : 1;
-        }
-      }
-    }
-  }
-  for (int spin = 0; spin < spins; spin++)
+/* `state` once it asks, looked at for `spins` spins at the most, or, where `most` is told, that much of the clock. */
+static int spun(const int *state, int spins, LONGLONG most)
+{
+  const LONGLONG start = (most > 0) ? counted() : 0;
+  int            st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+  int            left = spins;
+
+  while ((asks(st) == 0) && (left > 0))
   {
     YieldProcessor();
     st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
-    if ((st == 1) || (st == 3))
-    {
-      break;
-    }
+    left--;
+    left = ((left == 0) && (most > 0) && ((counted() - start) < most)) ? spins : left;
   }
   return st;
+}
+
+static int spin_awake(const int *state, int narrowed)
+{
+  LARGE_INTEGER freq;
+  const int     timed = ((narrowed != 0) && (QueryPerformanceFrequency(&freq) != 0)) ? 1 : 0;
+
+  return spun(state, (timed != 0) ? SPINS_A_LOOK : SPIN_AWAKE, (timed != 0) ? (freq.QuadPart / WAITS_A_S) : 0);
 }
 #else
 static int posix_multi_core(void)
@@ -144,35 +152,28 @@ static int  fork_word; /* the host's fork told of the stages: 0 not asked, 2 ask
 static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *))
 {
   pthread_t thread;
-  int       made = -1;
+  int       made = (pthread_mutex_init(lock, NULL) == 0) ? 1 : 0;      /* of STAGE_PARTS, one after another */
 
-  if (pthread_mutex_init(lock, NULL) == 0)
+  made += (made == 1) ? ((pthread_cond_init(turn, NULL) == 0) ? 1 : 0) : 0;
+  made += (made == 2) ? ((pthread_cond_init(done, NULL) == 0) ? 1 : 0) : 0;
+  made += (made == 3) ? ((pthread_create(&thread, NULL, loop, NULL) == 0) ? 1 : 0) : 0;
+  if (made == STAGE_PARTS)
   {
-    if (pthread_cond_init(turn, NULL) == 0)
-    {
-      if (pthread_cond_init(done, NULL) == 0)
-      {
-        if (pthread_create(&thread, NULL, loop, NULL) == 0)
-        {
-          (void)pthread_detach(thread);
-          made = 1;
-        }
-        else
-        {
-          (void)pthread_cond_destroy(done);
-        }
-      }
-      if (made < 0)
-      {
-        (void)pthread_cond_destroy(turn);
-      }
-    }
-    if (made < 0)
-    {
-      (void)pthread_mutex_destroy(lock);
-    }
+    (void)pthread_detach(thread);
   }
-  return made;
+  if (made == 3)
+  {
+    (void)pthread_cond_destroy(done);
+  }
+  if ((made == 2) || (made == 3))
+  {
+    (void)pthread_cond_destroy(turn);
+  }
+  if ((made > 0) && (made < STAGE_PARTS))
+  {
+    (void)pthread_mutex_destroy(lock);
+  }
+  return (made == STAGE_PARTS) ? 1 : -1;
 }
 #endif
 
@@ -205,55 +206,57 @@ static int gated(int *gate)
 }
 
 #ifdef _WIN32
+static void closed(HANDLE *held)
+{
+  if (*held != NULL)
+  {
+    (void)CloseHandle(*held);
+    *held = NULL;
+  }
+}
+
+/* The stage's events and its thread made, off the asking thread's core, on any other of the process': one core, picked by its
+   place in the mask, put the stages of every process that shares a mask on the same two cores. 1, or 0 with none of it left. */
+static int stage_laid(stage_sync_t *sy, DWORD_PTR rest, LPTHREAD_START_ROUTINE worker)
+{
+  HANDLE thread = NULL;
+
+  sy->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
+  sy->done = CreateEventA(NULL, FALSE, FALSE, NULL);
+  if ((sy->asked != NULL) && (sy->done != NULL))
+  {
+    thread = CreateThread(NULL, 0U, worker, NULL, 0U, NULL);
+  }
+  const int laid = (thread != NULL) ? 1 : 0;
+
+  if (laid == 0)
+  {
+    closed(&sy->asked);
+    closed(&sy->done);
+  }
+  if ((laid != 0) && (rest != 0U))
+  {
+    (void)SetThreadAffinityMask(thread, rest);
+  }
+  closed(&thread);
+  return laid;
+}
+
 static void stage_start(stage_sync_t *sy, int need_multi, LPTHREAD_START_ROUTINE worker)
 {
   int             narrowed = 0;
+  int             laid = 0;
   const DWORD_PTR rest = neighbour_mask(&narrowed);
 
-  if ((need_multi != 0) && (rest == 0U))
+  if ((need_multi == 0) || (rest != 0U))
   {
-    __atomic_store_n(&sy->started, -1, __ATOMIC_RELEASE);
-  }
-  else
-  {
-    HANDLE thread = NULL;
-
     sy->multi = (rest != 0U);
     sy->narrowed = narrowed;
     sy->parked = 1;
-    sy->state = 0;
-    sy->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-    sy->done = CreateEventA(NULL, FALSE, FALSE, NULL);
-    if ((sy->asked != NULL) && (sy->done != NULL))
-    {
-      thread = CreateThread(NULL, 0U, worker, NULL, 0U, NULL);
-    }
-    if (thread == NULL)
-    {
-      if (sy->asked != NULL)
-      {
-        (void)CloseHandle(sy->asked);
-        sy->asked = NULL;
-      }
-      if (sy->done != NULL)
-      {
-        (void)CloseHandle(sy->done);
-        sy->done = NULL;
-      }
-      __atomic_store_n(&sy->started, -1, __ATOMIC_RELEASE);
-    }
-    else
-    {
-      /* Off the asking thread's core, on any other of the process': one core, picked by its place in the mask, put the
-         stages of every process that shares a mask on the same two cores. */
-      if (rest != 0U)
-      {
-        (void)SetThreadAffinityMask(thread, rest);
-      }
-      (void)CloseHandle(thread);
-      __atomic_store_n(&sy->started, 1, __ATOMIC_RELEASE);
-    }
+    sy->state = STAGE_NONE;
+    laid = stage_laid(sy, rest, worker);
   }
+  __atomic_store_n(&sy->started, (laid != 0) ? 1 : -1, __ATOMIC_RELEASE);
 }
 #else
 static void stage_start(stage_sync_t *sy, int need_multi, void *(*worker)(void *))
@@ -274,82 +277,139 @@ static void stage_wake(stage_sync_t *sy)
 {
   sy->pending = 1;
 #ifdef _WIN32
-  __atomic_store_n(&sy->state, 1, __ATOMIC_SEQ_CST);
+  __atomic_store_n(&sy->state, STAGE_ASKED, __ATOMIC_SEQ_CST);
   if (__atomic_load_n(&sy->parked, __ATOMIC_SEQ_CST) != 0)
   {
     (void)SetEvent(sy->asked);
   }
 #else
   (void)pthread_mutex_lock(&sy->lock);
-  __atomic_store_n(&sy->state, 1, __ATOMIC_RELEASE);
+  __atomic_store_n(&sy->state, STAGE_ASKED, __ATOMIC_RELEASE);
   (void)pthread_cond_signal(&sy->turn);
   (void)pthread_mutex_unlock(&sy->lock);
 #endif
 }
 
 #ifdef _WIN32
+/* Whether the stage's thread is asked: looked for a while, then slept on till it is woken. */
+static int stage_waited(stage_sync_t *sy)
+{
+  const int st = (sy->multi != 0) ? spin_awake(&sy->state, sy->narrowed) : __atomic_load_n(&sy->state, __ATOMIC_ACQUIRE);
+  int       asked = asks(st);
+
+  if (asked == 0)
+  {
+    __atomic_store_n(&sy->parked, 1, __ATOMIC_SEQ_CST);
+    /* an ask as it parked is heard by the look, one after it by the event */
+    (void)WaitForSingleObject(sy->asked, (asks(__atomic_load_n(&sy->state, __ATOMIC_SEQ_CST)) != 0) ? 0U : INFINITE);
+    __atomic_store_n(&sy->parked, 0, __ATOMIC_RELEASE);
+    asked = asks(__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE));
+  }
+  return asked;
+}
+
+/* The stage told done, its caller woken where it sleeps on it. */
+static void stage_told(stage_sync_t *sy)
+{
+  int expected = STAGE_ASKED;
+
+  if (!__atomic_compare_exchange_n(&sy->state, &expected, STAGE_DONE, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+  {
+    __atomic_store_n(&sy->state, STAGE_DONE, __ATOMIC_RELEASE);
+    (void)SetEvent(sy->done);
+  }
+}
+
 static DWORD WINAPI besides(LPVOID none)
 {
   (void)none;
   while (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    int st = (beside.sy.multi != 0) ? spin_awake(&beside.sy.state, beside.sy.narrowed)
-                                    : __atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE);
-
-    if ((st != 1) && (st != 3))
+    if (stage_waited(&beside.sy) != 0)
     {
-      __atomic_store_n(&beside.sy.parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&beside.sy.state, __ATOMIC_SEQ_CST);
-      if ((st != 1) && (st != 3))
-      {
-        (void)WaitForSingleObject(beside.sy.asked, INFINITE);
-      }
-      __atomic_store_n(&beside.sy.parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE);
-      if ((st != 1) && (st != 3))
-      {
-        continue;
-      }
-    }
-    beside.stage(beside.model, beside.data);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        __atomic_store_n(&beside.sy.state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(beside.sy.done);
-      }
+      beside.stage(beside.model, beside.data);
+      stage_told(&beside.sy);
     }
   }
   return 0;
 }
 #else
+/* The stage's thread asleep till it is asked. */
+static int stage_waited(stage_sync_t *sy)
+{
+  (void)pthread_mutex_lock(&sy->lock);
+  while (asks(__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE)) == 0)
+  {
+    (void)pthread_cond_wait(&sy->turn, &sy->lock);
+  }
+  (void)pthread_mutex_unlock(&sy->lock);
+  return 1;
+}
+
+/* The stage told done, its caller woken where it sleeps on it. */
+static void stage_told(stage_sync_t *sy)
+{
+  int expected = STAGE_ASKED;
+
+  if (!__atomic_compare_exchange_n(&sy->state, &expected, STAGE_DONE, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+  {
+    (void)pthread_mutex_lock(&sy->lock);
+    __atomic_store_n(&sy->state, STAGE_DONE, __ATOMIC_RELEASE);
+    (void)pthread_cond_signal(&sy->done);
+    (void)pthread_mutex_unlock(&sy->lock);
+  }
+}
+
 static void *besides(void *none)
 {
   while (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    (void)pthread_mutex_lock(&beside.sy.lock);
-    while ((__atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE) != 1)
-           && (__atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE) != 3))
-    {
-      (void)pthread_cond_wait(&beside.sy.turn, &beside.sy.lock);
-    }
-    (void)pthread_mutex_unlock(&beside.sy.lock);
+    (void)stage_waited(&beside.sy);
     beside.stage(beside.model, beside.data);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        (void)pthread_mutex_lock(&beside.sy.lock);
-        __atomic_store_n(&beside.sy.state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&beside.sy.done);
-        (void)pthread_mutex_unlock(&beside.sy.lock);
-      }
-    }
+    stage_told(&beside.sy);
   }
   return none;
+}
+#endif
+
+#ifdef _WIN32
+/* The stage waited for: looked for a while where another core runs it, then slept on till its thread wakes the caller. */
+static void stage_awaited(stage_sync_t *sy, int posix_spins)
+{
+  const int spins = (sy->multi != 0) ? SPIN_JOIN : 0;
+  int       expected = STAGE_ASKED;
+
+  (void)posix_spins;
+  for (int spin = 0; (spin < spins) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != STAGE_DONE); spin++)
+  {
+    YieldProcessor();
+  }
+  if ((__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != STAGE_DONE)
+      && __atomic_compare_exchange_n(&sy->state, &expected, STAGE_SLEPT, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    (void)WaitForSingleObject(sy->done, INFINITE);
+  }
+}
+#else
+static void stage_awaited(stage_sync_t *sy, int posix_spins)
+{
+  int expected = STAGE_ASKED;
+
+  for (int spin = 0; (spin < posix_spins) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != STAGE_DONE); spin++)
+  {
+    (void)sched_yield();
+  }
+  if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != STAGE_DONE)
+  {
+    (void)pthread_mutex_lock(&sy->lock);
+    const bool slept = __atomic_compare_exchange_n(&sy->state, &expected, STAGE_SLEPT, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+
+    while (slept && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != STAGE_DONE))
+    {
+      (void)pthread_cond_wait(&sy->done, &sy->lock);
+    }
+    (void)pthread_mutex_unlock(&sy->lock);
+  }
 }
 #endif
 
@@ -359,49 +419,8 @@ static int stage_joined(stage_sync_t *sy, int posix_spins)
 
   if (was != 0)
   {
-#ifdef _WIN32
-    (void)posix_spins;
-    if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      int expected = 1;
-
-      if (sy->multi != 0)
-      {
-        for (int spin = 0; (spin < SPIN_JOIN) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2); spin++)
-        {
-          YieldProcessor();
-        }
-      }
-      if ((__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
-          && __atomic_compare_exchange_n(&sy->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        (void)WaitForSingleObject(sy->done, INFINITE);
-      }
-    }
-#else
-    if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      for (int spin = 0; (spin < posix_spins) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        (void)sched_yield();
-      }
-      if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
-      {
-        int expected = 1;
-
-        (void)pthread_mutex_lock(&sy->lock);
-        if (__atomic_compare_exchange_n(&sy->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        {
-          while (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
-          {
-            (void)pthread_cond_wait(&sy->done, &sy->lock);
-          }
-        }
-        (void)pthread_mutex_unlock(&sy->lock);
-      }
-    }
-#endif
-    __atomic_store_n(&sy->state, 0, __ATOMIC_RELEASE);
+    stage_awaited(sy, posix_spins);
+    __atomic_store_n(&sy->state, STAGE_NONE, __ATOMIC_RELEASE);
     sy->pending = 0;
   }
   return was;
@@ -533,45 +552,54 @@ API int wbh_world_split_after(wbc_steps_t *s, wbh_stage_t stage, const void *mod
   return pending;
 }
 
+/* A pass of the world, the stage ahead joined or its first half run here: whether the next stage runs ahead, one more pass
+   to come before `until`, or WORLD_STUCK where the clock stood. */
+static int world_passed(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, const void *model, double start, double until, int on)
+{
+  const double was = wbc_world_time(s);
+  int          next = 0;
+
+  if (on != 0)
+  {
+    wbh_world_join_before(s, was - start);
+  }
+  else
+  {
+    step1(model, s->d);
+    wbc_world_before(s, was - start);
+  }
+  step2(model, s->d);
+  const bool moved = wbc_world_time(s) > was;
+
+  if (moved && (wbc_world_time(s) < until))
+  {
+    next = wbh_world_split_after(s, step1, model, s->d);
+  }
+  else
+  {
+    wbc_world_after(s);
+  }
+  return moved ? next : WORLD_STUCK;
+}
+
 API int wbh_world_advance(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, const void *model,
                           double span, double now, int ahead)
 {
   const double start = wbc_world_time(s);
+  const double until = now - 1e-9;
   int          on = ahead;
+  bool         going = isfinite(now) != 0;
 
-  if (isfinite(now) != 0)
+  if (going)
   {
     wbc_world_rated(s, span);
-    while (wbc_world_time(s) < (now - 1e-9))
-    {
-      const double prev_t = wbc_world_time(s);
-      const double since = prev_t - start;
+  }
+  while (going && (wbc_world_time(s) < until))
+  {
+    const int next = world_passed(s, step1, step2, model, start, until, on);
 
-      if (on != 0)
-      {
-        on = 0;
-        wbh_world_join_before(s, since);
-      }
-      else
-      {
-        step1(model, s->d);
-        wbc_world_before(s, since);
-      }
-      step2(model, s->d);
-      if (!(wbc_world_time(s) > prev_t))
-      {
-        wbc_world_after(s);
-        break;
-      }
-      if (wbc_world_time(s) < (now - 1e-9))
-      {
-        on = wbh_world_split_after(s, step1, model, s->d);
-      }
-      else
-      {
-        wbc_world_after(s);
-      }
-    }
+    going = next != WORLD_STUCK;
+    on = going ? next : 0;
   }
   return on;
 }
@@ -650,33 +678,10 @@ static DWORD WINAPI gmo_besides(LPVOID none)
   (void)none;
   while (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    int st = (gmo_beside.sy.multi != 0) ? spin_awake(&gmo_beside.sy.state, gmo_beside.sy.narrowed)
-                                        : __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE);
-
-    if ((st != 1) && (st != 3))
+    if (stage_waited(&gmo_beside.sy) != 0)
     {
-      __atomic_store_n(&gmo_beside.sy.parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_SEQ_CST);
-      if ((st != 1) && (st != 3))
-      {
-        (void)WaitForSingleObject(gmo_beside.sy.asked, INFINITE);
-      }
-      __atomic_store_n(&gmo_beside.sy.parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE);
-      if ((st != 1) && (st != 3))
-      {
-        continue;
-      }
-    }
-    wbc_gmo_step(gmo_beside.o, &gmo_beside.f, gmo_beside.q, gmo_beside.u, gmo_beside.dt);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&gmo_beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        __atomic_store_n(&gmo_beside.sy.state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(gmo_beside.sy.done);
-      }
+      wbc_gmo_step(gmo_beside.o, &gmo_beside.f, gmo_beside.q, gmo_beside.u, gmo_beside.dt);
+      stage_told(&gmo_beside.sy);
     }
   }
   return 0;
@@ -686,25 +691,9 @@ static void *gmo_besides(void *none)
 {
   while (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    (void)pthread_mutex_lock(&gmo_beside.sy.lock);
-    while ((__atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE) != 1)
-           && (__atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE) != 3))
-    {
-      (void)pthread_cond_wait(&gmo_beside.sy.turn, &gmo_beside.sy.lock);
-    }
-    (void)pthread_mutex_unlock(&gmo_beside.sy.lock);
+    (void)stage_waited(&gmo_beside.sy);
     wbc_gmo_step(gmo_beside.o, &gmo_beside.f, gmo_beside.q, gmo_beside.u, gmo_beside.dt);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&gmo_beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        (void)pthread_mutex_lock(&gmo_beside.sy.lock);
-        __atomic_store_n(&gmo_beside.sy.state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&gmo_beside.sy.done);
-        (void)pthread_mutex_unlock(&gmo_beside.sy.lock);
-      }
-    }
+    stage_told(&gmo_beside.sy);
   }
   return none;
 }

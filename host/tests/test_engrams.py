@@ -145,6 +145,12 @@ def test_predock_branch_and_live_hotswap(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
+def _spoiled(chain):
+    """A closed chain's QP state laid wrong: none held, one let go that is none of them."""
+    chain.chain_nheld[0], chain.chain_nlet = 0, 1
+    chain.chain_let[0][0] = 99
+
+
 def test_checkpoint_isolation_and_closed_chain_exactness(report):
     """Checkpoint restores bank slots, vision cache, body mass, closed-chain QP state, and rejects opaque leaks."""
     import numpy as np
@@ -205,8 +211,7 @@ def test_checkpoint_isolation_and_closed_chain_exactness(report):
             for _ in range(200):
                 worker.stepped(s)
             qa, va = g['world'].data.qpos.copy(), g['world'].data.qvel.copy()
-            k_chain.chain_nheld[0], k_chain.chain_nlet = 0, 1
-            k_chain.chain_let[0][0] = 99
+            _spoiled(k_chain)
             checkpoint.restore(s, snap_c)
             qp_restored = (list(k_chain.chain_nheld) == nheld_0 and int(k_chain.chain_nlet) == nlet_0)
             for _ in range(200):

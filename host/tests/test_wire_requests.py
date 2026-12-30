@@ -34,13 +34,9 @@ def _py_requests():
             return []
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == 'pack'):
-            out = []
-            for arg in node.args:
-                if not (isinstance(arg, ast.Tuple) and arg.elts
-                        and isinstance(arg.elts[0], ast.Constant)):
-                    return None
-                out.append(arg.elts[0].value)
-            return out
+            widths = [arg.elts[0].value if isinstance(arg, ast.Tuple) and arg.elts and isinstance(arg.elts[0], ast.Constant)
+                      else None for arg in node.args]
+            return None if None in widths else widths
         if isinstance(node, ast.Name) and node.id in scope:
             return widths_of(scope[node.id], {})
         return None

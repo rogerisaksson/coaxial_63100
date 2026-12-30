@@ -265,13 +265,10 @@ def _calls_in_method(path, cls_name, method_name):
     """Return attribute names called inside `cls_name.method_name` in source file `path`."""
     with open(path, encoding='utf-8') as handle:
         tree = ast.parse(handle.read(), filename=path)
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name == cls_name:
-            for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name == method_name:
-                    return {c.func.attr for c in ast.walk(item)
-                            if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)}
-    return set()
+    methods = [item for node in tree.body if isinstance(node, ast.ClassDef) and node.name == cls_name
+               for item in node.body if isinstance(item, ast.FunctionDef) and item.name == method_name]
+    return {c.func.attr for item in methods[:1] for c in ast.walk(item)
+            if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)}
 
 
 def test_fusa_realtime_loops_structural_guard(report):

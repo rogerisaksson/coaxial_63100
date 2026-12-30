@@ -92,10 +92,10 @@ def _measure_step_down(s, g, d, gid, wt, t_hold):
             t_vault = g['t']
         if t_vault is not None:
             _record_touchdown(out, g['sense'], g['t'] - t_vault)
-        if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
-            out['stood'] = True
-            if g['t'] >= t_r0 + RISE_MIN_S and sum(g['loads']) / wt >= RISE_SOLES_MIN:
-                break
+        stands = sprung.doing(g) in ('stand', 'rest') and g.get('played') is None
+        out['stood'] = out['stood'] or stands
+        if stands and g['t'] >= t_r0 + RISE_MIN_S and sum(g['loads']) / wt >= RISE_SOLES_MIN:
+            break
     out['fell'] = s['fallen_at']
     return out
 

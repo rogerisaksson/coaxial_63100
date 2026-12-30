@@ -209,11 +209,11 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
             warns.append('%s@%s(%d)' % (name, isa, warn))
         wanted = [*UX_VECTOR_REQUIRED.get(name, ()), *(fn for fn, isas in UX_VECTOR_OF.get(name, {}).items() if isa in isas)]
         missing += ['%s:%s@%s' % (name, fn, isa) for fn in wanted if loops.get(fn, 0) < 1]
-        if name in UX_FMA_ALLOWED and isa in FMA_ISAS:
-            total_fma += fma
-            if fma < 1:
-                no_fma.append('%s@%s' % (name, isa))
-        elif fma:
+        fused = name in UX_FMA_ALLOWED and isa in FMA_ISAS
+        total_fma += fma * fused
+        if fused and fma < 1:
+            no_fma.append('%s@%s' % (name, isa))
+        if fma and not fused:
             stray_fma.append('%s@%s(%d)' % (name, isa, fma))
     report.check('all 12 UX raster C11 cores vectorise every required kernel on %s' % ', '.join(tgts),
                  not missing and not warns,
@@ -224,6 +224,29 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
                  'stray=%s missing_fma=%s' % (stray_fma[:6], no_fma[:6]) if (stray_fma or no_fma)
                  else '%d explicit FMA instructions across %s; 0 unintended'
                  % (total_fma, ', '.join(t for t in tgts if t in FMA_ISAS)))
+
+
+def _x86_told(isa, cc):
+    """(what an x86 library's assembly holds, its words, whether it fuses) built for `isa`, or for this host where none is told."""
+    from tools.cores import build, compiler
+    fuses = (isa in ('fma3', 'avx2', 'avx512')) or (not isa and build.held('fma3'))
+    if (isa == 'avx512') or (not isa and build.held('avx512')):
+        return r'%zmm\d+', 'AVX-512 (zmm)', fuses
+    if not ((isa in ('avx', 'fma3', 'avx2')) or (not isa and (build.held('avx2') or build.held('avx')))):
+        return r'%xmm\d+', 'SSE (xmm)', fuses
+    # the host's own build is laid at half its width where its compiler's tuning says so: AVX-encoded, on xmm
+    if not isa and compiler.laid_bits(cc, *build.native()) == compiler.HALVED_BITS:
+        return r'\tv[a-z0-9]+\t[^\n]*%xmm\d+', 'AVX2+FMA3 at 128 bits (xmm)' if fuses else 'AVX at 128 bits (xmm)', fuses
+    return r'%ymm\d+', 'AVX2+FMA3 (ymm)' if fuses else 'AVX (ymm)', fuses
+
+
+def _arm_told(isa, _cc):
+    """... an ARM library's."""
+    from tools.cores import build
+    from tools.dev import metal
+    if (isa in ('sve2', 'sme2')) or (not isa and build.held('sve2') and not metal.builds('sve2')):
+        return r'\bz\d+\.[dsbh]\b', 'ARM SVE/SVE2+FMA (z-regs)', True
+    return r'\bv\d+\.(?:2d|4s|8h|16b)\b', 'ARM NEON+FMA (v-regs)', True
 
 
 def test_workstation_ux_builds_native_simd(report, _c):
@@ -257,30 +280,7 @@ def test_workstation_ux_builds_native_simd(report, _c):
     _c_loops, c_fma, c_warn, _c_asm = _read_raster(cc, raster.CELLS_SOURCE, live_flags)
     asm = '\n'.join((r_asm, f_asm, s_asm))
     isa_env = os.environ.get('COAXIAL_ISA', '')
-    want_fma = False
-    if mach == 'x86_64':
-        want_512 = (isa_env == 'avx512') or (not isa_env and build.held('avx512'))
-        want_256 = (isa_env in ('avx', 'fma3', 'avx2')) or (not isa_env and (build.held('avx2') or build.held('avx')))
-        want_fma = (isa_env in ('fma3', 'avx2', 'avx512')) or (not isa_env and build.held('fma3'))
-        halved = not isa_env and compiler.laid_bits(cc, *build.native()) == compiler.HALVED_BITS
-        if want_512:
-            simd_re, label = r'%zmm\d+', 'AVX-512 (zmm)'
-        elif want_256 and halved:
-            # the host's own build is laid at half its width where its compiler's tuning says so: AVX-encoded, on xmm
-            simd_re, label = r'\tv[a-z0-9]+\t[^\n]*%xmm\d+', 'AVX2+FMA3 at 128 bits (xmm)' if want_fma else 'AVX at 128 bits (xmm)'
-        elif want_256:
-            simd_re, label = r'%ymm\d+', 'AVX2+FMA3 (ymm)' if want_fma else 'AVX (ymm)'
-        else:
-            simd_re, label = r'%xmm\d+', 'SSE (xmm)'
-    elif mach == 'aarch64':
-        want_sve = (isa_env in ('sve2', 'sme2')) or (not isa_env and build.held('sve2') and not metal.builds('sve2'))
-        want_fma = True
-        if want_sve:
-            simd_re, label = r'\bz\d+\.[dsbh]\b', 'ARM SVE/SVE2+FMA (z-regs)'
-        else:
-            simd_re, label = r'\bv\d+\.(?:2d|4s|8h|16b)\b', 'ARM NEON+FMA (v-regs)'
-    else:
-        simd_re, label = r'.', mach
+    simd_re, label, want_fma = {'x86_64': _x86_told, 'aarch64': _arm_told}.get(mach, lambda _isa, _cc: (r'.', mach, False))(isa_env, cc)
     simd_hits = len(re.findall(simd_re, asm))
     fma_hits = r_fma + f_fma + s_fma
     fma_ok = (fma_hits > 0 if want_fma else fma_hits == 0) and (c_fma == 0)

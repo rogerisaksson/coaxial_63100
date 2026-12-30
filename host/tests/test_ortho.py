@@ -227,10 +227,12 @@ def _until(body, done, robot_own=math.inf):
     state, start = None, None
     while body.alive():
         state = body.latest() or state
-        if state is not None:
-            start = start if start and start[0] == state['epoch'] else (state['epoch'], state['t'])
-            if done(state) or state['t'] - start[1] >= robot_own:
-                return state, state['t'] - start[1]
+        if state is None:
+            time.sleep(0.05)
+            continue
+        start = start if start and start[0] == state['epoch'] else (state['epoch'], state['t'])
+        if done(state) or state['t'] - start[1] >= robot_own:
+            return state, state['t'] - start[1]
         time.sleep(0.05)
     return state, 0.0
 

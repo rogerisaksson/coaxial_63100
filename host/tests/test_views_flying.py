@@ -338,9 +338,9 @@ def test_a_flight_still_linking_is_waited_for(report):
 
         def said(self, told=None):
             k = int((self.clock.perf() - self.begun) / 0.05)
+            if k < self.steps and told is not None:
+                told(k / self.steps, 'STEP %d' % k)
             if k < self.steps:
-                if told is not None:
-                    told(k / self.steps, 'STEP %d' % k)
                 return []
             return [] if self.silent else [{'t': 0.0}]
 

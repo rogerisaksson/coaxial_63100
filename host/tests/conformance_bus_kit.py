@@ -123,9 +123,9 @@ class Bus:
                 moved, moved_at = now, now_w
             elif now_w - moved_at >= stall_s:
                 break
+            if not buf and now >= reply_until and now_w - start_w >= REPLY_TIMEOUT:
+                break
             if not buf:
-                if now >= reply_until and now_w - start_w >= REPLY_TIMEOUT:
-                    break
                 continue
             if quiet_until is None:
                 quiet_until = now + QUIET_S

@@ -58,13 +58,14 @@ def test_a_part_called_whole_in_c_as_by_its_glue(report, c):
 
     def beside(self, *args, paced=True):
         b = self.c
-        if b is not None and b.runner is not None:
-            twins = [tuple(a if k == self.body else _copied(a) for k, a in enumerate(args)) for _ in range(2)]
-            turn, got = int(b.turns[0]), b.runner(twins[0])
-            if got is not quick.MISS and got is not quick.SLOW and b.fits(twins[1]) is not None:
-                tally['apart'] += _apart(got, b(twins[1]))
-                tally['calls'] += 1
-                tally['parts'].add(self.name)
+        ran = b is not None and b.runner is not None
+        twins = [tuple(a if k == self.body else _copied(a) for k, a in enumerate(args)) for _ in range(2)] if ran else []
+        turn, got = (int(b.turns[0]), b.runner(twins[0])) if ran else (0, quick.MISS)
+        if got is not quick.MISS and got is not quick.SLOW and b.fits(twins[1]) is not None:
+            tally['apart'] += _apart(got, b(twins[1]))
+            tally['calls'] += 1
+            tally['parts'].add(self.name)
+        if ran:
             b.turns[0] = turn
         out = call(self, *args, paced=False if b is None else paced)
         if self.c is None and self.job is not None:

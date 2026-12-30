@@ -93,8 +93,8 @@ def _best(a, wanted, lo, hi):
         free = [i for i, h in enumerate(held) if h is None]
         if free:
             f[free] = np.linalg.lstsq(a[:, free], wanted - a @ f, rcond=None)[0]
-            if any(f[i] < lo[i] - 1e-9 or f[i] > hi[i] + 1e-9 for i in free):
-                continue
+        if any(f[i] < lo[i] - 1e-9 or f[i] > hi[i] + 1e-9 for i in free):
+            continue
         cost = float(np.sum((a @ f - wanted) ** 2))
         if cost < least[0]:
             least = (cost, f)

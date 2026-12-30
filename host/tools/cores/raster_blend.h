@@ -27,19 +27,8 @@ static inline int64_t rs_blend_glow(double heat, const int64_t *restrict rgb, in
     const int    hi = max_lo + 1;
     const double hi_lim = (double)hi;
     const double clamped = ((!isfinite(heat)) || (heat < 0.0)) ? 0.0 : ((heat > hi_lim) ? hi_lim : heat);
-    int          lo = (int)clamped;
-    if (lo < 0)
-    {
-      lo = 0;
-    }
-    else if (lo > max_lo)
-    {
-      lo = max_lo;
-    }
-    else
-    {
-      /* Within the ramp's rungs already. */
-    }
+    const int    rung = (int)clamped;
+    const int    lo = (rung < 0) ? 0 : ((rung > max_lo) ? max_lo : rung);
     const double   f = clamped - (double)lo;
     const int64_t *a = &rgb[(size_t)lo * 3u];
     const int64_t *b = &a[3];

@@ -40,10 +40,10 @@ def _run(s, seconds, until=None, after=0.0):
         worker.stepped(s)
         g = s['g']
         doing = sprung.doing(g)
-        if doing != last:
-            flips, last = flips + (last is not None and g['t'] - t0 >= after), doing
-            if got is None and (doing == until or (until == 'seated' and doing.startswith('seated'))):
-                got = g['t'] - t0
+        turned = doing != last
+        flips, last = flips + (turned and last is not None and g['t'] - t0 >= after), doing
+        if turned and got is None and (doing == until or (until == 'seated' and doing.startswith('seated'))):
+            got = g['t'] - t0
     return flips, got
 
 

@@ -94,15 +94,17 @@ def test_one_definition(report, node):
     version = (ROOT / 'comms' / 'inc' / 'version.h').read_text(encoding='utf-8')
     stated = (re.findall(r'FW_VERSION_STRING "([\d.]+)"', version) or [''])[0]
     found = boot.host_image() if not os.environ.get(boot.IMAGE_ENV) else None
-    if found is not None and not owning.behind(found[0]):
+    fresh = found is not None and not owning.behind(found[0])
+    at = build_and_flash.clock() if fresh else None
+    if fresh:
         report.check('this checkout\'s build states version.h\'s firmware, and a stamp',
                      images.firmware_of(found[1]) == stated and images.stamp_of(found[1]) != images.UNKNOWN,
                      '%s %s' % (images.firmware_of(found[1]), images.stamp_of(found[1])))
-        at = build_and_flash.clock()
+    if at is not None:
         stamps = [stamp.decode('ascii') for stamp in images.STAMP.findall(found[1])]
-        if at is not None:
-            report.check('and one stamp only, at the newest commit of the firmware\'s sources: one commit, one image',
-                         stamps == [images.stamp_at(int(at))], (stamps, at))
+        report.check('and one stamp only, at the newest commit of the firmware\'s sources: one commit, one image',
+                     stamps == [images.stamp_at(int(at))], (stamps, at))
+    if fresh:
         report.check('an open means the board\'s preset where it is built: %s' % baselines.PRESET,
                      found[0].parent.name == baselines.PRESET
                      or not (boot.BUILD / baselines.PRESET / baselines.APP_ELF).exists(), found[0])

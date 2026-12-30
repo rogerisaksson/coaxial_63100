@@ -221,12 +221,13 @@ def test_a_sidestep_lifts_its_leading_sole_and_closes_neutral(report):
             t, st = snap['t'], snap['impedance']['ask']['STANCE']
             soles = snap['kinematics']['sensed']['SOLE']
             com_x = float(s['g']['y'][modal.COM][0])
-            if 1.0 <= t <= 3.0:
-                worst_opp = max(worst_opp, -sign * com_x)
-                if first_lift is None and min(st) < 0.5:
-                    first_lift = (round(t, 3), list(st), round(soles[3 * (1 - lead)], 4), round(com_x, 4))
-                if min(st) < 0.5 and (not swings or swings[-1][1] != list(st)):
-                    swings.append((round(t, 3), list(st)))
+            if not 1.0 <= t <= 3.0:
+                return
+            worst_opp = max(worst_opp, -sign * com_x)
+            if first_lift is None and min(st) < 0.5:
+                first_lift = (round(t, 3), list(st), round(soles[3 * (1 - lead)], 4), round(com_x, 4))
+            if min(st) < 0.5 and (not swings or swings[-1][1] != list(st)):
+                swings.append((round(t, 3), list(st)))
 
         try:
             res = scenarios.ran('sidestep_check', laid=laid)

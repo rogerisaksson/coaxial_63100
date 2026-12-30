@@ -110,14 +110,7 @@ static inline void pysum_add(pysum_t *s, double x)
   {
     const double t = s->sum + x;
 
-    if (fabs(s->sum) >= fabs(x))
-    {
-      s->c += (s->sum - t) + x;
-    }
-    else
-    {
-      s->c += (x - t) + s->sum;
-    }
+    s->c += (fabs(s->sum) >= fabs(x)) ? ((s->sum - t) + x) : ((x - t) + s->sum);
     s->sum = t;
   }
   s->n++;
@@ -185,39 +178,31 @@ static inline double npsum_s(const double *a, long n, long s)
   int    top = 0;
   double v;
 
-  if (n <= NP_BLOCK)
+  do
   {
-    v = npblock(a, n, s);
-  }
-  else
-  {
-    for (;;)
+    while (len > NP_BLOCK)
     {
-      while (len > NP_BLOCK)
-      {
-        long n2 = len / 2;
+      long n2 = len / 2;
 
-        n2 -= n2 % 8;
-        rest[top] = len - n2;
-        top++;
-        len = n2;
-      }
-      v = npblock(&a[off * s], len, s);
-      off += len;
-      while ((top > 0) && (rest[top - 1] == 0))
-      {
-        top--;
-        v = held[top] + v;
-      }
-      if (top == 0)
-      {
-        break;
-      }
+      n2 -= n2 % 8;
+      rest[top] = len - n2;
+      top++;
+      len = n2;
+    }
+    v = npblock(&a[off * s], len, s);
+    off += len;
+    while ((top > 0) && (rest[top - 1] == 0))
+    {
+      top--;
+      v = held[top] + v;
+    }
+    if (top > 0)
+    {
       held[top - 1] = v;
       len = rest[top - 1];
       rest[top - 1] = 0;
     }
-  }
+  } while (top > 0);
   return v;
 }
 

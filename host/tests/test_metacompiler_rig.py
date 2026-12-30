@@ -218,11 +218,10 @@ def test_constants_and_external_toml_specs(r):
         rel = path.replace(os.sep, '/')
         if rel == 'motor/constants.py':
             continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, float) and not isinstance(node.value, bool):
-                v = node.value
-                if v in banned_py or abs(v - 3.141592653589793) < 1e-4 or abs(v - 2.718281828459045) < 1e-4:
-                    stray_py.append('%s:%d=%r' % (rel, node.lineno, v))
+        floats = [(node.lineno, node.value) for node in ast.walk(tree)
+                  if isinstance(node, ast.Constant) and isinstance(node.value, float)]
+        stray_py += ['%s:%d=%r' % (rel, line, v) for line, v in floats
+                     if v in banned_py or abs(v - 3.141592653589793) < 1e-4 or abs(v - 2.718281828459045) < 1e-4]
     r.check('mathematical and physical Python constants are stated in motor/constants.py alone',
             not stray_py, stray_py[:6])
     spec_toml = '\n'.join((

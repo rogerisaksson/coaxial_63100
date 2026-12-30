@@ -128,13 +128,14 @@ class Bench:
     def broadcast(self, function, payload=b'', settle=0.05):
         self.frames += 1
         self.chunks += payload[1:2] == bytes([CHUNK_OP])
-        if not self.in_app:
-            self._core(payload)
-            if self.lib.boot_h_go():
-                slot = ctypes.create_string_buffer(32)
-                self.lib.boot_h_hand(slot)
-                self.running = struct.unpack(HAND, slot.raw[:struct.calcsize(HAND)])[-2:]
-                self.in_app = True
+        if self.in_app:
+            return
+        self._core(payload)
+        if self.lib.boot_h_go():
+            slot = ctypes.create_string_buffer(32)
+            self.lib.boot_h_hand(slot)
+            self.running = struct.unpack(HAND, slot.raw[:struct.calcsize(HAND)])[-2:]
+            self.in_app = True
 
     @staticmethod
     def sleep(seconds):

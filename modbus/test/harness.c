@@ -72,20 +72,10 @@ static mb_exception_t h_validate_range(void *ctx, mb_table_t table, uint16_t add
 {
   /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   const harness_t *h = (const harness_t *)ctx;
-  mb_exception_t ex = MB_EX_NONE;
+  const bool refused = for_write && ((table == MB_TABLE_DISCRETE_INPUT) || (table == MB_TABLE_INPUT_REG));
+  const bool within = ((uint32_t)addr + (uint32_t)qty) <= BANK;
 
-  if (h->accept_all == 0)
-  {
-    if (for_write && ((table == MB_TABLE_DISCRETE_INPUT) || (table == MB_TABLE_INPUT_REG)))
-    {
-      ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-    }
-    else
-    {
-      ex = (((uint32_t)addr + (uint32_t)qty) <= BANK) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
-    }
-  }
-  return ex;
+  return ((h->accept_all != 0) || (within && !refused)) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
 }
 
 static mb_exception_t h_read_reg(void *ctx, mb_table_t table, uint16_t addr,

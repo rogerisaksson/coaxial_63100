@@ -73,10 +73,8 @@ def misses(tree, root):
             if angle > 1e-6:   # its way round the stem in the stem's own frame there (growth.lean)
                 side, other = np.array(growth.lean(way, 0.0)), np.array(growth.lean(way, math.pi / 2))
                 turn = math.atan2(float(chord @ other), float(chord @ side))
-                if last is not None:
-                    miss = (turn - last - scene.GOLDEN) % (2 * math.pi)
-                    off['golden'] = max(off['golden'], min(miss, 2 * math.pi - miss))
-                last = turn
+                miss = 0.0 if last is None else (turn - last - scene.GOLDEN) % (2 * math.pi)
+                off['golden'], last = max(off['golden'], min(miss, 2 * math.pi - miss)), turn
             above -= hold(k)
     return off
 

@@ -451,17 +451,15 @@ def run_file(roster, argv=None):
 
     # `only` names test functions outright - the shortest way back after
     # changing one thing.
-    if only:
-        want = {n.strip().lower().lstrip('-') for n in only.split(',')
-                if n.strip()}
-        drawn = {t for t, _ in roster if t.__name__.lower() in want
-                 or t.__name__[5:].lower() in want}
-        if not drawn:
-            print('\n0 passed, 0 failed, 0 skipped')
-            return 0
-        chosen = set()
-    else:
-        drawn = select(roster, chosen, seed, coverage)
+    want = {n.strip().lower().lstrip('-') for n in (only or '').split(',')
+            if n.strip()}
+    drawn = ({t for t, _ in roster if t.__name__.lower() in want
+              or t.__name__[5:].lower() in want} if only
+             else select(roster, chosen, seed, coverage))
+    if only and not drawn:
+        print('\n0 passed, 0 failed, 0 skipped')
+        return 0
+    chosen = set() if only else chosen
 
     ran, sizes = 0, {}
     for test, _marks in roster:

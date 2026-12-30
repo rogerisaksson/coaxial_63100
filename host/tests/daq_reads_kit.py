@@ -67,10 +67,10 @@ class Late(Told):
     late, looks = 0.0, 0
 
     def perf(self):
-        if self.late and threading.current_thread() is threading.main_thread():
-            self.looks += 1
-            if self.looks == 2:
-                self.sleep(self.late)
+        looked = bool(self.late) and threading.current_thread() is threading.main_thread()
+        self.looks += looked
+        if looked and self.looks == 2:
+            self.sleep(self.late)
         return Told.perf(self)
 
     now = perf

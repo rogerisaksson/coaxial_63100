@@ -300,11 +300,8 @@ def test_docked_foc_panel_and_braille_o_radar(report):
         bit_xy = ((0, 0, 0x01), (0, 1, 0x02), (0, 2, 0x04), (1, 0, 0x08),
                   (1, 1, 0x10), (1, 2, 0x20), (0, 3, 0x40), (1, 3, 0x80))
         for (r, c), (cp, pk) in rad.items():
-            if pk == next_pk and 0x2801 <= cp <= 0x28FF:
-                b = cp - 0x2800
-                for dx, dy, mask in bit_xy:
-                    if b & mask:
-                        pts_xy.add(((c - c0) * 2 + dx, (r - r0) * 4 + dy))
+            dots = cp - 0x2800 if pk == next_pk and 0x2801 <= cp <= 0x28FF else 0
+            pts_xy.update(((c - c0) * 2 + dx, (r - r0) * 4 + dy) for dx, dy, mask in bit_xy if dots & mask)
         return any(
             {(x, y - 1), (x, y), (x, y + 1), (x + sign, y - 1), (x + 2 * sign, y - 1),
              (x + sign, y + 1), (x + 2 * sign, y + 1)} <= pts_xy

@@ -114,14 +114,12 @@ def _c_ops():
                 continue
             reads = c_reads(text, handler, defines) if first == 'in' else []
             body = c_function(text, handler)
+            # a handler reading and writing: the writes parser wants `out`
+            # first, so read its writes off the `in, out` form
+            both = re.search(r'^static\s+\w+\s+%s\s*\(\s*rd_t\s*\*\s*in\s*,\s*wr_t\s*\*\s*out'
+                             % re.escape(handler), text, re.M) if body is None else None
+            body = text[text.index('{', both.end()):] if both is not None else body
             writes = c_writes_in(text, body, defines) if body is not None else []
-            if body is None:
-                # a handler reading and writing: the writes parser wants `out`
-                # first, so read its writes off the `in, out` form
-                m = re.search(r'^static\s+\w+\s+%s\s*\(\s*rd_t\s*\*\s*in\s*,\s*wr_t\s*\*\s*out'
-                              % re.escape(handler), text, re.M)
-                if m is not None:
-                    writes = c_writes_in(text, text[text.index('{', m.end()):], defines)
             found.setdefault((prefix, number), []).append((reads, writes))
     return found
 

@@ -207,6 +207,37 @@ def cal_tests(run):
                              else 'MOVED'))
 
 
+def _scaled_agree(run, scan, asked):
+    """The scan `scan` against its own raw codes, where one was `asked`: the DC link's by the divider, the NTC finite."""
+    if asked and (scan is None or not scan[3]):
+        run.check('FC43 scan for the scaling cross-check', False, 'no reply')
+    if scan is None or not scan[3]:
+        return
+    f = scan[2]
+    dc_raw = struct.unpack('>i', f[12:16])[0]
+    dc_mv = struct.unpack('>i', f[16:20])[0]
+    ntc_cc = struct.unpack('>i', f[24:28])[0]
+    recomputed = int(dc_raw / 65536.0 * 3.3 * (49900 + 2200) / 2200 * 1000)
+    run.check('DC link scaled field agrees with its own raw code',
+              abs(dc_mv - recomputed) <= 2,
+              'raw %d -> %d mV, recomputed %d' % (dc_raw, dc_mv, recomputed))
+    run.check('NTC scaled field decodes to a finite temperature',
+              -30000 < ntc_cc < 20000,
+              '%.2f C' % (ntc_cc / 100.0))
+
+
+def _counters_kept(run, reply, before):
+    """The bus's messages after a console's round trip, `reply`, no fewer than `before` it."""
+    if reply is None or not reply[3]:
+        run.check('bus_message survives a console round trip', False,
+                  'bad reply after re-entering binary mode')
+        return
+    counted = regs_from(reply[2])
+    after = (counted[0] << 16) | counted[1]
+    run.check('bus_message survives a console round trip',
+              after >= before, 'before=%d after=%d' % (before, after))
+
+
 def map_tests(run):
     b = run.bus
 
@@ -323,21 +354,7 @@ def map_tests(run):
                   '%d mV, %.2f C' % (v[0], s16(v[1]) / 100.0))
         # No limits: this tests the protocol; whether 24 V is right belongs
         # to a test executive with a meter.
-        scan = parse(b.request(bytes([0x43])))
-        if scan is None or not scan[3]:
-            run.check('FC43 scan for the scaling cross-check', False, 'no reply')
-        else:
-            f = scan[2]
-            dc_raw = struct.unpack('>i', f[12:16])[0]
-            dc_mv = struct.unpack('>i', f[16:20])[0]
-            ntc_cc = struct.unpack('>i', f[24:28])[0]
-            recomputed = int(dc_raw / 65536.0 * 3.3 * (49900 + 2200) / 2200 * 1000)
-            run.check('DC link scaled field agrees with its own raw code',
-                      abs(dc_mv - recomputed) <= 2,
-                      'raw %d -> %d mV, recomputed %d' % (dc_raw, dc_mv, recomputed))
-            run.check('NTC scaled field decodes to a finite temperature',
-                      -30000 < ntc_cc < 20000,
-                      '%.2f C' % (ntc_cc / 100.0))
+    _scaled_agree(run, parse(b.request(bytes([0x43]))) if answered(p) else None, answered(p))
 
     print('\n-- multi-item writes --')
     r = b.request(pdu_w_multi_reg(0x0000, [1, 0]))
@@ -423,12 +440,4 @@ def map_tests(run):
         before = c[0]
         leave_modbus(b)
         enter_modbus(b)
-        p3 = parse(b.request(pdu_read(0x04, 0x0030, 12)))
-        if p3 is None or not p3[3]:
-            run.check('bus_message survives a console round trip', False,
-                      'bad reply after re-entering binary mode')
-        else:
-            v3 = regs_from(p3[2])
-            after = (v3[0] << 16) | v3[1]
-            run.check('bus_message survives a console round trip',
-                      after >= before, 'before=%d after=%d' % (before, after))
+        _counters_kept(run, parse(b.request(pdu_read(0x04, 0x0030, 12))), before)

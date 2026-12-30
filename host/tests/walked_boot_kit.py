@@ -50,10 +50,10 @@ class Node(Replayed):
             self.offered, self.told = word, b''
         elif word == 'record' and self.named:
             self.told = RECORD
-        elif word == 'a byte of RAM goes':
-            if self.offered is None or self.read(core.RUN_BASE + LOST_AT, 1) == ERASED:
-                return None                 # nothing has landed there to lose
-            self.hurt = True
+        lost = word == 'a byte of RAM goes'
+        if lost and (self.offered is None or self.read(core.RUN_BASE + LOST_AT, 1) == ERASED):
+            return None                     # nothing has landed there to lose
+        self.hurt = self.hurt or lost
         return self.said(word, IMAGES[self.offered or 'one'])
 
     def said(self, word, image):
@@ -135,9 +135,8 @@ class NodeStandIn(Node):
             elif word in IMAGES:
                 node.erase(core.TYPE, IMAGES[word])
             elif word.startswith('chunks'):
-                for i, piece in enumerate(core.chunks_of(image)):
-                    if word == 'chunks' or i != 1:
-                        node.chunk(i, piece)
+                for i, piece in [(i, piece) for i, piece in enumerate(core.chunks_of(image)) if word == 'chunks' or i != 1]:
+                    node.chunk(i, piece)
             elif word == 'verify':
                 self.yes = node.verify()[0]
             elif word == 'record':

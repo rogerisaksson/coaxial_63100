@@ -29,10 +29,10 @@ def _routine():
         recs.append((stage, dc, aa))
         prev_c, prev_w = ctrl, spin
         shown = aerokin.FALL if stage == 'burn' and law['doing'] == aerokin.FALL else stage
-        if not stages or stages[-1] != shown:
-            stages.append(shown)
-            if stages[-2:] == ['land', 'idle']:
-                break
+        turned = not stages or stages[-1] != shown
+        stages += [shown] * turned
+        if turned and stages[-2:] == ['land', 'idle']:
+            break
         turn, vel = state['turn'], state['vel']
         by_stage.setdefault(stage, []).append({
             'h': state['h'], 'v': state['v'], 'r11': float(turn[1][1]), 'lift': state['lift'],

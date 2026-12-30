@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The robot's C pass (`tools.cores.tick`, `beat`, `world`, `played`). The pass is compared bit for bit against its
 Python twins through bed lie, limp rest, rise, and walk."""
+import copy
 import ctypes
 import os
 import sys
@@ -320,34 +321,38 @@ CONTROL_SKIP = frozenset({'world', 'body', 'drives', 'bus', 'cmd', 'tick', 'beat
 MODEL = ('body_mass', 'body_ipos', 'body_inertia', 'body_iquat', 'dof_armature', 'dof_damping', 'dof_frictionloss')
 
 
+def _laid_like(into, key, array):
+    """`array` laid in `into[key]`, in the array there where it is of the same shape: what holds it sees it move."""
+    there = into.get(key)
+    if isinstance(there, np.ndarray) and there.shape == array.shape:
+        there[...] = array
+    else:
+        into[key] = array.copy()
+
+
+def _entries_laid(into, entries):
+    """A dict's `entries` laid in `into`: arrays in place, a C struct's bytes, what is plain copied; the rest left."""
+    for key, one in entries.items():
+        if isinstance(one, np.ndarray):
+            _laid_like(into, key, one)
+        elif ctypes.Structure in getattr(type(one), '__mro__', ()):
+            ctypes.memmove(ctypes.addressof(into[key]), ctypes.addressof(one), ctypes.sizeof(one))
+        elif isinstance(one, (int, float, bool, str, tuple, list, dict, type(None))):
+            into[key] = copy.deepcopy(one)
+
+
 def sync_control(g1, g2, skip):
     """Copy `motion.control`'s live input state, including the C chain step's warm rows and let-go keys, into `g2`."""
-    import copy
     for k, v in g1.items():
         if k in skip:
             continue
         if isinstance(v, np.ndarray):
-            if k in g2 and isinstance(g2[k], np.ndarray) and g2[k].shape == v.shape:
-                g2[k][...] = v
-            else:
-                g2[k] = v.copy()
+            _laid_like(g2, k, v)
         elif isinstance(v, dict):
-            if k not in g2 or not isinstance(g2[k], dict):
-                g2[k] = {}
-            for dk, dv in v.items():
-                if isinstance(dv, np.ndarray):
-                    if dk in g2[k] and isinstance(g2[k][dk], np.ndarray) and g2[k][dk].shape == dv.shape:
-                        g2[k][dk][...] = dv
-                    else:
-                        g2[k][dk] = dv.copy()
-                elif ctypes.Structure in getattr(type(dv), '__mro__', ()):
-                    ctypes.memmove(ctypes.addressof(g2[k][dk]), ctypes.addressof(dv), ctypes.sizeof(dv))
-                elif isinstance(dv, (int, float, bool, str, tuple, list, dict, type(None))):
-                    g2[k][dk] = copy.deepcopy(dv)
-        elif isinstance(v, list):
-            g2[k] = copy.deepcopy(v)
+            g2[k] = g2[k] if isinstance(g2.get(k), dict) else {}
+            _entries_laid(g2[k], v)
         else:
-            g2[k] = v
+            g2[k] = copy.deepcopy(v) if isinstance(v, list) else v
     for dk, dv in g1['drives'][1].items():
         g2['drives'][1][dk][...] = dv
     g2['cmd']['limit'][...] = g1['cmd']['limit']

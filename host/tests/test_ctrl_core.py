@@ -90,8 +90,7 @@ def drive(case, rng, n=400):
             rows.append((args, py.step(DT, **args)['estimate']))
         else:
             args = {'setpoint': 40.0 * math.sin(i * 0.02), 'measured': rng.gauss(0.0, 10.0)}
-            if 'most' in py.INPUTS:
-                args['most'] = (math.inf, 0.6 * getattr(py, 'limit'))[i // 100 % 2]
+            args.update({'most': (math.inf, 0.6 * getattr(py, 'limit'))[i // 100 % 2]} if 'most' in py.INPUTS else {})
             rows.append((args, py.step(DT, **args)['command']))
     return rows
 

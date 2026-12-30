@@ -419,14 +419,10 @@ def test_oracle_prefixes(report, lib):
             # early path fires only once the bytes are all in hand), so the
             # forbidden answers are a length at or under `have` that is not
             # the true end, and at the end, anything but the truth.
-            if c != 0:
-                if c < have or (have == full and c != expect_full
-                                and expect_full != 0):
-                    bad.append('%s@%d fires wrong: %d'
-                               % (pdu.hex(), have, c))
-                if expect_full == 0 and c == have:
-                    bad.append('%s@%d proves a never-shape'
-                               % (pdu.hex(), have))
+            if c != 0 and (c < have or (have == full and c != expect_full and expect_full != 0)):
+                bad.append('%s@%d fires wrong: %d' % (pdu.hex(), have, c))
+            if c != 0 and expect_full == 0 and c == have:
+                bad.append('%s@%d proves a never-shape' % (pdu.hex(), have))
     report.check('the C oracle and the mirror agree on every prefix',
                  not bad, '; '.join(bad[:3]))
 

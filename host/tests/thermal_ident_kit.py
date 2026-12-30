@@ -85,22 +85,20 @@ def test_the_mirror_carries_the_cs_numbers(report, lib):
     report.check('every constant this check names is found in the C',
                  not missing, 'missing %s' % missing)
     off = []
-    for c_name, py_name in C_TO_MIRROR:
-        if c_name in scalars:
-            c, p = scalars[c_name], getattr(mirror, py_name)
-            if abs(float(c) - float(p)) > 1e-9 * max(1.0, abs(float(c))):
-                off.append('%s %s != %s %s' % (c_name, c, py_name, p))
+    for c_name, py_name in [names for names in C_TO_MIRROR if names[0] in scalars]:
+        c, p = scalars[c_name], getattr(mirror, py_name)
+        if abs(float(c) - float(p)) > 1e-9 * max(1.0, abs(float(c))):
+            off.append('%s %s != %s %s' % (c_name, c, py_name, p))
     report.check('and every scalar - slices, gains, gates, ratios, horizons, '
                  'clamps, the anchor\'s three - is the mirror\'s to the number',
                  not off, off)
     off = []
-    for name in C_TABLES:
-        if name in tables:
-            c, p = tables[name], tuple(getattr(mirror, name))
-            if len(c) != len(p) or any(
-                    abs(float(a) - float(b)) > 1e-9 * max(1.0, abs(float(a)))
-                    for a, b in zip(c, p)):
-                off.append('%s C %s mirror %s' % (name, c, p))
+    for name in [name for name in C_TABLES if name in tables]:
+        c, p = tables[name], tuple(getattr(mirror, name))
+        if len(c) != len(p) or any(
+                abs(float(a) - float(b)) > 1e-9 * max(1.0, abs(float(a)))
+                for a, b in zip(c, p)):
+            off.append('%s C %s mirror %s' % (name, c, p))
     report.check('and every table over the five quantities - priors, the '
                  'two thresholds, drift, floor shares, ceilings, which are '
                  'online - is the same five numbers',

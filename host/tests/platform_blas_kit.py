@@ -57,12 +57,12 @@ def products(report, rng):
             if not (_same(q.mm(xa, xb), twin) if q is not None else True) or not _same(got, twin):
                 apart.append('%s %s' % ((m, n, p), name))
             out.append(twin)
-        if m and p and n:
-            for name, xa, xb in (('row', a[0], b), ('column', a, b[:, 0]), ('dot', a[0], b[:, 0])):
-                told += 1
-                if not _same(blas.mm(xa, xb), blas_twin.mm(xa, xb)):
-                    apart.append('%s %s' % ((m, n, p), name))
-                out.append(blas.mm(xa, xb))
+        lines = (('row', a[0], b), ('column', a, b[:, 0]), ('dot', a[0], b[:, 0])) if m and p and n else ()
+        for name, xa, xb in lines:
+            told += 1
+            if not _same(blas.mm(xa, xb), blas_twin.mm(xa, xb)):
+                apart.append('%s %s' % ((m, n, p), name))
+            out.append(blas.mm(xa, xb))
     report.check("the robot's products: its extension, its cores' library and its twin alike at %d layouts" % told,
                  not apart, ', '.join(apart[:6]) or '%d bit for bit' % told)
     return out

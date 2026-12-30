@@ -69,6 +69,21 @@ def _check_nested(report, measured):
                           [('FN_NESTED', 'comms/src/a.c', 2, 'f: 1, the most 0')], [], []], told)
 
 
+def _check_aside(report, measured):
+    """What is read for its branches alone: a test, a harness, a header, a paper's text, a page of rows."""
+    nested = 'def f(a, b):\n  if a:\n    if b:\n      a = 1\n'
+    in_c = 'static int f(int a, int b)\n{\n  if (a > 0)\n  {\n    if (b > 0)\n    {\n      a = b;\n    }\n  }\n  return a;\n}\n'
+    read = {'host/tests/x.py': nested, 'host/tools/notebooks/x.py': nested, 'host/tools/dev/x_rows.py': nested,
+            'filter/test/harness.c': in_c, 'filter/inc/x.h': in_c}
+    told = {path: [past for _name, _line, past in measured.read(path, text)] for path, text in read.items()}
+    report.check('an `if` inside another is told in a test, a harness, a header, a paper and a page of rows too',
+                 all(measured.owned(path) for path in read) and all(got == [{'FN_NESTED': 1}] for got in told.values()), told)
+    long = 'def f(a, b, c, d, e, g, h, i, j):\n' + '  a = b\n' * 200
+    past = [measured.read(path, long) for path in ('host/tests/x.py', 'host/tools/dev/x.py')]
+    report.check('and nothing but its branches: a test of 200 lines and nine arguments is told of no limit, a tool is',
+                 past[0] == [] and set(past[1][0][2]) == {'FN_LINES', 'FN_PARAMS'}, past)
+
+
 #: C and Python bodies, the moves of a kept state each hides in its branches counted by hand. Hidden: flags asked and set
 #: here and there, by a word, a number or None, of an object's or a file's own; a loop's variables from turn to turn.
 #: None: a machine told by a `switch`, a `match`, a table or one expression, what a condition found held let go of, a
@@ -152,6 +167,7 @@ def test_function_measures(report):
     from tools.dev import measured
     _check_counts(report, measured)
     _check_nested(report, measured)
+    _check_aside(report, measured)
     _check_moves(report, measured)
     _check_lisp(report, measured)
     _check_growth(report, measured)

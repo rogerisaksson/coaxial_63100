@@ -44,8 +44,8 @@ def rose(aside):
             if p is not None and p.get('state') is not None:
                 out['fast'] = max(out['fast'], float(np.degrees(np.abs(g['sense'][edge.QD][joints]).max())))
                 felt = np.linalg.norm(g['sense'][edge.TOUCH].reshape(-1, 3), axis=1) / float(g['fr'][modal.WEIGHT])
-                if felt[arms].sum() > max(out['borne'], 0.3):
-                    out['borne'], out['freed'] = float(felt[arms].sum()), min(out['freed'], float(felt[seat].sum()))
+                more = felt[arms].sum() > max(out['borne'], 0.3)
+                out.update({'borne': float(felt[arms].sum()), 'freed': min(out['freed'], float(felt[seat].sum()))} if more else {})
                 out['waves'] = int(p['state'][sensed.COUNT])
             if sprung.doing(g) in ('stand', 'tread', 'rest') and sum(g['loads']) > 0.9 * float(g['fr'][modal.WEIGHT]):
                 out['stood'] = g['t'] - t0

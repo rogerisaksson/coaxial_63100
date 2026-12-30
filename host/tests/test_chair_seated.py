@@ -241,47 +241,44 @@ def run_trial(scene, room_on, at, geom_name, wobble=0.0):
             ch_drift_max = max(ch_drift_max, float(np.linalg.norm(d.xpos[bid] - ch0)))
             if t_hold is None and sprung.doing(g) == 'seated' and g.get('played') is None:
                 t_hold = g['t']
-            if t_hold is not None:
-                if g['t'] > t_hold + HOLD_S:
-                    break
-                if g.get('played') is not None:
-                    played_hold = True
-                if g['n'] % 10 == 0:
-                    sc = d.geom_xpos[gid]
-                    sh = m.geom_size[gid]
-                    pel = sR.T @ (d.xpos[pelvis_id] - sc)
-                    pel_hold.append(pel.copy())
-                    soles_n, seat_up, hands_ch = _world_forces(w, m, d, bid, feet_ids, seat_parts, hand_ids)
-                    soles_max = max(soles_max, soles_n)
-                    seat_up_min = min(seat_up_min, seat_up / wt)
-                    hands_ch_max = max(hands_ch_max, hands_ch)
-                    ht = hand_thigh_stats(m, d, figure)
-                    for side in ('left', 'right'):
-                        side_hist[side].append(ht[side])
-                    t_up = d.xmat[torso_id].reshape(3, 3)[:, 1]
-                    p_mat = d.xmat[pelvis_id].reshape(3, 3)
-                    trunk_max = max(trunk_max, math.degrees(math.acos(max(-1.0, min(1.0, float(t_up[1]))))))
-                    pel_roll_max = max(pel_roll_max, abs(math.degrees(math.asin(max(-1.0, min(1.0, float(p_mat[1, 0])))))))
-                    if g['t'] >= t_hold + 0.5:
-                        qvel_hold = max(qvel_hold, float(np.abs(d.qvel[robot_dofs]).max()))
-                    if 'got' in g:
-                        scale_min = min(scale_min, float(g['got'].get('scale', 1.0)))
-                    hold_samples.append(float(pel[2] + sh[2]))
+            held = t_hold is not None
+            if held and g['t'] > t_hold + HOLD_S:
+                break
+            played_hold = played_hold or (held and g.get('played') is not None)
+            if held and g['n'] % 10 == 0:
+                sc = d.geom_xpos[gid]
+                sh = m.geom_size[gid]
+                pel = sR.T @ (d.xpos[pelvis_id] - sc)
+                pel_hold.append(pel.copy())
+                soles_n, seat_up, hands_ch = _world_forces(w, m, d, bid, feet_ids, seat_parts, hand_ids)
+                soles_max = max(soles_max, soles_n)
+                seat_up_min = min(seat_up_min, seat_up / wt)
+                hands_ch_max = max(hands_ch_max, hands_ch)
+                ht = hand_thigh_stats(m, d, figure)
+                for side in ('left', 'right'):
+                    side_hist[side].append(ht[side])
+                t_up = d.xmat[torso_id].reshape(3, 3)[:, 1]
+                p_mat = d.xmat[pelvis_id].reshape(3, 3)
+                trunk_max = max(trunk_max, math.degrees(math.acos(max(-1.0, min(1.0, float(t_up[1]))))))
+                pel_roll_max = max(pel_roll_max, abs(math.degrees(math.asin(max(-1.0, min(1.0, float(p_mat[1, 0])))))))
+                qvel_hold = max(qvel_hold, float(np.abs(d.qvel[robot_dofs]).max()) if g['t'] >= t_hold + 0.5 else 0.0)
+                scale_min = min(scale_min, float(g['got'].get('scale', 1.0)) if 'got' in g else scale_min)
+                hold_samples.append(float(pel[2] + sh[2]))
 
         rose_stood = False
         rise_soles, rise_tilt = 0.0, 90.0
-        if s['fallen_at'] is None and t_hold is not None:
+        rising, t_r0 = s['fallen_at'] is None and t_hold is not None, g['t']
+        if rising:
             worker.apply(s, {'say': 'rise_chair'})
-            t_r0 = g['t']
-            while g['t'] < t_r0 + RISE_S and s['fallen_at'] is None and s['epoch'] == 0:
-                worker.stepped(s)
-                sR = d.geom_xmat[gid].reshape(3, 3)
-                rise_tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1])))))
-                if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
-                    rose_stood = True
-                    if g['t'] >= t_r0 + 1.0 and sum(g['loads']) / wt >= BOUNDS['rise_soles_min_frac']:
-                        break
-            rise_soles = sum(g['loads']) / wt
+        while rising and g['t'] < t_r0 + RISE_S and s['fallen_at'] is None and s['epoch'] == 0:
+            worker.stepped(s)
+            sR = d.geom_xmat[gid].reshape(3, 3)
+            rise_tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1])))))
+            stands = sprung.doing(g) in ('stand', 'rest') and g.get('played') is None
+            rose_stood = rose_stood or stands
+            if stands and g['t'] >= t_r0 + 1.0 and sum(g['loads']) / wt >= BOUNDS['rise_soles_min_frac']:
+                break
+        rise_soles = sum(g['loads']) / wt if rising else 0.0
     finally:
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 

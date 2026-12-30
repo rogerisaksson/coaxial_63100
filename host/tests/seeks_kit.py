@@ -94,43 +94,44 @@ def test_the_robots_chest_yaw_leaks_nothing_walking(report):
 
     def laid(st):
         g = st['g']
-        if st['fallen_at'] is None and g.get('t_law') != last[0] and g['t'] >= 1.5:
-            last[0] = g['t_law']
-            stats['n'] += 1
-            if stats['n'] % 20 != 1:
-                return
-            b, ask = g['body'], copy.deepcopy(g['ask'])
-            solve = holder.setdefault('solve', c_step.wrench_laid(b))
-            waist = b.act[rounds.DRIVEN.index('waist')]
-            qpos, qvel = b.d.qpos.copy(), b.d.qvel.copy()
-            s = law.sense(b, qpos, qvel)
-            R = cores.rotation(qpos[3:7])
-            base = np.concatenate([R.ravel(), qpos[:3]])
-            u = np.concatenate([qvel[3:6], R.T @ qvel[:3], qvel[6:b.n]])
-            q = qpos[7:7 + b.n - 6].copy()
-            w, x, y, z = ask['turns'][1]
-            asked = copy.deepcopy(ask)
-            asked['turns'] = (ask['turns'][0], np.array([c * w - sn * y, c * x + sn * z, c * y + sn * w, c * z - sn * x]))
-            seen.add(sum(bool(k) for k in ask['stance']))
-            was_c, now_c = core.wrench(base, q, u, ask), core.wrench(base, q, u, asked)
-            core.pose(base, q)
-            core.mass()
-            core.bias(u)
-            du_c = now_c['udot'] - was_c['udot']
-            ch_c = float(np.abs(du_c[8]))
-            mv_c = max([float(np.abs(core.com()[1] @ du_c).max())]
-                       + [float(np.abs(core.jacobian(feet[k], b.sole) @ du_c).max())
-                          for k in (0, 1) if ask['stance'][k]])
-            was_s, now_s = solve(b, s, ask), solve(b, s, asked)
-            du_s = now_s['qacc'] - was_s['qacc']
-            du_u = np.concatenate([du_s[3:6], R.T @ du_s[:3], du_s[6:b.n]])
-            ch_s = float(np.abs(du_s[waist]))
-            mv_s = max([float(np.abs(core.com()[1] @ du_u).max())]
-                       + [float(np.abs(s['feet'][k]['J6'] @ du_s).max())
-                          for k in (0, 1) if ask['stance'][k]])
-            stats['chest'] = min(stats['chest'], ch_c, ch_s)
-            stats['wrench'] = max(stats['wrench'], mv_c / max(ch_c, 1e-12))
-            stats['step'] = max(stats['step'], mv_s / max(ch_s, 1e-12))
+        if st['fallen_at'] is not None or g.get('t_law') == last[0] or g['t'] < 1.5:
+            return
+        last[0] = g['t_law']
+        stats['n'] += 1
+        if stats['n'] % 20 != 1:
+            return
+        b, ask = g['body'], copy.deepcopy(g['ask'])
+        solve = holder.setdefault('solve', c_step.wrench_laid(b))
+        waist = b.act[rounds.DRIVEN.index('waist')]
+        qpos, qvel = b.d.qpos.copy(), b.d.qvel.copy()
+        s = law.sense(b, qpos, qvel)
+        R = cores.rotation(qpos[3:7])
+        base = np.concatenate([R.ravel(), qpos[:3]])
+        u = np.concatenate([qvel[3:6], R.T @ qvel[:3], qvel[6:b.n]])
+        q = qpos[7:7 + b.n - 6].copy()
+        w, x, y, z = ask['turns'][1]
+        asked = copy.deepcopy(ask)
+        asked['turns'] = (ask['turns'][0], np.array([c * w - sn * y, c * x + sn * z, c * y + sn * w, c * z - sn * x]))
+        seen.add(sum(bool(k) for k in ask['stance']))
+        was_c, now_c = core.wrench(base, q, u, ask), core.wrench(base, q, u, asked)
+        core.pose(base, q)
+        core.mass()
+        core.bias(u)
+        du_c = now_c['udot'] - was_c['udot']
+        ch_c = float(np.abs(du_c[8]))
+        mv_c = max([float(np.abs(core.com()[1] @ du_c).max())]
+                   + [float(np.abs(core.jacobian(feet[k], b.sole) @ du_c).max())
+                      for k in (0, 1) if ask['stance'][k]])
+        was_s, now_s = solve(b, s, ask), solve(b, s, asked)
+        du_s = now_s['qacc'] - was_s['qacc']
+        du_u = np.concatenate([du_s[3:6], R.T @ du_s[:3], du_s[6:b.n]])
+        ch_s = float(np.abs(du_s[waist]))
+        mv_s = max([float(np.abs(core.com()[1] @ du_u).max())]
+                   + [float(np.abs(s['feet'][k]['J6'] @ du_s).max())
+                      for k in (0, 1) if ask['stance'][k]])
+        stats['chest'] = min(stats['chest'], ch_c, ch_s)
+        stats['wrench'] = max(stats['wrench'], mv_c / max(ch_c, 1e-12))
+        stats['step'] = max(stats['step'], mv_s / max(ch_s, 1e-12))
 
     out = scenarios.ran('play_walk', laid=laid)
     report.check('walk met (%s), stances %s, chest >= %.1f rad/s^2, leak wrench %.2g and step %.2g'

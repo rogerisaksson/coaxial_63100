@@ -66,36 +66,25 @@ static uint8_t *at_span(uint32_t address, uint32_t bytes)
 /* RAM erases to 0xFF word by word; flash in whole sectors, counted. */
 static bool erase(void *ctx, uint32_t address, uint32_t bytes)
 {
-  bool ok = true;
+  const bool     ram = in_ram(address);
+  const uint32_t rounded = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
+  uint8_t       *dst = ((bytes != 0U) && ram) ? at_span(address, rounded) : NULL;
+  const bool     flash = (bytes != 0U) && !ram && in_flash_span(address, bytes);
 
   (void)ctx;
-  if (bytes != 0U)
+  if (dst != NULL)
   {
-    if (in_ram(address))
-    {
-      const uint32_t rounded = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
-      uint8_t       *dst = at_span(address, rounded);
-
-      ok = (dst != NULL);
-      if (ok)
-      {
-        (void)memset(dst, 0xFF, rounded);
-      }
-    }
-    else if (in_flash_span(address, bytes))
-    {
-      const uint32_t first = (address - FLASH_BASE) / SECTOR_BYTES;
-      const uint32_t last = (address - FLASH_BASE + bytes - 1U) / SECTOR_BYTES;
-
-      (void)memset(&s_flash[first * SECTOR_BYTES], 0xFF, (last - first + 1U) * SECTOR_BYTES);
-      s_erases++;
-    }
-    else
-    {
-      ok = false;
-    }
+    (void)memset(dst, 0xFF, rounded);
   }
-  return ok;
+  if (flash)
+  {
+    const uint32_t first = (address - FLASH_BASE) / SECTOR_BYTES;
+    const uint32_t last = (address - FLASH_BASE + bytes - 1U) / SECTOR_BYTES;
+
+    (void)memset(&s_flash[first * SECTOR_BYTES], 0xFF, (last - first + 1U) * SECTOR_BYTES);
+    s_erases++;
+  }
+  return (bytes == 0U) || (dst != NULL) || flash;
 }
 
 /* A word writes once: the flash controller refuses a word that is not
@@ -113,15 +102,11 @@ static bool program(void *ctx, uint32_t address, const uint8_t *word)
   }
   if (ok)
   {
+    const bool ram = in_ram(address);
+
     (void)memcpy(dst, word, BOOT_WORD_BYTES);
-    if (in_ram(address))
-    {
-      s_writes++;
-    }
-    else
-    {
-      s_programs++;
-    }
+    s_writes += ram ? 1U : 0U;
+    s_programs += ram ? 0U : 1U;
   }
   return ok;
 }

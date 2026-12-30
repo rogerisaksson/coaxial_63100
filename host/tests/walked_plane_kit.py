@@ -168,13 +168,12 @@ class Tube(Machine):
         self.framed('plain', rows=rows)
 
     def state(self):
-        plane, sent, stale = self.plane, None, False
-        if plane.dims is not None:
-            sent = tuple(int(plane.sent[r]) for r in (WIDE, LINK) if r < plane.dims[0])
-            if self.shows is not None and plane.dims == SIZES[self.size][::-1]:
-                rows = self._twin(*self.shows)[1]
-                stale = any(plane.sent[r] == tty_plane.TWIN and plane.strings[r] is not None and plane.strings[r] != rows[r]
-                            for r in (WIDE, LINK))
+        plane = self.plane
+        sent = None if plane.dims is None else tuple(int(plane.sent[r]) for r in (WIDE, LINK) if r < plane.dims[0])
+        shown = plane.dims is not None and self.shows is not None and plane.dims == SIZES[self.size][::-1]
+        rows = self._twin(*self.shows)[1] if shown else ()
+        stale = shown and any(plane.sent[r] == tty_plane.TWIN and plane.strings[r] is not None and plane.strings[r] != rows[r]
+                              for r in (WIDE, LINK))
         return {'size': self.size, 'profile': self.profile, 'held': plane.held is not None,
                 'twin': plane.twin_rows is not None, 'dims': plane.dims, 'sent': sent, 'stale': stale,
                 'styles': len(plane.styles), 'shows': self.shows, 'right': self.right}

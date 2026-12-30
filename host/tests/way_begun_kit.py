@@ -51,10 +51,10 @@ def test_a_turn_ended_is_not_begun_again(report):
     for aim, led, way in itertools.product(angles, [math.radians(v) for v in range(-40, 41, 5)], angles):
         for w, wzp, aim_m, pushing in itertools.product((0.0, 0.5, 1.0), (-0.7, 0.0, 0.7), (0.2, 0.8), (False, True)):
             told = dict(speed=0.8, w=w, slack=0.0, aim_m=aim_m, pushing=pushing, clear=False)
-            if not steer.turning(aim, aim - led, way - led, wzp, spinning=True, **told):
-                ended += 1
-                if steer.turning(aim, aim - led, way - led, wzp, spinning=False, **told):
-                    again.append((aim, led, way, w, wzp, aim_m, pushing))
+            over = not steer.turning(aim, aim - led, way - led, wzp, spinning=True, **told)
+            ended += over
+            if over and steer.turning(aim, aim - led, way - led, wzp, spinning=False, **told):
+                again.append((aim, led, way, w, wzp, aim_m, pushing))
     report.check('%d turns in place ended, none begun again by the walk that follows' % ended, ended > 1000 and not again,
                  '%d begun again, within %.0f deg' % (len(again), math.degrees(modal.LIST_RAD)))
 

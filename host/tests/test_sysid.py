@@ -186,11 +186,10 @@ def _read(report, c, hung):
     names = got['names']
     off = {}
     for p, tol in (('f', FRICTION), ('b', VISCOUS)):
-        for k, name in enumerate(names):
-            if name.endswith('.' + p):
-                err = abs(got['theta'][k] - true[k]) / (max(abs(true[k]), VISCOUS) if p == 'f' else 1.0)
-                if err > tol:
-                    off[name] = '%.3f for %.3f' % (got['theta'][k], true[k])
+        for k, name in [(k, name) for k, name in enumerate(names) if name.endswith('.' + p)]:
+            err = abs(got['theta'][k] - true[k]) / (max(abs(true[k]), VISCOUS) if p == 'f' else 1.0)
+            if err > tol:
+                off[name] = '%.3f for %.3f' % (got['theta'][k], true[k])
     report.check('every drive\'s Coulomb friction within %.0f %% of the world\'s' % (100 * FRICTION),
                  not [n for n in off if n.endswith('.f')], '; '.join('%s %s' % kv for kv in off.items() if kv[0].endswith('.f')))
     report.check('every drive\'s viscous friction within %.2f N m s/rad' % VISCOUS,

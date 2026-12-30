@@ -123,8 +123,8 @@ def check_aerobat_torque_roll_and_course(report):
                                     math.degrees(math.acos(max(-1.0, min(1.0, float(t[1][1]))))),
                                     math.degrees(float(fr['spin'][1]))))
                         tr_dmin, tr_touches = min(tr_dmin, d_tail), tr_touches + int(tail_hit)
-                        if kind == 'still':
-                            max_werr = max(max_werr, math.hypot(fl['core'].wind[0], fl['core'].wind[2]))
+                    if kind == 'still' and fl['stage'] == 'torque-roll':
+                        max_werr = max(max_werr, math.hypot(fl['core'].wind[0], fl['core'].wind[2]))
                 if fl['crashes'] > 0 or (pts and fl['stage'] != 'torque-roll'):
                     break
             mid = [p for p in pts if -10.0 <= p[0] <= 20.0]
@@ -155,12 +155,13 @@ def check_aerobat_torque_roll_and_course(report):
         clock, lap_t0, laps, prev, vs, gs = 0.0, None, [], 0, [], []
         for _ in range(int(90.0 / 0.02)):
             for clock, fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):
-                if fl['stage'] == 'lap':
-                    lap_t0 = clock if lap_t0 is None else lap_t0
-                    cl = (route.get('lap') or {}).get('laps', 0)
-                    if cl > prev:
-                        laps.append(clock - lap_t0)
-                        lap_t0, prev = clock, cl
+                lapping = fl['stage'] == 'lap'
+                lap_t0 = clock if lapping and lap_t0 is None else lap_t0
+                cl = (route.get('lap') or {}).get('laps', 0) if lapping else prev
+                if cl > prev:
+                    laps.append(clock - lap_t0)
+                    lap_t0, prev = clock, cl
+                if lapping:
                     vs.append(math.hypot(*fr['vel']))
                     gs.append(math.hypot(*aerobat.WING.lift(fr['vel'], fr['turn'])) / (aerobat.MASS_KG * aerobat.GRAVITY))
                 if fl['crashes'] > 0 or (fl['stage'] == 'idle' and clock > 25.0):

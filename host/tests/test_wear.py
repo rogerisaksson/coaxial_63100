@@ -296,10 +296,9 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
     for k in lay['hems']:
         got_h = identify.hem_anchor(body.m, lay, ys, 0.001, k, offsets)
         want_h = campaign.hem_anchor_py(body.m, lay, ys, 0.001, k)
-        if has_cc:
-            hem_ok = hem_ok and got_h is not None
-            if got_h is not None:
-                hem_err = max(hem_err, max(float(np.max(np.abs(g - w))) for g, w in zip(got_h, want_h)))
+        hem_ok = hem_ok and (got_h is not None or not has_cc)
+        if has_cc and got_h is not None:
+            hem_err = max(hem_err, max(float(np.max(np.abs(g - w))) for g, w in zip(got_h, want_h)))
     report.check('identify.hem_anchor matches Python across %d hems (worst %.2e)' % (len(lay['hems']), hem_err),
                  (not has_cc) or (hem_ok and hem_err < 1e-11), 'worst %.2e' % hem_err)
     if has_cc and lay['hems']:

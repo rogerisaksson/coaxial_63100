@@ -84,27 +84,28 @@ def test_the_tour_loses_and_finds_the_room(report):
             ident = rig.thermal.identification()
             last, (now, room) = now, (board.thermal.state()['seconds'], ident['truth']['situation'])
             stable = ident['state'] == 'STABLE'
-            if 'stable' not in marks:
-                if stable and room == first:
+            # What the tour waits for next: the first room held, the move, the room lost, the new one found.
+            match next((mark for mark in ('stable', 'moved', 'lost') if mark not in marks), 'found'):
+                case 'stable' if stable and room == first:
                     marks['stable'], before['stable'] = now, last
-                elif now > FIRST_S:
+                case 'stable' if now > FIRST_S:
                     break
-            elif 'moved' not in marks:
-                if not stable:
+                case 'moved' if not stable:
                     marks.pop('stable', None)
-                elif room != first:
+                case 'moved' if room != first:
                     marks['moved'], marks['room'], before['moved'] = now, room, last
-                elif now > marks['stable'] + MOVE_S:
+                case 'moved' if now > marks['stable'] + MOVE_S:
                     break
-            elif 'lost' not in marks:
-                if not stable:
+                case 'lost' if not stable:
                     marks['lost'] = now
-                elif now > marks['moved'] + LOSE_S:
+                case 'lost' if now > marks['moved'] + LOSE_S:
                     break
-            elif stable:
-                marks['found'], marks['ambient'] = now, ident['ambient']
-            elif now > marks['lost'] + FIND_S:
-                break
+                case 'found' if stable:
+                    marks['found'], marks['ambient'] = now, ident['ambient']
+                case 'found' if now > marks['lost'] + FIND_S:
+                    break
+                case _:
+                    pass
         else:
             capped = ('; the wall\'s %.0f s spent at %.0f observer s, before its deadline' % (waited, now)
                       if 'found' not in marks else '')

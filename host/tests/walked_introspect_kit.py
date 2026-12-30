@@ -52,14 +52,14 @@ class _Line:
         self.kit, self.waits, self.then = kit, 0, None
 
     def send(self, left):
-        if self.waits:
-            self.waits -= 1
-            if self.kit.c['stalled']:
-                self.kit.served(amid=True)
-            if not self.waits and self.then == 'ends':
-                self.kit.c['end'] = True
-            raise TimeoutError
-        return len(left)
+        if not self.waits:
+            return len(left)
+        self.waits -= 1
+        if self.kit.c['stalled']:
+            self.kit.served(amid=True)
+        if not self.waits and self.then == 'ends':
+            self.kit.c['end'] = True
+        raise TimeoutError
 
 
 class Client(Replayed):

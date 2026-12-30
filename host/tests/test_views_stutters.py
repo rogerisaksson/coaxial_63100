@@ -203,17 +203,17 @@ def test_craft_course_startup_after_stunts(report):
             max_h, max_gate, saw_lap = 0.0, 0, False
             for _ in range(500):
                 fl.step()
-                if fl.flight['stage'] == 'spool' and fl.rotors[0]['run'] != drives.DRIVEN and len(fl.rotors) > 1:
-                    if fl.rotors[1]['run'] == drives.DRIVEN:
-                        tail_done = True
-                    elif tail_done:
-                        tail_restarted = True
-                if fl.flight['stage'] == 'lap':
-                    saw_lap = True
+                spooling = fl.flight['stage'] == 'spool' and fl.rotors[0]['run'] != drives.DRIVEN and len(fl.rotors) > 1
+                tail = spooling and fl.rotors[1]['run'] == drives.DRIVEN
+                tail_restarted = tail_restarted or (spooling and tail_done and not tail)
+                tail_done = tail_done or tail
+                lapping = fl.flight['stage'] == 'lap'
+                saw_lap = saw_lap or lapping
+                if lapping:
                     max_h = max(max_h, float(fl.frame['h']))
                     max_gate = max(max_gate, int((fl.flight.get('lap') or {}).get('gate', 0)))
-                    if max_gate >= 2 and max_h >= 0.8:
-                        break
+                if lapping and max_gate >= 2 and max_h >= 0.8:
+                    break
             faults = [r['fault'] for r in fl.rotors]
             ws = [round(r['w'], 1) for r in fl.rotors]
             outcomes[name] = (saw_lap and faults == [None] * len(mod.ROTORS) and not tail_restarted

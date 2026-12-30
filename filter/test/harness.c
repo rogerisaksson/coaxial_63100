@@ -89,19 +89,17 @@ API uint32_t flt_ratio(const rig_t *r)
     @return how many output samples were written to `out`. */
 API uint32_t flt_run(rig_t *r, const int32_t *in, uint32_t n, float *out)
 {
-  uint32_t made = 0U;
+  const uint32_t pushed = ((r != NULL) && (in != NULL) && (out != NULL)) ? n : 0U;
+  uint32_t       made = 0U;
 
-  if ((r != NULL) && (in != NULL) && (out != NULL))
+  for (uint32_t i = 0U; i < pushed; i++)
   {
-    for (uint32_t i = 0U; i < n; i++)
-    {
-      float y = 0.0f;
+    float y = 0.0f;
 
-      if (filter_push(&r->design, &r->channel, in[i], &y))
-      {
-        out[made] = y;
-        made++;
-      }
+    if (filter_push(&r->design, &r->channel, in[i], &y))
+    {
+      out[made] = y;
+      made++;
     }
   }
   return made;

@@ -242,6 +242,12 @@ def check_craft_laws(report):
                      '%d/%d apart, scalar max %.2e, %.1f us/step' % (bad_bits, calls, worst_py, 1e6 * t_c / 360))
 
 
+def _ready(core, *args):
+    """`core` compiled for `args` where it is not yet."""
+    if core.c is None:
+        core.wait(*args)
+
+
 def check_so3_observer_and_smooth(report):
     """Compare compiled `so3_step` observer and smooth target against scalar `kit`, check symmetry and pace."""
     import math
@@ -273,8 +279,7 @@ def check_so3_observer_and_smooth(report):
             args = (np.array((6.0, 0.0, 6.0)), math.hypot(6.0, 6.0), 0.14, 0.35, np.array(up),
                     np.array((0.3, -0.2, 0.4)), np.array((0.05, -0.02, 0.04)), np.array((0.04, 0.06, 0.05)),
                     0.002, 0.22, np.array(sp), np.array(wj))
-            if c_obs.c is None:
-                c_obs.wait(st.copy(), *args)
+            _ready(c_obs, st.copy(), *args)
             for _ in range(25):
                 c_obs(st, *args)
             return tuple(st[0:3]), tuple(st[3:6]), tuple(st[6:9]), tuple(st[9:12])
@@ -289,8 +294,7 @@ def check_so3_observer_and_smooth(report):
         want = (math.sin(0.6), math.cos(0.6), 0.0)
         if use_c:
             rp, wf, out_r, out_w = np.eye(3), np.zeros(3), np.eye(3), np.zeros(3)
-            if c_sm.c is None:
-                c_sm.wait(rp.copy(), wf.copy(), 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r.copy(), out_w.copy(), quick)
+            _ready(c_sm, rp.copy(), wf.copy(), 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r.copy(), out_w.copy(), quick)
             c_sm(rp, wf, 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r, out_w, quick)
             rp[:], wf[:] = out_r, out_w
             w_arr = np.array(want)
