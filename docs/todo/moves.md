@@ -49,10 +49,11 @@ are drives (the WBC device benchmarks the step on a model's stand).
    the stand the fist meets a still point on the shoulder's arc to 13.3 mm in
    1.5 s (test_wbc), the arm near straight. The walk with a fist asked 0.15 m
    ahead of rest in the pelvis's frame, the point's velocity asked, walks as
-   without the hand (0.641 m/s both) and keeps the fist 19.8 mm off on average
-   from 4 s on (test_wbc); asked a still point the fist trailed 158 mm and the
-   walk slowed to 0.635. The pelvis point's acceleration, taken from the last
-   answer's, did not help (26.6 mm). Left: nothing on the loop says a hand (no
+   without the hand and keeps the fist 19 to 24 mm off on average from 4 s on,
+   four starts (test_wbc): pulled at a limb's stiffness, 400 1/s^2. At the
+   trunk's tasks' 100 the arm's own drives' friction, 0.9 to 1.2 N m, held the
+   fist 29 to 42 mm off; asked a still point the fist trailed 158 mm and the
+   walk slowed. Left: nothing on the loop says a hand (no
    ask word in `machine.law`); an arm is a shoulder's and an elbow's pitch
    alone; the closed chains' step (`chain.tasks`) lays no hand; the kernel's
    grasp, shove, sweep and brace on the frame. DOD: a hand said to a point of

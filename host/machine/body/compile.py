@@ -232,6 +232,9 @@ def _steer_gait(leg_m, v0, w_l, w0, w_task, w_law):
 def _loop_gait(v0, w_task, w_eso):
     k_task = round(w_task * w_task, 1)
     k_swing, d_task = _r.SWING_K_RATIO * k_task, 2.0 * sqrt(k_task)
+    # a hand pulled to a point as a limb is: at the trunk's tasks' stiffness the arm's own drives' friction, 0.9 to 1.2 N m,
+    # held the fist 29 to 42 mm off its point in the walk (four starts), at a limb's 19 to 24
+    k_hand = _r.LIMB_K_RATIO * k_task
     mu = round(_KIN_SHARE * _MU_DRY, 2)
     max_bl = max(float(_LIB['gearboxes'][s[1]]['backlash_deg']) for s in _BUILD['stacks'].values())
     return {
@@ -241,7 +244,7 @@ def _loop_gait(v0, w_task, w_eso):
         'stop_rad': round(radians(max_bl) + ENC_RAD, 2),
         'contact_1_s': d_task, 'held_1_s': 0.5 * w_eso, 'clamp_share': 0.95, 'near': 0.6,
         'turn_1_s2': k_task, 'turn_1_s': d_task, 'posture_1_s2': k_task, 'posture_1_s': d_task,
-        'hand_1_s2': k_task, 'hand_1_s': d_task,
+        'hand_1_s2': k_hand, 'hand_1_s': 2.0 * sqrt(k_hand),
         'swing_1_s2': k_swing, 'swing_1_s': 2.0 * sqrt(k_swing), 'momentum_1_s': _r.MOMENTUM_1_S_SHARE * w_task,
         'height_1_s2': k_task, 'height_1_s': d_task, 'neck_drift_rad_s2': _r.NECK_DRIFT_SHARE * k_task,
         'turn_w': 3.0, 'momentum_w': 0.3,
