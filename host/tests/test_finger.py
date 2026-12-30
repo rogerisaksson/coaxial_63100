@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""The finger of three joints on one drive (tools/sim/finger.py) and how it holds (tools/sim/grips.py).
+
+The chain's wheels, rolled one on the next, turn as the joints' shares say; its idlers stand odd, no wheel is undercut or past
+the finger it lies in; its teeth and pins bear the grip and not the drive's all, so a hand's torque is held. Pulled the way it
+holds least, it bears more than the robot's capsule on something smooth, and takes a mug the capsule loses. A blow on what it
+holds reaches its teeth through the spring before the drive, and without the spring strikes them many times over."""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import numpy as np
+
+from tools.dev.focus import chosen
+from gynoid_kit import Report
+
+#: The chain is rolled from this many postures; what two reckonings of an angle may part by, rad.
+POSTURES, SAME_RAD = 50, 1e-12
+#: Something smoother than the robot's skin is on wood: a wet handle; a grip the mug wants, N m.
+SMOOTH, FIRM_NM = 0.7, 10.0
+#: The bars held smooth, and how many times the capsule's strength the finger has on each at the least.
+STRONGER = {'ear': 2.0, 'lever': 3.0}
+#: How many times over the members bear the grip, and how many of its weights a mug held bears any way.
+TWICE, WEIGHTS = 2.0, 3.0
+#: A blow as the robot's walk gives its hand (`grips.shaken`): this much for so long, one each so long, all in s; its samples.
+BLOW_M_S2, BLOW_S, EVERY_S, SHAKEN_S, SAMPLES = 60.0, 0.010, 0.2, 1.2, 10
+#: The most the chain may bear of it over the grip's torque with the spring, and what it bears without at the least.
+SPARED, STRUCK = 1.6, 3.0
+
+
+def _passed_on(angle, teeth):
+    """What a turn of `angle` of the first of a row of wheels in mesh, of `teeth`, turns the last."""
+    for one, onto in zip(teeth, teeth[1:]):
+        angle *= -one / onto                        # known(two wheels in mesh turn against each other, by their teeth)
+    return angle
+
+
+def _rolled(h, q1, q2):
+    """The last phalanx's turn, rad, as the wheels roll one on the next: the hub at `h`, the first two joints at `q1` and `q2`."""
+    from tools.sim import finger as f
+    middle = _passed_on(h - q1, (f.HUB, *f.IDLERS[0], f.MIDDLE))            # each wheel told on the phalanx it runs on
+    return _passed_on(middle - q2, (f.MIDDLE, *f.IDLERS[1], f.LAST))
+
+
+def test_the_wheels_turn_as_the_joints_share(report):
+    """The chain rolled wheel by wheel from random postures against `finger.shares`; its wheels' counts and sizes."""
+    from machine import sown
+    from tools.sim import finger as f
+    postures = sown.uniform(np.random.default_rng(7), 0.0, 1.5, (POSTURES, 3))
+    apart = max(abs(h - sum(share * q for share, q in zip(f.shares(), (q1, q2, _rolled(h, q1, q2))))) for h, q1, q2 in postures)
+    report.check("rolled one on the next, the wheels turn the hub by the joints' shares", apart < SAME_RAD, apart)
+    wheels = (*f.IDLERS[0], f.MIDDLE, *f.IDLERS[1], f.LAST)
+    report.check('odd idlers between two joints, no wheel undercut, each within its finger, the hub flush with the palm',
+                 all(len(some) % 2 for some in f.IDLERS) and min(wheels) >= f.LEAST_TEETH
+                 and max(map(f.tips, wheels)) + f.COVER_M <= f.HALF_M
+                 and math.isclose(f.knuckle() + f.tips(f.HUB) + f.COVER_M, f.PALM_HALF_M), (wheels, f.knuckle()))
+
+
+def test_its_members_bear_the_grip_and_no_more(report):
+    """The weakest tooth's root and an idler's pin twice over at the grip's torque; the drive's peak is past them."""
+    from machine.body import drives
+    from tools.sim import finger as f
+    margins = {member: may / got for member, (got, may) in f.stressed(f.GRIP_NM).items()}
+    report.check("the teeth and the pins bear the grip's torque twice over", min(margins.values()) >= TWICE, margins)
+    report.check("the drive's all is past what they bear: the hand's torque is to be held",
+                 f.GRIP_NM < f.most_nm() < drives.peak('left_gripper'), (f.most_nm(), drives.peak('left_gripper')))
+
+
+def test_it_holds_by_its_shape(report):
+    """On something smooth the finger's least pull against the capsule's; and the mug."""
+    from tools.sim import grips
+    smooth = {(hand, bar): grips.Grip(hand, grips.laid(bar), friction=SMOOTH).grasped().strength() for hand in ('mitten', 'geared') for bar in STRONGER}
+    report.check('on something smooth it bears two and three times what the capsule does, pulled the way it holds least',
+                 all(smooth['geared', bar] >= times * smooth['mitten', bar] > 0.0 for bar, times in STRONGER.items()), smooth)
+    mug = {hand: grips.Grip(hand, grips.laid('mug'), FIRM_NM).grasped().strength() for hand in ('mitten', 'geared')}
+    weight = grips.BARS['mug'][1] * 9.81
+    report.check('a full mug held by a firmer grip bears three of its weights any way; the capsule loses it',
+                 mug['geared'] >= WEIGHTS * weight and mug['mitten'] == 0.0, (mug, weight))
+
+
+def _blows():
+    """(times, s; the weight in the hand's frame, m/s2): a blow along each of the hand's axes in turn, to and fro."""
+    times = np.arange(0.0, SHAKEN_S, BLOW_S / SAMPLES)
+    weight = np.tile([0.0, -9.81, 0.0], (len(times), 1))
+    for k in range(round(SHAKEN_S / EVERY_S)):
+        into = ((times - (k + 0.5) * EVERY_S) / BLOW_S).clip(0.0, 1.0)
+        weight[:, k % 3] += (-1.0) ** k * BLOW_M_S2 * np.sin(math.pi * into)
+    return times, weight
+
+
+def test_the_spring_spares_the_teeth(report):
+    """Blows as the walk's landings give: the chain's most over the grip's torque, the drive on it through its spring and stiff."""
+    from tools.sim import grips
+    read = {spring: grips.Grip('geared', grips.laid('lever'), spring=spring).grasped().shaken_by(*_blows()) for spring in (True, False)}
+    report.check('through the spring a blow is little to the teeth, and what is held stays where it was', read[True][1] <= SPARED
+                 and read[True][0] < grips.MOVED_M, read)
+    report.check('the drive stiff on the chain, it strikes them many times over', read[False][1] >= STRUCK, read)
+
+
+ROSTER = (test_the_wheels_turn_as_the_joints_share, test_its_members_bear_the_grip_and_no_more, test_it_holds_by_its_shape,
+          test_the_spring_spares_the_teeth)
+
+
+def main(argv=None):
+    """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
