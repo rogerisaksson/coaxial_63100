@@ -82,7 +82,8 @@
    ground over what it was in its disc, and over how many of that one's radii it is half; what it has to go at for grains to hop, m/s, how many come
    into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
    knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at;
-   by how much of its load a slack film's swings as it flutters. */
+   by how much of its load a slack film's swings as it flutters; the speed by its chord, m2/s, under which a blade that bears nothing has a smooth flow
+   and hisses less, and the lift that takes that down, one over e. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -123,9 +124,12 @@
 #define SD_G_WING        43U
 #define SD_G_PARTS       44U
 #define SD_G_FLUTTER     45U
-#define SD_LAWS          46U
-/* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2. */
-#define SD_OF_SHED 5U
+#define SD_G_TRIPS       46U
+#define SD_G_TRIPPED     47U
+#define SD_LAWS          48U
+/* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2; the
+   wind a hollow sings loudest in, m/s: none, any. */
+#define SD_OF_SHED 6U
 
 /* Where on its radius a blade's speed is told, a share; the least wash and wind anything is told of, m/s; under this one a thrust holds
    none. */

@@ -13,6 +13,8 @@
 #define SD_HUMP_LEAST 20.0
 #define SD_HUMP_MOST  0.3
 #define SD_AN_OCTAVE  5.0
+/* A gust's speed by how much louder it has a wind, a power: a rod's noise goes by its cube. */
+#define SD_GUSTS_BY 0.3333333333333333
 /* The most a pole stands at, of the samples a second. */
 #define SD_POLE_MOST 0.45
 /* What a lane remembers of its noise: its two poles and its resonance's two; its loudness's sum doubled so often: 2^20 samples, past
@@ -195,7 +197,17 @@ static float sd_slow_whole(double slow)
   return (float)(sqrt(((left * left) * left) / (1.0 + (a * a))) / (slow * slow));
 }
 
-/** The lanes' filters laid by the state the craft is heard in, the trees' each by its own tone. */
+/** How much higher a wind's lane `k` sounds now, a ratio: a gust that has it louder goes faster, and sheds as much oftener; a hollow's hum the less the narrower
+    that is. A blade's goes by its own speed, and in a room no wind blows. */
+static double sd_howls(const sd_engine_t *e, uint32_t k)
+{
+  const sd_unrest_t *u = &e->unrest;
+  const bool         wind = e->field.there && (k >= e->body);
+  const double       gust = (double)((u->swings[0][k] + u->swings[1][k]) + u->swings[2][k]) * e->air[SD_A_BURSTS];
+  return wind ? wbc_exp((SD_GUSTS_BY * fmin(1.0, e->colour[SD_C_DAMP][k])) * gust) : 1.0;
+}
+
+/** The lanes' filters laid by the state the craft is heard in and the gusts in its wind, the trees' each by its own tone. */
 static void sd_filtered(sd_engine_t *e)
 {
   const double   rate = e->air[SD_A_RATE];
@@ -204,7 +216,7 @@ static void sd_filtered(sd_engine_t *e)
   double         humps[SD_LANES] = {0.0};
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
-    humps[k] = state[e->hump[k]];
+    humps[k] = state[e->hump[k]] * sd_howls(e, k);
   }
   for (uint32_t n = 0U; n < trees; n++)
   {

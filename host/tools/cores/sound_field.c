@@ -71,6 +71,7 @@ void sd_fielded(sd_engine_t *e, const double *field)
     e->lanes++;
   }
   f->dice = e->unrest.dice ^ 1U;
+  sd_loosened(f);
   e->strikes[0] = true;
   e->strikes[1] = true;
   f->there = true;

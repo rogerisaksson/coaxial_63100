@@ -17,6 +17,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from sound_field_kit import TESTS as FIELD_TESTS
+from sound_loose_kit import TESTS as LOOSE_TESTS
 from sound_noise_kit import (test_a_wing_hisses_from_where_it_is, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
                              test_the_wings_beat_is_heard)
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
@@ -318,7 +319,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, *ROBOT_TESTS]
+         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, *LOOSE_TESTS, *ROBOT_TESTS]
 
 
 def main(argv=None):

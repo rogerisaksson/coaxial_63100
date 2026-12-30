@@ -230,7 +230,7 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   }
   if (e->field.there)
   {
-    sd_gritted(e);
+    sd_gritted(e, a + 1U);
   }
   sd_stretch(e, a + 1U, seconds, first);
   if (e->field.there)

@@ -66,7 +66,7 @@
    (SD_OF_LIMB): how much of what it bears is borne by boards, a share, and where along their bay between two joists, a share; then what is
    about it: which of its engine's fields it flies over, its trees' leaves' Pa a metre off a tree and their Hz, the wind at a man's height, m/s, x
    and z, and how fast that and an ear's own way flutter there, Hz, told as it is heard; the grains its wash throws into its blades a second, and
-   a large one's knock, Pa a metre off. */
+   a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m. */
 #define SD_AT      1U
 #define SD_VEL     4U
 #define SD_TURN    7U
@@ -84,7 +84,10 @@
 #define SD_B_HOWLS  5U
 #define SD_B_GRAINS 6U
 #define SD_B_GRIT   7U
-#define SD_STATE   (SD_ABOUT + 8U)
+#define SD_B_DEEP   8U
+#define SD_STATE   (SD_ABOUT + 9U)
+/* A blade's tip over the radius its edgewise air is told at. */
+#define SD_TIPS 1.4285714285714286
 /* A hub's of a state: rad/s, N, N m, its hiss Pa at 1 m, that one's hump Hz, its gusts' share of its load and their Hz, how far
    under its blades is what they pass once a turn, m, and what that adds to a blade's load, a share; what the vortex of the blade before
    adds there, a share; how far its blades are stalled, a share; then its tones, Pa at 1 m. */
@@ -110,7 +113,9 @@
    how much of the first's pull that has; how much more of the load one blade has than the next, a share; a blade's first bend, still, and its
    first swing in the disc's plane, Hz - none, it is stiff -, how the air damps a bend, half an eighth of its Lock number, and how much of its load
    that swing's speed is; how often it twists to and fro, Hz, and by how much of its load that does, a share; how much later than its root a film's
-   tip turns over, rad, how much of what that meets there tears, a share, and what the film gives the air as it snaps over, of its load. */
+   tip turns over, rad, how much of what that meets there tears, a share, and what the film gives the air as it snaps over, of its load; what is loose
+   at it: a blade's click in its grip as its load turns over, a servo's tremble as it steers, a small screw's first bounce in its shell, Pa a metre off; what
+   it bears as the craft hangs, N; its strand (SD_N_); what that and the screw strike rings at, twice Hz and one over its Q. */
 #define SD_L_BLADES 0U
 #define SD_L_BEAT   1U
 #define SD_L_AT     2U
@@ -141,7 +146,28 @@
 #define SD_L_LAGS   54U
 #define SD_L_TEARS  55U
 #define SD_L_SNAPS  56U
-#define SD_LAID     57U
+#define SD_L_CLICKS 57U
+#define SD_L_SHAKES 58U
+#define SD_L_SCREW  59U
+#define SD_L_HANGS  60U
+#define SD_L_STRAND 61U
+#define SD_L_RINGS  73U
+#define SD_LAID     77U
+/* A strand at a hub, a lead or a belt's slack run: how often it swings as it stands, Hz, none: there is none; what of its pull a newton metre of the hub takes, a
+   share; how fast what it hangs in is thrown about, m/s2 a newton of the hub's pull, less what that always has and what the first hub's torque takes, a newton
+   metre; the room it has to either side, m; how far its wheel runs out of true, m; how its swing is damped, over a whole turn's; how loud it strikes, Pa a metre
+   off for a metre a second; the teeth that go by a turn where it strikes one that runs the other way; a tooth's crack as it skips its wheel, Pa a metre off. */
+#define SD_N_HZ     0U
+#define SD_N_SLACKS 1U
+#define SD_N_THROWN 2U
+#define SD_N_HELD   3U
+#define SD_N_TURNED 4U
+#define SD_N_ROOM   5U
+#define SD_N_RUNS   7U
+#define SD_N_DAMPS  8U
+#define SD_N_LOUD   9U
+#define SD_N_TEETH  10U
+#define SD_N_SKIPS  11U
 /* A hub's tones: its motor's at once, twice, three and six times its first's order, then its gear's at once and twice. */
 #define SD_MOTOR 4U
 
@@ -273,7 +299,10 @@
 #define SD_FORKS 4U
 /* The most samples a sound takes from a craft's belly to the ground and back that is told of, a power of two. */
 #define SD_TRAP 1024U
-/* A blade's own beats a grain knocks at. */
-#define SD_KNOCKS 4U
+/* A blade's own beats a grain knocks at; the hubs that have a strand, the first ones, and what those strike, two beats each; all of them. */
+#define SD_GRAINED 4U
+#define SD_STRUNG  2U
+#define SD_SHELLS  (2U * SD_STRUNG)
+#define SD_KNOCKS  (SD_GRAINED + SD_SHELLS)
 
 #endif

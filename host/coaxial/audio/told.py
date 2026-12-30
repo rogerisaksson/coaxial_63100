@@ -3,6 +3,7 @@
     row = told.raw(state, scene)        # RAW doubles of a state (`terminal.views.quad.flying`), of scene number `scene`
 """
 import math
+import random
 
 from machine.aircraft import weather
 
@@ -12,6 +13,8 @@ from machine.aircraft import weather
 T, SCENE, AT, VEL, TURN, AIR, CONTROLS, ROUGH, DRIVES, ABOUT = 0, 1, 2, 5, 8, 17, 20, 24, 25, 33
 #: ... and how many.
 RAW = 37
+#: How many flights there are to draw one's own noise of.
+SEEDS = 1 << 31
 #: How high a man's ear is, and the trees' crowns, m.
 EAR_UP_M, CROWNS_UP_M = 1.7, 5.0
 
@@ -28,7 +31,8 @@ def raw(state, scene):
 
 
 def heard_by(kind):
-    """(the engine the craft `kind` is heard by, None where this host makes none; its voice): `heard`'s process asks."""
+    """(the engine the craft `kind` is heard by, None where this host makes none; its voice): `heard`'s process asks. No two flights sound quite alike:
+    their noise, and how loose all is that is loose, are this one's own."""
     from coaxial.audio import fields, voiced
     voice = voiced.voice(kind)
-    return fields.outdoors(kind, voiced.engine(voice.hubs)), voice
+    return fields.outdoors(kind, voiced.engine(voice.hubs, seed=random.SystemRandom().randrange(1, SEEDS), body=voice.body)), voice

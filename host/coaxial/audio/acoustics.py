@@ -78,6 +78,9 @@ MOTOR_ORDERS = ((2, 1.0), (4, 0.06), (6, 0.05), (12, 0.12))
 #: 80 % line of VDI 2159, many a gear unit measured). Assumed: its second harmonic's of its first, and how much both grow and fade a
 #: turn as a cut plastic wheel runs out.
 GEAR_DB, GEAR_TENFOLD_DB, MESH_SECOND, RUNOUT = 77.1, 12.3, 0.4, 0.3
+#: Under this Reynolds number of its chord a blade that bears nothing has a smooth flow to its edge, and hisses by none torn there; the lift coefficient
+#: that takes that down, one over e.
+TRIPS, TRIPPED = 5.0e5, 0.2
 #: What of a sound's power is the pressure's square a metre off all round, dB.
 ROUND_DB = 10.0 * math.log10(4.0 * math.pi)
 #: A rod's shedding: its Strouhal number, and how many of its widths swing together.
@@ -113,11 +116,6 @@ EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0
 CAP_DB = 20.0
 #: What a wall of boards gives back of a sound, a share, and over how many Hz it takes half; what a runway does.
 WALL, WALL_HZ, PAVED, PAVED_HZ = 0.9, 5000.0, 0.97, 9000.0
-#: A rotor's wash along the ground: how fast over what it was in its disc, over how many of that one's radii up it is half as fast (hovering rotors'
-#: wall jets, 1.5 a radius up and 0.6 eight up); from what m/s on grains hop in it (Bagnold's); how many come up into the blades a second by its speed's
-#: cube over that, how high its disc stands when it is a third of them, radii, how loud a large one knocks there, Pa a metre off by the blades' m/s, and
-#: how many of them lie in grass, a share: assumed.
-JET, JET_UP, HOPS_M_S, GRAINS, RISES, GRIT, TURF = 1.6, 5.0, 4.5, 2.0, 0.45, 1.0 / 50.0, 0.15
 #: The most of a blade's load the air's unrest is told as, the lift coefficient and the speed, m/s, told of at the least.
 UNREST_MOST, UNREST_LIFT, UNREST_M_S = 0.35, 0.3, 2.0
 #: ISO 9613-1: its reference and triple-point temperatures, K; the vapour's exponent and terms; oxygen's relaxation; nitrogen's;
@@ -174,6 +172,12 @@ def broadband_pa(blade_m2, tip_m_s, thrust_n, rho, c, *, small_db=0.0):
     the lift coefficient its thrust stands them at; `small_db` on it a small propeller's (SMALL_DB): a head's is the law's own."""
     lift = min(LIFT_MOST, max(LIFT_LEAST, mean_lift(thrust_n, blade_m2, tip_m_s, rho)))
     return pa(PEGG_DB + SPECTRUM_DB + small_db) * (max(abs(tip_m_s), 1.0) / c) ** 3 * math.sqrt(blade_m2 * lift / LIFT)
+
+
+def tripped(m_s, chord_m, thrust_n, blade_m2, tip_m_s, rho):
+    """What of a blade's hiss is there, a share, as it meets the air at `m_s`: by the lift coefficient it stands at (`broadband_pa`) and TRIPS."""
+    lift = min(LIFT_MOST, max(LIFT_LEAST, mean_lift(thrust_n, blade_m2, tip_m_s, rho)))
+    return 1.0 / (1.0 + (TRIPS * NU * math.exp(-lift / TRIPPED) / (max(abs(m_s), CALM) * chord_m)) ** 4)
 
 
 def hump_hz(chord_m, m_s, strouhal):
@@ -309,14 +313,6 @@ def needles_pa(m_s, rho, c):
     tenfold = math.log(10.0)
     wide = needles_hz(m_s) * tenfold * math.sqrt(math.pi / NEEDLES_NARROW) * math.exp(tenfold ** 2 / (4.0 * NEEDLES_NARROW))
     return math.sqrt(rho * c / (4.0 * math.pi) * NEEDLES_W * NEEDLES_M2 * m_s ** NEEDLES_BY * wide)
-
-
-def grains(wash, up_m, radius_m, upright):
-    """How many grains a second a rotor of `radius_m` whose disc stands `up_m` over bare ground, its axis so far `upright`, has thrown into its blades by
-    its `wash`."""
-    radii = up_m / radius_m
-    goes = JET * abs(wash) * upright * upright * 0.5 ** (radii / JET_UP)
-    return GRAINS * goes * max(0.0, goes * goes - HOPS_M_S * HOPS_M_S) * math.exp(-(radii / RISES) ** 2)
 
 
 def slap(chord_m, miss_m):

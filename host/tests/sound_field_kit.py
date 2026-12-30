@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from coaxial.audio import acoustics, fields, laws, score, voiced
+from coaxial.audio import acoustics, fields, grit, laws, score, voiced
 from tools.cores import sound
 from tools.sim import soundbench as bench
 
@@ -227,13 +227,13 @@ def test_grains_knock_in_low_blades(r):
     a_second, want = len(crests) / (len(x) / sound.RATE), many * (1.0 - 0.1 ** 0.25)
     r.check('as many knock as are told', 0.6 * want < a_second < 1.2 * want, '%.0f a second over a tenth of a large one\'s, %.0f by their sizes' % (a_second, want))
     r.check('... few of them loud', np.percentile(top, 50.0) < 0.02 * top.max(), 'the crest %.2f Pa a metre off' % top.max())
-    over = [acoustics.grains(5.0, up, 0.75, 1.0) for up in (0.05, 0.35, 1.5)]
-    r.check('more the lower the disc, none in a slow wash', over[0] > 1.5 * over[1] > 30.0 and over[2] < 1.0 and acoustics.grains(2.0, 0.05, 0.75, 1.0) == 0.0,
+    over = [grit.grains(5.0, up, 0.75, 1.0) for up in (0.05, 0.35, 1.5)]
+    r.check('more the lower the disc, none in a slow wash', over[0] > 1.5 * over[1] > 30.0 and over[2] < 1.0 and grit.grains(2.0, 0.05, 0.75, 1.0) == 0.0,
             ' '.join('%.0f' % v for v in over))
     voice = voiced.voice('heli700')
     flown = score.Score(fields.outdoors('heli700', voiced.engine(voice.hubs)), voice)
     x, z = fields.airfield.PADS[0][:2]
-    bare, grass = (flown.voiced(sound.alike(voice.told(_hung(at, 0.1))))[-2] for at in ((x, z), (x + 6.0, z - 9.0)))
+    bare, grass = (flown.voiced(sound.alike(voice.told(_hung(at, 0.1))))[-3] for at in ((x, z), (x + 6.0, z - 9.0)))
     r.check('a pad has them, grass a few', bare > 50.0 and grass < 0.3 * bare, '%.0f and %.0f a second' % (bare, grass))
 
 

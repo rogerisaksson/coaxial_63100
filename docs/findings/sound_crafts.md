@@ -1,0 +1,167 @@
+# Findings: the crafts out of doors, heard
+
+What a flight sounds like beyond its blades, motors and gears ([sound](sound.md)):
+wings that beat, air that is never even, what is loose, what stands about. Held by
+`test_sound.py` and its kits.
+
+## A wing that beats
+
+- The ornithopter's wings were drowned: its beat 42 dB(A) and its wings' hiss 38
+  under motors of 58, the whole as even as a hum. What turns there has one
+  energy: the wings' mass, 0.113 g m2 on the motor's shaft beside the motor's own
+  0.120, slows the motor 24 % through a stroke's middle and gives it back at the
+  ends, and turns the gear's load over, 2.3 times its mean either way. Told so,
+  the whole swings 26 % at 37 Hz, twice a beat, where none of it did.
+- A wing's lift peaks as the wing turns over at a stroke's ends (Dickinson,
+  Lehmann and Sane, Science 284, 1954), and what is heard of a wing is how its
+  force changes (elifesciences.org/articles/63107): a third of the mean lift
+  there, over in a tenth of a beat, takes the beat from 42 to 57 dB(A).
+
+## The air is never even
+
+- How uneven a noise is: its power between 1 and 4 kHz swung at 8 to 256 Hz,
+  over what an even hiss's own swings. Two filmed 3D helicopters have 11 to 21,
+  6 to 10, 5 to 8, 19 to 27, 7 to 11 and 4 to 7 an octave each; ours had 7 to 11,
+  3, 3, 21 to 26, 14 and 9 to 12: too even from 16 to 60 Hz, its blades' chop
+  too much one like the next. Now 13, 6, 6, 16, 8 and 8.
+- Every noise comes in bursts on eight scales an octave apart, as eddies break
+  into eddies (Kolmogorov 1962), and is as loud as before.
+- Two thirds of what a blade meets are eddies that stand in the disc and that
+  the next blade meets again, a third is its own. A smaller one has less of the
+  blade in it: weighed by its strength alone, the blade tone's seventh harmonic
+  stood 13 dB over a filmed helicopter's. One blade bears 1.5 % more than the
+  next. Half a turn after the canopy a blade passes the boom, a fortieth of
+  that one's pull.
+- The canopy's pull is laid on the whole blade, though it ends 0.26 m ahead of
+  the mast. Under the innermost strip alone the chop lost 10 dB as the craft
+  hovers, and the comb stood 13 dB off the filmed one's; whole, 8.
+- A blade is a fork held at one end. The 700's bends stand at 42, 120 and 270 Hz
+  as it turns, and the air damps them as a hand does a fork: all they change lies
+  30 dB under the rest. A twist, at 234 Hz, the air hardly damps: gusts and
+  slaps ring that, 4 dB more in that third octave, 11 dB under the whole where a
+  film has 10. Stalled, a blade flutters there of itself; no flight of ours pulls
+  it so far.
+- On its way a sound is strayed by the air's own eddies, and its treble swells
+  and fades with them.
+
+## Each craft its own
+
+- The ornithopter's wings are films on spars, 16 to 18 beats a second, both
+  pairs turning over at once: 35 turns a second, its tips at 34 m/s. A slack
+  film flutters as a flag does, at 0.3 of its speed over its chord, its lift
+  with it by 0.15; its creases buckle by the work the wing does, two millionths
+  of that heard, loudest at 2 kHz, where 3.4 mm facets ring.
+- Most of what such a wing sounds, it sounds as it turns over
+  (arxiv.org/abs/2610.37190): it snaps to its other side as a sail does, and
+  runs back into the vortex it left. The root goes through a little of that,
+  slowly, and hums; the tip, 23 degrees of the beat late on a spar that gives,
+  whips through it all and tears it, no turn like the one before. Asked for no
+  lift it beats on, 15 dB under a full stroke. The thorax takes 8 dB of its
+  motors' whine, that warbles as the wings' mass slows them.
+- Beside filmed wings: 60 % of 50 to 500 Hz lies in the beat's own tones, a
+  hummingbird's 34; one turn strays from the next by 0.6, theirs by 0.8 to 0.9.
+  From 400 Hz to 4 kHz it swells by 0.5 and one flap is 0.5 like the next: a
+  dragonfly 0.64 and 0.27, a hummingbird 0.51 and 0.55, a film's 0.46 and 0.38.
+- A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
+  520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
+  the 700's does and less. One blade of the two bears 2 % more.
+- Where the flow leaves a wing it is 10 dB louder at a third of its Hz: by the
+  lift it would have as it goes through the air, its propeller's wash with it. In
+  that stand the aerobat's wheels, legs and tail.
+
+## A start and a stop
+
+- A rotor was seen to turn for a second and a half before it was heard, 20 to
+  30 dB under the flight. An ear begins used to a quiet field, 45 dB, and opens
+  up under 60 dB by more than half of what it misses.
+- A flight ended with its rotors at their idle, put on the next ground at rest:
+  they stopped between two pictures, their sound cut. Now a flight's last row
+  waits till they stand. Let go, the 700's head is still after 8.4 s, the
+  550's after 4.1, the aerobat's propeller after 1.6, the quad's after 0.7. On its
+  drag alone, that goes by its speed's square, the 700's crept on for more than a
+  minute: 0.05 N m rubs in each motor.
+- A blade that bears nothing hissed through a whole start as gravel does, chopped 20
+  to 60 times a second. Under a Reynolds number of half a million its flow is
+  smooth to its edge and has nothing to tear there: a bare head at half its speed
+  is 17 dB softer in the treble, a loaded one as it was.
+- The 700's tips reach the ground in its tic-tocs down the runway, its weave back up
+  it and its ring on the pad, by 16 mm at the most: 2.7 s of a flight. How deep they
+  are is the flight's own word, and what is paved is told of under the lowest tip: its
+  middle was over the grass where that was on the runway.
+- Two films tell how that sounds. A small one's blades on a runway at full speed
+  (youtu.be/A1-3w8TaNmk) scrape as loud from 3 to 8 kHz, once a blade, and lie on for
+  half the time; ours lay on for a fifth, its circle's own, and now do as long. A slow
+  700's (youtu.be/Fywa21L2xHA) strike: up in 2 ms, 10 dB down in as long, within 11 dB
+  from 500 Hz to 12 kHz. A blade that comes down on the ground strikes so, by how fast
+  it comes down on that off a leant disc.
+- What has sunk past 12 dB under what the ear is used to opens it at once, by a
+  quarter of a second's mean: a flight's own swells it leaves. The 700's treble
+  falls from 58 to -47 dB in eight seconds and is never up. What its blades
+  displace, rounded and differenced twice, hissed at 26 dB from 4 to 12 kHz
+  however slowly they went, and rose as they slowed: that goes through two poles
+  by their turn.
+
+## What is loose
+
+- Something always is, and rattles less than a bare blade's gravel did: a blade
+  clicks in its grip as its load turns over, a servo trembles as it steers, a small
+  screw bounces in the canopy. How loose is each flight's own, 0.3 to 1.2 of what is
+  told; the tests' luck stands. How loud is assumed: sensed as the head comes up and
+  runs down, lost in flight.
+- The tail's belt is reckoned. Held at 150 N, 19.7 g a metre and free over 0.92 m, a
+  strand swings at 48 Hz; 1.6 N m on the tail's 5.3 mm wheel takes all of the slack
+  one's pull. In a flight of 170 s that keeps 138 N or more for 95 % of the time and
+  hangs 0.1 to 0.4 mm. At the tail's hardest, 1.3 to 1.9 N m, it hangs loose for a
+  moment while the boom goes round at 10 to 14 g: five times it was thrown further
+  than its room, 7 mm out to the boom's wall or 18 in to the other strand's teeth. The
+  roller's springs are taken for too slow for that.
+- Out of any hurry it touches as the tail turns as often as it swings, at 475 rpm of
+  the head, on the way up and on the way down. A lead in the canopy does at 1 320.
+- What it strikes rings: the boom's second bend at 0.98 kHz and its round gone oval at
+  1.6. A cable filmed in a bicycle's carbon frame has its knocks at 1 to 2 kHz, each
+  a run of ticks 4 to 7 ms apart, 20 dB down in 40 ms: a strand's bounce so. Where it
+  runs along the other strand the teeth tick by, 22 a turn.
+- Slack, the belt skips its small wheel, 17 teeth a second where nothing is left of its
+  pull: a printer's, filmed, cracks two and three times 50 to 65 ms apart, each crack
+  within 12 dB from 250 Hz to 8 kHz and 10 dB down in 8 ms.
+- The canopy is closed ahead and open behind: a quarter of a wave, 175 Hz. The holes
+  under its scoops, 39 mm, shed that often at 17 m/s: there it hums, 6 to 12 dB under
+  the rotor in the same band.
+- A gust that has a wind louder has it higher too, by the cube root of how much: what
+  the canopy, the boom and the skids shed wanders so.
+
+## What stands about it
+
+- A wall gives a sound back: a way to the ear's image behind it, as much of it as
+  the wall is wide and high enough for (Fresnel's), read off what was heard
+  straight by when it left: an echo has a doppler of its own. The hangar's lie 10
+  to 20 dB under a craft.
+- A house in the way is a screen: 6 dB under 250 Hz, the treble gone, little by
+  little as the way round it grows.
+- The course's hall, 750 m3 of boards on grass, rings for 0.9 s. A window lets
+  that through as it fills the ball round one, either way. Let in at the wall it
+  was heard as an effect.
+- Under a low belly a sound goes to the ground and back and stands: +6 dB at
+  1.2 kHz with the craft's middle 0.2 m over the pad, higher the lower it is,
+  gone at 0.7 m. On the pad and the runway alone: grass takes the treble a belly
+  gives back. What comes off pavement keeps its treble too.
+- A rotor's wash goes along the ground 1.6 times as fast as through its disc.
+  Over 4.5 m/s grains hop in it, more by its speed's cube; a disc as low as half
+  its radius has them in its blades. The 700 has 10 a second as it leaves the
+  pad and 230 as it is thrown over just above it. On grass, a seventh.
+- An ear that faces a wind has 92 dB of it at 9.4 m/s, the most under 150 Hz and
+  32 dB less four octaves up; the ear in the head's lee 8 dB more. Foam takes 20,
+  assumed; one that rides along has a film's microphone's basket, 8 more. The
+  wind a man has swings by a root of the weather's, 2.5 s late.
+- The trees are cones: a spruce's needles, each a rod a millimetre thick that
+  sheds at 0.2 of the wind over that, 1 kHz at 5 m/s. Their power is Fegeant's by
+  way of Bolin (KTH TRITA-AVE 2006:86): 12 dB and an octave more in twice the
+  wind. Their colour is two recorded stands of pines', 1.9 dB rms off either; they
+  swell by 0.31 of their power's mean from one 10 ms to the next, seven stands
+  recorded 0.23 to 0.61. In patches that hung still and let go they crackled. A
+  gust comes to each tree as the wind carries it there.
+- What stands about is as loud whatever flies there: opened up to as a rotor ran
+  down, a wind that blew no harder rose by 13 dB. After a cut it comes over in
+  1.5 s.
+- A head comes round 0.22 s after its eyes. What goes past fast is heard off to a
+  side till then.

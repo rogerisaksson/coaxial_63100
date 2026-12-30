@@ -8,6 +8,9 @@
 
 #include "sound_places.h"
 
+/* A uniform word's share of all there are. */
+#define SD_A_WORD 2.3283064e-10f
+
 /** What the strips of every hub sum along a way, at every other sample: the load over its distance, that again over it, the volume over
     it; the last SD_SLOPE of each before them. */
 typedef struct
@@ -175,11 +178,27 @@ typedef struct
 typedef struct
 {
   float turn[SD_KNOCKS];
-  float damp;
+  float damp[SD_KNOCKS];
   float part[SD_KNOCKS];
   float held1[SD_KNOCKS];
   float held2[SD_KNOCKS];
 } sd_knock_t;
+
+/** What is loose on a craft (sound_loose.c): how loose all of it is this time; of a small screw and then each hub's strand how hard its next bounce is, Pa - none:
+    that lies -, how far apart those are and how long till that one, samples; of a strand how long till it is next as far out as it goes, on which side, how long it
+    runs along the other one yet, samples, and how taut it is this time, a share; what they all strike over a stretch, Pa, a beat of the knock's each. */
+typedef struct
+{
+  float    luck;
+  float    hard[1U + SD_STRUNG];
+  float    apart[1U + SD_STRUNG];
+  float    till[1U + SD_STRUNG];
+  float    swings[1U + SD_STRUNG];
+  float    meets[1U + SD_STRUNG];
+  float    taut[1U + SD_STRUNG];
+  uint32_t side[1U + SD_STRUNG];
+  float    blows[SD_STRETCH][SD_KNOCKS];
+} sd_loose_t;
 
 /** The field a craft flies over (sound_field.c): as it is laid, `which` one; what comes of it at a stretch's ends; when what is heard straight
     had left. */
@@ -214,6 +233,10 @@ typedef struct
   /* the grains in the blades: a blade's own beats they knock at, how they swing and stand; how many a second so far, their dice, how long yet */
   sd_knock_t knock;
   float      grains;
+  double     drags[SD_HUBS]; /* how hard each hub's blades lie on the ground, of the most a blade does, and which of them do */
+  uint32_t   lies[SD_HUBS];
+  float      thud[3]; /* ... a blow of theirs: how loud that is yet, as it comes up, Pa, and the pole of its low part */
+  sd_loose_t loose;
   uint32_t   dice;
   uint32_t   rattles;
   /* what stands between its belly and hard ground: that so far, by samples, and the two poles it goes round by */
@@ -315,10 +338,14 @@ void sd_fielded(sd_engine_t *e, const double *field);
 void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear);
 void sd_field_heard(sd_engine_t *e, uint32_t a);
 /* sound_grit.c */
-void   sd_gritted(sd_engine_t *e);
+void   sd_gritted(sd_engine_t *e, uint32_t a);
 void   sd_trapped(sd_engine_t *e, uint32_t a);
 double sd_hard(const sd_field_t *f, uint32_t which, double x, double z);
 void   sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives, double *hz);
+/* sound_loose.c */
+void sd_loosened(sd_field_t *f);
+void sd_rattled(const sd_engine_t *e, double *many, double *loud);
+bool sd_shook(sd_engine_t *e);
 /* sound_unrest.c */
 void sd_unrested(sd_engine_t *e, uint32_t seed);
 void sd_stirred(sd_engine_t *e);

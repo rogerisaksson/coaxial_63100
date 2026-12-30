@@ -282,6 +282,7 @@ Six firmware defects, no hardware fault:
 | The crafts' shows: past their place, rocking, near the spectator, into the floor | [findings/routines.md](findings/routines.md) |
 | The air every craft flies: kinds, gusts, eddies | [findings/air.md](findings/air.md) |
 | What is heard of the crafts and of the robot: motors, propellers, wings, steps, a room, held to benches' measurements | [findings/sound.md](findings/sound.md) |
+| ... a flight out of doors: beating wings, uneven air, what is loose, wind, trees | [findings/sound_crafts.md](findings/sound_crafts.md) |
 | The helicopter, the ornithopter, the aerobat: one core, governed, geared | [findings/aircraft.md](findings/aircraft.md) |
 | A 700 class helicopter of our own: its CAD solids, what they weigh and carry, its prints | [findings/heli700.md](findings/heli700.md) |
 | The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |

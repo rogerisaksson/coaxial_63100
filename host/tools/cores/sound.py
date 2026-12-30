@@ -18,11 +18,11 @@ import os
 from typing import NamedTuple
 
 from tools import REPO
-from tools.cores import build, found
+from tools.cores import build, found, sound_loose
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
     'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
-    'sound_grit.c',
+    'sound_grit.c', 'sound_loose.c',
     'sound_ear.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest
 #: (`ccode.included`).
@@ -32,12 +32,12 @@ FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-
 #: its hubs, a hub's, a limb's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
-MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 57, 9, 4, 2, 8
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 77, 9, 4, 2, 9
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
 #: frame's doubles; the passes a second a limb's force is told at; what is told of what is about a craft.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 22, 46, 5, 9, 1000.0, 4
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 22, 48, 6, 9, 1000.0, 4
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
@@ -169,7 +169,7 @@ class Hub(NamedTuple):
     blade passes half a turn on, `behind`: how far under it, m, and how much of the first's pull that has; how much more of the load one blade has than the next (`uneven`), a share; a blade's `forks`: its first bend,
     still, and its first swing in the disc's plane, Hz, half an eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz, and by how much of its
     load that does; a wing's `film`: how much later than its root its tip turns over, rad, how much of what that meets there tears, a share, and what it
-    gives the air as it snaps over, of its load."""
+    gives the air as it snaps over, of its load; what is `loose` at it."""
 
     blades: int
     at: tuple
@@ -193,6 +193,7 @@ class Hub(NamedTuple):
     uneven: float = 0.0
     forks: tuple = (0.0,) * 6
     film: tuple = (0.0,) * 3
+    loose: sound_loose.Loose = sound_loose.Loose()
 
 
 class Load(NamedTuple):
@@ -252,7 +253,7 @@ def laid(hub):
     for part in (hub.radii, hub.thrust, hub.torque, hub.volumes):
         out += list(part)
     out += list(hub.orders) + [0.0] * (ORDERS - len(hub.orders))
-    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout, *hub.behind, hub.uneven, *hub.forks, *hub.film]
+    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout, *hub.behind, hub.uneven, *hub.forks, *hub.film, *sound_loose.laid(hub.loose)]
     if len(out) != LAID:
         raise ValueError('a hub of %d strips and %d orders: sound_places.h lays %d and %d' % (len(hub.radii), len(hub.orders), STRIPS, ORDERS))
     return out
@@ -274,8 +275,8 @@ def state(t, at, vel, turn, through, loads, noises):
 
 
 def about(row, told):
-    """A state's `row` with what is `told` of what is about the craft in its places (sound_places.h's SD_ABOUT)."""
-    return [*row[:STATE - ABOUT], *told]
+    """A state's `row` with what is `told` of what is about the craft in its places (sound_places.h's SD_ABOUT), nothing in those that are not."""
+    return [*row[:STATE - ABOUT], *told, *(0.0,) * (ABOUT - len(told))]
 
 
 def current() -> bool:

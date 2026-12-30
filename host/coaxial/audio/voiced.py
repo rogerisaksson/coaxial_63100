@@ -1,7 +1,7 @@
 """What of a craft is heard: its hubs, tones and noise in each state, off its own airframe.
 
     voice = voiced.voice('quad')                      # its hubs as the engine is begun on them (`tools.cores.sound`)
-    engine = voiced.engine(voice.hubs)                # what it is heard by, through the world's own air
+    engine = voiced.engine(voice.hubs, body=voice.body)     # what it is heard by, through the world's own air
     score = score.Score(engine, voice)                # what of its flight is played when (`coaxial.audio.score`)
     score.state(scene, voice.told(raw))               # a state, of what its flight tells of it (`told`'s places)
     row = voice.row(raw)                              # ... as the engine hears it, `acoustics`' laws in Python: the C's twin
@@ -14,7 +14,7 @@ import importlib
 import math
 from typing import NamedTuple
 
-from coaxial.audio import acoustics, laws
+from coaxial.audio import acoustics, laws, loose
 from coaxial.audio.loads import ACROSS, AHEAD, BODY, Made, Motor, Part, UP, Voice, Wash
 from machine.aircraft import compile as aircraft_compile
 from machine.aircraft.heli_form import form as heli_form
@@ -26,8 +26,10 @@ _LIB, _CRAFTS = mechatronics.library(), mechatronics.crafts()
 #: The quad's arms as drawn (`coaxial.graphics.quadcopter`), m: half their width, their plate's middle up.
 QUAD_ARM_HALF_M, QUAD_ARM_UP_M = 0.0173, 0.011
 #: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m: half its width and how far under the disc its top is, ahead of
-#: the mast; its boom's height, m; the pitches its blades' strips are laid at, rad: a hover's.
-CANOPY_HALF_M, CANOPY_GAP_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.04, math.radians(7.0), math.radians(8.0)
+#: the mast; its length and its boom's height, m; the pitches its blades' strips are laid at, rad: a hover's.
+CANOPY_HALF_M, CANOPY_GAP_M, CANOPY_LONG_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.35, 0.04, math.radians(7.0), math.radians(8.0)
+#: How long along the wind the holes through a canopy's skin are under its scoops, m, as the 700's are drawn (`tools/render/heli_shells.py`).
+SCOOPED_M = 0.039
 #: The tail rotor's boom as drawn, m: half its width, how far beside the blades its middle is.
 TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The pitches the 700 class helicopter's blades' strips are laid at, rad: a hover's, its head's and its tail's.
@@ -139,7 +141,7 @@ class Shape(NamedTuple):
     """What a helicopter sounds by of its form: half its canopy's width, how far under its disc that's top is, its tail rotor's hub, half its
     boom's width, how far beside the tail's blades its middle is, m; the pitches its head's and its tail's blades' strips are laid at, rad: a
     hover's; the teeth its head's wheel passes a turn; how far under its disc its boom is, m; how often a blade of its flaps a
-    turn, its weight, kg."""
+    turn, its weight, kg; its tail's belt and its boom (`loose`); its canopy's length, half its width and its mouth's length, m."""
 
     canopy_half: float
     canopy_gap: float
@@ -152,6 +154,9 @@ class Shape(NamedTuple):
     boom_under: float
     flaps: float
     blade_kg: float
+    belt: loose.Belt
+    boom: loose.Tube
+    hollow: tuple
 
 
 def forks(heli, head, shape):
@@ -176,9 +181,9 @@ def _swashed(kind, heli, shape, torqued):
     hubs = (sound.Hub(2, (0.0, heli.DISC_M, 0.0), (ACROSS, AHEAD, UP), heli.ROTOR_R, *blade, orders=(motor.order, shape.teeth),
                       passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT,
                       behind=(shape.boom_under, (shape.boom_half * shape.canopy_gap / (shape.boom_under * shape.canopy_half)) ** 2), uneven=UNEVEN,
-                      forks=forks(heli, head, shape)),
+                      forks=forks(heli, head, shape), loose=loose.head(heli.MASS_KG, heli.GRAVITY)),
             sound.Hub(2, shape.tail_at, (UP, AHEAD, ACROSS), heli.TAIL_R, *small, passed=(0.0, 1.0),
-                      colour=acoustics.ROTOR_COLOUR))
+                      colour=acoustics.ROTOR_COLOUR, loose=loose.tail(shape.belt, heli, shape.boom)))
 
     def works(seen):
         (w, amps), (coll, _pitch, _roll, tail_pitch) = seen.drives[0], seen.controls
@@ -187,14 +192,14 @@ def _swashed(kind, heli, shape, torqued):
         return [(turned, heli.rotor_thrust(coll, seen.along, seen.level, w), torque, amps, torque * turned),
                 (w * heli.TAIL_GEAR, heli.K_TAIL * w * w * tail_pitch, share * heli.TAIL_DRAG * w * w / heli.TAIL_GEAR, 0.0, 0.0)]
     made = (Made(head, motor, (shape.canopy_half, shape.canopy_gap, 1.0), Wash()), Made(tail, None, (shape.boom_half, shape.boom_gap, 1.0), Wash()))
-    return Voice(hubs, 1, works, made, RODS[kind])
+    return Voice(hubs, 1, works, made, RODS[kind], hollow=loose.hollow(*shape.hollow))
 
 
 def _helicopter():
     """The helicopter's, as `coaxial.graphics.helicopter` draws it."""
     heli = importlib.import_module('machine.aircraft.helicopter.airframe')
     shape = Shape(CANOPY_HALF_M, CANOPY_GAP_M, (0.0, BOOM_UP_M, -heli.TAIL_M), TAIL_BOOM_HALF_M, TAIL_GAP_M, HEAD_RAD, TAIL_RAD, wheel_teeth(heli.MAIN_GEAR),
-                  CANOPY_GAP_M + BOOM_LOWER_M, FLAPS, BLADE_550_KG)
+                  CANOPY_GAP_M + BOOM_LOWER_M, FLAPS, BLADE_550_KG, loose.BELT_550, loose.BOOM_550, (CANOPY_LONG_M, CANOPY_HALF_M, SCOOPED_M))
     return _swashed('helicopter', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w))
 
 
@@ -205,7 +210,7 @@ def _heli700():
     half, top = max(at.half for at in heli_form.CANOPY), max(at.top for at in heli_form.CANOPY)
     shape = Shape(half, heli_form.DISC - top, (tail.x, tail.y - heli_form.DISC + heli.DISC_M, tail.z), heli_form.BOOM.r, abs(tail.x), HEAD_700_RAD, TAIL_700_RAD,
                   heli_form.GEARS.ring, heli_form.DISC - heli_form.BOOM.y, float(_CRAFTS['heli700']['flap_per_rev']),
-                  float(_CRAFTS['heli700']['blade_kg']))
+                  float(_CRAFTS['heli700']['blade_kg']), loose.BELT_700, loose.BOOM_700, (heli_form.CANOPY[0].z - heli_form.CANOPY[-1].z, half, SCOOPED_M))
     return _swashed('heli700', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w, seen.along, seen.level))
 
 
@@ -282,6 +287,6 @@ def air():
     return laws.air()._replace(least=acoustics.pa(FIELD_DB))
 
 
-def engine(hubs, within=None, seed=1):
-    """The engine `hubs` are heard by `within` an air, the world's where none is told; None where this host makes none."""
-    return sound.engine(hubs, within or air(), BODY, seed)
+def engine(hubs, within=None, seed=1, body=BODY):
+    """The engine `hubs` are heard by `within` an air, the world's where none is told, their airframe's noises coloured `body`; None where this host makes none."""
+    return sound.engine(hubs, within or air(), body, seed)

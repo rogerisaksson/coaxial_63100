@@ -6,7 +6,7 @@
 """
 import math
 
-from coaxial.audio import acoustics
+from coaxial.audio import acoustics, grit
 from machine.body import mechatronics
 from tools.cores import sound
 
@@ -30,7 +30,8 @@ LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics
         sound.RATE, *LET_GO, acoustics.GEAR_TENFOLD_DB / acoustics.TENFOLD_DB, acoustics.MESH_SECOND,
         *(float(k) for k, _share in acoustics.MOTOR_ORDERS), *(share for _k, share in acoustics.MOTOR_ORDERS), acoustics.ROUND_WASH,
         acoustics.needles_pa(1.0, RHO, C), 0.5 * (acoustics.NEEDLES_BY + 1.0), acoustics.needles_hz(1.0),
-        acoustics.JET, acoustics.JET_UP, acoustics.HOPS_M_S, acoustics.GRAINS, acoustics.RISES, acoustics.GRIT, acoustics.TURF, acoustics.WING_SLOPE, acoustics.PROPELLER_STALLS, acoustics.FLUTTER)
+        grit.JET, grit.JET_UP, grit.HOPS_M_S, grit.GRAINS, grit.RISES, grit.GRIT, grit.TURF, acoustics.WING_SLOPE, acoustics.PROPELLER_STALLS, acoustics.FLUTTER,
+        acoustics.TRIPS * acoustics.NU, acoustics.TRIPPED)
 
 
 def air(floor=sound.FLOOR, dull=sound.DULL_HZ, *, strays=acoustics.STRAYS):

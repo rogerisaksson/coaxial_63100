@@ -9,15 +9,39 @@
 #define ONE_PI 3.141592653589793
 /* How far over its edge what is paved goes on to be, m: a wave's own width there. */
 #define SD_KERB_M 0.3
-/* A uniform word's share of all there are; a grain's knock by its size's fourth power: few are large. */
-#define SD_A_WORD 2.3283064e-10f
-/* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q. */
-static const double sd_rings[SD_KNOCKS] = {3200.0, 4900.0, 7300.0, 10500.0};
-#define SD_RINGS_DAMP 0.25
+/* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q; what is loose in the craft strikes has its hub's. No
+   ring is laid lower than this, Hz. */
+static const double sd_rings[SD_GRAINED] = {3200.0, 4900.0, 7300.0, 10500.0};
+#define SD_BLADE_DAMP 0.25
+#define SD_RINGS_HZ   50.0
 /* Round a house's corner a sound comes whole, half of it, under so many Hz (Maekawa's screen, a way half a metre longer round it). */
 #define SD_ROUND_HZ 250.0
-/* So many stretches after the last grain nothing of it is left. */
-#define SD_RATTLES 12U
+/* So few knocks a second are none. */
+#define SD_NO_KNOCK 1e-9
+/* So deep in the ground a tip grinds as hard as it can, m; so many sparks fly a second then, each as hard as the tip is fast, Pa a metre off for a metre a
+   second; what of them there is where it mows grass, a share. All assumed: an angle grinder's. A blade the ground bends up lies on it longer than its circle
+   does: what is left of its scrape a stretch on; and what each of its beats has of that. A small one's on a runway, filmed (youtu.be/A1-3w8TaNmk), lies on for
+   half the time and scrapes as loud from 3 to 8 kHz, 12 dB less at 10. */
+#define SD_GRINDS_M 0.006
+#define SD_SPARKS   6000.0
+#define SD_GRINDS   0.11
+#define SD_MOWS     0.15
+#define SD_LIES_ON  0.55
+static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
+/* As it comes down on the ground it strikes: so hard, Pa a metre off for a metre a second down; up in so long and gone in so long, s; what there is of that under so
+   many Hz over what there is of all of it. A slow 700's, filmed (youtu.be/Fywa21L2xHA), is up in 2 ms, 10 dB down in as long, and lies within 11 dB from
+   500 Hz to 12 kHz. */
+#define SD_STRIKES  0.9
+#define SD_UP_S     0.0005
+#define SD_GONE_S   0.002
+#define SD_THUD_HZ  1500.0
+#define SD_THUDS    3.0f
+/* A uniform word's over the half of its span. */
+#define SD_A_HALF 4.6566129e-10f
+/* A disc that leans less than this has no lowest tip. */
+#define SD_LEVEL 1e-3
+/* So many stretches after the last knock nothing of it is left: a boom rings on. */
+#define SD_RATTLES 24U
 /* How wide what makes a craft's sound is, m: a round to the ground and back spreads it by its length over that. The least a belly is over the ground, m. A
    plate gives back what is over so many Hz: its half width's square over a wave's length and its way is three tenths there (Fresnel's). So little
    of a round is none. */
@@ -59,22 +83,28 @@ void sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives, d
   *hz = open_hz / (1.0 + (shut * ((open_hz / SD_ROUND_HZ) - 1.0)));
 }
 
-/** The blades' beats laid by the engine's samples a second: once, as the first grains come. */
+/** The beats laid by the engine's samples a second, the blades' and then each strung hub's two: once, as the first knock comes. */
 static void sd_rung(sd_engine_t *e)
 {
   sd_knock_t *n = &e->field.knock;
   (void)memset(n, 0, sizeof(*n));
-  n->damp = (float)SD_RINGS_DAMP;
   for (uint32_t k = 0U; k < SD_KNOCKS; k++)
   {
-    const float turn = (float)lm_tan_near((ONE_PI * sd_rings[k]) / e->air[SD_A_RATE]);
+    const uint32_t shell = (k < SD_GRAINED) ? 0U : (k - SD_GRAINED);
+    const double  *own = &e->laid[shell / 2U][SD_L_RINGS + (2U * (shell % 2U))];
+    const bool     blade = k < SD_GRAINED;
+    const bool     there = (shell / 2U) < e->hubs;
+    const double   hz = blade ? sd_rings[k] : (there ? own[0] : SD_RINGS_HZ);
+    const float    turn = (float)lm_tan_near((ONE_PI * fmax(hz, SD_RINGS_HZ)) / e->air[SD_A_RATE]);
     n->turn[k] = turn;
-    n->part[k] = 1.0f / (1.0f + (turn * (turn + n->damp)));
+    n->damp[k] = (float)(blade ? SD_BLADE_DAMP : (there ? own[1] : 1.0));
+    n->part[k] = 1.0f / (1.0f + (turn * (turn + n->damp[k])));
   }
 }
 
-/** The grains of a stretch into the ring of what is struck: from `from` to `to` of them a sample, each knocks once at one of the blades' beats. */
-static void sd_knocked(sd_engine_t *e, float from, float to, float loud)
+/** The grains of a stretch into the ring of what is struck: from `from` to `to` of them a sample, each knocks once at one of the blades' beats, by its size's fourth
+    power: few are large; of them the share `scrapes` off the ground; what is loose with them. */
+static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float scrapes)
 {
   sd_knock_t *n = &e->field.knock;
   uint32_t    x = e->field.dice;
@@ -83,15 +113,16 @@ static void sd_knocked(sd_engine_t *e, float from, float to, float loud)
     x ^= x << 13U;
     x ^= x >> 17U;
     x ^= x << 5U;
-    const float    many = from + ((to - from) * e->into[i]);
-    const float    word = (float)x * SD_A_WORD;
-    const float    size = (word < many) ? (word / many) : 0.0f;
-    const float    knock = ((size * size) * (size * size)) * (((x & 4U) != 0U) ? loud : -loud);
-    const uint32_t at = x % SD_KNOCKS;
-    float          sum = 0.0f;
+    const float many = from + ((to - from) * e->into[i]);
+    const float word = (float)x * SD_A_WORD;
+    const float size = (word < many) ? (word / many) : 0.0f;
+    float      *blow = e->field.loose.blows[i];
+    float       sum = 0.0f;
+    const uint32_t at = x % SD_GRAINED;
+    blow[at] += (((size * size) * (size * size)) * (((x & 4U) != 0U) ? loud : -loud)) * (1.0f + (scrapes * (sd_scrapes[at] - 1.0f)));
     for (uint32_t k = 0U; k < SD_KNOCKS; k++)
     {
-      const float in = ((k == at) ? knock : 0.0f) / (n->turn[k] * n->part[k]);
+      const float in = blow[k] / (n->turn[k] * n->part[k]);
       const float v1 = (n->held1[k] + (n->turn[k] * (in - n->held2[k]))) * n->part[k];
       const float v2 = n->held2[k] + (n->turn[k] * v1);
       n->held1[k] = (2.0f * v1) - n->held1[k];
@@ -103,20 +134,125 @@ static void sd_knocked(sd_engine_t *e, float from, float to, float loud)
   e->field.dice = x;
 }
 
-/** The grains thrown into the blades a stretch on, by the state the craft is heard in; silence into the ring where there are none. */
-void sd_gritted(sd_engine_t *e)
+/** The blades of hub `h` that lie on the ground now, `lies`, a bit each, and did not a stretch ago strike it: as fast as they come down on it off a disc that
+    `leans` so and is so `deep` in it, m. */
+static void sd_struck_down(sd_engine_t *e, uint32_t h, uint32_t lies, double deep, double leans)
+{
+  sd_field_t    *f = &e->field;
+  const uint32_t come = lies & ~f->lies[h];
+  const double   reach = e->laid[h][SD_L_RADIUS] * SD_TIPS;
+  const double   goes = reach * fabs(e->states[e->heard_row][(SD_HUB + (h * SD_OF_HUB)) + SD_H_OMEGA]);
+  f->thud[0] += (come != 0U) ? (float)((SD_STRIKES * goes) * sqrt(((2.0 * deep) * leans) / reach)) : 0.0f;
+  f->lies[h] = lies;
+}
+
+/** What a blow on the ground is heard as over the stretch, added to what is struck: noise that is up at once and soon gone, more of it low. */
+static void sd_thudded(sd_engine_t *e)
+{
+  sd_field_t *f = &e->field;
+  const double each = 1.0 / e->air[SD_A_RATE];
+  const float  keeps = (float)wbc_exp(-each / SD_GONE_S);
+  const float  up = (float)(1.0 - wbc_exp(-each / SD_UP_S));
+  const float  low = (float)(1.0 - wbc_exp(-((2.0 * ONE_PI) * SD_THUD_HZ) * each));
+  uint32_t     x = f->dice;
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    x ^= x << 13U;
+    x ^= x >> 17U;
+    x ^= x << 5U;
+    const float white = (float)(int32_t)x * SD_A_HALF;
+    f->thud[0] *= keeps;
+    f->thud[1] += up * (f->thud[0] - f->thud[1]);
+    f->thud[2] += low * (white - f->thud[2]);
+    e->struck[(e->at + (uint32_t)i) % SD_RING] += f->thud[1] * (white + (SD_THUDS * f->thud[2]));
+  }
+  f->dice = x;
+}
+
+/** How deep in the ground hub `h`'s blades are at end `a`, each a share of what has them grind as hard as they can: a tip goes by the lowest place of its
+    disc, that leans, and is as deep there as is told. Those that come down on it strike it. */
+static double sd_ground_into(sd_engine_t *e, uint32_t a, uint32_t h)
+{
+  const double  *laid = e->laid[h];
+  const double  *state = e->states[e->heard_row];
+  const double  *up = &state[SD_TURN + 3U];
+  const double  *axes = &laid[SD_L_AXES];
+  const double   reach = laid[SD_L_RADIUS] * SD_TIPS;
+  const double   one = reach * (((up[0] * axes[0]) + (up[1] * axes[1])) + (up[2] * axes[2]));
+  const double   other = reach * (((up[0] * axes[3]) + (up[1] * axes[4])) + (up[2] * axes[5]));
+  const double   deep = state[SD_ABOUT + SD_B_DEEP] - wbc_hypot(one, other);
+  const uint32_t blades = ((laid[SD_L_CLICKS] > 0.0) && (state[SD_ABOUT + SD_B_DEEP] > 0.0)) ? (uint32_t)laid[SD_L_BLADES] : 0U; /* those of a head */
+  double         in = 0.0;
+  uint32_t       lies = 0U;
+  for (uint32_t b = 0U; b < blades; b++)
+  {
+    const double turns = (e->told[a][0][h][SD_T_TURN] / (2.0 * ONE_PI)) + ((double)b / laid[SD_L_BLADES]);
+    const float  turn = (float)(turns - floor(turns + 0.5));
+    const double into = fmin(1.0, fmax(0.0, (deep - ((one * (double)sd_cos_turn(turn)) + (other * (double)sd_sin_turn(turn)))) / SD_GRINDS_M));
+    in += into;
+    lies |= (into > 0.0) ? (1U << b) : 0U;
+  }
+  sd_struck_down(e, h, lies, state[SD_ABOUT + SD_B_DEEP], wbc_hypot(one, other) / reach);
+  return in;
+}
+
+/** How far what lies under hub `h`'s lowest tip is paved, a share: under the craft's middle there is grass yet where its disc is on the runway. */
+static double sd_under_tips(const sd_engine_t *e, uint32_t h)
+{
+  const double *state = e->states[e->heard_row];
+  const double *turn = &state[SD_TURN];
+  const double *axis = &e->laid[h][SD_L_AXES + 6U];
+  const double  x = ((turn[0] * axis[0]) + (turn[1] * axis[1])) + (turn[2] * axis[2]);
+  const double  up = ((turn[3] * axis[0]) + (turn[4] * axis[1])) + (turn[5] * axis[2]);
+  const double  z = ((turn[6] * axis[0]) + (turn[7] * axis[1])) + (turn[8] * axis[2]);
+  const double  out = ((e->laid[h][SD_L_RADIUS] * SD_TIPS) * up) / fmax(wbc_hypot(x, z), SD_LEVEL);
+  return sd_hard(&e->field, e->field.which, state[SD_AT] + (out * x), state[SD_AT + 2U] + (out * z));
+}
+
+/** What the blades grind off the ground over the stretch to end `a`, put to so `many` knocks a second and all of them, each by how hard it is, `loud`: by
+    how fast their tips go, what is paved whole, grass by a share. How many a second. */
+static double sd_ground_off(sd_engine_t *e, uint32_t a, double *many, double *loud)
+{
+  double        ground = 0.0;
+  const double *state = e->states[e->heard_row];
+  for (uint32_t h = 0U; h < e->hubs; h++)
+  {
+    const double hard = SD_MOWS + ((1.0 - SD_MOWS) * sd_under_tips(e, h));
+    e->field.drags[h] = fmax(sd_ground_into(e, a, h), SD_LIES_ON * e->field.drags[h]);
+    const double sparks = (SD_SPARKS * hard) * e->field.drags[h];
+    const double goes = (e->laid[h][SD_L_RADIUS] * SD_TIPS) * fabs(state[(SD_HUB + (h * SD_OF_HUB)) + SD_H_OMEGA]);
+    ground += sparks;
+    *many += sparks;
+    *loud += sparks * (SD_GRINDS * goes);
+  }
+  return ground;
+}
+
+/** The grains thrown into the blades a stretch on to end `a`, by the state the craft is heard in, what is loose on that and what its tips grind;
+    silence into the ring where there is none of it. */
+void sd_gritted(sd_engine_t *e, uint32_t a)
 {
   sd_field_t   *f = &e->field;
   const double *state = &e->states[e->heard_row][SD_ABOUT];
-  const float   grains = (float)(state[SD_B_GRAINS] / e->air[SD_A_RATE]);
-  if ((grains > 0.0f) && (f->rattles == 0U))
+  const bool    shook = sd_shook(e);
+  double        many = 0.0;
+  double        hard = 0.0;
+  sd_rattled(e, &many, &hard);
+  hard *= f->loose.luck;
+  const double  ground = sd_ground_off(e, a, &many, &hard);
+  const double  all = state[SD_B_GRAINS] + many;
+  const float   loud = (float)(((state[SD_B_GRAINS] * state[SD_B_GRIT]) + hard) / fmax(all, SD_NO_KNOCK));
+  const float   grains = (float)(all / e->air[SD_A_RATE]);
+  const bool    knocks = (grains > 0.0f) || shook;
+  if (knocks && (f->rattles == 0U))
   {
     sd_rung(e);
   }
-  f->rattles = (grains > 0.0f) ? SD_RATTLES : (f->rattles - ((f->rattles > 0U) ? 1U : 0U));
+  f->rattles = knocks ? SD_RATTLES : (f->rattles - ((f->rattles > 0U) ? 1U : 0U));
   if (f->rattles > 0U)
   {
-    sd_knocked(e, f->grains, grains, (float)state[SD_B_GRIT]);
+    sd_knocked(e, f->grains, grains, loud, (float)(ground / fmax(all, SD_NO_KNOCK)));
+    sd_thudded(e);
   }
   else
   {

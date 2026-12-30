@@ -67,7 +67,7 @@ def states(kind, voice):
 def flown(kind):
     """The craft `kind` by the plan as a page has it played: a row a sample, the left ear and the right."""
     voice, out, frames = voiced.voice(kind), [], 0
-    engine = fields.outdoors(kind, voiced.engine(voice.hubs))
+    engine = fields.outdoors(kind, voiced.engine(voice.hubs, body=voice.body))
     if engine is None:
         raise RuntimeError('no C compiler here: no engine')
     score, rows = played.Score(engine, voice), list(states(kind, voice))

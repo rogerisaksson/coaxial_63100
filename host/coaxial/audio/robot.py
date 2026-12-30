@@ -257,7 +257,7 @@ class Voice:
         rubs = ((JEANS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (TEE_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (SHEETS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0),
                 (0.0, 1.0, TREAD_HZ, 0.0, 0.0))
         slow = tuple(SLOW_RAD_S if k == SLOW else v for k, v in enumerate(LAWS))
-        return slow, [v for joint in DRIVEN for v in _law(joint)], [v for rub in rubs for v in rub]
+        return slow, [v for joint in DRIVEN for v in _law(joint)], [v for rub in rubs for v in (*rub, 0.0)]
 
     def told(self, raw_):
         """A state (`raw`) as the score is told it (sound_score.h's RAW): each driven joint's rad/s since the state before, none where that is

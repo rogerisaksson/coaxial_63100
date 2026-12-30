@@ -9,6 +9,8 @@
 #define TWO_PI 6.283185307179586
 /* Under this there is no cloth. */
 #define SD_BARE 1e-30
+/* How narrow a wind's speed has to lie for a hollow to sing by it. */
+#define SD_SINGS 1.5
 
 /** Where a rotor's air stands: its wash now, the one its thrust holds in the end, m/s along that thrust. */
 typedef struct
@@ -78,6 +80,14 @@ static double sd_sunk(double wash, double along)
   return fmax(0.0, 1.0 - fabs(((-along * copysign(1.0, wash)) / fmax(fabs(wash), SD_CALM)) - 1.0));
 }
 
+/** What of a blade's hiss is there, a share, as it meets the air at `meets` under `lift`: its flow is torn at its edge, or smooth and still. */
+static double sd_tripped(const double *laws, const double *of, double meets, double lift)
+{
+  const double smooth = (laws[SD_G_TRIPS] * wbc_exp(-lift / laws[SD_G_TRIPPED])) / (fmax(meets, SD_CALM) * of[SD_W_CHORD]);
+  const double square = smooth * smooth;
+  return 1.0 / (1.0 + (square * square));
+}
+
 /** The hiss of a hub into its state `out`: Pegg's law by its tips' speed and its lift, louder and lower where its blades stall. */
 static void sd_hisses(const double *laws, const double *of, const sd_stand_t *stand, double omega, double thrust, double *out)
 {
@@ -85,7 +95,7 @@ static void sd_hisses(const double *laws, const double *of, const sd_stand_t *st
   const double part = sd_within((stand->surged - of[SD_W_STALLS]) / laws[SD_G_STALL_SPAN], 0.0, 1.0);
   const double stalled = (part * part) * (3.0 - (2.0 * part));
   const double lift = sd_within((of[SD_W_LIFT] * fabs(stand->more * thrust)) / (tip * tip), laws[SD_G_LEAST], laws[SD_G_MOST]);
-  out[SD_H_HISS] = ((of[SD_W_HISS] * ((tip * tip) * tip)) * sqrt(lift)) * wbc_exp(laws[SD_G_STALL] * stalled);
+  out[SD_H_HISS] = (((of[SD_W_HISS] * ((tip * tip) * tip)) * sqrt(lift)) * wbc_exp(laws[SD_G_STALL] * stalled)) * sd_tripped(laws, of, stand->meets, lift);
   out[SD_H_STALL] = stalled;
   out[SD_H_HUMP] = (of[SD_W_HUMP] * stand->meets) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * stalled));
 }
@@ -162,6 +172,17 @@ static double sd_upright(const double *raw, const double *axis)
   return ((up[0] * axis[0]) + (up[1] * axis[1])) + (up[2] * axis[2]);
 }
 
+/** How deep in the ground the lowest tips of the head `laid` go in the state `raw`, m: over it, or no head with grips, none. */
+static double sd_dips(const double *laid, const double *raw)
+{
+  const double *up = &raw[SD_TURN + 3U];
+  const double *at = &laid[SD_L_AT];
+  const double  upright = sd_upright(raw, &laid[SD_L_AXES + 6U]);
+  const double  high = raw[SD_AT + 1U] + (((up[0] * at[0]) + (up[1] * at[1])) + (up[2] * at[2]));
+  const double  low = (laid[SD_L_RADIUS] * SD_TIPS) * sqrt(fmax(0.0, 1.0 - (upright * upright)));
+  return (laid[SD_L_CLICKS] > 0.0) ? fmax(0.0, low - high) : 0.0;
+}
+
 /** What a rotor's `wash` throws into its blades, `up` m over the ground, its axis so far `upright`: how many grains a second, into `about`, and how
     hard a large one knocks there. The air that goes along the ground takes up what it is fast enough for, by its cube (Bagnold's); a disc that
     stands low has them through it. */
@@ -208,6 +229,14 @@ static double sd_parted(const double *laws, const double *through, uint32_t chor
   return (part * part) * (3.0 - (2.0 * part));
 }
 
+/** What of a hollow's hum a wind of `goes` over its mouth has it sing, a share: whole where that sheds as often as it hums, at `at` m/s, the less the further from
+    that; of any other noise, `at` none, all. */
+static double sd_sung(double goes, double at)
+{
+  const double off = SD_SINGS * ((fmax(goes, SD_CALM) / fmax(at, SD_CALM)) - (at / fmax(goes, SD_CALM)));
+  return (at > 0.0) ? (1.0 / wbc_hypot(1.0, off)) : 1.0;
+}
+
 /** A craft's state as its engine hears it, `row`, off what its flight tells of it, `raw`: how it moves as it is, each hub's sound by its
     laws, the airframe's noises by how fast the air goes past, or what rubs; how its limbs stand as it is. */
 void sd_voiced(sd_score_t *s, const double *raw, double *row)
@@ -244,6 +273,7 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     sd_passes(laws, of, &stand, &wash, omega, along, out);
     sd_sounded(laws, of, hub, s->engine->laid[h][SD_L_ORDERS + 1U], on, &out[SD_H_TONES]);
     sd_throws(laws, of, &stand, wash.now, up, sd_upright(raw, &s->engine->laid[h][SD_L_AXES + 6U]), &row[SD_ABOUT]);
+    row[SD_ABOUT + SD_B_DEEP] = fmax(row[SD_ABOUT + SD_B_DEEP], sd_dips(s->engine->laid[h], raw));
     out[SD_H_HISS] *= on;
     out[SD_H_PULL] *= on;
     out[SD_H_SLAP] *= on;
@@ -253,7 +283,7 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     const double *of = s->shed[k];
     const double  goes = wind + raw[SD_D_RUBS + k];
     const double  parts = (of[4] > 0.0) ? sd_parted(laws, &raw[SD_THROUGH], (uint32_t)of[4], raw[SD_D_RUBS + k]) : 0.0;
-    row[SD_FRAME + (2U * k)] = (of[0] * wbc_power(goes, of[1])) * wbc_exp(laws[SD_G_STALL] * parts);
+    row[SD_FRAME + (2U * k)] = ((of[0] * wbc_power(goes, of[1])) * wbc_exp(laws[SD_G_STALL] * parts)) * sd_sung(goes, of[5]);
     row[SD_FRAME + (2U * k) + 1U] = (of[2] * wbc_power(fmax(goes, SD_CALM), of[3])) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * parts));
   }
   (void)memcpy(&row[SD_LIMB], &raw[SD_D_LIMB], (size_t)(SD_LIMBS * SD_OF_LIMB) * sizeof(double));
