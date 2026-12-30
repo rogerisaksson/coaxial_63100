@@ -12,7 +12,7 @@ from machine.process import apart, fallen, felt, gaits, governed, sprung, worker
 from machine.world import physics, referee, steps
 from machine.body.figure import JOINTS
 from machine.senses import edge
-from machine.way import flight, peek, planner
+from machine.way import flight, indoors, peek, planner
 from machine.law import latent, modal, se2
 from machine.eyes import vision
 from machine.identify import wear, wear_movers, wear_told
@@ -95,7 +95,7 @@ def laid(s):
                              gym=s['gym'] if s.get('gym_name') == sprung.GYMS[0] else None,
                              tier=s.get('tier', 'in-process'))
     if was is not None:
-        g['planner'], g['vision'] = was['planner'], was['vision']
+        g['planner'], g['vision'], g['tread'] = was['planner'], was['vision'], was['tread']
     relaid = was is not None
     del was
     if s['walks']:
@@ -329,6 +329,7 @@ def _step_upright(s, g, world):
     else:
         g['fr'][modal.REST_ON] = 0.0
     flight.climbed(g, s['gym'], _wh.gait_told)
+    indoors.trodden(g, DT)
     governed.govern_twist(g, s['gym'], DT)
     if not non_law:
         _step_cocoon(s, g)
@@ -537,7 +538,8 @@ class Running(apart.Apart):
         """{'say': the gym's entry by its place, in place of what was to come} | {'walk': True}:
         the robot's walk from rest | {'entries': [(label, wire, names)]} | {'gym': one of GYMS} |
         {'text': orthokinematics, begun now} | {'push': (x, y, z) N, 'seconds': s} |
-        {'restart': True}: laid anew | {'record': a file's name, or None}: recorded (`watch.recorded`).
+        {'restart': True}: laid anew | {'record': a file's name, or None}: recorded (`watch.recorded`) |
+        {'tread': a share}: how softly it treads in its lodge (`machine.way.indoors`).
         Any other key is refused, said with the robot's state; one of OWN raises, nothing sent."""
         own = sorted(set(command) & set(OWN))
         if own:

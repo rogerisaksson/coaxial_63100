@@ -223,11 +223,17 @@ def _on_floor(g, command):
     told_floor(g, command['floor'])
 
 
+def _on_tread(g, command):
+    from machine.way import indoors
+    indoors.told(g, command['tread'])
+
+
 _TAIL_CMDS = {
     'heading': _on_heading,
     'push': _on_push,
     'grip': _on_grip,
     'floor': _on_floor,
+    'tread': _on_tread,
 }
 
 

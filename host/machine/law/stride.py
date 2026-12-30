@@ -87,6 +87,10 @@ FOLD_RAD = _G['fold_rad']
 #: A swinging sole's pitch is the rock's: its heel HEEL_UP further up behind the robot, its toes as much less
 #: up ahead.
 HEEL_UP = _G['heel_up']
+#: Told to tread softly, a sole's toes are down ahead: so much of the rock's pitch less than its toes are up else; it comes down over so much more of its swing;
+#: and it lands so much further back, m: on its toes first it bears ahead of its middle at once, and the robot, braked by that, went 0.1 m/s slower whatever it
+#: was asked: asked 0.2 it trod on the spot.
+TREAD_TOES, TREAD_FALL_U, TREAD_BACK_M = _G['tread_toes'], _G['tread_fall_u'], _G['tread_back_m']
 #: Sidestep pre-hold, first-step gate and lateral foot-placement lead parameters (`[gait.stride]`).
 SIDE_HOLD_DRIVE_X, SIDE_HOLD_LAT_X = _G['side_hold_drive_x'], _G['side_hold_lat_x']
 FIRST_DRIVE_X, FIRST_ASKED_X, FIRST_LAT_X, FIRST_TURN_X = (
@@ -231,19 +235,21 @@ def ducked(duck, held, stance, stood, dt):
     return np.array([latch, env]), -depth * np.array([env, (env - env0) / dt])
 
 
-def clears(u, flying, swung, high, tip, tipping, tilt, *, late, land, hurry=1.0):
+def clears(u, flying, swung, high, tip, tipping, tilt, *, late, land, hurry=1.0, tread=0.0):
     """A swinging sole's middle over the floor, m, its rate and acceleration (3, 2): lowest point `high` clear
     on a quintic over RISE_U and FALL_U (zero launch/landing acceleration), adding clearance for heel pitch
     (`tip`, `tipping`) and toe pitch (`tilt`, TOE_M eased over RISE_U), reaching down at REACH_M_S when `late`
     past the swing, descending over FALL_U to `land` - what of `land` lies under the floor it left, over PLACED_U:
-    asked 0.19 m down in the swing's last quarter the sole was 0.13 m over its tread as its clock ended."""
-    on, by = clip(u / RISE_U, 0.0, 1.0), clip((1.0 - u) / FALL_U, 0.0, 1.0)
+    asked 0.19 m down in the swing's last quarter the sole was 0.13 m over its tread as its clock ended -, TREAD_FALL_U more as it
+    is told to `tread` softly, a share: it met the floor on its way down at 0.55 m/s, before that way was over."""
+    fall = FALL_U + tread * TREAD_FALL_U
+    on, by = clip(u / RISE_U, 0.0, 1.0), clip((1.0 - u) / fall, 0.0, 1.0)
     eased = np.array([[on * on * on * (10.0 + on * (6.0 * on - 15.0)),
                        by * by * by * (10.0 + by * (6.0 * by - 15.0))],
                       [30.0 * on * on * (1.0 - on) * (1.0 - on) / RISE_U,
-                       -30.0 * by * by * (1.0 - by) * (1.0 - by) / FALL_U],
+                       -30.0 * by * by * (1.0 - by) * (1.0 - by) / fall],
                       [60.0 * on * (1.0 - on) * (1.0 - 2.0 * on) / (RISE_U * RISE_U),
-                       60.0 * by * (1.0 - by) * (1.0 - 2.0 * by) / (FALL_U * FALL_U)]])
+                       60.0 * by * (1.0 - by) * (1.0 - 2.0 * by) / (fall * fall)]])
     rate, down, toes = swung * hurry, np.maximum(tip, tilt), TOE_M * eased[0, 0]
     far = clip((1.0 - u) / PLACED_U, 0.0, 1.0)
     low = np.minimum(land, 0.0)

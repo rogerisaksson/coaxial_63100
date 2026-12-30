@@ -135,3 +135,29 @@ before, 9 of 13 for 12.
 - Landed near level it slapped: 2.3 to 3.2 of the weight for 1.9.
 - So the toes stand 8 degrees up as before. What it waits on is a heel lowered
   within 60 ms of the ball's touch.
+
+## A soft tread at home
+
+In its lodge the robot treads on its toes first, told so by its page
+(`machine.way.indoors`): whole from a pace inside the door, none past it, at a run
+or before a flight of steps. Not told, its walk is as it was, to the bit.
+
+| At 0.45 m/s | The walk | Softly |
+| --- | --- | --- |
+| The sole as it lands, deg toes up | 8 | -2 |
+| The sole's speed down, m/s | 0.62 | 0.20 |
+| The floor's push in the first 30 ms, N | 370 | 35 |
+| The knee as it lands and the most it bends then, deg | 6, 14 | 9, 13 |
+| Speed, m/s | 0.47 | 0.46 |
+
+- A sole met the floor on its way down, its swing nine tenths done, on its heel's
+  edge: 0.55 m/s there. With the toes down ahead instead it falls at 0.44; coming down
+  over 0.40 of its swing for 0.25, at 0.27; both, 0.19.
+- The heel is down 50 ms after the toes and bears two thirds: within the 60 ms the
+  walk's own ball first waited on. That was at 1.2 m/s, where it nodded the head;
+  a soft tread ends from 0.9 to 1.3 m/s asked.
+- On its toes a sole bears ahead of its middle at once, and that brakes. The robot
+  went 0.1 m/s slower whatever it was asked, and trod on the spot at 0.15: seven of
+  eight errands never came to their chair or door. The sole lands the whole offset of a
+  sole that does not roll, and 24 mm further back: 0.12, 0.26, 0.46 and 0.69 m/s
+  for 0.13, 0.25, 0.45 and 0.69 asked.

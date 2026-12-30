@@ -39,7 +39,7 @@ GYMS, entries = gyms.GYMS, gyms.entries
 named, tilt, staged, state = page.named, page.tilt, page.staged, page.state
 WALK_M_S, STEP_S, RECOVER_S = page.WALK_M_S, page.STEP_S, page.RECOVER_S
 HEARD = ('say', 'at', 'walk', 'entries', 'gym', 'text', 'push', 'seconds', 'restart', 'scenario', 'heading', 'twist',
-         'grip', 'charge', 'floor', 'link', 'hotswap', 'checkpoint')
+         'grip', 'charge', 'floor', 'tread', 'link', 'hotswap', 'checkpoint')
 ALIASES = {'#201': 'stand', '#202': 'sway', '#203': 'step', '#204': 'walk', '#205': 'walk_back', 'back': 'walk_back'}
 WALK = (('stand', 0.5), ('sway', 2.0), ('step', 5.0), ('walk', 9.0))
 BRAKE = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_targets (mode_axial_compression 0.04)'
@@ -215,7 +215,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          'solves': (solve_step, c_step.chain_laid(body, sensing, picked == 'stack')), 'sensed': sensing, 'told': np.zeros(len(ortho.MANIFOLDS)), 'weighed_w': observer.SOLES.copy(), 'emancipated': np.zeros(2), 'unanchored': np.ones(2), 'let_cap': np.full(2, np.inf), 'freed': np.zeros(2), 'emancipation': {'iota': np.zeros(2)}, 'held_ref': out[latent.REF][melt.LEGGED].copy(), 'q_open': s['q'].copy(), 'high': np.zeros(2), 'sat': 0.0, 'sat_off': 0.0, 'seat_on': 0.0, 'seat_near': 0.0, 'seat_f': np.zeros(4), 'knee_was': np.zeros(2), 'axial_off': 0.0, 'axial_was': float(out[latent.REF][modal.AXIAL]), 'rate_hz': RATE_HZ, 'observer': momentum.laid(body), 'field': field.laid(), 'inekf': inekf.laid(world.data.qpos[0:3], world.data.qpos[3:7]), 'registry': registry.laid(),
          '_arm_dq': np.zeros(len(q0)), '_arm_snag': np.zeros(len(q0)), '_free_arm': np.zeros(len(q0)),
          '_arm_f': np.zeros(len(q0)),
-         'things': (), 'things_at': -math.inf,
+         'things': (), 'things_at': -math.inf, 'tread': 0.0,
          'payloads': (), '_schema_com': (0.0, 0.0, 0.0),
          'eyes': int(physics.SIGHT > 0.0),
          'keep': camera.Camera(world) if (physics.CAMERA or physics.SIGHT) else None,

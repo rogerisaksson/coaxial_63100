@@ -1,6 +1,6 @@
 """How a sole rolls: the robot's rock pitches it, a knee folds before its swing, a standing heel rises.
 
-    tip, tipping, tipped = rocker.rocks(rock, rate, acc)    # each sole's pitch as the robot's rock has it
+    tip, tipping, tipped = rocker.rocks(rock, rate, acc, tread)    # each sole's pitch as the robot's rock has it
     damped = rocker.settles(kp, kd)                         # a swinging sole's pitch's damping, its landing's
     fold, short = rocker.folds(off, loads, bent)            # a knee's fold before its swing, rad and m
     rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, dip=dip, grip=grip)
@@ -18,14 +18,16 @@ import numpy as np
 from machine import libm
 from machine.body.figure import ANKLE_H, BALL, SHANK, THIGH
 from machine.law.poise import BIG, HALF_M, TINY, clip
-from machine.law.stride import ALONG, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, UP
+from machine.law.stride import ALONG, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, TREAD_TOES, UP
 from machine.stack.wbc import CONTACT_K
 
 
-def rocks(rock, rate, acc):
+def rocks(rock, rate, acc, tread=0.0):
     """Each sole's pitch as the robot's rock has it, rad, its rate and its acceleration: its heel up
-    behind the robot, its toes up ahead (`rock` the robot's rock's reference, `rate`, `acc` its own)."""
-    heel = ROCK_RAD * (1.0 + HEEL_UP * np.sign(LIMBS * rock))
+    behind the robot, its toes up ahead (`rock` the robot's rock's reference, `rate`, `acc` its own); as softly as it
+    is told to `tread`, a share, its toes down ahead instead, that meet the floor first."""
+    side = np.sign(LIMBS * rock)
+    heel = ROCK_RAD * (1.0 + HEEL_UP * side - tread * TREAD_TOES * np.maximum(-side, 0.0))
     return heel * LIMBS * rock, heel * LIMBS * rate, heel * LIMBS * acc
 
 

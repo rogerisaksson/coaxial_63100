@@ -27,7 +27,7 @@ from machine.body import gait
 from machine.senses import borne
 from machine.law import landings, latent, placing, poise, rocker, rocking, soled, stride, swing, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PLACED, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SOLED, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PLACED, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SOLED, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, TREAD, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
@@ -96,7 +96,7 @@ def ask(out, y, fr, a):
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR], np.abs(v[ALONG]) / om, om * np.pi / np.maximum(turns, TINY))
     rolled = stride.rolls(sway[ROCK])
-    cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest, strides=1.0 - placed, share=stride.lands(rolled))
+    cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi - np.array([fr[TREAD] * rolled * stride.TREAD_BACK_M, 0.0]), cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest, strides=1.0 - placed, share=stride.lands(rolled * (1.0 - fr[TREAD])))
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, np.maximum(stepping, placed)), stance=stance, dip=stride.dips(rolled))
     com = _risen(out, y, fr, a, (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
@@ -198,7 +198,7 @@ def _cleared(out, fr, a, rhythm, beat, pitch, floor, *, hurry, propped, aloft, s
     late = stride.lates(phi, turns, limbs, phi_w)
     a[RAISE] -= fr[DT] * turns / (2.0 * np.pi) * a[RAISE]
     lift2 = np.maximum(CLEAR_M * (1.0 + np.abs(out[latent.SWAY][LIFT])) + a[RAISE], top + 2.0 * CLEAR_M) * (1.0 - propped) + CLEAR_M * propped
-    return lift2, aloft * (stride.clears(u, np.maximum(flying, off), swung, lift2, tip, tipping, tilt, late=late, land=land, hurry=hurry)
+    return lift2, aloft * (stride.clears(u, np.maximum(flying, off), swung, lift2, tip, tipping, tilt, late=late, land=land, hurry=hurry, tread=fr[TREAD])
                            + HOT3[ALONG][:, None] * short_h)
 
 

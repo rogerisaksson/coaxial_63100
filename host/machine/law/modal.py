@@ -85,7 +85,9 @@ PLANTED = slice(MAP_N + 3, MAP_N + 5)
 REST_AT, REST_ON = slice(MAP_N + 5, MAP_N + 7), MAP_N + 7
 #: And whether the robot is told to climb the flight before it a step at a time (`machine.law.placing`), 0 or 1.
 CLIMBS = MAP_N + 8
-FRAME = MAP_N + 9
+#: And how softly it is told to tread (`worker.treads`), a share: none, on its heels as outdoors; all, its toes first, as in a house.
+TREAD = MAP_N + 9
+FRAME = MAP_N + 10
 #: The loop's ask, flat: each sole standing (1) or not; the robot's centre of mass's acceleration and
 #: each sole's, world; the pelvis's and the trunk's pitch wanted, rad; each knee's fold over its
 #: posture and its rate; whether a turn is asked; the robot's knees' bend with its height; its

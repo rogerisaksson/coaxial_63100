@@ -200,6 +200,7 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
     from machine.body import figure, peripherals
     from machine.rig import modes
     from machine.rig.routines import TYPES
+    from machine.way import indoors
     sp = peripherals.world()['sprung']
     drives = sum(len(s.actuators) for s in TYPES['gynoid'].body)
     st0, st1, st2, st3 = sp['boot_stages']
@@ -209,6 +210,7 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
         emu_told = (lambda share, words: step(st1 + (st2 - st1) * share, words)) if state.get('emu_port') else None
         body = state['body'] = ((taken(spec) if taken is not None else None)
                                 or made_world(spec, emu_factory=limb_cls, emu_told=emu_told))
+        body.send(tread=indoors.SOFTLY)
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz via FuSta Ethernet (%s)%s'
             % (figure.mass(), drives, getattr(body, 'endpoint', links.LOCALHOST),
                (', paced to the wall', ', flat out')[bool(state.get('max'))]))
