@@ -64,7 +64,7 @@ class Sky(helicopter.Sky):
         """One of the simulator's own steps, `dt` s: its blades on the mast for the cyclic `asked`, what turns in the frame, and what it is `pushed` by, N, and
         turned `about` its mast by, N m."""
         ahead, up, roll, (f_t, lift, wx, wy, wz, dk) = self._qv[3], self._qv[4], self._qv[5], pushed
-        self.mast = lets, rolls = mast_moment(self.mast, asked, (ahead, roll), w_m, dt)
+        self.mast = lets, rolls = tuple(self.whole * part for part in mast_moment(self.mast, asked, (ahead, roll), w_m, dt))
         x, y, z = gyred((ahead, up, roll), w_m)
         self._substep(f_t, lift, wx, wy, wz, dk, lets + x, ab1=about + self.brake + y, ab2=rolls + z, **self._wrench())
         self._scrubbed(dt)

@@ -3,7 +3,8 @@
     pa, falls_hz = cogging.cogs(slots, pole_pairs, can_m2, can_m, c)     # Pa peak at 1 m at a crawl, the Hz over which that falls
 
 The teeth pull as hard at any rate, and what a force shakes sounds by its acceleration, that over its mass: as loud at any rate, by the can's area, till a wave
-is no longer than the can round. Told by its rate, as the force wave is, a start was 30 dB under what a film of one has.
+is no longer than the can round. Told by its rate, as the force wave is, a start was 30 dB under what a film of one has. Assumed: a motor its board has let go
+cogs unheard (HELD_A).
 """
 import math
 
@@ -12,6 +13,8 @@ from coaxial.audio import acoustics
 #: What NASA's motor was (`acoustics.MOTOR_DB`): its Hz on its cogging's tone there, how many times a turn it cogs - the least common multiple of its slots and
 #: its poles -, and its can's radius, m.
 MEASURED_HZ, MEASURED_COGS, MEASURED_CAN_M = 7560.0, 84, 0.014
+#: Under this many amps its board has let it go (sound_law.c's SD_COGS_A).
+HELD_A = 0.1
 
 
 def falls_hz(across_m, c):

@@ -85,7 +85,8 @@
 #define SD_B_GRAINS 6U
 #define SD_B_GRIT   7U
 #define SD_B_DEEP   8U
-#define SD_STATE   (SD_ABOUT + 9U)
+#define SD_B_WHIPS  9U
+#define SD_STATE   (SD_ABOUT + 10U)
 /* A blade's tip over the radius its edgewise air is told at. */
 #define SD_TIPS 1.4285714285714286
 /* A hub's of a state: rad/s, N, N m, its hiss Pa at 1 m, that one's hump Hz, its gusts' share of its load and their Hz, how far

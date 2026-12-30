@@ -36,6 +36,13 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_GONE_S   0.002
 #define SD_THUD_HZ  1500.0
 #define SD_THUDS    3.0f
+/* Blades broken on something, that whip what lies about: how often a turn, and how loud by their tips' speed, Pa at 1 m for a m/s; the least of a hit's and what
+   the hardest have more, a share; how much of it the blade itself rings with. */
+#define SD_WHIPS_A_TURN 1.0
+#define SD_WHIPS        0.45
+#define SD_LIGHT        0.35f
+#define SD_HARD         2.2f
+#define SD_CRACKS       0.5f
 /* A uniform word's over the half of its span. */
 #define SD_A_HALF 4.6566129e-10f
 /* A disc that leans less than this has no lowest tip. */
@@ -146,6 +153,32 @@ static void sd_struck_down(sd_engine_t *e, uint32_t h, uint32_t lies, double dee
   f->lies[h] = lies;
 }
 
+/** What broken blades hit over a stretch, once a turn of the head or so and at no beat, by how fast they go: a blow, and the blade that rings with it; a few are
+    hard. Whether there was one. */
+static bool sd_whipped(sd_engine_t *e)
+{
+  sd_field_t   *f = &e->field;
+  const double *state = e->states[e->heard_row];
+  const double  omega = fabs(state[SD_HUB + SD_H_OMEGA]);
+  const double  often = ((state[SD_ABOUT + SD_B_WHIPS] * SD_WHIPS_A_TURN) * omega) * ((double)SD_STRETCH / ((2.0 * ONE_PI) * e->air[SD_A_RATE]));
+  uint32_t      x = f->dice;
+  x ^= x << 13U;
+  x ^= x >> 17U;
+  x ^= x << 5U;
+  const float word = (float)x * SD_A_WORD;
+  const bool  hits = (often > 0.0) && ((double)word < often);
+  if (hits)
+  {
+    const float luck = (float)((double)word / often);
+    const float hard = SD_LIGHT + ((SD_HARD * luck) * (luck * luck));
+    const float loud = (float)((SD_WHIPS * omega) * (e->laid[0][SD_L_RADIUS] * SD_TIPS)) * hard;
+    f->dice = x;
+    f->thud[0] += loud;
+    f->loose.blows[0][x % SD_GRAINED] += SD_CRACKS * loud;
+  }
+  return hits;
+}
+
 /** What a blow on the ground is heard as over the stretch, added to what is struck: noise that is up at once and soon gone, more of it low. */
 static void sd_thudded(sd_engine_t *e)
 {
@@ -243,7 +276,8 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   const double  all = state[SD_B_GRAINS] + many;
   const float   loud = (float)(((state[SD_B_GRAINS] * state[SD_B_GRIT]) + hard) / fmax(all, SD_NO_KNOCK));
   const float   grains = (float)(all / e->air[SD_A_RATE]);
-  const bool    knocks = (grains > 0.0f) || shook;
+  const bool    whips = sd_whipped(e);
+  const bool    knocks = (grains > 0.0f) || shook || whips;
   if (knocks && (f->rattles == 0U))
   {
     sd_rung(e);

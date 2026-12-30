@@ -43,12 +43,24 @@ class Sky(quad.Sky):
     #: what they hold the head back by now, and what of that its drive carries (`loads`).
     _way, _gear_drag = 1.0, (MAIN_GEAR, K_DRAG)
     dragged, brake, carries = UNDRAGGED, 0.0, 0.0
+    #: What of its energy its head gives each turn once it has struck and its blades whip what lies about, a share (`terminal.views.helicopter.wreck`).
+    whips = 0.03
+    #: Whether its blades are on (`bladed`), 1 or 0.
+    whole = 1.0
 
     def __init__(self, things=()):
         setattr(self, self._force_key, 0.0)
         init_sky(self, mjcf(things), SKID_M + FOOT_M, {'disc': GRAZE_M})
 
+    def bladed(self, whole):
+        """Whether its blades are on, that bear it where its disc comes on something and hold its frame against turning over: by a whole head's a wreck stood
+        upright on its skids."""
+        self.model.geom('disc').contype = self.model.geom('disc').conaffinity = int(whole)
+        self.whole = float(whole)
+
     def reset(self, at=(0.0, 0.0)):
+        if self.whips:
+            self.bladed(True)
         super().reset(at)
         setattr(self, self._force_key, 0.0)
         self.speeds, self.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
@@ -173,6 +185,16 @@ class Sky(quad.Sky):
         for _ in range(n):
             self._substep(f_t, lift, wx, wy, wz, dk, ab0, ab1=ab1 - self.brake, ab2=ab2, **self._wrench())
             self._scrubbed(dt / n)
+
+    def thrown(self, push, off):
+        """The frame hit once by its own blades: `push` N s in the world, `off` its hub, m, the world's ways."""
+        body, up, xm = 1, self._disc[0], self._xm
+        kg, about = self.model.body_mass[body], self.model.body_inertia[body]
+        (px, py, pz), (rx, ry, rz) = push, (off[0] + up * xm[1], off[1] + up * xm[4], off[2] + up * xm[7])
+        mx, my, mz = ry * pz - rz * py, rz * px - rx * pz, rx * py - ry * px
+        (ux, uy, uz, wx, wy, wz), (jx, jy, jz) = self._qv[:6], about
+        self.data.qvel[:6] = (ux + px / kg, uy + py / kg, uz + pz / kg, wx + (xm[0] * mx + xm[3] * my + xm[6] * mz) / jx,
+                              wy + (xm[1] * mx + xm[4] * my + xm[7] * mz) / jy, wz + (xm[2] * mx + xm[5] * my + xm[8] * mz) / jz)
 
     def _wrench(self):
         """What its tips on the ground pull its frame by, as a step is told it (`quad.Sky._substep`)."""

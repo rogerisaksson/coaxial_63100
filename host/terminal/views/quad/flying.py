@@ -93,13 +93,13 @@ def stood(sky, route, law, flight, begun):
     law.update(aerokin.stood(sky, route['card'][route['row']][1]))
 
 
-def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
-    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`); CRASH_S on, the craft on its spot, its
+def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun, falls=None):
+    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`, or as `falls` has it); CRASH_S on, the craft on its spot, its
     rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where
     none does."""
     flight['wreck']['for'] += dt
     if flight['wreck']['for'] < qflight.CRASH_S:
-        qflight.fallen(rotors, sky, flight, dt)
+        (falls or qflight.fallen)(rotors, sky, flight, dt)
         return
     pads = [k for k, waits in enumerate(route['plan']['waits'][:route['row'] + 1]) if 'fit' in waits]
     aerobatics.begun(route, max(pads, default=0), clock)

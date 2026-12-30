@@ -36,7 +36,8 @@
 #define SD_D_FIELD  0U
 #define SD_D_WIND   1U
 #define SD_D_CROWNS 3U
-#define SD_RAW      (SD_D_ABOUT + 4U)
+#define SD_D_WHIPS  4U
+#define SD_RAW      (SD_D_ABOUT + 5U)
 /* What its limbs bear, told apart: so many a second, so many kept. */
 #define SD_PASS_HZ 1000.0
 #define SD_PASSES  4096U

@@ -13,7 +13,7 @@ class Sky(hsky.Sky):
     """The 4-wing Dune ornithopter in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'yaw_force', (SHOULDER_Y, WING_SPAN)
-    _kind = 'ornithopter'
+    _kind, whips = 'ornithopter', 0.0
     _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
     _turns, _drags = (0, 1), (1.0, 1.0)
 

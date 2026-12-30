@@ -204,6 +204,8 @@ class Sky:
 
     """A frame that lies where it is told: what it struck, whether its gates stand."""
 
+    whips = 0.0
+
     def __init__(self):
         self.hit, self.gates = None, False
 

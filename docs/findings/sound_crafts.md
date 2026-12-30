@@ -141,6 +141,21 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
 - A gust that has a wind louder has it higher too, by the cube root of how much: what
   the canopy, the boom and the skids shed wanders so.
 
+## A crash
+
+A helicopter that struck let its motor go and ran down in silence for four seconds,
+upright on its skids. A film of one stuck on a full throttle has no knock before it
+strikes, then 12 to 58 a second for as long as its motor turned it, 5 to 90 ms apart
+and at no beat.
+
+- The board does not know at once: the drive goes on at the speed it was asked for 2.5 s,
+  on all 90 A, then is let go. The broken blades hit something about once a turn, each turn
+  takes 3 % of what the head holds, and their stumps drag it to a stand in 3.7 s.
+- The first blade to go throws the frame over. Two things held it upright that a broken head
+  has not: the disc's bearing on the ground, and the blades' own hold of the mast.
+- 30 to 66 knocks a second now, the widest tenth of the gaps six times the middle one. They
+  stand out more than the film's, whose motor is a loud one.
+
 ## What stands about it
 
 - A wall gives a sound back: a way to the ear's image behind it, as much of it as

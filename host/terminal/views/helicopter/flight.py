@@ -15,6 +15,7 @@ from typing import Any
 
 from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, budget, course, flightpack, helicopter, pull, senses, sweep, weather
+from terminal.views.helicopter import wreck
 from terminal.views.quad import drives, flight as qflight, flying
 from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, step_bus_and_heat, step_drives, struck
 
@@ -108,7 +109,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if flight.get('wreck') is not None:
-        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft))
+        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft), falls=wreck.whipped if sky.whips else None)
         return CRASHED
     told: Any = senses.told(flight.get('eyes'), frame)
     share = have / (aerokin.HEADROOM * flight['top'])

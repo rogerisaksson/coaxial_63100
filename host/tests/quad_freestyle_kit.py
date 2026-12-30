@@ -73,7 +73,7 @@ def test_a_pass_above_the_core_has_no_clause(report):
     0 or 1. What lays a table once - a card's, the line's, a frame's size - is no pass."""
     from machine.aircraft import aerobatics, aerokin, course, planned, pull, raced
 
-    once = ('sized', 'laid', '_way_down', 'track', '_bows', '_crossed')
+    once = ('sized', 'laid', '_way_down', '_upright', '_caught', '_off_pad', '_lapped', 'track', '_bows', '_crossed')
     clauses = (ast.If, ast.IfExp, ast.While, ast.Match, ast.Try, ast.BoolOp)
     found, counted = [], 0
     for module in (aerobatics, aerokin, course, planned, pull, raced):

@@ -95,13 +95,23 @@ def turned(rotor, dt):
     return stated(rotor)
 
 
-def fallen(rotor, volts, dt):
-    """A rotor let go of a pass: run down on its propeller's drag, and to a stand on what rubs: on the drag alone, that goes by its speed's square, a
-    helicopter's head crept on for more than a minute."""
+def stuck(rotor, volts, dt, rubs=0.0):
+    """A pass of a rotor whose craft has struck and whose board does not know yet: its loop at the speed it was asked, against what its blades hit, `rubs` N m. One
+    not driven falls."""
+    if rotor['run'] != DRIVEN or rotor['fault'] is not None:
+        fallen(rotor, volts, dt, rubs)
+        return
+    _laid(rotor, volts, rubs=rubs)
+    turned(rotor, dt)
+
+
+def fallen(rotor, volts, dt, rubs=0.0):
+    """A rotor let go of a pass: run down on its propeller's drag, on `rubs` N m that its blades hit, and to a stand on what rubs always: on the drag alone, that
+    goes by its speed's square, a helicopter's head crept on for more than a minute."""
     freed(rotor)
     rm = rotor.get('rotor', pull.ROTOR)
     stops = rm.j * rotor['w'] / dt                          # what rubs brings it to a stand, and never round the other way
-    _laid(rotor, volts, rubs=max(-RUBS_NM, min(RUBS_NM, stops)))
+    _laid(rotor, volts, rubs=max(-RUBS_NM - rubs, min(RUBS_NM + rubs, stops)))
     turned(rotor, dt)
 
 

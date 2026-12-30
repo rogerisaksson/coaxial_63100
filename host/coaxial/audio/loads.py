@@ -91,7 +91,7 @@ class Motor:
         """The tones, Pa at 1 m, at `w` rad/s of its shaft on `amps`."""
         loud, (cogs, falls) = acoustics.force_wave_pa(self.slots, self.pairs, self.can_m2, w, abs(amps) * self.flux), self.cogs
         *waves, (last, _share) = acoustics.MOTOR_ORDERS
-        cogged = cogs / math.hypot(1.0, last * self.pairs * w / math.tau / falls) * min(1.0, abs(w) / SLOW_RAD_S)
+        cogged = cogs / math.hypot(1.0, last * self.pairs * w / math.tau / falls) * min(1.0, abs(w) / SLOW_RAD_S) * min(1.0, abs(amps) / cogging.HELD_A)
         return (*(loud * share * _kept(k * self.pairs * w) for k, share in waves), cogged * _kept(last * self.pairs * w))
 
 
@@ -161,8 +161,8 @@ class Voice(NamedTuple):
         ups = [max(0.0, high + _raised(stands, hub.at)) for hub in self.hubs]
         loads = [filmed(made.part, load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath),
                         watt) for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
-        field, x, z, crowns = raw[told.ABOUT:told.RAW]
-        about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads), max(_dips(hub, stands, high) for hub in self.hubs))
+        field, x, z, crowns, whips = raw[told.ABOUT:told.RAW]
+        about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads), max(_dips(hub, stands, high) for hub in self.hubs) * (1.0 - whips), whips)
         return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
                            shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen), self.hollow)), about)
 

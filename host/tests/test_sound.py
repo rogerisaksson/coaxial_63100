@@ -17,6 +17,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from sound_field_kit import TESTS as FIELD_TESTS
+from sound_grains_kit import test_grains_knock_in_low_blades
 from sound_loose_kit import TESTS as LOOSE_TESTS
 from sound_noise_kit import (test_a_wing_hisses_from_where_it_is, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
                              test_the_wings_beat_is_heard)
@@ -25,7 +26,7 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
 from sound_robot_kit import TESTS as ROBOT_TESTS
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
-from starts_kit import test_a_motor_is_heard_from_its_first_turn
+from starts_kit import test_a_motor_is_heard_from_its_first_turn, test_a_motor_on_a_silent_brake
 from structure_kit import HOST, Report
 from coaxial.audio import acoustics, fields, loads, score, voiced
 from machine.solver import aero
@@ -36,6 +37,8 @@ from tools.sim import soundbench as bench
 OUT = fields.around('heli700')
 #: Where among a hub's places how far its blades are stalled is told (sound_places.h's SD_H_STALL).
 STALL = 10
+#: Where in a state the grains in its blades are told, how hard they are after it (SD_B_GRAINS); from when the crafts told here have struck, s.
+GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -84,32 +87,6 @@ def test_the_air_and_the_blades_are_the_tables(r):
                                    'GROUND': len(sound.Ground._fields) - 1 + 2 * size.limbs, 'ROOM': len(sound.Room._fields), 'FIELDS': sound.FIELDS,
                                    'FIELD_OWN': len(OUT.laid()) - sound.FIELDS * len(OUT.fields[0].laid()), 'FIELD_LAID': len(OUT.fields[0].laid())}
         r.check("sound_places.h's places are the binding's", all(said['SD_' + k] == v for k, v in mine.items()), mine)
-
-
-def test_a_motor_on_a_silent_brake(r):
-    """No propeller: its loudest tone twice its electrical frequency, to the line, louder by its speed and by its load as its
-    winding's flux grows beside its magnets', and nothing heard between its tones, on a gear of no whole ratio either."""
-    of, hub = bench.motor()
-    x = bench.Rig([hub]).recorded(bench.braked(bench.steps(bench.SPEEDS), lambda _t: bench.BRAKE_NM), bench.STEP_S * 4)
-    levels = [bench.level_db(bench.step_of(x, k)) for k in range(4)]
-    lines = [bench.line_db(bench.step_of(x, k), 2.0 * of.pairs * w / math.tau) for k, w in enumerate(bench.SPEEDS)]
-    off = max(abs(at - 2.0 * of.pairs * w / math.tau) for (_db_, at), w in zip(lines, bench.SPEEDS))
-    r.check('its tone is at 14 a turn, whatever its speed', off < 1.0 and all(whole - line[0] < 0.5 for whole, line in zip(levels, lines)),
-            '%.2f Hz off at the most, %s dB' % (off, ' '.join('%.1f' % v for v in levels)))
-    x = bench.Rig([hub]).recorded(bench.braked(lambda _t: bench.BRAKE_RAD_S, bench.steps(bench.LOADS)), bench.STEP_S * 5)
-    levels = [bench.level_db(bench.step_of(x, k)) for k in range(5)]
-    want = [20.0 * math.log10(math.hypot(1.0, acoustics.ARMATURE * of.flux * bench.amps_of(bench.BRAKE_RAD_S, nm))) for nm in bench.LOADS]
-    r.check('... louder by its load, its winding beside its magnets',
-            all(abs((a - levels[0]) - (b - want[0])) < 0.3 for a, b in zip(levels, want)) and levels[-1] - levels[0] > 8.0,
-            ' '.join('%.1f' % v for v in levels))
-    f, p = bench.spectrum(bench.step_of(x, 4))
-    tones = [k * of.pairs * bench.BRAKE_RAD_S / math.tau for k, _share in acoustics.MOTOR_ORDERS]
-    apart = np.all([np.abs(f - hz) > 40.0 for hz in tones], axis=0) & (f > 100.0) & (f < 20000.0)
-    r.check('... and nothing between its tones', p[apart].sum() < 1e-5 * p.sum(), '%.1f dB under' % (10.0 * math.log10(p[apart].sum() / p.sum())))
-    x = bench.Rig([hub._replace(orders=(2 * of.pairs * bench.UNEVEN,))]).recorded(_still(sound.Load(bench.GEARED_RAD_S, 0.0, 0.0, tones=(0.1,))), 1.0)
-    f, p = bench.spectrum(x[4800:])
-    apart = np.abs(f - 2 * of.pairs * bench.UNEVEN * bench.GEARED_RAD_S / math.tau) > 20.0
-    r.check('... geared 10.1 to 1 it is as whole', p[apart].sum() < 1e-5 * p.sum(), '%.1f dB under' % (10.0 * math.log10(p[apart].sum() / p.sum())))
 
 
 def test_a_propeller_on_the_bench(r):
@@ -265,7 +242,7 @@ def _flown(kind, voice, t, fast=9.0, up=5.0):
     vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
     return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
-            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0]
+            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S)]
 
 
 def test_a_crafts_state_is_told_as_it_loads(r):
@@ -273,7 +250,7 @@ def test_a_crafts_state_is_told_as_it_loads(r):
     helicopter's rotors take the power their thrust does, by a figure of merit a rotor can have: a tail told its most torque at any
     pitch hums over its whole craft."""
     least = np.full(sound.STATE, 1e-6)
-    least[-2:] = 1.0, 1e-3                                       # a grain a second, as its wash begins to throw them
+    least[GRAINS:GRAINS + 2] = 1.0, 1e-3                         # a grain a second, as its wash begins to throw them
     least[sound.MOVES + STALL:sound.MOVES + sound.HUBS * sound.OF_HUB:sound.OF_HUB] = 1e-3         # ... and a thousandth of a stall
     for kind in voiced.KINDS:
         voice, told, off = voiced.voice(kind), voiced.voice(kind), 0.0
@@ -320,7 +297,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, *LOOSE_TESTS, *ROBOT_TESTS]
+         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, test_grains_knock_in_low_blades, *LOOSE_TESTS, *ROBOT_TESTS]
 
 
 def main(argv=None):

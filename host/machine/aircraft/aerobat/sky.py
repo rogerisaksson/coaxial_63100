@@ -16,7 +16,7 @@ class Sky(hsky.Sky):
     """The 3D aerobatic monoplane in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
-    _kind = 'aerobat'
+    _kind, whips = 'aerobat', 0.0
     _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
     _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
 

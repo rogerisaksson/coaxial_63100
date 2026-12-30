@@ -32,7 +32,7 @@ air, the ground and each craft's own ways add: [the crafts out of doors](sound_c
   motor's own cogging there, so no tone of the inverter's is told apart.
 - An outrunner of 12 slots and 14 poles is loudest at twice its electrical
   frequency, 14 a turn: 38.8, 47.1, 53.2 and 56.6 dB at 2 m at 100, 250, 467
-  and 650 rad/s; at 467, 52.2 dB with no load and 63.0 at 3.4 N m. The law is
+  and 650 rad/s, and at a crawl by its cogging, 84 a turn, 49 dB of the 50 at 100 rad/s; at 467, 52.2 dB with no load and 63.0 at 3.4 N m. The law is
   laid on one measured motor of that kind (NTRS 20160009054, figure 7b); the
   growth with the load is that motor's 10 dB under a propeller.
 

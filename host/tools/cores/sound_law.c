@@ -9,6 +9,8 @@
 #define TWO_PI 6.283185307179586
 /* Which of a motor's tones is its cogging's. */
 #define SD_COGGED (SD_MOTOR - 1U)
+/* Under this many amps its board has let it go, and it runs down quietly: swept down with that, its cogging grew as a rotor stopped. */
+#define SD_COGS_A 0.1
 /* Under this there is no cloth. */
 #define SD_BARE 1e-30
 /* How narrow a wind's speed has to lie for a hollow to sing by it. */
@@ -162,7 +164,8 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
   if (of[SD_W_COGS] > 0.0)
   {
     const double hz = ((laws[SD_G_TIMES + SD_COGGED] * of[SD_W_PAIRS]) * w) / TWO_PI;
-    tones[SD_COGGED] = (of[SD_W_COGS] / wbc_hypot(1.0, hz / of[SD_W_COG_HZ])) * clear[SD_COGGED];
+    const double held = fmin(1.0, fabs(hub[SD_D_AMPS]) / SD_COGS_A);
+    tones[SD_COGGED] = ((of[SD_W_COGS] / wbc_hypot(1.0, hz / of[SD_W_COG_HZ])) * held) * clear[SD_COGGED];
   }
   const double mesh = (order * fabs(hub[SD_D_OMEGA])) / TWO_PI;
   tones[SD_MOTOR] = (gear * on) * sd_let_out(of, mesh);
@@ -221,6 +224,8 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   about[SD_B_RUSTLE] = laws[SD_G_LEAF_HZ] * told[SD_D_CROWNS];
   about[SD_B_WIND] = told[SD_D_WIND];
   about[SD_B_WIND + 1U] = told[SD_D_WIND + 1U];
+  about[SD_B_WHIPS] = told[SD_D_WHIPS];
+  about[SD_B_DEEP] *= 1.0 - told[SD_D_WHIPS]; /* broken blades have no tips to go by */
   about[SD_B_GRIT] /= fmax(about[SD_B_GRAINS], SD_BARE); /* the mean of those blades' that have them */
   if (f->there)
   {
