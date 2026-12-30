@@ -207,7 +207,7 @@ class Core:
         speeds, controls, forces, bound = self.se3(
             state, turn, spin, u, r_des, w_ff, f_des, stunt=stunt, inv=inv, rate=rate, along=along, reach=reach, limits=limits,
             a_ff=a_ff, falling=law.get('doing') is not None)
-        if not stunt and float(row.get('skim', 0.0)) <= 0.0:    # a stunt's turn is fed forward none, and tips on the ground turn it besides: nothing to lay the observer's along
+        if not stunt and not row.get('skim'):    # a stunt's turn is fed forward none, and tips on the ground turn it besides: nothing to lay the observer's along
             learnt(self, a_ff, dt, WO_TURN, WO_WIND)
         self.Controls = speeds + controls
         r11_up, place = (1.0 - 2.0 * inv) * turn[1][1], aerokin.asked_at(law, row)
