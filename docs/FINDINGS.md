@@ -293,6 +293,7 @@ Six firmware defects, no hardware fault:
 | What the host compiles, and compiled for nothing | [findings/builds.md](findings/builds.md) |
 | The robot's law compiled from numpy: numpy's orders, the parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
 | The dual-domain kernel: the momentum observer, the steps, the tests in the lodge | [findings/kernel.md](findings/kernel.md) |
+| The robot's loops' phase margin: the tool that reads it, the monitor on the robot, the text's rollback | [findings/margin.md](findings/margin.md) |
 | The robot's seat: where a sit lands the robot, the Coulomb slide as the step's ask, a seat as two points | [findings/seat.md](findings/seat.md) |
 | The robot on the floor: sat down onto it, scooted there, lain on it | [findings/floor.md](findings/floor.md) |
 | The robot's arms at a doorway: caught round a post and freed, how it keeps its line through | [findings/doorway.md](findings/doorway.md) |

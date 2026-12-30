@@ -69,7 +69,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
     from tools.cores.wbc import wrench_step
     g = sprung.laid(sprung.STACK_EVERY)
     sprung.walked(g)
-    python, apart, tied = clipped.step, {1: [], 2: []}, []
+    python, apart, when = clipped.step, {1: [], 2: []}, {1: [], 2: []}
 
     def both(body, s, ask):
         ours, theirs = python(body, s, ask), wrench_step(body, s, ask, c)
@@ -79,8 +79,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
             apart[soles].append(max(float(np.abs(ours['tau'] - theirs['tau']).max()) if soles == 1 else 0.0,
                                     float(np.abs(ours['qacc'] - theirs['qacc']).max()),
                                     max(abs(x - y) for x, y in zip(ours['bears'], theirs['bears']))))
-            if soles == 2 and apart[2][-1] >= SHARED_APART:
-                tied.append(g['t'])
+            when[soles].append(g['t'])
         return ours
 
     g['solves'] = (both, g['solves'][1])
@@ -89,6 +88,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
     report.check("striding on one sole the step in C is machine.stack.wrench's within %.0e" % APART,
                  len(apart[1]) > 500 and max(apart[1]) < APART,
                  '%.1e N m, rad/s^2 or N apart at most over %d solves' % (max(apart[1], default=math.nan), len(apart[1])))
+    tied = [t for t, far in zip(when[2], apart[2]) if far >= SHARED_APART]
     ties = [t for k, t in enumerate(tied) if not k or t - tied[k - 1] > TIE_S]
     report.check('and on two, within what they share, but at a tie of two sharings',
                  len(apart[2]) > 100 and len(ties) <= TIES and max(apart[2]) < TIE_APART,

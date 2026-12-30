@@ -162,7 +162,7 @@ static void build_qp_h(const wbc_blas_t *blas, wbc_schema_t *ws, const wbc_schem
   {
     for (int b = 0; b < fz; b++)
     {
-      double acc = (a == b) ? SCHEMA_REG_EPS : 0.0;
+      double acc = 0.0;
 
       for (int j = 0; j < nsyn; j++)
       {
@@ -171,7 +171,7 @@ static void build_qp_h(const wbc_blas_t *blas, wbc_schema_t *ws, const wbc_schem
 
         acc += ws->z_mat[(j * fz) + a] * w * ws->z_mat[(j * fz) + b];
       }
-      ws->h_qp[(a * nvar) + b] = acc;
+      ws->h_qp[(a * nvar) + b] = acc + ((a == b) ? SCHEMA_REG_EPS : 0.0);
     }
   }
   for (int r = 0; r < kr; r++)

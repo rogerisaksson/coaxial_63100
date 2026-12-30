@@ -243,6 +243,14 @@ law and step take the support. The robot's scenarios: [scenarios](scenarios.md).
   `ischial-seated` origin (`SEAT_HIP = 1.48 rad`) and pitch column
   (`SEAT_PITCH = 0.55`) against sensed pelvis pitch, and `chain.tasks` /
   `wbc_chain_tasks.c` apply `POSTURE_KD` to the hung sagittal hip.
+- One lie for every thigh was not enough. A robot whose hop back on the seat
+  lands 15 mm shorter sits with its hips 226 mm behind the front edge for 247.
+  So sat the thighs lie 1 deg steeper, and the hips were asked 1.42 and 1.49 deg
+  off them. The hung hip is asked where its own thigh lies now, up to 2.5 deg
+  off the origin's (`SEAT_LIE`, `LIE_RAD`), and unslewed as its knee is: 0.52 to
+  0.80 deg off at each of five sittings. The righting spring is as it was, and
+  the pelvis leans 3.4 deg back for 2.8. Slewed, the ask trailed the leg it
+  follows: 0.87 and 1.02 deg.
   `test_chair_seated` holds 7 of 7 (the free 5 kg lodge chair at 5.68 deg
   trunk pitch and 0.0 mm hand gap, `chair_behind` 3 of 3 wobbles, and
   `stroked` +-0.05 m 2 of 2).

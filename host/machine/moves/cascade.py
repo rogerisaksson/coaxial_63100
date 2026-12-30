@@ -36,7 +36,11 @@ HANG = kernel.node('xform-sit-on-chair-or-stool', 'limb-hang')
 SEATED = kernel.read()['canonical-posture-soa-atlas']['postures']['ischial-seated']
 SEAT_HIP = float(SEATED['origin-q0']['coxofemoral'])
 SEAT_PITCH = float(SEATED['modal-basis-columns']['mode-pitch-attitude']['coxofemoral'])
-PASSIVE_LEG = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+#: How a thigh lies on a seat, rad: its hip's bend less the robot's pelvis's pitch as that origin was laid, a chair's front edge 247 mm ahead
+#: of its hips; and how far off that a seat holds one - the edge 45 mm nearer or further turns it 2.5 deg.
+SEAT_LIE, LIE_RAD = 1.527, 0.044
+#: A hung leg's joints asked where they are, not slewed there: its hip on the seat's lie, its knee, its ankle and that one's roll.
+PASSIVE_LEG = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
 #: A hung leg's passive pendulum's damping, 1/s - twice its ratio its eigenfrequency, the robot's shank's own
 #: (test_bedside): its knee and ankle go as gravity swings them, damped so (`wrench._maps`).
 HANG_RATE = (2.0 * HANG['passive-pendulum-dynamics']['damping-ratio']
@@ -205,11 +209,13 @@ def _leant(knee, high):
     return libm.arctan2(-behind, high) + libm.arctan2(modal.THIGH * libm.sin(knee), modal.SHANK + modal.THIGH * libm.cos(knee))
 
 
-def _level(sensed):
+def _level(hips, sensed):
     """A hung leg's hip, rad (`canonical-posture-soa-atlas`'s `ischial-seated`): the thigh lies along the seat at the
     seated origin (`SEAT_HIP`), turning by the pitch column (`SEAT_PITCH`) with the pelvis's sensed pitch `sensed` so
-    the hip keeps a righting spring on the pelvis while following the seat."""
-    return modal.FLEX[0] * (SEAT_HIP + SEAT_PITCH * sensed)
+    the hip keeps a righting spring on the pelvis while following the seat: where on it the robot sat down, its hips `hips`
+    tell - 17 mm nearer the front edge a thigh lies 1 deg steeper, and asked the one lie its hip was asked 1.5 deg off it."""
+    lies = modal.FLEX[0] * hips - sensed
+    return modal.FLEX[0] * (SEAT_HIP + np.clip(lies - SEAT_LIE, -LIE_RAD, LIE_RAD) + SEAT_PITCH * sensed)
 
 
 def _placed(said, high, back):
@@ -284,7 +290,7 @@ def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     aim = (1.0 - told_up) * (fr[modal.PITCH0][0] + modal.PITCH_RAD * out[latent.REF][modal.PITCH]) + told_up * sensed
     hip = modal.FLEX[0] * (knee - lean + aim)
     ankle = (1.0 - bed) * modal.FLEX[2] * lean + bed * laid[modal.CHAIN[:, 2]]
-    level = _level(sensed)
+    level = _level(q[modal.CHAIN[:, 0]], sensed)
     chain = np.stack([hip + hung * (level - hip), modal.FLEX[1] * knee,
                       ankle + hung * (q[modal.CHAIN[:, 2]] - ankle)], axis=1)
     # both legs at once, each element's ops as a leg's alone (their joints apart): 20 numpy calls where 10

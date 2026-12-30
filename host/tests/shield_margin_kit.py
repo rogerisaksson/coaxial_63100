@@ -162,12 +162,15 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
         hip_walk_on = sim_margin.online('left_hip', walk=True, settle=13.0)
         g_walk = sprung.laid(sprung.STACK_EVERY)
         sprung.walked(g_walk)
-        while g_walk['t'] < margin.SETTLE_S + 3 * margin.CYCLE_S + 1.0:
-            sprung.passed(g_walk)
+        heard = []
+        for turns in (3, 3 + len(margin.PROBED)):         # the hip's turn is the third, and the third again: one alone lies 10 deg off the next
+            while g_walk['t'] < margin.SETTLE_S + turns * margin.CYCLE_S + 1.0:
+                sprung.passed(g_walk)
+            heard.append(g_walk['margin']['got']['left_hip'])
         t_deg = sprung.tilt(g_walk)
         got_names = sorted(g_walk['margin']['got'])
         scale = (g_walk['margin']['kd'], g_walk['margin']['gamma'])
-        hip_live = g_walk['margin']['got']['left_hip']
+        hip_live = sim_margin.meant(heard)
         w_db_err = max(abs(r[1]['gain_db'] - hip_walk_off[1]['gain_db']) for r in (hip_walk_on, hip_live))
         w_deg_err = max(abs(r[1]['margin_deg'] - hip_walk_off[1]['margin_deg']) for r in (hip_walk_on, hip_live))
         walk_match = (w_db_err < 2.5 and w_deg_err < 10.0

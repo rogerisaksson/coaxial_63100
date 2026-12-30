@@ -33,7 +33,7 @@ def _twin_eval_s(a, d, h, r0, dr, sv):
     rad = r0 + sv * dr
     if w2 > sr.W2_EPS:
         dist = math.sqrt(w2)
-        return dist - rad, w / dist
+        return dist - rad, w * (1.0 / dist)                 # as the C divides once: w / dist parts from that in its last bit
     gaps = h - np.abs(q)
     jm = int(np.argmin(gaps))
     nw = np.zeros(3)
@@ -252,7 +252,8 @@ def _twin_try_row(rows, minv, jrow, state, info):
     rate = float(blas.mm(jrow, v))
     qdd0 = float(blas.mm(jrow, qacc0))
     c_vec = blas.mm(minv[act], jrow)
-    reach = max(float(np.maximum(c_vec * blo, c_vec * bhi).sum()), sr.REACH_MIN)
+    # one after another, as the C sums them: numpy's own sum goes by pairs, and parts from it in the last bit
+    reach = max(float(blas.mm(np.ones(len(blo)), np.maximum(c_vec * blo, c_vec * bhi))), sr.REACH_MIN)
     closing = max(0.0, -rate)
     h_val = clr - float(state['floor_room']) - min((closing * closing) / (2.0 * reach), closing * float(state['horizon']))
     sh = perm * (-float(state['kd']) * rate - float(state['kp']) * h_val - qdd0)

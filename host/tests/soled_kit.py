@@ -22,7 +22,9 @@ def test_the_trailing_sole_steps_as_the_other_lands(report):
     worker.close_session(s)
     t, soles = np.array(at)[:, 0], np.array(at)[:, 1:]
     flies = (soled.bears(soles).sum(axis=1) == 0) & (t > 2.6)
-    down = int(np.flatnonzero(flies[:-1] & ~flies[1:])[-1]) + 1 if flies.any() else 0
+    # The leap's own flight, 0.23 s, the longest: walking on, both soles go unladen for a pass or two as one lands on the other's heels.
+    flights = np.flatnonzero(np.diff(np.r_[False, flies, False].astype(int))).reshape(-1, 2)
+    down = int(flights[np.argmax(np.ptp(flights, axis=1))][1]) if len(flights) else 0
     begins = np.flatnonzero((soles[down:] == soled.SWINGS).any(axis=1))
     late = float(t[down + begins[0]] - t[down]) if len(begins) else math.inf
     report.check('the first sole down, the other swings within two passes, and the robot walks on', fell is None and flies.any() and late <= 0.007,
