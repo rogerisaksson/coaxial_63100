@@ -120,7 +120,7 @@ class Room(NamedTuple):
 class Field(NamedTuple):
 
     """What stands where a craft flies (sound_places.h's SD_FIELD_LAID): `boxes` that give a sound back, each (its middle's x, its height, its middle's z,
-    half as wide, half as deep), m; one it flies through, its `hall`, or None; what is `paved`, each (its middle's x and z, its way, rad from z
+    half as wide, half as deep), m; one of them it flies through, its `hall`, or None, that is no screen: it is heard through its windows; what is `paved`, each (its middle's x and z, its way, rad from z
     toward x, half as long, half as wide); `trees`, each (its crown's middle, how loud its leaves are over a tree's)."""
 
     boxes: tuple = ()
@@ -130,7 +130,7 @@ class Field(NamedTuple):
 
     def laid(self):
         """The places laid one after another."""
-        boxes = [(x, up, z, wide, 0.0, deep) for x, up, z, wide, deep in self.boxes]
+        boxes = [(x, up, z, wide, float((x, up, z, wide, deep) != self.hall), deep) for x, up, z, wide, deep in self.boxes]
         hall = [(x, up, z, wide, 0.0, deep) for x, up, z, wide, deep in (self.hall,) if up] if self.hall else []
         paved = [(x, z, math.cos(way), math.sin(way), long_, wide) for x, z, way, long_, wide in self.paved]
         rows = [_filled(boxes, BOXES, OF_BOX), _filled(hall, 1, OF_BOX), _filled(paved, PAVES, OF_BOX), _filled(self.trees, TREES, OF_TREE)]

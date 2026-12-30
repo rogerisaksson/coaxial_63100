@@ -185,8 +185,8 @@
 #define SD_LINES   64U
 #define SD_LINE    (16U * SD_STRETCH)
 
-/* The fields a craft flies over: what stands on each - boxes, each its middle x, its height, its middle z, half as wide along x, none, half as
-   deep along z, the last a hall that is flown into; what is paved, each its middle x and z, its way's cosine and sine, half as long and half as
+/* The fields a craft flies over: what stands on each - boxes, each its middle x, its height, its middle z, half as wide along x, whether it is shut to
+   what goes through - a hall is heard through its windows -, half as deep along z, the last a hall that is flown into; what is paved, each its middle x and z, its way's cosine and sine, half as long and half as
    wide; trees, each its crown's middle and how loud its leaves are over a tree's -; two walls a box can give a sound back, those on its ear's
    side; the lanes its leaves have of the noise. What comes of it to an ear, a row each: the walls', the trees', the weather's wind's, that ear's own
    way's: how late at either ear, samples, how loud there. The ends kept of when what is heard had left; how many times the wind in the crowns is
@@ -197,6 +197,7 @@
 #define SD_BOXES  4U
 #define SD_OF_BOX 6U
 #define SD_HALVES 3U
+#define SD_CLOSED 4U
 #define SD_TREES  17U
 #define SD_OF_TREE 4U
 #define SD_HALL   SD_BOXES

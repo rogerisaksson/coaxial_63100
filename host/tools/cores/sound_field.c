@@ -9,13 +9,12 @@
 /* A wave's length at 1 kHz, m: by it and its two legs a way back off a wall takes so much of that (Fresnel's), and this more, m. */
 #define SD_WAVE_M 0.34
 #define SD_BRIM_M 0.3
-/* How near a hall's wall its inside begins, m. */
-#define SD_DOOR_M 0.5
-/* So much of what a hall sounds inside is heard outside it, by how far off its middle is, m: its windows' area's root - two of 2.6 m - over one of eight
-   pi. */
-#define SD_LETS_OUT 0.73
-/* So long a way through a house is a house in the way, m. */
-#define SD_THROUGH_M 0.7
+/* A hall's window, three metres square, lets a sound through as it fills the ball round what is before it, either way: half as loud so far off, m. Let in
+   within half a metre of the wall, the hall's ring struck in as an ear flew through one. */
+#define SD_WINDOW_M 0.7
+/* A sound bends round a house, over it or beside it (Maekawa's screens): half shut off by so much of a way round, m, half a wave at 1.7 kHz. By how long
+   its way through the house was, a craft was cut off as it came behind one. */
+#define SD_BENDS_M 0.1
 /* A wind at an ear falls off by a second pole over so many times its Hz: 32 dB down four octaves over that it was measured. In a basket it flutters at so
    much of its Hz more slowly, a share: what is small in the air stays outside. */
 #define SD_SOFT   2.5
@@ -83,43 +82,47 @@ static double sd_in(double x)
   return 0.5 + ((0.5 * x) / sqrt(1.0 + (x * x)));
 }
 
-/** How far inside the box `box` a `place` is, a share. */
+/** How much of a hall `box` a `place` has through its windows, a share: all of it inside; none where there is no hall. */
 static double sd_inside(const double *box, const double *place)
 {
-  const double x = sd_in((box[SD_HALVES] - fabs(place[0] - box[0])) / SD_DOOR_M);
-  const double z = sd_in((box[SD_HALVES + 2U] - fabs(place[2] - box[2])) / SD_DOOR_M);
-  return (x * z) * sd_in((box[1] - place[1]) / SD_DOOR_M);
+  const double x = fmax(0.0, fabs(place[0] - box[0]) - box[SD_HALVES]);
+  const double y = fmax(0.0, place[1] - box[1]);
+  const double z = fmax(0.0, fabs(place[2] - box[2]) - box[SD_HALVES + 2U]);
+  return fmin(1.0, box[1]) / (1.0 + (wbc_hypot(wbc_hypot(x, z), y) / SD_WINDOW_M));
 }
 
-/** How far the boxes of the field stand between `from` and `to`, a share: the longer the straight way goes through one. */
+/** How much longer a way from `from` to `to` is round the box `box` than straight, m: over it or past the nearer of its sides. */
+static double sd_round(const double *box, const double *from, const double *to)
+{
+  const double x = to[0] - from[0];
+  const double z = to[2] - from[2];
+  const double far = fmax(wbc_hypot(x, z), SD_BRIM_M);
+  const double at = (((box[0] - from[0]) * x) + ((box[2] - from[2]) * z)) / (far * far);
+  double       left = 0.0;
+  double       right = 0.0;
+  for (uint32_t c = 0U; c < 4U; c++)
+  {
+    const double off[2] = {(box[0] + (((c % 2U) == 0U) ? box[SD_HALVES] : -box[SD_HALVES])) - from[0],
+                           (box[2] + ((c < 2U) ? box[SD_HALVES + 2U] : -box[SD_HALVES + 2U])) - from[2]};
+    const double aside = ((off[0] * z) - (off[1] * x)) / far;
+    left = fmax(left, aside);
+    right = fmax(right, -aside);
+  }
+  const double under = fmax(0.0, box[1] - (from[1] + ((to[1] - from[1]) * at)));
+  const double deep = ((at > 0.0) && (at < 1.0)) ? fmin(fmin(left, right), under) : 0.0;
+  return ((0.5 * deep) * deep) * ((1.0 / fmax(at * far, SD_UNDER_M)) + (1.0 / fmax((1.0 - at) * far, SD_UNDER_M)));
+}
+
+/** How far the boxes of the field that are shut stand between `from` and `to`, a share. */
 static double sd_shut_off(const sd_field_t *f, const double *from, const double *to)
 {
-  double through = 0.0;
-  double far2 = 0.0;
-  for (uint32_t i = 0U; i < 3U; i++)
-  {
-    far2 += (to[i] - from[i]) * (to[i] - from[i]);
-  }
+  double round = 0.0;
   for (uint32_t k = 0U; k < SD_BOXES; k++)
   {
     const double *box = f->boxes[f->which][k];
-    const double  middle[3] = {box[0], 0.0, box[2]};
-    const double  half[3] = {box[SD_HALVES], box[1], box[SD_HALVES + 2U]};
-    double        in = 0.0;
-    double        out = 1.0;
-    for (uint32_t i = 0U; i < 3U; i++)
-    {
-      const double goes = to[i] - from[i];
-      const double each = copysign(fmax(fabs(goes), 1e-6), goes);
-      const double one = ((middle[i] - half[i]) - from[i]) / each;
-      const double other = ((middle[i] + half[i]) - from[i]) / each;
-      in = fmax(in, fmin(one, other));
-      out = fmin(out, fmax(one, other));
-    }
-    through += fmax(0.0, out - in);
+    round += box[SD_CLOSED] * sd_round(box, from, to);
   }
-  const double part = (through * sqrt(far2)) / SD_THROUGH_M;
-  return part / (1.0 + part);
+  return round / (round + SD_BENDS_M);
 }
 
 /** How many ends before `now` what the ear had straight by then had left the craft at its time `left`, sought from `back` on. */
@@ -320,10 +323,8 @@ void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear)
   sd_blown_past(e, end, ear, state);
   sd_wooded(e, end, ear, state);
   const double *hall = f->boxes[f->which][SD_HALL];
-  const double  off = fmax(wbc_hypot(wbc_hypot(ear[0] - hall[0], ear[2] - hall[2]), ear[1] - (0.5 * hall[1])), fmax(hall[SD_HALVES + 2U], SD_UNDER_M));
-  const double  inside = sd_inside(hall, ear);
   f->open[end][0] = (float)sd_inside(hall, craft);
-  f->open[end][1] = (float)(inside + ((1.0 - inside) * (SD_LETS_OUT / off)));
+  f->open[end][1] = (float)sd_inside(hall, ear);
   f->shut[end] = sd_shut_off(f, craft, ear);
   const double under = craft[1] / fmax(craft[1] + ear[1], SD_BRIM_M); /* where on its way it is off the floor */
   f->hard[end] = sd_hard(f, f->which, craft[0] + ((ear[0] - craft[0]) * under), craft[2] + ((ear[2] - craft[2]) * under));

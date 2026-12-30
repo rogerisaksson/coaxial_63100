@@ -13,8 +13,8 @@ from tools.cores import sound
 RUNWAY_HALF_M = 1.35
 #: Where a tree's needles are heard from, a share of its crown's height up it: a cone's side's middle.
 CROWN_MIDDLE = 1.0 / 3.0
-#: What of a sound a hall's boards take, a share, and over how many Hz it lasts half as long: bare ones, assumed.
-HALL_TAKES, HALL_HZ = 0.12, 4000.0
+#: What of a sound a hall's boards take, a share, and the grass it stands on, and over how many Hz it lasts half as long: a barn's, assumed.
+HALL_TAKES, GRASS_TAKES, HALL_HZ = 0.2, 0.4, 4000.0
 #: The kinds that fly their course on the airfield too.
 AT_HOME = ('aerobat',)
 #: Each craft's belly as drawn, m: the disc it is as wide as, half across, and how far under its middle.
@@ -43,11 +43,11 @@ def _field(of):
 
 
 def hall():
-    """The course's hall as a room (`tools.cores.sound.Room`): what its boards take, and its windows whole."""
+    """The course's hall as a room (`tools.cores.sound.Room`): what its boards take, its grass, and its windows whole."""
     x, z, wide, deep, wall, ridge = grounds.HALLS[0]
     large = wide * deep * 0.5 * (wall + ridge)
     open_m2 = sum(side * side for gx, _up, gz, _way, side in grounds.GATES if abs(gx - x) <= 0.5 * wide and abs(abs(gz - z) - 0.5 * deep) <= grounds.WALL_M)
-    takes = HALL_TAKES * (2.0 * wide * deep + 2.0 * (wide + deep) * wall) + open_m2
+    takes = HALL_TAKES * (wide * deep + 2.0 * (wide + deep) * wall) + GRASS_TAKES * wide * deep + open_m2
     return sound.Room(acoustics.room_share(takes), acoustics.lasts_s(large, takes, C), HALL_HZ, large)
 
 

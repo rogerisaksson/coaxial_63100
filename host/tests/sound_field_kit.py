@@ -23,11 +23,12 @@ BREEZE_M_S = 3.0
 EAR = (0.0, 1.7, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 #: Nothing about a craft: its field, its trees' Pa and Hz, the wind, its Hz, its grains and a large one's knock.
 NOTHING = (0.0,) * sound.ABOUT
+#: So far off a hall's window half of what it rings with is heard, m (SD_WINDOW_M).
+WINDOW_M = 0.7
 #: What is heard is read from here on, s.
 FROM_S = 0.5
-#: Stands of trees recorded in a wind (archive.org's aporee_16970, 18873, 30123, 45007, 46235, two of pines on youtu.be: -_5njZSnbCQ, GXcTqPjpIAM), 2
-#: to 8 kHz: how deep that swells from one 10 ms to the next within 4 s, a share of its mean, and its fourth power over its square's, within a second:
-#: the least and the most of the seven.
+#: Seven stands of trees recorded in a wind (archive.org's aporee_16970, 18873, 30123, 45007, 46235; pines, youtu.be/-_5njZSnbCQ and GXcTqPjpIAM), 2 to 8
+#: kHz: how deep that swells from one 10 ms to the next within 4 s, a share of its mean; its fourth power over its square's, within a second.
 STANDS_SWELL, STANDS_PEAK = (0.23, 0.61), (3.02, 3.44)
 #: The two of pines' third octaves, dB of the loudest's, by how many times what their needles shed at: 470 and 662 Hz as the colour was fitted.
 PINES = {0.6: (-6.5, -10.5), 0.85: (-2.1, -6.6), 1.2: (-0.6, -2.0), 1.7: (0.0, -0.1), 2.4: (-0.7, -1.8), 3.4: (-3.2, -7.0), 4.8: (-5.8, -13.2), 6.8: (-7.1, -12.0),
@@ -119,6 +120,8 @@ def test_a_wall_gives_a_sound_back(r):
     free = _heard(_field(), _still(0.0, 1.7, 20.0), 3.0, noises=hiss)[:, 0]
     off = [_third(shut, hz) - _third(free, hz) for hz in (100.0, 2000.0)]
     r.check('a house in the way leaves the bass and takes the treble', -8.5 < off[0] < -4.5 and -30.0 < off[1] < -18.0, '%+.1f dB at 100 Hz, %+.1f at 2 kHz' % tuple(off))
+    edge = [_third(_heard(_field((side, 6.0, 10.0, 8.0, 2.0)), _still(0.0, 1.7, 20.0), 1.5, noises=hiss)[:, 0], 2000.0) for side in (8.1, 7.5, 7.0, 6.0)]
+    r.check('... little by little as it comes behind its corner', all(1.0 < a - b < 9.0 for a, b in zip(edge, edge[1:])), ' '.join('%.1f' % v for v in edge) + ' dB')
 
 
 def test_a_sound_stands_under_a_low_belly(r):
@@ -297,8 +300,8 @@ def _hall():
 
 
 def test_a_hall_rings_as_it_is_flown_through(r):
-    """In the course's hall a craft is as loud all about as its boards and its windows leave it; outside its windows let a little of that out; what
-    was struck in there is heard for as long as the hall rings, and outdoors not at all."""
+    """In the course's hall a craft is as loud all about as its boards and its windows leave it; outside, as much as a window lets out; out in the open
+    not at all."""
     room, (x, z), deep = _hall()
     outdoors, hiss, inside = fields.around('heli700'), ((1.0, 1000.0),), (1.0,) + NOTHING[1:]
     def heard(at, ear):
@@ -322,9 +325,10 @@ def test_a_hall_rings_as_it_is_flown_through(r):
     alone = 1.0 / math.dist(middle, near[:3])
     got, want = heard(middle, near), math.hypot(alone, room.loud)
     r.check('in the hall it is as loud as its boards leave it', abs(20.0 * math.log10(got / want)) < 2.0, '%.2f Pa, %.2f by its boards' % (got, want))
-    far = (x, 1.7, z - deep - 20.0, *EAR[3:])
-    got, alone = heard(middle, far), 1.0 / math.dist(middle, far[:3])
-    r.check('... outside a little of it comes out', 1.05 * alone < got < 1.6 * alone, '%.3f Pa, %.3f straight' % (got, alone))
+    for off in (1.0, 5.0, 25.0):                              # a window is so much of the ball round what is before it
+        far = (x, 1.7, z - deep - off, *EAR[3:])
+        got, want = heard(middle, far), math.hypot(1.0 / math.dist(middle, far[:3]), room.loud / (1.0 + off / WINDOW_M))
+        r.check('... %.0f m outside its window as much as that lets out' % off, abs(20.0 * math.log10(got / want)) < 1.5, '%.3f Pa, %.3f by its size' % (got, want))
     got = heard((x, 2.5, z - 60.0), far) * math.dist((x, 2.5, z - 60.0), far[:3])
     r.check('... and out in the open none', 0.88 < got < 1.03, '%.3f of what comes straight' % got)
 

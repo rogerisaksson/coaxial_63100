@@ -190,7 +190,7 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   the 700's does and less. One blade of the two bears 2 % more.
 - Where the flow leaves a wing it is 10 dB louder at a third of its Hz: by the
   lift it would have as it goes through the air, its propeller's wash with it. In
-  that wash the aerobat's wheels, legs and tail stand too.
+  that stand the aerobat's wheels, legs and tail.
 
 ## A start and a stop
 
@@ -214,12 +214,13 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 
 - A wall gives a sound back: a way to the ear's image behind it, as much of it as
   the wall is wide and high enough for (Fresnel's), read off what was heard
-  straight by when it left, so an echo has a doppler of its own. The hangar's lie
-  10 to 20 dB under a craft over the runway.
-- A house in the way is a screen: 6 dB under 250 Hz, the treble gone.
-- The course's hall, 750 m3 of boards, rings for 1.7 s. A craft in it is behind
-  its roof to the page's eye, 13 m off, and what comes out of the windows is as
-  loud as what comes straight.
+  straight by when it left: an echo has a doppler of its own. The hangar's lie 10
+  to 20 dB under a craft.
+- A house in the way is a screen: 6 dB under 250 Hz, the treble gone, little by
+  little as the way round it grows.
+- The course's hall, 750 m3 of boards on grass, rings for 0.9 s. A window lets
+  that through as it fills the ball round one, either way. Let in at the wall it
+  was heard as an effect.
 - Under a low belly a sound goes to the ground and back and stands: +6 dB at
   1.2 kHz with the craft's middle 0.2 m over the pad, higher the lower it is,
   gone at 0.7 m. On the pad and the runway alone: grass takes the treble a belly
