@@ -35,9 +35,9 @@ on:
         description: whose turn it is on which platform (host/tools/dev/spread.py); the run's number where empty
         default: ''
       carry:
-        description: keep the robot's C this run builds for the runs after, as a push to main does
+        description: keep the robot's C this run builds for the runs after (host/tools/dev/handed.py)
         type: boolean
-        default: false
+        default: true
       measure:
         description: every suite to its end, none cut - the runner's measure
         type: boolean
@@ -203,7 +203,7 @@ jobs:
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
           enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
-      # And what the run that gated this very commit on its branch built: that branch's cache is not main's to read.
+      # And what the run that gated this very commit built, else the newest any gate did: each uploads its sets.
       - run: python tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA" ../build/hosttest
         shell: bash
         working-directory: host
@@ -437,7 +437,7 @@ jobs:
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
           enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
-      # And what the run that gated this very commit on its branch built: that branch's cache is not main's to read.
+      # And what the run that gated this very commit built, else the newest any gate did: each uploads its sets.
       - run: python tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA" ../build/hosttest
         shell: bash
         working-directory: host
@@ -487,7 +487,7 @@ jobs:
           echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key
           tar -cf carried.tar -C build hosttest && rm -rf build/hosttest
           python3 host/tools/dev/carried.py union build/hosttest carried.tar
-      - if: always() && env.CARRY && matrix.alone
+      - if: always() && env.CARRY && matrix.alone && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: build/hosttest
@@ -537,9 +537,9 @@ jobs:
       - if: ${{ cancelled() }}
         run: python3 host/tools/dev/given.py drop ${{ needs.mac.outputs.runs }}
 
-  # What the run's jobs built of the robot's C, kept for the runs after: a push to main's, or a run asked so. A
-  # platform's jobs' builds in an entry a kind of processor (host/tools/dev/carried.py union): each library's
-  # newest, none a week old. Packed and saved on ubuntu-latest: a cache's write waits on no scarce machine.
+  # What the run's jobs built of the robot's C, kept for the runs after: a platform's jobs' builds in a set a kind
+  # of processor (host/tools/dev/carried.py union), uploaded by every gate and, main's alone, laid in GitHub's cache:
+  # that is full at 10 GB. Packed and saved on ubuntu-latest: it waits on no scarce machine.
   carried:
     if: ${{ always() && needs.workflow.outputs.carry && !inputs.machine }}
     needs: [workflow, arch-x86-64, arch-arm64]
@@ -567,7 +567,7 @@ jobs:
           [ ${#tars[@]} -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
           python3 host/tools/dev/carried.py union build/hosttest "${tars[@]}"
           echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
-      - if: steps.laid.outputs.key
+      - if: steps.laid.outputs.key && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: build/hosttest
@@ -598,7 +598,7 @@ jobs:
           [ ${#mtars[@]} -gt 0 ] || exit 0
           python3 host/tools/dev/carried.py union-meshes .cache/compiled "${mtars[@]}"
           echo "kept=1" >> "$GITHUB_OUTPUT"
-      - if: steps.meshes.outputs.kept
+      - if: steps.meshes.outputs.kept && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: .cache/compiled
