@@ -96,14 +96,14 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
     route['seen'] = dict(aerokin.seen(law, told, dt, sphere, top), spent=spent)
     spun = all(r['run'] == drives.DRIVEN and r['w'] >= getattr(craft, 'SPUN_RAD_S', -math.inf) for r in rotors)
-    name, row = aerobatics.fly(route, clock, qflight.words(law, spent, fit), spun)
+    name, row = aerobatics.fly(route, clock, qflight.words(law, spent, fit), spun, drives.standing(rotors))
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
     flight.update(pull=have, share=share, row=row)
-    waits = route['plan']['waits'][route['row']]
+    waits = aerobatics.waited(route, clock)
     if not qflight.readied(rotors, sky, flight, waits, dt, craft):
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
     if 'fit' in waits and not fit:

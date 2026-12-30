@@ -15,16 +15,19 @@
    does. */
 static const double sd_bends[SD_FORKS] = {6.267, 17.55, 1.0, 1.0};
 static const double sd_stiffens[SD_FORKS] = {6.5, 17.6, 0.19, 1.0};
-/* How much of an even load along the blade each has: its shape's mean over its square's; of a twist, by how far before its spar it lies. */
-static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 0.1};
+/* How much of an even load along the blade each has: its shape's mean over its square's. */
+static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
 /* One over the Q of the swing in the plane, the bolt's friction and little of the air's; of the twist, and how much of that a stalled blade's lift gives
-   back to it, coming late: more than all of it, so it flutters, till its load swings by this share. */
+   back to it, coming late: more than all of it, so it flutters, till its load swings by this share - a blade that twists by so much of its load; a stiffer
+   one's by as much less. */
 #define SD_IN_PLANE 0.03
 /* No beat is laid over this share of the samples a second it is reckoned at. */
 #define SD_FASTEST  0.4
 #define SD_TWISTED  0.05
 #define SD_FEEDS    0.25
 #define SD_MOST     0.35
+#define SD_GIVING   0.12
+#define SD_STIFF    1e-3
 
 /** Blade `b` of hub `hub`'s swings, no two of its hub's alike, laid for a stretch by how fast it turns at its middle and how far it is stalled there, the
     twist by how far it `stands` out:
@@ -42,15 +45,17 @@ static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, s
     const double own = (still[n] * sd_bends[n]) * (1.0 + (((b % 2U) == 0U) ? laid[SD_L_UNEVEN] : -laid[SD_L_UNEVEN]));
     const double hz = fmax(fmin(sqrt((own * own) + ((sd_stiffens[n] * turns) * turns)), SD_FASTEST * rate), 1.0);
     const double bend = (2.0 * laid[SD_L_GIVES] * turns) / hz;
-    const double feeds = (SD_FEEDS * stalled) * (1.0 - ((stands * stands) / (SD_MOST * SD_MOST)));
+    const double soft = laid[SD_L_YIELDS] / SD_GIVING;
+    const double most = fmax(SD_MOST * soft, SD_STIFF);
+    const double feeds = ((SD_FEEDS * soft) * stalled) * (1.0 - ((stands * stands) / (most * most)));
     const double damps[SD_FORKS] = {bend, bend, SD_IN_PLANE, SD_TWISTED - feeds};
     const double loads[SD_FORKS] = {-bend, -bend, laid[SD_L_MEETS], 1.0};
     const double turn = lm_tan_near((ONE_PI * hz) / rate);
     f->turn[n] = (float)turn;
     f->damp[n] = (float)damps[n];
     f->part[n] = (float)(1.0 / (1.0 + (turn * (turn + damps[n]))));
-    f->takes[n] = (float)((n == SD_TWIST) ? sd_shares[n] : 1.0);
-    f->loads[n] = (float)(((n == SD_TWIST) ? 1.0 : sd_shares[n]) * loads[n]);
+    f->takes[n] = (float)((n == SD_TWIST) ? laid[SD_L_YIELDS] : 1.0);
+    f->loads[n] = (float)(sd_shares[n] * loads[n]);
   }
 }
 

@@ -77,7 +77,7 @@
    stands on it, a share; a tree's leaves, Pa a metre off at a metre a second, by the wind to a power, their Hz; how fast a wash goes along the
    ground over what it was in its disc, and over how many of that one's radii it is half; what it has to go at for grains to hop, m/s, how many come
    into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
-   knock, Pa a metre off by the blades' speed; how many of them grass has, a share. */
+   knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -115,9 +115,11 @@
 #define SD_G_RISES       40U
 #define SD_G_GRIT        41U
 #define SD_G_TURF        42U
-#define SD_LAWS          43U
-/* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another. */
-#define SD_OF_SHED 4U
+#define SD_G_WING        43U
+#define SD_G_PARTS       44U
+#define SD_LAWS          45U
+/* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2. */
+#define SD_OF_SHED 5U
 
 /* Where on its radius a blade's speed is told, a share; the least wash and wind anything is told of, m/s; under this one a thrust holds
    none. */

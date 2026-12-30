@@ -10,9 +10,10 @@ from coaxial.audio import acoustics, fields, laws, score, voiced
 from tools.cores import sound
 from tools.sim import soundbench as bench
 
-#: So quiet an ear's gain leaves what it hears under the bound, and what that is over a pascal.
-LEVEL = 0.02
-GAIN = LEVEL / 1.26e-3 ** 0.25
+#: So quiet an ear's gain leaves what it hears under the bound; the mean square an ear begins used to, and what its gain is over a pascal there
+#: (sound.c's SD_USED, SD_QUIET, SD_OPENS).
+LEVEL, USED = 0.01, 1.26e-5
+GAIN = LEVEL / USED ** 0.25 * (1.0 + 4e-4 / USED) ** 0.15
 #: An ear at a man's height that looks along z, its right hand x.
 EAR = (0.0, 1.7, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 #: Nothing about a craft: its field, its leaves' Pa and Hz, the wind, its Hz, its grains and a large one's knock.
@@ -184,11 +185,11 @@ def test_a_blade_swings_as_a_fork(r):
     swing it, and leave it as loud."""
     voice = voiced.voice('heli700')
     head = voice.hubs[0]._replace(uneven=0.0, behind=(1.0, 0.0))
-    turns, (still, _sways, _gives, _meets, twists) = 36.7, head.forks
+    turns, (still, _sways, _gives, _meets, twists, _yields) = 36.7, head.forks
     bend = math.hypot(6.267 * still, math.sqrt(6.5) * turns)
     load = sound.Load(turns * math.tau, 100.0, 3.0, gust=0.3, gusts=60.0)
     mine, stiff = (np.concatenate([bench.Rig([hub], 40.0, bench.ON_AXIS_DEG, seed=seed).recorded(lambda _t: bench.Told([load]), 8.0)[24000:] for seed in (1, 2, 3)])
-                   for hub in (head, head._replace(forks=(0.0,) * 5)))
+                   for hub in (head, head._replace(forks=(0.0,) * 6)))
     rings = math.hypot(twists, turns)
     more = [bench.line_db(mine, hz, wide)[0] - bench.line_db(stiff, hz, wide)[0] for hz, wide in ((rings, 6.0), (bend, 8.0))]
     r.check('it rings at its twist, %.0f Hz, and gives way at its bend, %.0f' % (rings, bend), more[0] > 3.0 and more[1] < -1.5, '%+.1f and %+.1f dB' % tuple(more))

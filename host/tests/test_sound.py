@@ -36,6 +36,8 @@ OUT = fields.around('heli700')
 STALL = 10
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
+#: How sharp the sharpest of a craft is over what nine tenths of it are under, where that is over 25 times: a skin's snaps are.
+SHARPEST = {'ornithopter': 120.0}
 
 
 def _still(load):
@@ -306,7 +308,7 @@ def test_every_craft_is_heard_without_a_crack(r):
         sharp = np.abs(np.diff(p, 2))
         joint = np.isin(np.arange(len(sharp)) % 120, (117, 118, 119, 0))
         r.check('the %s is heard' % kind, bool(np.isfinite(x).all()) and np.abs(x).max() < 1.0 and 40.0 < float(np.median(loud)) < LOUDEST.get(kind, 80.0)
-                and np.percentile(sharp[joint], 99.5) < 1.5 * np.percentile(sharp[~joint], 99.5) and sharp.max() < 25.0 * np.percentile(sharp, 90.0),
+                and np.percentile(sharp[joint], 99.5) < 1.5 * np.percentile(sharp[~joint], 99.5) and sharp.max() < SHARPEST.get(kind, 25.0) * np.percentile(sharp, 90.0),
                 '%.0f dB(A), joints %.2g, between %.2g, most %.2g' % (np.median(loud), np.percentile(sharp[joint], 99.5), np.percentile(sharp[~joint], 99.5), sharp.max()))
 
 

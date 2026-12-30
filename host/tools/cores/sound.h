@@ -80,7 +80,8 @@ typedef struct
   float  damp[4];       /* one over a pair's Q */
   float  part[4];       /* one over a pair's whole */
   float  corner;        /* the head's shadow's corner */
-  double level;         /* the weighed pressure's mean square the ear is used to, Pa2 */
+  double level;         /* the weighed pressure's mean square the ear is used to, Pa2, and what that is just now */
+  double now;
   double gain;
   double fade;
 } sd_ear_t;
@@ -312,6 +313,8 @@ void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane);
 void sd_wafted(sd_engine_t *e, uint32_t end, uint32_t w);
 /* sound_fork.c */
 void sd_rung_on(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane, const float *restrict struck, float *restrict out);
+/* sound_skin.c */
+void sd_skinned(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane, float *restrict out);
 /* sound_way.c */
 void   sd_said(sd_engine_t *e, const double *state);
 void   sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear);

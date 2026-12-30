@@ -109,7 +109,7 @@
    tones grow and fade a turn; what a blade passes half a turn on: how far under it, m, and
    how much of the first's pull that has; how much more of the load one blade has than the next, a share; a blade's first bend, still, and its
    first swing in the disc's plane, Hz - none, it is stiff -, how the air damps a bend, half an eighth of its Lock number, and how much of its load
-   that swing's speed is; how often it twists to and fro, Hz. */
+   that swing's speed is; how often it twists to and fro, Hz, and by how much of its load that does, a share. */
 #define SD_L_BLADES 0U
 #define SD_L_BEAT   1U
 #define SD_L_AT     2U
@@ -136,7 +136,11 @@
 #define SD_L_GIVES  50U
 #define SD_L_MEETS  51U
 #define SD_L_TWISTS 52U
-#define SD_LAID     53U
+#define SD_L_YIELDS 53U
+/* ... of a beating wing its skin's in their place: that one's first beat, Hz, and how hard it snaps over, of the wing's mean load. */
+#define SD_L_SKIN   SD_L_FORK
+#define SD_L_SNAPS  SD_L_SWAYS
+#define SD_LAID     54U
 /* A hub's tones: its motor's at once, twice, three and six times its first's order, then its gear's at once and twice. */
 #define SD_MOTOR 4U
 

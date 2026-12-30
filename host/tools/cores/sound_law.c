@@ -187,6 +187,17 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   }
 }
 
+/** How far the flow has left a wing whose chord lies along the axis `chord` of the craft, by its way `through` the air and its propeller's `wash`
+    along it, a share: by the lift it would have there; tail first, whole. */
+static double sd_parted(const double *laws, const double *through, uint32_t chord, double wash)
+{
+  const double on = through[chord] + wash;
+  const double off = through[3U - chord];
+  const double steep = (on < 0.0) ? 1.0 : (fabs(off) / fmax(wbc_hypot(on, off), SD_CALM));
+  const double part = sd_within(((laws[SD_G_WING] * steep) - laws[SD_G_PARTS]) / laws[SD_G_STALL_SPAN], 0.0, 1.0);
+  return (part * part) * (3.0 - (2.0 * part));
+}
+
 /** A craft's state as its engine hears it, `row`, off what its flight tells of it, `raw`: how it moves as it is, each hub's sound by its
     laws, the airframe's noises by how fast the air goes past, or what rubs; how its limbs stand as it is. */
 void sd_voiced(sd_score_t *s, const double *raw, double *row)
@@ -227,8 +238,9 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
   {
     const double *of = s->shed[k];
     const double  goes = wind + raw[SD_D_RUBS + k];
-    row[SD_FRAME + (2U * k)] = of[0] * wbc_power(goes, of[1]);
-    row[SD_FRAME + (2U * k) + 1U] = of[2] * wbc_power(fmax(goes, SD_CALM), of[3]);
+    const double  parts = (of[4] > 0.0) ? sd_parted(laws, &raw[SD_THROUGH], (uint32_t)of[4], raw[SD_D_RUBS + k]) : 0.0;
+    row[SD_FRAME + (2U * k)] = (of[0] * wbc_power(goes, of[1])) * wbc_exp(laws[SD_G_STALL] * parts);
+    row[SD_FRAME + (2U * k) + 1U] = (of[2] * wbc_power(fmax(goes, SD_CALM), of[3])) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * parts));
   }
   (void)memcpy(&row[SD_LIMB], &raw[SD_D_LIMB], (size_t)(SD_LIMBS * SD_OF_LIMB) * sizeof(double));
   sd_surrounds(s, raw, row);

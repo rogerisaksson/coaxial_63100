@@ -4,7 +4,7 @@ import sys
 from tools.dev.focus import chosen
 from tools.dev.job_limit import bounded
 from sleepers_kit import EVEN_S, FINE, FINE_S, LEFT_S, Sleeper, beat_of, slept, unheld
-from views_flying_ends_kit import test_a_drawing_whose_worker_ends_is_told_at_once
+from views_flying_ends_kit import test_a_drawing_whose_worker_ends_is_told_at_once, test_a_landed_crafts_rotors_stand_before_it_goes_on
 from views_kit import Report
 from machine import sown
 
@@ -405,7 +405,7 @@ ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_b
           test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for,
           test_a_drawing_whose_worker_ends_is_told_at_once, test_a_wing_flapping_past_a_frame_is_not_smeared,
           test_a_craft_s_flight_is_kept_as_its_page_lays_it, test_a_flight_still_linking_is_waited_for,
-          test_boards_armed_side_by_side_wait_for_those_armed)
+          test_boards_armed_side_by_side_wait_for_those_armed, test_a_landed_crafts_rotors_stand_before_it_goes_on)
 
 
 def main(argv=None):

@@ -105,7 +105,8 @@ class Made(NamedTuple):
 class Voice(NamedTuple):
 
     """A craft's: its `hubs`, how many drives turn them, what each hub `works` (of a `Seen`: rad/s, N, N m, its drive's A, what its gear
-    carries, W), what sounds there (`Made`), its rods, its wing (area, m2, chord, m)."""
+    carries, W), what sounds there (`Made`), its rods, its wing (area, m2, chord, m, which of its axes that lies along), what of its first hub's wash
+    each of its airframe's noises stands in (`washed`), a share."""
 
     hubs: tuple
     drives: int
@@ -113,6 +114,7 @@ class Voice(NamedTuple):
     made: tuple
     rods: tuple
     wing: Any = None
+    washed: tuple = ()
 
     def seen(self, raw):
         """(a state `raw` (`told`'s places) as its hubs are reckoned of, a `Seen`; its way through the air in its own axes)."""
@@ -124,8 +126,16 @@ class Voice(NamedTuple):
     def told(self, raw):
         """A state as the score is told it (sound_score.h's RAW)."""
         seen, through = self.seen(raw)
-        out = [raw[told.T], *raw[told.AT:told.AIR], *through, raw[told.ROUGH], *(v for hub in self.works(seen) for v in hub)]
+        works = self.works(seen)
+        out = [raw[told.T], *raw[told.AT:told.AIR], *through, raw[told.ROUGH], *(v for hub in works for v in hub)]
+        out += [0.0] * (sound.RAW - sound.FLOWN - sound.CRAFT.limbs * sound.OF_LIMB - sound.NOISES - len(out)) + self._rubs(works, seen)
         return out + [0.0] * (sound.RAW - sound.FLOWN - len(out)) + list(raw[told.ABOUT:told.RAW])
+
+    def _rubs(self, works, seen):
+        """How fast the air of its first hub's wash goes past what makes each of its airframe's noises, over what flies past, m/s."""
+        half = 0.5 * seen.along
+        faster = 2.0 * max(0.0, math.sqrt(half * half + max(0.0, works[0][1]) / (2.0 * RHO * self.made[0].part.disc_m2)) - abs(half))
+        return [share * faster for share in self.washed] + [0.0] * (sound.NOISES - len(self.washed))
 
     def laws(self):
         """What the score makes a state's sound by (`tools.cores.sound.Score`): the laws' numbers, each hub's law, the airframe's noises."""
@@ -141,7 +151,7 @@ class Voice(NamedTuple):
         field, x, z, crowns = raw[told.ABOUT:told.RAW]
         about = (field, acoustics.leaves_pa(crowns), acoustics.LEAF_HZ, x, z, 0.0, *self._thrown(stands, ups, loads))
         return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
-                           shed(self.rods, self.wing, math.hypot(*through))), about)
+                           shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen))), about)
 
     def _thrown(self, stands, ups, loads):
         """(how many grains a second the hubs' washes throw into their blades, on bare ground, their middles `ups` over it; a large one's knock, Pa)."""
@@ -164,11 +174,15 @@ def _tones(made, w, amps, watt):
     return (*made.motor.tones(w * made.motor.turns, amps), *acoustics.gear_pa(watt)) if made.motor else ()
 
 
-def shed(rods, wing, m_s):
-    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` (or None) in a wind of `m_s`, as BODY colours them."""
-    out = [(acoustics.shed_pa(wide, long_, lift, m_s, RHO, C), acoustics.shed_hz(wide, m_s)) for wide, long_, lift in rods]
+def shed(rods, wing, m_s, through=(0.0,) * 3, rubs=(0.0,) * sound.NOISES):
+    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` (or None) in a wind of `m_s` and a wash of `rubs` past each, as BODY colours them; the
+    wing's louder and lower where the flow has left it, by its way `through` the air."""
+    out = [(acoustics.shed_pa(wide, long_, lift, m_s + rub, RHO, C), acoustics.shed_hz(wide, m_s + rub)) for (wide, long_, lift), rub in zip(rods, rubs)]
     out += [(0.0, 0.0)] * (len(BODY) - 1 - len(out))
-    return out + ([(acoustics.wing_pa(wing[0], m_s), acoustics.wing_hz(wing[1], m_s))] if wing else [])
+    if not wing:
+        return out
+    louder, lower = acoustics.parted(through, wing[2] if len(wing) > 2 else 0, rubs[-1])
+    return out + [(louder * acoustics.wing_pa(wing[0], m_s + rubs[-1]), lower * acoustics.wing_hz(wing[1], m_s + rubs[-1]))]
 
 
 def _kept(rad_s):
@@ -222,7 +236,8 @@ def law(made):
 
 
 def sheds(rods, wing):
-    """The airframe's noises as laws (sound_score.h's SD_OF_SHED each): Pa at 1 m by the wind to a power, Hz by it to another."""
-    out = [(acoustics.shed_pa(wide, long_, lift, 1.0, RHO, C), 3.0, acoustics.shed_hz(wide, 1.0), 1.0) for wide, long_, lift in rods]
-    out += [(0.0, 1.0, 0.0, 1.0)] * (len(BODY) - 1 - len(out))
-    return out + [(acoustics.wing_pa(wing[0], 1.0), 2.5, acoustics.wing_hz(wing[1], 1.0), 1.0 - acoustics.PLATE_BY) if wing else (0.0, 1.0, 0.0, 1.0)]
+    """The airframe's noises as laws (sound_score.h's SD_OF_SHED each): Pa at 1 m by the wind to a power, Hz by it to another, a wing's chord's axis."""
+    out = [(acoustics.shed_pa(wide, long_, lift, 1.0, RHO, C), 3.0, acoustics.shed_hz(wide, 1.0), 1.0, 0.0) for wide, long_, lift in rods]
+    out += [(0.0, 1.0, 0.0, 1.0, 0.0)] * (len(BODY) - 1 - len(out))
+    return out + [(acoustics.wing_pa(wing[0], 1.0), 2.5, acoustics.wing_hz(wing[1], 1.0), 1.0 - acoustics.PLATE_BY, float(wing[2])) if wing
+                  else (0.0, 1.0, 0.0, 1.0, 0.0)]

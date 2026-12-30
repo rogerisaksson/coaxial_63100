@@ -239,10 +239,10 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
 
 
 def readied(rotors, sky, flight, waits, dt, craft=quad):
-    """Whether the rotors were not flown this pass of `dt` s, for the row's `waits`: on the pad - waiting to be fit - each is
+    """Whether the rotors were not flown this pass of `dt` s, for the row's `waits`: on the pad - waiting to be fit, or landed - each is
     let run down and rests (`drives.rested`); off it, one not driven yet is started, the others kept turning (`drives.spooled`):
     the card leaves its spool once all are driven, and none is started in the air."""
-    if 'fit' in waits:
+    if 'fit' in waits or 'down' in waits:
         ran(rotors, sky, flight, dt, craft.COOLING, drives.rested)
     elif any(r['run'] != drives.DRIVEN for r in rotors):
         ran(rotors, sky, flight, dt, craft.COOLING, functools.partial(drives.spooled, idle=craft.IDLE_RAD_S))
@@ -290,14 +290,14 @@ def step(rotors, sky, route, law, flight, clock, dt):
     told = senses.told(flight.get('eyes'), frame)
     route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                          spent=spent)
-    name, row = aerobatics.fly(route, clock, words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors))
+    name, row = aerobatics.fly(route, clock, words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors), drives.standing(rotors))
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
         flying.stood(sky, route, law, flight, begun)
         rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-    waits = route['plan']['waits'][route['row']]
+    waits = aerobatics.waited(route, clock)
     if not readied(rotors, sky, flight, waits, dt):
         core = flight['core']
         spool = tuple(max(s) for s in zip(*[aerokin.spooled(

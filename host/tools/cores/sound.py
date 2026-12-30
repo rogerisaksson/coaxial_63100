@@ -21,7 +21,7 @@ from tools import REPO
 from tools.cores import build, found
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
-    'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
+    'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_skin.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
     'sound_grit.c',
     'sound_ear.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest
@@ -32,12 +32,12 @@ FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-
 #: its hubs, a hub's, a limb's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
-MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 53, 9, 4, 2, 8
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 54, 9, 4, 2, 8
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
 #: frame's doubles; the passes a second a limb's force is told at; what is told of what is about a craft.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 19, 43, 4, 9, 1000.0, 4
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 19, 45, 5, 9, 1000.0, 4
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
@@ -167,7 +167,9 @@ class Hub(NamedTuple):
     gear's load as that `heaves` the wings' mass, over the mean; the share of a beat's lift that `flips` as the wings turn over at
     the stroke's ends, and until what share of a stroke's speed that lasts; how much its gear's tones grow and fade a turn; what a
     blade passes half a turn on, `behind`: how far under it, m, and how much of the first's pull that has; how much more of the load one blade has than the next (`uneven`), a share; a blade's `forks`: its first bend,
-    still, and its first swing in the disc's plane, Hz, half an eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz."""
+    still, and its first swing in the disc's plane, Hz, half an eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz, and by how much of its
+    load that does - of a beating wing
+    its skin's first beat, Hz, and how hard that snaps over, of the wing's mean load."""
 
     blades: int
     at: tuple
@@ -189,7 +191,7 @@ class Hub(NamedTuple):
     runout: float = 0.0
     behind: tuple = (1.0, 0.0)
     uneven: float = 0.0
-    forks: tuple = (0.0, 0.0, 0.0, 0.0, 0.0)
+    forks: tuple = (0.0,) * 6
 
 
 class Load(NamedTuple):

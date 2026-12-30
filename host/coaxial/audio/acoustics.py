@@ -48,6 +48,8 @@ FLIPS, FLIP = 0.33, 0.45
 #: much more has it stalled whole: its noise is up so many dB, its hump at this share of its Hz, as an aerofoil's parted flow beside
 #: its attached (NASA RP-1218, chords of 0.15 and 0.3 m at 14 degrees).
 ROTOR_STALLS, PROPELLER_STALLS, STALL_SPAN, STALL_DB, STALL_HUMP = 0.8, 1.1, 0.4, 10.0, 0.35
+#: A short wing's lift a radian: an aspect ratio of five's.
+WING_SLOPE = 4.5
 #: The air a rotor sets going, as that in a sphere's share about the disc: its wash's own time, 3 pi / 4 over the radius (NACA TN 3044,
 #: a full-scale head's pitch pulled up in a jerk); under this one, m/s, a thrust holds none.
 WASH_TURN, NO_WASH = 0.75 * math.pi, 1e-6
@@ -91,14 +93,15 @@ BURSTS, STRAYS = math.sqrt(0.25 * math.log(2.0)) / 3.0, math.sqrt(0.5 * math.sqr
 #: A tree's leaves in the wind: the sound's power, dB(A) of a picowatt, of a crown of LEAF_M2 round about at LEAF_M_S - so loud that a row of them ten
 #: metres off is what such a row was measured as -, by the wind to a power (seven stands of oak, birch and hawthorn, 59 dB(A) at 0.5 m/s and 79 at
 #: 7), and where it is loudest, Hz.
-LEAF_DB, LEAF_M_S, LEAF_M2, LEAF_BY, LEAF_HZ, LEAF_COLOUR = 78.0, 5.0, 24.0, 20.0 / (20.0 * math.log10(14.0)), 3500.0, (1.8, 0.45, 1.0, 0.0)
+LEAF_DB, LEAF_M_S, LEAF_M2, LEAF_BY, LEAF_HZ, LEAF_COLOUR = 70.0, 5.0, 24.0, 20.0 / (20.0 * math.log10(14.0)), 3500.0, (1.8, 0.45, 1.0, 0.0)
 #: The wind past an ear that faces it: 92 dB at 21 miles an hour, as loud to 150 Hz there and 32 dB down at 2 400; by its speed to a power - a cyclist's
 #: ear in a wind tunnel, 84.9 dB at 10 miles an hour and 120.3 at 60, 8 dB over the one that faces it where it stands in the head's lee (Seidman et al.,
 #: Otolaryngol Head Neck Surg 157, 848). An ear that rides along sits in a basket in its fur, as a film's microphone does - at 18 m/s a bare one hears nothing
 #: else -; how many dB that takes of its own way's wind, assumed.
-EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 21.0
-#: What a listener's hair and cap take of a wind, dB, assumed: a bare ear in a breeze has as much of that as of an aeroplane fifty metres off.
-CAP_DB = 7.0
+EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 13.0
+#: What a listener's hair and cap take of a wind, dB, assumed: a bare ear in a breeze has more of that than of an aeroplane fifty metres off, and as
+#: much, once it has got used to the quiet, as of a helicopter that has landed.
+CAP_DB = 15.0
 #: What a wall of boards gives back of a sound, a share, and over how many Hz it takes half; what a runway does.
 WALL, WALL_HZ, PAVED, PAVED_HZ = 0.9, 5000.0, 0.97, 9000.0
 #: A rotor's wash along the ground: how fast over what it was in its disc, over how many of that one's radii up it is half as fast (hovering rotors'
@@ -219,6 +222,17 @@ def wing_hz(chord_m, m_s):
     """... where that is loudest: by the turbulent layer its chord grows."""
     u = max(abs(m_s), CALM)
     return WING_HUMP * u / (PLATE * chord_m * (u * chord_m / NU) ** PLATE_BY)
+
+
+def parted(through, chord, wash=0.0):
+    """(how much louder a wing hisses whose way `through` the air has the flow leave it, its hump's Hz over the attached one's): by the lift it would have
+    there, its `chord` along that axis of the craft, 1 or 2 - none, 0, is no wing's -, its span along the first, its propeller's `wash` along it; tail first it
+    is parted whole."""
+    if not chord:
+        return 1.0, 1.0
+    on, off = through[chord] + wash, through[3 - chord]
+    steep = 1.0 if on < 0.0 else abs(off) / max(math.hypot(on, off), CALM)
+    return stalled(WING_SLOPE * steep, PROPELLER_STALLS)
 
 
 def left(lift, stalls):

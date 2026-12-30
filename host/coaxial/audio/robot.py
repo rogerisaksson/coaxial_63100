@@ -253,7 +253,8 @@ class Voice:
 
     def laws(self):
         """What the score makes a state's sound by (`tools.cores.sound.Score`)."""
-        rubs = ((JEANS_PA, CLOTH_BY, CLOTH_HZ, 0.0), (TEE_PA, CLOTH_BY, CLOTH_HZ, 0.0), (SHEETS_PA, CLOTH_BY, CLOTH_HZ, 0.0), (0.0, 1.0, TREAD_HZ, 0.0))
+        rubs = ((JEANS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (TEE_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (SHEETS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0),
+                (0.0, 1.0, TREAD_HZ, 0.0, 0.0))
         slow = tuple(SLOW_RAD_S if k == SLOW else v for k, v in enumerate(LAWS))
         return slow, [v for joint in DRIVEN for v in _law(joint)], [v for rub in rubs for v in rub]
 

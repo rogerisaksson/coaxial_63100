@@ -24,6 +24,8 @@ REST, DRIVEN, FREE = 'at rest', 'driven', 'free'
 #: A rotor is started on this current, A, its vector turned up to the idle over this long, s, a quad's; the share of that
 #: the vector turns up in; a free rotor this slow is at rest, rad/s.
 START_A, START_S, TURNED_UP, STILL_RAD_S = 15.0, 0.4, 0.75, 0.5
+#: What rubs in an outrunner of these crafts' size as it turns with nothing driving it, its bearings, its iron and a gear's teeth, N m: assumed.
+RUBS_NM = 0.05
 #: Two seconds this near one another are one.
 NOW_S = 1e-9
 
@@ -57,10 +59,11 @@ def freed(rotor):
     rotor.update(ask=0.0, run=FREE)
 
 
-def _laid(rotor, volts, loaded=True):
-    """The rotor's model laid for a pass: its propeller's drag where it is `loaded`, the pack's bus at `volts`."""
-    rm = rotor.get('rotor', pull.ROTOR)
-    rotor['rig'].board.drive.model.configure(b=rm.b, vdc=volts, load=rm.drag * rotor['w'] * abs(rotor['w']) * loaded)
+def _laid(rotor, volts, loaded=True, rubs=0.0):
+    """The rotor's model laid for a pass: its propeller's drag where it is `loaded`, what `rubs` in its bearings and its gear, N m, the pack's bus at
+    `volts`."""
+    rm, w = rotor.get('rotor', pull.ROTOR), rotor['w']
+    rotor['rig'].board.drive.model.configure(b=rm.b, vdc=volts, load=rm.drag * w * abs(w) * loaded + rubs)
 
 
 def hosted(rotor, dt):
@@ -93,10 +96,18 @@ def turned(rotor, dt):
 
 
 def fallen(rotor, volts, dt):
-    """A rotor let go of a pass: run down on its propeller's drag."""
+    """A rotor let go of a pass: run down on its propeller's drag, and to a stand on what rubs: on the drag alone, that goes by its speed's square, a
+    helicopter's head crept on for more than a minute."""
     freed(rotor)
-    _laid(rotor, volts)
+    rm = rotor.get('rotor', pull.ROTOR)
+    stops = rm.j * rotor['w'] / dt                          # what rubs brings it to a stand, and never round the other way
+    _laid(rotor, volts, rubs=max(-RUBS_NM, min(RUBS_NM, stops)))
     turned(rotor, dt)
+
+
+def standing(rotors):
+    """Whether every rotor stands."""
+    return all(rotor['run'] == REST for rotor in rotors)
 
 
 def rested(rotor, volts, dt):

@@ -6,9 +6,18 @@
 
 #include "sound_libm.h"
 
-/* What an ear is used to before it has heard any: 65 dB's mean square, Pa2; 0 dB's. */
-#define SD_USED   1.26e-3
+/* What an ear is used to before it has heard any, a quiet field: 45 dB's mean square, Pa2; 0 dB's. */
+#define SD_USED   1.26e-5
 #define SD_SILENT 4e-10
+/* In the quiet an ear opens up more than by half of what it misses: under 60 dB's mean square, by so much of it to a power. A rotor was seen to turn for
+   a second and a half before it was heard. */
+#define SD_QUIET  4e-4
+#define SD_OPENS  0.15
+/* ... and sooner the further what is heard has sunk: by a root of how far past 6 dB - a flight's own swells it leaves -, so many times at the most; what is
+   heard now is that of 50 ms. A rotor let run down was gone from the ear at a third of its speed. */
+#define SD_NOW    0.05
+#define SD_SWELLS 4.0
+#define SD_SOON   12.0
 
 size_t sd_bytes(void)
 {
@@ -40,6 +49,7 @@ void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *b
     e->field.open[end][1] = 1.0f;
   }
   e->ear.level = SD_USED;
+  e->ear.now = SD_USED;
   sd_unrested(e, seed);
   sd_coloured(e, body);
   sd_eared(e);
@@ -201,7 +211,8 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   const double part = (double)(a + 1U) / (double)SD_STRETCHES;
   const double least = e->air[SD_A_LEAST] * e->air[SD_A_LEAST];
   const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
-  const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
+  const double used = fmax(e->ear.level, least);
+  const double next = ((faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(used))) * wbc_power(1.0 + (SD_QUIET / used), SD_OPENS);
   e->from = SD_STRETCH * a;
   sd_stirred(e);
   sd_hissed(e);
@@ -225,7 +236,9 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
     sd_settled(e);
   }
   const double square = sd_headphones(e, a + 1U, e->ear.gain, next, &out[2U * SD_STRETCH * a]);
-  e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->ear.level);
+  e->ear.now += SD_NOW * (square - e->ear.now);
+  const double sunk = fmin(SD_SOON, sqrt(fmax(1.0, e->ear.level / (SD_SWELLS * fmax(e->ear.now, least)))));
+  e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : (e->air[SD_A_FALL] * sunk)) * (square - e->ear.level);
   e->ear.gain = next;
   return heard + (square / (double)SD_STRETCHES);
 }

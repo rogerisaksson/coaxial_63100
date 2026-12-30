@@ -92,3 +92,35 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
         ah_failed = True
     report.check('Apart and Ahead close IPC queues when child spawn fails',
                  ap_failed and q_closed and ah_failed, (ap_failed, q_closed, ah_failed))
+
+
+def test_a_landed_crafts_rotors_stand_before_it_goes_on(report):
+    """A flight's last row waits for its rotors: let go once its seconds are up, they run down, each pass slower and never round the other way, and
+    the next flight's ground is laid when they stand. Put there at their idle, they stopped between two pictures and their sound was cut."""
+    from coaxial import Coaxial63100
+    from machine.aircraft import aerobatics, flightpack
+    from machine.rig.modes import SIMULATED
+    from terminal.views.quad import drives, flight as view
+    route = aerobatics.routine((('idle', aerobatics.DOWN, 2.0, 0.0, 'fit'), ('land', aerobatics.DOWN, 1.5, 0.0, '')))
+    rows = []
+    for now, still in ((0.0, True), (2.0, True), (3.0, False), (3.6, False), (9.0, False), (9.1, True)):
+        aerobatics.fly(route, now, still=still)
+        rows.append((route['row'], 'down' in aerobatics.waited(route, now)))
+    report.check("a flight's last row is left once its rotors stand", rows == [(0, False), (1, False), (1, False), (1, True), (1, True), (0, False)], rows)
+    rig, speeds = Coaxial63100(execution_mode=SIMULATED).open(), []
+    try:
+        rotor, drive = view.arm(rig), rig.board.drive
+        rig.board.ctrl.off()
+        drive.write(iq_ref=8.0)
+        for _ in range(40):
+            drives.turned(rotor, view.STEP_S)
+        while rotor['run'] != drives.REST and len(speeds) < 500:
+            speeds.append(rotor['w'])
+            drives.rested(rotor, flightpack.open_volts(1.0), view.STEP_S)
+    finally:
+        rig.board.drive.off()
+        rig.gates.off()
+        rig.close()
+    down = [a - b for a, b in zip(speeds, speeds[1:])]
+    report.check('let go it runs down to a stand and never round the other way', speeds[0] > 50.0 and min(down) > 0.0 and min(speeds) > 0.0 and len(speeds) < 250,
+                 '%.0f rad/s, still after %.1f s' % (speeds[0], len(speeds) * view.STEP_S))

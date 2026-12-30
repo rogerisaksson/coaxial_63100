@@ -168,6 +168,37 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 - On its way a sound is strayed by the air's own eddies, and its treble swells
   and fades with them.
 
+## Each craft its own
+
+- The ornithopter beats 16 to 18 times a second and turns its wings over twice a
+  beat, both pairs at once: 35 snaps a second. A wing's skin, a film of 35 g/m2,
+  is thrown over to its other side as each stroke begins, a third up to its
+  speed, and rings as a slack drum, at 150 Hz, 240 and 345, on a spar that has
+  68. A snap is 0.24 of the wing's mean load, a third more or less each time; at 3
+  it stood 30 dB over all the rest. The skin is 5 to 13 dB over the motors and the gear, every band swells 35
+  times a second, and the two pairs' beats, 0.8 Hz apart, meet and part.
+- A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
+  520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
+  the 700's does and less. One blade of the two bears 2 % more.
+- Where the flow leaves a wing it is 10 dB louder at a third of its Hz: by the
+  lift it would have as it goes through the air, its propeller's wash with it. In
+  that wash the aerobat's wheels, legs and tail stand too.
+
+## A start and a stop
+
+- A rotor was seen to turn for a second and a half before it was heard, 20 to
+  30 dB under the flight. An ear begins used to a quiet field, 45 dB, and opens
+  up under 60 dB by more than half of what it misses.
+- A flight ended with its rotors at their idle, put on the next ground at rest:
+  they stopped between two pictures, their sound cut. Now a flight's last row
+  waits till they stand. Let go, the 700's head is still after 8.4 s, the
+  550's after 4.1, the aerobat's propeller after 1.6, the quad's after 0.7. On its
+  drag alone, that goes by its speed's square, the 700's crept on for more than a
+  minute: 0.05 N m rubs in each motor.
+- What sinks far is heard sooner: past 6 dB under what the ear is used to it opens
+  by a root of how far, twelve times as fast at the most. A flight's own swells
+  keep their size, 3.1 dB of 3.5.
+
 ## What stands about it
 
 - A wall gives a sound back: a way to the ear's image behind it, as much of it as
@@ -188,11 +219,12 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   pad and 230 as it is thrown over just above it. On grass, a seventh.
 - An ear that faces a wind has 92 dB of it at 9.4 m/s, the most under 150 Hz and
   32 dB less four octaves up; the ear in the head's lee 8 dB more. Bare it has as
-  much of a breeze as of an aeroplane 50 m off: a cap takes 7 dB. One that rides
+  much of a breeze as of an aeroplane 50 m off: a cap takes 15 dB. One that rides
   along a course at 18 m/s would hear nothing else: a film's microphone in its
-  basket has 21 dB less yet, the flutter half as fast, and that is what is heard.
-- A tree's leaves are 78 dB(A) of sound power at 5 m/s, some 40 dB(A) on the
-  course and 20 to 35 on the airfield: heard before a start and after a landing.
+  basket has 13 dB less yet, the flutter half as fast, and that is what is heard.
+- A tree's leaves are 70 dB(A) of sound power at 5 m/s, some 50 dB(A) among the
+  course's trees and 10 to 40 on the airfield: heard before a start and after a
+  landing.
 - A head comes round 0.22 s after its eyes. What goes past fast is heard off to a
   side till then.
 

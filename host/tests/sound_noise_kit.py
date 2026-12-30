@@ -60,10 +60,17 @@ def test_each_noise_has_its_sources_colour(r):
 
 def test_the_wings_beat_is_heard(r):
     """The ornithopter as it flies: what swings its wings' mass slows its motors through a stroke's middle and turns its gears' load
-    over, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""
+    over, and its wings' skin snaps, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""
     voice, x = voiced.voice('ornithopter'), bench.beaten()
     beat = bench.BEAT_RAD_S / (voice.hubs[0].orders[0] / (2 * bench.motor()[0].pairs)) / math.tau
     swings = [bench.swung(x, k * beat) for k in (1, 2, 3)]
     r.check('it flutters twice a beat', swings[1] > 0.2 and swings[1] > 1.5 * max(swings[0], swings[2]), ' '.join('%.2f' % v for v in swings))
-    even = bench.beaten([hub._replace(slows=0.0, heaves=0.0, flips=0.0) for hub in voice.hubs])
+    even = bench.beaten([hub._replace(slows=0.0, heaves=0.0, flips=0.0, forks=(0.0,) * 6) for hub in voice.hubs])
     r.check('... and not with its wings weightless', bench.swung(even, 2.0 * beat) < 0.05, bench.swung(even, 2.0 * beat))
+    one = [voice.hubs[0]._replace(slows=0.0, heaves=0.0)]
+    skin, bare = (bench.beaten([hub._replace(forks=forks) for hub in one]) for forks in (one[0].forks, (0.0,) * 6))
+    snaps = skin - bare
+    each, rest = round(sound.RATE / beat), float(np.sqrt(np.mean(bare ** 2)))
+    loud = np.abs(snaps[:len(snaps) // each * each]).reshape(-1, each).max(axis=1)
+    r.check("... and a wing's skin snaps as each stroke begins", 0.2 * np.median(loud) < loud.min() and np.median(loud) > 3.0 * rest
+            and bench.swung(snaps, 2.0 * beat) > 0.3, '%d beats, a snap %.3f Pa, the least %.3f, on %.3f of all the rest' % (len(loud), np.median(loud), loud.min(), rest))

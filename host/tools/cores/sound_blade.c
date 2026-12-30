@@ -11,6 +11,8 @@
 #define SD_HISSES 2U
 /* What of a hiss goes out in the blade's own plane, of what goes off it (Lowson's, NASA TM-80200 equation 8). */
 #define SD_FLAT 0.1f
+/* How loud a beating wing's eddy is as it lets go of that at a stroke's end, of its hiss at the most speed: assumed. */
+#define SD_LETS_GO 0.5f
 
 /** How a wing's lift lies over its beat: by the square of how fast it goes, a share of the mean, and as it turns over at the
     stroke's ends, over in `narrow` (one over the square of the share of its speed that lasts to); its beat's half, rad, and which
@@ -75,6 +77,25 @@ static void sd_strikes(sd_engine_t *e, const double *laid, const float *restrict
   }
 }
 
+/** What the blade of `lane` adds to its load as it gives way: a turning one a fork's, struck, a beating wing its skin's, none where it is stiff. */
+static void sd_gives_way(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane)
+{
+  const double *laid = e->laid[hub];
+  if (laid[SD_L_FORK] <= 0.0)
+  {
+    (void)memset(e->gives, 0, sizeof(e->gives));
+  }
+  else if (laid[SD_L_BEAT] > 0.0)
+  {
+    sd_skinned(e, hub, way, lane, e->gives);
+  }
+  else
+  {
+    sd_strikes(e, laid, e->blade.past);
+    sd_rung_on(e, hub, way, lane, e->struck_by, e->gives);
+  }
+}
+
 /** Blade `b` of hub `hub` as its strips share it (sd_blade_t) along way `way`, its load swung by the air's unrest and by how it gives way, no two of
     its hub's bearing the same. */
 static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
@@ -117,16 +138,12 @@ static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
     o->over[j] = (v2[j] * c[j]) - (v1[j] * s[j]);
     o->ahead[j] = -((v2[j] * s[j]) + (v1[j] * c[j]));
   }
-  sd_strikes(e, laid, o->past);
-  (void)memset(e->gives, 0, sizeof(e->gives));
-  if (laid[SD_L_FORK] > 0.0)
-  {
-    sd_rung_on(e, hub, way, lane, e->struck_by, e->gives);
-  }
+  sd_gives_way(e, hub, way, lane);
   const float *restrict gives = e->gives;
+  const float           sways = (laid[SD_L_BEAT] > 0.0) ? 0.0f : 1.0f; /* a skin's is laid on the wing's mean load, not on the beat's (sd_beaten) */
   for (size_t j = 0U; j < SD_HALF; j++)
   {
-    o->lift[j] = (evened[j] * bears) * ((1.0f + (gust[j] * buffets[j])) + gives[j]);
+    o->lift[j] = (evened[j] * bears) * ((1.0f + (gust[j] * buffets[j])) + (sways * gives[j]));
   }
 }
 
@@ -226,8 +243,9 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_b
 }
 
 /** One strip `k` of a beating wing `wing`: its plane the hub's two first axes, the wing's angle in it its beat's half times the crank's
-    sine; its lift up the second axis and its drag along its own way by the square of how fast it goes. */
-static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*w)[SD_HALF], const float *restrict lift, sd_strips_t *restrict m)
+    sine; its lift up the second axis and its drag along its own way by the square of how fast it goes, its `skin`'s snaps on that lift's mean. */
+static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*w)[SD_HALF], const float *restrict lift, const float *restrict skin,
+                      sd_strips_t *restrict m)
 {
   const sd_strip_t      p = *k;
   const sd_wing_t       up = *wing;
@@ -270,8 +288,8 @@ static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float drawn = ((torque[j] * p.torque) * (m->share[j] * fabsf(m->share[j]))) * m->going[j];
-    const float lifted = ((rise[j] * p.thrust) * m->met[j]) * n2[j];
-    m->felt[j] = ((m->ratio[j] * lift[j]) * (drawn - lifted)) * m->reach[j];
+    const float lifted = ((rise[j] * p.thrust) * ((m->met[j] * lift[j]) + skin[j])) * n2[j];
+    m->felt[j] = (m->ratio[j] * ((drawn * lift[j]) - lifted)) * m->reach[j];
   }
 }
 
@@ -303,13 +321,16 @@ static void sd_hiss(const float *restrict hiss, const float *restrict n3, const 
   }
 }
 
-/** ... and a beating wing's, whose plane is across its way. */
-static void sd_whoosh(const float *restrict hiss, const sd_strips_t *restrict m, float *restrict out)
+/** ... and a beating wing's, whose plane is across its way: by how fast it goes, and as it turns over by the eddy it lets go of there. */
+static void sd_whoosh(const float *restrict hiss, const sd_wing_t *wing, const sd_strips_t *restrict m, float *restrict out)
 {
+  const float narrow = wing->narrow;
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float off = m->going[j] * m->ratio[j];
-    const float cube = (m->share[j] * m->share[j]) * fabsf(m->share[j]);
+    const float square = m->share[j] * m->share[j];
+    const float turning = 1.0f / (1.0f + (narrow * square));
+    const float cube = (square * fabsf(m->share[j])) + ((SD_LETS_GO * turning) * turning);
     out[j] = ((hiss[j] * cube) * sqrtf((off * off) + SD_FLAT)) * m->reach[j];
   }
 }
@@ -346,7 +367,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
       const sd_strip_t strip = sd_strip(e, laid, (s + SD_HISSES + 1U) % SD_STRIPS);
       if (beats)
       {
-        sd_beaten(&strip, &wing, e->rows, e->blade.lift, &e->strip);
+        sd_beaten(&strip, &wing, e->rows, e->blade.lift, e->gives, &e->strip);
       }
       else
       {
@@ -357,7 +378,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
     }
     if (beats)
     {
-      sd_whoosh(e->rows[SD_T_HISS], &e->strip, e->hissed);
+      sd_whoosh(e->rows[SD_T_HISS], &wing, &e->strip, e->hissed);
     }
     else
     {

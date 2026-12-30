@@ -68,6 +68,9 @@ def _carded(rows):
     return (*own[:cut], *planned.stages(rows[cut][0]), *own[cut:])
 
 
+#: What a flight's last row waits for besides its own words: its rotors run down till they stand; what it waits for as they are let go to (`waited`).
+SPUN_DOWN, LET_GO = 'spun down', frozenset(('down',))
+
 CARD = _carded(quad.MANIFEST['routines']['quadcopter'])
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
@@ -188,10 +191,16 @@ def _way_down(card, row):
     return None
 
 
+def _ended(words_per):
+    """What each row waits for, by its own words: the last of a flight, before one that waits to be fit, for its rotors to stand too."""
+    after = words_per[1:] + words_per[:1]
+    return [own | {SPUN_DOWN} if 'fit' in words - own else own for own, words in zip(words_per, after)]
+
+
 def laid(card):
     """A card as its table, a column a thing a pass asks of a row: its name; what gives its
     setpoints for now - a figure eased in from the row left, a line's own giver -; its
-    seconds; what it waits for; the row a spent flight goes to from it, or none (-1): from a
+    seconds; what it waits for, a flight's last row for its rotors to stand; the row a spent flight goes to from it, or none (-1): from a
     figure that does not wait to be fit; and the one a flight too weak for its row goes to, from a line's too."""
     figures = [isinstance(row, dict) for _name, row, *_rest in card]
     ways = [_way_down(card, k) for k in range(len(card))]
@@ -208,7 +217,7 @@ def laid(card):
                 route['was'], row, now - route['at'], over))[int(figure)]
                 for (_name, row, _seconds, over, _waits), figure in zip(card, figures)],
             'seconds': [seconds for _name, _row, seconds, *_rest in card],
-            'waits': words_per,
+            'waits': _ended(words_per),
             'lined': tuple(lapped(r) for r in range(len(card))),
             'down': [(-1, way)[int(figure and way is not None and 'fit' not in w)]
                      for way, figure, w in zip(ways, figures, words_per)],
@@ -229,18 +238,26 @@ def routine(card) -> dict[str, Any]:
     return begun({'card': card, 'plan': laid(card)}, 0, 0.0)
 
 
-def fly(route, now, holds=('held', 'fit'), turning=True) -> tuple[str, dict[str, Any]]:
+def waited(route, now):
+    """What the row flown waits for `now`: a flight's last, its craft landed and its seconds up, 'down' too - its rotors are let go, and the card goes
+    on, to another ground maybe, once they stand. Put there at their idle, they stopped between two pictures, their sound cut."""
+    plan, row = route['plan'], route['row']
+    waits = plan['waits'][row]
+    return waits | (frozenset(), LET_GO)[int(SPUN_DOWN in waits) * int(now - route['at'] >= plan['seconds'][row])]
+
+
+def fly(route, now, holds=('held', 'fit'), turning=True, still=True) -> tuple[str, dict[str, Any]]:
     """(the figure's name, its row for `now`): `route` moved on where its row's seconds are up
     and all it waits for is among `holds` or what its row held last pass - or to its flight's
     SPENT_TO's row, `spent` among `holds`, or `weak` among what a line's row held: the rotors
     have not the pull for it -, then its row's setpoints for now, a figure's
     eased in from the row flown last over its own seconds. `turning` whether the rotors are all driven, as ideal
-    ones are: a spool is left once they are. A move is a number of 0 or 1: no clause a kind of row."""
+    ones are: a spool is left once they are; `still` whether they all stand: a landing is. A move is a number of 0 or 1: no clause a kind of row."""
     plan, row = route['plan'], route['row']
     down = max(int('spent' in holds) * int(plan['down'][row] >= 0),
                int('weak' in route.get('holds', ())) * int(plan['out'][row] >= 0))
     on = (1 - down) * int(now - route['at'] >= plan['seconds'][row]) * int(
-        plan['waits'][row] <= {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)]})
+        plan['waits'][row] <= {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)], ('', SPUN_DOWN)[int(still)]})
     moved = down + on
     row = down * plan['out'][row] + on * ((row + 1) % len(plan['name'])) + (1 - moved) * row
     flown = route['flown']
