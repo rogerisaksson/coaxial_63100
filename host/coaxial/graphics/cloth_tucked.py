@@ -31,8 +31,10 @@ ASIDE_M, DEEP_M = 0.07, 0.05
 #: How far within the tee, m. Told by the corner nearest at rest the waist was held 30 mm in, for a tee drawn up lies askew on it, and that
 #: held it in the hips.
 GAP_M = 0.005
-#: Where a corner is held no more, m: so far past the tee's hem along its cloth, or so far out of it.
-LET_GO_M = 0.025, 0.15
+#: Where a corner is held no more, m: so far past the tee's hem along its cloth, or so far out of it. A hem flares, and the plane its last corner
+#: faces cuts into what is under it: at 25 mm twice as many of the jeans' corners lay in the thighs, up to 15 mm; at 14 the jeans came out
+#: through the tee three times as often.
+LET_GO_M = 0.018, 0.15
 #: The rounds each is asked, each by how many times what it was moved is shared before: none ahead of the last, whose word stands.
 ROUNDS = 0, 3, 3, 0
 

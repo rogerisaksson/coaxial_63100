@@ -58,7 +58,7 @@ class Slab:
     def _outlined(self, x, ends, mid, half, form):
         """The slab's outline, level and over nothing yet; numpy."""
         from coaxial.model.blocks import numpy as np
-        self.np, self.x = np, x
+        self.np, self.x, self.aside = np, x, 0.0                              # the upright it is laid round, aside of the trunk's or limb's
         self.am, self.ah = math.radians(mid), math.radians(half)
         self.ym, self.yh = (ends[0] + ends[1]) / 2.0, (ends[0] - ends[1]) / 2.0
         self.power, self.taper = form[:2]
@@ -71,8 +71,9 @@ class Slab:
         """(height, way round from its middle, rad, how far from the axis) of those of `points` its box may lie over."""
         np = self.np
         points = points[np.abs(points[:, 1] - self.ym) <= self.tall]
-        way = (np.arctan2(points[:, 2], self.x * points[:, 0]) - self.am + math.pi) % (2.0 * math.pi) - math.pi
-        rows = np.stack([points[:, 1], way, np.hypot(points[:, 0], points[:, 2])], 1)
+        out = self.x * points[:, 0] - self.aside
+        way = (np.arctan2(points[:, 2], out) - self.am + math.pi) % (2.0 * math.pi) - math.pi
+        rows = np.stack([points[:, 1], way, np.hypot(out, points[:, 2])], 1)
         return rows[np.abs(way) <= self.wide]
 
     def _within(self, y, way):
@@ -103,7 +104,7 @@ class Slab:
     def skinned(self, yy, about, off=SKIN_M):
         """The points `off` over the surface at the heights `yy` and the angles `about`."""
         np, r = self.np, self.reached(yy, about) + off
-        return np.stack([self.x * r * np.cos(about), yy, r * np.sin(about)], 1)
+        return np.stack([self.x * (self.aside + r * np.cos(about)), yy, r * np.sin(about)], 1)
 
     def hexed(self, cy, ca, tall, wide, off=SKIN_M):
         """Each hexagon's corners about (`cy`, `ca`), one up: `tall` to it, `wide` to a corner aside, m."""
@@ -156,6 +157,34 @@ class Flat(Slab):
         on, (v, u) = self._within(y, way), thin_plate.spread()
         far = float((reach[on] * np.cos(way[on])).max())
         self.lain, self.radius = thin_plate.through(v, u, far / np.cos(u * self.wide)), far + SKIN_M
+
+
+class Cup(Slab):
+
+    """A slab domed as a cup (`cup`: `machine.body.guards.CUP`), round an upright of its own: the form told, moved out until all of it clears
+    what is under it. How far out its middle stands over its rim runs out gently above where that is most and rounds off under it."""
+
+    def __init__(self, under, x, cup):
+        (aside, up), (tall, wide) = cup['at'], (0.5 * cup['tall_m'], 0.5 * cup['wide_m'])
+        far, v, u = 0.0, *thin_plate.spread()
+        for _ in range(PASSES):
+            np = self._outlined(x, (up + tall, up - tall), 90.0 - cup['toe_deg'],
+                                math.degrees(math.atan2(wide, far or 2.0 * wide)), (cup['power'], 0.0))
+            self.aside = aside
+            y, way, reach = self._cylindric(under[1]).T
+            on = self._within(y, way)
+            high = self._domed(cup, (y[on] - up) / tall, way[on] / self.wide)
+            far = float((reach[on] * np.cos(way[on]) + under[2] - cup['deep_m'] * high).max())
+        self.lain = thin_plate.through(v, u, (far + cup['deep_m'] * self._domed(cup, v, u)) / np.cos(u * self.wide))
+        self.radius = far + cup['deep_m'] + SKIN_M
+
+    def _domed(self, cup, v, u):
+        """How far out the cup is at the shares (`v`, `u`) of its half sizes, 1 where it is most, `low` under its middle, 0 at its rim."""
+        np = self.np
+        over = v + cup['low']
+        rise = over / np.where(over > 0.0, 1.0 + cup['low'], 1.0 - cup['low'])
+        off = np.minimum(np.hypot(u, rise), 1.0)
+        return (1.0 - off * off) ** np.interp(rise / np.maximum(off, 1e-9), (-1.0, 1.0), cup['ends'])
 
 
 class Arc(Slab):

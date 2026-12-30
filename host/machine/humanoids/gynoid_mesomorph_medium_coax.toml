@@ -74,17 +74,30 @@ thigh = [[0.04, 0.58, 26.0, 36.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
 upper_arm = [[0.14, 0.56, 0.0, 42.0, 2.4, -0.16], [0.72, 0.96, 0.0, 38.0, 2.2]]
 forearm = [[0.24, 0.74, -96.0, 34.0, 2.6, -0.20]]
 shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
-# The trunk's, slim and drawn after the figure: a cup a side over the bust and a collar's guard across the chest over them,
-# and on the pelvis a plate down each hip's crease on the bikini's line - [from, to, middle, half width, its superellipse's power, how
-# much wider its top than its middle, its slant, deg] -; the trunk's drawn in to `slim` and the limbs' to `limb_slim` of the figure's reach.
+# The trunk's, slim and drawn after the figure: a collar's guard across the chest over the cups (`[guards.cup]`: the rows of the stock's are
+# empty) - [from, to, middle, half width, its superellipse's power, how much wider its top than its middle, its slant, deg] -; the trunk's
+# drawn in to `slim` and the limbs' to `limb_slim` of the figure's reach.
 # The belly is left open, its two slats' rows empty, as the waist is: bowed and rolled to its travel's end the trunk laid
 # anything ahead under the cups (0.150 m up) onto the hips' yaw drives - the slats 0.05 mm off their leads at 82.5
-# deg, rolled 25 (`tools/render/trunk_worn.cleared`). Its back's one stiff guard, a V 98 mm behind where the neck reaches 75, stood out at
+# deg, rolled 25 (`tools/render/trunk_worn.cleared`). The back's one stiff guard, a V 98 mm behind where the neck reaches 75, stood out at
 # the nape as a collar: its row is empty too, and what is left behind is the name's plate, between the two runs of the plates under it here.
-torso = [[0.168, 0.268, 63.0, 20.0, 2.2, -0.24], [0.168, 0.268, 117.0, 20.0, 2.2, -0.24], [0.283, 0.333, 90.0, 36.0, 2.6, 0.15],
-         [], [], [], [0.226, 0.254, -90.0, 23.0, 4.0]]
+torso = [[], [], [0.283, 0.333, 90.0, 36.0, 2.6, 0.15], [], [], [], [0.226, 0.254, -90.0, 23.0, 4.0]]
 slim = 0.52
 limb_slim = 0.84
+
+# A cup a side over the chest's drives, a shallow dome where the stock's are flat plates: its middle, aside and up the trunk, its size,
+# how much further ahead its middle stands than its rim, how far under its middle it is fullest, a share of its half height, how far
+# outward it faces, its outline's power, how its curve runs out under it and over it, and its air off the drive, whose board it covers (`coaxial.graphics.guard_slab.Cup`).
+[guards.cup]
+at = [0.0565, 0.212]
+tall_m = 0.102
+wide_m = 0.096
+deep_m = 0.010
+low = 0.15
+toe_deg = 6.0
+power = 2.2
+ends = [1.0, 1.4]
+air_m = 0.002
 
 # Down the back from the nape to the pelvis's end: plates that lap as a lobster's tail, printed, each riveted at its head on a strap of soft
 # rubber (`machine.body.lapped`), so thick and bent so round. A run of them: how tall they are, how wide from its lowest plate to its
@@ -103,12 +116,12 @@ name_off_m = 0.010
 # stands; how far its foot leans toward the plates, deg, its inner edge upright, and in on the trunk; and the arm's lift it waits for, deg,
 # and what share of the rest it turns out by. 8 mm over those covers and its foot 26 over the plates it read as a hunch.
 [guards.lapped.blades]
-tall_m = 0.100
+tall_m = 0.090
 wide_m = 0.047
 round_m = 0.400
 taper = 0.50
-at = [0.072, 0.320, -0.1050]
-over_m = 0.027
+at = [0.072, 0.320, -0.1020]
+over_m = 0.017
 leans_deg = 12.0
 foot_in_deg = 3.3
 follows = [30.0, 0.3333]
@@ -135,15 +148,18 @@ ankle = { x_m = 0.0325, dy_m = 0.0 }
 ankle_roll = { x_m = -0.0325 }
 elbow = { face = "x" }
 shoulder = { along_m = 0.0275, face = "-x" }
-shoulder_roll = { z_m = 0.08401 }
+shoulder_roll = { z_m = 0.0615, face = "-z" }
 
 # Each crank a tight clamp on its drive's output ring (`sized.band`, its screws hid), its lever out past the band
 # and the leaf's eye (56 mm), as long as its ball's arm and parallel to it: the rod a parallelogram, the ratio near
 # 1 the stroke over, no crank outboard of the gearbox - the calf no wider than its drives. Both arms near level with
 # the foot flat (272 deg) onto a 52 mm heel bar (`ball_x` 26 mm), giving roll stiffness, low backlash and torque headroom
 # while the rods clear the band and clamps through the ankle's travel (`tools/render/foot_swung.py`).
+# The shoulder's roll's crank over its drive, turned back to front, and its rod between the drive and the spine
+# (`tools/render/shoulder_kinematics.py`): 78 mm long, clear of the motor's collar, the clevis's hub and the arm's inner side through the
+# travel. The least lever is 0.44 of a pin's radius for the stock's 0.40, and an arm held straight out asks half the torque of its drive.
 [linkage.planar]
-shoulder_roll = { z_m = 0.113 }
+shoulder_roll = { crank_m = 0.058, crank_deg = 126.48, horn_m = 0.039, horn_deg = -90.0, z_m = 0.0635 }
 
 [linkage.rods]
 ankle = { up = 0.2624, ahead = 0.000, crank_m = 0.056, crank_deg = 272.0, ball_m = 0.056, ball_deg = 272.0, crank_x = 0.057, ball_x = 0.026, bend = false }
@@ -166,7 +182,8 @@ foot = { tubes = [[[0.0, -0.058, -0.045], [0.0, -0.050, 0.03], [0.0, -0.060, 0.1
 [skeleton.held]
 ankle = { struts = [[[0.051, -0.1176, -0.019], [0.051, -0.1176, -0.037]]] }
 ankle_roll = { struts = [[[-0.0239, -0.1176, -0.034], [-0.0239, -0.1176, -0.047], 0.007]] }
-shoulder_roll = { struts = [[[0.0, 0.31, 0.018], [0.0575, 0.2560, 0.0818], 0.0065]] }
+# The chest's drive's collar and the way its plate goes from it to the clevis's pin (`tools/render/chest_plate.py`).
+shoulder_roll = { struts = [[[0.0993, 0.3199, 0.0738], [0.0760, 0.2630, 0.0738], 0.0065]] }
 
 # The frame as it is put together: the limbs' bones carbon tubes, never prints; every printed piece
 # (`machine/body/prints/`, weighed by tools/render/weighed.py) of `print`, bonded with `bond` to the tube or the

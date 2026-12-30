@@ -66,6 +66,8 @@ BASE_X, BASE_Z, BASE_Y, BAR_Y, SKIRT_Y = 0.037, (-0.040, 0.012), -0.044, -0.048,
 #: inverters, its wall and its air over them: the round cage dips onto the pelvis's eyes leant 35 deg and bowed
 #: back, and the hubs 6 mm higher would cost a tenth of the pair's least share; m.
 SADDLE_M, FLOOR_M = 0.008, (0.002, 0.002)
+#: How far the seat's tongue between the chest's drives reaches back into the seat, m.
+TONGUE_IN_M = 0.004
 #: The base's foot over the yaw drives' bands, the joint's frame, m: the web stands under it.
 FOOT_Y = -0.0455
 #: A band's ends in from its motor's, each and both, a rod's pin's end past its cross's collar, the bar's corners' round,
@@ -109,6 +111,11 @@ def _bar(outline, back, rear):
 def _seat_y():
     """The seat's top over the joint's middle, the chest's frame, m: SADDLE_M over the pair's cage."""
     return tl.HUB[1] + kc.laid()['cage'][3] + SADDLE_M
+
+
+def seat_top():
+    """How far over the build's torso's anchor the seat's top is, m."""
+    return tl.raised() + _seat_y()
 
 
 def seat():
@@ -203,7 +210,6 @@ def _stood():
 def _chest():
     """{part: tris} of what the chest carries, upright: the pair, the clamp and the collar, the two yokes, the seat,
     the tube's foot and a stub of the tube."""
-    import numpy as np
     from tools.render import knee_loads as kl
     stacks, at = _pair()
     c0, c1, bore, outside = kc.laid()['cage']
@@ -225,23 +231,17 @@ def _chest():
     cage = cl.honeycomb(bore, outside, c0, c1, gap=(math.pi - half, math.pi + half))
     flat = hf.prism(hf.box((c0, c1), (at[1] - chord, at[1] + chord)), floor, floor + FLOOR_M[0], em.FRAME, 1)
     out = {'pair still': still, 'clamp': _moved(cage, at) + flat + bands['left'], 'collar': bands['right']}
-    from tools.render import shoulder_shaped as ss
-    face = ss.foot()
-    if face is not None:                                 # a block's chest: a boss on each band under an abduction
-        x0, x1, y0, y1, z = face                         # drive's mount's foot, up from the motor's round to its face
-        xa, xb = max(x0, c1), min(x1, stacks['left']['motor'][1] - IN_M)
-        root = stacks['left']['motor'][2] + 0.001
-        ys = np.linspace(y0 - tl.raised(), y1 - tl.raised(), 5)
-        boss = _hulled([(x, y, zz) for x in (xa, xb) for y in ys
-                        for zz in (z, at[1] + math.sqrt(max(root * root - (y - at[0]) ** 2, 0.0)))], em.FRAME)
-        out['clamp'] += boss
-        out['collar'] += _mirrored(boss)
     out.update(ty.drawn())
     _seat, spine_z, tube = nl.laid()['seat']
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]   # the spine's foot's flange, as wide as its collar asks
     oval, top = em.oval((half_x, half_z)) + (0.0, spine_z), _seat_y()
     out['seat'] = hf.slab(cl.cupped(at, outside + 0.001, top, (spine_z - half_z, spine_z + half_z), below=False),
                            -half_x, half_x, em.FRAME, rounded=False)
+    # A tongue of it on down the cage's round ahead, between the chest's drives, to the plate that bears them (`chest_plate`).
+    from tools.render import chest_plate as cp
+    half, low, _high, ahead = cp.tongue()
+    down = cl.cupped(at, outside + 0.001, top, (spine_z + half_z - TONGUE_IN_M, ahead), below=False)
+    out['seat'] += hf.slab([(max(float(y), low - tl.raised()), z) for y, z in down], -half, half, em.FRAME, rounded=False)
     out['tube foot'] = (m.prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
                         + m.prism(oval, top + nl.SEAT_M, top + nl.SEAT_M + em.FLANGE_M, em.FRAME, axis=1))
     out['tube'] = m.prism(m.circle(tube, em.TUBE_N, (0.0, spine_z)), top + nl.SEAT_M, top + STUB_M, em.CARBON, axis=1)

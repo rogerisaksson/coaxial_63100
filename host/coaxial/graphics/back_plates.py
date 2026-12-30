@@ -15,7 +15,7 @@ from coaxial.graphics.shapes import joined
 from machine.body import lapped
 
 #: How wide a plate's rim is, and how far under the rim's face its honeycomb ends, m: run into the rim, it is hid.
-RIM_M, UNDER_M = 0.0035, 0.0003
+RIM_M, UNDER_M = 0.5 * 0.007, 0.00025
 
 
 def _shelled(np, loops, round_=False):

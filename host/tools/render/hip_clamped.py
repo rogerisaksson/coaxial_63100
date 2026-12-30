@@ -57,6 +57,8 @@ THIGH_M, RISER_Z, HARNESS = 0.086, -0.009, ('leads', 'pipe', 'riser', 'trunk', '
 NIP_M = (0.007, 0.004)
 #: A band's ends in from its motor's, m.
 IN_M = 0.002
+#: The trunk's arm on the block: how far behind straight aside it leaves, deg, its stub, m; how far off the roll's guard the hose passes, m.
+TRUNK_OUT = 50.0, 0.006, 0.004
 #: The steel plate's toothed sector, from and to round the roll's axis, deg; the pinion's corners.
 SECTOR_LO, SECTOR_HI, PINION_N = 38.0, 142.0, 30
 
@@ -152,25 +154,20 @@ def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, th
     return out
 
 
-def _spiral(off, reach, z1, boss):
-    """(k, 3): the trunk's hose laid still from its arm's fitting at `off`, leaving along +x: a helix `reach` round
-    the roll's axis down the hip's outer side to `z1`, to where its tangent runs through the pin's axis, and straight
-    on along that to the end of the nipple on the pin's housing's cap, `boss` round - the line's last point."""
+def _led(off, out, reach, z1, boss):
+    """(k, 3): the trunk's hose laid still from its arm's fitting at `off`, leaving along `out`, behind the block and down the hip's outer side
+    to where the tangent of the round `reach` about the roll's axis runs through the pin's axis, at `z1`, and straight on along that to the
+    end of the nipple on the pin's housing's cap, `boss` round - the line's last point. Wound round that axis from an arm straight aside it
+    ran 20 mm into the block's ear."""
     import numpy as np
-    t0, t1, z0 = math.atan2(off[1] - hl.ROLL_AT[1], off[0]), -math.asin(reach / hl.ROLL_AT[1]), float(off[2])
-
-    def round_(s):                                       # on the helix a share `s` of its way: where, which way
-        t, dz = t0 + s * (t1 - t0), (z1 - z0) * 6.0 * s * (1.0 - s)
-        at = (reach * math.cos(t), hl.ROLL_AT[1] + reach * math.sin(t), z0 + (z1 - z0) * s * s * (3.0 - 2.0 * s))
-        way = np.array([-reach * math.sin(t) * (t1 - t0), reach * math.cos(t) * (t1 - t0), dz])
-        return np.array(at), way / np.linalg.norm(way)
-    last, into = round_(1.0)
+    turn = -math.asin(reach / hl.ROLL_AT[1])
+    last, into = np.array([reach * math.cos(turn), hl.ROLL_AT[1] + reach * math.sin(turn), z1]), np.array([math.sin(turn), -math.cos(turn), 0.0])
     nipple = np.array([0.0, 0.0, z1]) - (boss + NIP_M[0]) * into
-    return tees.run([(off, np.array([1.0, 0.0, 0.0])), round_(1.0 / 3.0), round_(2.0 / 3.0), (last, into), (nipple, into)])
+    return tees.run([(off, out), (last, into), (nipple, into)])
 
 
-def _yaw_drive(stack, top) -> tuple[dict[str, Any], Any]:
-    """(the yaw drive (`drive`), its crossing to the riser on the block, `top` the block's crest up the drive's axis
+def _yaw_drive(stack, crest) -> tuple[dict[str, Any], Any]:
+    """(the yaw drive (`drive`), its crossing to the riser on the block, `crest` the block's height up the drive's axis so far aside
     (`hip_crossed.crossed`: the riser, the hose's span's ends and travel, the trunk's inlet, the riser's foot)), the
     drive's pipe leant as the crossing leans it."""
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
@@ -178,7 +175,7 @@ def _yaw_drive(stack, top) -> tuple[dict[str, Any], Any]:
                                 1e3 * (stack['motor'][1] - stack['motor'][0] - hl.BAND_IN_M)))
     yaw = drive(stack, wall, math.pi, far=hx.far(), travel=hx.YAWED, come=hx.COME, fit=hl.caught('hip_yaw'),
                 tube=_tube(stack['motor'][2]))
-    yaw['pipe'], *crossing = hx.crossed(yaw, top)
+    yaw['pipe'], *crossing = hx.crossed(yaw, crest)
     return yaw, crossing
 
 
@@ -197,9 +194,11 @@ def _yaw_link(stacks, wall, yaw, riser, foot):
     boss, cap = hl.NEEDLE[0] + hl.HOUSED_M, hf.CAP * hl.HOUSED_M
     top = hf.along('yaw') @ np.array(foot)              # the riser's foot on the block: the trunk's cross there,
     trunk = km.rod(top, np.array([top[0], top[1], stack['board'][1]]), tees.PIPE[1], tees.PIPE_INK)   # a branch to
-    aside, off = tees.pipe(foot, (1.0, 0.0), 0.0)        # the roll's guard, an arm aside - the hip's outer side - for
-    reach = cv.span(0.0, 0.0, stack['board'][2], outside)[2] + tees.HOSE_R + kc.AIR_M     # the trunk on (`_spiral`)
-    line = _spiral(hf.along('yaw') @ off, reach, b0 - 0.5 * cap, boss)
+    out_deg, stub, past = TRUNK_OUT                      # the roll's guard, an arm behind and aside for the trunk on (`_led`)
+    toward = math.cos(math.radians(out_deg)), -math.sin(math.radians(out_deg))
+    aside, off = tees.pipe(foot, toward, stub)
+    reach = cv.span(0.0, 0.0, stack['board'][2], outside)[2] + tees.HOSE_R + past
+    line = _led(hf.along('yaw') @ off, hf.along('yaw') @ (0.0, *toward), reach, b0 - 0.5 * cap, boss)
     into = (line[-1] - line[-2]) / np.linalg.norm(line[-1] - line[-2])
     trunk += hf.put(aside, hf.along('yaw')) + km.rod(line[-1] + NIP_M[0] * into, line[-1], NIP_M[1], tees.PIPE_INK)
     trunk += tees.hose(line)                             # held on the block and the roll's guard's ring, not its lid
@@ -241,8 +240,11 @@ def _built():
     (its mouth, the way the trunk leaves it) in the hip's frame)."""
     import numpy as np
     stacks, walls, lean = hl.stacks(), hl.walls(), kc.tilt(kl.stated())
-    top = -(hl.ROLL_AT[1] + stacks['roll']['motor'][2] + walls['roll'])                 # the block's crest
-    yaw, (riser, ends, inlet, foot) = _yaw_drive(_local(stacks['yaw'], True), top)
+    round_ = stacks['roll']['motor'][2] + walls['roll']                                  # the block's, about the roll's axis
+
+    def crest(aside):
+        return -(hl.ROLL_AT[1] + math.sqrt(round_ * round_ - aside * aside))
+    yaw, (riser, ends, inlet, foot) = _yaw_drive(_local(stacks['yaw'], True), crest)
     out = {'pelvis': {'yaw ' + k: hf.put(yaw[k], hf.along('yaw')) for k in ('still', 'band', 'guard', 'lid', 'leads', 'pipe')}}
     out['yaw'] = _yaw_link(stacks, walls['roll'], yaw, riser, foot)
     stack = stacks['pitch']                              # its hose to the thigh's riser, the trunk out of the pin's bore
@@ -259,7 +261,7 @@ def _built():
     aim = -aim / float(np.linalg.norm(aim))
     hoses = {'yaw': ({'name': 'hip yaw', 'kind': 'bus', **ends, 'solids': [_still_drum(yaw['drum'])]},
                      hf.along('yaw')),
-             'pitch': ({'name': 'hip', 'kind': 'bus', 'travel': travel,
+             'pitch': ({'name': 'hip', 'kind': 'bus', 'travel': travel, 'faces': True,
                         'from': ('still', tuple(pitch['fitting']), tuple(aim)),
                         'to': ('turning', (x_f,) + mouth[1:], (0.0, math.cos(lean), -math.sin(lean))),
                         'solids': [_still_drum(pitch['drum'])]}, np.eye(3))}

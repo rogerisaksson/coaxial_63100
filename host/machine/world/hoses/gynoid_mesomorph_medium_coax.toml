@@ -1,28 +1,39 @@
 # The build's hoses across its joints: written by host/tools/render/hosed.py, not by hand.
 # Each: its kind (materials.toml [hoses]), its length m, the fitting it leaves and the one it goes into -
-# [segment, its mouth, the way the hose leaves it], m in the segment's frame. The left side's; the
-# right's its mirror.
+# [segment, its mouth, the way the hose leaves it], m in the segment's frame - and the cylinders it keeps off on
+# the segment it leaves, [centre, axis, radius, half its length]. The left side's; the right's its mirror.
 
 [elbow]
 kind = "bus"
-length = 0.0754
-from = ["left_upper_arm", [-0.049510, -0.267085, -0.027078], [0.000000, -0.430511, 0.902585]]
-to = ["left_forearm", [-0.058449, -0.036853, 0.000000], [0.207912, 0.978148, 0.000000]]
+length = 0.0904
+from = ["left_upper_arm", [-0.046565, -0.299060, -0.028736], [-0.034315, 0.161441, 0.986286]]
+to = ["left_forearm", [-0.049510, -0.052971, 0.011809], [0.000000, 0.719340, 0.694658]]
+off = []
 
 [hip]
 kind = "bus"
-length = 0.1202
-from = ["left_hip_roll", [-0.049960, 0.024998, -0.019574], [0.000000, -0.787341, 0.616518]]
+length = 0.1227
+from = ["left_hip_roll", [-0.049960, 0.023817, -0.018650], [0.000000, -0.787341, 0.616518]]
 to = ["left_thigh", [-0.049960, -0.086470, 0.000094], [0.000000, 0.994455, -0.105164]]
+off = [[[-0.024960, 0.000000, 0.000000], [1.000000, 0.000000, 0.000000], 0.057250, 0.012000]]
 
 [hip_yaw]
 kind = "bus"
-length = 0.1379
-from = ["pelvis", [0.095000, 0.120417, 0.033944], [0.000000, 0.258819, -0.965926]]
-to = ["left_hip_yaw", [0.000000, 0.174493, -0.101960], [0.000000, 0.258819, 0.965926]]
+length = 0.1451
+from = ["pelvis", [0.084511, 0.120417, 0.032283], [0.298487, 0.258819, -0.918650]]
+to = ["left_hip_yaw", [0.032493, 0.174073, -0.100004], [-0.298487, 0.258819, 0.918650]]
+off = []
 
 [knee]
 kind = "bus"
-length = 0.1074
-from = ["left_thigh", [-0.049960, -0.371144, 0.023654], [0.000000, -0.623334, -0.781955]]
-to = ["left_shank", [-0.049960, -0.068862, 0.030028], [0.000000, 0.916642, -0.399710]]
+length = 0.1171
+from = ["left_thigh", [-0.049960, -0.392243, 0.030268], [0.000000, -0.062095, -0.998070]]
+to = ["left_shank", [-0.049960, -0.077955, 0.021110], [0.000000, 0.381715, -0.924280]]
+off = []
+
+[shoulder_roll]
+kind = "bus"
+length = 0.0840
+from = ["torso", [0.062281, 0.320847, -0.092798], [0.748956, 0.662620, 0.000000]]
+to = ["left_shoulder_roll", [-0.036345, -0.034769, -0.087798], [0.390731, 0.920505, 0.000000]]
+off = []

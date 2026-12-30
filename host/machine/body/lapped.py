@@ -15,8 +15,6 @@ docs/findings/back.md
 import collections
 import math
 
-import numpy as np
-
 from machine import libm
 from machine.body import mechatronics
 
@@ -59,13 +57,13 @@ def _dot(a, b):
     return a[..., 0] * b[..., 0] + a[..., 1] * b[..., 1] + a[..., 2] * b[..., 2]
 
 
-def _unit(a):
+def _unit(np, a):
     return a / np.sqrt(_dot(a, a)[..., None])
 
 
-def _framed(side, way, spot):
+def _framed(np, side, way, spot):
     """The frame, its columns side, up and ahead and its spot, whose up is `way` made square to `side`, a unit."""
-    up = _unit(way - _dot(way, side) * side)
+    up = _unit(np, way - _dot(way, side) * side)
     return np.stack([side, up, np.cross(side, up), spot], 1)
 
 
@@ -75,7 +73,7 @@ def _cubic(u, ends, ways):
             + ((u - 2.0) * u + 1.0) * u * ways[0] + (u - 1.0) * u * u * ways[1])
 
 
-def _strapped(run, at):
+def _strapped(np, run, at):
     """(the plates' heads (n, 3), evenly along the `run`'s strap from its lower hold to its upper, the ways their sides go (n, 3), the way the
     strap leaves its lower hold)."""
     ends, ways, sides = [], [], []
@@ -92,10 +90,10 @@ def _strapped(run, at):
     gone, u = 0.0, 0.0 * share
     for step in steps:                                                       # how far on each head is, piece by piece
         gone, u = gone + step, u + np.clip((share * long - gone) / step, 0.0, 1.0)
-    return (_cubic((u / PIECES)[:, None], ends, bent), _unit((1.0 - share)[:, None] * sides[0][1] + share[:, None] * sides[1][1]), ways[0])
+    return (_cubic((u / PIECES)[:, None], ends, bent), _unit(np, (1.0 - share)[:, None] * sides[0][1] + share[:, None] * sides[1][1]), ways[0])
 
 
-def _over(lower, side, head, row):
+def _over(np, lower, side, head, row):
     """The frame of the plate `row` whose head is at `head`, across `side`, as it lies on the one of the frame `lower`: turned out from that one's
     face until it clears that one's head and, at its own foot, its face - by a plate's thickness, and by what the two stand askew across it."""
     up, ahead, off = lower[:, 1], lower[:, 2], head - lower[:, 3]
@@ -103,10 +101,10 @@ def _over(lower, side, head, row):
     short = LAP * LAPPED['thick_m'] + 0.5 * row.wide * askew + _dot(off, ahead)
     sine, cosine = libm.sincos(np.maximum(libm.arctan2(short, np.maximum(_dot(off, up), NEAR_M)),
                                           libm.arcsin(np.clip(short / row.tall, -1.0, 1.0))))
-    return _framed(side, cosine * up + sine * ahead, head)
+    return _framed(np, side, cosine * up + sine * ahead, head)
 
 
-def _bladed(side, at):
+def _bladed(np, side, at):
     """The frame of a `side`'s shoulder blade: on the trunk, about its own place there, turned out at its foot by its share of how far its arm is
     lifted past what it waits for - a man's turns a third of his arm's lift, once the arm is well up. The foot, leant in on the trunk under a
     hanging arm, comes out with the lift, level once the arm is: over the shoulder's stage there."""
@@ -124,10 +122,11 @@ def _bladed(side, at):
 def hung(stood):
     """(len(ROWS), 3, 4): the frame of each of ROWS - its columns side, up and ahead, and the middle of its head -, the segments of BORNE
     `stood` so, (len(BORNE), 3, 4). The lowest plate of a run lies along its strap, each after it on the one under it (`_over`)."""
+    import numpy as np
     at, out = {seg: stood[k] for k, seg in enumerate(BORNE)}, []
     for key, run in RUNS.items():
-        heads, sides, way = _strapped(run, at)
-        out.append(_framed(sides[0], way, heads[0]))
+        heads, sides, way = _strapped(np, run, at)
+        out.append(_framed(np, sides[0], way, heads[0]))
         for k in range(1, len(PLATED[key])):
-            out.append(_over(out[-1], sides[k], heads[k], PLATED[key][k]))
-    return np.stack(out + [_bladed(side, at) for side in SIDES if BLADES])
+            out.append(_over(np, out[-1], sides[k], heads[k], PLATED[key][k]))
+    return np.stack(out + [_bladed(np, side, at) for side in SIDES if BLADES])

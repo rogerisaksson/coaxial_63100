@@ -101,12 +101,12 @@ def drawn():
 
 
 def _chest():
-    """[(tri, colour)] of what the pack rides beside at rest, the joint's frame: the two pectoral drives, the neck's sketch
-    and the trunk's chest."""
+    """[(tri, colour)] of what the pack rides beside at rest, the joint's frame: the two pectoral drives and their plate, the neck's
+    sketch and the trunk's chest."""
     import numpy as np
-    from tools.render import neck_mount as nm, shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
+    from tools.render import chest_plate as cp, neck_mount as nm, shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
     under = np.array((0.0, tl.raised(), 0.0))                                # the torso's anchor under the joint
-    chest = [(tri - under, c) for side in (False, True) for tri, c in sr.chest(0.0, side)['pectoral']]
+    chest = [(tri - under, c) for tri, c in cp.whole() + [t for side in (False, True) for t in sr.chest(0.0, side)['pectoral']]]
     chest += [(tri - under, c) for part in nm.posed(low=tc.seat()).values() for tri, c in part]
     return chest + [t for part in tc.links()['chest'].values() for t in part]
 

@@ -270,6 +270,8 @@ Six firmware defects, no hardware fault:
 | The stance: a hollow back standing still, what a lean costs the walk, the frame that goes with it, a floor told from the ankles, the arms, the chest, the guards, a T-pose | [findings/stance.md](findings/stance.md) |
 | The robot's clothes: cloth in MuJoCo, cut and sewn as a tailor does | [findings/clothes.md](findings/clothes.md) |
 | What lies down the robot's back: plates that lap, shoulder blades, a neck that bends | [findings/back.md](findings/back.md) |
+| The chest that bears the shoulders: the lift's drives turned back to front on one carbon plate | [findings/chest.md](findings/chest.md) |
+| A hose over a joint: two lies and one, slack, what rays found | [findings/hoses.md](findings/hoses.md) |
 | The robot's pace against real time: MuJoCo's step, the law in C, the page's tiers | [findings/pace.md](findings/pace.md) |
 | Drives: motors, gearboxes, inverters, sizing | [findings/drives.md](findings/drives.md) |
 | Each drive's demand on the robot's loop, the chair's stunts against each drive | [findings/demand.md](findings/demand.md) |

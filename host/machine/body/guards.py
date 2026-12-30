@@ -19,8 +19,6 @@ its middle, from its foam to the segment's nearest tube. What laps down the back
 import functools
 import math
 
-import numpy as np
-
 from machine import libm
 from machine.body import drives, lapped, mechatronics, skeleton
 from machine.body.figure import FOREARM, IDENT, SEGMENTS, SHANK, THIGH, UPPER_ARM, skin_of
@@ -37,6 +35,8 @@ LAYOUT = {part: tuple(tuple(float(v) for v in row) for row in rows)
 #: a boxy plate, 2 an ellipse -, how much wider its top is than its middle and its foot narrower, a share, and how
 #: far its middle line slants up round its axis, deg - a plate along a crease.
 POWER = 6.0
+#: A cup a side over the chest's drives (`[guards.cup]`), none where the build tells its cups as `torso`'s first two rows.
+CUP = _SPEC.get('cup', {})
 #: How far toward its axis a trunk's or limb's guards follow its body's surface (`[guards] slim`, `limb_slim`).
 SLIM = float(_SPEC.get('slim', 1.0))
 LIMB_SLIM = float(_SPEC.get('limb_slim', 1.0))
@@ -294,6 +294,7 @@ def _guarded(seg):
 def lying():
     """{segment: [(kg, centre, its axes - across, up, behind -, half sizes, whether it stands still there)]}: what laps down the back
     (`lapped`) as the robot stands upright, each a box in the frame of the segment it weighs with."""
+    import numpy as np
     out, rest = {}, _rest()
     if not lapped.ROWS:
         return out

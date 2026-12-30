@@ -70,6 +70,8 @@ straight up.
   without them.
 - Leant in, a foot met the shoulder's stage as the arm went past 135 degrees. The
   foot comes out with the lift, level once the arm is.
+- They stood 349 mm up, over the bus that climbed the shoulder. That lies lower
+  now ([chest.md](chest.md)), and they end at 339, 3 mm closer in.
 
 ## Printed
 

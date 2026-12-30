@@ -24,8 +24,9 @@ from tools.render import shoulder_rolled as sr  # noqa: E402
 #: How far past the clevis pin's bush what rides the pin is left out, how densely the parts are sampled, m; the least air
 #: looked for where none is found nearer, m: any part's is less.
 PAST_M, STEP_M, FAR_M = 0.003, 0.002, 9.0
-#: The rolls looked at between the travel's ends and the arm hanging, deg.
-ROLL_IN, ROLL_MID, ROLL_OUT = -15.0, 45.0, 90.0
+#: The rolls looked at between the travel's ends and the arm hanging, deg; and the arm's pitches, from its travel's end behind to over the
+#: head but for the 30 ahead that lay it on the chest, drawn in to the roll's end.
+ROLL_IN, ROLL_MID, ROLL_OUT, PITCHES = -15.0, 45.0, 90.0, (-60.0, 0.0, 60.0, 90.0, 180.0)
 
 
 @functools.lru_cache(maxsize=None)
@@ -50,16 +51,17 @@ def aired(step=5.0, ease=3.0):
 
 @functools.lru_cache(maxsize=None)
 def crossed():
-    """Triangle crossings across `sr.TRAVEL`: bilateral overlap plus moving crank/rod vs stack/arm."""
-    from tools.render import clips, shoulder_mount as sm
-    still, total = sr.pectoral_still(), 0
+    """Triangle crossings across `sr.TRAVEL`: the crank and the rod against the drive, its collar, the chest's plate (`chest_plate`), the
+    clevis, the gimbal and, over the arm's pitch, all that turns on that; and one side's drive against the other's."""
+    from tools.render import chest_plate as cp, clips, shoulder_mount as sm
+    still, plate, total, turned = sr.pectoral_still(), cp.whole(), 0, (*sm.turning(), 'bus on the arm')
     for roll in (sr.TRAVEL[0], ROLL_IN, 0.0, ROLL_MID, ROLL_OUT, sr.TRAVEL[1]):
         cr = sr.crank_parts(roll)
-        mov = [t for k, v in cr.items() if k != 'ring' for t in v]
-        left = still + [t for v in cr.values() for t in v]
-        sh_p = sm.posed(0.0, roll)
-        total += (clips.crossed(left, [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in left])
-                  + clips.crossed(mov, still) + clips.crossed(cr['rod'], sr.to_torso(sh_p['housing'] + sh_p['arm saddle'])))
+        moving, left = [t for k, v in cr.items() if k != 'ring' for t in v], still + [t for v in cr.values() for t in v]
+        total += (clips.crossed(left, [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in left]) + clips.crossed(moving, still + plate))
+        for turn in PITCHES:
+            by = [t for k, v in sm.posed(turn, roll).items() if k in turned or turn == PITCHES[0] for t in v]
+            total += clips.crossed(moving, sr.to_torso(by))
     return total
 
 

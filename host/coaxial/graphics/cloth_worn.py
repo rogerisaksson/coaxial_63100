@@ -182,21 +182,30 @@ def _between(mesh, height, low, high):
     return mesh[0][used], index.reshape(-1, 3), mesh[2][used], mesh[3][used]
 
 
+def ridden(parts, pose_fn):
+    """[(the segment a part rides, how high its corners stand in that one's frame at rest, m)] of each of `parts`; (None, None) of an empty one."""
+    over = {seg[0]: seg[1] for seg in figure.SEGMENTS}
+    turned = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}
+    up, out = {part[0]: part[1] for part in parts}, []
+    placed, frames = clothed.at_rest(parts, pose_fn=pose_fn)
+    for part, frame in zip(parts, frames):
+        seg = clothed.rides(part, over, turned, up) if len(part[5][1]) and frame is not None else None
+        if seg is None or frame is None:
+            out.append((None, None))
+            continue
+        turn, spot = placed[seg]
+        out.append((seg, ((part[5][0] @ frame[0].T + frame[1] - spot) @ turn)[:, 1]))
+    return out
+
+
 def dressed(parts, pose_fn):
     """(`Sewn`, the parts): the built robot's `parts`, bare, in a tee and jeans cut to it: what they always cover is not drawn,
     a part that holds or poses another kept with nothing of its own."""
     sewn = Sewn(parts, pose_fn)
-    over = {seg[0]: seg[1] for seg in figure.SEGMENTS}
-    turned = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}
-    up, shown, out = {part[0]: part[1] for part in parts}, _shown(sewn), []
-    placed, frames = clothed.at_rest(parts, pose_fn=pose_fn)
-    for part, frame in zip(parts, frames):
-        corners, triangles, uv, inks = part[5]
-        seg = clothed.rides(part, over, turned, up) if len(triangles) else None
-        if seg in shown and frame is not None:
-            turn, spot = placed[seg]
-            height = ((corners @ frame[0].T + frame[1] - spot) @ turn)[:, 1]
-            part = (*part[:5], _between((corners, triangles, uv, inks), height, *shown[seg]))
+    shown, out = _shown(sewn), []
+    for part, (seg, height) in zip(parts, ridden(parts, pose_fn)):
+        if seg in shown:
+            part = (*part[:5], _between(part[5], height, *shown[seg]))
         if len(part[5][1]) or clothed.holds(part):
             out.append(part)
     return sewn, out + [(name, seg, (), offset, 0.0, mesh) for name, seg, offset, mesh in sewn.parts]

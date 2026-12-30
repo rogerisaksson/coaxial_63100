@@ -223,7 +223,7 @@ def test_nothing_cuts_through_the_worn_limbs(report):
 
 
 def test_the_builds_hoses_hang_as_laid(report):
-    """The coaxial build's hoses across its knees, its elbows and its hips' turn and swing (`tools.render.hosed`, a
+    """The coaxial build's hoses across its knees, its elbows, its shoulders' lift and its hips' turn and swing (`tools.render.hosed`, a
     process of its own on that build): the file `machine.world.hoses` reads is its tool's output; each hose, let
     fall by MuJoCo through its joint's travel, bends no tighter than the hose's own least radius; and as the page
     carries them - the figure's hosed joints swept from straight to their travel's far end in a second and on to its
@@ -235,7 +235,7 @@ def test_the_builds_hoses_hang_as_laid(report):
                  told.get('failed') or 'COAXIAL_ROBOT=%s python tools/render/hosed.py --write' % BUILD)
     bends = told.get('bends') or {}
     report.check('each hose bends no tighter than its own least radius through its travel',
-                 sorted(bends) == ['elbow', 'hip', 'hip_yaw', 'knee']
+                 sorted(bends) == ['elbow', 'hip', 'hip_yaw', 'knee', 'shoulder_roll']
                  and all(least >= own for least, own in bends.values()), bends)
     off, radius = told.get('held') or (-1.0, 0.0)
     report.check("carried by the figure, each hose's ends stay in their fittings' mouths", 0.0 <= off <= radius,

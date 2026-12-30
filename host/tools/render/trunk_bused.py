@@ -74,8 +74,8 @@ def laid(stood):
     """{'left bus', 'right bus': [(tri, colour)]} in the trunk's joint's frame: each leg's trunk out of what stands
     with the pelvis (`stood` {part: tris}, the joint's frame) to its yaw drive's cross (`hip_clamped.inlet`) - an
     outlet where a level line from the cross's inlet along its way first meets that frame (`_outlet`: out of the face
-    and bent back up that line toward the cross), the hose laid still from its fitting to the inlet (`tees.laid`) and
-    clipped where it lies longer than `tees.unheld` tells."""
+    and bent back up that line toward the cross), and on from its fitting to the inlet a hose laid still, or a pipe where that is short
+    (`tees.bound`)."""
     import numpy as np
     from machine.errors import MachineError
     j, hip = (np.asarray(v, float) for v in tl.joint())
@@ -89,5 +89,5 @@ def laid(stood):
     tris, end = _outlet(mouth + met[0] * level, met[1], -level)
     line = tees.laid(end, -level, mouth, way)
     still = stood + [(tri + hip - j, c) for tris in hc.links()['pelvis'].values() for tri, c in tris]
-    tris += tees.hose(line) + tees.clipped(line, still)
+    tris += tees.bound(line, still)
     return {'left bus': tris, 'right bus': [(tri * (-1.0, 1.0, 1.0), c) for tri, c in tris]}

@@ -1,13 +1,13 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
 from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FLEXED, GYNOID, RENDER, STRUCTURE, VIEWS_BACK, VIEWS_BARED,
-                                    VIEWS_BUILT, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR, VIEWS_HUMANOID,
-                                    VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
+                                    VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
+                                    VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
 
 _BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
          VIEWS_CLOTHES, VIEWS_LETTERING)
 _DRESSED = (VIEWS_HUMANOID, VIEWS_LIKENESS, VIEWS_CLOTHES)
-_CLOTH = (VIEWS_CLOTH, VIEWS_CLOTH_CORE, VIEWS_HUMANOID, VIEWS_FACE)
+_CLOTH = (VIEWS_CLOTH, VIEWS_CLOTH_CORE, VIEWS_CLIPPED, VIEWS_HUMANOID, VIEWS_FACE)
 
 #: The robot's drawing's rows of the path map (`touches.TOUCHES`), a module each: touches.py stood 6 characters
 #: under its budget.

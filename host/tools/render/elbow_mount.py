@@ -13,11 +13,8 @@ go down each tube's bore into a channel through its seat and its saddle, no hole
 bus's trunk - out of its saddle's back end in a black pipe and on in a quarter circle of hose, round outside the
 guard's lid, into a T-cross on the hose's holder on the guard's ring (`tees.fed`, `covered.across`; the guard's lid
 off with the hoses in place), the board a branch off that cross, its bus's terminals beside the holder, the bus's
-way in and out marked on the cross's body (`chain`); the rotor's to its saddle's back end. From the cross and from the
-rotor's saddle a black pipe bends to aim across the elbow's axis (`tees.pipe`), the two facing each other with the
-elbow at the middle of its travel, and a slim magenta hose hangs between their fittings, nothing turning: straight
-there, bowing either way from it under its own stiffness and weight (`span`, `hung`). The rotor's channel's other
-end, plugged, marks where the part mirrored for the body's other side takes its pipe. In the robot's colours,
+way in and out marked on the cross's body (`chain`); the rotor's to its saddle's back end. Between the cross and the
+rotor's saddle's pipe a slim magenta hose hangs, nothing turning (`elbow_hosed`). The rotor's channel's other end, plugged, marks where the part mirrored for the body's other side takes its pipe. In the robot's colours,
 every edge rounded. Where the two saddles meet is the elbow's stop: found by turning until what turns comes within
 a millimetre of what stays, and drawn there.
 """
@@ -224,38 +221,6 @@ def laid():
             guard, over, (first, rotor), swing)
 
 
-def span():
-    """The elbow's hose's span in the elbow's frame, the arm straight (`hung`): from the fitting on the stator's
-    guard to the rotor's saddle's, each aimed across the axis; the board's guard and the two bands as cylinders
-    CLEAR_M grown; its travel from the drive's own end to the elbow's stop."""
-    return fitted_parts()[0]
-
-
-@functools.lru_cache(maxsize=None)
-def fitted_parts():
-    """(the elbow's hose's span, the stator's pipes' tris, the rotor's, the guard's marks [(kind, (y, z) shares of
-    its bore)], its outlet's pad (y, z)): the rotor's pipe out of its saddle's back end under the stack, aimed up
-    at the axis; the stator's a T-cross out of its guard's face (`covered.across`), one arm aimed at the axis too,
-    the trunk into the other out of the stator's saddle's back end, the middle of its height (`tees.fed`)."""
-    from machine.body import drives
-    from tools.render import covered as cv
-    lay = laid()
-    g1, reach, (back, x1, band), cover, guard, over, (first, rotor) = (lay[1][1], lay[7][1], lay[9], lay[10], lay[11],
-                                                                       lay[12], lay[13])
-    face, low, travel = guard[0], over + ROTOR_AIR, (drives.TRAVEL['elbow'][0], stop())
-    pipe_s, fit_s = tees.outlet((-reach, -(low + ROTOR_M / 2.0), 0.0), 1.0, -reach - face + tees.STUB_M)
-    pad, marks = cv.across(math.pi, travel, cover[2], cover[3])   # across from the rotor's, under the stack
-    off = math.hypot(*pad)
-    aim = (-pad[0] / off, -pad[1] / off)
-    pipe_t, fit_t, _line = tees.fed((face,) + pad, aim, (-reach, over + 0.5 * (ARM_SADDLE_M + ARM_SEAT_M), 0.0))
-    drums = [('still', guard[0], guard[1], guard[2]), ('still', back, x1, band), ('turning', first, g1, rotor)]
-    span_ = {'name': 'elbow', 'kind': 'bus', 'travel': travel,
-             'from': ('still', tuple(fit_t), (0.0,) + aim), 'to': ('turning', tuple(fit_s), (0.0, 1.0, 0.0)),
-             'solids': [(side, (0.5 * (a + b), 0.0, 0.0), (1.0, 0.0, 0.0), r + CLEAR_M, 0.5 * (b - a))
-                        for side, a, b, r in drums]}
-    return span_, pipe_t, pipe_s, marks, pad
-
-
 def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, reach, swing):
     """(stator band, stator saddle): the motor's slit band with a 45-degree pedestal grown along -x, and its bolted
     saddle grown off its flat seat along -y: known(form: where the two meet and their corners' rounds, m)."""
@@ -281,13 +246,13 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     """(parts, cables, still, turning) of the elbow, the forearm's side turned by `flex` degrees; its hose hung
     unless not `hosed`. known(form: the bore's place off the axis, the cables' drawn length and an exploded look's
     spread, m)"""
-    from tools.render import boards, clamped as cl, covered as cv
+    from tools.render import boards, clamped as cl, covered as cv, elbow_hosed as eh
     from tools.render import sized
     (still_parts, (g0, g1, ring), arm_in, arm_out, can, motor, board, (narrow, reach), split, (back, x1, band), cover,
-     (face, end, outside), over, (first, rotor), swing) = laid()
+     (_face, end, outside), over, (first, rotor), swing) = laid()
     e = sockets.bored(arm_in, BORE_R)                    # the bore off the axis along it: the swing's neutral axis
     seat = (-narrow, narrow)
-    fitted = fitted_parts() if hosed else None                # the bus on out through the guard's face, in a pipe
+    fitted = eh.fitted() if hosed else None                   # the bus on out through the guard's face, in a pipe
     turn = (cv.turned(fitted[4]) if fitted               # its bus's terminals beside the holder, its lid off
             else cv.HEATSINK - boards.band(round(board[1] - board[0], 6)))
     stack = []
@@ -324,8 +289,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
     turning += rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
-    pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
-    turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
+    turning += eh.outlet()[0] + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
     dress, limb = limb_seat(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     turning += dress + limb
     cables = tees.hose(hung.path(fitted[0], flex)) if fitted else []   # hung from its fittings, its own lie

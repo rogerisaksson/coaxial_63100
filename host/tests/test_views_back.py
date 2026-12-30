@@ -40,7 +40,7 @@ def test_a_plate_is_a_solid_and_weighs_in_the_model(report):
     model carries what they weigh, where they are drawn (`guards.lying`)."""
     import numpy as np
     from coaxial.graphics import back_plates
-    from machine.body import guards, lapped
+    from machine.body import figure, guards, lapped
     from tools.render import knee_topo
     parts, open_, plastic = back_plates.parts(), [], 0.0
     for name, *_rest, (corners, triangles, _uv, _inks) in parts:
@@ -57,7 +57,7 @@ def test_a_plate_is_a_solid_and_weighs_in_the_model(report):
     report.check('the model carries what they weigh', len(boxes) == len(parts) and abs(model / weighs - 1.0) < WEIGHS,
                  '%d in the model, %.0f g for %.0f' % (len(boxes), 1e3 * model, 1e3 * weighs))
     # Upright, each box's middle and axes in the world against the drawn plate's own.
-    placed, off = _placed(_body(), {}), []
+    placed, off = _placed(_body(), dict.fromkeys(figure.JOINTS, 0.0)), []
     left = {seg: iter(down) for seg, down in guards.lying().items()}
     for row in lapped.ROWS:
         (turn, spot), (_kg, centre, axes, half, _still) = placed[row.seg], next(left[row.seg])

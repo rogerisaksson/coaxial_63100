@@ -153,7 +153,8 @@ def fittings():
     on that guard [(kind, (y, z) shares of its bore)]. The collar's ahead of the calf's drives, off their rods
     behind, as far round as its pipe still runs to the knee's axis clear of the collar - where that way grazes
     the flange's circle -, the nearest there clear of the flange's screws' heads; the guard's across the knee's
-    axis from it with the knee at the middle of its travel (`covered.across`). None with no board on the knee."""
+    axis from it with the knee at the middle of its travel (`covered.across`), but for what bows the hose one way (`tees.BOWED_DEG`). None
+    with no board on the knee."""
     import numpy as np
     from machine.body import drives
     lay = laid()
@@ -169,7 +170,7 @@ def fittings():
     graze = math.acos(ring / math.hypot(cy, cz))                         # its way to the knee's axis a tangent
     turn = float(free[free <= graze].max())
     spot = (cy + ring * math.cos(turn), cz + ring * math.sin(turn))
-    pad, marks = cv.across(math.atan2(spot[1], spot[0]), drives.TRAVEL['knee'], lay['cover'][2], lay['cover'][3])
+    pad, marks = cv.across(math.atan2(spot[1], spot[0]) + math.radians(tees.BOWED_DEG[0]), drives.TRAVEL['knee'], *lay['cover'][2:4])
     return pad, spot, marks
 
 
@@ -185,6 +186,11 @@ def seats(ahead=0.0):
     near = 0.0 if z_t[0] <= 0.0 <= z_t[1] else min(abs(z_t[0]), abs(z_t[1]))
     top = math.sqrt(max(over ** 2 - near ** 2, 0.0)) + em.SADDLE_M
     return top, lay['pitch'][1][0] - (lay['cage'][3] - 0.001) - FOOT_M
+
+
+def seated():
+    """[(tri, colour)]: the shank's seat under the cage, as `bodies` draws it."""
+    return _seated(laid(), seats()[1])
 
 
 def tilt(ahead):

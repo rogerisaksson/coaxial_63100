@@ -62,7 +62,7 @@ REGIONS = {
     'trunk': (('clamp', 'collar', 'seat', 'lever'),
               {'chest pair still': 'spine', 'left crank ring': 'spine', 'right crank ring': 'spine',
                'hips left yaw still': 'hip_yaw', 'hips right yaw still': 'hip_yaw'}),
-    'chest': (('pectoral mount', 'pectoral cover', 'pectoral lid', 'pectoral crank'), {'chest drive': 'shoulder'}),
+    'chest': (('pectoral collar', 'pectoral cover', 'pectoral crank'), {'chest drive': 'shoulder'}),
     'arm': (('clevis socket', 'gimbal bridge'), {'shoulder drive': 'shoulder', 'shoulder output ring': 'shoulder'})}
 
 

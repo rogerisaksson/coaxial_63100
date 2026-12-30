@@ -1,7 +1,7 @@
 """Sketch work on the relay, side by side: shapes by their loads, sheets drawn, members checked.
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/batch.py shape check   # every one
-    ... batch.py shape:hood check:shoulder-bus                     # these alone
+    ... batch.py shape:hip-yoke check:shoulder-bus                     # these alone
     ... batch.py whole                                             # each case's room, all solid: does it carry?
     ... batch.py lattice                                           # each case a shell round a graded lattice
     ... batch.py sheet --out DIR                                   # every sketch's sheet, an image each in DIR
@@ -29,10 +29,6 @@ from tools.cores import ROBOT_VAR  # noqa: E402
 #: The cases shaped: {name: the expression that makes it, the sketches' modules by their own names}.
 CASES = {
     'trial': 'topo.trial()',
-    'hood': 'shoulder_shaped.case()',
-    'hood-0.2': 'shoulder_shaped.case(share=0.2)',
-    'hood-0.3': 'shoulder_shaped.case(share=0.3)',
-    'hood-behind': 'shoulder_shaped.case(up=-1.0)',
     'trunk-yoke': 'trunk_shaped.cases()["yoke"]',
     'trunk-lever': 'trunk_shaped.cases()["lever"]',
     'thigh-arm': 'leg_shaped.cases()["thigh arm"]',
@@ -42,11 +38,11 @@ CASES = {
     'stator-clamp': 'leg_shaped.cases()["stator clamp"]',
 }
 #: The sketches whose sheets are drawn; the checks told: {name: the expression that tells them}.
-SHEETS = ('shoulder_checked', 'shoulder_hosed', 'shoulder_mount', 'shoulder_shaped', 'arm_worn', 'trunk_shaped')
+SHEETS = ('shoulder_checked', 'shoulder_hosed', 'shoulder_mount', 'chest_plate', 'arm_worn', 'trunk_shaped')
 CHECKS = {'shoulder-held': 'shoulder_laid.held()', 'shoulder': 'shoulder_mount.checked()',
-          'abduction': 'shoulder_checked.checked()', 'shoulder-bus': 'shoulder_hosed.checked()',
+          'abduction': 'shoulder_checked.checked()', 'chest-plate': 'chest_plate.held()', 'shoulder-bus': 'shoulder_hosed.checked()',
           'neck': 'neck_mount.checked()', 'neck-hose': 'neck_hosed.checked()', 'hip': 'hip_held.checks()'}
-#: Each kind's commit, GB, and time, s: a shape the longest - the hood's room, a kilogram solid on 3 mm voxels, ran
+#: Each kind's commit, GB, and time, s: a shape the longest - a room of a kilogram solid on 3 mm voxels ran
 #: past two hours.
 KINDS = {'shape': (2.5, 21600.0), 'lattice': (2.5, 7200.0), 'whole': (2.5, 3600.0), 'sheet': (2.5, 3600.0),
          'check': (1.5, 3600.0)}

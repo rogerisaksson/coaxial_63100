@@ -11,8 +11,9 @@ from views_kit import Report
 #: The most memory what refuses may have asked for on the way, MB, and what a crossing of a few hundred triangles may, whatever their size; the
 #: most the knee's spigot may hold solved at 2 mm, its python and its numpy with it, GB: factorised it held 4.3.
 REFUSED_MB, CROSSED_MB, SOLVED_GB = 1.0, 64.0, 1.5
-#: The spigot's margins at 2 mm as a factorised matrix read them, and how near the steps read them.
-SPIGOT, WITHIN = {'mouth': 1.6167, 'flange': 2.5976, 'collar': 1.2498}, 1e-3
+#: The spigot's margins at 2 mm as a factorised matrix read them, under the loads the build states its knee bears, and how near the steps read
+#: them.
+SPIGOT, WITHIN = {'mouth': 1.5408, 'flange': 2.6684, 'collar': 1.2196}, 1e-3
 
 
 def _asked(ask, *given):

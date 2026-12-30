@@ -45,9 +45,15 @@ STUB_M, PIPE_LEG, FITTING = 0.004, 0.008, (0.007, PIPE[1] + 0.0016)
 #: between their fittings a quarter circle. The handles a laid hose's cubic is tried with: from, to (shares of its
 #: fittings' reach) and how many.
 LEAN, HANDLES = 0.25 * math.pi, (0.1, 1.2, 45)
+#: A joint's hose bowed one way its whole travel (`leant`): how far round from across the turning outlet the still one stands, deg, +y toward
+#: +z, and how far the still one's arm and the turning one's lean off the way to the axis. Aimed at it from either side the two faced each other
+#: midway: the hose had two lies there and went from the one to the other through the drive, and in the wrong one it bent at half its least.
+BOWED_DEG = 40.0, -5.0, -44.0
 #: A pipe's root's collar past the pipe's radius and its own radius, m; a T-cross's body's over its stem: as far round as its arms' bends reach.
 COLLAR_PAST = 0.0018
 COLLAR_R, BODY_R = PIPE[1] + COLLAR_PAST, PIPE[0]
+#: The shortest a hose is cut, m: ten of its radii.
+SHORTEST_M = 0.050
 #: That collar's ends: in the face it stands on and out of it, m.
 COLLAR_IN, COLLAR_OUT = 0.0012, 0.0015
 #: How many corners a cross's body is drawn with; how densely what carries a clip is sampled, m.
@@ -69,6 +75,22 @@ def hose(points, r=HOSE_R):
     for i, (a, b) in enumerate(zip(path[:-1], path[1:])):
         tris += km.rod(a, b, r if i % 2 else VALLEY * r, HOSE if i % 2 else HOSE_DEEP)
     return tris
+
+
+def bound(points, parts=()):
+    """[(tri, colour)]: what goes along `points` between two ends that never move on each other: a hose, clipped to what carries it of
+    `parts` (`clipped`) - or, shorter than SHORTEST_M, a stiff black pipe: a stump of hose has no slack, and its fittings bend it."""
+    import numpy as np
+    points = np.asarray(points, float)
+    if float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum()) >= SHORTEST_M:
+        return hose(points) + (clipped(points, parts) if len(parts) else [])
+    return [t for p, q in zip(points[:-1], points[1:]) if np.linalg.norm(q - p) > 1e-9 for t in km.rod(p, q, PIPE[1], PIPE_INK)]
+
+
+def leant(at, lean):
+    """The way (y, z), a unit, from an outlet at `at` (y, z) to the axis, leant `lean` deg, +y toward +z."""
+    turn = math.atan2(-at[1], -at[0]) + math.radians(lean)
+    return math.cos(turn), math.sin(turn)
 
 
 def outlet(at, way, stub=None):
@@ -136,11 +158,26 @@ def mouth(at, toward, stub=None, come=None):
     return pipe(at, come or (-toward[0], -toward[1]), stub)[1]
 
 
+def ended(line, tris, r=HOSE_R):
+    """(`line` (k, 3) cut short where a hose along it first comes on `tris` [(tri, colour)], [(tri, colour)] its fitting there, a collar round it
+    on the face): what goes on from there is the cable, in the part's own channel."""
+    import numpy as np
+    near = km.tree(km.points(list(tris), STEP_M))
+    met = np.flatnonzero(np.asarray(near.query(line)[0]) < r + FITTING[0])
+    k = int(met[0]) if len(met) else len(line) - 1
+    if k < 1:
+        return line, []
+    way = (line[k] - line[k - 1]) / np.linalg.norm(line[k] - line[k - 1])
+    foot = line[k] + 2.0 * FITTING[0] * way
+    return line[:k + 1], km.rod(line[k], foot, FITTING[1], PIPE_INK)
+
+
 def fed(at, toward, feed, stub=None):
     """([(tri, colour)], the fitting's end, the trunk's hose's line (k, 3)): a T-cross on the holder at `at` (`tee`),
     one arm bent `toward`, and the trunk into its other from the outlet at `feed` (x, y, z) on a face farther up the
     axis - that outlet's pipe out to the cross's arms' plane, it and the cross's arm each leant LEAN off the line
-    between them, away from the axis, the hose between their fittings a quarter circle round outside the lid."""
+    between them, away from the axis, the hose between their fittings - a pipe where it is short (`bound`) - a quarter circle round outside
+    the lid."""
     import numpy as np
     at, feed = np.asarray(at, float), np.asarray(feed, float)
     line = (at[1:] - feed[1:]) / np.linalg.norm(at[1:] - feed[1:])
@@ -151,7 +188,7 @@ def fed(at, toward, feed, stub=None):
     arm, far = pipe(feed, leave, feed[0] - at[0] + length)
     cross, end = tee(at, toward, length, come)
     path = laid(far, (0.0,) + leave, mouth(at, toward, length, come), (0.0,) + come)
-    return cross + arm + hose(path), end, path
+    return cross + arm + bound(path), end, path
 
 
 def bridge(a, b, stub=None):

@@ -32,7 +32,7 @@ STEPS, BUSED, BOW_DEG, STEP_M = (3, 5), (3, 7), 2.5, 0.003
 @functools.lru_cache(maxsize=8)
 def _carried_cached(robot):
     """Cached `{name: tuple(tris)}` of what the chest carries in the trunk joint's upright frame."""
-    from tools.render import neck_mount as nm, shoulder_rolled as sr
+    from tools.render import chest_plate as cp, neck_mount as nm, shoulder_rolled as sr
     from tools.render import trunk_clamped as tc
     from tools.render import trunk_laid as tl
     _ = robot
@@ -40,6 +40,7 @@ def _carried_cached(robot):
     for name, tris in nm.posed(low=tc.seat()).items():
         if not name.endswith(' shoulder'):
             out['neck ' + name] = [(tri - (0.0, tl.raised(), 0.0), c) for tri, c in tris]
+    out['chest plate'] = [(tri - (0.0, tl.raised(), 0.0), c) for tri, c in cp.whole()]
     for side, right in (('left', False), ('right', True)):
         out[side + ' pectoral'] = [(tri - (0.0, tl.raised(), 0.0), c)
                                    for tri, c in sr.chest(0.0, right=right)['pectoral']]
@@ -48,7 +49,7 @@ def _carried_cached(robot):
 
 def _carried():
     """{name: tris} of what the chest carries, the trunk's joint's frame, upright: the trunk's chest's parts, the
-    pectoral abduction drives and pushrods, and the torso's sketch - block, spine, drives, bay and shoulders."""
+    pectoral abduction drives, their plate and pushrods, and the torso's sketch - block, spine, drives, bay and shoulders."""
     from machine.body import mechatronics
     return {k: list(v) for k, v in _carried_cached(mechatronics.ROBOT).items()}
 

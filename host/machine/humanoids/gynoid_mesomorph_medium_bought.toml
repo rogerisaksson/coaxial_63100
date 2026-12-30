@@ -136,15 +136,16 @@ thick_m = 0.011
 
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: all solid the yoke's
 # room carries its loads at 1.44 of them, the knuckle's at 1.16, the thigh's arm's at 1.11 - and the block's at
-# 0.83, the trunk's lever's at 0.82, the stator clamp's at 0.67, the pectoral mount's at 0.54, rooms yet to be
+# 0.83, the trunk's lever's at 0.82, the stator clamp's at 0.67, rooms yet to be
 # drawn larger (`tools/render/batch.py whole`). A size derived from
 # a piece's hand check carries that check `reserve` times over: a print cracks where a check sees no corner, and
-# the loads grow from lay to lay. The chest is a block: the spine's tube ends on the trunk's drives, so each
-# abduction drive's mount stands its lower arch on those drives' housing and grips the tube over its foot alone.
+# the loads grow from lay to lay. The chest is a block: the spine's tube ends on the trunk's drives. The chest's
+# plate that bears the abduction's drives (`tools/render/chest_plate.py`) is sized for the coax build's: on this
+# one's loads its tongue holds at 1.02 and its eyes at 1.38, and the abduction's stop at 0.61 is yet to be drawn.
 [frame]
 reserve = 1.25
 chest = "block"
-solid = ["upper pectoral mount", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle", "stator clamp"]
+solid = ["upper pectoral collar", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle", "stator clamp"]
 # A yaw drive's housing's shell round a unit on its own bearing: a stock carbon tube sawn to a ring and bonded
 # (`[tubes]`, the least whose bore clears the unit's can), where a printed shell's layers could not carry the
 # joint's tilt from its keeper up into the pelvis's plates.

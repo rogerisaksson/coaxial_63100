@@ -59,13 +59,14 @@ def links():
     over them on the wedge; the rotor with the forearm's lead, and the forearm's tube, in the forearm's frame."""
     import numpy as np
     from coaxial.graphics.shapes import turn_about
-    from tools.render import primitives
+    from tools.render import primitives, tees
     turn, shift = frame()
     carry = np.asarray(turn_about('z', CARRY_DEG), float).T      # a row on the hinge to the upper arm's
 
     def placed(tris):
         return [(((t + shift) @ turn)[::int(np.linalg.det(turn))], c) for t, c in tris]
-    whole, leads, still, turning = em.bodies(flex=0.0, hosed=False)
+    whole, cables, still, turning = em.bodies(flex=0.0)
+    leads = [tc for tc in cables if tc[1] not in (tees.HOSE, tees.HOSE_DEEP)]         # its hose hung: `hosed`
     face = em.laid()[12] + em.ARM_SADDLE_M + em.ARM_SEAT_M
     seat = _seat(face)
     if len(seat) > len(still) or not all(np.array_equal(a[0], b[0]) for a, b in zip(still[-len(seat):], seat)):

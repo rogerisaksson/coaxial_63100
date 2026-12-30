@@ -1,7 +1,8 @@
-"""The shoulder's abduction: pectoral drive, clamped crank and carbon pushrod to a direct clevis.
+"""The shoulder's abduction: a pectoral drive's crank and carbon pushrod to the gimbal's own cheek.
 
-Each pectoral MN6007+B sits in `shoulder_shaped` (`PEC_AT`, +z) and drives Stage 1's integral clevis
-(`Z_HORN`, `TRAVEL` -30..+95 deg) via a clamped crank (`sized.band`) and pushrod in `shoulder_laid`'s frame;
+Each pectoral MN6007+B sits in the chest's plate (`chest_plate`), its gearbox behind, and turns Stage 1's gimbal through `TRAVEL`
+(-30..+95 deg): a clamped crank (`sized.band`) over the drive, a pushrod of 78 mm and a lug of the gimbal's front carbon cheek, all in the
+plane `Z_ROD`, behind the drive's motor. Ahead of the drives the rod stood 126 mm out, and the upper chest was as deep as the bust.
 `shoulder_checked` sweeps it for air and crossings and draws its sheet.
 """
 import functools
@@ -16,15 +17,14 @@ if __package__ in (None, ''):
 from tools.render import (clamped as cl, csg_flat, elbow_mount as em, hip_frame as hf, knee_mount as km, leaves,
                           shoulder_kinematics as _sk, sized, tees)
 
-KIND, TRAVEL, X_ABD, PEC_AT, BACK_M, APART = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.PEC_AT, _sk.BACK_M, _sk.APART
-CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = _sk.CRANK_R, _sk.Z_CRANK, _sk.HORN_R, _sk.Z_HORN, _sk.ROD_R, _sk.PIN_R
+KIND, TRAVEL, X_ABD, AXIS, Z_ROD = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.AXIS, _sk.Z_ROD
+CRANK_R, HORN_R, ROD_R, PIN_R = _sk.CRANK_R, _sk.HORN_R, _sk.ROD_R, _sk.PIN_R
+EYE_M, EYE_R, PIN_PAST_M = _sk.EYE_M, _sk.EYE_R, _sk.PIN_PAST_M
 AIR_M, CHEEK_T, FORK_T, HUB_R, WIDE_M = _sk.AIR_M, _sk.CHEEK_T, _sk.FORK_T, _sk.HUB_R, _sk.WIDE_M
 CLEVIS_PIN_R, BUSH_M = _sk.CLEVIS_PIN_R, _sk.BUSH_M
 STOP_M, LAP_M, REACH_M, POLYMER = _sk.STOP_M, _sk.LAP_M, _sk.REACH_M, _sk.POLYMER
 _torso_frame, to_sketch, to_torso = _sk.torso_frame, _sk.to_sketch, _sk.to_torso
 stack, gap, linkage, crank_at = _sk.stack, _sk.gap, _sk.linkage, _sk.crank_at
-#: Whether the drive wears a cap or a cup no wider than its motor's rim: its board apart, or coaxial and no wider than the motor.
-SLIM = APART or stack()['board'][0] <= stack()['motor'][0]
 pectoral, carried, laid = _sk.pectoral, _sk.carried, _sk.laid
 
 #: A carbon plate's chamfer, m; the play a bore has round its pin or its bush, and a bush's ends have in its fork, m.
@@ -33,15 +33,20 @@ PLATE_EDGE_M, FIT_M = 0.0008, 0.0002
 BAND_FIT_M, CAP_FIT_M = 3e-4, 5e-4
 #: The share of the twist's half that bends a cheek across its width, and that bends a fork's plate.
 CHEEK_TWIST, FORK_TWIST = 0.35, 0.4
-#: The horn's section, deep and wide, mm; the pressure a polymer bush bears, MPa.
-HORN_DEEP_MM, HORN_WIDE_MM, BUSH_MPA = 14.0, 28.0, 80.0
+#: The lug's round about the horn's pin on the gimbal's front cheek, m; the pressure a polymer bush bears, MPa.
+LUG_R, BUSH_MPA = 0.0115, 80.0
 #: Steel's shear yield as a share of its tensile one: von Mises' 1 / sqrt(3).
 SHEAR_SHARE = 0.58
 #: The stop: where its rib meets it past the hub's radius, m; how far past the rib's flank its block's middle stands at
 #: the travel's end, rad; the air the block keeps off the cheek and the rib off the fork, m.
 STOP_OUT_M, STOP_PAST_RAD, STOP_AIR_M = 0.0025, 0.24, 0.0015
-#: The air the bus span's lever keeps off the fork, and how far past the clevis pin's radius the hose's path clears, m.
-LEVER_AIR_M, HOSE_CLEAR_M = 0.0025, 0.005
+#: The bus's span over the rear pin: the air its lever keeps off the fork and how thick that is, how far past the clevis pin's radius the
+#: hose's path clears, m; how far its two ends are turned about the pin, deg: its still one stands level with the pin, no higher at the nape,
+#: and its lever ASIDE_DEG less out toward the arm, which past 30 it meets swung back.
+LEVER_AIR_M, LEVER_M, HOSE_CLEAR_M, TURNED_DEG = 0.0015, 0.0050, 0.005, 35.0
+#: The hose bowed one way all its travel: how far its two mouths stand off facing each other, how far its fittings lean to the other side, deg,
+#: and what that takes of hose past its slack, m. Facing, it had two lies, snapped from one to the other and in the wrong one bent at 12 mm.
+ASIDE_DEG, LEANT_DEG, BOW_M = 15.0, 43.0, 0.004
 
 
 def _ann(r_in, r_out, z0, z1, col, at=(0.0, 0.0)):
@@ -55,11 +60,6 @@ def _plate(pts, bore, z0, z1):
     """Chamfered carbon plate extruded along z with `bore` hole, a CAD solid (`primitives`)."""
     from tools.render import primitives
     return [(t, em.CARBON) for t in primitives.shaped(pts, (bore,), z0, z1, 2, PLATE_EDGE_M, PLATE_EDGE_M)]
-
-
-def _hull(*rings):
-    """Filleted convex hull of `(center, radius)` circles."""
-    return cl.filleted(leaves.hull([pt for at, r in rings for pt in leaves.ring(at, r)]))
 
 
 def _rect(x0, x1, y0, y1):
@@ -81,15 +81,18 @@ def held():
     c_shear = (push + 0.5 * rod_f) / (math.pi * c_pin * c_pin)
     bush_p = (push + 0.5 * rod_f) / (2.0 * c_pin * 1e3 * FORK_T)
     wide = 1e3 * WIDE_M
-    cheek_s = 6.0 * (0.5 * ld['torsion'] * CHEEK_TWIST + 0.5 * own) / (1e3 * CHEEK_T * wide * wide)
+    cheek_s = 6.0 * (0.5 * ld['torsion'] * CHEEK_TWIST + own) / (1e3 * CHEEK_T * wide * wide)         # the front one bears the rod alone
     fork_s = 6.0 * (0.5 * ld['swing'] + 0.5 * ld['torsion'] * FORK_TWIST) / (1e3 * FORK_T * (wide + 4.0) ** 2)
-    horn_s = 6.0 * (0.5 * own) / (HORN_DEEP_MM * HORN_WIDE_MM * HORN_WIDE_MM)
+    # The lug where it leaves the hub's round: as wide as the cheek tapers to there.
+    share = HUB_R / HORN_R
+    lug = 2.0 * 1e3 * ((1.0 - share) * (HUB_R - 0.001) + share * LUG_R)
+    horn_s = 6.0 * rod_f * 1e3 * (HORN_R - HUB_R) / (1e3 * CHEEK_T * lug * lug)
     hoop = sized.hoop_pull(own, 1e3 * stack()['gear'][0])
     pinch = next((p for p, _h in sized.PINCHES if sized.PINCH * p >= hoop), sized.PINCHES[-1][0])
     stop_f = own / (1e3 * (HUB_R + STOP_OUT_M))
     return {'crank band': sized.PINCH * pinch / hoop, 'crank pin': structural.ROD[2] / pin_bend,
             'rod buckle': euler / rod_f, 'rod carbon': structural.ROD[2] / rod_stress,
-            'horn': allow / horn_s, 'cheeks': carbon / cheek_s, 'fork': carbon / fork_s,
+            'horn': carbon / horn_s, 'cheeks': carbon / cheek_s, 'fork': carbon / fork_s,
             'clevis pins': (SHEAR_SHARE * steel) / c_shear, 'bushings': BUSH_MPA / bush_p,
             'stop': allow * 1e6 * STOP_M * LAP_M / stop_f,
             'span bend': span_least() / float(mechatronics.materials()['hoses']['bus'][4])}
@@ -97,95 +100,82 @@ def held():
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_drive_cached(robot):
-    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack - slim (SLIM), the motor and the gearbox in their
-    band under a cup on the motor's back, its board in that cup unless it stands apart, as the shoulder's pitch drive is
-    drawn (`shoulder_mount.turning`)."""
+    """({part: tris along x}, rot_z, cx, cy) of the left pectoral stack: its board, motor and gearbox still, its output ring, and the rim
+    round its board on the motor's back, open ahead - the cup is over it (`coaxial.graphics.guards`)."""
     import numpy as np
-    from tools.render import covered as cv, hip_clamped as hc
+    from tools.render import covered as cv
     _ = robot
     pec, st = pectoral(), stack()
-    cx, cy = pec['xy']
-    can, ring, r_b = st['motor'][0], st['gear'][0], st['board'][0]
-    if SLIM:
-        (m0, m1), (h0, r1), (g0, g1, rim) = pec['motor'], (pec['house'][0], pec['ring'][1]), pec['guard']
-        split, fit = h0 + em.OUTPUT_SHARE * (r1 - h0), can + CAP_FIT_M
-        board = [] if APART else em.drum(r_b, pec['board'][0], pec['board'][1], em.BOARD)
-        drv = {'still': board + em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, split, em.GEAR),
-               'ring': em.drum(ring, split, r1, em.OUTPUT),
-               'band': cl.turned([(m0 + hc.IN_M, can, pec['band'][2]), (m1 - hc.IN_M, can, pec['band'][2])], 0.5 * math.pi),
-               'leads': [], 'guard': [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, fit, rim), (g1, fit, rim)], None)],
-               'lid': em.drum(rim, g0, g0 + cv.WALL_M, cv.BLACK)}
-    else:
-        drv = hc.drive({'board': pec['board'] + (r_b,), 'motor': pec['motor'] + (can,),
-                         'gear': (pec['house'][0], pec['ring'][1], ring)},
-                        pec['band'][2] - can, 0.5 * math.pi, leave=0.5 * math.pi)
+    (cx, cy), can, ring, r_b = pec['xy'], st['motor'][0], st['gear'][0], st['board'][0]
+    r0, r1, rim = pec['rim']
+    (b0, b1), (m0, m1), (h0, h1), (o0, o1) = pec['board'], pec['motor'], pec['house'], pec['ring']
+    drv = {'still': em.drum(r_b, b0, b1, em.BOARD) + em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, h1, em.GEAR),
+           'ring': em.drum(ring, o0, o1, em.OUTPUT),
+           'guard': [(t, cv.BLACK) for t, _c in cl.turned([(r0, can + CAP_FIT_M, rim), (r1, can + CAP_FIT_M, rim)], None)]}
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
-    return drv, rot_z, cx, cy, can, ring
+    return drv, rot_z, cx, cy
 
 
 def _pectoral_drive():
-    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack."""
+    """({part: tris along x}, rot_z, cx, cy) of the left pectoral stack."""
     from machine.body import mechatronics
     return _pectoral_drive_cached(mechatronics.ROBOT)
 
 
 def pectoral_drive() -> dict[str, Any]:
-    """{'still', 'ring', 'band', 'guard', 'lid', 'leads'}: the left pectoral drive's parts drawn along x, as `chest` lays them."""
+    """{'still', 'ring', 'guard'}: the left pectoral drive's parts drawn along x, as `chest` lays them."""
     return dict(_pectoral_drive()[0])
 
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_still_cached(robot):
-    """Cached tuple of `(tri, col)` for the stationary left pectoral drive, guard, lid and mount."""
-    from tools.render import shoulder_shaped as ss
+    """Cached tuple of `(tri, col)` for the stationary left pectoral drive, its rim and its collar in the chest's plate."""
+    from tools.render import chest_plate as cp
     _ = robot
-    drv, rot_z, cx, cy, _can, _ring = _pectoral_drive()
-    tris = [((t @ rot_z) + (cx, cy, 0.0), c) for k in ('still', 'leads', 'guard', 'lid') for t, c in drv[k]]
-    mount = ss.drawn() or ss.sketched()
-    return tuple(tris + mount)
+    drv, rot_z, cx, cy = _pectoral_drive()
+    tris = [((t @ rot_z) + (cx, cy, 0.0), c) for k in ('still', 'guard') for t, c in drv[k]]
+    return tuple(tris + cp.collar())
 
 
 def pectoral_still():
-    """[(tri, col)] of the stationary left pectoral drive, guard, lid and mount."""
+    """[(tri, col)] of the stationary left pectoral drive, its rim and its collar."""
     from machine.body import mechatronics
     return list(_pectoral_still_cached(mechatronics.ROBOT))
 
 
 def crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
-    """Printable PAHT-CF crank arm and raised clevis boss (`over = 0.0`): known(form: the arm, its root on the band and
-    its boss round the pin, m and deg)."""
+    """Printable PAHT-CF crank arm, flat on the band's end, and past the motor's collar its boss up to the rod's eye: known(form: the arm,
+    its root on the band and its boss round the pin, m and deg)."""
     import numpy as np
+    at = (float(c_pin[0]), float(c_pin[1]))
     root = [(cx + (out_r - 0.001) * math.cos(th + a), cy + (out_r - 0.001) * math.sin(th + a))
             for a in np.radians(np.linspace(-34.0, 34.0, 9))]
-    arm_2d = cl.filleted(leaves.hull(root + leaves.ring((float(c_pin[0]), float(c_pin[1])), PIN_R + 0.0065)))
-    neck = (cx + (out_r + 0.002) * math.cos(th), cy + (out_r + 0.002) * math.sin(th))
-    boss_2d = _hull((neck, PIN_R + 0.0036), ((float(c_pin[0]), float(c_pin[1])), PIN_R + 0.0055))
+    arm_2d = cl.filleted(leaves.hull(root + leaves.ring(at, EYE_R)))
+    boss_2d = csg_flat.circle2d(EYE_R, 32, at)
     return (em.rounded(arm_2d, z0, z1, em.FRAME, axis=2, r=0.0012, steps=1)
-            + em.rounded(boss_2d, z0 + 0.001, Z_CRANK - 0.0056, em.FRAME, axis=2, r=0.001, steps=1))
+            + em.rounded(boss_2d, z0 + 0.001, Z_ROD - EYE_M[1] - FIT_M, em.FRAME, axis=2, r=0.001, steps=1))
 
 
 def crank_parts(roll=0.0):
-    """{'ring', 'band', 'arm', 'pin', 'rod', 'ends': tris} of the rotating crank and pushrod: known(form: the pin's
-    length, the rod's ends, their races, liners and washers, m)."""
+    """{'ring', 'band', 'arm', 'pin', 'rod', 'ends': tris} of the rotating crank and pushrod: known(form: the rod's ends, their races and
+    liners, m)."""
     pec = pectoral()
-    drv, rot_z, cx, cy, _can, ring = _pectoral_drive()
+    drv, rot_z, cx, cy = _pectoral_drive()
     z0, z1, out_r = pec['crank']
+    ring = stack()['gear'][0]
     th, c_pin, h_pin, u_rod = crank_at(roll)
     ring_tris = [((t @ rot_z) + (cx, cy, 0.0), c) for t, c in drv['ring']]
     band = [((t @ rot_z) + (cx, cy, 0.0), col)
             for t, col in cl.turned([(z0, ring + BAND_FIT_M, out_r), (z1, ring + BAND_FIT_M, out_r)], th + 0.5 * math.pi)]
     arm = crank_arm(cx, cy, c_pin, th, z0, z1, out_r)
-    pin = km.rod((c_pin[0], c_pin[1], z0 + 0.0005), (c_pin[0], c_pin[1], Z_CRANK + 0.0058), PIN_R, hf.STEEL)
+    pin = km.rod((c_pin[0], c_pin[1], z0 + 0.0005), (c_pin[0], c_pin[1], Z_ROD + EYE_M[0] + PIN_PAST_M), PIN_R, hf.STEEL)
     rod = km.rod(c_pin + 0.013 * u_rod, h_pin - 0.013 * u_rod, ROD_R, em.CARBON)
     ends = []
-    for pt, ax_z in ((c_pin, 1.0), (h_pin, -1.0)):
-        at, zp = (float(pt[0]), float(pt[1])), float(pt[2])
-        ends += _ann(PIN_R + 0.0012, PIN_R + 0.0036, zp - 0.0045, zp + 0.0045, hf.STEEL, at)
-        ends += _ann(PIN_R + 0.0004, PIN_R + 0.0012, zp - 0.0055, zp + 0.0055, POLYMER, at)
-        if ax_z < 0.0:
-            ends += _ann(PIN_R + 0.0004, PIN_R + 0.0018, zp - 0.0086, zp - 0.0055, hf.STEEL, at)
-            ends += _ann(PIN_R + 0.0004, PIN_R + 0.0018, zp + 0.0055, zp + 0.0086, hf.STEEL, at)
-        ends += km.rod(pt + ax_z * (PIN_R + 0.0036) * u_rod, pt + ax_z * 0.014 * u_rod, ROD_R, em.FRAME)
+    for pt, way in ((c_pin, 1.0), (h_pin, -1.0)):
+        at = (float(pt[0]), float(pt[1]))
+        ends += _ann(PIN_R + 0.0012, EYE_R, Z_ROD - EYE_M[0], Z_ROD + EYE_M[0], hf.STEEL, at)
+        ends += _ann(PIN_R + 0.0004, PIN_R + 0.0012, Z_ROD - EYE_M[1], Z_ROD + EYE_M[1], POLYMER, at)
+        ends += km.rod(pt + way * EYE_R * u_rod, pt + way * 0.014 * u_rod, ROD_R, em.FRAME)
     return {'ring': ring_tris, 'band': band, 'arm': arm, 'pin': pin, 'rod': rod, 'ends': ends}
 
 
@@ -225,7 +215,7 @@ def clevis_parts(lay):
 
 @functools.lru_cache(maxsize=8)
 def _parts_cached(robot):
-    """Cached Stage-1 parts dict for `robot`: known(form: the fork, the cheeks, the stops, the horn, the pins and the
+    """Cached Stage-1 parts dict for `robot`: known(form: the fork, the cheeks - the front one's lug the horn -, the stops, the pins and the
     lever in the sketch's frame, m)."""
     _ = robot
     lay = laid()
@@ -245,29 +235,24 @@ def _parts_cached(robot):
                for r_i, t_i in ((0.0178, -0.003), (0.0225, -0.003), (0.0225, 0.003), (0.0178, 0.003))]
         stops += em.rounded(cl.filleted(pts, r=0.0005), -f0 - 0.001, -c1 - STOP_AIR_M, em.FRAME, axis=2, r=0.0004, steps=1)
     _turn, arm, _p = _torso_frame()
-    h_sk = (crank_at(0.0)[2] - arm) @ _turn.T
-    hx0, hy0, hz = float(h_sk[0]), float(h_sk[1]), lay['horn_z']
-    cheek_pts = cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R - 0.001) + _rect(bx0, bx0 + 0.002, -0.016, 0.016)))
-    cheeks = _plate(cheek_pts, bore_c, c0, c1) + _plate(cheek_pts, bore_c, -c1, -c0)
+    hx0, hy0, hz = (float(v) for v in (crank_at(0.0)[2] - arm) @ _turn.T)
+    held_ = leaves.ring((X_ABD, 0.0), HUB_R - 0.001) + _rect(bx0, bx0 + 0.002, -0.016, 0.016)
+    cheeks = (_plate(cl.filleted(leaves.hull(held_)), bore_c, c0, c1)
+              + _plate(cl.filleted(leaves.hull(held_ + leaves.ring((hx0, hy0), LUG_R))), bore_c, -c1, -c0))
     stop_rib = em.rounded(_rect(X_ABD - 0.5 * STOP_M, X_ABD + 0.5 * STOP_M, -0.0225, -HUB_R + 0.001),
                            -f0 + STOP_AIR_M, -c1 + 0.001, em.FRAME, axis=2, r=0.0005)
-    p_base, p_a, p_b, p_u = (0.068, -0.009), (0.034, -0.028), (0.047, -0.034), (0.042, -0.009)
-    horn = [t for p2, za, zb in (
-        (_hull((p_base, 0.007), (p_b, 0.007)), -c1 + 0.0005, -c0 + 0.0012),
-        (_hull((p_a, 0.007), (p_b, 0.007)), hz + 0.0092, -c1 + 0.0025),
-        (_hull((p_a, 0.007), (p_u, 0.0055), ((hx0, hy0), 0.0085)), hz + 0.0092, hz + 0.0165),
-        (leaves.ring(p_u, 0.005), hz - 0.0145, hz + 0.0105),
-        (_hull((p_u, 0.005), ((hx0, hy0), 0.0080)), hz - 0.0145, hz - 0.0092),
-    ) for t in em.rounded(p2, za, zb, em.FRAME, axis=2, r=0.001)] + km.rod(
-        (hx0, hy0, hz - 0.015), (hx0, hy0, hz + 0.017), PIN_R, hf.STEEL)
+    horn = km.rod((hx0, hy0, hz - EYE_M[0] - PIN_PAST_M), (hx0, hy0, -c0 + 0.0005), PIN_R, hf.STEEL)
     lz0, lz1 = lever_z()
+    from tools.render import chest_plate as cp
+    ahead = float(arm[2]) - cp.faces()[1] - PIN_PAST_M                       # the front pin's end, through the chest's plate
     pins = []
-    for sgn, z_out in ((1.0, lz1), (-1.0, -f1 - 0.0015)):
+    for sgn, z_out in ((1.0, lz1), (-1.0, ahead)):
         z_a, z_b = min(sgn * (c0 - 0.001), z_out), max(sgn * (c0 - 0.001), z_out)
         pins += [(t[:, (1, 2, 0)] + (X_ABD, 0.0, 0.0), col) for t, col in em.drum(lay['pin'], z_a, z_b, em.BOLT)]
         bz0, bz1 = min(sgn * f0, sgn * f1), max(sgn * f0, sgn * f1)
         pins += _ann(lay['pin'] + FIT_M, lay['pin'] + BUSH_M, bz0 + FIT_M, bz1 - FIT_M, POLYMER, (X_ABD, 0.0))
-    lever = em.rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018)
+    lever = rolled(em.rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018),
+                   TURNED_DEG - ASIDE_DEG)
     return {'still': tuple(fork_tris + sock + stops), 'yoke': tuple(cheeks + bridge + stop_rib + horn + lever),
             'ring': tuple(pins)}
 
@@ -281,7 +266,7 @@ def parts():
 def lever_z():
     """(From, to) along +z (behind) of the bus span's lever on the rear clevis pin, m."""
     f1 = laid()['fork'][1]
-    return f1 + LEVER_AIR_M, f1 + 0.0100
+    return f1 + LEVER_AIR_M, f1 + LEVER_AIR_M + LEVER_M
 
 
 def rolled(tris, roll):
@@ -297,15 +282,23 @@ def rolled(tris, roll):
 BACK = ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
 
 
+def lain():
+    """(3, 3): the turn that lays `hung`'s frame in the torso's, as `hosed` asks a span's."""
+    import numpy as np
+    return _torso_frame()[0].T @ np.array(BACK)
+
+
 @functools.lru_cache(maxsize=None)
 def span() -> dict[str, Any]:
-    """Bus hose across Stage 1's rear clevis pin (`hung`), facing across `(X_ABD, 0)` at mid-travel."""
+    """Bus hose across Stage 1's rear clevis pin (`hung`): its two mouths REACH_M out, across `(X_ABD, 0)` from each other at mid-travel but for
+    ASIDE_DEG each, its fittings leant LEANT_DEG so it bows up and out past the pin whatever the roll, the whole turned TURNED_DEG."""
     lay, (l0, l1) = laid(), lever_z()
     x, near = l1 + tees.FITTING[0], lay['pin'] + HOSE_CLEAR_M
-    a = math.radians(0.5 * (TRAVEL[0] + TRAVEL[1]))
-    return {'name': 'abduction', 'kind': 'bus', 'travel': (-TRAVEL[1], -TRAVEL[0]),
-            'from': ('still', (x, REACH_M * math.cos(a), -REACH_M * math.sin(a)), (0.0, -math.cos(a), math.sin(a))),
-            'to': ('turning', (x, -REACH_M, 0.0), (0.0, 1.0, 0.0)),
+    a, b = math.radians(0.5 * (TRAVEL[0] + TRAVEL[1]) + TURNED_DEG + ASIDE_DEG), math.radians(TURNED_DEG - ASIDE_DEG)
+    lean = math.radians(LEANT_DEG)
+    return {'name': 'abduction', 'kind': 'bus', 'travel': (-TRAVEL[1], -TRAVEL[0]), 'bow': BOW_M,
+            'from': ('still', (x, REACH_M * math.cos(a), -REACH_M * math.sin(a)), (0.0, -math.cos(a + lean), math.sin(a + lean))),
+            'to': ('turning', (x, -REACH_M * math.cos(b), REACH_M * math.sin(b)), (0.0, math.cos(b - lean), -math.sin(b - lean))),
             'solids': [('still', (0.5 * sum(lay['fork']), 0.0, 0.0), (1.0, 0.0, 0.0), near, 0.5 * FORK_T),
                        ('turning', (0.5 * (l0 + l1), 0.0, 0.0), (1.0, 0.0, 0.0), near, 0.5 * (l1 - l0))]}
 

@@ -26,11 +26,15 @@ from tools.render import shoulder_rolled as sr  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 AIR_M = 0.001
+#: The bus's way on from the elbow on the rear lever to the coil: the way it comes into that elbow; the place it goes by, under the cheek and
+#: its bridge, m, and its heading there; how far off the coil's mouth its fitting stands past the hose's radius, m, and how far that is
+#: swivelled off the coil's own way, rad. Sought by the room it keeps to every solid through the shoulder's travel: 3.5 mm past the hose.
+WAY_IN, VIA, SWIVEL = (-0.573, -0.425, 0.701), ((0.0698, -0.0362, 0.0554), (0.701, 0.195, -0.686)), 0.318
 #: How densely the part a fitting's stem runs into is sampled, and the runs and their neighbours, m.
 FOOT_STEP_M, STEP_M = 0.0005, 0.002
 #: The hose's end off the coil's mouth past its own radius, the drum stem's hose's off the coil's drum, and off the stem
 #: and the clevis's hub along the arm's axis, m.
-MOUTH_PAST_M, DRUM_AIR_M, STEM_AIR_M = 0.008, 0.004, 0.006
+MOUTH_PAST_M, DRUM_AIR_M, STEM_AIR_M = 0.0186, 0.004, 0.006
 #: The least air looked for where none is found nearer, m: any part's is less.
 FAR_M = 9.0
 
@@ -96,12 +100,15 @@ def laid():
     still_fit, _b0 = _fitting(*ends['still'], sr.parts()['still'])
     c_line = sl.coil(0.0, 64)
     c_in = c_line[0] + np.array([sl.MOUTH_M + tees.HOSE_R + MOUTH_PAST_M, 0.0, 0.0])
-    c_dir = (c_line[0] - c_line[1])
+    c_dir = km.rx(math.degrees(SWIVEL)) @ ((c_line[0] - c_line[1]) * (0.0, 1.0, 1.0))
     c_dir = c_dir / float(np.linalg.norm(c_dir))
-    way_in = np.array([-0.52, -0.35, 0.78])
-    way_in /= float(np.linalg.norm(way_in))
+    way_in = np.array(WAY_IN) / math.sqrt(sum(v * v for v in WAY_IN))
     lever_fit, elbow_in = _elbow(*ends['turning'], way_in, sr.lever_z()[1])
-    up = tees.laid(elbow_in, -way_in, c_in, c_dir)
+    via, heading = np.array(VIA[0]), np.array(VIA[1]) / math.sqrt(sum(v * v for v in VIA[1]))
+    up = tees.run([(elbow_in, -way_in), (via, heading), (c_in, -c_dir)])
+    mouth = c_in - tees.FITTING[0] * c_dir                                     # its fitting on the gimbal's block, a stem through that
+    lever_fit = lever_fit + km.rod(mouth, c_in, tees.FITTING[1], tees.PIPE_INK) + km.rod(
+        np.array([c_line[0][0], *mouth[1:]]), mouth, tees.PIPE[1], tees.PIPE_INK)
     # Run 2 (`down`, on Stage 2 rotor): from coil stem (`c_line[-1]`) outside housing into rear-bottom saddle pipe!
     tube = lay_s['tube']
     z_sad = em.flanged(tube, kl.loads('shoulder'), sl.ALONG)[2][0] + 0.002
@@ -124,8 +131,8 @@ def parts():
     got = laid()
     gimbal = sr.parts()['yoke'] + sm.still()['block'] + got['lever']
     rotor = sm.turning()['housing'] + sm.turning()['arm saddle'] + got['saddle']
-    return {'fork': got['still'], 'still': got['lever'] + tees.hose(got['up']) + tees.clipped(got['up'], gimbal),
-            'yoke': got['saddle'] + tees.hose(got['down']) + tees.clipped(got['down'], rotor)}
+    return {'fork': got['still'], 'still': got['lever'] + tees.bound(got['up'], gimbal),
+            'yoke': got['saddle'] + tees.bound(got['down'], rotor)}
 
 
 @functools.lru_cache(maxsize=None)
@@ -158,8 +165,8 @@ def checked():
     """{'bend', 'free', 'air'}: what `test_views_built` holds."""
     from machine.body import mechatronics
     got, own = parts(), 1e3 * float(mechatronics.materials()['hoses']['bus'][4])
-    bend = min(tees.tightest(got[side]) for side in ('still', 'yoke'))
-    free = max(tees.loosest(got[side]) for side in ('still', 'yoke'))
+    lies = [got[side] for side in ('still', 'yoke') if tees.lines(got[side])]                # a pipe is no hose
+    bend, free = min(map(tees.tightest, lies)), max(map(tees.loosest, lies))
     return {'bend': (round(1e3 * bend, 1), own), 'free': (round(1e3 * free, 1), round(1e3 * tees.unheld(), 1)),
             'air': round(1e3 * aired(), 2)}
 

@@ -80,9 +80,18 @@ def _split(rest) -> tuple[Any, Any, Any]:
     return (rest[0], rest[1], rest[2]) if len(rest) == 3 else ((), rest[0], rest[1])
 
 
+def _turned(here, spot, joint, axis, deg):
+    """(A segment's turn, where its origin stands) from `here` at `spot`, turned `deg` about `joint`'s `axis`: through where that stands in
+    the segment where that is not its origin (`figure.ANCHORS`)."""
+    turned, through = here @ turn_about(axis, deg), figure.ANCHORS.get(joint)
+    if through is not None:
+        spot = spot + figure.sub(figure.apply(here, through), figure.apply(turned, through))
+    return turned, spot
+
+
 def _raised(name, rest, spread, level):
     """An arm's part's turn at `rest`, deg, the robot's arms `spread` deg further out, or `level`: straight to the sides."""
-    if name.endswith('_upper_arm'):
+    if name.endswith(('_upper_arm', '_shoulder_roll')):
         return (90.0 if level else abs(rest) + spread) * math.copysign(1.0, rest)
     return 0.0 if level and name.endswith('_forearm') else rest
 
@@ -159,7 +168,7 @@ class Body:
             for joint, axis, sign in joints:
                 deg = sign * float(angles.get(joint, 0.0))
                 if deg:
-                    here = here @ turn_about(axis, deg)
+                    here, spot = _turned(here, spot, joint, axis, deg)
             placed[name] = (here, spot)
             out.append((here, spot))
         if self.built:

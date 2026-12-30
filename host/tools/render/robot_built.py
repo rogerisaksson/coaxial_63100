@@ -207,11 +207,11 @@ def _static_pelvis_torso(robot, like_found):
 @functools.lru_cache(maxsize=16)
 def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, *, head_yaw, like):
     """Cached `{name: tuple(tris)}` of the build in root frame."""
-    from tools.render import pack_laid, robot_worn as rw, shoulder_rolled as sr
+    from tools.render import chest_plate as cp, pack_laid, robot_worn as rw, shoulder_rolled as sr
     _ = (robot, like_found)
     foot_y, leg_t, leg_rt, trunk_rt, guards_rt, nm_nh = _static_pelvis_torso(robot, like_found)
     leg, leg_r = list(leg_t), list(leg_rt)
-    pec = sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral']
+    pec = sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral'] + cp.whole()
     pack = _put([t for part in pack_laid.drawn().values() for t in part], 'torso', 'torso')
     neck = rw.trim_neck(nm_nh, nod=nod)
     shoes = rw.symbolic_shoes(dressed=dressed)
@@ -304,12 +304,12 @@ def clasped():
     cross no body, pectoral or contralateral arm triangles."""
     import numpy as np
     from machine.body import drives
-    from tools.render import arm_worn as aw, clips, knee_mount as km
+    from tools.render import arm_worn as aw, chest_plate as cp, clips, knee_mount as km
     from tools.render import shoulder_laid as sl, shoulder_mount as sm, shoulder_rolled as sr
     figure = _figure(False)
     body_obs, (upper, lower, shoulder), bend_p = _in_the_way(figure), _simple_arm(figure), aw.placing()[2]
     travel = (sl.travel(), sr.TRAVEL, drives.TRAVEL['elbow'])
-    pec_still = _put(sr.pectoral_still() + _mirrored(sr.pectoral_still()), 'torso', 'torso')
+    pec_still = _put(sr.pectoral_still() + _mirrored(sr.pectoral_still()) + cp.whole(), 'torso', 'torso')
     out: dict[str, Any] = {'in_travel': True, 'crossing': 0}
     for tag, (turn, roll, flex) in (('front', CLASP_FRONT), ('back', CLASP_BACK)):
         out['in_travel'] &= all(lo <= at <= hi for at, (lo, hi) in zip((turn, roll, flex), travel))
@@ -327,7 +327,7 @@ def clasped():
                        'left_upper_arm', 'left_forearm')
         l_arm = _put(_pose_arm_local(upper + distal, turn, roll) + sh_stage2, 'left_upper_arm', 'left_forearm') + lh_root
         l_move = l_arm + sh_yoke
-        pec = _put(sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral'], 'torso', 'torso')
+        pec = _put(sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral'] + cp.whole(), 'torso', 'torso')
         out['crossing'] += (clips.crossed(l_move, body_obs) + clips.crossed(l_arm, pec)
                             + clips.crossed(sh_yoke, pec_still) + clips.crossed(l_move, _mirrored(l_move)))
     return out

@@ -3,14 +3,12 @@
 At the knee, as at the elbow (`elbow_mount`): the bus's trunk down the thigh's tube's bore into a channel through the
 stator clamp's saddle, out of the saddle's back face into a T-cross on the knee's board's guard's holder (`tees`) -
 the cross's arm a stiff bridge on into that outlet, the two too near for a hose -, the board a branch off the cross
-(`knee_clamped.knee_board`); from the cross's other arm, aimed at the knee's axis, the robot's hose to a second
-T-cross on the calf's collar's flange, aimed at the knee's axis too - the two across the knee's axis from each
-other with the knee at the middle of its travel (`knee_clamped.fittings`) -, the chain's marks on the crosses'
-bodies, toward the arm the trunk comes by and the one it goes on from (`chain`). Between them the hose hangs from its fittings over the
-guard's face, nothing swivelling: straight where they face, bowing either way from there under its own stiffness and
-weight, kept AIR_M off the knee's stack and the calf's drives (`span`, `hung`). The calf's two boards are branches
+(`knee_clamped.knee_board`); from the cross's other arm the robot's hose to a second T-cross on the calf's collar's flange
+(`knee_clamped.fittings`), the chain's marks on the crosses' bodies, toward the arm the trunk comes by and the one it goes on from (`chain`).
+Between them the hose hangs from its fittings over the guard's face, nothing swivelling, bowed one way whatever the knee does
+(`tees.BOWED_DEG`), kept AIR_M off the knee's stack and the calf's drives (`span`, `hung`). The calf's two boards are branches
 off the collar's cross (`calf_wired`); the trunk goes on from that cross's other arm in a hose laid still, a helix
-round the cage to the shank's seat (`tees.run`), clipped on its way (`tees.clipped`). At the ankle the foot's own
+round the cage to the shank's seat, where it ends (`tees.run`, `tees.ended`), clipped on its way (`tees.clipped`). At the ankle the foot's own
 cable out of the fork's yoke ahead, the bus's way out of the calf marked by it, laid still too: down past the cross
 between the fork's arm and the foot's cheek, a quarter turn forward along the keel's inside, clipped above the joint
 and to the keel, into a coupling on the soles' pressure sensors' box at the ball, the way in marked on its lid
@@ -51,7 +49,7 @@ def knee(flex=0.0) -> dict[str, Any]:
 
 def span():
     """The knee's hose's span in the knee's frame with the leg straight (`hung`): from the guard's pipe's fitting to
-    the collar's, each aimed at the knee's axis; the cylinders it keeps AIR_M off; its travel the knee's."""
+    the collar's; the cylinders it keeps AIR_M off; its travel the knee's."""
     return _fitted()[0]
 
 
@@ -65,7 +63,7 @@ def _drums(side, rows, at=(0.0, 0.0)):
 @functools.lru_cache(maxsize=None)
 def _fitted():
     """(the knee's hose's span, its still pipes' tris, its turning pipes', the calf's clips): its outlets as
-    `knee_clamped.fittings` lays them, a T-cross each (`tees`), one arm aimed at the knee's axis - the guard's other
+    `knee_clamped.fittings` lays them, a T-cross each (`tees`), one arm leant off the knee's axis - the guard's other
     arm a stiff bridge on into the thigh's saddle's outlet, the trunk in, that outlet's collar under the seat's
     plate; the collar's out to the guard's fitting's plane, the trunk on from its other arm a hose laid still, a
     helix round the cage to the shank's seat, clipped to the collar and the cage (`tees.clipped`); the chain's
@@ -78,7 +76,7 @@ def _fitted():
     (cy, cz), o_c = lay['roll'][1], lay['cage'][3]
     fitted: Any = kc.fittings()
     pad, spot = (np.array(q) for q in fitted[:2])
-    aim = -pad / np.linalg.norm(pad)
+    aim = np.array(tees.leant(pad, tees.BOWED_DEG[1]))
     at, lead = (lay['cover'][0], float(pad[0]), float(pad[1])), kl.stated()
     lean, top = kc.tilt(lead), kc.seats(lead)[0] - kc.IN_M - tees.COLLAR_R       # under the seat's plate's 2 mm lap
     left = (at[0], top * math.cos(lean) + lead * math.sin(lean), lead * math.cos(lean) - top * math.sin(lean))
@@ -86,19 +84,20 @@ def _fitted():
     up = (np.array(left[1:]) - pad) / np.linalg.norm(np.array(left[1:]) - pad)     # the trunk in, out of the thigh's
     pipes = pipes + tees.bridge(at, left) + tees.body(at, (aim, up))               # saddle; the cross's body
     x_f = lay['collar'][2][0]                                       # the collar's flange's face
-    toward = -spot / np.linalg.norm(spot)
+    toward, away = tees.leant(spot, tees.BOWED_DEG[2]), tees.leant(-spot, 0.0)
     low, stub = (x_f, float(spot[0]), float(spot[1])), x_f - fit_t[0] - tees.PIPE[0]
-    pipe_s, fit_s = tees.tee(low, toward, stub, marks=('in', 'out'))
-    on, reach = tees.mouth(low, toward, stub), o_c + tees.HOSE_R + AIR_M      # the trunk on: off the cross's arm
+    pipe_s, fit_s = tees.tee(low, toward, stub, away, ('in', 'out'))
+    on, reach = tees.mouth(low, toward, stub, away), o_c + tees.HOSE_R + AIR_M      # the trunk on: off the cross's arm
     turns, seat_x = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.pi, 3), lay['cage'][0] + SEAT_IN_M
 
     def knot(t, x, rise):                                           # on the helix round the cage: where, which way
         way = np.array([rise, -reach * math.sin(t), reach * math.cos(t)])
         return np.array([x, cy + reach * math.cos(t), cz + reach * math.sin(t)]), way / np.linalg.norm(way)
-    line = tees.run([(on, np.r_[0.0, -toward]),
+    line = tees.run([(on, np.r_[0.0, away]),
                      knot(turns[1], 0.5 * (on[0] + seat_x), (seat_x - on[0]) / (turns[2] - turns[0])),
                      knot(turns[2], seat_x, 0.0)])
-    pipe_s = pipe_s + tees.hose(line)
+    line, ending = tees.ended(line, kc.seated())                      # into the seat's channel the cable goes on alone
+    pipe_s = pipe_s + tees.hose(line) + ending
     carry = cl.turned(lay['collar'], em.SLIT) + m.band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
     clips = tees.clipped(line, [(tri + (0.0, cy, cz), c) for tri, c in carry])
     calf = list(lay['pitch'][0].values()) + list(lay['roll'][0].values()) + [(lay['cage'][0], lay['cage'][1], o_c)]

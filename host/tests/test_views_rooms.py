@@ -77,11 +77,6 @@ def test_a_print_shaped_by_its_loads_stands_on_its_bed(report):
                  (told.get('prism'), told.get('extruded lost'), told.get('faces'), told.get('margin x')))
 
 
-def test_the_hood_room_carries_its_loads(report):
-    """The shoulder abduction hood's room (`shoulder_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the shoulder hood's room", {'hood': ('shoulder_shaped', 'shoulder_shaped.case(place=p)')})
-
-
 def test_the_trunk_yoke_room_carries_its_loads(report):
     """The trunk's yoke's room (`trunk_shaped`) carries its loads all solid and, where cached, shaped."""
     _check_rooms(report, "the trunk's yoke's room", {'trunk yoke': ('trunk_shaped', 'trunk_shaped.cases(p)["yoke"]')})
@@ -120,7 +115,7 @@ def test_the_stator_clamp_room_carries_its_loads(report):
 
 
 ROSTER = (test_a_print_shaped_by_its_loads_stands_on_its_bed,
-          test_the_hood_room_carries_its_loads, test_the_trunk_yoke_room_carries_its_loads,
+          test_the_trunk_yoke_room_carries_its_loads,
           test_the_trunk_lever_room_carries_its_loads, test_the_hip_yoke_room_carries_its_loads,
           test_the_hip_block_room_carries_its_loads, test_the_thigh_arm_room_carries_its_loads,
           test_the_thigh_knuckle_room_carries_its_loads,

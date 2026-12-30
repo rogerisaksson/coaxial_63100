@@ -84,8 +84,10 @@ CEILING = {
     # back's (`[figure.stand]`): the same posture kept, stated where the build under the study now states another
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 96,
     # 226: what lies down the coaxial build's back - two runs of plates and a shoulder blade a side: how large, how round and how
-    # thick, what holds them and where, and how far a blade follows its arm (`[guards.lapped]`): construction, none of it the solver's
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 226,
+    # thick, what holds them and where, and how far a blade follows its arm (`[guards.lapped]`): construction, none of it the solver's;
+    # 231: its shoulders' lift turned back to front, a four-bar of its own behind the chest's drives, and the two flat plates over those a
+    # domed cup a side (`[guards.cup]`): how a drive stands and what covers it are construction
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 231,
     # 17: the robot's own build with a hand on each forearm: which unit and which board drive it, the torque it closes with, and
     # what its parts weigh and where they sit - construction, held to the hand's own numbers and the library's (test_hands)
     'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 17,

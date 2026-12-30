@@ -222,8 +222,8 @@ waist = { collars = [[0.025, 0.006], [-0.025, 0.006]] }
 neck = { collars = [[0.0, 0.006]] }
 head = { collars = [[0.0, 0.005]] }
 shoulder = { collars = [[-0.02, 0.006]] }
-# The pectoral mount (`tools/render/shoulder_shaped.py`): its collar round the motor and the upper of its two arches
-# off the spine's tube, over the drive's board, 13 mm thick.
+# The pectoral drive's collar round its motor and the arch that bears it off the spine's tube, over its board, 13 mm
+# thick.
 shoulder_roll = { collars = [[-0.0022, 0.006]], struts = [[[0.0, 0.31, 0.018], [0.0575, 0.2626, 0.1068], 0.0065]] }
 
 [skeleton.posts]

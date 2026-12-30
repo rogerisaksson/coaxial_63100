@@ -58,10 +58,10 @@ def _cluster(tris, grid_m=_GRID_M, force_ink=None):
     return corners, tri.reshape(-1, 3), np.zeros((len(corners), 2), float), ink
 
 
-def _mirror(mesh):
-    """Mirror `(corners, triangles, uv, materials)` across the sagittal midline `x = 0`."""
+def _mirror(mesh, across=(-1.0, 1.0, 1.0)):
+    """Mirror `(corners, triangles, uv, materials)` across the sagittal midline `x = 0`, in a frame of its own `across` another axis."""
     c, t, u, m = mesh
-    return c * (-1.0, 1.0, 1.0), t[:, (0, 2, 1)].copy(), u.copy(), m.copy()
+    return c * across, t[:, (0, 2, 1)].copy(), u.copy(), m.copy()
 
 
 def _rod_local(tris, a, b, x_ref=(1.0, 0.0, 0.0)):
@@ -82,8 +82,9 @@ def _all(named, but=(), only=None):
 
 @functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _trunk_links():
-    """The trunk's links: the pelvis's and the cross's, its two drives, the chest's, its left crank and rod."""
-    from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
+    """The trunk's links: the pelvis's and the cross's, its two drives, the chest's with the plate that bears the shoulders' own, its left
+    crank and rod."""
+    from tools.render import chest_plate as cp, trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
     links = tc.links()
     pair_l, pair_r = ([(t, c) for t, c in links['chest']['pair still'] if (float(t[:, 0].mean()) >= 0.0) == left]
                       for left in (True, False))
@@ -96,7 +97,7 @@ def _trunk_links():
         'trunk_cross': _cluster(_all(links['cross'])),
         'drive_spine': _cluster(pair_l, force_ink=SERVO),
         'drive_spine_roll': _cluster(pair_r, force_ink=SERVO),
-        'trunk_chest': _cluster(_all(links['chest'], ('pair still',))),
+        'trunk_chest': _cluster(_all(links['chest'], ('pair still',)) + [(t - (0.0, tl.raised(), 0.0), c) for t, c in cp.whole()]),
         'crank_spine': _cluster([(t - mid, c) for t, c in _all(links['left crank'])], _FINE_M),
         'rod_spine': _cluster(rod_l, _FINE_M),
     }
@@ -128,16 +129,20 @@ def _neck_links():
 
 @functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _chest_links():
-    """The left pectoral with the clevis it holds, and the abduction's yoke."""
+    """The left pectoral with the clevis it holds, the abduction's yoke, and its crank and its rod, each in a frame of its own (`mecha_links`)."""
     import numpy as np
     from tools.render import robot_built as rb, shoulder_mount as sm, shoulder_rolled as sr
     seg_at = {s[0]: np.asarray(s[3], float) for s in figure.SEGMENTS}
     posed_, turn_ua, ua_off = sm.posed(0.0, 0.0), turn_about('z', 6.0), seg_at['left_upper_arm']
     clevis = rb.clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
-                            for k in ('crossbar', 'clevis', 'span') for t, c in posed_[k]], _CLEVIS_M)
+                            for k in ('crossbar', 'clevis') for t, c in posed_[k]], _CLEVIS_M)        # its hose hung: `hoses`
     yoke = [(t * (-1.0, 1.0, -1.0), c) for k in ('yoke', 'arbor', 'crossbar foot', 'studs', 'hub plate',
                                                  'output ring', 'block', 'coil', 'bus') for t, c in posed_[k]]
-    return {'pectoral_l': _cluster(sr.chest(0.0, False)['pectoral'] + clevis), 'stage_ua_l': _cluster(yoke)}
+    moving, (_seg, mid, arm, *_rest) = sr.crank_parts(0.0), mecha_links.linked()['left_shoulder_roll']
+    ball = sr.crank_at(0.0)[2]
+    return {'pectoral_l': _cluster(sr.pectoral_still() + clevis), 'stage_ua_l': _cluster(yoke),
+            'crank_roll_l': _cluster([(t - mid, c) for t, c in _all(moving, ('rod', 'ends'))], _FINE_M),
+            'rod_roll_l': _cluster(_rod_local(moving['rod'] + moving['ends'], ball, mid + arm, (0.0, 0.0, 1.0)), _FINE_M)}
 
 
 @functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
@@ -278,8 +283,9 @@ def _side_parts(m, side, sgn):
         ('drive_%s_ankle_roll', sh, Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, Z0, 'shank_l'),
         ('coaxrod_%s_ankle', '*', Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', Z0, 'leaf_ankle_roll_l'),
         ('coaxcrank_%s_ankle', '*', Z0, 'lever_ankle_l'),
-        ('coaxcrank_%s_ankle_roll', '*', Z0, 'lever_ankle_roll_l'),
-    )]
+        ('coaxcrank_%s_ankle_roll', '*', Z0, 'lever_ankle_roll_l'), ('coaxcrank_%s_shoulder_roll', '*', Z0, 'crank_roll_l'),
+    )] + [('coaxrod_%s_shoulder_roll' % side, '*', (), Z0, 0.0,              # its x lies ahead: the right's its mirror across its z
+           m['rod_roll_l'] if sgn > 0.0 else _mirror(m['rod_roll_l'], (1.0, 1.0, -1.0)))]
 
 
 def parts(bare=False, dressed=False, liked: Any = None):
@@ -293,7 +299,8 @@ def parts(bare=False, dressed=False, liked: Any = None):
         seg_meshes['left_foot'] = m['foot_bare_l']
         seg_meshes['right_foot'] = _mirror(m['foot_bare_l'])
     out: list[Any] = [(s[0], s[1], s[2], s[3], s[4], seg_meshes[s[0]]) for s in figure.SEGMENTS]
-    out += [(n, p, j, at, 0.0, empty) for n, p, j, at, _ms in drums.stages()]
+    rests = {seg[2][0][0]: seg[4] for seg in figure.SEGMENTS if seg[2]}       # a segment rests turned on its first joint's stage
+    out += [(n, p, j, at, rests.get(n, 0.0), empty) for n, p, j, at, _ms in drums.stages()]
     out += _trunk_parts(m, bare, empty)
     if bare:
         out += [('coax_neck_nod', 'neck', (), Z0, 0.0, m['neck_nod']),

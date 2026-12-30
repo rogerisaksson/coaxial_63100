@@ -37,8 +37,9 @@ ARBOR_M, ARBOR_WALL_MM, FOOT_X = 0.0175, 2.0, 0.015
 STUDS, WASHER_M, HORN_M, RIB_M, HOLD_M, DRUM_M, AIR_M, PLAY_M = 8, 0.0055, 0.010, 0.012, 0.012, 0.003, 0.0015, 0.0002
 #: Stop rib height off the coil drum, m.
 RIB_UP = 0.0055
-#: Concentric bus coil: turns at mid-travel and gap between turns wound tightest, m.
-TURNS, GAP_M = 2.25, 0.0012
+#: Concentric bus coil: turns at mid-travel - its fitting on the gimbal stands under the gimbal's bridge, 144 deg from up toward behind: at
+#: 2.25 straight behind the bridge, and the hose on to it ran through that -, and gap between turns wound tightest, m.
+TURNS, GAP_M = 2.10, 0.0012
 #: Bearing of the stop rib and drum fitting with the arm at mid-travel, deg from up toward behind.
 MIDDLE_DEG = 180.0
 #: The one way the arm's socket's flange moves its screws out by (`elbow_mount.flanged`): its saddle passes the

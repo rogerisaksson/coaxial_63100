@@ -12,8 +12,10 @@ other's - as heavy as what holds it (HELD_KG), a weld being as stiff as what it 
 from each fitting's mouth on. Each segment is a fixed body the world moves itself (`follow`), no mocap body: the
 cable's plugin reads its bodies' places as the world's data is made, before MuJoCo has set a mocap body's - whatever
 the memory held, a hose now and then stiff as nothing is. What a span tells it to keep off ('solids': a sketch's cans
-and guards) are cylinders on the segments they ride - a build's file tells none: the figure turns its segments more
-loosely than a sketch's joint (a rest turn, a longer travel), where they would stand in a fitting's way. The hose's
+and guards) are cylinders on the segments they ride. A build's file tells those on the segment a hose leaves, and of the hoses alone whose
+fittings come to face each other: with none such a hose went from its one side to the other through the drive. Those on the segment it goes
+into stay untold: the figure turns it more loosely than a sketch's joint (a rest turn, a longer travel), and they would stand in a
+fitting's way. The hose's
 joints damp its first bending mode, its ends held, at the hose's ratio (a Kelvin-Voigt beam's), and at that mode's
 critical while it is let fall (`settle`). The world's step is 2 over the angular frequency of the shortest wave a
 hose's links carry, bending or twisting (two links long, the springs explicit) - a longer one falls over where a hose
@@ -39,7 +41,7 @@ HANDLE_HALVINGS = 50
 
 
 def table(robot=None):
-    """{name: {'kind', 'length', 'from', 'to'}}: the build's hoses as laid, the left side's; {} for a build without."""
+    """{name: {'kind', 'length', 'from', 'to', 'off'}}: the build's hoses as laid, the left side's; {} for a build without."""
     from machine.body import peripherals
     if robot is None:
         return dict(peripherals.mujoco()['hose_table'])
@@ -49,28 +51,29 @@ def table(robot=None):
 
 def spans(robot=None):
     """[{'name', 'kind', 'length', 'from', 'to', 'solids'}]: the build's hoses, each side's - 'from'/'to' (segment, at,
-    way) a fitting's mouth and the way the hose leaves it, m in the segments' frames, 'solids' none; [] for a build
-    without."""
+    way) a fitting's mouth and the way the hose leaves it, m in the segments' frames, 'solids' the cylinders it keeps off on
+    the segment it leaves; [] for a build without."""
     out = []
     for name, span in sorted(table(robot).items()):
         for side, sign in (('left', 1.0), ('right', -1.0)):
             def mirrored(seg, *vectors):
                 return (seg.replace('left_', side + '_', 1),) + tuple((sign * v[0], v[1], v[2]) for v in vectors)
-            out.append({'name': side + '_' + name, 'kind': span['kind'], 'length': float(span['length']),
-                        'from': mirrored(*span['from']), 'to': mirrored(*span['to']), 'solids': []})
+            out.append({'name': side + '_' + name, 'kind': span['kind'], 'length': float(span['length']), 'from': mirrored(*span['from']),
+                        'to': mirrored(*span['to']),
+                        'solids': [(*mirrored(span['from'][0], at, way), radius, half) for at, way, radius, half in span['off']]})
     return out
 
 
 def spline(points, n=24):
-    """A Catmull-Rom curve through `points` (k, 3), `n` a span."""
+    """A Catmull-Rom curve through all of `points` (k, 3) but the first and the last, which tell the way it leaves and the way it comes in, `n` a
+    span; one told twice, no way."""
     import numpy as np
-    points = np.asarray(points, float)
-    p = np.vstack([points[0], points, points[-1]])
+    p = np.asarray(points, float)
     t = np.linspace(0.0, 1.0, n, endpoint=False)[:, None]
     t2 = t * t                                           # a whole power as its products: no platform's pow
     out = [0.5 * ((2 * p[i]) + (-p[i - 1] + p[i + 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t2
                   + (-p[i - 1] + 3 * p[i] - 3 * p[i + 1] + p[i + 2]) * t2 * t) for i in range(1, len(p) - 2)]
-    return np.vstack(out + [points[-1:]])
+    return np.vstack(out + [p[-2:-1]])
 
 
 def _curve(a, u, b, v, length, n):
@@ -114,7 +117,7 @@ def _quat(turn):
 
 
 def _strung(k, span, poses, link, step, inside):
-    """(its last chord's length, its critical damping, the longest step its shortest wave allows) of the `k`-th hose
+    """(its last chord's length and those of its links next to either fitting, its critical damping, the longest step its shortest wave allows) of the `k`-th hose
     `span`, strung between its fittings as the segments stand in `poses`, its links as long as `link` or as many as the
     `step` holds: its cable and its solids laid in `inside` {segment: [xml]}."""
     import numpy as np
@@ -148,7 +151,7 @@ def _strung(k, span, poses, link, step, inside):
                            % tuple(float(q) for q in (radius, half, *centre, *axis)))
     # the step 2 / its shortest wave's frequency: a link's own turn between its neighbours', its weight about its axis
     # r^2 / 2 a kg
-    return float(chords[-1]), critical, min(least * least / wave, least / twist)
+    return (chords[-1], chords[1], chords[-2]), critical, min(least * least / wave, least / twist)
 
 
 def _chained(model, n):
@@ -187,16 +190,16 @@ class World:
                                | {solid[0] for s in spans for solid in s['solids']})
         inside = {seg: [] for seg in self.segments}
         laid = [_strung(k, span, poses, link, step, inside) for k, span in enumerate(spans)]
-        self._ends = [row[0] for row in laid]
+        self._ends, *self._next = np.array([row[0] for row in laid], float).reshape(-1, 3).T
         self.dt = min([row[2] for row in laid], default=0.001)
         held = 'solref="%r 1" solimp="0.99 0.99 0.001"' % (2.0 * self.dt)     # as stiff as its step holds: MuJoCo's
         self.model = mujoco.MjModel.from_xml_string(                          # soft rows scale with a link's mass
             _xml(self.dt, inside, poses, [(k, span['to'][0]) for k, span in enumerate(spans)], held))
         self.data = mujoco.MjData(self.model)
         self._chains = _chained(self.model, len(spans))
-        for ids in self._chains:                         # the link in the far fitting: the fitting's own weight
-            self.model.body_mass[ids[-1]] = HELD_KG
-            self.model.body_inertia[ids[-1]] = HELD_KG * HELD_M * HELD_M
+        self._ids = np.array([(ids[0], ids[-1]) for ids in self._chains], int).reshape(-1, 2).T
+        self.model.body_mass[self._ids[1]] = HELD_KG     # the link in the far fitting: the fitting's own weight
+        self.model.body_inertia[self._ids[1]] = HELD_KG * HELD_M * HELD_M
         mujoco.mj_setConst(self.model, self.data)
         self._own, self._lie = self.model.dof_damping.copy(), self.model.dof_damping.copy()
         for i, critical in [(i, row[1]) for ids, row in zip(self._chains, laid) for i in ids]:
@@ -270,3 +273,13 @@ class World:
             out.append(np.vstack([pts, pts[-1] + self.data.xmat[ids[-1]].reshape(3, 3)[:, 0] * ell]) if inside
                        else pts[1:].copy())
         return out
+
+    def curves(self, n):
+        """[(k, 3)]: `lines` as they are drawn (`spline`), `n` places a link: out of either fitting the way its link in there lies, as far in as the next
+        link is long. Two links on a page's step, a curve that asked neither cut the corner at a fitting by 5 mm."""
+        import numpy as np
+        d, (near, far) = self.data, self._next
+        first, last = self._ids
+        leaves = d.xpos[first + 1] - near[:, None] * d.xmat[first, ::3]
+        comes = d.xpos[last] + far[:, None] * d.xmat[last, ::3]
+        return [spline(np.vstack([a, d.xpos[ids[1:]], b]), n) for ids, a, b in zip(self._chains, leaves, comes)]

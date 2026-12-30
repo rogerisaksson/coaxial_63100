@@ -4,7 +4,7 @@
     long = hung.long(span)             # m: as far as its fittings ever stand apart, and SPARE_M
     least = hung.least(span)           # m: the least radius it bends at through its joint's travel
 
-A sketch's span (`knee_hose.span`, `elbow_mount.span`): 'from' a fitting on the still side, 'to' one on the side turned
+A sketch's span (`knee_hose.span`, `elbow_hosed.span`): 'from' a fitting on the still side, 'to' one on the side turned
 `flex` deg about x (`knee_mount.rx`) - each (side, its mouth, the way the hose leaves it) -, 'solids' cylinders on
 either and 'travel' (from, to) deg, each side's frame the joint's with it straight. The fittings are laid facing each
 other across the joint's axis near the middle of its travel: there the hose is straight and as long as it ever needs to
@@ -17,9 +17,9 @@ import functools
 import math
 
 #: The joint's step between two lies of its hose, deg, the time each step is moved through, s, and its links to its
-#: least bending radius; what a hose is cut longer than its fittings' farthest, m: its cut's tolerance and what it
-#: shrinks cold.
-STEP_DEG, MOVED_S, LINKS, SPARE_M = 15.0, 0.1, 3, 0.002
+#: least bending radius; what a hose is cut longer than its fittings' farthest, m: slack, so the joint's end never draws it taut, over its
+#: cut's tolerance and what it shrinks cold. At 2 mm the hoses had 1.5 to 2.6 % of it; at 10 two bend tighter than they may.
+STEP_DEG, MOVED_S, LINKS, SPARE_M = 15.0, 0.1, 3, 0.006
 
 
 def radius(points):
@@ -101,10 +101,11 @@ def reach(span):
 
 
 def spare(span):
-    """What the span's hose is cut longer than its fittings' farthest, m: SPARE_M, and - its fittings facing one
-    way, the hose a loop hung between them ('loop') - the half circle it turns back through at its least bend."""
+    """What the span's hose is cut longer than its fittings' farthest, m: SPARE_M, what a hose bowed one way takes past that ('bow') and - its
+    fittings facing one way, the hose a loop hung between them ('loop') - the half circle it turns back through at its least bend."""
     from machine.body import mechatronics
-    return SPARE_M + (math.pi * float(mechatronics.materials()['hoses'][span['kind']][4]) if span.get('loop') else 0.0)
+    turned = math.pi * float(mechatronics.materials()['hoses'][span['kind']][4]) if span.get('loop') else 0.0
+    return SPARE_M + span.get('bow', 0.0) + turned
 
 
 def long(span):
@@ -121,4 +122,5 @@ def least(span):
 def path(span, flex):
     """(k, 3): the span's hose at `flex` deg, the sketch's frame, from one fitting's mouth to the other's."""
     from machine.world import hoses
-    return hoses.spline(_swept(_key(span), long(span)).lie(float(flex))[1:-1], 6)
+    line = _swept(_key(span), long(span)).lie(float(flex))[1:-1]
+    return hoses.spline([line[0], *line, line[-1]], 6)

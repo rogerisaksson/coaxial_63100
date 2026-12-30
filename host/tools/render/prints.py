@@ -95,8 +95,7 @@ _ALL_UPPER_PIECES = (
     ('elbow cover', X, 2), ('elbow lid', X, 2), ('elbow foot', Y, 2), ('forearm head', (0.0, -1.0, 0.0), 2),
     ('crossbar foot', X, 2), ('shoulder block', IN, 2), ('shoulder housing', X, 2), ('arm saddle', X, 2),
     ('shoulder guard', X, 2), ('shoulder lid', X, 2), ('clevis socket', Y, 2), ('gimbal bridge', X, 2),
-    ('pectoral mount', (0.0, 0.0, -1.0), 2), ('pectoral cover', Z, 2), ('pectoral lid', Z, 2),
-    ('pectoral crank', Z, 2),
+    ('pectoral collar', (0.0, 0.0, -1.0), 2), ('pectoral cover', Z, 2), ('pectoral crank', Z, 2),
     ('torso block', X, 1), ('neck band', X, 1), ('spine foot', (0.0, -1.0, 0.0), 1), ('bay puck', Z, 1),
     ('bay clamp', Y, 1), ('bay guard', Z, 1), ('bay lid', Z, 1), ('shoulder bay guard', X, 2),
     ('shoulder bay lid', X, 2), ('chest bay guard', X, 2), ('chest bay lid', X, 2),
@@ -117,10 +116,10 @@ def _upper():
     """{part: tris}: the upper body's printed parts as their sketches draw them."""
     import numpy as np
     from tools.render import boards, clamped as cl, neck_laid as nl, neck_mount as nm
-    from tools.render import shoulder_mount as sm, shoulder_rolled as sr, shoulder_shaped as ss, sized
+    from tools.render import chest_plate as cp, elbow_hosed as eh, shoulder_mount as sm, shoulder_rolled as sr, sized
     (_sp, (_g0, g1, ring), arm_in, arm_out, _can, motor, _brd, (narrow, reach), _split, (back, x1, band), cover,
      (_face, end, outside), over, (first, _rot), swing) = em.laid()
-    fit, top, low = em.fitted_parts(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
+    fit, top, low = eh.fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
     turn = cv.turned(fit[4])
     stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top=top, rotor=_rot, narrow=narrow, reach=reach, swing=swing)
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
@@ -132,7 +131,7 @@ def _upper():
     s_still, s_turn = sm.still(), sm.turning()
     sock, bridge = sr.clevis_parts(lay_r)
     ring_p, r_bp = st_r['gear'][0], st_r['board'][0]
-    p_drv = sr.pectoral_drive()                # as the shoulder draws it: with its board, or - apart - under its cap
+    p_drv = sr.pectoral_drive()
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
     cx, cy = pec['xy']
     z0_c, z1_c, out_c = pec['crank']
@@ -140,7 +139,6 @@ def _upper():
     c_band = [((t @ rot_z) + (cx, cy, 0.0), col)
               for t, col in cl.turned([(z0_c, ring_p + sr.BAND_FIT_M, out_c), (z1_c, ring_p + sr.BAND_FIT_M, out_c)], th + 0.5 * math.pi)]
     c_arm = sr.crank_arm(cx, cy, c_pin, th, z0_c, z1_c, out_c)
-    p_mount = ss.drawn() or ss.sketched()
     lay_n, n_still, n_nod = nl.laid(), nm.still(), nm.nodding()
     return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
             'elbow cover': cv.cover(*cover, outlet=fit[4], window=boards.window(turn)),
@@ -152,9 +150,8 @@ def _upper():
             'crossbar foot': s_still['crossbar foot'], 'shoulder block': s_still['block'],
             'shoulder housing': s_turn['housing'], 'arm saddle': s_turn['arm saddle'],
             'shoulder guard': s_turn['guard'], 'shoulder lid': s_turn['lid'],
-            'clevis socket': sock, 'gimbal bridge': bridge, 'pectoral mount': p_mount,
+            'clevis socket': sock, 'gimbal bridge': bridge, 'pectoral collar': cp.collar(),
             'pectoral cover': [((t @ rot_z), col) for t, col in p_drv['guard']],
-            'pectoral lid': [((t @ rot_z), col) for t, col in p_drv['lid']],
             'pectoral crank': c_band + c_arm,
             'torso block': nm.crossbar_block(lay_n), 'neck band': nm.neck_clamp(lay_n),
             'spine foot': n_still['spine'], 'bay puck': n_still['bay'], 'bay clamp': n_still['bay clamp'],

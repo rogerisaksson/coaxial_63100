@@ -16,11 +16,11 @@ is `back_plates`'.
 """
 import math
 
-from coaxial.graphics.guard_slab import FILL, Flat, Slab, banded, ways
+from coaxial.graphics.guard_slab import FILL, Cup, Flat, Slab, banded, ways
 from coaxial.graphics.livery import BOLT, FOAM, FRAME, STEEL, VOID
 from coaxial.graphics.panels import LIMBS
 from coaxial.graphics.shapes import joined, strut
-from machine.body.guards import AIR_M, CAP_M, LAYOUT, POWER, SKIN_M, SLIM, STRUT_R, STRUTS, THICK_M, shape, tubes
+from machine.body.guards import AIR_M, CAP_M, CUP, LAYOUT, SKIN_M, SLIM, STRUT_R, STRUTS, THICK_M, shape, tubes
 from machine.body.lapped import LAPPED
 
 #: A pad's cells PITCH_M from middle to middle, a hexagon FILL of that across its flats, and
@@ -86,15 +86,12 @@ def cells(slab, im, ih, iw):
     return cy[keep], ca[keep], ry, ra
 
 
-def _guard(under, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0)):
-    """(mesh, [a strut's foot on it]): a guard over what is `under` it (`Slab`) from the height
-    `top` down to `foot`, `half` deg either side of `mid` about the axis - a slab, its outline
-    `form`'s (`machine.body.guards.shape`: a box its corners round, tapered and slanted where
-    told): its wall, and on its face and under it a 'slat''s plate or its rim - HEADER_M at its
-    head where its `kind` is 'pad', a rivet in each corner - and within that its pad: a backing
-    and, on its face and under it, its cells, a hexagon each; its feet on its slanted middle."""
+def _guard(slab, kind):
+    """(mesh, [a strut's foot on it]): a guard of the `slab` (`guard_slab`): its wall, and on its face and under it a
+    'slat''s plate or its rim - HEADER_M at its head where its `kind` is 'pad', a rivet in each corner - and within that
+    its pad: a backing and, on its face and under it, its cells, a hexagon each; its feet on its slanted middle."""
     from coaxial.model.blocks import numpy as np
-    slab, low = (Flat if kind == 'plate' else Slab)(under, x, (top, foot), mid, half, form), SKIN_M - THICK_M
+    low = SKIN_M - THICK_M
     am, ah, ym, yh, radius = slab.am, slab.ah, slab.ym, slab.yh, slab.radius
     band = min(BAND_M, BAND * 2.0 * min(yh, ah * radius))
     edge = slab.bent(ym, yh, ah, slab.u, slab.v)
@@ -172,11 +169,15 @@ def _rows(seg, corners):
 
 
 def _made(seg, corners, hard):
-    """[(a guard's mesh, its feet)] of a segment, none where it wears none; a name's plate level with the plates either side of it."""
+    """[(a guard's mesh, its feet)] of a segment, none where it wears none; a name's plate level with the plates either side of it, and on
+    the trunk the build's cups (`machine.body.guards.CUP`)."""
     body, rows = _rows(seg, corners) or (None, ())
-    room = {'plate': AIR_M + THICK_M - SKIN_M + LAPPED.get('name_off_m', 0.0)}
-    return [_guard((body, hard, room.get(kind, AIR_M + THICK_M - SKIN_M)), -1.0 if seg.startswith('right_') else 1.0, top, foot, mid, half,
-                   kind, form=form) for top, foot, mid, half, kind, form in rows]
+    air, x = AIR_M + THICK_M - SKIN_M, -1.0 if seg.startswith('right_') else 1.0
+    room = {'plate': air + LAPPED.get('name_off_m', 0.0)}
+    slabs = [((Flat if kind == 'plate' else Slab)((body, hard, room.get(kind, air)), x, (top, foot), mid, half, form), kind)
+             for top, foot, mid, half, kind, form in rows]
+    slabs += [(Cup((body, hard, THICK_M - SKIN_M + CUP['air_m']), side, CUP), 'cap') for side in (1.0, -1.0) if CUP and seg == 'torso']
+    return [_guard(slab, kind) for slab, kind in slabs]
 
 
 def laid(surfaces, runs=None, stands=None):

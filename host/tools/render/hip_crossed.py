@@ -1,6 +1,6 @@
 """The hip's yaw's crossing: the bus's cross on the drive's lid, its riser, the hose's ends.
 
-    pipe, riser, ends, inlet, foot = hip_crossed.crossed(yaw, top)
+    pipe, riser, ends, inlet, foot = hip_crossed.crossed(yaw, crest)
 
 The bus crosses the yaw in a hose from a T-cross on the yaw drive's holder (`hip_clamped.drive`, `tees`) to a riser
 on the yaw's block. As the stock lays it: an arch over the drive's lid, the cross's arm and the riser's facing each
@@ -19,6 +19,9 @@ from tools.render import tees
 
 #: The yaw's travel the arch's hose is hung through, deg; its riser's fitting off the yaw's axis, m.
 YAWED, RISER_M = (-30.0, 30.0), 0.091
+#: How far the arch stands turned about the yaw's axis, its riser's end out from the pelvis's middle, rad: straight across, the hose ran 4 mm
+#: into the eye the trunk's rod's pin sits in on the pelvis's yoke, the leg turned out past 18 deg.
+ASIDE = math.radians(18.0)
 #: How far the arch's two pipes lean back, rad: their mouths rise, the hose an arch over the lid, never a straight
 #: slack one that may bow down onto it.
 LEANT = math.radians(15.0)
@@ -42,7 +45,7 @@ def looped():
 def far():
     """The bearing the yaw drive's holder's pad stands across the axis from, rad (+y toward +z): the arch's
     riser's, behind; the loop's pad itself stands behind."""
-    return (0.5 if looped() else -0.5) * math.pi
+    return 0.5 * math.pi if looped() else -0.5 * math.pi + ASIDE
 
 
 def tilt(toward, lean):
@@ -62,15 +65,18 @@ def leant(pipe, fitting, at, toward, lean):
     return [((tri - at) @ turn.T + at, colour) for tri, colour in pipe], (fitting - at) @ turn.T + at, turn @ way
 
 
-def crossed(yaw: dict[str, Any], top: float) -> tuple[Any, Any, dict[str, Any], tuple[Any, Any], tuple[float, float, float]]:
-    """The crossing from the drive `yaw` (`hip_clamped.drive`) to the riser on the block, `top` its crest up the
-    drive's axis: (the cross leant, the riser, the hose's span's ends and travel, the trunk's inlet - its mouth, its
+def crossed(yaw: dict[str, Any], crest) -> tuple[Any, Any, dict[str, Any], tuple[Any, Any], tuple[float, float, float]]:
+    """The crossing from the drive `yaw` (`hip_clamped.drive`) to the riser on the block, `crest` how high that stands up the
+    drive's axis so far aside of its middle, m: (the cross leant, the riser, the hose's span's ends and travel, the trunk's inlet - its mouth, its
     way, the hip's frame -, the trunk's cross's foot), the drive's frame. The arch - or the loop: the riser on a
     pipe's own stub, a pipe along the crest from the trunk's cross to its foot, the hose hung through all the
     pelvis's room sweeps the yaw through (`trunk_room.YAWED`) and marked a loop (`hung.spare`)."""
     import numpy as np
     from tools.render import trunk_room
-    along, foot = hf.along('yaw'), (top, 0.0, -(RISER_M + tees.PIPE[0] + tees.PIPE_LEG))
+    out, aside = RISER_M + tees.PIPE[0] + tees.PIPE_LEG, 0.0 if looped() else ASIDE
+    along, across = hf.along('yaw'), (-math.sin(aside), math.cos(aside))                        # the arch's way from its riser to the cross
+    top = crest(out * math.sin(aside))
+    foot = (top, -out * across[0], -out * across[1])
     if looped():
         (turned, dip, off), come = LOOP, LOOP_COME
         way = back = (math.cos(turned), math.sin(turned))
@@ -78,7 +84,7 @@ def crossed(yaw: dict[str, Any], top: float) -> tuple[Any, Any, dict[str, Any], 
         tee, into = tees.tee(yaw['at'], way, tees.STUB_M, come), tees.mouth(yaw['at'], way, tees.STUB_M, come)
         travel, link = (-trunk_room.YAWED[1], -trunk_room.YAWED[0]), km.rod(np.array(foot), np.array(stood), tees.PIPE[1], tees.PIPE_INK)
     else:
-        way, back, stood, lean, rise, travel, link, come = (0.0, -1.0), (0.0, 1.0), foot, LEANT, LEANT, YAWED, [], COME
+        way, back, stood, lean, rise, travel, link, come = (-across[0], -across[1]), across, foot, LEANT, LEANT, YAWED, [], COME
         tee, into, stub = (yaw['pipe'], yaw['fitting']), yaw['inlet'], foot[0] - tees.PIPE[0] - float(yaw['fitting'][0])
     pipe, mouth, leaves = leant(*tee, yaw['at'], way, lean)
     inlet = (along @ leant([], into, yaw['at'], way, lean)[1], along @ tilt(way, lean) @ np.array([0.0, come[0], come[1]]))

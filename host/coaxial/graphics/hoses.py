@@ -58,7 +58,6 @@ def layers(body, frames, t, travel, m, cam, centre, *, depth):
     drawn `travel` (x, z) off where they stand, through the view `m` about `centre` by the camera `cam`."""
     if t is None:
         return []
-    from machine.world import hoses
     np, spans = _np(), _spans()
     if not spans:
         return []
@@ -71,8 +70,8 @@ def layers(body, frames, t, travel, m, cam, centre, *, depth):
     world = _followed(spans, poses, t)
     eye = np.asarray(m, float).reshape(3, 3)[2]
     first, last = [], []
-    for span, line in zip(spans, world.lines()):
-        pts = hoses.spline(line, 4) - shift
+    for span, line in zip(spans, world.curves(4)):
+        pts = line - shift
         along = pts[1:] - pts[:-1]
         side = np.cross(along, eye)
         side *= SHARE * _KEPT['radius'][span['name']] / np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-12)

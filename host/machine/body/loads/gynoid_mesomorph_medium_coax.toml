@@ -1,0 +1,76 @@
+# written by tools/sim/legload.py --table --write, not by hand
+# What each joint of the build bore through the scenarios the robot stood (64 of 75): the most of its mean
+# over 20 ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the
+# scenario of each (`at`). Beside it what a crash on the floor asked, the same six from
+# the fall on in the scenarios it fell in (`crash`, `fell`): told, not what a mount is sized for.
+# What an earlier lay bore more of is kept, by that lay's scenario (`--keep`).
+
+[knee]
+force = [209, 1114, 549]
+moment = [186, 34, 85]
+at = ["ice_jog", "edge_tripping_backwards", "edge_tripping_backwards", "earlier", "edge_tripping_backwards", "play_moves"]
+crash = [643, 732, 1547, 174, 26, 84]
+fell = ["tripping_forward", "stairs_down", "tripping_forward", "stairs_down", "cross_slope", "ascending_stairs"]
+
+[elbow]
+force = [328, 502, 370]
+moment = [63, 25, 126]
+at = ["bed_leg", "crawl_backwards", "mattress", "bed_leg", "crawl_backwards", "crawl_backwards"]
+crash = [1027, 1034, 834, 65, 40, 224]
+fell = ["edge_tripping_backwards", "ascending_stairs", "edge_tripping_backwards", "stairs_down", "tripping_forward", "edge_tripping_backwards"]
+
+[hip_yaw]
+force = [732, 1070, 604]
+moment = [178, 64, 119]
+at = ["bed_leg", "edge_tripping_backwards", "sit_to_stand", "running_forward", "bed_leg", "ice_jog"]
+crash = [1644, 2947, 620, 90, 71, 79]
+fell = ["tripping_forward", "tripping_forward", "running_backward", "tripping_forward", "lodge_down", "ice_jog"]
+
+[hip_roll]
+force = [810, 1120, 660]
+moment = [177, 68, 118]
+at = ["bed_leg", "edge_tripping_backwards", "sit_to_stand", "running_forward", "edge_tripping_backwards", "ice_jog"]
+crash = [2326, 2472, 687, 69, 89, 84]
+fell = ["tripping_forward", "tripping_forward", "stairs_down", "running_backward", "tripping_forward", "cross_slope"]
+
+[hip]
+force = [863, 1143, 581]
+moment = [177, 56, 112]
+at = ["bed_leg", "edge_tripping_backwards", "bed_leg", "running_forward", "running_jump", "ice_jog"]
+crash = [2294, 2386, 1147, 68, 76, 87]
+fell = ["tripping_forward", "tripping_forward", "tripping_forward", "running_backward", "tripping_forward", "tripping_forward"]
+
+[spine_roll]
+force = [492, 755, 831]
+moment = [117, 66, 112]
+at = ["chair_low", "edge_tripping_backwards", "crawl_backwards", "edge_tripping_backwards", "bed_leg", "bed_leg"]
+crash = [1837, 2895, 1005, 58, 64, 101]
+fell = ["tripping_forward", "tripping_forward", "stairs_down", "tripping_forward", "slope_down", "edge_tripping_backwards"]
+
+[spine]
+force = [494, 1001, 847]
+moment = [120, 69, 135]
+at = ["chair_low", "mattress", "crawl_backwards", "edge_tripping_backwards", "bed_leg", "slip"]
+crash = [1780, 2601, 1491, 86, 65, 96]
+fell = ["tripping_forward", "tripping_forward", "tripping_forward", "edge_tripping_backwards", "ascending_stairs", "tripping_forward"]
+
+[neck]
+force = [70, 1113, 113]
+moment = [16, 4, 17]
+at = ["bed_leg", "mattress", "crawl_backwards", "situp_to_stand", "mattress", "mattress"]
+crash = [435, 3766, 756, 123, 16, 51]
+fell = ["stairs_down", "stairs_down", "stairs_down", "tripping_forward", "tripping_forward", "stairs_down"]
+
+[head]
+force = [65, 1150, 116]
+moment = [10, 13, 20]
+at = ["bed_leg", "turning_in_bed", "wall", "situp_to_stand", "turning_in_bed", "turning_in_bed"]
+crash = [315, 3866, 934, 86, 13, 63]
+fell = ["stairs_down", "stairs_down", "stairs_down", "tripping_forward", "tripping_forward", "stairs_down"]
+
+[shoulder]
+force = [233, 467, 248]
+moment = [67, 115, 191]
+at = ["bed_leg", "mattress", "bed_leg", "mattress", "turning_in_bed", "turning_in_bed"]
+crash = [2512, 1748, 2080, 47, 77, 194]
+fell = ["lodge_down", "cross_slope", "lodge_down", "stairs_down", "edge_tripping_backwards", "slope_down"]
