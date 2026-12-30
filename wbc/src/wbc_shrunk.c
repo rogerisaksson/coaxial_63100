@@ -194,18 +194,22 @@ static void paired_lim(const double limit[WBC_DRIVEN], const int map[WBC_LINKS],
 
 /** Each drive's clamp, its limit as the ask derates it (its peak under war emergency power), the limit's
     negative, and its bounds: within its limit and the ask's own. */
-static void limits_of(const wbc_ask_t *ask, double clamps[WBC_DRIVEN], double limit[WBC_DRIVEN],
-                      double nlimit[WBC_DRIVEN], double lo[WBC_DRIVEN], double hi[WBC_DRIVEN])
+static inline void limits_of(const wbc_ask_t *restrict ask, double *restrict clamps, double *restrict limit,
+                             double *restrict nlimit, double *restrict lo, double *restrict hi)
 {
+  const int wep = ask->wep;
+
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
     const double clamp = wbc_clamp[wbc_driven[j]];
     const double peak = wbc_peak[wbc_driven[j]];
+    const double lim = (((wep != 0) && (peak > clamp)) ? peak : clamp) * ask->derate[j];
+
     clamps[j] = clamp;
-    limit[j] = ((ask->wep && (peak > clamp)) ? peak : clamp) * ask->derate[j];
-    nlimit[j] = -limit[j];
-    lo[j] = (-limit[j] > ask->lo[j]) ? -limit[j] : ask->lo[j];
-    hi[j] = (limit[j] < ask->hi[j]) ? limit[j] : ask->hi[j];
+    limit[j] = lim;
+    nlimit[j] = -lim;
+    lo[j] = ((-lim) > ask->lo[j]) ? (-lim) : ask->lo[j];
+    hi[j] = (lim < ask->hi[j]) ? lim : ask->hi[j];
   }
 }
 
@@ -225,13 +229,15 @@ static int both_past(const double tau[WBC_DRIVEN], const double ptau[WBC_DRIVEN]
 }
 
 /** The drives' torques carried with the gravity and bias shrunk by `s0` too, where it is shrunk. */
-static void unbiased(const wbc_body_t *b, double s0, double carried[WBC_DRIVEN])
+static inline void unbiased(const wbc_body_t *restrict b, double s0, double *restrict carried)
 {
   if (s0 < 1.0)
   {
+    const double ds = s0 - 1.0;
+
     for (int j = 0; j < WBC_DRIVEN; j++)
     {
-      carried[j] += (s0 - 1.0) * b->h[5 + wbc_driven[j]];
+      carried[j] += ds * b->h[5 + wbc_driven[j]];
     }
   }
 }
@@ -258,9 +264,9 @@ typedef struct
   int    map[WBC_LINKS];
 } shrunk_ws_t;
 
-static void shrunk_prep(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
-                        const double stance[2], const double whole[NU], const double stood[NU],
-                        wbc_out_t *out, shrunk_ws_t *ws)
+static void shrunk_prep(const wbc_body_t *restrict b, const wbc_wrench_t *restrict w, const wbc_ask_t *restrict ask,
+                        const double *restrict stance, const double *restrict whole, const double *restrict stood,
+                        wbc_out_t *restrict out, shrunk_ws_t *restrict ws)
 {
   drive_of_link(ws->map);
   wbc_wrench_motion(w, whole, out->udot);
@@ -306,8 +312,9 @@ static double shrunk_ratio(const double a[WBC_DRIVEN], const double b[WBC_DRIVEN
   return (s_m < s_j) ? s_m : s_j;
 }
 
-static void shrunk_carried(const wbc_body_t *b, const wbc_wrench_t *w, const double stance[2],
-                           double s0, shrunk_ws_t *ws, wbc_out_t *out)
+static inline void shrunk_carried(const wbc_body_t *restrict b, const wbc_wrench_t *restrict w,
+                                  const double *restrict stance, double s0,
+                                  shrunk_ws_t *restrict ws, wbc_out_t *restrict out)
 {
   wbc_wrench_torques(b, w, stance, ws->at, out->udot, ws->carried);
   unbiased(b, s0, ws->carried);
@@ -419,8 +426,9 @@ int wbc_wrench_eq(wbc_wrench_t *w, const double stance[2], const double ac[3], d
 }
 
 /** Write final Stage 2 torques, loads, wrenches, and accelerations into `out` reusing `ws`. */
-static void shrunk_write_com(const wbc_body_t *b, const wbc_wrench_t *w, const double stance[2],
-                             double s_rel, double s0, shrunk_ws_t *ws, wbc_out_t *out)
+static inline void shrunk_write_com(const wbc_body_t *restrict b, const wbc_wrench_t *restrict w,
+                                    const double *restrict stance, double s_rel, double s0,
+                                    shrunk_ws_t *restrict ws, wbc_out_t *restrict out)
 {
   for (int n = 0; n < WBC_N; n++)
   {
