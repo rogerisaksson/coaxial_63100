@@ -14,6 +14,7 @@ import ctypes
 import functools
 import math
 
+from coaxial.comm.hostclock import Told
 from coaxial.control.commission import Commissioning
 from coaxial.model import inverter
 from coaxial.model.thermal import MOTOR
@@ -102,8 +103,9 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
         return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go, stood, profile=profile,
                                      speed_hz=speed_hz)
     board = rig.board
-    # The board's heat on the flight's clock from here: on the wall's until the first pass, four boards
-    # armed took a run's own seconds of it, and a flight run again was another.
+    # The board's own seconds and its heat's the flight's from here (`drives.hosted`): on the wall's until the first
+    # pass, four boards armed took a run's own seconds of it, and a flight run again was another.
+    board.host_clock = Told()
     board.thermal.fast_forward(0.0)
     # In its rotor's wash, and the stand-in's truth laid on that: the observer and the board it
     # watches in the same air from the first pass.
@@ -222,6 +224,7 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
         clock += part
         row = route['row']
         for rotor in rotors:
+            drives.hosted(rotor, part)
             rotor['budget'] = rotor['rig'].board.thermal.budget()
         name = flight['stage'] = run_step(rotors, sky, route, law, flight, clock, part)
         flight['lap'] = route.get('lap') if callable(route['card'][route['row']][1]) else None

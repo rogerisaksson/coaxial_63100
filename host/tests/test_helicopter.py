@@ -7,7 +7,7 @@ from tools.dev.focus import chosen
 from machine.aircraft import aerobat, aerobatics, aerokin, aerolisp, course, grounds, helicopter, ornithopter, pull, quad, senses, weather
 from views_kit import Report
 from rotary_kit import test_rotary_lqr_step_and_gust, test_rotary_overshoot_and_speed, test_the_cards_keep_their_decks
-from helicopter_boards_kit import test_helicopter_boards_and_view
+from helicopter_boards_kit import test_a_flight_hosts_its_boards, test_helicopter_boards_and_view
 
 
 def test_helicopter_stunt_routine(report):
@@ -274,7 +274,7 @@ ROSTER = (
     test_rotary_overshoot_and_speed,
     test_rotary_lqr_step_and_gust,
     test_the_cards_keep_their_decks,
-    test_helicopter_boards_and_view,
+    test_helicopter_boards_and_view, test_a_flight_hosts_its_boards,
 )
 
 

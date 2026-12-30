@@ -6,6 +6,7 @@ import copy
 import math
 import types
 
+from coaxial.comm.hostclock import Told
 from machine.aircraft import aerobatics, aerokin, flightpack, pull, quad
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import drives, flight as qflight, flying
@@ -114,7 +115,8 @@ class Heat:
 def rotor(heat=None):
     """A rotor at rest on a `Drive`."""
     drive = Drive()
-    board = types.SimpleNamespace(drive=drive, ctrl=Loop(drive), thermal=heat or Heat())
+    board = types.SimpleNamespace(drive=drive, ctrl=Loop(drive), thermal=heat or Heat(), host_clock=Told(),
+                                  gate_drivers=types.SimpleNamespace(renew=lambda: None))
     return {'rig': types.SimpleNamespace(board=board), 'rotor': pull.ROTOR, 'pairs': 1.0, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
             'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None, 'budget': {}, 'ident': {}}
 

@@ -33,6 +33,15 @@ tic-toc, roll, full tilt, burn, land).
 - `quad.Sky.state` read every craft's height from the quad's rest on the skids,
   0.135 m: the ornithopter's and the aerobat's is 0.150, their hover 1.485 m and
   their burn's stop 85 mm; each sky carries the craft's own `rest`.
+- A board's stage is leased by its host's writes, and a flight's pass lays its
+  asks in the loops itself: no write a board heard. The lease ran out 5 s of the
+  wall after the arming and the stage dropped at the next look, the rotor driven
+  on: over 260 s the helicopter's board told its heat 0 A for 96 % of them, the
+  ornithopter's 94 %, 113 and 127 C at the hottest where 156 and 146, their
+  drivers held to 175. The ornithopter's look came as its throttle began, so
+  each run went its own way by how fast the host was. The flight tells its boards
+  its seconds and renews their leases a step (`drives.hosted`): the same to the
+  bit at full pace and with 30 ms more a step, both cards flown whole.
 - The HUD's rotor rows at 40 cells: `CONV 93%` was `CONV ...` behind `SOA`, the
   title `POWER OF ALL FOUR  last 30 s` cut at `last 3`.
 - Governed: the head at 360 rad/s, 403 boosted in the figures, the pull planned

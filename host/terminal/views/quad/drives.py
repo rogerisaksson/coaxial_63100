@@ -5,6 +5,7 @@
     drives.spooled(rotor, volts, dt, idle)         # ... started where it turns, driven once its loop has it at `idle`
     drives.freed(rotor)                            # its bridge carries nothing: run down on its propeller's drag
     drives.turned(rotor, dt)                       # the board's model a pass on: how the rotor turns, what the board says
+    drives.hosted(rotor, dt)                       # the board's own seconds and its stage's lease, the flight its host
 
 `rotor['run']` is REST, a `Start` so many seconds long, DRIVEN or FREE: at rest it is started, started it is driven,
 driven or started it is freed, free it runs down to rest or, slow enough to be caught, is started where it turns; and its
@@ -60,6 +61,16 @@ def _laid(rotor, volts, loaded=True):
     """The rotor's model laid for a pass: its propeller's drag where it is `loaded`, the pack's bus at `volts`."""
     rm = rotor.get('rotor', pull.ROTOR)
     rotor['rig'].board.drive.model.configure(b=rm.b, vdc=volts, load=rm.drag * rotor['w'] * abs(rotor['w']) * loaded)
+
+
+def hosted(rotor, dt):
+    """A rotor's board `dt` s on by the flight, its host: told its seconds, its stage's lease (gate op 11) renewed. A pass
+    lays its asks in the loop itself (`stand.drives_pass`), no write the board hears: unrenewed, the lease ran out 5 s of
+    the wall after the arming, and at the next look the stage dropped - 50 A through a rotor whose heat was told none."""
+    board = rotor['rig'].board
+    board.host_clock.sleep(dt)
+    stage = board.gate_drivers      # the stand-in's own hook, no verb of a board's (`test_subsystem_calls_resolve`)
+    stage.renew()
 
 
 def stated(rotor):

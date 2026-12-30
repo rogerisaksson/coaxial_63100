@@ -102,6 +102,10 @@ class HostClock:
             time.sleep(min(left * self._scale(), self.READ_S))
 
 
+def _unpaced(_seconds):
+    """No law run by a clock's seconds."""
+
+
 class Told:
 
     """A stand-in's seconds: its law run by what it is told (`paced`) and by no wall, a read of
@@ -112,9 +116,10 @@ class Told:
     STEP = 0.0002
     virtual = True
 
-    def __init__(self, paced):
-        self._paced, self._at = paced, 0.0
-        paced(0.0)
+    def __init__(self, paced=None):
+        """The seconds told also handed to `paced`, a law run by them; None, a law its world steps itself."""
+        self._paced, self._at = paced or _unpaced, 0.0
+        self._paced(0.0)
 
     @property
     def at(self):

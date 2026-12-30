@@ -1,7 +1,52 @@
 """The helicopter's, the ornithopter's and the aerobat's boards and views (test_helicopter)."""
 from rich.console import Console
-from machine.aircraft import aerobat, aerobatics, aerokin, helicopter, ornithopter
+from machine.aircraft import aerobat, aerobatics, aerokin, helicopter, ornithopter, quad
 from views_kit import ansi_plain
+
+#: What a flight's boards' stages are leased, s, and how long it is flown on that: ten leases.
+LEASED_S, HOSTED_S = 0.1, 1.0
+#: A flight's seconds and its boards' own are one within this, s: a sum's rounding.
+ONE_S = 1e-9
+
+
+def _hosted(craft, flown, boards):
+    """(the looks a stage of the `craft`'s `boards` was found dropped at, how far its boards' seconds went from its flight's, s)
+    in HOSTED_S of its card on stages leased LEASED_S, each looked at a step."""
+    from coaxial import Coaxial63100
+    from coaxial.comm.hostclock import clock_of
+    from machine.rig.modes import SIMULATED
+    from terminal.views.quad.flight import STEP_S
+    rotors = [flown.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(boards)]
+    rigs = [rotor['rig'] for rotor in rotors]
+    try:
+        sky, route, law, flight = craft.Sky(), aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
+        for rig in rigs:
+            rig.gates.lease(LEASED_S)
+        began, clock, dropped = [clock_of(rig.board).at for rig in rigs], 0.0, 0
+        while clock < HOSTED_S:
+            for clock, _frame in flown.passed(rotors, sky, route, law, flight, clock, STEP_S):
+                dropped += sum(not rig.gates.state()['pwm_enabled'] for rig in rigs)
+        return dropped, max(abs(clock_of(rig.board).at - at - clock) for rig, at in zip(rigs, began))
+    finally:
+        for rig in rigs:
+            rig.board.drive.off()
+            rig.gates.off()
+            rig.close()
+
+
+def test_a_flight_hosts_its_boards(report):
+    """Each craft's boards told their flight's own seconds, their stages' lease renewed a step (`drives.hosted`): ten leases
+    on, no stage has dropped. A pass lays its asks in the loop itself, no write a board hears: the lease ran out 5 s of the
+    wall after the arming, and the ornithopter's 50 A drives had their heat told none, its flight another at every pace."""
+    from terminal.views.aerobat import flight as aflown
+    from terminal.views.helicopter import flight as hflown
+    from terminal.views.ornithopter import flight as oflown
+    from terminal.views.quad import flight as qflown
+    of = {craft.__name__.rpartition('.')[2]: _hosted(craft, flown, boards) for craft, flown, boards in (
+        (quad, qflown, len(quad.ROTOR_AT)), (helicopter, hflown, len(hflown.ROTORS)),
+        (ornithopter, oflown, len(oflown.ROTORS)), (aerobat, aflown, len(aflown.ROTORS)))}
+    report.check("each craft's stages stand ten leases into its flight, its boards' seconds the flight's own",
+                 all(dropped == 0 and off_s < ONE_S for dropped, off_s in of.values()), of)
 
 
 def test_helicopter_boards_and_view(report):
