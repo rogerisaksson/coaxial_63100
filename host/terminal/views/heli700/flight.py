@@ -14,7 +14,7 @@ from machine.aircraft import compile as aircraft_compile, flightpack, heli700, p
 from machine.aircraft.heli700 import scraped, wide
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
-from terminal.views.quad.flight import observers, reset, struck
+from terminal.views.quad.flight import reset
 
 #: The 63100 drive by name, as the airframe states it (`heli700.DRIVES`): the head's on the mast and, on its belt, the tail's.
 ROTORS = tuple(name for name, _model in heli700.DRIVES)
@@ -69,4 +69,4 @@ def flown(rotors, sky, core, law, row, flight, dt):
     return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=heli700)
 
 
-HELI_REEXPORTS = (observers, reset, struck)
+HELI_REEXPORTS = (reset,)

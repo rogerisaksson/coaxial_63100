@@ -12,7 +12,7 @@ observers warmed on it, then the 16-gate course (`machine.aircraft.course`).
 from machine.aircraft import ornithopter, sweep
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
-from terminal.views.quad.flight import observers, reset, struck
+from terminal.views.quad.flight import reset
 
 #: The ornithopter's 63100 wing drives by name, as its airframe states them (`ornithopter.DRIVES`).
 ROTORS = tuple(name for name, _model in ornithopter.DRIVES)
@@ -58,4 +58,4 @@ def flown(rotors, sky, core, law, row, flight, dt):
     return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=ornithopter)
 
 
-ORNI_REEXPORTS = (observers, reset, struck)
+ORNI_REEXPORTS = (reset,)

@@ -14,7 +14,7 @@ import math
 from machine.aircraft import aerobat, airfield, compile as aircraft_compile, opening, repertoire
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
-from terminal.views.quad.flight import observers, reset, struck
+from terminal.views.quad.flight import reset
 
 #: The aerobat's 63100 drives by name, as its airframe states them (`aerobat.DRIVES`).
 ROTORS = tuple(name for name, _model in aerobat.DRIVES)
@@ -72,4 +72,4 @@ def flown(rotors, sky, core, law, row, flight, dt):
     return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=aerobat)
 
 
-AERO_REEXPORTS = (observers, reset, struck)
+AERO_REEXPORTS = (reset,)

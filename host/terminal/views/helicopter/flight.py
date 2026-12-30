@@ -17,7 +17,7 @@ from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, budget, course, flightpack, helicopter, pull, senses, sweep, weather
 from terminal.views.helicopter import wreck
 from terminal.views.quad import drives, flight as qflight, flying
-from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, step_bus_and_heat, step_drives, struck
+from terminal.views.quad.flight import CRASHED, TICK_S, lined, step_bus_and_heat, step_drives
 
 #: The helicopter's 63100 drives by name, as its airframe states them (`helicopter.DRIVES`).
 ROTORS = tuple(name for name, _model in helicopter.DRIVES)
@@ -216,4 +216,4 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     return out
 
 
-EXPORTED = (arm, observers, struck)
+EXPORTED = (arm,)

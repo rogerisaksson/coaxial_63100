@@ -10,7 +10,7 @@ from terminal.ui.scroll import HUD_WIDTH
 from terminal.ui.stage import frame_of, hud
 from terminal.views.quad import flight as flown
 from terminal.views.quad import keys as craft_keys
-from terminal.views.quad import traces, wind
+from terminal.views.quad import said, traces, wind
 
 #: The rotors, round the frame: front left, front right, rear right, rear left.
 ROTORS = ('FL', 'FR', 'RR', 'RL')
@@ -53,13 +53,13 @@ def _flight_rows(rotors, frame, flight, flown_mod, raised):
     tight = min((r['budget'] or {}).get('hold_amps', pull.I_MAX) < pull.I_MAX for r in rotors)
     pulled = 'WEP %.1fs' % flight['over'] if over else 'pull %.0f%%' % (100.0 * flight['share'])
     return [
-        ('stage', Text(('%s %s' % (name, flown_mod.struck(flight))).upper().strip(), style='alarm'
+        ('stage', Text(('%s %s' % (name, said.struck(flight))).upper().strip(), style='alarm'
                        if name in ('full tilt', 'burn', 'swap', 'cool', flown.CRASHED)
                        else 'value')),
         *raised,
         ('tilt', '%8.1f deg, %.2f m off' % (tilt, math.hypot(frame['at'][0], frame['at'][2]))),
         _lapped(flight, frame),
-        ('TH OBS', flown_mod.observers(rotors)),
+        ('TH OBS', said.observers(rotors)),
         ('SOA', Text('%s %6.0f%% worst, %s' % (crt_retro.soa_icon(worst, over, tight), 100.0 * worst, pulled),
                      style='alarm' if tight or over else 'value')),
         ('bus', '%s %6.1f V, low %.1f' % (crt_retro.bus_icon(cells['volts'], peak['low']),

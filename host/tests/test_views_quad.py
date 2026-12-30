@@ -14,7 +14,7 @@ from views_quad_drawn_kit import test_avionics_tapes_radar_scope_and_wind_wake, 
 
 def test_the_page_words_its_boards(report):
     """The TH OBS row: who is stable, who converges."""
-    from terminal.views.quad import flight as view
+    from terminal.views.quad import said
 
     def rotors(*states):
         return [{'ident': {'state': s}, 'budget': {}} for s in states]
@@ -22,7 +22,7 @@ def test_the_page_words_its_boards(report):
              (('STABLE', 'CONVERGING', 'CONVERGING', 'CONVERGING'), '1 stable, 3 converging'),
              (('CONVERGING',) * 4, '0 stable, 4 converging'),
              (('CONVERGING', 'CONVERGING', 'UNCERTAIN', 'UNCERTAIN'), '0 stable, 2 converging of 4'))
-    got = [view.observers(rotors(*states)) for states, _want in cases]
+    got = [said.observers(rotors(*states)) for states, _want in cases]
     report.check('four stable say so, a mix its counts',
                  got == [want for _s, want in cases], str(got))
 
@@ -101,7 +101,7 @@ def test_the_page_flies_four_boards(report):
     spent in the second flight, its line flown to its end, the way down, a charged one on the floor and its
     routine again - the observers kept through it all."""
     from machine.aircraft import aerobatics, flightpack, planned, quad
-    from terminal.views.quad import flight as flown
+    from terminal.views.quad import flight as flown, said
     first, stand = aerobatics.CARD[2][0], planned.kept('figures')['at'][-1][1]
     # The routine alone, flight after flight, into the one after the pack's change.
     rows, frames, rate = paged(aerobatics.CARD, lambda flew, now: now == first and 'swap' in flew,
@@ -130,7 +130,7 @@ def test_the_page_flies_four_boards(report):
                                                               default=math.nan))
                  if early else 'no %s' % first)
     # Out of UNCERTAIN it stays out: the landing and the pack's change leave the observers be.
-    known = [sum(s in flown.GO for s in r['states']) for r in rows]
+    known = [sum(s in said.GO for s in r['states']) for r in rows]
     report.check('the observers kept through the landings and the pack\'s change',
                  max(known) == 4 and all(b >= a for a, b in zip(known, known[1:])),
                  '%d known at the end, fewer after more %d times' % (

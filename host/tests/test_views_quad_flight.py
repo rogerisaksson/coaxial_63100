@@ -156,14 +156,14 @@ def test_struck_it_is_begun_again(report):
     what it struck, its rotors stopped and the wreck on the floor; CRASH_S on the frame is on
     its spot again and the flight at its card's first row - and struck again."""
     from machine.aircraft import quad, runway
-    from terminal.views.quad import flight as view
+    from terminal.views.quad import flight as view, said
     up = view.CARD[2][0]
     slab = [('box', 'house', (runway.PAD[0], 0.4, runway.PAD[1]), (0.6, 0.05, 0.6), 0.0)]
     words = []
 
     def twice(flight):
         if flight['wreck']:
-            words.append(view.struck(flight))
+            words.append(said.struck(flight))
         return flight['crashes'] >= 2
     rows, flight = flown(40.0, twice, slab)
     stages = [row[0] for row in rows]

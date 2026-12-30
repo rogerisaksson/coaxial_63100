@@ -59,9 +59,6 @@ LEAST_RAD_S = quad.IDLE_RAD_S
 #: The motor's flux linkage, Wb, where none is told.
 LAMBDA_WB = 0.002
 
-#: The observers' states out of UNCERTAIN, the margin off its floor.
-GO = ('CONVERGING', 'STABLE')
-
 #: A spent pack is changed on the floor in this long, s.
 SWAP_S = 3.0
 
@@ -82,10 +79,6 @@ ROWS = int(round(TICK_S * LOOP_HZ))
 
 #: Struck, a flight is over: its stage this, its rotors stopped and the wreck left for CRASH_S.
 CRASHED, CRASH_S = 'crashed', 4.0
-
-#: What the craft struck, in words (`quad.Sky.hit`); a gate by its number.
-STRUCK = {'tree': 'into a tree', 'house': 'into a house', 'car': 'into a car',
-          'mast': 'into the mast', 'floor': 'on the floor'}
 
 #: What a board is mounted in: its finned aluminium heatsink (`tools/render/board_sink.py`)
 #: in its rotor's wash and flight airstream (`thermal_app.c`).
@@ -206,12 +199,6 @@ def shell(flight, rotors, need=0.0):
     have = aerokin.HEADROOM * pull.thrust(pull.top(flight['cells']['left'], min(pull.I_MAX, hold))) / quad.MASS_KG
     flat, fit = fitness(flight, hold, need)
     return have, flat or have < aerokin.LEAST * quad.GRAVITY, fit
-
-
-def struck(flight):
-    """What the flight's wreck struck, in words, or ''."""
-    what = (flight.get('wreck') or {}).get('what') or ''
-    return STRUCK.get(what, what.replace('gate', 'into gate '))
 
 
 def steps(owed):
@@ -458,14 +445,3 @@ def warmth(rig):
     nodes = thermal.state().get('nodes') or {}
     board = [c for n, c in nodes.items() if n not in MOTOR and c is not None]
     return thermal.budget(), thermal.identification(), max(board) if board else None
-
-
-def observers(rotors):
-    """The four observers in a row's words: who is stable, who converges, of how many where
-    one is UNCERTAIN yet. `4 of 4 converging` it said whatever they were."""
-    states = [(r['ident'] or {}).get('state') for r in rotors]
-    known, stable = sum(s in GO for s in states), states.count('STABLE')
-    if stable == len(states):
-        return '%d of %d stable' % (stable, len(states))
-    return '%d stable, %d converging%s' % (
-        stable, known - stable, ' of %d' % len(states) if known < len(states) else '')
