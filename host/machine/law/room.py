@@ -20,6 +20,7 @@ from machine.body import bemf, capsules
 from machine.law import latent, modal
 from machine.law.schema import HORIZON, INFLUENCE, KD, KP, SPILL_KG, room as room_boxes
 from machine.senses import edge
+from machine.stack.shrunk import box
 from machine.stack.wrench import STANCE_DAMP
 from machine.texts import kernel
 from machine.way import furniture, pullback
@@ -167,16 +168,18 @@ def _pose_base(g, obs, f0, f1, base_buf):
 
 
 def _room_state(g, s_in, ask_in, got, cfg):
-    """Build one `wbc_schema_room_step` state dict from live law state and reusable `cfg` buffers."""
-    jc_buf, base_buf, act_i32, ank_i32, box_arrays, payloads = cfg
+    """Build one `wbc_schema_room_step` state dict from live law state and reusable `cfg` buffers. The torques' box is the
+    step's own (`shrunk.box`): each drive's clamp as derated, within the back-EMF's bounds. Told those bounds alone, 300 N m an
+    elbow, a row no drive could meet asked the elbow 280 N m and flung the arm at the post it was to clear, 480 N."""
+    body, jc_buf, base_buf, act_i32, ank_i32, box_arrays, payloads = cfg
     nb, box_c, box_h, box_r, box_slot, box_kind = box_arrays
     obs, er = g['observer'], g.get('_errand')
     base, floor_y = _pose_base(g, obs, s_in['feet'][0]['sole'], s_in['feet'][1]['sole'], base_buf)
-    lo, hi = ask_in['lo'], ask_in['hi']
+    _limit, lo, hi = box(body, ask_in)
     return {
         'base': base, 'q': obs['q'], 'v': s_in['v'], 'M': s_in['M'],
         'qacc0': got['qacc'], 'tau0': got['tau'], 'lo': lo, 'hi': hi,
-        'bemf_lo': lo, 'bemf_hi': hi,
+        'bemf_lo': ask_in['lo'], 'bemf_hi': ask_in['hi'],
         'jc': jc_buf, 'n_c': _stack_contacts(jc_buf, s_in, ask_in),
         'box_c': box_c, 'box_h': box_h, 'box_r': box_r, 'box_slot': box_slot, 'box_kind': box_kind,
         'box_perm': None, 'cap_yield': None, 'skin_touch': g['sense'][edge.TOUCH],
@@ -215,7 +218,7 @@ def room_laid(body):
             g['_schema_com'] = (0.0, 0.0, 0.0)
             g['_room_shield'] = None
             return got
-        state = _room_state(g, s_in, ask_in, got, (jc_buf, base_buf, act_i32, ank_i32, box_arrays, payloads))
+        state = _room_state(g, s_in, ask_in, got, (body, jc_buf, base_buf, act_i32, ank_i32, box_arrays, payloads))
         if ws is not None:
             res = ws.step(state)
         else:

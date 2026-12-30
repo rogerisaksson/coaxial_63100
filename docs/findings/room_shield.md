@@ -59,3 +59,9 @@ foliated across the text's 3 SDF slabs `[0, 0.26], [0.26, 0.98], [0.98, 1.92]` m
   short with 0 contacts, +13.9 mm geom clearance (+13.9 mm room), and 0.0 N m
   to the ankles shielded; doorway jambs still yield (-1.70 right, -0.72 left,
   <= 10.1 N m) and pass.
+- Each torque is boxed by the step's own bounds (`shrunk.box`): the drive's
+  clamp as derated, within the back-EMF. Told the back-EMF alone, 300 N m an
+  elbow, a row no drive could meet asked the elbow 280 N m as the robot came
+  through a door; the elbow turned at 11 rad/s into the post, 480 N, and drives
+  held the arm by 13 to 30 N m at 4 of 26 headings. Boxed so, 14 of 14 headings
+  pass and the arm is held by 8.8 N m at the most.

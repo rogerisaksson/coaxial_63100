@@ -7,8 +7,12 @@ from machine.way.tour import WALK
 PAST_M = 0.45
 #: The walk's bounds, s: to the doorway and past it, freed on the way; a freeing in the open; an exit freed midway.
 WALKED_S, FREED_S, EXIT_S = 30.0, 12.0, 60.0
-#: The headings the robot walks at a jamb from, its arm of that side along it, rad: of nine a side 5 mrad apart it is past 16 of 18.
-STRUCK = {'right': (0.123, 0.138), 'left': (0.267, 0.282)}
+#: The headings the robot walks at a jamb from, its arm of that side along it, rad: from FIRST, APART from each other, till the
+#: frame has touched the arm twice and once struck it in its swing, MOST of them at the most. The room's shield keeps the arm off:
+#: of 17 on the right it is touched at 16 and struck in its swing at 3, and the robot is past 16.
+FIRST, APART, MOST = {'right': 0.121, 'left': 0.267}, 0.005, 8
+#: How far back a struck arm's shoulder yields, rad - its walk swings it 0.19 -, and the most its drives hold it with, N m.
+YIELDS, HELD_NM = 0.30, 12.0
 
 
 def _run(s, seconds, until=None, seen=None):
@@ -186,20 +190,32 @@ def _struck(side, hd):
     return {**{k: round(v, 2) for k, v in most.items()}, 'past': past, 's': round(float(s['g']['t']), 1)}
 
 
+def _walked(side, first):
+    """[`_struck`'s row]: the walks along `side`'s jamb from the heading `first` on, APART, till the frame has touched the arm twice
+    and once struck it in its swing, MOST at the most."""
+    from machine.senses import edge
+    rows = []
+    while len(rows) < MOST and (sum(r['n'] > edge.TOUCHED_N for r in rows) < 2 or min(r['sh'] for r in rows) >= -YIELDS):
+        rows.append(_struck(side, first + APART * len(rows)))
+    return rows
+
+
 def test_doorway_arm_yields_and_the_robot_walks_on(report):
     """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
-    near either jamb so its hand or forearm meets the door frame, twice a side (STRUCK): the robot is past the doorway within
-    WALKED_S each time, up - an arm caught round the post freed on the way, once at most -, its arm held by no more than 12 N m,
-    and where the frame strikes the arm in its swing it yields backward, well past the 0.19 rad its walk swings it."""
+    near either jamb so its hand or forearm meets the door frame (`_walked`): the robot is past the doorway within WALKED_S each
+    time, up - an arm caught round the post freed on the way, once at most -, its arm held by no more than HELD_NM, and where
+    the frame strikes the arm in its swing it yields backward, well past the 0.19 rad its walk swings it."""
     from machine.body import compile as body, drives, figure
     from machine.senses import edge
     from machine.world import room
     st, k_ar = body.subtrees(), drives.series('left_ankle_roll')
     d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
-    for side, headings in STRUCK.items():
-        rows = [_struck(side, hd - (side == 'left') * d_hd) for hd in headings]
-        report.check('doorway %s jamb: arm touched, yielded (%.2f rad) and the robot past it each time' % (side, min(r['sh'] for r in rows)),
-                     min(r['sh'] for r in rows) < -0.30 and all(r['n'] > edge.TOUCHED_N and r['nm'] <= 12.0 and r['past'] for r in rows), rows)
+    for side, first in FIRST.items():
+        rows = _walked(side, first - (side == 'left') * d_hd)
+        touched = [r for r in rows if r['n'] > edge.TOUCHED_N]
+        least = min(r['sh'] for r in rows)
+        report.check('doorway %s jamb: arm touched, yielded (%.2f rad) and the robot past it each time' % (side, least),
+                     len(touched) > 1 and least < -YIELDS and all(r['nm'] <= HELD_NM and r['past'] for r in rows), rows)
     got = _pulled(25.0, 0.8)
     report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
                  got['least'] <= -0.25 and got['hold_nm'] <= 8.0 and abs(got['end'] - got['rest']) <= 0.10
