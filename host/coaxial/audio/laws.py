@@ -28,9 +28,12 @@ LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics
         acoustics.STALL_DB / acoustics.TENFOLD_DB * math.log(10.0), acoustics.STALL_HUMP, acoustics.WASH_TURN, APART_S, WASH_LEAST, PULLED_LIFT,
         acoustics.CORE, acoustics.OWN_WASH, acoustics.SUNK_WASH, acoustics.UNREST_MOST, acoustics.UNREST_LIFT, acoustics.UNREST_M_S, SLOW_RAD_S,
         sound.RATE, *LET_GO, acoustics.GEAR_TENFOLD_DB / acoustics.TENFOLD_DB, acoustics.MESH_SECOND,
-        *(float(k) for k, _share in acoustics.MOTOR_ORDERS), *(share for _k, share in acoustics.MOTOR_ORDERS))
+        *(float(k) for k, _share in acoustics.MOTOR_ORDERS), *(share for _k, share in acoustics.MOTOR_ORDERS), acoustics.ROUND_WASH,
+        acoustics.leaves_pa(1.0), acoustics.LEAF_BY, acoustics.LEAF_HZ, acoustics.JET, acoustics.JET_UP, acoustics.HOPS_M_S, acoustics.GRAINS, acoustics.RISES,
+        acoustics.GRIT, acoustics.TURF)
 
 
-def air(floor=sound.FLOOR, dull=sound.DULL_HZ):
-    """The world's air as an engine is begun in it, over a floor that gives back `floor` of a sound and lets it go over `dull` Hz."""
-    return sound.Air(C, RHO, floor=floor, dull=dull, far=acoustics.air_pole_hz(CELSIUS, HUMIDITY))
+def air(floor=sound.FLOOR, dull=sound.DULL_HZ, *, strays=acoustics.STRAYS):
+    """The world's air as an engine is begun in it, over a floor that gives back `floor` of a sound and lets it go over `dull` Hz: its noises come in
+    bursts, and what is on the way `strays` that; a room's does not."""
+    return sound.Air(C, RHO, floor=floor, dull=dull, far=acoustics.air_pole_hz(CELSIUS, HUMIDITY), bursts=acoustics.BURSTS, strays=strays)

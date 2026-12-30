@@ -23,12 +23,14 @@ _LIB = mechatronics.library()
 ACROSS, UP, AHEAD = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 #: An airframe's noises' colours: its rods', then its wing's.
 BODY = (acoustics.ROD_COLOUR,) * (sound.NOISES - 1) + (acoustics.WING_COLOUR,)
+#: So few grains a second are none.
+NO_GRAIN = 1e-30
 
 
 class Seen(NamedTuple):
 
     """What a hub's load is reckoned of: the flight's time, s, the craft's controls, the air up its own axis and across the floor,
-    m/s, each drive's (rad/s, A), the air's unrest, m/s rms."""
+    m/s, each drive's (rad/s, A), the air's unrest, m/s rms, how far over the ground the hub asked of is, m."""
 
     t: float
     controls: tuple
@@ -36,6 +38,7 @@ class Seen(NamedTuple):
     level: float
     drives: tuple
     rough: float
+    up: float = math.inf
 
 
 class Part(NamedTuple):
@@ -122,7 +125,7 @@ class Voice(NamedTuple):
         """A state as the score is told it (sound_score.h's RAW)."""
         seen, through = self.seen(raw)
         out = [raw[told.T], *raw[told.AT:told.AIR], *through, raw[told.ROUGH], *(v for hub in self.works(seen) for v in hub)]
-        return out + [0.0] * (sound.RAW - len(out))
+        return out + [0.0] * (sound.RAW - sound.FLOWN - len(out)) + list(raw[told.ABOUT:told.RAW])
 
     def laws(self):
         """What the score makes a state's sound by (`tools.cores.sound.Score`): the laws' numbers, each hub's law, the airframe's noises."""
@@ -131,10 +134,29 @@ class Voice(NamedTuple):
     def row(self, raw):
         """A state's row (`tools.cores.sound.state`)."""
         seen, through = self.seen(raw)
-        loads = [load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen, wash=made.wash, beneath=made.beneath)
-                 for made, (w, thrust, torque, amps, watt) in zip(self.made, self.works(seen))]
-        return sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
-                           shed(self.rods, self.wing, math.hypot(*through)))
+        high, stands = raw[told.AT + 1], raw[told.TURN + 3:told.TURN + 6]
+        ups = [max(0.0, high + _raised(stands, hub.at)) for hub in self.hubs]
+        loads = [load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath)
+                 for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
+        field, x, z, crowns = raw[told.ABOUT:told.RAW]
+        about = (field, acoustics.leaves_pa(crowns), acoustics.LEAF_HZ, x, z, 0.0, *self._thrown(stands, ups, loads))
+        return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
+                           shed(self.rods, self.wing, math.hypot(*through))), about)
+
+    def _thrown(self, stands, ups, loads):
+        """(how many grains a second the hubs' washes throw into their blades, on bare ground, their middles `ups` over it; a large one's knock, Pa)."""
+        upright = [_raised(stands, hub.axes[2]) for hub in self.hubs]
+        discs = [math.sqrt(made.part.disc_m2 / math.pi) for made in self.made]
+        grains = [acoustics.grains(made.wash.now if made.wash else acoustics.wash_m_s(got.thrust, made.part.disc_m2, RHO), up, disc, so)
+                  for made, got, up, disc, so in zip(self.made, loads, ups, discs, upright)]
+        knocks = [acoustics.GRIT * sound.OUT * abs(got.omega) * made.part.reach_m for made, got in zip(self.made, loads)]
+        return sum(grains), sum(many * loud for many, loud in zip(grains, knocks)) / max(sum(grains), NO_GRAIN)
+
+
+def _raised(stands, place):
+    """How far up in the world a `place` of the craft's own lies over its middle, m, as its axes `stands` up there."""
+    (across, up, ahead), (x, y, z) = stands, place
+    return across * x + up * y + ahead * z
 
 
 def _tones(made, w, amps, watt):
@@ -156,15 +178,15 @@ def _kept(rad_s):
 
 
 def _passed(part, w, lift, seen, wash, beneath):
-    """(how far under the blades of `part` what they pass once a turn is, m, what that adds to a blade's load): a body `beneath` them
-    (half its width, its gap, m, its share), and the vortex of the blade before, as near as the `wash` (now, held in the end) has
+    """(how far under the blades of `part` what they pass once a turn is, m, what that adds to a blade's load, what the vortex of the blade before
+    does): a body `beneath` them (half its width, its gap, m, its share), and that vortex as near as the `wash` (now, held in the end) has
     left it: in a wash that changes, or that they sink into, it is no even screw they pass over."""
     now, held = wash
     half, gap, share = beneath
     pull = share * acoustics.arm_pull(half, gap, max(lift, PULLED_LIFT), part.blade_m2, part.disc_m2)
     torn = min(1.0, math.hypot((held - now) / max(abs(held), abs(now), WASH_LEAST), acoustics.sunk(now, seen.along)))
     miss = acoustics.CORE * part.chord_m + abs(now + seen.along) * math.tau / (part.blades * max(abs(w), SLOW_RAD_S))
-    return gap + (miss - gap) * torn, pull * (1.0 - torn) + acoustics.slap(part.chord_m, miss) * torn
+    return gap + (miss - gap) * torn, pull * (1.0 - torn), acoustics.slap(part.chord_m, miss) * torn
 
 
 def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 0.0)):
@@ -179,11 +201,12 @@ def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 
     more = min(SURGES, surged / lift)
     louder, lower = acoustics.stalled(surged, part.stalls)
     hiss = acoustics.broadband_pa(part.blade_m2, tip, more * thrust, RHO, C, small_db=part.louder_db) * louder / math.sqrt(part.blades)
-    rough = math.hypot(seen.rough, acoustics.churned_m_s(now, seen.along))
+    rough = math.hypot(seen.rough, acoustics.churned_m_s(now, seen.along, seen.up, math.sqrt(part.disc_m2 / math.pi)))
     eddy_m = 2.0 * math.sqrt(part.disc_m2 / math.pi)
-    gap, pull = _passed(part, w, surged, seen, (now, held), beneath)
+    gap, pull, slap = _passed(part, w, surged, seen, (now, held), beneath)
     return sound.Load(w, more * thrust, more * torque, hiss * on, lower * acoustics.hump_hz(part.chord_m, meets, part.strouhal),
-                      acoustics.unrest(rough, lift, meets), meets / (math.tau * eddy_m), gap, pull * on, tuple(x * on for x in tones))
+                      acoustics.unrest(rough, lift, meets), meets / (math.tau * eddy_m), gap, pull * on, slap * on,
+                      acoustics.left(surged, part.stalls), tuple(x * on for x in tones))
 
 
 def law(made):

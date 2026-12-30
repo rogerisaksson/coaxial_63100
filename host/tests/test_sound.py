@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from tools.dev.focus import chosen
+from sound_field_kit import TESTS as FIELD_TESTS
 from sound_noise_kit import (test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
                              test_the_wings_beat_is_heard)
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
@@ -24,11 +25,15 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
 from sound_robot_kit import TESTS as ROBOT_TESTS
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
 from structure_kit import HOST, Report
-from coaxial.audio import acoustics, loads, score, voiced
+from coaxial.audio import acoustics, fields, loads, score, voiced
 from machine.solver import aero
 from tools.cores import sound
 from tools.sim import soundbench as bench
 
+#: What stands about a craft, as an engine is laid it.
+OUT = fields.around('heli700')
+#: Where among a hub's places how far its blades are stalled is told (sound_places.h's SD_H_STALL).
+STALL = 10
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -38,9 +43,9 @@ def _still(load):
 
 
 def _laid(size):
-    """{a place of sound.h's or sound_score.h's: the number it is in a library built for `size`}."""
+    """{a place of sound_places.h's or sound_score.h's: the number it is in a library built for `size`}."""
     said = {'SD_' + k.upper(): str(v) for k, v in size._asdict().items()}
-    for name in ('sound.h', 'sound_score.h'):
+    for name in ('sound_places.h', 'sound_score.h'):
         with open(os.path.join(HOST, 'tools', 'cores', name), encoding='utf-8') as f:
             for row in re.finditer(r'^#define (SD_\w+)[ \t]+([^/\n]+)', f.read(), re.M):
                 said.setdefault(row.group(1), re.sub(r'(?<=\d)U\b', '', row.group(2).strip()))
@@ -55,7 +60,7 @@ def _laid(size):
 
 def test_the_air_and_the_blades_are_the_tables(r):
     """What the air takes of a tone is ISO 9613-2's table 2's at 20 C and 70 %; a blade's strips carry what its elements do, and
-    where; sound.h's places are the binding's."""
+    where; sound_places.h's are the binding's."""
     table = {63: 0.1, 125: 0.3, 250: 1.1, 500: 2.8, 1000: 5.0, 2000: 9.0, 4000: 22.9, 8000: 76.6}
     here = {hz: 1000.0 * acoustics.air_db_m(hz, 20.0, 0.7) for hz in table}
     r.check('the air takes what ISO 9613-2 says, dB a km', all(abs(here[hz] - db) < 0.05 + 0.015 * db for hz, db in table.items()),
@@ -74,8 +79,9 @@ def test_the_air_and_the_blades_are_the_tables(r):
         said, mine = _laid(size), {'BLOCK': sound.BLOCK, 'HUBS': size.hubs, 'BLADES': size.blades, 'LANES': size.lanes, 'LIMBS': size.limbs,
                                    'STRIPS': sound.STRIPS, 'TONES': sound.TONES, 'BODY': sound.NOISES, 'WAYS': sound.WAYS, 'STATE': size.state,
                                    'RAW': size.raw, 'OF_HUB': sound.OF_HUB, 'LAID': sound.LAID, 'AIR': len(sound.Air._fields),
-                                   'GROUND': len(sound.Ground._fields) - 1 + 2 * size.limbs, 'ROOM': len(sound.Room._fields)}
-        r.check("sound.h's places are the binding's", all(said['SD_' + k] == v for k, v in mine.items()), mine)
+                                   'GROUND': len(sound.Ground._fields) - 1 + 2 * size.limbs, 'ROOM': len(sound.Room._fields), 'FIELDS': sound.FIELDS,
+                                   'FIELD_OWN': len(OUT.laid()) - sound.FIELDS * len(OUT.fields[0].laid()), 'FIELD_LAID': len(OUT.fields[0].laid())}
+        r.check("sound_places.h's places are the binding's", all(said['SD_' + k] == v for k, v in mine.items()), mine)
 
 
 def test_a_motor_on_a_silent_brake(r):
@@ -105,7 +111,7 @@ def test_a_motor_on_a_silent_brake(r):
 
 
 def test_a_propeller_on_the_bench(r):
-    """The quad's propeller at a still speed is Gutin's, tone by tone; thrown up and let back its blade tone goes with it; its
+    """The quad's propeller at a still speed is Gutin's, tone by tone; thrown up and let back its blade tone goes with it; in even air its
     arm adds the tones a drone is known by."""
     w, thrust, torque, at_m = 467.0, 18.0, 0.62, 0.16
     zero = (0.0,) * 3
@@ -130,7 +136,7 @@ def test_a_propeller_on_the_bench(r):
         hz = speed(t - 0.006) / math.pi
         off.append(abs(bench.line_db(x[round((t - 0.1) * sound.RATE):round((t + 0.1) * sound.RATE)], hz, 25.0)[1] / hz - 1.0))
     r.check('thrown up and let back its blade tone goes with it', max(off) < 0.06, ' '.join('%.3f' % v for v in off))
-    free, over = (bench.Rig([its]).recorded(turned(lambda _t: 400.0), 1.2)[9600:] for its, turned in (bench.propelled(False), bench.propelled(True)))
+    free, over = (bench.Rig([its]).recorded(turned(lambda _t: 400.0, gusts=0.0), 1.2)[9600:] for its, turned in (bench.propelled(False), bench.propelled(True)))
     high = [sum(bench.tone(v, k * 400.0 / math.pi) ** 2 for k in (3, 4, 5, 6)) for v in (free, over)]
     r.check('over its arm the higher blade tones come up', high[1] > 30.0 * high[0], '%.0f dB' % (10.0 * math.log10(high[1] / high[0])))
 
@@ -248,28 +254,31 @@ def test_an_ear_weighs_what_it_hears(r):
     r.check('... and a beat of 16 Hz is not heard', _loud(16.0) < 5.0, '%.1f dB(A)' % _loud(16.0))
 
 
-def _flown(kind, voice, t, fast=9.0):
-    """The state at `t` of a craft flown round the ear at `fast` m/s, its drives and its controls swung."""
+def _flown(kind, voice, t, fast=9.0, up=5.0):
+    """The state at `t` of a craft flown round the ear at `fast` m/s, `up` m over the ground, its drives and its controls swung."""
     base = {'quad': 420.0, 'helicopter': 700.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
     a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
     c, s = math.cos(turn), math.sin(turn)
     vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
-    return [t, 0.0, 10.0 * math.sin(a), 5.0, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
-            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives]
+    return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
+            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0]
 
 
 def test_a_crafts_state_is_told_as_it_loads(r):
     """What a state sounds like is the same by the C's laws and by their twin here, state after state; and standing in still air the
     helicopter's rotors take the power their thrust does, by a figure of merit a rotor can have: a tail told its most torque at any
     pitch hums over its whole craft."""
+    least = np.full(sound.STATE, 1e-6)
+    least[-2:] = 1.0, 1e-3                                       # a grain a second, as its wash begins to throw them
+    least[sound.MOVES + STALL:sound.MOVES + sound.HUBS * sound.OF_HUB:sound.OF_HUB] = 1e-3         # ... and a thousandth of a stall
     for kind in voiced.KINDS:
         voice, told, off = voiced.voice(kind), voiced.voice(kind), 0.0
         laws = score.Score(voiced.engine(told.hubs), told)
         for n in range(200):
-            raw = _flown(kind, voice, 0.02 * n)
+            raw = _flown(kind, voice, 0.02 * n, up=2.6 + 2.5 * math.sin(0.06 * n))      # ... down into its own grains and up
             row, said = np.array(voice.row(raw)), np.array(laws.voiced(told.told(raw)))
-            off = max(off, float(np.max(np.abs(said - row) / np.maximum(1e-6, np.abs(row)))))
+            off = max(off, float(np.max(np.abs(said - row) / np.maximum(least, np.abs(row)))))
         r.check("the %s's state is the C's as its twin's" % kind, off < 1e-7, '%.1e' % off)
     heli = voiced.voice('helicopter')
     merits = [math.sqrt(abs(thrust) ** 3 / (2.0 * loads.RHO * made.part.disc_m2)) / abs(torque * w)
@@ -308,7 +317,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *ROBOT_TESTS]
+         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, *ROBOT_TESTS]
 
 
 def main(argv=None):

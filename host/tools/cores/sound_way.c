@@ -8,10 +8,6 @@
 #include "sound_libm.h"
 
 #define TWO_PI 6.283185307179586
-/* A way is sought from where the last one told goes on to, this often: the craft at a tenth of the sound's speed at the most, a step
-   takes nine tenths of what is left, and there is a ten millionth of a second; from nothing as often as it takes. */
-#define SD_STEPS 2U
-#define SD_AFRESH 7U
 /* A hub is told turning at the least this fast, rad/s; its edgewise air this share of its speed there at the most. */
 #define SD_SLOWEST 5.0
 #define SD_EDGE    0.35
@@ -20,18 +16,6 @@
 #define SD_SHADE_MIDDLE 1.05
 #define SD_SHADE_SWING  0.95
 #define SD_SHADE_TURN   1.2
-
-/** Where a craft is at a time between two of its states: the first one's row, how far on, the s between them, its pose. */
-typedef struct
-{
-  uint32_t row;
-  uint32_t next;
-  double   s;
-  double   step;
-  double   at[3];
-  double   vel[3];
-  double   turn[9];
-} sd_pose_t;
 
 /** A curve through `a` and `b` a step apart, `da` and `db` its slopes over that step, `s` of the way on. */
 static double sd_curve(double a, double b, double da, double db, double s)
@@ -137,7 +121,7 @@ static void sd_posed(const sd_engine_t *e, double t, sd_pose_t *p)
 
 /** The way from a place `spot` of the craft to `ear`, heard at `t`: `lag` s of it, near where it stands, the pose it left at in `p`, the
     unit way in the world in `n`; its length, m. */
-static double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p, double *n)
+double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p, double *n)
 {
   const uint32_t steps = (e->begun == 0U) ? SD_AFRESH : SD_STEPS;
   double         far = 0.0;
@@ -210,6 +194,8 @@ static void sd_hub_told(const sd_engine_t *e, uint32_t h, const sd_pose_t *p, co
   out[SD_T_HISS] = sd_mixed(&a[of], &b[of], SD_H_HISS, s);
   out[SD_T_GAP2] = sd_mixed(&a[of], &b[of], SD_H_GAP, s) * sd_mixed(&a[of], &b[of], SD_H_GAP, s);
   out[SD_T_PULL] = sd_mixed(&a[of], &b[of], SD_H_PULL, s);
+  out[SD_T_SLAP] = sd_mixed(&a[of], &b[of], SD_H_SLAP, s);
+  out[SD_T_STALL] = sd_mixed(&a[of], &b[of], SD_H_STALL, s);
   for (uint32_t k = 0U; k < SD_TONES; k++)
   {
     out[SD_T_TONES + k] = sd_mixed(&a[of], &b[of], SD_H_TONES + k, s);
@@ -218,7 +204,7 @@ static void sd_hub_told(const sd_engine_t *e, uint32_t h, const sd_pose_t *p, co
 
 /** Each ear's lag behind the head's middle and its shadow's treble, a sound going `n` past a head whose right hand is
     `right`: Woodworth's way round a ball, Brown and Duda's shelf. */
-static void sd_headed(const sd_engine_t *e, const double *n, const double *right, double *out)
+void sd_headed(const sd_engine_t *e, const double *n, const double *right, double *out)
 {
   const double toward = -sd_dot(n, right);
   const double round = (e->air[SD_A_HEAD] / e->air[SD_A_C]) * e->air[SD_A_RATE];
@@ -232,7 +218,8 @@ static void sd_headed(const sd_engine_t *e, const double *n, const double *right
 }
 
 /** The craft told at time `t`, `on` s after the last, along both ways to an ear at `ear` (its place, its right hand's way, its speed), as
-    end `end` of a block: each hub's and its airframe's. The floor's way is the straight one to the ear's image under it. */
+    end `end` of a block: each hub's and its airframe's, as far as the air on the way strays it. The floor's way is the straight one to the ear's
+    image under it. */
 void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear)
 {
   static const double middle[3] = {0.0, 0.0, 0.0};
@@ -243,6 +230,7 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
     const double goes[3] = {ear[6], up * ear[7], ear[8]};
     sd_pose_t    pose;
     double       n[3];
+    sd_wafted(e, end, w);
     for (uint32_t h = 0U; h <= e->hubs; h++)
     {
       const bool    frame = h == e->hubs;
@@ -250,7 +238,8 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
       double        *lag = &e->lags[w][of];
       const double *spot = frame ? middle : &e->laid[h][SD_L_AT];
       *lag = fmax(0.0, *lag + ((1.0 - e->heard[w][of]) * on));
-      const double  far = sd_left(e, t, at, spot, lag, &pose, n);
+      const double  still = sd_left(e, t, at, spot, lag, &pose, n);
+      const double  far = still + ((e->air[SD_A_STRAYS] * sqrt(still)) * (double)e->unrest.strays[end][w]);
       const double  toward = sd_dot(pose.vel, n) / e->air[SD_A_C];
       const double  heard = (1.0 - (sd_dot(goes, n) / e->air[SD_A_C])) / (1.0 - toward);
       e->heard[w][of] = heard;
@@ -261,6 +250,7 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
         const double  come[3] = {n[0], up * n[1], n[2]};
         double       *out = e->frame[end][w];
         out[SD_F_FAR] = far;
+        (void)memcpy(&out[SD_F_AT], pose.at, sizeof(pose.at));
         for (uint32_t k = 0U; k < SD_BODY; k++)
         {
           out[SD_F_NOISE + k] = sd_mixed(a, b, 2U * k, fmin(pose.s, 1.0));

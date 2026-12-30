@@ -8,8 +8,6 @@
 
 #define ONE_PI 3.141592653589793
 #define TWO_PI 6.283185307179586
-/* An ear's middle in its ways, samples back: more than a head's lag either way. */
-#define SD_MIDDLE 32.0
 /* What is under this many Hz is let go, a steady load's own pressure with it: a desk's loudspeaker gives little there and an ear has
    75 dB of it as 39, yet a wing's beat of it pressed all the rest down under the soft bound 34 times a second. */
 #define SD_LEAST_HZ 60.0
@@ -19,6 +17,8 @@
 /* The A curve (IEC 61672-1): its poles, Hz, four that take what is under them and two what is over; its gain, one at 1 kHz. */
 #define SD_UNDER_POLES 4U
 #define SD_WEIGHT      1.2589
+/* How much the air on a way swings the pole its treble goes by, the logarithm for a metre it strays it. */
+#define SD_FLUTTERS 40.0
 /* What is heard side by side: an ear a way, a pair of poles an ear, a pole of the weight an ear. */
 #define SD_EARS   2U
 #define SD_HEARD  (SD_EARS * SD_WAYS)
@@ -53,8 +53,11 @@ void sd_settled(sd_engine_t *e)
   float     whole = 0.0f;
   for (uint32_t w = 0U; w < SD_WAYS; w++)
   {
+    double      gives;
+    double      hz = e->air[SD_A_FAR];
+    sd_floored(e, 1U, w, &gives, &hz);
     const float p = e->pressed[w][0];
-    const float given = p * ((w == 0U) ? 1.0f : (float)e->air[SD_A_FLOOR]);
+    const float given = p * (float)gives;
     whole += given;
     ear->dull[w] = p;
     for (uint32_t i = 0U; i < SD_EAR; i++)
@@ -82,10 +85,16 @@ static void sd_dulled(sd_engine_t *e, uint32_t a)
   sd_ear_t *ear = &e->ear;
   for (uint32_t w = 0U; w < SD_WAYS; w++)
   {
-    const double hz = e->air[SD_A_FAR] / sqrt(e->frame[a + 1U][w][SD_F_FAR]);
-    const double x = (TWO_PI * ((w == 0U) ? hz : fmin(hz, e->air[SD_A_DULL]))) / e->air[SD_A_RATE];
+    const double far = sqrt(e->frame[a + 1U][w][SD_F_FAR]);
+    double       gives[2];
+    double       before = e->air[SD_A_FAR];
+    double       hz = (e->air[SD_A_FAR] / far) * wbc_exp(((SD_FLUTTERS * e->air[SD_A_STRAYS]) * far) * (double)e->unrest.treble[a + 1U][w]);
+    sd_floored(e, a, w, &gives[0], &before);
+    sd_floored(e, a + 1U, w, &gives[1], &hz);
+    const double x = (TWO_PI * hz) / e->air[SD_A_RATE];
     const float  pole = (float)(x / (1.0 + x));
-    const float  given = (w == 0U) ? 1.0f : (float)e->air[SD_A_FLOOR];
+    const float  given = (float)gives[0];
+    const float  given_on = (float)(gives[1] - gives[0]);
     const float *in = &e->pressed[w][e->from];
     float       *out = &ear->ways[w][SD_EAR];
     float        y = ear->dull[w];
@@ -93,7 +102,7 @@ static void sd_dulled(sd_engine_t *e, uint32_t a)
     for (size_t i = 0U; i < SD_STRETCH; i++)
     {
       y += pole * (in[i] - y);
-      out[i] = given * y;
+      out[i] = (given + (given_on * e->into[i])) * y;
     }
     ear->dull[w] = y;
   }
@@ -107,7 +116,7 @@ static void sd_shaded(const sd_engine_t *e, uint32_t a, uint32_t k, float *befor
   const uint32_t        side = k % SD_EARS;
   const double         *from = e->frame[a][w];
   const double         *to = e->frame[a + 1U][w];
-  const float           lag = (float)(SD_MIDDLE + from[SD_F_LAG + side]);
+  const float           lag = (float)(SD_LATE + from[SD_F_LAG + side]);
   const float           lag_on = (float)(to[SD_F_LAG + side] - from[SD_F_LAG + side]);
   const float           treble = 2.0f * (float)from[SD_F_SHADE + side];
   const float           treble_on = 2.0f * (float)(to[SD_F_SHADE + side] - from[SD_F_SHADE + side]);
@@ -132,9 +141,9 @@ static void sd_shaded(const sd_engine_t *e, uint32_t a, uint32_t k, float *befor
   }
 }
 
-/** A stretch at both ears: each lane's shadow's own pole, the ways summed and the `room` with them, what is too low let go by two pairs of
+/** A stretch at both ears: each lane's shadow's own pole, the ways summed and what else is `around`, what is too low let go by two pairs of
     poles, the second a sample after the first. */
-static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], const float (*restrict room)[SD_EARS], float (*restrict out)[SD_EARS])
+static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], const float (*restrict around)[SD_EARS], float (*restrict out)[SD_EARS])
 {
   const float back = (ear->corner - 2.0f) / (ear->corner + 2.0f);
   const float g = ear->turn;
@@ -148,7 +157,7 @@ static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], cons
     }
     for (size_t k = 0U; k < SD_EARS; k++)
     {
-      x[k] = (ear->shade_out[k] + ear->shade_out[SD_EARS + k]) + room[i][k];
+      x[k] = (ear->shade_out[k] + ear->shade_out[SD_EARS + k]) + around[i][k];
       x[SD_EARS + k] = ear->passed[k];
     }
     for (size_t k = 0U; k < SD_HEARD; k++)
@@ -209,7 +218,7 @@ double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float
   {
     sd_shaded(e, a, k, &ear->shade_in[k], come);
   }
-  sd_reached(ear, (const float (*)[SD_HEARD])come, (const float (*)[SD_EARS])e->room.heard, felt);
+  sd_reached(ear, (const float (*)[SD_HEARD])come, (const float (*)[SD_EARS])e->around, felt);
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
     for (size_t k = 0U; k < SD_EARS; k++)

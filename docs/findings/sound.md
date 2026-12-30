@@ -141,6 +141,61 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   force changes (elifesciences.org/articles/63107): a third of the mean lift
   there, over in a tenth of a beat, takes the beat from 42 to 57 dB(A).
 
+## The air is never even
+
+- How uneven a noise is: its power between 1 and 4 kHz swung at 8 to 256 Hz,
+  over what an even hiss's own swings. Two filmed 3D helicopters have 11 to 21,
+  6 to 10, 5 to 8, 19 to 27, 7 to 11 and 4 to 7 an octave each; ours had 7 to 11,
+  3, 3, 21 to 26, 14 and 9 to 12: too even from 16 to 60 Hz, its blades' chop
+  too much one like the next. Now 13, 6, 6, 16, 8 and 8.
+- Every noise comes in bursts on eight scales an octave apart, as eddies break
+  into eddies (Kolmogorov 1962), and is as loud as before.
+- Two thirds of what a blade meets are eddies that stand in the disc and that
+  the next blade meets again, a third is its own. A smaller one has less of the
+  blade in it: weighed by its strength alone, the blade tone's seventh harmonic
+  stood 13 dB over a filmed helicopter's. One blade bears 1.5 % more than the
+  next. Half a turn after the canopy a blade passes the boom, a fortieth of
+  that one's pull.
+- The canopy's pull is laid on the whole blade, though it ends 0.26 m ahead of
+  the mast. Under the innermost strip alone the chop lost 10 dB as the craft
+  hovers, and the comb stood 13 dB off the filmed one's; whole, 8.
+- A blade is a fork held at one end. The 700's bends stand at 42, 120 and 270 Hz
+  as it turns, and the air damps them as a hand does a fork: all they change lies
+  30 dB under the rest. A twist, at 234 Hz, the air hardly damps: gusts and
+  slaps ring that, 4 dB more in that third octave, 11 dB under the whole where a
+  film has 10. Stalled, a blade flutters there of itself; no flight of ours pulls
+  it so far.
+- On its way a sound is strayed by the air's own eddies, and its treble swells
+  and fades with them.
+
+## What stands about it
+
+- A wall gives a sound back: a way to the ear's image behind it, as much of it as
+  the wall is wide and high enough for (Fresnel's), read off what was heard
+  straight by when it left, so an echo has a doppler of its own. The hangar's lie
+  10 to 20 dB under a craft over the runway.
+- A house in the way is a screen: 6 dB under 250 Hz, the treble gone.
+- The course's hall, 750 m3 of boards, rings for 1.7 s. A craft in it is behind
+  its roof to the page's eye, 13 m off, and what comes out of the windows is as
+  loud as what comes straight.
+- Under a low belly a sound goes to the ground and back and stands: +6 dB at
+  1.2 kHz with the craft's middle 0.2 m over the pad, higher the lower it is,
+  gone at 0.7 m. On the pad and the runway alone: grass takes the treble a belly
+  gives back. What comes off pavement keeps its treble too.
+- A rotor's wash goes along the ground 1.6 times as fast as through its disc.
+  Over 4.5 m/s grains hop in it, more by its speed's cube; a disc as low as half
+  its radius has them in its blades. The 700 has 10 a second as it leaves the
+  pad and 230 as it is thrown over just above it. On grass, a seventh.
+- An ear that faces a wind has 92 dB of it at 9.4 m/s, the most under 150 Hz and
+  32 dB less four octaves up; the ear in the head's lee 8 dB more. Bare it has as
+  much of a breeze as of an aeroplane 50 m off: a cap takes 7 dB. One that rides
+  along a course at 18 m/s would hear nothing else: a film's microphone in its
+  basket has 21 dB less yet, the flutter half as fast, and that is what is heard.
+- A tree's leaves are 78 dB(A) of sound power at 5 m/s, some 40 dB(A) on the
+  course and 20 to 35 on the airfield: heard before a start and after a landing.
+- A head comes round 0.22 s after its eyes. What goes past fast is heard off to a
+  side till then.
+
 ## The robot in its lodge
 
 The robot's page is heard as the crafts' are (`coaxial.audio.robot`), by the
@@ -267,7 +322,7 @@ one after that seen in 45.
 ## What it costs, and what is not known
 
 - A block of 10 ms takes 0.08 to 0.19 ms of one core, a craft, its states told
-  with it; 0.42 to 0.85 before. What it took was waiting, not reckoning: a
+  with it; 0.42 to 0.85 before. What stands about it takes 0.1 ms more. What it took was waiting, not reckoning: a
   sample's sums hung on one another in one long loop. Now a stretch lies in
   rows, a short loop a step; what goes smoothly is reckoned at every other sample
   and laid between by six taps; what a state sounds like, and what is played
@@ -286,6 +341,8 @@ one after that seen in 45.
   round: what this scattered stood 7 dB under the tone, and stands 85 under now.
 - Assumed, none measured here: a rod's lift, how much a rotor's own wash unrests
   it, the share of a beating wing's lift as it turns over and how long that
-  lasts, a gear's second harmonic and how far its wheel runs out.
+  lasts, a gear's second harmonic and how far its wheel runs out; how much more a
+  blade bears than the next, how it swings in its disc, how many grains lie on a
+  pad and how loud one knocks, a microphone's basket.
 - Heard on Windows' WASAPI alone: ALSA and AudioToolbox are written to their
   headers and run on no card yet.

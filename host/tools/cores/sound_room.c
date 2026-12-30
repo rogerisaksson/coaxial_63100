@@ -25,6 +25,8 @@
 /* Two ears have half of a room's sound in common where the head's radius is so many radians of its waves (Lindevald and Benade, JASA 80,
    661): under that they hear the room as one ear does. The root of a half. */
 #define SD_ALIKE 0.775
+/* So little of a craft in it is none, a share. */
+#define SD_SHUT 0.02f
 #define SD_BOTH  0.70710678f
 
 /* What eight's field is counted by, x^3 + x + 1: three doublings of one come round to it. */
@@ -180,6 +182,7 @@ void sd_roomed(sd_engine_t *e, const double *room)
     }
     const double x = (SD_ALIKE * e->air[SD_A_C]) / (e->air[SD_A_HEAD] * rate);
     r->alike = (float)(x / (1.0 + x));
+    r->lasts = (uint32_t)((room[SD_O_LASTS] * rate) / (double)SD_STRETCH);
     r->loud = (float)(room[SD_O_LOUD] / sqrt(sd_rung(e, (uint32_t)(room[SD_O_LASTS] * rate))));
   }
 }
@@ -212,19 +215,41 @@ void sd_clicked(sd_engine_t *e, uint32_t stretches, float *out)
   sd_emptied_room(e);
 }
 
-/** A stretch of the room from end `a`: what comes straight, as loud as it is a metre off, put into it, and what is heard of it laid at both
-    ears. */
+/** A stretch of the room from end `a`: what comes straight, as loud as it is a metre off, put into it as far as the craft is in there, and what is
+    heard of it laid at both ears as far as they are; emptied where neither has been for as long as it rings. */
 void sd_echoed(sd_engine_t *e, uint32_t a)
 {
   sd_room_t   *r = &e->room;
-  const float *straight = &e->pressed[0][e->from];
-  const float  far = (float)e->frame[a][0][SD_F_FAR];
-  const float  on = (float)(e->frame[a + 1U][0][SD_F_FAR] - e->frame[a][0][SD_F_FAR]);
+  const float *from = e->field.open[a];
+  const float *to = e->field.open[a + 1U];
+  const bool   open = (from[0] + to[0]) > SD_SHUT;
   float        in[SD_STRETCH];
-  for (size_t i = 0U; i < SD_STRETCH; i++)
+  if (open)
   {
-    in[i] = (straight[i] * (far + (on * e->into[i]))) + SD_BREATH;
+    r->rings = r->lasts;
   }
-  sd_round(r, in, 1.0f);
-  sd_at_ears(r);
+  else if (r->rings == 1U)
+  {
+    sd_emptied_room(e);
+  }
+  else
+  {
+    /* it rings on, or stands still. */
+  }
+  if (open || (r->rings > 1U))
+  {
+    for (size_t i = 0U; i < SD_STRETCH; i++)
+    {
+      in[i] = (e->dry[(e->at + (uint32_t)i) % SD_RING] * (from[0] + ((to[0] - from[0]) * e->into[i]))) + SD_BREATH;
+    }
+    sd_round(r, in, 1.0f);
+    sd_at_ears(r);
+    for (size_t i = 0U; i < SD_STRETCH; i++)
+    {
+      const float heard = from[1] + ((to[1] - from[1]) * e->into[i]);
+      e->around[i][0] += heard * r->heard[i][0];
+      e->around[i][1] += heard * r->heard[i][1];
+    }
+  }
+  r->rings -= (r->rings > 0U) ? 1U : 0U;
 }

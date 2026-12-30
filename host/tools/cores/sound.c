@@ -34,7 +34,13 @@ void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *b
   {
     e->half[j] = (float)(j + 1U) / (float)SD_HALF;
   }
+  for (uint32_t end = 0U; end < SD_ENDS; end++)
+  {
+    e->field.open[end][0] = 1.0f; /* a room there is all about, till a field tells how far in it is */
+    e->field.open[end][1] = 1.0f;
+  }
   e->ear.level = SD_USED;
+  sd_unrested(e, seed);
   sd_coloured(e, body);
   sd_eared(e);
   sd_cut(e);
@@ -59,8 +65,7 @@ void sd_cut(sd_engine_t *e)
   }
 }
 
-/** The airframe's noises a stretch from end `a`, heard along way `way`; what its limbs strike with them, that lies on the floor and comes one
-    way alone. */
+/** The airframe's noises a stretch from end `a`, heard along way `way`; what is struck with them by the ways that comes. */
 static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
 {
   const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
@@ -80,7 +85,7 @@ static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
       sd_lagged(e, e->ring[e->body + k], e->env, &e->pressed[way][e->from]);
     }
   }
-  if (e->ground.there && (way == 0U))
+  if (e->strikes[way])
   {
     for (size_t i = 0U; i < SD_STRETCH; i++)
     {
@@ -148,6 +153,10 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
   {
     (void)memcpy(e->told[0], e->told[SD_STRETCHES], SD_CARRIED * sizeof(e->told[0]));
     (void)memcpy(e->frame[0], e->frame[SD_STRETCHES], SD_CARRIED * sizeof(e->frame[0]));
+    (void)memcpy(e->field.rows[0], e->field.rows[SD_STRETCHES], SD_CARRIED * sizeof(e->field.rows[0]));
+    (void)memcpy(e->field.open[0], e->field.open[SD_STRETCHES], SD_CARRIED * sizeof(e->field.open[0]));
+    (void)memcpy(&e->field.hard[0], &e->field.hard[SD_STRETCHES], SD_CARRIED * sizeof(e->field.hard[0]));
+    (void)memcpy(&e->field.shut[0], &e->field.shut[SD_STRETCHES], SD_CARRIED * sizeof(e->field.shut[0]));
   }
   for (uint32_t end = (e->begun != 0U) ? SD_CARRIED : 0U; end < SD_ENDS; end++)
   {
@@ -158,6 +167,30 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
       ear[k] = ears[k] + ((ears[9U + k] - ears[k]) * into);
     }
     sd_ways(e, end, t0 + ((t1 - t0) * into), (end == 0U) ? 0.0 : ((t1 - t0) / (double)SD_STRETCHES), ear);
+    if (e->field.there)
+    {
+      sd_field_told(e, end, t0 + ((t1 - t0) * into), ear);
+    }
+  }
+}
+
+/** What comes to both ears by neither way this stretch from end `a`: the room's, the field's, of what comes straight a metre off. */
+static void sd_surrounded(sd_engine_t *e, uint32_t a)
+{
+  const float far = (float)e->frame[a][0][SD_F_FAR];
+  const float on = (float)(e->frame[a + 1U][0][SD_F_FAR] - e->frame[a][0][SD_F_FAR]);
+  (void)memset(e->around, 0, sizeof(e->around));
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    e->dry[(e->at + (uint32_t)i) % SD_RING] = e->pressed[0][e->from + i] * (far + (on * e->into[i]));
+  }
+  if (e->room.there)
+  {
+    sd_echoed(e, a);
+  }
+  if (e->field.there)
+  {
+    sd_field_heard(e, a);
   }
 }
 
@@ -170,16 +203,22 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
   const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
   e->from = SD_STRETCH * a;
+  sd_stirred(e);
   sd_hissed(e);
   if (e->ground.there)
   {
     sd_struck(e);
   }
-  sd_stretch(e, a + 1U, seconds, first);
-  if (e->room.there)
+  if (e->field.there)
   {
-    sd_echoed(e, a + 1U);
+    sd_gritted(e);
   }
+  sd_stretch(e, a + 1U, seconds, first);
+  if (e->field.there)
+  {
+    sd_trapped(e, a + 1U);
+  }
+  sd_surrounded(e, a + 1U);
   e->at += SD_STRETCH;
   if (first)
   {

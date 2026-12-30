@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import numpy as np
 
-from coaxial.audio import score as played, told, voiced
+from coaxial.audio import fields, score as played, told, voiced
 from tools.cores import sound
 from tools.sim import flac, sound_rows, soundbench, walkstand
 
@@ -35,6 +35,8 @@ SPIN, APART, AMPS = {'quad': 420.0, 'helicopter': 650.0, 'heli700': 2330.0, 'orn
 #: Where it hangs, m: left of the ear, over the floor, before it; how it is banked, the cosine and the sine; its tail's pitch as its
 #: head's is none, and the more by it.
 STANDS_M, BANKED, TAIL = (-18.0, 4.0, 6.0), (0.8, 0.6), (0.1, 0.3)
+#: The wind about the ear - the craft's own air stands still -: at its height, along and across, and in the trees' crowns, m/s.
+WIND = (2.0, 1.0, 3.0)
 #: An ear at a grown man's height, its right hand the way the craft flies.
 EYE = (0.0, 1.7, 0.0, 1.0, 0.0, 0.0)
 #: The states and the frames a second, how far ahead the states are told and the card is filled, s, and how long is heard past the plan.
@@ -59,13 +61,13 @@ def states(kind, voice):
         c, s = BANKED if a[4] else (1.0, 0.0)
         drives = [v for k in range(4) for v in ((SPIN[kind] * spin * (1.0 + APART * k), AMPS * spin * spin) if k < voice.drives else (0.0, 0.0))]
         yield [n / STATES, 0.0, x, up, off, goes, 0.0, 0.0, 0.0, 0.0, 1.0, s, c, 0.0, -c, s, 0.0, goes, 0.0, 0.0,
-               pitch, 0.0, 0.0, TAIL[0] + TAIL[1] * pitch, 0.0, *drives]
+               pitch, 0.0, 0.0, TAIL[0] + TAIL[1] * pitch, 0.0, *drives, 0.0, *WIND]
 
 
 def flown(kind):
     """The craft `kind` by the plan as a page has it played: a row a sample, the left ear and the right."""
     voice, out, frames = voiced.voice(kind), [], 0
-    engine = voiced.engine(voice.hubs)
+    engine = fields.outdoors(kind, voiced.engine(voice.hubs))
     if engine is None:
         raise RuntimeError('no C compiler here: no engine')
     score, rows = played.Score(engine, voice), list(states(kind, voice))

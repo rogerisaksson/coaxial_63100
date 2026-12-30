@@ -268,7 +268,7 @@ class Voice:
                 for v in (w * drive.turns, 0.0, 0.0, abs(torque) / drive.kt, abs(torque * w))]
         bays = [_bay(z) for z in raw_[SOLES:HARD]] + [_bay(raw_[AT + 2])] * (len(LIMBS) - FEET)
         limbs = [v for hard_bay in zip(raw_[HARD:PASSES], bays) for v in hard_bay]
-        return [*raw_[:1], *raw_[AT:TURN], *_turned(*raw_[TURN:ANGLES]), 0.0, 0.0, 0.0, 0.0, *hubs, *self._rubs(raw_, speeds), *limbs]
+        return [*raw_[:1], *raw_[AT:TURN], *_turned(*raw_[TURN:ANGLES]), 0.0, 0.0, 0.0, 0.0, *hubs, *self._rubs(raw_, speeds), *limbs, *[0.0] * sound.FLOWN]
 
     @staticmethod
     def _rubs(raw_, speeds):
@@ -308,5 +308,5 @@ def _bears(raw_):
 def heard_by(_kind='robot'):
     """(the engine the robot is heard by, on the lodge's boards and in the lodge, None where this host makes none; its `Voice`)."""
     voice = Voice()
-    made = sound.engine(voice.hubs, air(FLOOR, FLOOR_HZ), size=sound.ROBOT)
+    made = sound.engine(voice.hubs, air(FLOOR, FLOOR_HZ, strays=0.0), size=sound.ROBOT)
     return made.within(ground(), lodge()) if made is not None else None, voice

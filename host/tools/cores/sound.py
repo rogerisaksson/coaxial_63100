@@ -21,20 +21,23 @@ from tools import REPO
 from tools.cores import build, found
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
-    'sound.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c',
+    'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
+    'sound_grit.c',
     'sound_ear.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
-#: The robot's own elementary functions (wbc_libm.h); sound.h and sound_score.h lie beside their sources, in the library's digest
+#: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest
 #: (`ccode.included`).
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
-#: sound.h's: a block's samples and the samples a second it is heard at; the most tones and noises; a blade's strips; a state's before
+#: sound_places.h's: a block's samples and the samples a second it is heard at; the most tones and noises; a blade's strips; a state's before
 #: its hubs, a hub's, a limb's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
-MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS = 19, 15, 2, 45, 9, 4, 2
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 53, 9, 4, 2, 8
+#: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
+FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
-#: frame's doubles; the passes a second a limb's force is told at.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ = 20, 5, 19, 32, 4, 9, 1000.0
+#: frame's doubles; the passes a second a limb's force is told at; what is told of what is about a craft.
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 19, 43, 4, 9, 1000.0, 4
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
@@ -70,16 +73,16 @@ class Size(NamedTuple):
     @property
     def state(self):
         """A state's doubles (SD_STATE)."""
-        return MOVES + self.hubs * OF_HUB + 2 * NOISES + self.limbs * OF_LIMB
+        return MOVES + self.hubs * OF_HUB + 2 * NOISES + self.limbs * OF_LIMB + ABOUT
 
     @property
     def raw(self):
         """... as its flight tells it (SD_RAW)."""
-        return TOLD + self.hubs * OF_DRIVE + NOISES + self.limbs * OF_LIMB
+        return TOLD + self.hubs * OF_DRIVE + NOISES + self.limbs * OF_LIMB + FLOWN
 
     @property
     def flags(self):
-        """What the compiler is told of it: nothing of a craft's, sound.h's own."""
+        """What the compiler is told of it: nothing of a craft's, sound_places.h's own."""
         return () if self == CRAFT else ('-DSD_HUBS=%dU' % self.hubs, '-DSD_BLADES=%dU' % self.blades, '-DSD_LANES=%dU' % self.lanes,
                                          '-DSD_LIMBS=%dU' % self.limbs)
 
@@ -92,7 +95,7 @@ HUBS, STATE, RAW = CRAFT.hubs, CRAFT.state, CRAFT.raw
 
 class Ground(NamedTuple):
 
-    """What limbs strike (sound.h's SD_GROUND): the boards' first beat between two joists, Hz, and one over its Q; what a newton on them is heard
+    """What limbs strike (sound_places.h's SD_GROUND): the boards' first beat between two joists, Hz, and one over its Q; what a newton on them is heard
     as a metre off over that beat, Pa; what a sole hisses by the newtons a second that come on to it, to the power 1.5, Pa rms a metre off,
     in the colour of the last of the airframe's noises; each limb's sole's own beat, Hz, and one over its Q."""
 
@@ -105,7 +108,7 @@ class Ground(NamedTuple):
 
 class Room(NamedTuple):
 
-    """What a sound is heard in (sound.h's SD_ROOM): how loud it is there over how loud a metre off, a share; how long it takes to go down by
+    """What a sound is heard in (sound_places.h's SD_ROOM): how loud it is there over how loud a metre off, a share; how long it takes to go down by
     60 dB, s, over how many Hz it takes half as long; how large it is, m3."""
 
     loud: float
@@ -114,15 +117,57 @@ class Room(NamedTuple):
     large_m3: float
 
 
+class Field(NamedTuple):
+
+    """What stands where a craft flies (sound_places.h's SD_FIELD_LAID): `boxes` that give a sound back, each (its middle's x, its height, its middle's z,
+    half as wide, half as deep), m; one it flies through, its `hall`, or None; what is `paved`, each (its middle's x and z, its way, rad from z
+    toward x, half as long, half as wide); `trees`, each (its crown's middle, how loud its leaves are over a tree's)."""
+
+    boxes: tuple = ()
+    hall: tuple | None = None
+    paved: tuple = ()
+    trees: tuple = ()
+
+    def laid(self):
+        """The places laid one after another."""
+        boxes = [(x, up, z, wide, 0.0, deep) for x, up, z, wide, deep in self.boxes]
+        hall = [(x, up, z, wide, 0.0, deep) for x, up, z, wide, deep in (self.hall,) if up] if self.hall else []
+        paved = [(x, z, math.cos(way), math.sin(way), long_, wide) for x, z, way, long_, wide in self.paved]
+        rows = [_filled(boxes, BOXES, OF_BOX), _filled(hall, 1, OF_BOX), _filled(paved, PAVES, OF_BOX), _filled(self.trees, TREES, OF_TREE)]
+        return [v for part in rows for v in part]
+
+
+class Outdoors(NamedTuple):
+
+    """The `fields` a craft is heard over, a state of it telling which, and what is alike on all: what a `wall` gives back, a share, and its pole's Hz,
+    what is `paved`; the `wind` at an ear - Pa at a metre a second, by its speed to a power, its Hz a metre a second, and what a basket takes of its
+    own way's, a logarithm -; its craft's `belly`: half as wide all round, how far under its middle, m; the leaves' colour and that wind's (SD_COLOUR)."""
+
+    wall: tuple
+    paved: tuple
+    wind: tuple
+    belly: tuple
+    leaf: tuple
+    howl: tuple
+    fields: tuple
+
+    def laid(self):
+        """The places laid one after another, a field told once in both."""
+        each = [field.laid() for field in self.fields]
+        return [*self.wall, *self.paved, *self.wind, *self.belly, *self.leaf, *self.howl, *(v for k in range(FIELDS) for v in each[min(k, len(each) - 1)])]
+
+
 class Hub(NamedTuple):
 
     """What turns or beats at a place of a craft: its `blades`, `at` in the craft's axes, m, its `axes` there (two in its
     plane, the way it turns, and its thrust's), its radius, m; its blade's strips' `radii`, m, shares of `thrust` and `torque`
     and `volumes`, m3; its motor's first tone's order of its own turn, and its gear's (`orders`); its wing's `beat`, rad (none: it
     turns); the way in its plane of what its blades `passed` once a turn (cos, sin); its turn as it begins, rad; its
-    hiss's `colour` (sound.h, SD_COLOUR); how much slower than its mean a beat `slows` through a stroke's middle, a share, and its
+    hiss's `colour` (sound_places.h, SD_COLOUR); how much slower than its mean a beat `slows` through a stroke's middle, a share, and its
     gear's load as that `heaves` the wings' mass, over the mean; the share of a beat's lift that `flips` as the wings turn over at
-    the stroke's ends, and until what share of a stroke's speed that lasts; how much its gear's tones grow and fade a turn."""
+    the stroke's ends, and until what share of a stroke's speed that lasts; how much its gear's tones grow and fade a turn; what a
+    blade passes half a turn on, `behind`: how far under it, m, and how much of the first's pull that has; how much more of the load one blade has than the next (`uneven`), a share; a blade's `forks`: its first bend,
+    still, and its first swing in the disc's plane, Hz, half an eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz."""
 
     blades: int
     at: tuple
@@ -142,13 +187,16 @@ class Hub(NamedTuple):
     flips: float = 0.0
     flip: float = 1.0
     runout: float = 0.0
+    behind: tuple = (1.0, 0.0)
+    uneven: float = 0.0
+    forks: tuple = (0.0, 0.0, 0.0, 0.0, 0.0)
 
 
 class Load(NamedTuple):
 
     """What a hub does in a state: rad/s, N, N m; its hiss a blade, Pa rms at 1 m, that one's hump, Hz; the share of its load
     its air's unrest is and how fast that turns over, Hz; how far under its blades what they pass once a turn is, m, and what that
-    adds to a blade's load there, a share; its tones, Pa at 1 m: its motor's MOTOR - at once, twice, three and six times its first's
+    adds to a blade's load there, a share, and the vortex of the blade before (`slap`); how far its blades are stalled, a share (`stall`); its tones, Pa at 1 m: its motor's MOTOR - at once, twice, three and six times its first's
     order -, its gear's at once and twice."""
 
     omega: float
@@ -160,15 +208,18 @@ class Load(NamedTuple):
     gusts: float = 10.0
     gap: float = 1.0
     pull: float = 0.0
+    slap: float = 0.0
+    stall: float = 0.0
     tones: tuple = ()
 
 
 class Air(NamedTuple):
 
-    """What a sound goes through and is heard by, sound.h's places: the speed of sound, m/s, the air's density, kg/m3, the
+    """What a sound goes through and is heard by, sound_places.h's places: the speed of sound, m/s, the air's density, kg/m3, the
     samples a second; the share the floor gives back and its pole, Hz; the air's pole a metre off, Hz; the head's radius, m;
     the level out of a root of a pascal, the least pressure the ear opens up for, Pa, and what of a louder and of a quieter
-    sound it is used to a stretch on."""
+    sound it is used to a stretch on; how much a noise's `bursts` have an octave, its pressure's logarithm, and how much the air on a way
+    `strays` it, m for a root of its metres: none, an even hiss through a still air."""
 
     c: float
     rho: float
@@ -181,33 +232,47 @@ class Air(NamedTuple):
     least: float = LEAST_PA
     rise: float = STRETCH_S / RISE_S
     fall: float = STRETCH_S / FALL_S
+    bursts: float = 0.0
+    strays: float = 0.0
+
+
+def _filled(rows, most, wide):
+    """`rows` of `wide` numbers one after another, none after them to `most` of them."""
+    if len(rows) > most:
+        raise ValueError('%d of what a field holds %d of' % (len(rows), most))
+    return [float(v) for row in rows for v in row] + [0.0] * ((most - len(rows)) * wide)
 
 
 def laid(hub):
-    """`hub` as sound.h lays it, LAID doubles."""
+    """`hub` as sound_places.h lays it, LAID doubles."""
     out = [float(hub.blades), hub.beat, *hub.at, *hub.axes[0], *hub.axes[1], *hub.axes[2], *hub.passed, OUT * hub.radius, hub.first]
     for part in (hub.radii, hub.thrust, hub.torque, hub.volumes):
         out += list(part)
     out += list(hub.orders) + [0.0] * (ORDERS - len(hub.orders))
-    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout]
+    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout, *hub.behind, hub.uneven, *hub.forks]
     if len(out) != LAID:
-        raise ValueError('a hub of %d strips and %d orders: sound.h lays %d and %d' % (len(hub.radii), len(hub.orders), STRIPS, ORDERS))
+        raise ValueError('a hub of %d strips and %d orders: sound_places.h lays %d and %d' % (len(hub.radii), len(hub.orders), STRIPS, ORDERS))
     return out
 
 
 def state(t, at, vel, turn, through, loads, noises):
     """A state's row, STATE doubles: the time, s, the craft's place, m, speed, m/s, turn (nine, a row an axis of the world) and
-    way through the air in its own axes, m/s; a `Load` a hub; the airframe's noises, each (Pa rms at 1 m, Hz)."""
+    way through the air in its own axes, m/s; a `Load` a hub; the airframe's noises, each (Pa rms at 1 m, Hz); nothing about it."""
     out = [t, *at, *vel, *turn, *through]
     for load in loads:
-        out += [*load[:9], *load.tones] + [0.0] * (TONES - len(load.tones))
+        out += [*load[:11], *load.tones] + [0.0] * (TONES - len(load.tones))
     out += [0.0] * ((HUBS - len(loads)) * OF_HUB)
     for pa, hz in noises:
         out += [pa, hz]
-    out += [0.0] * (2 * (NOISES - len(noises)) + CRAFT.limbs * OF_LIMB)
+    out += [0.0] * (2 * (NOISES - len(noises)) + CRAFT.limbs * OF_LIMB + ABOUT)
     if len(out) != STATE:
-        raise ValueError('a state of %d hubs and %d noises: sound.h holds %d and %d' % (len(loads), len(noises), HUBS, NOISES))
+        raise ValueError('a state of %d hubs and %d noises: sound_places.h holds %d and %d' % (len(loads), len(noises), HUBS, NOISES))
     return out
+
+
+def about(row, told):
+    """A state's `row` with what is `told` of what is about the craft in its places (sound_places.h's SD_ABOUT)."""
+    return [*row[:STATE - ABOUT], *told]
 
 
 def current() -> bool:
@@ -232,6 +297,7 @@ def library(size=CRAFT):
     lib.sd_begin.argtypes, lib.sd_begin.restype = [vp, u32, vp, vp, vp, u32], None
     lib.sd_grounded.argtypes, lib.sd_grounded.restype = [vp, vp], None
     lib.sd_roomed.argtypes, lib.sd_roomed.restype = [vp, vp], None
+    lib.sd_fielded.argtypes, lib.sd_fielded.restype = [vp, vp], None
     lib.sd_clicked.argtypes, lib.sd_clicked.restype = [vp, u32, vp], None
     lib.sd_cut.argtypes, lib.sd_cut.restype = [vp], None
     lib.sd_said.argtypes, lib.sd_said.restype = [vp, vp], None
@@ -284,12 +350,14 @@ class Engine:
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()
 
-    def within(self, ground=None, room=None):
-        """This engine on a `Ground` its limbs strike and in a `Room`, each where it is told."""
+    def within(self, ground=None, room=None, outdoors=None):
+        """This engine on a `Ground` its limbs strike, in a `Room`, over the fields `outdoors` (`Outdoors`) - their hall that room -, each where told."""
         if ground is not None:
             self.lib.sd_grounded(self.at, _doubles([*ground[:-1], *(v for sole in ground.soles for v in sole)]))
         if room is not None:
             self.lib.sd_roomed(self.at, _doubles(room))
+        if outdoors is not None:
+            self.lib.sd_fielded(self.at, _doubles(outdoors.laid()))
         return self
 
     def clicked(self, seconds):

@@ -80,8 +80,32 @@ WING_DB, WING_M_S, WING_HUMP, PLATE, PLATE_BY = 108.3, 100.0, 0.1, 0.37, -0.2
 BARE = (0.0, 0.0)
 #: The air's kinematic viscosity, m2/s; the least wind and wash a noise's Hz are told of, m/s.
 NU, CALM = 1.56e-5, 0.1
-#: What a rotor meets of its own wash as it stands, a share, and more where it sinks into it, most at the wash's own speed.
-OWN_WASH, SUNK_WASH = 0.04, 0.25
+#: What a rotor meets of its own wash as it stands, a share, and more where it sinks into it, most at the wash's own speed; and what the ground
+#: gives it back of that, torn, where it stands on it, half as much a radius up: assumed.
+OWN_WASH, SUNK_WASH, ROUND_WASH = 0.04, 0.25, 0.12
+#: How much a turbulent noise's bursts have an octave, its pressure's logarithm: eddies break into eddies, and what each has of the power has a
+#: logarithm that strays by a quarter of the sizes' (Kolmogorov 1962; mu 0.25), a noise's power by two thirds of that. How far the air on a sound's
+#: way strays it, m for a root of its metres: 5e-6 of the index's square in eddies a metre across, a mild day's near the ground (Daigle, Piercy and
+#: Embleton, JASA 64, 622).
+BURSTS, STRAYS = math.sqrt(0.25 * math.log(2.0)) / 3.0, math.sqrt(0.5 * math.sqrt(math.pi) * 5e-6)
+#: A tree's leaves in the wind: the sound's power, dB(A) of a picowatt, of a crown of LEAF_M2 round about at LEAF_M_S - so loud that a row of them ten
+#: metres off is what such a row was measured as -, by the wind to a power (seven stands of oak, birch and hawthorn, 59 dB(A) at 0.5 m/s and 79 at
+#: 7), and where it is loudest, Hz.
+LEAF_DB, LEAF_M_S, LEAF_M2, LEAF_BY, LEAF_HZ, LEAF_COLOUR = 78.0, 5.0, 24.0, 20.0 / (20.0 * math.log10(14.0)), 3500.0, (1.8, 0.45, 1.0, 0.0)
+#: The wind past an ear that faces it: 92 dB at 21 miles an hour, as loud to 150 Hz there and 32 dB down at 2 400; by its speed to a power - a cyclist's
+#: ear in a wind tunnel, 84.9 dB at 10 miles an hour and 120.3 at 60, 8 dB over the one that faces it where it stands in the head's lee (Seidman et al.,
+#: Otolaryngol Head Neck Surg 157, 848). An ear that rides along sits in a basket in its fur, as a film's microphone does - at 18 m/s a bare one hears nothing
+#: else -; how many dB that takes of its own way's wind, assumed.
+EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 21.0
+#: What a listener's hair and cap take of a wind, dB, assumed: a bare ear in a breeze has as much of that as of an aeroplane fifty metres off.
+CAP_DB = 7.0
+#: What a wall of boards gives back of a sound, a share, and over how many Hz it takes half; what a runway does.
+WALL, WALL_HZ, PAVED, PAVED_HZ = 0.9, 5000.0, 0.97, 9000.0
+#: A rotor's wash along the ground: how fast over what it was in its disc, over how many of that one's radii up it is half as fast (hovering rotors'
+#: wall jets, 1.5 a radius up and 0.6 eight up); from what m/s on grains hop in it (Bagnold's); how many come up into the blades a second by its speed's
+#: cube over that, how high its disc stands when it is a third of them, radii, how loud a large one knocks there, Pa a metre off by the blades' m/s, and
+#: how many of them lie in grass, a share: assumed.
+JET, JET_UP, HOPS_M_S, GRAINS, RISES, GRIT, TURF = 1.6, 5.0, 4.5, 2.0, 0.45, 1.0 / 50.0, 0.15
 #: The most of a blade's load the air's unrest is told as, the lift coefficient and the speed, m/s, told of at the least.
 UNREST_MOST, UNREST_LIFT, UNREST_M_S = 0.35, 0.3, 2.0
 #: ISO 9613-1: its reference and triple-point temperatures, K; the vapour's exponent and terms; oxygen's relaxation; nitrogen's;
@@ -197,11 +221,16 @@ def wing_hz(chord_m, m_s):
     return WING_HUMP * u / (PLATE * chord_m * (u * chord_m / NU) ** PLATE_BY)
 
 
+def left(lift, stalls):
+    """How far the flow has left a blade that `stalls` from a mean lift coefficient on, at `lift`, a share."""
+    s = min(1.0, max(0.0, (lift - stalls) / STALL_SPAN))
+    return s * s * (3.0 - 2.0 * s)
+
+
 def stalled(lift, stalls):
     """(how much louder a blade that `stalls` from a mean lift coefficient on hisses at `lift` for the flow that has left it, its
     hump's Hz over the attached one's)."""
-    s = min(1.0, max(0.0, (lift - stalls) / STALL_SPAN))
-    s = s * s * (3.0 - 2.0 * s)
+    s = left(lift, stalls)
     return 10.0 ** (STALL_DB * s / TENFOLD_DB), 1.0 - (1.0 - STALL_HUMP) * s
 
 
@@ -231,10 +260,23 @@ def sunk(wash, along_m_s):
     return max(0.0, 1.0 - abs(-along_m_s * math.copysign(1.0, wash) / max(abs(wash), CALM) - 1.0))
 
 
-def churned_m_s(wash, along_m_s):
-    """The unsteady air a rotor meets of its own `wash`, m/s rms: OWN_WASH of it, SUNK_WASH more as it sinks into that - the ring a
-    collective thrown over flies into -."""
-    return abs(wash) * (OWN_WASH + SUNK_WASH * sunk(wash, along_m_s))
+def churned_m_s(wash, along_m_s, up_m=math.inf, radius_m=1.0):
+    """The unsteady air a rotor of `radius_m` meets of its own `wash`, m/s rms: OWN_WASH of it, SUNK_WASH more as it sinks into that - the ring a
+    collective thrown over flies into -, ROUND_WASH as the ground `up_m` under it gives that back."""
+    return abs(wash) * (OWN_WASH + ROUND_WASH * 0.5 ** (max(up_m, 0.0) / radius_m) + SUNK_WASH * sunk(wash, along_m_s))
+
+
+def leaves_pa(m_s):
+    """A tree's leaves in a wind of `m_s`, Pa rms a metre off as if all of them were there."""
+    return pa(LEAF_DB - ROUND_DB) * (m_s / LEAF_M_S) ** LEAF_BY
+
+
+def grains(wash, up_m, radius_m, upright):
+    """How many grains a second a rotor of `radius_m` whose disc stands `up_m` over bare ground, its axis so far `upright`, has thrown into its blades by
+    its `wash`."""
+    radii = up_m / radius_m
+    goes = JET * abs(wash) * upright * upright * 0.5 ** (radii / JET_UP)
+    return GRAINS * goes * max(0.0, goes * goes - HOPS_M_S * HOPS_M_S) * math.exp(-(radii / RISES) ** 2)
 
 
 def slap(chord_m, miss_m):

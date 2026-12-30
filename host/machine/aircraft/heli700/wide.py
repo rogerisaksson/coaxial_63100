@@ -41,7 +41,7 @@ class Ring(NamedTuple):
 
 def middle(up):
     """The middle (along, across) of the ring through home whose near side is NEAR_M from the spectator, m: up the runway of them, or down it."""
-    away, far = SPOT_AT[0] ** 2 + SPOT_AT[1] ** 2, RING_M + NEAR_M
+    away, far = libm.sq(SPOT_AT[0]) + libm.sq(SPOT_AT[1]), RING_M + NEAR_M
     share = 0.5 * (RING_M * RING_M + away - far * far) / away                      # how far along the way to the spectator it is, a share of that
     aside = math.sqrt(RING_M * RING_M / away - share * share) * (1.0 if up else -1.0)
     return share * SPOT_AT[0] - aside * SPOT_AT[1], share * SPOT_AT[1] + aside * SPOT_AT[0]

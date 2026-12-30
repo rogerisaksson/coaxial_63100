@@ -33,6 +33,7 @@ void sd_grounded(sd_engine_t *e, const double *ground)
   }
   g->loud = (float)ground[SD_G_LOUD];
   g->there = ground[SD_G_LOUD] > 0.0;
+  e->strikes[0] = g->there; /* what lies on the floor comes one way alone */
 }
 
 /** Every limb as if it had borne what it bears at the block's first sample for long: nothing swings. */

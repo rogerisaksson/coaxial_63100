@@ -18,11 +18,11 @@ STRUT = {k: 10.0 * math.log10(k ** 3 * (2.12 / (1.06 + 1.06 * k * k)) ** 3) for 
 
 
 def test_blades_a_wing_and_rods_in_the_wind(r):
-    """On its axis a propeller in still air has no blade tone, and across a wind one by the wind's square: its blades' load goes
+    """On its axis a propeller in still, even air has no blade tone, and across a wind one by the wind's square: its blades' load goes
     by their speed through the air squared. A clean wing's noise grows by the fifth power of the wind and a rod's by the
     sixth, loudest where the rod sheds; nothing is heard in none."""
     hub, by = bench.propelled()
-    x = bench.Rig([hub], deg=bench.ON_AXIS_DEG).recorded(by(lambda _t: bench.ACROSS_RAD_S, bench.steps((0.0, *bench.WINDS[:3])), 0.0), bench.STEP_S * 4)
+    x = bench.Rig([hub], deg=bench.ON_AXIS_DEG).recorded(by(lambda _t: bench.ACROSS_RAD_S, bench.steps((0.0, *bench.WINDS[:3])), 0.0, 0.0), bench.STEP_S * 4)
     blade = [acoustics.level(bench.tone(bench.step_of(x, k), bench.ACROSS_RAD_S / math.pi)) for k in range(4)]
     r.check("across a wind a blade tone on its axis, by the wind's square", blade[0] < blade[1] - 20.0
             and all(abs(b - a - 12.04) < 1.0 for a, b in zip(blade[1:], blade[2:])), ' '.join('%.1f' % v for v in blade))
@@ -49,7 +49,7 @@ def test_each_noise_has_its_sources_colour(r):
              QUADCOPTER),
             ("a wing's", 270.0, bare, bench.Told([sound.Load(0.0, 0.0, 0.0)], [(0.0, 0.0)] * 3 + [(1.0, 270.0)]), FINK),
             ("a rod's", 330.0, bare, bench.Told([sound.Load(0.0, 0.0, 0.0)], [(1.0, 330.0)]), STRUT)):
-        x = bench.Rig([hub]).recorded(lambda _t, told=told: told, 6.0)[24000:]
+        x = bench.Rig([hub], bursts=0.0).recorded(lambda _t, told=told: told, 6.0)[24000:]
         f, p = bench.spectrum(x)
         off = [10.0 * math.log10(p[(f >= k * hump * 2.0 ** (-1.0 / 6.0)) & (f < k * hump * 2.0 ** (1.0 / 6.0))].sum()) - db for k, db in want.items()]
         off = [v - 0.5 * (min(off) + max(off)) for v in off]

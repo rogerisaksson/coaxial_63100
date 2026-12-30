@@ -13,6 +13,8 @@
 #define SD_LED_S      0.15
 #define SD_HASTE_M_S  15.0
 #define SD_EASED      0.2
+/* A head follows what its eyes do this much later, s: they are there first, and what goes past fast is off to a side till it has come round. */
+#define SD_HEAD_S     0.22
 #define SD_LEAP_M     5.0
 /* A block heard this far off when it was due, s: the card ran dry between; how much of a block's is taken for the clocks' drift. */
 #define SD_BROKE_S 0.03
@@ -321,7 +323,7 @@ static void sd_goes_on(sd_score_t *s, const sd_view_t *view, uint32_t of)
   sd_led(&s->ear, (view != NULL) ? place : was, (view != NULL) ? speed : went, block);
   for (uint32_t k = 0U; k < 3U; k++)
   {
-    s->right[k] += (right[k] - s->right[k]) * SD_EASED;
+    s->right[k] += (right[k] - s->right[k]) * fmin(1.0, block / SD_HEAD_S);
     whole += s->right[k] * s->right[k];
   }
   whole = (whole > 0.0) ? sqrt(whole) : 1.0;

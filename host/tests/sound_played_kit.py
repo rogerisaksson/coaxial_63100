@@ -38,7 +38,7 @@ def _raw(t, scene):
     a = ROUND * t + scene
     vel = (OFF_M * ROUND * math.cos(a), 0.0, -OFF_M * ROUND * math.sin(a))
     return [t, float(scene), OFF_M * math.sin(a), UP_M, OFF_M * math.cos(a), *vel, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, *vel,
-            0.6, 0.0, 0.0, 0.0, 0.1, DRIVE, 20.0, *(0.0,) * 6]
+            0.6, 0.0, 0.0, 0.0, 0.1, DRIVE, 20.0, *(0.0,) * 6, 0.0, 2.0, 1.0, 3.0]
 
 
 class Desk:
@@ -56,7 +56,7 @@ class Desk:
         self.playback, self.shown, self.told, self.scene = Playback.steady(lambda _a, _b, _k: {}), [], -STATE_S, 0
         self.beat, self.drawing, self.frame, self.asked = Beat(FRAME_S), 0.0, 0, collections.deque(maxlen=ASKED)
         voice = voiced.voice(KIND)
-        engine = voiced.engine(voice.hubs)
+        engine = voiced.engine(voice.hubs, voiced.air()._replace(strays=0.0))              # through still air: a tone is the page's to hold
         assert engine is not None
         self.score = score.Score(engine, voice)
 

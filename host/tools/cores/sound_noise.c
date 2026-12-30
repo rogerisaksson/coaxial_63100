@@ -144,7 +144,7 @@ static float sd_whole(const sd_filter_t *f)
 }
 
 /** Lane `k` coloured `of` and told by the state's places from `told` on, and how loud it is by its hump. */
-static void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32_t gusts)
+void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32_t gusts)
 {
   e->hump[k] = hump;
   e->slow[k] = gusts;
@@ -268,7 +268,7 @@ static void sd_shaped(sd_engine_t *e, size_t lanes)
   }
 }
 
-/** Every lane a stretch on by the craft's state now heard, its blade's hiss or the airframe's shedding, into its ring. */
+/** Every lane a stretch on by the craft's state now heard, its blade's hiss or the airframe's shedding, in its bursts into its ring. */
 void sd_hissed(sd_engine_t *e)
 {
   if (e->laid_row != e->heard_row)
@@ -279,9 +279,19 @@ void sd_hissed(sd_engine_t *e)
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
     float *restrict ring = e->ring[k];
+    const float     from = e->unrest.burst[0][k];
+    const float     on = e->unrest.burst[1][k] - from;
     for (size_t i = 0U; i < SD_STRETCH; i++)
     {
-      ring[(e->at + (uint32_t)i) % SD_RING] = e->noise[i][k];
+      ring[(e->at + (uint32_t)i) % SD_RING] = e->noise[i][k] * (from + (on * e->into[i]));
+    }
+  }
+  for (uint32_t k = 0U; e->field.there && (k < SD_LEAVES); k++) /* a leaf flutters: its rustle comes and goes as often */
+  {
+    float *restrict ring = e->ring[e->field.lane + k];
+    for (size_t i = 0U; i < SD_STRETCH; i++)
+    {
+      ring[(e->at + (uint32_t)i) % SD_RING] *= e->gusts[i][e->field.lane + k];
     }
   }
 }

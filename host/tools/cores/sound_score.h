@@ -20,7 +20,8 @@
 
 /* A craft's state as its flight tells it (SD_RAW doubles): how it moves as its engine's state has it, the air's unrest, m/s rms, then each
    hub's rad/s, N, N m, its drive's A, and what its gear carries, W; how fast what makes each of its airframe's noises goes besides the
-   wind, m/s; each limb's as its engine's state has it. */
+   wind, m/s; each limb's as its engine's state has it; then what is about it: which of its engine's fields, the wind at a man's height, x and
+   z, and in the trees' crowns, m/s. */
 #define SD_D_ROUGH  19U
 #define SD_D_HUB    20U
 #define SD_OF_DRIVE 5U
@@ -31,7 +32,11 @@
 #define SD_D_WATT   4U
 #define SD_D_RUBS   (SD_D_HUB + (SD_HUBS * SD_OF_DRIVE))
 #define SD_D_LIMB   (SD_D_RUBS + SD_BODY)
-#define SD_RAW      (SD_D_LIMB + (SD_LIMBS * SD_OF_LIMB))
+#define SD_D_ABOUT  (SD_D_LIMB + (SD_LIMBS * SD_OF_LIMB))
+#define SD_D_FIELD  0U
+#define SD_D_WIND   1U
+#define SD_D_CROWNS 3U
+#define SD_RAW      (SD_D_ABOUT + 4U)
 /* What its limbs bear, told apart: so many a second, so many kept. */
 #define SD_PASS_HZ 1000.0
 #define SD_PASSES  4096U
@@ -68,7 +73,11 @@
    time by its radius, states of another flight's, s, the least change told, m/s; the least lift a pull is told at; a vortex's core, chords;
    the unrest of its own wash, as it stands and sunk into; the most of an unrest, the lift and the speed it is told at the least; the speed
    under which all goes with its turning, rad/s; the samples a second, between what shares of which a tone is let go; the gear's power's,
-   its second harmonic; the motor's tones' multiples of its electrical turn and their shares. */
+   its second harmonic; the motor's tones' multiples of its electrical turn and their shares; what of a wash the ground gives back to a rotor that
+   stands on it, a share; a tree's leaves, Pa a metre off at a metre a second, by the wind to a power, their Hz; how fast a wash goes along the
+   ground over what it was in its disc, and over how many of that one's radii it is half; what it has to go at for grains to hop, m/s, how many come
+   into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
+   knock, Pa a metre off by the blades' speed; how many of them grass has, a share. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -95,7 +104,18 @@
 #define SD_G_SECOND      23U
 #define SD_G_TIMES       24U
 #define SD_G_SHARES      28U
-#define SD_LAWS          32U
+#define SD_G_ROUND       32U
+#define SD_G_LEAF        33U
+#define SD_G_LEAF_BY     34U
+#define SD_G_LEAF_HZ     35U
+#define SD_G_JET         36U
+#define SD_G_JET_UP      37U
+#define SD_G_HOPS        38U
+#define SD_G_GRAINS      39U
+#define SD_G_RISES       40U
+#define SD_G_GRIT        41U
+#define SD_G_TURF        42U
+#define SD_LAWS          43U
 /* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another. */
 #define SD_OF_SHED 4U
 

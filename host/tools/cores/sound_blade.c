@@ -2,6 +2,7 @@
 #include "sound.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "sound_libm.h"
 
@@ -44,12 +45,43 @@ static sd_strip_t sd_strip(const sd_engine_t *e, const double *laid, uint32_t s)
   k.thrust = (float)laid[SD_L_THRUST + s];
   k.torque = (float)(laid[SD_L_TORQUE + s] / laid[SD_L_R + s]);
   k.volume = (float)(laid[SD_L_VOLUME + s] * e->air[SD_A_RHO]);
+  k.behind2 = (float)(laid[SD_L_BEHIND] * laid[SD_L_BEHIND]);
+  k.after = (float)laid[SD_L_AFTER];
   return k;
 }
 
-/** Blade `b` of hub `hub` as its strips share it (sd_blade_t), its load swung by the gusts of its `lane`. */
-static void sd_pointed(sd_engine_t *e, const double *laid, uint32_t b, uint32_t lane)
+/** What strikes the blade that `past` has where it is, a share of its load, seven tenths out: the air's unrest, the vortex before it, the body half a
+    turn on. */
+static void sd_strikes(sd_engine_t *e, const double *laid, const float *restrict past)
 {
+  const float           out = (float)laid[SD_L_RADIUS];
+  const float           round = 2.0f * (out * out);
+  const float           behind2 = (float)(laid[SD_L_BEHIND] * laid[SD_L_BEHIND]);
+  const float           after = (float)laid[SD_L_AFTER];
+  const float *restrict gust = e->rows[SD_T_GUST];
+  const float *restrict gap2 = e->rows[SD_T_GAP2];
+  const float *restrict pulls = e->rows[SD_T_PULL];
+  const float *restrict slaps = e->rows[SD_T_SLAP];
+  const float *restrict buffets = e->unrest.buffets;
+  float *restrict       struck = e->struck_by;
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    const float aside = round * (1.0f - past[j]);
+    const float beyond = (2.0f * round) - aside;
+    const float near = gap2[j] + aside;
+    const float far = behind2 + beyond;
+    struck[j] = ((gust[j] * buffets[j]) + (((slaps[j] * gap2[j]) * (gap2[j] - aside)) / (near * near)))
+                + ((((pulls[j] * after) * behind2) * (behind2 - beyond)) / (far * far));
+  }
+}
+
+/** Blade `b` of hub `hub` as its strips share it (sd_blade_t) along way `way`, its load swung by the air's unrest and by how it gives way, no two of
+    its hub's bearing the same. */
+static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
+{
+  const double         *laid = e->laid[hub];
+  const uint32_t        lane = e->lane[hub] + b;
+  const float           bears = 1.0f + (float)(laid[SD_L_UNEVEN] * (((b % 2U) == 0U) ? 1.0 : -1.0));
   const double          first = (TWO_PI * (double)b) / fmax(laid[SD_L_BLADES], 1.0);
   const float           cb = (float)lm_cos_near(first);
   const float           sb = (float)lm_sin_near(first);
@@ -71,6 +103,8 @@ static void sd_pointed(sd_engine_t *e, const double *laid, uint32_t b, uint32_t 
     c[j] = (hc[j] * cb) - (hs[j] * sb);
     s[j] = (hs[j] * cb) + (hc[j] * sb);
   }
+  sd_buffeted(e, hub, lane);
+  const float *restrict buffets = e->unrest.buffets;
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     o->along[j] = (n1[j] * c[j]) + (n2[j] * s[j]);
@@ -82,7 +116,17 @@ static void sd_pointed(sd_engine_t *e, const double *laid, uint32_t b, uint32_t 
   {
     o->over[j] = (v2[j] * c[j]) - (v1[j] * s[j]);
     o->ahead[j] = -((v2[j] * s[j]) + (v1[j] * c[j]));
-    o->lift[j] = evened[j] * (1.0f + (gust[j] * e->gusts[(2U * j) + 1U][lane]));
+  }
+  sd_strikes(e, laid, o->past);
+  (void)memset(e->gives, 0, sizeof(e->gives));
+  if (laid[SD_L_FORK] > 0.0)
+  {
+    sd_rung_on(e, hub, way, lane, e->struck_by, e->gives);
+  }
+  const float *restrict gives = e->gives;
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    o->lift[j] = (evened[j] * bears) * ((1.0f + (gust[j] * buffets[j])) + gives[j]);
   }
 }
 
@@ -150,6 +194,7 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_b
   const float *restrict torque = w[SD_T_TORQUE];
   const float *restrict gap2 = w[SD_T_GAP2];
   const float *restrict pulls = w[SD_T_PULL];
+  const float *restrict slaps = w[SD_T_SLAP];
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float left = 1.0f - ((((omega[j] * p.rc) * m->going[j]) * m->ratio[j]) + toward[j]);
@@ -164,7 +209,13 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_b
     const float past = gap2[j] + m->aside[j];
     m->reach[j] = (near[j] * m->ratio[j]) * (m->both[j] * (past * past));
     m->share[j] = 1.0f + (((b->over[j] * m->c[j]) + (b->ahead[j] * m->s[j])) * slow);
-    m->met[j] = 1.0f + (((pulls[j] * gap2[j]) * (gap2[j] - m->aside[j])) * (m->both[j] * m->left[j]));
+    m->met[j] = 1.0f + ((((pulls[j] + slaps[j]) * gap2[j]) * (gap2[j] - m->aside[j])) * (m->both[j] * m->left[j]));
+  }
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    const float aside = (2.0f * round) - m->aside[j]; /* what lies half a turn on */
+    const float past = p.behind2 + aside;
+    m->met[j] += (((pulls[j] * p.after) * p.behind2) * (p.behind2 - aside)) / (past * past);
   }
   for (size_t j = 0U; j < SD_HALF; j++)
   {
@@ -288,7 +339,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
   {
     const uint32_t  lane = e->lane[hub] + b;
     const sd_wing_t wing = sd_wing(laid, b);
-    sd_pointed(e, laid, b, lane);
+    sd_pointed(e, hub, way, b);
     for (uint32_t s = 0U; s < SD_STRIPS; s++)
     {
       /* the hissing strip last, for its envelope to be read off it */

@@ -32,6 +32,14 @@ CANOPY_HALF_M, CANOPY_GAP_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.04, m
 TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The pitches the 700 class helicopter's blades' strips are laid at, rad: a hover's, its head's and its tail's.
 HEAD_700_RAD, TAIL_700_RAD = math.radians(3.0), math.radians(6.0)
+#: How far under the top of the 550's canopy its boom is, m; how often its blade flaps a turn, a hingeless head's as the 700's, and its weight, kg, as
+#: such are sold.
+BOOM_LOWER_M, FLAPS, BLADE_550_KG = 0.06, 1.14, 0.110
+#: How much more of its load one blade of a rotor has than the next, a share, tracked as well as an eye does it: 2 mm at its tip, assumed. How much an
+#: even blade's turning stiffens its first bend, by the square; how often it swings in the disc's plane a turn, held at its root by one bolt: assumed.
+#: How often it twists to and fro a turn, on its pitch link: a stiff blade's six and more, assumed. The lift's slope by the air's density, for its
+#: Lock number.
+UNEVEN, FLAPS_TURN, SWAYS, TWISTS, SLOPE_RHO = 0.015, 1.19, 1.5, 6.3, acoustics.SLOPE * laws.RHO
 #: The aerobat's cowl behind its propeller, m: half its width, its gap; half the disc's wash past it goes free.
 COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
 #: A wing's chord along its span over its greatest, as the ornithopter's is drawn; its thickness over its chord; its beat
@@ -99,7 +107,8 @@ class Shape(NamedTuple):
 
     """What a helicopter sounds by of its form: half its canopy's width, how far under its disc that's top is, its tail rotor's hub, half its
     boom's width, how far beside the tail's blades its middle is, m; the pitches its head's and its tail's blades' strips are laid at, rad: a
-    hover's; the teeth its head's wheel passes a turn."""
+    hover's; the teeth its head's wheel passes a turn; how far under its disc its boom is, m; how often a blade of its flaps a
+    turn, its weight, kg."""
 
     canopy_half: float
     canopy_gap: float
@@ -109,6 +118,20 @@ class Shape(NamedTuple):
     head_rad: float
     tail_rad: float
     teeth: int
+    boom_under: float
+    flaps: float
+    blade_kg: float
+
+
+def forks(heli, head, shape):
+    """A blade of the helicopter's `head` (its `Part`) as the fork it is (`sound.Hub.forks`): by how often it flaps a turn its bend is as it stands still
+    (a beam's: Southwell's share of its turning taken out), and by what drags it how much its swing in the disc has of its load."""
+    turns = heli.GOV_RAD_S / heli.MAIN_GEAR / math.tau
+    sways = SWAYS * turns
+    lock = SLOPE_RHO * head.chord_m * heli.ROTOR_R ** 2 / (shape.blade_kg / 3.0)            # an even beam's flapping mass, a third of it at its tip
+    drags = heli.rotor_drag(1.0, 0.0, 0.0, heli.GOV_RAD_S) / (2.0 * sound.OUT * heli.ROTOR_R)    # N a blade at the whole pitch
+    meets = 2.0 * drags / (0.25 * shape.blade_kg * math.tau * sways * math.tau * turns * sound.OUT * heli.ROTOR_R)
+    return turns * math.sqrt(shape.flaps ** 2 - FLAPS_TURN), sways, 0.5 * lock / 8.0, meets, TWISTS * turns
 
 
 def _swashed(kind, heli, shape, torqued):
@@ -119,7 +142,9 @@ def _swashed(kind, heli, shape, torqued):
     blade, head = rotor(heli.ROTOR_R, float(parts[_CRAFTS[kind]['main_rotor']]['chord_m']), shape.head_rad)
     small, tail = rotor(heli.TAIL_R, float(parts[_CRAFTS[kind]['tail_rotor']]['chord_m']), shape.tail_rad)
     hubs = (sound.Hub(2, (0.0, heli.DISC_M, 0.0), (ACROSS, AHEAD, UP), heli.ROTOR_R, *blade, orders=(motor.order, shape.teeth),
-                      passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT),
+                      passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT,
+                      behind=(shape.boom_under, (shape.boom_half * shape.canopy_gap / (shape.boom_under * shape.canopy_half)) ** 2), uneven=UNEVEN,
+                      forks=forks(heli, head, shape)),
             sound.Hub(2, shape.tail_at, (UP, AHEAD, ACROSS), heli.TAIL_R, *small, passed=(0.0, 1.0),
                       colour=acoustics.ROTOR_COLOUR))
 
@@ -136,7 +161,8 @@ def _swashed(kind, heli, shape, torqued):
 def _helicopter():
     """The helicopter's, as `coaxial.graphics.helicopter` draws it."""
     heli = importlib.import_module('machine.aircraft.helicopter.airframe')
-    shape = Shape(CANOPY_HALF_M, CANOPY_GAP_M, (0.0, BOOM_UP_M, -heli.TAIL_M), TAIL_BOOM_HALF_M, TAIL_GAP_M, HEAD_RAD, TAIL_RAD, wheel_teeth(heli.MAIN_GEAR))
+    shape = Shape(CANOPY_HALF_M, CANOPY_GAP_M, (0.0, BOOM_UP_M, -heli.TAIL_M), TAIL_BOOM_HALF_M, TAIL_GAP_M, HEAD_RAD, TAIL_RAD, wheel_teeth(heli.MAIN_GEAR),
+                  CANOPY_GAP_M + BOOM_LOWER_M, FLAPS, BLADE_550_KG)
     return _swashed('helicopter', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w))
 
 
@@ -146,7 +172,8 @@ def _heli700():
     heli, tail = importlib.import_module('machine.aircraft.heli700.airframe'), heli_form.TAIL
     half, top = max(at.half for at in heli_form.CANOPY), max(at.top for at in heli_form.CANOPY)
     shape = Shape(half, heli_form.DISC - top, (tail.x, tail.y - heli_form.DISC + heli.DISC_M, tail.z), heli_form.BOOM.r, abs(tail.x), HEAD_700_RAD, TAIL_700_RAD,
-                  heli_form.GEARS.ring)
+                  heli_form.GEARS.ring, heli_form.DISC - heli_form.BOOM.y, float(_CRAFTS['heli700']['flap_per_rev']),
+                  float(_CRAFTS['heli700']['blade_kg']))
     return _swashed('heli700', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w, seen.along, seen.level))
 
 

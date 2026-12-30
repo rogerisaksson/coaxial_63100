@@ -33,6 +33,8 @@ STATE_S, AHEAD_S = 0.02, 0.14
 #: What a scene begins with is left out of its levels, s.
 SETTLED_S = 0.3
 STILL = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+#: Nothing about a rig, as a flight tells it (`told.ABOUT`): no course, no wind.
+ALONE = (0.0,) * sound.FLOWN
 AXES = (loads.ACROSS, loads.AHEAD, loads.UP)
 #: The brake's torque as the speeds are stepped, N m; the speeds, rad/s, and the loads at BRAKE_RAD_S, N m; each step's s.
 BRAKE_NM, SPEEDS, BRAKE_RAD_S, LOADS, STEP_S = 0.3, (100.0, 250.0, 467.0, 650.0), 467.0, (0.0, 0.6, 1.2, 2.4, 3.4), 1.2
@@ -83,10 +85,10 @@ class Told(NamedTuple):
 class Rig:
 
     """An engine of `hubs` whose craft hangs still, heard by a microphone `m` off, `deg` over its plane and `round_deg` about
-    it; `stereo` the blocks as an ear used to them has them, `levels` how loud each is, dB(A)."""
+    it, its noise in `bursts` or even; `stereo` the blocks as an ear used to them has them, `levels` how loud each is, dB(A)."""
 
-    def __init__(self, hubs, m=MIC_M, deg=MIC_DEG, round_deg=0.0, seed=1):
-        engine = voiced.engine(hubs, voiced.air()._replace(floor=0.0), seed)
+    def __init__(self, hubs, m=MIC_M, deg=MIC_DEG, round_deg=0.0, seed=1, bursts=acoustics.BURSTS):
+        engine = voiced.engine(hubs, voiced.air()._replace(floor=0.0, bursts=bursts), seed)
         if engine is None:
             raise RuntimeError('no C compiler here: no engine')
         up, about = math.radians(deg), math.radians(round_deg)
@@ -186,7 +188,7 @@ def braked(speed, brake):
 
 def propelled(over_arm=False):
     """(the quad's propeller on its motor, `over_arm` its arm under it, as a hub; its `told` by its speed's time, and a wind's
-    across it, its hiss `loud`, a share)."""
+    across it, its hiss `loud` and its air's `gusts`, shares)."""
     of, bare = motor()
     blade, part = voiced.propeller(2.0 * quad.DISC_R, quad.PITCH_M)
     arm = (voiced.QUAD_ARM_HALF_M, quad.DISC_M - voiced.QUAD_ARM_UP_M, float(over_arm))
@@ -194,12 +196,12 @@ def propelled(over_arm=False):
     hub = bare._replace(blades=2, radii=r, thrust=thrust, torque=torque, volumes=volumes, colour=acoustics.PROPELLER_COLOUR)
     calm, wash = loads.Seen(0.0, (0.0,) * 4, 0.0, 0.0, (), 0.0), loads.Wash()
 
-    def by(speed, across=lambda _t: 0.0, loud=1.0):
+    def by(speed, across=lambda _t: 0.0, loud=1.0, gusts=1.0):
         def told(t):
             w = speed(t)
             nm = quad.K_DRAG * w * w
             load = loads.load(part, w, quad.K_THRUST * w * w, nm, of.tones(w, amps_of(w, nm)), calm._replace(t=t), wash=wash, beneath=arm)
-            return Told([load._replace(hiss=loud * load.hiss)], [], (across(t), 0.0, 0.0))
+            return Told([load._replace(hiss=loud * load.hiss, gust=gusts * load.gust)], [], (across(t), 0.0, 0.0))
         return told
     return hub, by
 
@@ -224,14 +226,14 @@ def headed(collective, m_s=0.0):
 
     def told(t):
         return voice.row([t, 0.0, 0.0, HUNG_M, 0.0, *still, *STILL, 0.0, 0.0, m_s, collective(t), 0.0, 0.0, TAIL, 0.0, HELI_RAD_S, HELI_AMPS,
-                          *still, *still])
+                          *still, *still, *ALONE])
     return voice.hubs, told
 
 
 def beaten(hubs=None, rig=None):
     """The ornithopter's pressure as it flies on evenly, its `hubs` its own where none are told; into `rig`'s, where one is."""
     voice, none = voiced.voice('ornithopter'), (0.0,) * 3
-    row = [0.0, 0.0, 0.0, HUNG_M, 0.0, *none, *STILL, 0.0, 0.0, BEAT_M_S, 1.0, 0.0, 0.0, 0.0, 0.1, *(BEAT_RAD_S, BEAT_AMPS) * 2, *(0.0,) * 4]
+    row = [0.0, 0.0, 0.0, HUNG_M, 0.0, *none, *STILL, 0.0, 0.0, BEAT_M_S, 1.0, 0.0, 0.0, 0.0, 0.1, *(BEAT_RAD_S, BEAT_AMPS) * 2, *(0.0,) * 4, *ALONE]
     rig = rig or Rig(hubs or voice.hubs, BEAT_M, BEAT_DEG)
     return rig.recorded(lambda t: voice.row([t, *row[1:]]), BEAT_S)[round(SETTLED_S * sound.RATE):]
 
