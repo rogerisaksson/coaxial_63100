@@ -154,10 +154,17 @@ def _gimbal(gm, ar):
             'most': math.radians(float(ar['gimbal_most_deg'])), 'lean_m_s': float(ar['orbit_m_s'])}
 
 
+def _stereo(board):
+    """The stereo board's optics: what a lens sees either side of its middle and over it, a share of how far off that is; how many px apart its two pictures have what is a
+    metre off; how near a match of them is, px."""
+    across, up = (libm.tan(math.radians(0.5 * float(v))) for v in board['sees_deg'])
+    return {'sees': (across, up), 'apart': 0.5 * float(board['wide_px']) / across * float(board['base_m']), 'match': float(board['match_px'])}
+
+
 def _seats(crafts, mounts):
     """{a craft: how its own camera is seated where it is not the crafts' shared one: where, m (`mounts`), how far under its way it looks, rad, what share of
-    its frame's lean ahead it takes, how far its servos go and how fast they turn}."""
-    return {name: {'mount': mounts[name], 'tilt': math.radians(float(gm['tilt_deg'])), 'bow': float(gm['bow_share']),
+    its frame's lean ahead it takes, how far its servos go and how fast they turn}: a stereo board's."""
+    return {name: {'mount': mounts[name], 'tilt': math.radians(float(gm['tilt_deg'])), 'bow': float(gm['bow_share']), 'paired': True,
                    'ends': tuple(tuple(math.radians(float(x)) for x in pair) for pair in gm['ends_deg']), 'rate': math.radians(float(gm['turn_deg_s']))}
             for name, gm in ((name, craft.get('gimbal') or {}) for name, craft in crafts.items()) if 'ends_deg' in gm}
 
@@ -213,7 +220,7 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
         'so3': dict(_d.SO3_LAW),
         'mpc': mpc,
         'mujoco': mujoco,
-        'gimbal': dict(_gimbal(sh['gimbal'], ar), seats=_seats(crafts, {
+        'gimbal': dict(_gimbal(sh['gimbal'], ar), stereo=_stereo(sh['stereo']), seats=_seats(crafts, {
             'heliquad': heliquad_form.looks_from(), _big.CRAFT: _big.eyes_at(crafts[_big.CRAFT], float(sh['foot_r_m']))})),
         'instruments': _instruments(ins, g),
         'servos': servoed.racks(crafts, lib['servos']),

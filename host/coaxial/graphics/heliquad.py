@@ -87,11 +87,16 @@ def warm_meshes(on_step=None):
     heliquad_solid.built(step=on_step)
 
 
+def _layered(piece, see):
+    """Whether a told `piece` is one of the layer `see`'s."""
+    name, group, *_rest = piece
+    return group in GROUPS[see] and (see != 'frame' or not name.startswith(PACK)) and (see != 'bare' or name.rstrip('0123456789').split(' ')[0] in TRAIN)
+
+
 def _pieces(see):
     """The told pieces a layer `see` draws that stand still in the craft."""
     from tools.render import heliquad_solid
-    return [p for p in heliquad_solid.told() if p[1] in GROUPS[see] and not heliquad_moved.moves(p[0]) and (see != 'frame' or not p[0].startswith(PACK))
-            and (see != 'bare' or p[0].rstrip('0123456789').split(' ')[0] in TRAIN)]
+    return [p for p in heliquad_solid.told() if not heliquad_moved.moves(p[0]) and _layered(p, see)]
 
 
 @functools.cache
@@ -121,11 +126,20 @@ def _own(row, told):
 
 
 @functools.cache
-def joints():
-    """The meshes of the craft's joints (`heliquad_moved.rows`), at rest in the craft's axes."""
+def _jointed(row, names):
+    """The mesh of the pieces `names` on the joint `row`, at rest in the craft's axes; None of none."""
     from tools.render import heliquad_solid
-    told = heliquad_solid.told()
-    return [Told(_own(row, told)) for row in heliquad_moved.rows()]
+    pieces = [p for p in _own(row, heliquad_solid.told()) if p[0] in names]
+    return Told(pieces) if pieces else None
+
+
+@functools.cache
+def joints(see='shell'):
+    """The mesh a layer `see` draws of each of the craft's joints (`heliquad_moved.rows`), None where it draws nothing on one: what turns and slides is in every layer, what the
+    frame's giving alone moves in its own."""
+    from tools.render import heliquad_solid
+    told, given = heliquad_solid.told(), heliquad_moved.GIVEN
+    return [_jointed(row, tuple(p[0] for p in _own(row, told) if row[0] not in given or _layered(p, see))) for row in heliquad_moved.rows()]
 
 
 @functools.cache
@@ -138,33 +152,32 @@ def eyes():
 
 def _posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the frame at its pose and every joint where the motors' angles and the pitch
-    the servos hold have it (`heliquad_moved`); a fast rotor's blades are the disc they sweep, but in the bare layer."""
-    rows, meshes, looking = heliquad_moved.rows(), joints(), eyes()
-    looks = list(zip(*eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount)))
+    the servos hold and the frame's giving have it (`heliquad_moved`); a fast rotor's blades are the disc they sweep, but in the bare layer."""
     if see == DOME[0]:
         return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [])
-    turns, spots = heliquad_moved.placed([r[0] for r in rotors], pose.get('pitch') or (0.0,) * heliquad.ROTORS)
-    shown = [see == 'bare' or row[0] != 'blade' or abs(rotors[row[1]][1]) < BLADES_RAD_S for row in rows]
-    for (kind, k, *_blade), part in zip(rows, meshes):
+    placed = heliquad_moved.placed([r[0] for r in rotors], pose.get('pitch') or (0.0,) * heliquad.ROTORS, pose.get('flex'))
+    drawn = [(row, part, at) for row, part, *at in zip(heliquad_moved.rows(), joints(see), *placed) if part is not None]
+    for (kind, k, *_blade), part, _at in drawn:
         if kind == 'motor' and rotors[k][2] is not None:                    # a can turns: its heat is painted on it here
             part.materials[slice(*part.span('can%d' % k))] = paint(ansi.thermal_rgb(rotors[k][2]))
-    return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [row for row, on in zip(zip(meshes, turns, spots), shown) if on]
-                       + [(part, *at) for part, at in zip(looking, looks)])
+    shown = [(part, *at) for row, part, at in drawn if see == 'bare' or row[0] != 'blade' or abs(rotors[row[1]][1]) < BLADES_RAD_S]
+    looks = zip(eyes(), *eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
+    return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [*shown, *looks])
 
 
 @functools.cache
 def _rings():
-    """[(a rotor's rim round its hub (n, 3), its hub)], leant on their booms."""
+    """(each rotor's rim round its hub (a rotor each, n, 3), those hubs), leant on their booms."""
     from coaxial.model.blocks import numpy as np
     from tools.render import heliquad_solid
     k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
     ring = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * heliquad.ROTOR_R
-    return [(ring @ shapes.turn_about('x', heliquad_solid.lean(end)).T, at) for (_name, _side, end, _ahead), at in zip(heliquad_form.ROTORS, heliquad.ROTOR_AT)]
+    return np.stack([ring @ shapes.turn_about('x', heliquad_solid.lean(end)).T for _name, _side, end, _ahead in heliquad_form.ROTORS]), np.array(heliquad.ROTOR_AT, float)
 
 
 def _discs(pose, rotors, m, cam, centre):
-    """[(dots, ink)]: each fast rotor's swept disc, leant on its boom, its rim dotted."""
-    return swept_rings(pose, zip(_rings(), rotors), m, cam, centre)
+    """[(dots, ink)]: each fast rotor's swept disc, leant on its boom and with that as it gives, its rim dotted."""
+    return swept_rings(pose, zip(zip(*heliquad_moved.rimmed(*_rings(), pose.get('flex'))), rotors), m, cam, centre)
 
 
 def _arrows(pose, thrusts, m, cam, centre):
@@ -179,7 +192,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
     off through a `lens` that much nearer: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
-                        see=see, lens=lens, posed_fn=_posed, discs_fn=_discs, arrows_fn=_arrows, course_mod=field, wind=wind, clock=clock, clear=DOME, mount=SEAT.mount)
+                        see=see, lens=lens, posed_fn=_posed, discs_fn=_discs, arrows_fn=_arrows, course_mod=field, wind=wind, clock=clock, clear=DOME, seat=SEAT)
 
 
 def warm(lit=None):

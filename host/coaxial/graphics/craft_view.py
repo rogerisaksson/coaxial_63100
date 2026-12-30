@@ -48,6 +48,10 @@ TOLD = 11
 UNTOLD = ((False, False, False, PACK_V, avionics_retro.ROOM_C), (None,), (0.0,), (False,), (None,), (None, 0.0, 0.0))
 
 
+#: How far off a distance two eyes tell may be, a share of it, for it to be told: a tenth, some 80 m out.
+UNSURE = 0.1
+
+
 def _fields(raw):
     """The inset's fields `raw`, each group it ends before as UNTOLD has it, its drives a dict each."""
     out, at = list(raw[:TOLD]), TOLD
@@ -70,13 +74,15 @@ def _cut_to(cut):
         rc_tx.reset_tx()
 
 
-def _gimbal(pose, aim, gate, line_, field, clock, *, over, width, height, mount):
-    """The nose camera's picture, docked; its lens at `mount` in the frame, m."""
-    eye, vel = gimbal.lens(pose['at'], pose['turn'], mount), pose.get('vel')
-    dist = None if gate is None else math.dist(eye, field.GATES[gate % len(field.GATES)][:3])
+def _gimbal(pose, aim, gate, line_, field, clock, *, over, width, height, seat):
+    """The nose camera's picture, docked, from how it sits in the frame, its `seat` (`gimbal.Seat`): two eyes tell of themselves how far off the gate is, or the ground amid their sight."""
+    eye, vel = gimbal.lens(pose['at'], pose['turn'], seat.mount), pose.get('vel')
+    place = gimbal.middle(eye, aim) if gate is None else field.GATES[gate % len(field.GATES)][:3]
+    told = None if place is None else gimbal.ranged(eye, aim, place, seat)
+    dist = None if place is None or gate is None or seat.paired else math.dist(eye, place)
     spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
     rf_s = onboard.rf_level(pose, over=over)
-    title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s)
+    title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s, told=told if told and told[1] < UNSURE * told[0] else None)
     return gfx_inset.docked(
         onboard.picture(eye, aim, gate, line_, field, vel=vel, clock=clock, rf_stress=rf_s),
         width, height, title, note, sprockets=True, phase=float(clock) * (FILM_HZ + FILM_OF_MS * spd))
@@ -103,8 +109,8 @@ def _meters(out, pose, watts, rated_w, top_w, *, width, height, clock):
                                                above=min(r for r, _c in gs), taken=out))
 
 
-def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock, mount=gimbal.MOUNT):
-    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through; the craft's camera at `mount`."""
+def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock, seat=gimbal.SHARED):
+    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through; the craft's camera seated as `seat`."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
         return spec, False, avionics_retro.ROOM_C
     (aim, c_on, f_on, r_on, h_on, rotors, labels, i_max, i_wep, rec_cells, cut, vu_on, hex_on, flir_on, volts, peak_c,
@@ -113,7 +119,7 @@ def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, 
     fld, out = field or grounds, {}
     over = max((abs(r['amps']) for r in rotors), default=0.0) > i_max
     if c_on:
-        out.update(_gimbal(pose, aim, gate, line_, fld, clock, over=over, width=width, height=height, mount=mount))
+        out.update(_gimbal(pose, aim, gate, line_, fld, clock, over=over, width=width, height=height, seat=seat))
     if f_on:
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
@@ -243,9 +249,9 @@ def _meshed(posed_fn, see, clear, raster, clocked):
 
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0, clear=None, mount=gimbal.MOUNT):
+                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0, clear=None, seat=gimbal.SHARED):
     """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat; `clear`, (the layer of it that is
-    transparent, what share of what lies behind it covers), laid over the rest; `mount`, where its camera is in its frame, m."""
+    transparent, what share of what lies behind it covers), laid over the rest; `seat`, how its camera sits in its frame (`gimbal.Seat`)."""
     from coaxial.model.blocks import numpy as np
     m = shapes.view(yaw, pitch)
     fine = engine.fine(engine.camera(width, height, reach, distance=sight * reach, zoom=lens))
@@ -264,7 +270,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
     depth, rgb = _meshed(functools.partial(posed_fn, pose, rotors, False), see, clear, raster, clock if world else None)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock, mount=mount)
+    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock, seat=seat)
     if flir_on:
         _graded(depth, rgb, _warmest(peak_c, rotors))
     if not world:

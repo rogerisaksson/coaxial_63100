@@ -5,6 +5,7 @@
     aim = gimbal.step(aim, turn, vel, dt, seat, was)        # ... `was` how the frame was turned a step before
     eye = gimbal.lens(at, turn, seat.mount)      # where the lens is, m
     panned, raised = gimbal.motors(turn, aim)    # how far its two servos stand for it, out in, rad
+    far = gimbal.ranged(eye, aim, place, seat)   # how far off its two eyes tell a place to be, and how far off that may be, m
 
 Three axes - none lags what it is asked: the pan and the tilt after the way the frame
 goes, its speed over the ground and its climb, FOLLOW a second - at rest after its nose, as far
@@ -34,17 +35,21 @@ REST = (0.0, -TILT, 0.0)
 class Seat(NamedTuple):
 
     """How a craft's camera is seated: where, m in its frame; how far under its way it looks, rad, what share of the frame's lean ahead it takes; how
-    far its two servos go, ((low, high) rad of the pan's and of the sight's tilt over the frame), or None, any way; how fast they turn, rad/s."""
+    far its two servos go, ((low, high) rad of the pan's and of the sight's tilt over the frame), or None, any way; how fast they turn, rad/s; whether it is a
+    stereo board, two eyes."""
 
     mount: tuple = MOUNT
     tilt: float = TILT
     bow: float = 0.0
     ends: tuple | None = None
     rate: float = math.inf
+    paired: bool = False
 
 
 #: The crafts' shared one, and those of the crafts that have their own.
 SHARED, SEATS = Seat(), {name: Seat(**seat) for name, seat in _GM['seats'].items()}
+#: The stereo board's optics (`compile_parts`): what a lens sees, the px its two pictures are apart of what is a metre off, how near a match is, px.
+STEREO = _GM['stereo']
 
 
 def seated(craft):
@@ -122,3 +127,27 @@ def lens(at, turn, mount=MOUNT):
     """Where the lens is, m: `mount` in the frame at `at`, turned `turn`."""
     return tuple(float(at[k]) + sum(float(turn[k][j]) * mount[j] for j in range(3))
                  for k in range(3))
+
+
+def ranged(eye, aim, place, seat):
+    """(how far off the `eye`, m, a `place` is, how far off that may be, m) as the two eyes of a `seat` tell it that look along `aim`: by how many px apart their pictures
+    have it, as near as a match of those is; None of a seat with one, and where either eye does not see it."""
+    if not seat.paired:
+        return None
+    way, (sp, cp) = _along(*aim[:2]), (libm.sin(aim[0]), libm.cos(aim[0]))
+    off = [float(p) - float(e) for p, e in zip(place, eye)]
+    deep, aside = sum(o * w for o, w in zip(off, way)), abs(off[0] * cp - off[2] * sp)
+    whole, (across, up) = math.sqrt(sum(o * o for o in off)), STEREO['sees']
+    over = math.sqrt(max(0.0, whole * whole - deep * deep - aside * aside))
+    if deep <= 0.0 or aside > across * deep or over > up * deep:
+        return None
+    steps = max(1, round(STEREO['apart'] / (deep * STEREO['match'])))
+    told = STEREO['apart'] / (steps * STEREO['match'])
+    return told * whole / deep, told * told * STEREO['match'] / STEREO['apart'] * whole / deep
+
+
+def middle(eye, aim):
+    """Where on the ground the middle of a sight along `aim` from the `eye` is, m; None where it looks over the horizon."""
+    (wx, wy, wz), (x, y, z) = _along(*aim[:2]), eye
+    far = 0.0 if wy >= 0.0 else -float(y) / wy
+    return (float(x) + far * wx, 0.0, float(z) + far * wz) if far > 0.0 else None

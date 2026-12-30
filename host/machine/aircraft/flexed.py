@@ -42,13 +42,19 @@ def step_arrays(mem, loads, out, shapes, pace, soft, give):
     mem[:m], mem[m:] = now, going
 
 
+@functools.lru_cache(maxsize=None)
+def _stepper(called):
+    """`step_arrays` compiled as the core `called`, one for every frame of its size."""
+    from tools.cores import bodied
+    return bodied.on_args(step_arrays, called, (0, 1, 2, 3, 4, 5, 6))
+
+
 class Flexed:
 
     """The frame of `rows` (`tools.render.shells.reduced`) at its hubs, its first `stepped` modes stepped each `tick` s: still till it is loaded."""
 
     def __init__(self, rows, tick, stepped=8, name='frame'):
         import numpy as np
-        from tools.cores import bodied
         hz, shapes = np.asarray(rows['hz'], float), np.asarray(rows['shapes'], float)
         self.stepped, self.hubs = min(stepped, len(hz)), len(shapes) // 6
         m, soft = self.stepped, 1.0 / libm.sq(2.0 * math.pi * hz)
@@ -57,7 +63,7 @@ class Flexed:
         self._soft = np.ascontiguousarray(soft[:m])
         self._give = np.ascontiguousarray(np.asarray(rows['give'], float) - blas.mm(self._shapes * self._soft, self._shapes.T))
         self._mem, self._loads, self._out = np.zeros(2 * m), np.zeros(len(shapes)), np.zeros(2 * len(shapes))
-        self._step = bodied.on_args(step_arrays, 'flexed_%s_%d_%d' % (name, len(shapes), m), (0, 1, 2, 3, 4, 5, 6))
+        self._step = _stepper('flexed_%s_%d_%d' % (name, len(shapes), m))
 
     def step(self, loads):
         """A tick on under `loads` (n, 6), a hub's force and moment a row."""

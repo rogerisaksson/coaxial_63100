@@ -44,6 +44,23 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   1.7 deg once the turn's shear was a load of its own.
 - The worst corner of any print stands under 17 MPa of the 27 that four walls
   and a gyroid's fifth bear across their layers, with a room's water in them.
+- The arms give in flight as the board's heat does in its observer, by a few of
+  the elements' own swings: 24 at the four hubs, 18.7 Hz the slowest, 18 of them
+  stepped each pass and the rest there at once, 17 us a pass. A roll at 25 rad/s
+  leans every disc 7 deg by its own spin, each against the one beside it, and no
+  moment of that is left for the craft. What a hub gives comes back to its rotor:
+  the thrust goes along with a shaft that leans, the disc meets the air it is
+  moved into. The show and two laps are flown within 11 mm and 4 deg of a stiff
+  frame's in still air, and in no air is anything struck.
+- What its swings sound of themselves, its barrels' skins and its arms, is 29 dB(A)
+  a metre off at the most, a whisper beside four rotors: not played.
+- Leant so, a blade's tip passes the other rotor's housing by 39 mm, 63 as built.
+  A side's blades pass 129 mm apart as built, in step; a roll takes that to 84 on
+  the one side and 168 on the other. Slipped by the 15 deg the rotors part at the
+  most it is 76, and they meet from 80, leant or not.
+- A tenth of a gram between two blades shakes a hub 0.08 mm at their 56 turns a
+  second, 0.11 with the frame a tenth softer or stiffer, 0.27 as they run up past
+  its 37 Hz: no arm needs a damper hung on it.
 - What a printer bridges is a window's breadth, not its wall's: judged by how
   broad a hanging face is, thirty straight heads went by, a wall 2 mm thick over
   40 mm of nothing. A round chamfer's facets lean a hair past its 45 deg.
@@ -56,6 +73,11 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   wherever they look.
 - Behind flat panes in the hull's own facets the two lenses looked through
   different ones, each shifting the picture its own way: no depth to be had.
+- The two lenses are 60 mm apart, their pictures 66 px of what is a metre off and
+  less by its distance, matched to 0.08: a gate is told to 0.12 m at 10 m, to half
+  a metre at 20, to a tenth of the way at 83. The camera's picture says so, and
+  of the ground amid its sight where there is no gate. Outside either eye's 73 by
+  50 deg nothing is told.
 - A servo turns 667 deg/s and the craft up to 1 400: in a flip the frame carries
   the sight along. No motor rolls it, the picture is turned as it is read.
 - A flat ring made the nose a plate with a ball on it. A bezel holds the dome: a

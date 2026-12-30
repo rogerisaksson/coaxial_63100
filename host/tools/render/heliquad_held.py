@@ -32,6 +32,8 @@ WORKER_GB, MOST_GB = 1.5, 6.0
 AIR = 1.0
 #: What the frame may give: its twist from boom to boom in a whole turn, deg; its first swing, Hz.
 TWIST, SWING = 2.0, 15.0
+#: How near the modes its flight steps (`machine.aircraft.heliquad.flex_rows`) are to be to the frame's own as it stands, a share.
+STEPPED = 0.01
 #: No body of it is longer any way, mm: a boom's 500 and the hull's 900 with room to spare.
 LONGEST = 1200.0
 
@@ -151,14 +153,20 @@ def asked():
 
 
 def bearing(_jobs=None):
-    """[a line]: what the frame is asked over what it may be; its finite elements are run once every part is a closed solid."""
-    from tools.render import heliquad_frame
+    """[a line]: what the frame is asked over what it may be, and the modes its flight steps where they are no longer its own; its finite elements are run
+    once every part is a closed solid."""
+    import numpy as np
+    from machine.aircraft.heliquad import arms
+    from tools.render import heliquad_flexed, heliquad_frame
     if _closed():
         return ['no finite elements are run: %d bodies are no closed solid' % len(_closed())]
     row, most = heliquad_frame.judged(), asked()
     out = ['%s: a print bears %.0f MPa, %.0f at the most' % (load, mpa, most) for load, mpa in row['mpa'].items() if mpa > most]
     out += ['a whole turn twists it %.2f deg, %.1f at the most' % (row['twist']['turn'], TWIST)] if abs(row['twist']['turn']) > TWIST else []
-    return out + (['it swings at %.0f Hz, %.0f at the least' % (row['hz'][0], SWING)] if row['hz'][0] < SWING else [])
+    out += ['it swings at %.0f Hz, %.0f at the least' % (row['hz'][0], SWING)] if row['hz'][0] < SWING else []
+    now, laid = heliquad_flexed.reduced(), arms.rows()
+    off = max(float(np.abs(np.asarray(now[key]) - laid[key]).max() / np.abs(now[key]).max()) for key in ('hz', 'give'))
+    return out + (['the modes its flight steps are %.0f %% off its own: heliquad_flexed.py --write' % (100.0 * off)] if off > STEPPED else [])
 
 
 CHECKS = {'solids': closing, 'parts': crossing, 'prints': hanging, 'poles': nearing, 'ends': ending, 'frame': bearing}

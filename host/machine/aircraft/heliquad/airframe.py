@@ -69,6 +69,8 @@ DRIVES = tuple((name, ROTOR) for name in NAMES)
 DRIVE_ROTORS = (ROTOR,) * ROTORS
 ROTOR_TURNS, ROTOR_DRAGS = tuple(range(ROTORS)), (1.0,) * ROTORS
 PITCH_PER_RAD, TIP_R = BLADE_PITCH / (GEAR * math.tau), ROTOR_R / GEAR
+#: What a rotor turning holds of a turn, N m s a (motor rad/s): its inertia at the motor's shaft by the turns of that a turn of its own.
+WHIRL = _CR['rotor_inertia'] * GEAR
 #: The pull on drives that turn their whole load at a speed, m/s^2.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 #: What the rotors' own inflow takes of a turn, N m s a (motor rad/s), about x, y and z: a disc swung up meets the air it
@@ -130,19 +132,23 @@ def rotor_thrust(pitch, air, across, w):
     return K_EACH * w * w * pulled(pitch, air, w) * rotor_edge(across, w)
 
 
-def pushed(speeds, controls, airs, across, near):
-    """(the rotors' push on the frame, N, and its moment about the middle, N m, both in the frame's axes; their thrust in all,
-    N): each at its motor's speed of `speeds`, its blades pitched by `controls`, the air through its disc `airs`, m/s along
+def rotored(speeds, controls, airs, across, near):
+    """[(a rotor's thrust along its shaft, N, its drag about that, N m)]: each at its motor's speed of `speeds`, its blades pitched by `controls`, the air through its disc `airs`, m/s along
     its shaft, `across` over all, m/s, and `near` what the floor adds, a share a disc. A blade past its stall gives no more."""
-    up = ahead = about_x = about_y = about_z = lift = 0.0
-    for w, p, air, more, (x, y, z), (_ax, ay, az), spin in zip(speeds, pitches(controls), airs, near, ROTOR_AT, SHAFTS, SPINS):
-        thrust = rotor_thrust(p, air, across, w)
-        load = pitched.load(HEAD, pulled(p, air, w), air, rotor_edge(across, w), w)
-        drag, thrust = spin * GEAR * K_DRAG * w * w * load, thrust * more
-        fy, fz, lift = thrust * ay, thrust * az, lift + thrust
-        up, ahead = up + fy, ahead + fz
-        about_x, about_y, about_z = about_x + y * fz - z * fy, about_y + drag * ay - x * fz, about_z + drag * az + x * fy
-    return [0.0, up, ahead], [about_x, about_y, about_z], lift
+    edge = rotor_edge(across, sum(speeds) / len(speeds))
+    return [(rotor_thrust(p, air, across, w) * more, GEAR * K_DRAG * w * w * pitched.load(HEAD, pulled(p, air, w), air, edge, w))
+            for w, p, air, more in zip(speeds, pitches(controls), airs, near)]
+
+
+def pushed(rows, shafts=SHAFTS, spots=ROTOR_AT):
+    """(the rotors' push on the frame, N, and its moment about the middle, N m, both in the frame's axes; their thrust in all, N) of each rotor's (thrust, drag) of `rows` along its shaft
+    of `shafts`, at its hub of `spots`: as they are drawn, or as the arms give (`arms`)."""
+    px = py = pz = mx = my = mz = lift = 0.0
+    for (thrust, drag), (ax, ay, az), (x, y, z), spin in zip(rows, shafts, spots, SPINS):
+        fx, fy, fz, turns = thrust * ax, thrust * ay, thrust * az, spin * drag
+        px, py, pz, lift = px + fx, py + fy, pz + fz, lift + thrust
+        mx, my, mz = mx + y * fz - z * fy + turns * ax, my + z * fx - x * fz + turns * ay, mz + x * fy - y * fx + turns * az
+    return [px, py, pz], [mx, my, mz], lift
 
 
 def row_from_payload(payload, base=None):

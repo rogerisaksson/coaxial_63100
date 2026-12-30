@@ -200,6 +200,14 @@ def test_a_crafts_own_seat_stops_where_its_motors_do(report):
     rolled = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
     report.check('and its picture is turned level in a frame on its side: no servo rolls it', abs(gimbal.step(aim, rolled, (0.0, 0.0, 11.0), dt, seat, rolled)[2]) < 0.05,
                  str(gimbal.step(aim, rolled, (0.0, 0.0, 11.0), dt, seat, rolled)))
+    two, sight = seat._replace(paired=True), (0.3, -0.1, 0.0)
+    way = gimbal._along(*sight[:2])
+    told = {m: gimbal.ranged((0.0, 2.0, 0.0), sight, tuple(o + m * w for o, w in zip((0.0, 2.0, 0.0), way)), two) or (0.0, 0.0) for m in (5.0, 10.0, 20.0)}
+    report.check('two eyes tell how far off a thing is, a quarter as surely twice as far', all(abs(far - m) <= off for m, (far, off) in told.items())
+                 and 3.9 < told[20.0][1] / told[10.0][1] < 4.1 and 0.1 < told[10.0][1] < 0.15, str(told))
+    aside = gimbal._along(sight[0] + math.radians(40.0), sight[1])
+    report.check('and nothing of what either does not see, nor does one eye', gimbal.ranged((0.0, 2.0, 0.0), sight, tuple(o + 9.0 * w for o, w in zip((0.0, 2.0, 0.0), aside)), two) is None
+                 and gimbal.ranged((0.0, 2.0, 0.0), sight, way, seat) is None, '')
     eye = gimbal.lens((1.0, 2.0, 3.0), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), seat.mount)
     report.check('its lens is where it sits; a craft with no seat of its own has the shared one', all(abs(a - b) < 1e-12 for a, b in zip(eye, (1.0, 1.99, 3.4))) and gimbal.seated('quad') is gimbal.SHARED, str(eye))
 

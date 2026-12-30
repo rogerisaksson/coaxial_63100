@@ -168,7 +168,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
                         see=see, lens=lens, posed_fn=lambda p, r, dense, layer: _posed(p, r, dense, layer, clock), discs_fn=_discs,
                         arrows_fn=lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
-                        course_mod=field, wind=wind, clock=clock, clear=GLASS, mount=SEAT.mount)
+                        course_mod=field, wind=wind, clock=clock, clear=GLASS, seat=SEAT)
 
 
 def warm(lit=None):

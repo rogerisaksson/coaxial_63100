@@ -181,8 +181,9 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     return {rc: (BRAILLE + bits, packed(rgb)) for rc, (bits, rgb) in cells.items()}
 
 
-def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: float = 0.0) -> tuple:
-    """`(title, note)` for the docked gimbal inset: blinking `REC`/`TRK`/`RF!`, FOV, and SMPTE timecode."""
+def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: float = 0.0, told=None) -> tuple:
+    """`(title, note)` for the docked gimbal inset: blinking `REC`/`TRK`/`RF!`, FOV, and SMPTE timecode; the gate and how far off it is, `dist_m`, or as two eyes have `told` it,
+    or the ground amid their sight: (m, how far off that may be, m)."""
     t = 0.0 if clock is None else max(0.0, float(clock))
     blink = int(t * 2.0) % 2 == 0
     if rf_stress > 0.25 and not blink:
@@ -192,7 +193,9 @@ def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: fl
     mins, rem = divmod(int(t), 60)
     ff = int((t - int(t)) * 30.0) % 30  # known(the SMPTE timecode at 30 frames a second)
     tc = '%02d:%02d:%02d' % (mins % 100, rem, ff)
-    if gate is not None and dist_m is not None:
+    if told is not None:
+        note = '%s  %s  %.1f\u00b1%.1fm' % (tc, 'GROUND' if gate is None else 'GATE %d' % int(gate), *told)
+    elif gate is not None and dist_m is not None:
         note = '%s  GATE %d  %.0fm' % (tc, int(gate), float(dist_m))
     else:
         note = '%s  OPTICAL' % tc

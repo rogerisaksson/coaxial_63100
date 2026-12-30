@@ -24,6 +24,14 @@ mount = [0.0, -0.07, 0.12]
 tilt_deg = 8.0
 tilts_deg = [-70.0, 35.0]
 
+# The stereo board a craft with eyes of its own looks through, an IMX219-83: how far apart its lenses are, m; how wide each sees, across and up, deg; the
+# px of a row of that read two by two; how near a match of the two pictures is, px: the robot's own over ten looks (`machine/eyes/stereo`).
+[shared.stereo]
+base_m = 0.060
+sees_deg = [73.0, 50.0]
+wide_px = 1640
+match_px = 0.08
+
 [quadcopter]
 rotors = 4
 propeller = "APC_16x14E"

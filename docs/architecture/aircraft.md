@@ -46,6 +46,8 @@ says what the module does not.
 | --- | --- |
 | heliquad | a quad of variable pitch, 8.9 kg on four 63100 drives in one hull, a belt to each rotor: one speed, each rotor's pitch by its servo, either way up |
 | heliquad/airframe | the heliquad's numbers compiled from `heliquad.lisp`, a rotor's thrust, the four's push and moment, the drives' loads, the MuJoCo XML |
+| heliquad/arms | `Arms`: what the four hubs' loads move, stepped by `flexed`, and where each shaft points then |
+| heliquad/flex_rows | those modes at its four discs, written by `tools/render/heliquad_flexed.py --write` |
 | heliquad/law | the heliquad's `Core` on the helicopter's planner, a line's row told to it whole |
 | heliquad/line_rows | the kept show's figures, written by `tools/sim/heliquad_lines.py --write` |
 

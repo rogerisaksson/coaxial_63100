@@ -65,6 +65,9 @@ def blend(a, b, k):
             frame[key] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(fa[key], fb[key]))
     if _both(fa, fb, 'aim'):
         frame['aim'] = _blend_aim(fa['aim'], fb['aim'], k)
+    if _both(fa, fb, 'flex'):
+        was, now = fa['flex'], fb['flex']
+        frame['flex'] = dict(now, turn=was['turn'] + (now['turn'] - was['turn']) * k, move=was['move'] + (now['move'] - was['move']) * k)
     span = (b['t'] - a['t']) * k
     out: dict[str, Any] = {'frame': frame, 'rotors': [_blend_rotor(ra, rb, k, span) for ra, rb in zip(a['rotors'], b['rotors'])]}
     if _both(a, b, 'heading'):

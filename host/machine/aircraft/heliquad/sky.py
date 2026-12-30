@@ -4,7 +4,8 @@ import math
 from machine.aircraft import quad
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.heliquad.airframe import (BODY_CDA, COLL_RAD, DISC_M, DRIVE_ROTORS, FOOT_M, GEAR, GRAZE_M, RHO, ROTOR_AT, ROTOR_DRAGS,
-                                                ROTOR_R, ROTOR_TURNS, SHAFTS, SKID_M, SPINS, STILL, drive_loads, mjcf, pitches, pushed)
+                                                ROTOR_R, ROTOR_TURNS, SHAFTS, SKID_M, SPINS, STILL, drive_loads, mjcf, pitches, pushed, rotored)
+from machine.aircraft.heliquad.arms import Arms
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.weather import wind_at
 
@@ -22,8 +23,12 @@ class Sky(hsky.Sky):
     whips = 0.0
 
     def __init__(self, things=()):
-        self.ahead = 0.0
+        self.ahead, self.gave = 0.0, Arms()
         hsky.init_sky(self, mjcf(things), SKID_M + FOOT_M, {'disc%d' % k: GRAZE_M for k in range(len(ROTOR_AT))})
+
+    def reset(self, at=(0.0, 0.0)):
+        super().reset(at)
+        self.gave.reset()
 
     def _rubbed(self, place):
         """A blade's tip on the floor at `place` (`quad.Sky._rubbed`), going there at its own rotor's speed besides: the rotor's whose hub is nearest, that turns against its drag
@@ -46,6 +51,8 @@ class Sky(hsky.Sky):
         out['pitch'] = [COLL_RAD * p for p in pitches(self.controls)]
         mean = math.sqrt(sum(w * w for w in self.speeds) / len(self.speeds))
         out['drives'], out['speeds'] = self.speeds, (mean, mean)
+        if copy:                                                    # a picture's: how far the arms have given at each hub
+            out['flex'] = self.gave.told()
         return out
 
     def _airs(self, wind, air):
@@ -70,12 +77,16 @@ class Sky(hsky.Sky):
         rx, ry, rz = xm[3:6]
         up = ry if controls[0] >= 0.0 else -ry                     # each disc's own height over the floor, along its wake
         near = [quad.ground((height + rx * x + ry * y + rz * z) / up if up > 0.0 else 0.0, ROTOR_R) for x, y, z in ROTOR_AT]
-        airs = self._airs(wind, air)
-        push, moment, self.lift = pushed(speeds, controls, airs, across, near)
+        shafts, spots, goes = self.gave.stands()
+        airs = [through + go for through, go in zip(self._airs(wind, air), goes)]
+        rows = rotored(speeds, controls, airs, across, near)
+        push, moment, self.lift = pushed(rows, shafts, spots)
+        steps = max(1, int(round(dt / STEP_S)))
+        self.gave.step(rows, speeds, self._qv[3:6], steps)
         self.share = (airs, across, sum(speeds) / len(speeds))
         self.ahead, dk = push[2], 0.5 * RHO * BODY_CDA
         ab0, ab1, ab2 = (g * m for g, m in zip(self.gives, moment))
-        for _ in range(max(1, int(round(dt / STEP_S)))):
+        for _ in range(steps):
             aside, lift, _ahead = push
             ax, ay, az = (self.ahead * r for r in (xm[2], xm[5], xm[8]))
             self._substep(aside, lift, *wind, dk, ab0, ab1=ab1, ab2=ab2, px=ax, py=ay, pz=az)
