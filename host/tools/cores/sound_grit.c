@@ -38,19 +38,19 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_THUDS    3.0f
 /* Blades broken on something, that whip what lies about: how often a turn, and how loud by their tips' speed, Pa at 1 m for a m/s; the least of a hit's and what
    the hardest have more, a share; how much of it the blade itself rings with. */
-#define SD_WHIPS_A_TURN 1.0
-#define SD_WHIPS        0.45
+#define SD_WHIPS_A_TURN 0.6
+#define SD_WHIPS        0.35
 #define SD_LIGHT        0.35f
 #define SD_HARD         2.2f
 #define SD_CRACKS       0.5f
 /* What breaks as it strikes, skin, blades and plastic, a burst of small cracks and their bits over the ground: how many a second at the most, how loud a
-   large one is, Pa at 1 m, how soon they are fewer by e, s; what each hit after breaks anew by how hard it is, a share, and what of the rest it takes; how loud
-   the skin gives way under them, duller, Pa at 1 m. */
+   large one is, Pa at 1 m, how soon they are fewer by e, s; how many of the hits after it break something more, a share, and what of all there is to break
+   each of those takes: a few, one by one, and then nothing is left; how loud the skin gives way under them, duller, Pa at 1 m. */
 #define SD_SHARDS     1800.0
 #define SD_SHARD_PA   14.0
-#define SD_SHATTERS_S 0.45
-#define SD_ANEW       0.3
-#define SD_SPENT      0.04
+#define SD_SHATTERS_S 0.07
+#define SD_ANEW       0.35
+#define SD_SPENT      0.25
 #define SD_SPLITS     45.0
 /* A uniform word's over the half of its span. */
 #define SD_A_HALF 4.6566129e-10f
@@ -184,8 +184,9 @@ static bool sd_whipped(sd_engine_t *e)
     f->dice = x;
     f->thud[0] += loud;
     f->loose.blows[0][x % SD_GRAINED] += SD_CRACKS * loud;
-    f->breaks = fmin(1.0, f->breaks + ((SD_ANEW * (double)hard) * f->unbroken));
-    f->unbroken *= 1.0 - SD_SPENT;
+    const bool more = (f->unbroken > SD_SPENT) && (((double)((x >> 8U) & 0xFFFFU) / 65536.0) < SD_ANEW);
+    f->breaks = more ? f->unbroken : f->breaks;
+    f->unbroken -= more ? (SD_SPENT * f->unbroken) + (0.5 * SD_SPENT * SD_SPENT) : 0.0;
   }
   return hits;
 }

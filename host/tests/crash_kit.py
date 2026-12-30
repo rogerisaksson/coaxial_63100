@@ -8,8 +8,12 @@ import numpy as np
 DOWN_S, FALLS_M_S, ROLLS_RAD_S, WRECK_S, OVER, STILL_S = 6.0, 6.0, 6.0, 4.0, 0.6, 0.1
 #: What a film of one has: its knocks a second, the least and the most; how much further apart the widest tenth of them are than the middle one, times.
 KNOCKS, APART = (12.0, 90.0), 2.0
-#: How far the loudest of a tenth of a second stands over its middle at the most: 40 to 280 times where nothing broke between the hits.
-PART_S, CREST = 0.1, 25.0
+#: What breaks is heard as a noise, a hit as a knock: the quietest third of so long a stretch, s, over so many Hz, is up so many times on the last one's and no
+#: less than so much of the strike's own.
+BREAK_S, QUIETEST, BREAK_HZ, BREAK_UP, BREAK_OF = 0.05, 30, 4000.0, 1.6, 0.2
+#: How often something breaks after the strike, the least and the most, and for how much of the time the blades turn: a few, one by one. As a carpet of them
+#: they were 10 to 14, 48 to 100 % of the time; with none, 1. How many knocks come after the last at the least.
+BREAKS, BREAKING, ONWARD = (2, 6), 0.4, 5
 #: A knock is so much over the middle of what is heard, times, and no nearer the last than so, s; the loudness is read so finely, s; what of the sound knocks, over so many Hz.
 OVER_REST, NEAREST_S, FINE_S, HIGH_HZ = 2.2, 0.004, 0.0005, 900.0
 
@@ -55,9 +59,9 @@ def _heard(rows):
     return np.concatenate(out).reshape(-1, 2).mean(axis=1), sound.RATE
 
 
-def _high(x, rate):
-    """How loud what is over HIGH_HZ is, each FINE_S."""
-    high = np.fft.irfft(np.fft.rfft(x) * (np.fft.rfftfreq(len(x), 1.0 / rate) > HIGH_HZ), len(x))
+def _high(x, rate, over=HIGH_HZ):
+    """How loud what is `over` so many Hz is, each FINE_S."""
+    high = np.fft.irfft(np.fft.rfft(x) * (np.fft.rfftfreq(len(x), 1.0 / rate) > over), len(x))
     fine = int(rate * FINE_S)
     return np.sqrt((high[:len(high) // fine * fine].reshape(-1, fine) ** 2).mean(axis=1))
 
@@ -71,8 +75,17 @@ def _knocks(loud):
     return np.array(found) * FINE_S
 
 
+def _breaks(loud, till):
+    """When something breaks after the strike, s, and for how much of the time `till` then that is heard, a share."""
+    fine = int(BREAK_S / FINE_S)
+    floor = np.percentile(loud[:len(loud) // fine * fine].reshape(-1, fine), QUIETEST, axis=1)
+    on = floor > BREAK_OF * floor[0]
+    return (np.flatnonzero(on[1:] & (floor[1:] > BREAK_UP * floor[:-1])) + 1) * BREAK_S, on[:int(till / BREAK_S)].mean()
+
+
 def test_a_helicopter_that_strikes_clatters(report):
-    """The page's 700 thrown at the floor: over on its side by its own blade, its motor on a while longer, its blades whipping at no beat till they stand."""
+    """The page's 700 thrown at the floor: over on its side by its own blade, its motor on a while longer; a few things break, one by one, and its blades whip on at
+    no beat till they stand."""
     from terminal.views.helicopter import wreck
     from terminal.views.quad import drives
     rows = _struck()
@@ -82,11 +95,14 @@ def test_a_helicopter_that_strikes_clatters(report):
     report.check('its drive is on a while after, then let go', abs(max(on) - wreck.STUCK_S) < 0.1, '%.2f s' % max(on))
     still = min((t for t, rpm, *_rest in rows if abs(rpm) < 1.0), default=math.inf)
     report.check('its head comes to a stand before it is put back', still < WRECK_S - STILL_S, '%.2f s' % still)
-    loud = _high(*_heard(rows))
-    knocks = _knocks(loud)
+    heard = _heard(rows)
+    knocks = _knocks(_high(*heard))
     whips = knocks[knocks < wreck.STUCK_S]
     gaps, often = np.diff(whips), len(whips) / wreck.STUCK_S
     report.check('its blades knock as often as a film of one has it', KNOCKS[0] < often < KNOCKS[1], '%.0f a second' % often)
-    crests = [part.max() / np.median(part) for part in np.split(loud[:int(wreck.STUCK_S / PART_S) * int(PART_S / FINE_S)], int(wreck.STUCK_S / PART_S))]
-    report.check('and between them it shatters: no silence there', np.median(crests) < CREST, '%.0f times the middle at the most, a film of one 5 to 18' % np.median(crests))
     report.check('and at no beat', np.percentile(gaps, 90) > APART * np.median(gaps), '%.0f ms, the widest tenth %.0f' % (1e3 * np.median(gaps), 1e3 * np.percentile(gaps, 90)))
+    breaks, breaking = _breaks(_high(*heard, BREAK_HZ), still)
+    report.check('a few things break after the strike, one by one', BREAKS[0] <= len(breaks) <= BREAKS[1] and breaking < BREAKING,
+                 'at %s s, heard %.0f %% of the time' % (' '.join('%.2f' % s for s in breaks), 100.0 * breaking))
+    onward = int((knocks > breaks[-1] + 2.0 * BREAK_S).sum()) if len(breaks) else 0
+    report.check('and its blades whip on after the last of them', onward >= ONWARD, '%d knocks more' % onward)

@@ -148,15 +148,17 @@ upright on its skids. A film of one stuck on a full throttle has no knock before
 strikes, then 12 to 58 a second for as long as its motor turned it, 5 to 90 ms apart
 and at no beat.
 
-- The board does not know at once: the drive goes on at the speed it was asked for 2.5 s,
-  on all 90 A, then is let go. The broken blades hit something about once a turn, each turn
-  takes 3 % of what the head holds, and their stumps drag it to a stand in 3.7 s.
+- The board does not know at once: the drive goes on at the speed it was asked for 1.2 s,
+  on all 90 A, then is let go. The broken blades hit something every other turn or so, each
+  turn takes 3 % of what the head holds, and their stumps drag it to a stand in 2.6 s.
 - The first blade to go throws the frame over. Two things held it upright that a broken head
   has not: the disc's bearing on the ground, and the blades' own hold of the mast.
 - 30 to 66 knocks a second then, but each out of silence: the loudest of a tenth of a second
   stood 40 to 280 times over its middle, 5 to 18 in the film. What breaks was not there. A
-  burst of small cracks as it strikes and the skin's duller ones, each hit breaking less of
-  what is left, bring that to 7 to 17, and the hits to 3.2 to 3.8 times the rest: 2.4 to 4.5.
+  burst of small cracks at every hit brought that to 7 to 17 and was heard as too much, a
+  carpet for 48 to 100 % of the time the blades turned. The strike breaks something and four
+  hits after it at the most, each less, nine wrecks in ten within 1.3 s: heard a quarter of
+  the time, and the blades whip on alone till they stand.
 
 ## What stands about it
 

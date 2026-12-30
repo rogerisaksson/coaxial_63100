@@ -13,7 +13,7 @@ import random
 from terminal.views.quad import drives, flight as qflight
 
 #: How long the drives are on after a strike, s; how often a head's blades hit something, times a turn; how much of a blow is up, a share of it along the ground.
-STUCK_S, HITS_A_TURN, UPWARD = 2.5, 1.0, 0.6
+STUCK_S, HITS_A_TURN, UPWARD = 1.2, 0.6, 0.6
 #: What the frame is thrown by as the first blade goes, N s: a third of what a blade of 0.18 kg holds whose middle goes at 90 m/s. By the later hits alone a
 #: helicopter stood on its skids through all of it.
 BREAKS_NS = 5.5
