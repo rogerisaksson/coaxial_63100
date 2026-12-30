@@ -258,6 +258,10 @@ class Drive:
         """Anchor the slowest Cauer node to sampled NTC board temperature (deg C)."""
         self.lib.drv_set_pcb_temp(self.h, ctypes.c_float(t_ntc))
 
+    def set_leg_path(self, k_per_w):
+        """Lay the junction observer's way out as the board is mounted: a leg's switches', K/W."""
+        self.lib.drv_set_leg_path(self.h, ctypes.c_float(k_per_w))
+
     def set_wep(self, gamma_wep):
         """Set continuous War Emergency Power override in [0, 1]."""
         self.lib.drv_set_wep(self.h, ctypes.c_float(gamma_wep))

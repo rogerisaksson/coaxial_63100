@@ -99,6 +99,8 @@ class SimulatedThermal(ThermalControl):
         self.derate_to: Optional[Callable[[float], None]] = None
         #: The drive told the grant of emergency power, on or off (`wep_to` in board_thermal.c): its own ceiling.
         self.wep_to: Optional[Callable[[bool], None]] = None
+        #: The drive told what its own junction observer stands on (`poll_step` in board_thermal.c): the NTC, a leg's way out.
+        self.warm_to: Optional[Callable[[float, float], None]] = None
         self.speed_of: Callable[[], float] = lambda: 0.0
         self.clamp_of: Callable[[], float] = lambda: 0.0
         self._app = thermal_app.STILL
@@ -120,6 +122,7 @@ class SimulatedThermal(ThermalControl):
         self._cycle = None
         self.wired: Any = None
         self._row_buf = (ctypes.c_float * len(stand.ROW))()
+        self._warm_buf = (ctypes.c_float * 1)(), (ctypes.c_float * 1)()
         self._out_buf = (ctypes.c_float * 3)()
         self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
         name = self._resolve(situation)
@@ -170,6 +173,7 @@ class SimulatedThermal(ThermalControl):
                     self.derate_to(out[0])
                 if live:
                     self._granted()
+                    self._warmed()
                 if live and out[1] and self.gate is not None:
                     self.gate()
                 if self._tour:
@@ -183,6 +187,14 @@ class SimulatedThermal(ThermalControl):
         stood at its silicon's most for good, or - as here before - never left its continuous ceiling."""
         if self.wep_to is not None:
             self.wep_to(self._lib.world_stand_wep_left(self._slot) > 0)
+
+    def _warmed(self):
+        """What the drive's own junction observer stands on, told the drive as a board's poll does: never told, it stood on a
+        laminate at 25 C with no heatsink, whatever the board was."""
+        if self.warm_to is not None:
+            ntc_c, leg_k_per_w = self._warm_buf
+            self._lib.world_stand_drive(self._slot, ntc_c, leg_k_per_w)
+            self.warm_to(ntc_c[0], leg_k_per_w[0])
 
     def _view(self, what):
         with self._lock:

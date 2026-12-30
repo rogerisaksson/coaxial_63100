@@ -97,6 +97,7 @@ DRIVE_THERMAL_SPEC = (
     ('DRIVE_TH_FSW_MIN_FLOOR_HZ', '500.0f'),
     ('DRIVE_TH_R_DS0_FLOOR_OHM', '1e-6f'),
     ('DRIVE_TH_R_TH_FLOOR_KW', '1e-5f'),
+    ('DRIVE_TH_LEG_STILL_KW', '12.0f'),
     ('DRIVE_TH_C_TH_FLOOR_JK', '1e-6f'),
 )
 

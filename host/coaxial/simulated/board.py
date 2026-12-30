@@ -149,6 +149,7 @@ class SimulatedBoard:
         # And the throttle: the drive's clamp and the compares' duty.
         self.thermal.derate_to = self._derate_drive
         self.thermal.wep_to = self._grant_drive
+        self.thermal.warm_to = self._warm_drive
         self.thermal.clamp_of = self.drive.clamp
         self.thermal.duty = self._effective_duty
         self.thermal.wired = (
@@ -212,6 +213,11 @@ class SimulatedBoard:
         as `_derate_drive`."""
         drive = self.drive
         drive.wep_to(on)
+
+    def _warm_drive(self, ntc_c, leg_k_per_w):
+        """The drive told what its junction observer stands on, as `_derate_drive`."""
+        drive = self.drive
+        drive.warmed_to(ntc_c, leg_k_per_w)
 
     def _effective_duty(self):
         """What the compares hold, as a fraction of the period."""

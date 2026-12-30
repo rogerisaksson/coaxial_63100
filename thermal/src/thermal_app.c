@@ -139,3 +139,8 @@ void thermal_application(thermal_cfg_t *cfg, thermal_app_t app)
     app_stage_body(cfg, app, app_laminate(cfg, app));
   }
 }
+
+float thermal_leg_path(const thermal_cfg_t *cfg)
+{
+  return fmaxf(fmaxf(cfg->r_edge[0], cfg->r_edge[1]), cfg->r_edge[2]);
+}

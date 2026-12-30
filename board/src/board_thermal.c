@@ -297,6 +297,7 @@ static void poll_step(uint32_t now, uint32_t span)
   {
     Board_DriveSetPcbTemp(seen.ntc_c);
   }
+  Board_DriveSetLegPath(thermal_leg_path(&board_thermal_s.run.base));
 
   /* In slices, the envelope on every one and the STO chain's pump fed between them. */
   const uint32_t most = THERMAL_CATCHUP_MS * board_thermal_s.haste;

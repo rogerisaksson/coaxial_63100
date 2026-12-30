@@ -183,7 +183,7 @@ class BoardC(Machine):
         """The board powered on, its chain charged, a pair's current told its joint and its loop wired to ask one."""
         self.lib = native_library.copied(native_library.libraries()[0])
         native_board.Board(self.lib, native.afe_values(), 1)
-        self.lib.Board_DriveWep.restype = ctypes.c_float
+        self.lib.Board_DriveWep.restype = self.lib.Board_DriveCeiling.restype = ctypes.c_float
         self.board = b = Board(Wire(self.lib))
         b.probe()
         b.afe.on()

@@ -1009,6 +1009,16 @@ void Board_DriveSetPcbTemp(float t_pcb_c)
   (void)t_pcb_c;
 }
 
+void Board_DriveSetLegPath(float k_per_w)
+{
+  (void)k_per_w;
+}
+
+float Board_DriveCeiling(void)
+{
+  return 0.0f;
+}
+
 bool Board_PwmSetPeriod(uint16_t arr)
 {
   (void)arr;

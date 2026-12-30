@@ -367,6 +367,10 @@ void drive_thermal_lay(drive_t *d);
 /** Anchor the slowest Cauer node boundary to sampled PCB temperature `t_ntc` (deg C). */
 void drive_set_pcb_temp(drive_t *d, float t_ntc);
 
+/** Lay the junction observer's way out as the board is mounted: `k_per_w` a leg's switches' into what the NTC reads,
+    K/W, the thermal network's edge of a leg. Nought, less or no number: as it was. */
+void drive_set_leg_path(drive_t *d, float k_per_w);
+
 /** Set the continuous War Emergency Power escalation parameter `gamma_wep` in [0, 1]. */
 void drive_set_wep(drive_t *d, float gamma_wep);
 

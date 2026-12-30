@@ -562,6 +562,16 @@ void Board_DriveSetPcbTemp(float t_ntc)
   drive_set_pcb_temp(&s.drive, t_ntc);
 }
 
+void Board_DriveSetLegPath(float k_per_w)
+{
+  drive_set_leg_path(&s.drive, k_per_w);
+}
+
+float Board_DriveCeiling(void)
+{
+  return s.drive.th.i_max_dyn;
+}
+
 /** The period the law asks for, landed where another runs: the ticks this period's duties are of. */
 static inline float period_laid(void)
 {

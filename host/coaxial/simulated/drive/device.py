@@ -283,6 +283,14 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         with self._lock:
             self._law.set_wep(1.0 if on else 0.0)
 
+    def warmed_to(self, ntc_c, leg_k_per_w):
+        """Board_DriveSetPcbTemp's twin and Board_DriveSetLegPath's: what the law's own junction observer stands on - the
+        NTC as last read, C, not a number where none is - and a leg's switches' way out, K/W."""
+        with self._lock:
+            if not math.isnan(ntc_c):
+                self._law.set_pcb_temp(ntc_c)
+            self._law.set_leg_path(leg_k_per_w)
+
     def derate_to(self, factor):
         """Board_DriveDerate: the clamp scaled, 0..1 - never raised."""
         derate = max(0.0, min(1.0, factor))

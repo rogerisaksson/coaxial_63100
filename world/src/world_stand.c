@@ -176,6 +176,19 @@ uint32_t world_stand_wep_left(int i)
   return left;
 }
 
+void world_stand_drive(int i, float *ntc_c, float *leg_k_per_w)
+{
+  const world_stand_t *b = at(i);
+
+  *ntc_c = NAN;
+  *leg_k_per_w = 0.0f;
+  if (b != NULL)
+  {
+    *ntc_c = b->seen.ntc_c;
+    *leg_k_per_w = thermal_leg_path(&b->run.base);
+  }
+}
+
 void world_stand_every(int i, uint32_t every_ms)
 {
   world_stand_t *b = at(i);

@@ -479,6 +479,11 @@ API void drv_set_pcb_temp(drive_t *d, float t_ntc)
   drive_set_pcb_temp(d, t_ntc);
 }
 
+API void drv_set_leg_path(drive_t *d, float k_per_w)
+{
+  drive_set_leg_path(d, k_per_w);
+}
+
 API void drv_set_wep(drive_t *d, float gamma_wep)
 {
   drive_set_wep(d, gamma_wep);

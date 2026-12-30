@@ -21,6 +21,9 @@ MODEL_STEP_S = 0.1
 UNTOLD = ('a break', 'a while')
 #: The grant of emergency power, told the board's thermal and its stand-in's alike.
 GRANT = 'emergency power'
+#: What a board is mounted in, its drive's junctions freer each time: by so much at the least in the 25 ms they look ahead, cold;
+#: the thermometers read this often, s, and so many times; how near one the two let as much, a share: their NTCs' own readings.
+MOUNTED, MORE, SAMPLED_S, SAMPLES, ALIKE = ('still', 'air_sink', 'joint'), 1.03, 0.5, 3, 0.97
 #: A turn of the shaft, deg.
 TURN_DEG = 360.0
 #: The setpoint both loops ask a current for, their shafts elsewhere, deg.
@@ -232,6 +235,47 @@ def test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock(report):
                  all(said == [False, True, False] for said in told.values()), told)
 
 
+def _ceilings(machine, ceiling, sleep):
+    """[the amps `machine`'s junctions let its drive carry: bare in still air, then as a craft's board and a joint's], each a few
+    of its thermometers' samples on, its drive holding an ampere: a drive that is off reckons no junction."""
+    machine.board.thermal.configure(sample_every_s=SAMPLED_S)
+    for word in ('gates on', 'the drive holds'):
+        machine.tell(word)
+    out = []
+    for app in MOUNTED:
+        machine.board.thermal.configure(application=app)
+        for _ in range(SAMPLES):
+            sleep(SAMPLED_S)
+            machine.board.thermal.state()
+        out.append(ceiling())
+    return out
+
+
+def test_a_heatsink_is_the_drives_too(report):
+    """What a board is mounted in is what its drive's own junction observer sheds its heat by, and the board's NTC what
+    that stands on: on the board's C, and on its stand-in. Told neither, a drive stood at 55 A under a heatsink whose
+    board said 90."""
+    stand_in, told = StandIn(), {}
+    try:
+        law = stand_in.board.drive._law
+        told['the stand-in'] = _ceilings(stand_in, lambda: law.thermal_state()['i_max_dyn'], stand_in.board.host_clock.sleep)
+    finally:
+        stand_in.close()
+    try:
+        board = Stage()
+    except imaged.Unmapped:
+        board = None
+    if board is not None:
+        try:
+            told['the board'] = _ceilings(board, board.lib.Board_DriveCeiling, board.board.transport.sleep)
+        finally:
+            board.close()
+    for which, (bare, craft, joint) in told.items():
+        report.check('%s: a heatsink is its drive\'s too' % which, MORE * bare < craft and MORE * craft < joint, [round(a, 1) for a in told[which]])
+    amps = list(told.values())
+    report.check('and both let as much', all(abs(a / b - 1.0) < 1.0 - ALIKE for a, b in zip(amps[0], amps[-1])), told)
+
+
 TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told,
          test_a_chain_told_its_seconds_recovers_on_them_alone, test_a_thermal_told_its_seconds_runs_on_them_alone,
-         test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock)
+         test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock, test_a_heatsink_is_the_drives_too)

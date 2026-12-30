@@ -72,6 +72,7 @@
 #define DRIVE_TH_FSW_MIN_FLOOR_HZ  500.0f
 #define DRIVE_TH_R_DS0_FLOOR_OHM   1e-6f
 #define DRIVE_TH_R_TH_FLOOR_KW     1e-5f
+#define DRIVE_TH_LEG_STILL_KW      12.0f
 #define DRIVE_TH_C_TH_FLOOR_JK     1e-6f
 
 #endif /* DRIVE_DEFAULTS_H */

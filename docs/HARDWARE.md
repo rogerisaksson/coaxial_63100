@@ -206,6 +206,15 @@ layouts), taken up with later fields at defaults.
   the legs, a cotton tee on the trunk and arms, ventilated by limb speed)
   scales the ambient air path seen by the thermal/WEP observer.
   `test_thermal_core` and `test_thermal_app` hold the Python mirrors to the C.
+- **The drive's own junctions (`drive_thermal.c`)**: beside that observer the
+  current loop has its own, three nodes from a leg's worst switch to what the
+  NTC reads, and folds its clamp at `125 C`. `board_thermal.c` tells it, a poll,
+  the NTC and a leg's way out as the board is mounted (`thermal_leg_path`:
+  `12 K/W` in still air, `5.1` under the heatsink on a craft, `2.8` on a joint):
+  the silicon's `0.5 K/W` stands, the rest of the chain goes by that. Told the
+  laminate alone, every craft's drive stood at `55 A` while its board said `90`.
+  `test_drive_core` holds the chain, `test_walked` the board and its stand-in
+  alike.
 
 ## Other
 

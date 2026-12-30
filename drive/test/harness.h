@@ -51,6 +51,7 @@ API void drv_thermal_params_get(const drive_t *d, float *v, int n);
 API void drv_thermal_params_set(drive_t *d, const float *v, int n);
 API void drv_thermal_init(drive_t *d, float t_pcb);
 API void drv_set_pcb_temp(drive_t *d, float t_ntc);
+API void drv_set_leg_path(drive_t *d, float k_per_w);
 API void drv_set_wep(drive_t *d, float gamma_wep);
 API int drv_thermal_state_count(void);
 API void drv_thermal_state(const drive_t *d, float *v, int n);
