@@ -49,7 +49,7 @@ def _untimed_files(sources, includes):
 
 @functools.cache
 def library():
-    """The probe built once for its sources', wbc_gmo.c's and the headers' bytes (`build.cached`), loaded: the
+    """The probe built once for its sources' and what they include, wbc_gmo.c among them (`build.cached`), loaded: the
     robot's library's sources and flags (`tools.cores.wbc.library`), gmo_probe.c in wbc_gmo.c's place."""
     included = {os.path.normcase(p) for p in OBSERVER}
     sources = [SOURCE] + [p for p in built(SOURCES) if os.path.normcase(p) not in included]
@@ -57,11 +57,7 @@ def library():
     extra = list(FLAGS) + ['-finstrument-functions',
                            '-finstrument-functions-exclude-file-list=' + ','.join(_untimed_files(sources, includes)),
                            '-finstrument-functions-exclude-function-list=' + ','.join(UNTIMED)]
-    heads = build.headers(build.beside(sources, includes))
-    for path in OBSERVER:
-        with open(path, 'rb') as f:
-            heads += f.read()
-    path, _warnings = build.cached(sources, includes, 'gmo_probe', extra, heads)
+    path, _warnings = build.cached(sources, includes, 'gmo_probe', extra)
     return ctypes.CDLL(path)
 
 

@@ -23,7 +23,7 @@ def test_a_comment_builds_nothing(report):
     with tempfile.TemporaryDirectory(dir=folder) as top:
         def named(text, header='#define K 1\n'):
             """The library's path of a source and a header of this tree's."""
-            for name, says in (('named.c', text), ('named.h', header)):
+            for name, says in (('named.c', '#include "named.h"\n' + text), ('named.h', header)):
                 with open(os.path.join(top, name), 'w', encoding='ascii', newline='\n') as f:
                     f.write(says)
             return build.library_path([os.path.join(top, 'named.c')], [top], 'ccode_named')
@@ -49,3 +49,37 @@ def test_a_part_s_c_tells_no_line(report):
     stood = {emit._stood(place) for place in ('/home/runner/work/tree/host/machine/libm.py:40',      # pyright: ignore[reportPrivateUsage]
                                               'D:\\a\\tree\\host\\machine\\libm.py:41', 'C:\\trees\\other\\host\\machine\\libm.py:7')}
     report.check('one note for a file in every tree, at every line', stood == {'machine/libm.py'}, stood)
+
+
+def test_a_library_is_told_by_what_it_reads(report):
+    """`ccode.included`: the headers a source includes, one through another, beside it or in a folder, and no other: a part that
+    reads four of a folder's headers is the same library after a change of a fifth. Where a macro names one, every header of
+    the folders."""
+    from tools.cores import build
+    folder = os.path.join(build.REPO, 'build')
+    os.makedirs(folder, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as top:
+        inc = os.path.join(top, 'inc')
+        os.makedirs(inc)
+
+        def wrote(name, says):
+            """A file of the check's tree."""
+            with open(os.path.join(top, name), 'w', encoding='ascii', newline='\n') as f:
+                f.write(says)
+
+        def named(*asks):
+            """The library's path of a source that asks so."""
+            wrote('reads.c', ''.join('#include %s\n' % ask for ask in asks) + 'int reads;\n')
+            return build.library_path([os.path.join(top, 'reads.c')], [inc], 'ccode_reads')
+        for name, says in (('beside.h', '#include <deep.h>\n'), ('inc/deep.h', '#define D 1\n'), ('inc/other.h', '#define O 1\n'),
+                           ('inc/by.h', '#define BY "deep.h"\n')):
+            wrote(name, says)
+        read, blind = ('"beside.h"', '<math.h>'), ('"by.h"', 'BY')
+        first, told = named(*read), named(*blind)
+        wrote('inc/other.h', '#define O 2\n')
+        unread, blindly = named(*read), named(*blind)
+        wrote('inc/deep.h', '#define D 2\n')
+        deep = named(*read)
+    report.check('a header it does not read builds nothing, one read through another does', unread == first and deep != first,
+                 (first, unread, deep))
+    report.check('one named by a macro: any header of the folders does', blindly != told, (told, blindly))

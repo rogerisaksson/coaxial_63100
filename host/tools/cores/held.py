@@ -67,12 +67,6 @@ def _loaders():
         return _LOADERS[0]
 
 
-@functools.cache
-def _include_bytes():
-    """Header digest bytes for `INCLUDES`, read once per process (`build.headers`)."""
-    return build.headers(INCLUDES)
-
-
 def _key(source):
     """A program's digest, hex: its source's, or a long program's sources' each in turn (`emit.c`)."""
     if isinstance(source, str):
@@ -101,7 +95,7 @@ def cached_path(source, name, matmul):
     builds key it (`build.library_path`), a flag's path as the file system tells paths apart."""
     _texts, _paths, sources, lib_name, extra = _made_of(source, name, matmul)
     try:
-        lib = build.library_path(sources, INCLUDES, lib_name, extra, _include_bytes())
+        lib = build.library_path(sources, INCLUDES, lib_name, extra)
     except OSError:     # a source not yet written
         return None
     return lib if kept_libs.laid(lib) else None
@@ -153,11 +147,10 @@ def _laid(tmp, path):
         let_go(tmp)
 
 
-def built(source, name, matmul, heads=None):
+def built(source, name, matmul):
     """The library of `source` built once, its path: the C kept beside the builds, numpy's matmul
-    built with it where it has one and the libm's far reduction where it calls its sin, cos or tan, named by its source - a process builds any number at once; `heads`
-    its headers' bytes as a round of builds read them (`build.headers`). A long program's sources (`emit.c`) are
-    compiled side by side (`build.build`)."""
+    built with it where it has one and the libm's far reduction where it calls its sin, cos or tan, named by its source - a
+    process builds any number at once. A long program's sources (`emit.c`) are compiled side by side (`build.build`)."""
     texts, paths, sources, lib_name, extra = _made_of(source, name, matmul)
     os.makedirs(os.path.dirname(paths[0]), exist_ok=True)
     for text, path in zip(texts, paths):
@@ -171,7 +164,7 @@ def built(source, name, matmul, heads=None):
         except BaseException:
             let_go(tmp)
             raise
-    return build.cached(sources, INCLUDES, lib_name, extra, heads)[0]
+    return build.cached(sources, INCLUDES, lib_name, extra)[0]
 
 
 def loaded(path, name, batch=False, solves=False):
@@ -277,11 +270,11 @@ def _builds():
     of any kind is its job's `why` and its job told done: a fault this thread did not take (a symbol missing,
     an AttributeError) ended it, left that build's waiters and every build after it waiting for good."""
     from tools.cores import quick
+    fault = None
     try:
         quick.module()
-        heads, fault = build.headers(INCLUDES), None
-    except Exception as e:  # the builds' own headers unread: each build queued told so, none left waiting
-        heads, fault = None, e
+    except Exception as e:  # the glue's build stopped by what is none of a compiler's: each queued told so, none left waiting
+        fault = e
     while True:
         with _LOCK:
             if not _QUEUE:
@@ -291,7 +284,7 @@ def _builds():
         try:
             if fault is not None:
                 raise fault
-            job['lib'] = loaded(built(source, name, matmul, heads), name, solves=solves)
+            job['lib'] = loaded(built(source, name, matmul), name, solves=solves)
         except Exception as e:  # the build's numpy runs on; its why told
             job['why'] = e
         finally:

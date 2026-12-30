@@ -14,7 +14,6 @@ import tempfile
 
 from tools import REPO
 from tools.cores import ccode, shelf
-from tools.cores.ccode import headers
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
 from tools.cores.kept_libs import OUT, laid, named, noted, placeless, pruned, said, told, used
 from tools.dev import arithmetic
@@ -241,18 +240,8 @@ def host():
     return ','.join(sorted(k for k, on in sets.items() if on))
 
 
-def beside(sources, includes):
-    """`includes` and, after them, the folders of `sources` that are none of them: a quoted include is sought beside
-    the file that names it before any -I, so a header there is the library's too (`cached`) - aero_bits.h, beside
-    aero's sources and read by the robot's native board's build, was in no digest, and a change of it built
-    nothing."""
-    known = {os.path.normcase(os.path.abspath(d)) for d in includes}
-    folders = dict.fromkeys(os.path.dirname(os.path.abspath(p)) for p in sources)
-    return list(includes) + [d for d in folders if os.path.normcase(d) not in known]
-
-
-def library_path(sources, includes, name, extra=(), heads=None):
-    """Output shared-library path in `OUT` keyed by flags, host ISA, and the code of its sources and headers (`ccode.of`):
+def library_path(sources, includes, name, extra=()):
+    """Output shared-library path in `OUT` keyed by flags, host ISA, and the code of its sources and of what they include (`ccode`):
     one library for a tree reached by two paths, by two interpreters (`placeless`), or with a comment put right."""
     digest = hashlib.sha1(placeless(FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
@@ -260,17 +249,18 @@ def library_path(sources, includes, name, extra=(), heads=None):
     digest.update((host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         digest.update(ccode.of(path))
-    for forced in (flag for flag in extra if flag.endswith('.h') and os.path.isfile(flag)):     # -include's, in no folder
-        digest.update(ccode.of(forced))
-    digest.update(headers(beside(sources, includes)) if heads is None else heads)
+    forced = [flag for flag in extra if flag.endswith('.h') and os.path.isfile(flag)]       # -include's, in no folder
+    for path in forced:
+        digest.update(ccode.of(path))
+    digest.update(ccode.told([*sources, *forced], includes))
     return os.path.join(OUT, '%s_%s%s' % (named(name), digest.hexdigest()[:12],
                                           '.dll' if os.name == 'nt' else '.so'))
 
 
-def is_built(sources, includes, name, extra=(), heads=None):
+def is_built(sources, includes, name, extra=()):
     """Whether the cached shared library for `sources` and `includes` is already built on disk."""
     try:
-        return laid(library_path(sources, includes, name, extra, heads))
+        return laid(library_path(sources, includes, name, extra))
     except OSError:
         return False
 
@@ -299,14 +289,12 @@ if sys.platform != 'win32':
     os.register_at_fork(after_in_child=_forked)
 
 
-def cached(sources, includes, name, extra=(), heads=None):
+def cached(sources, includes, name, extra=()):
     """(path, warnings) of a library built once for these sources', their headers' and the
     flags' bytes, shared by every process that asks - a stand-in opened in each of a gate's
     suites built it once -, a compiler sought only where none is built yet; built by one process
-    at a time, the others waiting for it (`claimed`). `heads` its headers' bytes where a round of
-    builds read them once (`headers`): read for each of the robot's law's 33 parts, 23 files a part in a
-    thread beside its loop, they held its builds 0.63 s of its first second."""
-    lib = library_path(sources, includes, name, extra, heads)
+    at a time, the others waiting for it (`claimed`)."""
+    lib = library_path(sources, includes, name, extra)
     if laid(lib) or not claimed(lib):
         used(lib)
         return lib, said(lib)
