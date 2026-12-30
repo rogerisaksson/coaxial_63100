@@ -12,7 +12,7 @@ within a plate and under its height. `cut` lists the leg's carbon tubes, cut to 
 leg's are these mirrored. A piece is what the sketches draw of it - a drawing; `solids` fills it. The trunk's
 printed parts are pieces too (`trunk`: `trunk_clamped.PRINTS`, a first draft's), each 'trunk ' and its part's name, and
 so are the plates and the blades down the back (`back`), each standing on its foot. `--stl` writes the pieces as they
-lie on their beds, a file each, for a slicer.
+lie on their beds for a slicer, each one solid with the corners of its layers rounded (`softened`).
 """
 import argparse
 import functools
@@ -26,10 +26,10 @@ if __package__ in (None, ''):
 
 from machine.body import drives, mechatronics  # noqa: E402
 from tools.render import chain  # noqa: E402
-from tools.render import covered as cv, csg  # noqa: E402
+from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
-from tools.render import mounting as m, primitives  # noqa: E402
+from tools.render import mounting as m, primitives, softened  # noqa: E402
 
 #: The printer's plate: 256 mm square, 250 mm tall with filament cutter active, front-left cutter
 #: exclusion corner (across, deep), and clearance between pieces and off the plate's edges, m.
@@ -347,7 +347,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out', nargs='?')
     parser.add_argument('--group', choices=('leg', 'trunk', 'upper', 'back', 'all'), default='leg')
-    parser.add_argument('--stl', metavar='FOLDER', help='write the pieces there, an STL file each')
+    parser.add_argument('--stl', metavar='FOLDER', help='write the pieces there as they print: corners rounded, a STEP and an STL file each')
     args = parser.parse_args(argv)
     groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(), 'back': back(),
               'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper() + back()}
@@ -363,8 +363,9 @@ def main(argv=None):
             print('cut, not printed: %-12s %.0f mm round, %.0f mm long' % (name, 1e3 * wide, 1e3 * long))
     if args.stl:
         os.makedirs(args.stl, exist_ok=True)
-        for name, *_row in chosen_rows:                                                    # a slicer's height is z
-            csg.stl([(tri[:, (2, 0, 1)], c) for tri, c in laid(name)[0]], os.path.join(args.stl, name.replace(' ', '_') + '.stl'))
+        for name, *_row in chosen_rows:
+            files, left = softened.written(name, args.stl)
+            print('%s%s' % (', '.join(files), ', %d corners sharp' % left if left else ''))
     if args.out:
         px, wide = 760, min(4 if len(got) > 6 else 3, len(got))
         sheet = Image.new('RGB', (px * wide, (px + 30) * -(-len(got) // wide)), m.PAPER)

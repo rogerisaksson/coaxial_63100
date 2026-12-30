@@ -23,20 +23,36 @@ import math
 from collections import OrderedDict
 from typing import Any
 
-#: The least corners a regular polygon has to be taken for the circle it stands in for.
-CIRCLE = 12
+#: The least corners a regular polygon has to be taken for the circle it stands in for; and a run of an outline's to be taken for an
+#: arc, each turning by less than ARC_STEP, rad, and lying within ARC_FLAT_M of it.
+CIRCLE, ARC, ARC_STEP, ARC_FLAT_M = 12, 4, 0.55, 2e-8
 #: How many told primitives a process keeps at hand; the environment's word naming a file a survey writes each
 #: refusal to (`kept`).
 SEEN, SURVEY = 512, 'COAXIAL_CAD_SURVEY'
 _SEEN: OrderedDict = OrderedDict()
 _SOURCE: list = []
+#: Once `remember` is asked, one table in it: {digest: (its triangles, what makes its solid)} of every primitive told since.
+_MADE: list[dict[str, Any]] = []
 #: The modules of the drawing's primitives: who asked for a refused one is the first caller outside them.
 OWN = ('primitives.py', 'honeycombs.py', 'topo_outline.py')
 #: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
 SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
+#: A corner a print's nozzle turns at in a layer is rounded so, m, or MOUTH_SHARE of the wall it stands on where that is less.
+TURN_M, MOUTH_SHARE = 0.001, 0.4
 #: The cosine from which a way counts as along an axis: another is crossed with it. Kept under a quotient that may have
 #: nothing below it: far under any number met in a drawing.
 ALONG, TINY = 0.9, 1e-30
+
+
+def remember():
+    """Keep what every primitive told from now on was told of (`remembered`): a drawing's solids can be found again by its triangles."""
+    if not _MADE:
+        _MADE.append({})
+
+
+def remembered():
+    """{digest: (its triangles (n, 3, 3) m, what makes its CadQuery solid)} since `remember`."""
+    return _MADE[0] if _MADE else {}
 
 
 def kept(name, make, *key):
@@ -48,11 +64,13 @@ def kept(name, make, *key):
     import os
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
-        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, prism_solid, x_plane, wire))
-        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, TINY))
+        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _circle, _arcs, _outline_wire, _face, prism_solid, x_plane, wire,
+                                                    _soft_mouth))
+        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, ARC, ARC_STEP, ARC_FLAT_M, TINY))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
         _SEEN.move_to_end(digest)
+        _made(digest, _SEEN[digest], make)
         return _SEEN[digest]
     import numpy as np
     import traceback
@@ -71,9 +89,16 @@ def kept(name, make, *key):
             out.write(told + '\n')
         return np.zeros((0, 3, 3))
     _SEEN[digest] = got
+    _made(digest, got, make)
     while len(_SEEN) > SEEN:                             # the latest SEEN at hand, the rest on disk: no hoard
         _SEEN.popitem(last=False)
     return got
+
+
+def _made(digest, tris, make):
+    """What `tris` were told of kept, where that is asked (`remember`)."""
+    for table in _MADE:
+        table[digest] = (tris, make)
 
 
 def _lay(flat, h, axis):
@@ -98,8 +123,66 @@ def _round(outline):
     return (float(middle[0]), float(middle[1])), float(reach.mean())
 
 
+def _circle(a, b, c):
+    """((u, v), r) of the circle through three corners, m; None where they stand in a line."""
+    import numpy as np
+    p, q = b - a, c - a
+    cross = 2.0 * float(p[0] * q[1] - p[1] * q[0])
+    if abs(cross) < 1e-14:
+        return None
+    pp, qq = float(p @ p), float(q @ q)
+    off = np.array(((q[1] * pp - p[1] * qq) / cross, (p[0] * qq - q[0] * pp) / cross))
+    return a + off, float(np.hypot(*off))
+
+
+def _arcs(flat):
+    """[(from, to)]: the runs of a closed outline's corners `flat` (k, 2) m, ARC of them or more in turn, that lie on one circle: an
+    arc drawn as its chords, each turning less than ARC_STEP. Each goes from corner `from` on to `to`, past the outline's end
+    where it does; two that meet share that corner."""
+    import numpy as np
+    k = len(flat)
+    if k < ARC:
+        return []
+    u, v = flat - np.roll(flat, 1, axis=0), np.roll(flat, -1, axis=0) - flat
+    turn = np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(axis=1))
+    bends = (np.abs(turn) > 1e-5) & (np.abs(turn) < ARC_STEP)
+    start = next((i for i in range(k) if not bends[i]), 0)
+    at = lambda n: (start + n) % k
+
+    def one(a, b):                                       # do corners a to b, those between them bending one way, lie on one circle
+        ring = _circle(flat[at(a)], flat[at((a + b) // 2)], flat[at(b)])
+        run = [at(n) for n in range(a, b + 1)]
+        same = bends[run[1:-1]].all() and (np.sign(turn[run[1:-1]]) == np.sign(turn[run[1]])).all()
+        return ring is not None and same and np.abs(np.hypot(*(flat[run] - ring[0]).T) - ring[1]).max() < ARC_FLAT_M
+    out, a = [], 0
+    while a < k - 1:
+        b = a + 2
+        while b <= k and one(a, b):
+            b += 1
+        b -= 1
+        if b - a >= ARC - 1:
+            out.append((at(a), at(a) + b - a))
+            a = b
+        else:
+            a += 1
+    return out
+
+
+def _outline_wire(flat, lay):
+    """The closed CadQuery wire of the outline `flat` (k, 2) m, each corner laid by `lay` in mm: a true arc for each run of chords
+    of one (`_arcs`), a line for each side else."""
+    import cadquery as cq
+    k, arcs = len(flat), _arcs(flat)
+    pts = [cq.Vector(*p) for p in lay(flat)]
+    held = {(a % k + j) % k for a, b in arcs for j in range(b - a)}      # the sides, by the corner each begins at, an arc stands for
+    edges = [cq.Edge.makeLine(pts[i], pts[(i + 1) % k]) for i in range(k) if i not in held]
+    edges += [cq.Edge.makeThreePointArc(pts[a % k], pts[(a + (b - a) // 2) % k], pts[b % k]) for a, b in arcs]
+    return cq.Wire.assembleEdges(edges)
+
+
 def _face(outline, h, axis):
-    """A CadQuery face of `outline` (k, 2) m laid at `h` m across `axis`, in mm: a circle's where it is one."""
+    """A CadQuery face of `outline` (k, 2) m laid at `h` m across `axis`, in mm: a circle's where it is one, an arc's where a run of
+    its corners is one's."""
     import cadquery as cq
     import numpy as np
     flat = np.asarray(outline, float)
@@ -111,10 +194,9 @@ def _face(outline, h, axis):
         normal[axis] = 1.0
         return cq.Face.makeFromWires(cq.Wire.makeCircle(1e3 * r, cq.Vector(*(1e3 * centre)), cq.Vector(*normal)))
     keep = np.r_[True, np.hypot(*np.diff(flat, axis=0).T) > 1e-9]
-    pts = _lay(flat[keep], h, axis)
-    if np.allclose(pts[0], pts[-1]):
-        pts = pts[:-1]
-    return cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True))
+    flat = flat[keep]
+    flat = flat[:-1] if np.allclose(flat[0], flat[-1]) else flat
+    return cq.Face.makeFromWires(_outline_wire(flat, lambda q: 1e3 * _lay(q, h, axis)))
 
 
 def prism_solid(outline, a, b, axis):
@@ -124,6 +206,17 @@ def prism_solid(outline, a, b, axis):
     way = [0.0, 0.0, 0.0]
     way[axis] = 1e3 * (hi - lo)
     return cq.Solid.extrudeLinear(_face(outline, lo, axis), cq.Vector(*way))
+
+
+def flat_face(outline, h, axis):
+    """The CadQuery face of the 2-d `outline` (k, 2) m laid at `h` m across `axis`, mm: a true circle's where it is one."""
+    return _face(outline, h, axis)
+
+
+def stood(face, a, tall):
+    """The CadQuery solid of a `face` across x, mm, stood `tall` m along x from `a` m of where it lies."""
+    import cadquery as cq
+    return cq.Solid.extrudeLinear(face.moved(cq.Location(cq.Vector(1e3 * a, 0.0, 0.0))), cq.Vector(1e3 * tall, 0.0, 0.0))
 
 
 def _home(outline, a, b, axis):
@@ -199,14 +292,48 @@ def turned(profile, start=0.0, span=2.0 * math.pi):
     outline = [(x, o) for x, _i, o in rows] + [(x, i) for x, i, _o in rows[::-1]]
     outline = [q for k, q in enumerate(outline) if q != outline[k - 1]]   # a step on one side doubles a corner on the other
 
+    soft = _mouth(rows, span)
+
     def make():
         import cadquery as cq
         work = cq.Workplane(x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
-        return work.revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val()
+        ring = work.revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val()
+        return _soft_mouth(ring, start, span, soft)
     if span <= 1e-9 or not rows:
         return np.zeros((0, 3, 3))
-    tris = kept('turned', make, repr(rows), round(start, 9), round(span, 9))
+    tris = kept('turned', make, repr(rows), round(start, 9), round(span, 9), soft)
     return tris + np.array((x0, 0.0, 0.0))
+
+
+def _mouth(rows, span):
+    """How round, m, the corners at an open ring's two ends are (`turned`'s `rows` and `span`): TURN_M, no more than MOUTH_SHARE of
+    its thinnest wall or of its length round; none where it is whole."""
+    if span >= 2.0 * math.pi - 1e-6 or span <= 1e-9 or not rows:
+        return 0.0
+    wall, bore = min(o - i for _x, i, o in rows), min(i for _x, i, _o in rows)
+    soft = min(TURN_M, MOUTH_SHARE * wall, MOUTH_SHARE * 0.5 * span * max(bore, TINY))
+    return round(soft, 9) if soft > 1e-4 else 0.0
+
+
+def _soft_mouth(ring, start, span, soft):
+    """The solid `ring` (mm) with the edges along its axis at its two ends - from bearing `start` rad and `span` on - rounded `soft` m;
+    where the kernel cannot round them all, those along the axis alone, else as it was."""
+    if soft <= 0.0:
+        return ring
+    ends, long, level = (start % (2.0 * math.pi), (start + span) % (2.0 * math.pi)), [], []
+    for edge in ring.Edges():
+        p, q = edge.startPoint(), edge.endPoint()
+        turn = math.atan2(p.z + q.z, p.y + q.y)
+        at_end = min(abs(math.remainder(turn - e, 2.0 * math.pi)) for e in ends) < 1e-6
+        if edge.geomType() == 'LINE' and abs(p.x - q.x) > 1e-6 and at_end:
+            long.append(edge)
+            level += [edge] if abs(math.hypot(p.y, p.z) - math.hypot(q.y, q.z)) < 1e-6 else []
+    for edges in (long, level):
+        try:
+            return ring.fillet(1e3 * soft, edges)
+        except Exception:                                # a chain of edges the kernel cannot round: fewer of them
+            continue
+    return ring
 
 
 def wire(points):

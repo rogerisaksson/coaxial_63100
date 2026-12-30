@@ -263,7 +263,7 @@ def _crown_top(lay):
     (p0, p1), head, r0 = lay['plate'], lay['head'], lay['round']
     (b0, b1, wall), can, gear, m1 = head['band'], head['can'], head['gear'], head['motor'][1]
     crown = em.drum(r0, p0, p1, em.FRAME)
-    crown += cl.slotted(can, r0, p1 - 0.001, b0 + 0.003, [(math.pi, p1 - 0.001, b0, 0.016)], em.FRAME, k=96)
+    crown += cl.slotted(can, r0, p1 - 0.001, b0 + 0.003, [(math.pi, p1 - 0.001, b0, 0.016)], em.FRAME)
     crown += cl.turned([(b0, can, r0), (b0 + max(wall - r0, 0.0), can, wall), (m1, can, wall),
                         (m1 + max(can - gear, 0.0), gear, wall), (b1, gear, wall)], math.pi)
     return _put(crown, (0.0, 0.0, lay['yaw']), UP)

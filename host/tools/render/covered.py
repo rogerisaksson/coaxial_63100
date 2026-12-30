@@ -101,12 +101,13 @@ def _arc(inner, outer, x0, x1, at, toward, half, *, k=180):
             for tri, colour in m.band_x(inner, outer, x0, x1, BLACK, k=k, gap=(math.pi - half, math.pi + half))]
 
 
-def _face(x0, x1, within, pads, void=None, ink=BLACK):
+def _face(x0, x1, within, pads, void=None, ink=BLACK, *, rim=None):
     """The honeycomb from x0 to x1: an open net of struts - the cage's cells (`clamped.CELL_M` across,
     `clamped.STRUT_M` struts) -, each strut's middle `within` of the axis and off `void` ((y, z), radius), and a solid
-    pad `pads` [((y, z), radius)]; in `ink` - a CAD solid (`honeycombs.netted`)."""
+    pad `pads` [((y, z), radius)], its cells stopped at the solid edge `rim` (from, wide); in `ink` - a CAD solid
+    (`honeycombs.netted`)."""
     from tools.render import honeycombs
-    solid = honeycombs.netted(x0, x1, within, cl.CELL_M, cl.STRUT_M, pads, void)
+    solid = honeycombs.netted(x0, x1, within, cl.CELL_M, cl.STRUT_M, pads, void, rim=rim)
     return [(t, ink) for t in solid]
 
 
@@ -135,7 +136,8 @@ def lid(face, board_r, band_r, chain=(), outlet=(0.0, 0.0), turn=None):
         pads = told + [
             (at, min(PAD_M, rim - float(np.hypot(*at)))) for at in (about @ np.array(q[:2]) for both in boards.screws()[:3]
                                                                     for q in both)]
-        tris = m.band_x(rim - EDGE_M, rim, x0, x1, BLACK, k=180) + _face(x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads)
+        tris = m.band_x(rim - EDGE_M, rim, x0, x1, BLACK, k=180) + _face(
+            x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads, rim=(rim - EDGE_M, EDGE_M))
         return tris + [t for kind, (y, z) in marks for t in ch.mark(kind, (x0, y, z), (-1.0, 0.0, 0.0))]
     toward, void = math.atan2(outlet[1], outlet[0]), PAD_M + GAP_M
     open_, own = _notch(rim - 0.5 * EDGE_M, outlet)
@@ -145,7 +147,7 @@ def lid(face, board_r, band_r, chain=(), outlet=(0.0, 0.0), turn=None):
         (at, min(PAD_M, rim - float(np.hypot(*at)), float(np.hypot(*(at - hole))) - void)) for at in shut]
     tris = (_arc(rim - EDGE_M, rim, x0, x1, (0.0, 0.0), toward, open_)
             + _arc(void, void + EDGE_M, x0, x1, outlet, toward, own)
-            + _face(x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads, (hole, void)))   # no strut's end past the
+            + _face(x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads, (hole, void), rim=(rim - EDGE_M, EDGE_M)))   # none past the
     # lid's edge or in its notch
     return tris + [t for kind, (y, z) in marks for t in ch.mark(kind, (x0, y, z), (-1.0, 0.0, 0.0))]
 
@@ -176,8 +178,9 @@ def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
     tris = wall + m.band_x(outside - RING_M, outside, first, face + WALL_M, BLACK)
     tris += m.band_x(outside - RING_M, outside, face, first, ch.ACCENT)
     if outlet is None and not lidded:
-        return (tris + _face(face, first, outside - 0.5 * RING_M, [], ink=ch.ACCENT)
-                + _face(first, face + WALL_M, outside - 0.5 * RING_M, []))
+        edge_ = (outside - RING_M, 0.0)                  # where the ring round the face begins
+        return (tris + _face(face, first, outside - 0.5 * RING_M, [], ink=ch.ACCENT, rim=edge_)
+                + _face(first, face + WALL_M, outside - 0.5 * RING_M, [], rim=edge_))
     if outlet is not None:                               # the hose's holder
         tris += (m.cylinder_x(PAD_M, face, first, ch.ACCENT, k=24, at=outlet)
                  + m.cylinder_x(PAD_M, first, face + WALL_M, BLACK, k=24, at=outlet))

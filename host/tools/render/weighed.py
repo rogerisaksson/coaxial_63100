@@ -217,11 +217,24 @@ def bonded(rows=None):
     return {name: bool(tree.query(tris.reshape(-1, 3))[0].min() <= near) for name, _on, _sides, tris in rows or stood()}
 
 
-def weighed(tris, cored=True):
-    """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing (n, 3, 3) filled as the build prints it
-    (`[frame]`), its own frame: each cell a cube of the print's material (`materials.toml`: its density), a face's
-    counted half, and a cell deeper under every face than the print's walls (`wall_m`) the share its gyroid core
-    fills (`infill`) - all solid where the build states no core, or the piece is not `cored`."""
+def filling(name):
+    """(how thick the print `name`'s walls are, m, the share of the room within them its gyroid core fills): its own row's
+    (`filled.stated`), all solid where the build prints it so (its `[frame] solid`: a piece that bears) or states no core, else
+    the build's."""
+    from machine.body import mechatronics
+    from tools.render import filled
+    frame, own = mechatronics.robot().get('frame', {}), filled.stated().get(name)
+    if own is not None:
+        return (1e-3 * filled.LINE_MM * own['lines'], float(own['fill']))
+    if name in frame.get('solid', ()) or 'infill' not in frame:
+        return (0.0, 1.0)
+    return (float(frame['wall_m']), float(frame['infill']))
+
+
+def weighed(tris, walls=(0.0, 1.0)):
+    """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing (n, 3, 3) filled as it is printed, its own frame: each
+    cell a cube of the print's material (`materials.toml`: its density), a face's counted half, and a cell deeper under
+    every face than its `walls` (`filling`) the share its gyroid core fills."""
     import numpy as np
     from scipy import ndimage
     from machine.body import mechatronics
@@ -229,9 +242,9 @@ def weighed(tris, cored=True):
     frame, mat = mechatronics.robot().get('frame', {}), mechatronics.materials()
     solid, faces, corner = solids.cells([(tri, None) for tri in tris])
     share = np.where(faces[solid], 0.5, 1.0)
-    if cored and 'infill' in frame:
+    if walls[1] < 1.0:
         deep: Any = ndimage.distance_transform_edt(solid)
-        share = share * np.where((deep[solid] - 1.0) * solids.VOXEL_M > float(frame['wall_m']), float(frame['infill']), 1.0)
+        share = share * np.where((deep[solid] - 1.0) * solids.VOXEL_M > walls[0], walls[1], 1.0)
     where = corner + (np.argwhere(solid) + 0.5) * solids.VOXEL_M
     cell = float(mat.get(frame.get('print', '') + '_kg_m3', knee_topo.DENSITY)) * solids.VOXEL_M ** 3
     centre = share @ where / share.sum()
@@ -242,15 +255,15 @@ def weighed(tris, cored=True):
 
 
 def _row(row):
-    """A piece of `stood` weighed in the frame of the link it rides, all solid where the build prints it so (its
-    `[frame] solid`: a piece that bears), and a shell round a graded lattice the share of all solid the build states
-    it fills (its `[frame] lattice`, evenly through the piece): a worker's share."""
+    """A piece of `stood` weighed in the frame of the link it rides, filled as it is printed (`filling`), and a shell round a graded
+    lattice the share of all solid the build states it fills (its `[frame] lattice`, evenly through the piece): a worker's
+    share."""
     from machine.body import mechatronics
     name, rides, sides, tris = row
     turn, at = frames()[rides]
     frame = mechatronics.robot().get('frame', {})
     share = float(frame.get('lattice', {}).get(name, 1.0))
-    kg, centre, inertia = weighed((tris - at) @ turn, share == 1.0 and name not in frame.get('solid', ()))
+    kg, centre, inertia = weighed((tris - at) @ turn, filling(name) if share == 1.0 else (0.0, 1.0))
     kg, inertia = share * kg, [share * q for q in inertia]
     return name, {'on': rides, 'sides': int(sides), 'kg': round(kg, 4), 'at': [round(float(q), 4) + 0.0 for q in centre],
                   'inertia': [round(float(q), 8) + 0.0 for q in inertia]}

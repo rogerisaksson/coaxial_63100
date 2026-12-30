@@ -40,8 +40,8 @@ RIM_M, FLARE_M, SADDLE_SOFT_M = 0.002, 0.004, 0.0025
 CONE_M, LAP_M, RIB_PAST_M, SLIT_M, ROUND_M = 0.003, 0.0005, 0.003, 0.020, 0.0015
 #: The endcap's play round the motor, m.
 CAP_FIT_M = 0.0005
-#: How many corners the skirt is cut with; how many points the coil's line has.
-SKIRT_N, COIL_N = 96, 400
+#: How many points the coil's line has.
+COIL_N = 400
 STILL = ('arbor', 'crossbar foot', 'studs', 'hub plate', 'block')
 TURNING = ('housing', 'arm saddle', 'guard', 'lid')
 
@@ -139,7 +139,7 @@ def _housing(lay, can, ring):
     shell = cl.turned([(band0, can, out), (m1, can, out), (neck, grip, out)]
                       + ([(band1, grip, out)] if band1 - neck > 1e-9 else []), 0.0)
     shell += cl.slotted(skirt, out, band1 - LAP_M, plate0 - max(rims - skirt, 0.0) + LAP_M,
-                        [(0.0, band1 - LAP_M, band1 + RELIEF_M, SLIT_M)], em.FRAME, k=SKIRT_N)
+                        [(0.0, band1 - LAP_M, band1 + RELIEF_M, SLIT_M)], em.FRAME)
     shell += cl.turned([(band1, grip, out), (band1 + max(skirt - grip, 0.0), skirt, out)], 0.0, gap=SLIT_M / skirt)
     shell += cl.turned([(plate0 - max(rims - skirt, 0.0), skirt, out), (lay['rim'], rims, out),
                         (f1, rims, out), (cone, bore, bore + sl.DRUM_M)], None)

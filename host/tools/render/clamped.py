@@ -6,7 +6,6 @@ Each laid along x and printable from a face across it, nothing past 45 degrees: 
 import math
 
 from tools.render import elbow_mount as em
-from tools.render import mounting as m
 
 #: The 45-degree chamfer on each printed edge, and the round on a block's upright corners, m.
 EDGE_M, FILLET_M = 0.0015, 0.005
@@ -15,8 +14,8 @@ EDGE_M, FILLET_M = 0.0015, 0.005
 CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
 #: The most of a band's end step and of its wall a chamfer takes.
 STEP_SHARE, WALL_SHARE = 0.45, 0.4
-#: How many corners a drum and an oval are drawn with, and a slotted cage between its slots.
-ROUND_N, OVAL_N, CAGE_N = 48, 96, 192
+#: How many corners a drum and an oval are drawn with.
+ROUND_N, OVAL_N = 48, 96
 #: Where the saddle's lower edge stands round its band, deg under the axis; how far it eases from the cover's radius to
 #: the band's for their difference.
 SADDLE_DEG, EASE = 75.0, 1.25
@@ -74,63 +73,12 @@ def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
     return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, edge=0.0015, gap=gap)]
 
 
-def _cuts(slots, inner):
-    """(the bearing the wall is told from, the widest gap's middle between two `slots`, [(its middle from there, a, b, its
-    half width rad)] in order round) of slots [(bearing rad, a, b, width m)] in a wall whose bore is `inner`."""
-    parsed = sorted((b % (2.0 * math.pi), s0, s1, math.asin(min(1.0, 0.5 * w / inner))) for b, s0, s1, w in slots)
-    mids = [b for b, *_r in parsed]
-    gaps = [((mids[(i + 1) % len(mids)] - mids[i]) % (2.0 * math.pi), mids[i]) for i in range(len(mids))]
-    span, after = max(gaps)
-    origin = (after + 0.5 * span) % (2.0 * math.pi)
-    return origin, sorted(((b - origin) % (2.0 * math.pi), s0, s1, h) for b, s0, s1, h in parsed)
-
-
-def _standing(cuts, u0, u1, x0, x1, outer):
-    """[(from at `u0`, from at `u1`, to at `u0`, to at `u1`)]: what a slotted wall from `x0` to `x1` leaves standing between
-    two of its bearings: whole, or either side of the one of `cuts` there, its inner end a 45-degree gable."""
-    um = 0.5 * (u0 + u1)
-    hit = next(((c, s0, s1, h) for c, s0, s1, h in cuts if c - h - 1e-12 <= um <= c + h + 1e-12), None)
-    if hit is None:
-        return [(x0, x0, x1, x1)]
-    c, s0, s1, h = hit
-    rise = outer * h
-    lo0, lo1 = (max(x0, s0 - rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
-    hi0, hi1 = (min(x1, s1 + rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
-    return ([(x0, x0, lo0, lo1)] if s0 > x0 + 1e-9 else []) + ([(hi0, hi1, x1, x1)] if s1 < x1 - 1e-9 else [])
-
-
-def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
+def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME):
     """A solid cage wall round x between `inner` and `outer` from `x0` to `x1`, cut by `slots` [(bearing rad, a, b,
     width m)]: each slot open where `a` reaches `x0` or `b` reaches `x1`, and closed with a 45-degree gable at its
-    inner end so nothing bridges along x either way."""
-    import numpy as np
-    if not slots:
-        return m.band_x(inner, outer, x0, x1, colour, k=k)
-    origin, cuts = _cuts(slots, inner)
-    pts = set(np.linspace(0.0, 2.0 * math.pi, k + 1).tolist())
-    for c, _s0, _s1, h in cuts:
-        pts.update(np.linspace(c - h, c, 5).tolist() + np.linspace(c, c + h, 5).tolist())
-    turns = sorted(pts)
-
-    def pt(x, r, u):
-        a = origin + u
-        return np.array([x, r * math.cos(a), r * math.sin(a)])
-
-    def quad(p0, p1, p2, p3):
-        return [(np.array((p0, p1, p2)), colour), (np.array((p0, p2, p3)), colour)]
-    tris = []
-    for u0, u1 in zip(turns[:-1], turns[1:]):
-        for a0, a1, b0, b1 in _standing(cuts, u0, u1, x0, x1, outer):
-            tris += quad(pt(a0, outer, u0), pt(a1, outer, u1), pt(b1, outer, u1), pt(b0, outer, u0))
-            tris += quad(pt(a0, inner, u0), pt(b0, inner, u0), pt(b1, inner, u1), pt(a1, inner, u1))
-            tris += quad(pt(a0, inner, u0), pt(a1, inner, u1), pt(a1, outer, u1), pt(a0, outer, u0))
-            tris += quad(pt(b0, inner, u0), pt(b0, outer, u0), pt(b1, outer, u1), pt(b1, inner, u1))
-    for c, s0, s1, h in cuts:
-        xa, xb = (s0 if s0 > x0 + 1e-9 else x0), (s1 if s1 < x1 - 1e-9 else x1)
-        tris += quad(pt(xa, inner, c - h), pt(xb, inner, c - h), pt(xb, outer, c - h), pt(xa, outer, c - h))
-        tris += quad(pt(xa, inner, c + h), pt(xa, outer, c + h), pt(xb, outer, c + h), pt(xb, inner, c + h))
-    return tris
-
+    inner end so nothing bridges along x either way: a CAD solid (`honeycombs.slotted`)."""
+    from tools.render import honeycombs
+    return [(t, colour) for t in honeycombs.slotted(inner, outer, x0, x1, slots)]
 
 
 def saddled(xs, over, top, zs, on, wide):
