@@ -186,7 +186,7 @@
 (defroutine aerobat_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 2.5s) (ramp 2.5s) (gate turning))
-  (stage lift (stunt takeoff) (duration 4.8s) (ramp 1.0s))
+  (stage lift (stunt takeoff) (duration 4.2s) (ramp 1.0s))
   (line knife_pass)
   (stage wall (stunt wall) (duration 1.2s) (ramp 0.3s))
   (stage box-turn (stunt box_turn) (duration 0.5s) (ramp 0.0s))

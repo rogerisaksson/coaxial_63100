@@ -110,7 +110,8 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   700's start is 33 to 42 dB(A) now, 21 under its flight.
 - The ornithopter's and the aerobat's motors went from their idle to their flight in
   0.2 s: the sound slammed as they did. They are run up softly while the floor bears
-  them (`RUNS_UP_RAD_S2`), over 1.6 and 2.2 s, and the sound with them.
+  them (`RUNS_UP_RAD_S2`), over 1.6 and 1.5 s, and the sound with them: the aerobat's
+  comes up by 43 dB in 1.4 s. Over 2.4 s it was at a told figure 30 s after the word.
 
 ## What is loose
 
