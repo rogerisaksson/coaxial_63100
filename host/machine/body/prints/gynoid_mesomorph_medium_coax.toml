@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 125 pieces, 4.174 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 124 pieces, 4.223 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -55,17 +55,17 @@ bonded = false
 ["knee guard"]
 on = "left_thigh"
 sides = 2
-kg = 0.0181
-at = [-0.0250, -0.3900, 0.0015]
-inertia = [0.00005347, 0.00002836, 0.00002721, 0.00000000, 0.00000027, 0.00000001]
+kg = 0.0184
+at = [-0.0250, -0.3901, 0.0015]
+inertia = [0.00005634, 0.00002985, 0.00002863, 0.00000000, 0.00000028, -0.00000001]
 bonded = false
 
 ["knee lid"]
 on = "left_thigh"
 sides = 2
-kg = 0.0076
-at = [-0.0352, -0.3900, -0.0009]
-inertia = [0.00001095, 0.00000530, 0.00000565, 0.00000000, 0.00000000, -0.00000001]
+kg = 0.0078
+at = [-0.0352, -0.3900, -0.0008]
+inertia = [0.00001161, 0.00000563, 0.00000598, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["multi-clamp"]
@@ -215,9 +215,9 @@ bonded = false
 ["stator clamp"]
 on = "left_thigh"
 sides = 2
-kg = 0.0898
-at = [-0.0081, -0.3609, 0.0077]
-inertia = [0.00026777, 0.00017479, 0.00013303, 0.00001141, 0.00000190, -0.00001247]
+kg = 0.0933
+at = [-0.0080, -0.3612, 0.0073]
+inertia = [0.00028638, 0.00018436, 0.00014341, 0.00001223, 0.00000195, -0.00001287]
 bonded = false
 
 ["thigh arm"]
@@ -232,7 +232,7 @@ bonded = false
 on = "left_thigh"
 sides = 2
 kg = 0.0371
-at = [-0.0083, -0.2934, 0.0310]
+at = [-0.0083, -0.2924, 0.0309]
 inertia = [0.00001967, 0.00001620, 0.00001914, 0.00000000, 0.00000000, 0.00000032]
 bonded = true
 
@@ -248,7 +248,7 @@ bonded = true
 on = "left_thigh"
 sides = 2
 kg = 0.0139
-at = [-0.0083, -0.3186, 0.0337]
+at = [-0.0083, -0.3176, 0.0336]
 inertia = [0.00000430, 0.00000782, 0.00000384, 0.00000000, 0.00000000, -0.00000043]
 bonded = false
 
@@ -295,9 +295,9 @@ bonded = false
 ["trunk yoke"]
 on = "pelvis"
 sides = 1
-kg = 0.1766
-at = [0.0000, 0.1360, -0.0514]
-inertia = [0.00039196, 0.00042488, 0.00035640, -0.00000012, 0.00000046, 0.00007001]
+kg = 0.1776
+at = [0.0000, 0.1362, -0.0514]
+inertia = [0.00039374, 0.00042579, 0.00035897, -0.00000011, 0.00000047, 0.00007018]
 bonded = false
 
 ["upper arm saddle"]
@@ -340,6 +340,14 @@ at = [0.0000, 0.2450, -0.0341]
 inertia = [0.00001618, 0.00001625, 0.00003061, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
+["upper chest plate"]
+on = "torso"
+sides = 1
+kg = 0.1130
+at = [0.0000, 0.2335, 0.0735]
+inertia = [0.00024433, 0.00052595, 0.00076286, -0.00000005, -0.00000001, -0.00000703]
+bonded = false
+
 ["upper clevis socket"]
 on = "torso"
 sides = 2
@@ -360,8 +368,8 @@ bonded = false
 on = "left_upper_arm"
 sides = 2
 kg = 0.0277
-at = [-0.0187, -0.2802, -0.0009]
-inertia = [0.00007304, 0.00003994, 0.00003893, -0.00000010, -0.00000041, -0.00000030]
+at = [-0.0187, -0.2790, -0.0001]
+inertia = [0.00007302, 0.00003884, 0.00004001, 0.00000042, -0.00000003, 0.00000007]
 bonded = false
 
 ["upper elbow foot"]
@@ -376,8 +384,8 @@ bonded = true
 on = "left_upper_arm"
 sides = 2
 kg = 0.0097
-at = [-0.0344, -0.2798, 0.0010]
-inertia = [0.00001381, 0.00000670, 0.00000713, 0.00000000, 0.00000000, 0.00000012]
+at = [-0.0344, -0.2810, 0.0001]
+inertia = [0.00001385, 0.00000716, 0.00000670, 0.00000000, 0.00000000, -0.00000003]
 bonded = false
 
 ["upper elbow rotor clamp"]
@@ -450,14 +458,6 @@ sides = 1
 kg = 0.0123
 at = [-0.0071, 0.0591, 0.0002]
 inertia = [0.00000293, 0.00000241, 0.00000285, 0.00000000, 0.00000000, 0.00000000]
-bonded = false
-
-["upper pectoral collar"]
-on = "torso"
-sides = 2
-kg = 0.0367
-at = [0.0575, 0.2180, 0.0737]
-inertia = [0.00003552, 0.00003556, 0.00006543, -0.00000001, 0.00000000, -0.00000001]
 bonded = false
 
 ["upper pectoral cover"]

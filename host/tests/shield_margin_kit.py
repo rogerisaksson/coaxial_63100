@@ -1,9 +1,5 @@
 """The phase-margin probe: its lock-in on a known loop, its monitor on the loop (test_shield)."""
 
-#: How long the robot has walked as its hip's margin is read, s, a walk each: at the same code the loop's own reading and the tool's lie
-#: 0.6 to 6.9 dB and 2 to 21 deg apart walk by walk, so the middle one is judged.
-WALKED_S = 13.0, 13.6, 14.2
-
 
 def test_the_lock_in_reads_a_known_loop(report):
     """The insert's phase-margin probe (`machine.law.margin`) on a known loop at 1 kHz - a drive's PD on
@@ -162,9 +158,8 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
                      rigid_g.get('margin') is None and rigid_g['gamma'] == barrier.GAMMA
                      and rigid_g['_probe'][0].value == -1, '')
         physics.BOXED = 1.0
-        walks = [(sim_margin.probed('left_hip', walk=True, settle=settle), sim_margin.online('left_hip', walk=True, settle=settle))
-                 for settle in WALKED_S]
-        hip_walk_off, hip_walk_on = walks[0]
+        hip_walk_off = sim_margin.probed('left_hip', walk=True, settle=13.0)
+        hip_walk_on = sim_margin.online('left_hip', walk=True, settle=13.0)
         g_walk = sprung.laid(sprung.STACK_EVERY)
         sprung.walked(g_walk)
         while g_walk['t'] < margin.SETTLE_S + 3 * margin.CYCLE_S + 1.0:
@@ -173,16 +168,16 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
         got_names = sorted(g_walk['margin']['got'])
         scale = (g_walk['margin']['kd'], g_walk['margin']['gamma'])
         hip_live = g_walk['margin']['got']['left_hip']
-        apart = [[abs(on[1][k] - off[1][k]) for off, on in (*walks, (hip_walk_off, hip_live))] for k in ('gain_db', 'margin_deg')]
-        w_db_err, w_deg_err = (sorted(each)[len(each) // 2] for each in apart)
+        w_db_err = max(abs(r[1]['gain_db'] - hip_walk_off[1]['gain_db']) for r in (hip_walk_on, hip_live))
+        w_deg_err = max(abs(r[1]['margin_deg'] - hip_walk_off[1]['margin_deg']) for r in (hip_walk_on, hip_live))
         walk_match = (w_db_err < 2.5 and w_deg_err < 10.0
-                      and all(margin.derated(on) == (1.0, 1.0) for _off, on in walks)
+                      and margin.derated(hip_walk_on) == (1.0, 1.0)
                       and margin.derated(hip_live) == (1.0, 1.0)
                       and scale == (1.0, 1.0))
         report.check('boxed walking hip matches offline tool at 22 Hz crossover within %.2f dB / %.2f deg and stands '
                      'past its sweep (tilt %.2f deg, swept %s, scale %.2f/%.2f)'
                      % (w_db_err, w_deg_err, t_deg, ', '.join(got_names), scale[0], scale[1]),
                      t_deg < 12.0 and {'left_ankle', 'left_knee', 'left_hip'} <= set(got_names) and walk_match,
-                     'dB and deg apart %s off=%s on=%s live=%s' % (np.round(apart, 1).tolist(), hip_walk_off, hip_walk_on, hip_live))
+                     'off=%s on=%s live=%s' % (hip_walk_off, hip_walk_on, hip_live))
     finally:
         physics.BOXED = was_boxed

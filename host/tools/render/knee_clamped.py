@@ -45,6 +45,9 @@ from tools.render import tees  # noqa: E402
 AIR_M, LIP_M, LIP_X = 0.002, 0.004, 0.007
 #: The depth of the foot the shank's seat stands on, m (its waist and the web's from the loads, `sized.neck`).
 FOOT_M = 0.012
+#: The least wall of the stator clamp's band, m: as thin as its hoop and its screws ask, 7.5 mm, its room carried the knee's loads x0.96 where the
+#: saddle meets the band; this x1.17 at the least place of its grid.
+STATOR_M = 0.0085
 #: The collar's flange's thickness, m, and the screws holding it to the cage's top.
 COLLAR_M, SCREWS = 0.006, 6
 #: An insert's radius as a share of its screw's head's height.
@@ -125,6 +128,7 @@ def laid() -> dict[str, Any]:
         g1 - k_split - SPLIT_M)), 'pitch': (ankle, 1e3 * r_m, 1e3 * (bed_s - pm0)), 'collar': (ankle, 1e3 * r_m, 1e3 * (
             rm1 - COLLAR_M - rm0 - IN_M))}
     walls = {k: 1e-3 * ks.band(*grip) for k, grip in grips.items()}
+    walls['stator'] = max(walls['stator'], STATOR_M)
     t_s, t_o, t_p, t_l = walls['stator'], walls['output'], walls['pitch'], walls['collar']
     stator = ([] if board else [(bed_t, can - LIP_M, can + t_s), (m0, can - LIP_M, can + t_s)]) + [
         (m0, can, can + t_s), (front, can, can + t_s)]   # to the saddle's front, round the gearbox's housing or short

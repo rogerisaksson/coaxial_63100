@@ -49,7 +49,7 @@ LEVER_AIR_M, LEVER_M, HOSE_CLEAR_M, TURNED_DEG = 0.0015, 0.0050, 0.005, 35.0
 ASIDE_DEG, LEANT_DEG, BOW_M = 15.0, 43.0, 0.004
 
 
-def _ann(r_in, r_out, z0, z1, col, at=(0.0, 0.0)):
+def ring_of(r_in, r_out, z0, z1, col, at=(0.0, 0.0)):
     """Annular cylinder from `z0` to `z1` along z around `at`, a CAD solid (`primitives`)."""
     from tools.render import primitives
     outer, inner = csg_flat.circle2d(r_out, 24, at), csg_flat.circle2d(r_in, 24, at)
@@ -129,16 +129,14 @@ def pectoral_drive() -> dict[str, Any]:
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_still_cached(robot):
-    """Cached tuple of `(tri, col)` for the stationary left pectoral drive, its rim and its collar in the chest's plate."""
-    from tools.render import chest_plate as cp
+    """Cached tuple of `(tri, col)` for the stationary left pectoral drive and its rim."""
     _ = robot
     drv, rot_z, cx, cy = _pectoral_drive()
-    tris = [((t @ rot_z) + (cx, cy, 0.0), c) for k in ('still', 'guard') for t, c in drv[k]]
-    return tuple(tris + cp.collar())
+    return tuple(((t @ rot_z) + (cx, cy, 0.0), c) for k in ('still', 'guard') for t, c in drv[k])
 
 
 def pectoral_still():
-    """[(tri, col)] of the stationary left pectoral drive, its rim and its collar."""
+    """[(tri, col)] of the stationary left pectoral drive and its rim."""
     from machine.body import mechatronics
     return list(_pectoral_still_cached(mechatronics.ROBOT))
 
@@ -173,8 +171,8 @@ def crank_parts(roll=0.0):
     ends = []
     for pt, way in ((c_pin, 1.0), (h_pin, -1.0)):
         at = (float(pt[0]), float(pt[1]))
-        ends += _ann(PIN_R + 0.0012, EYE_R, Z_ROD - EYE_M[0], Z_ROD + EYE_M[0], hf.STEEL, at)
-        ends += _ann(PIN_R + 0.0004, PIN_R + 0.0012, Z_ROD - EYE_M[1], Z_ROD + EYE_M[1], POLYMER, at)
+        ends += ring_of(PIN_R + 0.0012, EYE_R, Z_ROD - EYE_M[0], Z_ROD + EYE_M[0], hf.STEEL, at)
+        ends += ring_of(PIN_R + 0.0004, PIN_R + 0.0012, Z_ROD - EYE_M[1], Z_ROD + EYE_M[1], POLYMER, at)
         ends += km.rod(pt + way * EYE_R * u_rod, pt + way * 0.014 * u_rod, ROD_R, em.FRAME)
     return {'ring': ring_tris, 'band': band, 'arm': arm, 'pin': pin, 'rod': rod, 'ends': ends}
 
@@ -250,7 +248,7 @@ def _parts_cached(robot):
         z_a, z_b = min(sgn * (c0 - 0.001), z_out), max(sgn * (c0 - 0.001), z_out)
         pins += [(t[:, (1, 2, 0)] + (X_ABD, 0.0, 0.0), col) for t, col in em.drum(lay['pin'], z_a, z_b, em.BOLT)]
         bz0, bz1 = min(sgn * f0, sgn * f1), max(sgn * f0, sgn * f1)
-        pins += _ann(lay['pin'] + FIT_M, lay['pin'] + BUSH_M, bz0 + FIT_M, bz1 - FIT_M, POLYMER, (X_ABD, 0.0))
+        pins += ring_of(lay['pin'] + FIT_M, lay['pin'] + BUSH_M, bz0 + FIT_M, bz1 - FIT_M, POLYMER, (X_ABD, 0.0))
     lever = rolled(em.rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018),
                    TURNED_DEG - ASIDE_DEG)
     return {'still': tuple(fork_tris + sock + stops), 'yoke': tuple(cheeks + bridge + stop_rib + horn + lever),

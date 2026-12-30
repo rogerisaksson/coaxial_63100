@@ -51,7 +51,7 @@ def aired(step=5.0, ease=3.0):
 
 @functools.lru_cache(maxsize=None)
 def crossed():
-    """Triangle crossings across `sr.TRAVEL`: the crank and the rod against the drive, its collar, the chest's plate (`chest_plate`), the
+    """Triangle crossings across `sr.TRAVEL`: the crank and the rod against the drive, the chest's plate (`chest_plate`), the
     clevis, the gimbal and, over the arm's pitch, all that turns on that; and one side's drive against the other's."""
     from tools.render import chest_plate as cp, clips, shoulder_mount as sm
     still, plate, total, turned = sr.pectoral_still(), cp.whole(), 0, (*sm.turning(), 'bus on the arm')

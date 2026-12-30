@@ -25,16 +25,22 @@ chest reaches, by height in the trunk's frame:
 - The bus no longer climbs over the shoulder. What stands highest behind it is
   337 mm up for 362, and the shoulder blades are 10 mm shorter for it.
 
-## One sheet of carbon for two printed arches
+## One printed plate for two printed arches
 
 Each drive hung on a printed arch of 131 g off the spine's tube, and the two
 went through the trunk's own drives by more than 2 000 pairs of triangles. One
-sheet of carbon, 6 mm thick and 151 g, bears both drives now
-(`tools/render/chest_plate.py`): between the clevises' front pins, and down to a
-tongue of the spine's seat by three screws on the centre line. The least margin
-past the factor of 1.5 is 2.4, at the drives' flanges' screws.
+print bears both drives now (`tools/render/chest_plate.py`): between the
+clevises' front pins, and down to a tongue of the spine's seat by three screws
+on the centre line. The plate is 10 mm thick. Behind it a ring stands on round
+each motor, slit in its foot and shut by two M3 screws.
 
-The drive's printed collar holds at 3.5 in the FE on 1.7 mm voxels.
+- All solid the plate weighs 224 g. Laid on its face ahead it takes 169 by
+  228 mm of the printer's bed, and nothing of it hangs over 45 degrees.
+- By hand the least margin past the factor of 1.5 is 1.10, at the bands' screws.
+- By finite elements on 3 mm voxels, all solid, the least is 1.21, in the inner
+  corner at an arm's foot: one rod at its peak, both alike or both opposite.
+- A sheet of carbon and two printed collars bore the drives before this. They
+  weighed 40 g more, and the sheet had to be cut.
 
 ## Shown in the wrong place
 

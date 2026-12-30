@@ -60,7 +60,10 @@ BLOCK_M, PIN_R, PIN_X = 0.017, 0.008, 0.033
 #: outside it, as wide as the yaw drives leave, its top - a 45 deg chamfer out from the plate - under where the
 #: cage comes leant: the plate's depth where the notch takes it, and down the notch's sides where they cut the
 #: plate lower, so that in print no edge of it hangs off the plate; m.
-ARM_X, ARM_M, EYE_R, TOP_Y, LOW_Y, CHAMFER_M, NOTCH_M = 0.021, 0.0145, 0.013, 0.013, -0.091, 0.0080, 0.030
+ARM_X, ARM_M, EYE_R, TOP_Y, LOW_Y, CHAMFER_M, NOTCH_M = 0.021, 0.0145, 0.013, 0.013, -0.091, 0.0080, 0.028
+#: How far ahead of the middle between the eye and the bar the notch's root lies, m: the chest passes its flank ahead alone, 1 mm off, so its
+#: root is raised along that - 30 mm deep in the middle the room gave at that root, x0.96, and a thicker plate only drew more of the load past it.
+NOTCH_ON_M = 0.002
 BASE_X, BASE_Z, BASE_Y, BAR_Y, SKIRT_Y = 0.037, (-0.040, 0.012), -0.044, -0.048, 0.0045
 #: The seat's thickness over the cage's top under the spine's tube's foot; the cage's floor - flat under the
 #: inverters, its wall and its air over them: the round cage dips onto the pelvis's eyes leant 35 deg and bowed
@@ -164,7 +167,7 @@ def _stood():
     low_y = max(LOW_Y, roof_y)
     back, boss = ball[2] - PIN_EYE, (ball[0] - tr.LEAN_M - tr.SEAT_M, ball[0] - tr.LEAN_M)
     front, rear = -EYE_R, ball[2] + PIN_EYE                          # the notch's ends: by the eye, by the beam
-    dip, mid, tip = TOP_Y - NOTCH_M, 0.5 * (front + rear), EYE_R * math.sqrt(2.0)   # tip: y + z on the eye's tangent
+    dip, mid, tip = TOP_Y - NOTCH_M, 0.5 * (front + rear) + NOTCH_ON_M, EYE_R * math.sqrt(2.0)   # tip: y + z on the eye's tangent
 
     def outline(top):                                    # a plate's (y, z) round, its top at `top`, the notch in it
         start = min(math.asin(min(top / EYE_R, 1.0)), 0.25 * math.pi)  # the eye's round where it falls past 45 deg

@@ -45,7 +45,7 @@ UPPER = {
     'shoulder block': ('shoulder', 'torso'), 'clevis socket': ('shoulder', 'torso'),
     'gimbal bridge': ('shoulder', 'left_shoulder_roll'), 'shoulder housing': ('shoulder', 'left_upper_arm'),
     'arm saddle': ('shoulder', 'left_upper_arm'), 'shoulder guard': ('shoulder', 'left_upper_arm'),
-    'shoulder lid': ('shoulder', 'left_upper_arm'), 'pectoral collar': ('torso', 'torso'), 'pectoral cover': ('pectoral', 'torso'),
+    'shoulder lid': ('shoulder', 'left_upper_arm'), 'chest plate': ('torso', 'torso'), 'pectoral cover': ('pectoral', 'torso'),
     'pectoral crank': ('torso', 'torso'), 'torso block': ('torso', 'torso'), 'neck band': ('torso', 'torso'),
     'spine foot': ('torso', 'torso'), 'bay puck': ('torso', 'torso'), 'bay clamp': ('torso', 'torso'),
     'bay guard': ('torso', 'torso'), 'bay lid': ('torso', 'torso'), 'shoulder bay guard': ('bay', 'torso'),
@@ -163,10 +163,10 @@ def stood() -> list[Any]:
 
 
 def whole():
-    """(n, 3): every corner the whole draws of the left leg, the left arm, the left pectoral, the neck and the
-    trunk, the pelvis's frame at rest - as `robot_built.whole` composes them, untrimmed."""
+    """(n, 3): every corner the whole draws of the left leg, the left arm, the left pectoral, the chest's plate, the
+    neck and the trunk, the pelvis's frame at rest - as `robot_built.whole` composes them, untrimmed."""
     import numpy as np
-    from tools.render import arm_worn as aw, leg_clamped as lc, leg_shaped as ls, neck_mount as nm
+    from tools.render import arm_worn as aw, chest_plate as cp, leg_clamped as lc, leg_shaped as ls, neck_mount as nm
     from tools.render import shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
     at, joint = frames(), np.asarray(tl.joint()[0], float)
 
@@ -175,7 +175,7 @@ def whole():
     return np.concatenate([
         put(ls.posed(lc.stated(), 0.0), 'left_thigh', 'left_shank'),
         put([t for part in aw.arm().values() for t in part], 'left_upper_arm', 'left_forearm'),
-        put(sr.chest(0.0, False)['pectoral'], 'torso', 'torso'),
+        put(sr.chest(0.0, False)['pectoral'] + cp.whole(), 'torso', 'torso'),
         put([t for part in nm.posed(low=tc.seat()).values() for t in part], 'torso', 'torso'),
         put([(t + joint, c) for part in tc.posed().values() for t, c in part], 'pelvis', 'pelvis')])
 

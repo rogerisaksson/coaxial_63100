@@ -17,6 +17,7 @@ solves that length on the branch its rest lies on - no dead point over the strok
 import functools
 import math
 
+from machine import libm
 from machine.body import figure, mechatronics
 
 _ROBOT = mechatronics.robot()
@@ -71,7 +72,7 @@ INSIDE = 1.001
 
 def _pin(kind):
     up, ahead, r_c, t0 = RODS[kind][0][:4]
-    return (ROD_AT[kind][1], up - r_c * math.cos(t0), ahead + r_c * math.sin(t0))
+    return (ROD_AT[kind][1], up - r_c * libm.cos(t0), ahead + r_c * libm.sin(t0))
 
 
 @functools.lru_cache(None)
@@ -130,13 +131,13 @@ def ball(kind, q=0.0, roll=0.0):
     """A rod's ball about its joint, (x, y, z) of its left limb's frame, m: its joint at `q`,
     that joint's roll (`PAIRS`) at `roll`, rad."""
     b, beta = RODS[kind][0][4:6]
-    x, y, z = ROD_AT[kind][2], -b * math.cos(beta), b * math.sin(beta)
+    x, y, z = ROD_AT[kind][2], -b * libm.cos(beta), b * libm.sin(beta)
     steps = (('x', -q), ('z', -roll)) if _child_mounted(kind) else (('z', roll), ('x', q))
     for ax, a in steps:
         if ax == 'z':
-            x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+            x, y = x * libm.cos(a) - y * libm.sin(a), x * libm.sin(a) + y * libm.cos(a)
         else:
-            y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+            y, z = y * libm.cos(a) - z * libm.sin(a), y * libm.sin(a) + z * libm.cos(a)
     return x, y, z
 
 
@@ -154,7 +155,7 @@ def laid(kind):
     """(rest length, branch) of a rod: the crank's angle at rest is on `branch`, +1 or -1."""
     up, ahead, r, t0 = RODS[kind][0][:4]
     _x, by, bz = ball(kind)
-    length = math.hypot(up - r * math.cos(t0) - by, ahead + r * math.sin(t0) - bz)
+    length = math.hypot(up - r * libm.cos(t0) - by, ahead + r * libm.sin(t0) - bz)
     roots = [root(kind, length, 0.0, 0.0, s) for s in (1.0, -1.0)]
     branch = min((1.0, -1.0), key=lambda s: abs(math.remainder(roots[s < 0] - t0, math.tau)))
     return length, branch
@@ -168,7 +169,7 @@ def root(kind, length, q, roll, branch):
     dy, dz = by - up, bz - ahead
     k = (r * r + dy * dy + dz * dz - length * length + (x - ROD_AT[kind][1]) ** 2) / (2.0 * r)
     h = math.hypot(dy, dz)
-    return math.atan2(dz, -dy) + branch * math.acos(max(-1.0, min(1.0, k / h)))
+    return libm.arctan2(dz, -dy) + branch * libm.arccos(max(-1.0, min(1.0, k / h)))
 
 
 def crank(joint, deg, roll=0.0):
@@ -191,8 +192,8 @@ def turns(joint, angles):
 def _planar_laid(kind):
     """(rod's length, branch) of a four-bar (`PLANAR`): its crank's root at rest on `branch`."""
     a, b, r, t0, horn, b0 = PLANAR[kind][:6]
-    pin = (a[0] + r * math.cos(t0), a[1] + r * math.sin(t0))
-    ball = (b[0] + horn * math.cos(b0), b[1] + horn * math.sin(b0))
+    pin = (a[0] + r * libm.cos(t0), a[1] + r * libm.sin(t0))
+    ball = (b[0] + horn * libm.cos(b0), b[1] + horn * libm.sin(b0))
     length = math.dist(pin, ball)
     roots = [_planar_root(kind, length, 0.0, s) for s in (1.0, -1.0)]
     return length, min((1.0, -1.0), key=lambda s: abs(math.remainder(roots[s < 0] - t0, math.tau)))
@@ -200,11 +201,11 @@ def _planar_laid(kind):
 
 def _planar_root(kind, length, q, branch):
     a, b, r, _t0, horn, b0 = PLANAR[kind][:6]
-    bx, by = b[0] + horn * math.cos(b0 + q), b[1] + horn * math.sin(b0 + q)
+    bx, by = b[0] + horn * libm.cos(b0 + q), b[1] + horn * libm.sin(b0 + q)
     dx, dy = bx - a[0], by - a[1]
     h = math.hypot(dx, dy)
     k = (r * r + h * h - length * length) / (2.0 * r * h)
-    return math.atan2(dy, dx) + branch * math.acos(max(-1.0, min(1.0, k)))
+    return libm.arctan2(dy, dx) + branch * libm.arccos(max(-1.0, min(1.0, k)))
 
 
 def planar(kind, deg):
@@ -213,8 +214,8 @@ def planar(kind, deg):
     length, branch = _planar_laid(kind)
     q = math.radians(deg)
     t = _planar_root(kind, length, q, branch)
-    return ((a[0] + r * math.cos(t), a[1] + r * math.sin(t)),
-            (b[0] + horn * math.cos(b0 + q), b[1] + horn * math.sin(b0 + q)), t)
+    return ((a[0] + r * libm.cos(t), a[1] + r * libm.sin(t)),
+            (b[0] + horn * libm.cos(b0 + q), b[1] + horn * libm.sin(b0 + q)), t)
 
 
 def four_bar(joint, angles):
