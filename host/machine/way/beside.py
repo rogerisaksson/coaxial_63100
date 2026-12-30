@@ -36,6 +36,8 @@ BACK_M, STATIONS = 0.15, 7
 IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13, 0.17
 #: Less of the way in than this is none: an arm back at its rest is asked the same bits as one that never left it.
 NONE = 1e-4
+#: Trunk-slice twist threshold (rad) for omitting forward reach, and `TWIST` share reaching full arm tuck.
+_SLICE_REACH_OFF_RAD, _SLICE_TUCK_SHARE = 0.25, 0.7
 
 
 def sides(centre, half, R, at, along, floor, reach, most):
@@ -95,7 +97,12 @@ def _near(g, s, vx):
     along[0], along[1] = libm.sin(g['heading']), libm.cos(g['heading'])
     left, right = g['sides'](boxes['centre'], boxes['half'], boxes['R'], at, along, floor, vx * wayfinder.AHEAD_S,
                              ASIDE_M + INFLUENCE_M).tolist()
-    return tuple(min(1.0, max(0.0, 1.0 - (aside - ASIDE_M) / INFLUENCE_M)) for aside in (left, right))
+    l_n, r_n = (min(1.0, max(0.0, 1.0 - (aside - ASIDE_M) / INFLUENCE_M)) for aside in (left, right))
+    st_p = g.get('_way_poise')
+    if not st_p or abs(float(st_p[0])) <= 1e-6:
+        return l_n, r_n
+    u_sl = min(1.0, abs(float(st_p[0])) / max(_SLICE_TUCK_SHARE * wayfinder.TWIST, 1e-6))
+    return max(l_n, u_sl), max(r_n, u_sl)
 
 
 def laid(g):
@@ -116,12 +123,13 @@ def _walks(g, _s, _posture, _poise, _dt):
     return _pace(g) > 0.0 or any(g.get('_beside', ()))
 
 
-def _in(posture, share, joints, poise):
+def _in(posture, share, joints, poise, reach_on: bool = True):
     """An arm `share` of the way in on `posture` (rad), its `joints` (roll, pitch, elbow) among the driven: forward by no
     more than the way's poise (reach, elbow, rad) has them by already."""
     roll, shoulder, elbow = joints
     posture[roll] -= IN_RAD * share
-    posture[shoulder] += max(0.0, (REACH_RAD - posture[shoulder]) * share - poise[0])
+    if reach_on:
+        posture[shoulder] += max(0.0, (REACH_RAD - posture[shoulder]) * share - poise[0])
     posture[elbow] += max(0.0, ELBOW_RAD * share - poise[1])
 
 
@@ -142,6 +150,8 @@ def drawn(g, s, posture, poise, dt):
     (left, right), free, k = _joints(), g['_free_arm'], min(1.0, dt / wayfinder.DOOR_TAU_S)
     st[0] = _followed(st[0], near[0] * float(free[left[1]]), k)
     st[1] = _followed(st[1], near[1] * float(free[right[1]]), k)
-    _in(posture, st[0], left, poise)
-    _in(posture, st[1], right, poise)
+    er, st_p = g.get('_errand'), g.get('_way_poise')
+    reach_on = not (er is not None and er.get('ajar') and st_p and abs(float(st_p[0])) > _SLICE_REACH_OFF_RAD)
+    _in(posture, st[0], left, poise, reach_on)
+    _in(posture, st[1], right, poise, reach_on)
     return posture

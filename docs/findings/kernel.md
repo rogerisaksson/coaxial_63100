@@ -235,13 +235,35 @@ footholds over phase 0.05-0.38.
   trunk-slice sign chatter under +/- 25 mm bipedal sway (6 -> 0 flips on a
   0.34 m doorway, 0 flips and 0 `TURNS <-> GOES` toggles in live MuJoCo walk).
 - Over swing 0.05-0.38 (`foothold.step_foothold`), projecting the natural
-  touchdown via `cruise * left_s` with peak-latching and toe-tip extent places
-  the sole +90.7 mm clear of a physical chair crossbar with 0 contacts (295
-  unguarded `right_toes` hits) while remaining frozen past 0.38.
+  touchdown with toe-tip extent places the sole +74.7 mm clear of a physical
+  chair crossbar with 0 contacts (411 unguarded hits) while remaining frozen
+  past 0.38.
+- The touchdown is foretold (`foothold._carried`) as the aim now and the lesser
+  of the cruise's way and the pendulum's, (xi - p) (e^(omega t) - 1), over what
+  is left of the swing, 2 phi_w / turns of it. Read against where 45 soles of
+  unguarded walks came down: told the whole step's pi / turns the time was 40
+  to 81 ms long, told the swing's 13 to 22; the aim alone fell 200 to 278 mm
+  short at 1.16 m/s. The cruise alone read 79 mm rms on the walks through the
+  door, braked over the bar, the lesser of the two 53; both 47 on steady walks.
+- The window's last shift is kept, not its largest: the largest set the leading
+  sole 71 mm past its need, ahead of the robot's capture point, and the walk
+  braked. Pushed on by the aim alone and by the largest shift the robot stopped
+  at the 35 mm sill and went back, 0 of 3; so, 13 of 13 turns of -6e-4 to 6e-4
+  rad, 4.4 to 4.6 m on. The bar's height more under the leading sole too: sill
+  0 of 3.
 - Test 1's door (`tools/sim/doorway.py`): the lodge's door locked ajar at 46.2
-  deg, 291 mm (0.8 of the robot's shoulders) between the door's edge and the far
-  post, the robot's exit said from inside: passed with no fall and no bumps,
-  arms 52.7 mm clear of the door at the line.
+  deg, 291 mm (0.8 of the robot's shoulders) between the door's edge and the
+  far post, with a 40 mm sill bar at z = 3.50 m and the interior table corner
+  at (1.68, 2.92) m, passed with no fall and no furniture bumps. At 600 ms
+  before the doorway line the chest is yawed +61.8 deg (waist +45.1 deg) with
+  elbows tucked to (41.0, 22.9) deg and shoulders rolled (-6.1, -6.3) deg;
+  both feet step over the 40 mm bar under the sub-tarsal foothold guard
+  (`fr[modal.FLOOR]` height and bar-height trailing clearance, 0 sill hits,
+  184.4 mm peak sole height); past the table the trailing left arm clears the
+  corner by 124.2 mm (0 table hits) with 0.000 N m applied to all 4 ankles.
+  Of six starts within 10 mm along and 5 across 4 pass clean, as many as with
+  the landing foretold by the aim alone; from 2.195 and 2.205 m a sole meets
+  the bar.
 
 ## The robot's drives' back-EMF bounds
 

@@ -300,12 +300,19 @@ def _reaches(box, far, most: float) -> bool:
     return bool(sub.size and np.isfinite(sub).any())
 
 
+from machine.way.dock_laying import ajar_door
+
+
 def _places(sc, box, things, across: float):
     """[(offset along the face, its outward heading, its edge's point there, its normal, how far off that point the robot may
     land, whether it is docked at first)] of every face of `box` errand `sc` docks at, `across` the robot's half that lands
     within it, m."""
     import numpy as np
     from machine.way import affordance, furniture, furniture_boxes
+    aj = ajar_door(box, things) if sc == 'exit_door' else None
+    if aj is not None:
+        hn, pt, nin, _cn, _sgn = aj
+        return [(0.0, hn, np.asarray(pt, float), np.asarray(nin, float), LANDS['exit_door'], 0)]
     rows = []
     for hn in furniture_boxes.GOES[sc][2](box, things):
         n, tan = np.array([libm.sin(hn), libm.cos(hn)]), np.array([libm.cos(hn), -libm.sin(hn)])

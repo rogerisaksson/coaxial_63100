@@ -277,6 +277,23 @@ static void try_push_row(wbc_schema_t *ws, const wbc_schema_in_t *in, const int 
   }
 }
 
+/** Resolve automatic permeability mode for room box `b` at top height `yhi` above `in->floor_y`. */
+static uint8_t auto_box_mode(const wbc_schema_in_t *in, int b, double yhi)
+{
+  const int     is_door = ((in->box_kind != NULL) ? ((in->box_kind[b] == WBC_SCHEMA_KIND_DOOR) ? 1 : 0) : 0);
+  const int     is_tgt = ((in->target_slot >= 0) ? 1 : 0)
+                         * ((in->box_slot != NULL) ? ((in->box_slot[b] == in->target_slot) ? 1 : 0) : 0);
+  const int     door_hit = ((in->door_open == WBC_SCHEMA_DOOR_PUSH) ? 1 : 0) * is_door;
+  const int     ajar_hit = ((in->door_open == WBC_SCHEMA_DOOR_AJAR) ? 1 : 0) * ((yhi > in->furn_max_h) ? 1 : 0);
+  const int     furn_hit = ((in->furn_mode != 0) ? 1 : 0) * ((yhi <= in->furn_max_h) ? 1 : 0);
+  const uint8_t f_mode = (in->furn_mode == (int)WBC_SCHEMA_PERM_OPEN) ? WBC_SCHEMA_PERM_OPEN : WBC_SCHEMA_PERM_RAMP;
+  const uint8_t t_mode = (in->furn_mode == (int)WBC_SCHEMA_PERM_OPEN) ? WBC_SCHEMA_PERM_OPEN : WBC_SCHEMA_PERM_RAMP;
+  const uint8_t base_m = (is_tgt != 0) ? t_mode : ((furn_hit != 0) ? f_mode : WBC_SCHEMA_PERM_FULL);
+  const uint8_t ajar_m = (ajar_hit != 0) ? WBC_SCHEMA_PERM_RAMP : base_m;
+
+  return (door_hit != 0) ? WBC_SCHEMA_PERM_OPEN : ajar_m;
+}
+
 /** Assign 3-slab occupancy masks and affordance permeability modes to all `n_box` room boxes and 22 capsules. */
 static void foliate(wbc_schema_t *ws, const wbc_schema_in_t *in, int nb, double thresh)
 {
@@ -288,16 +305,7 @@ static void foliate(wbc_schema_t *ws, const wbc_schema_in_t *in, int nb, double 
     const double  ry = ((fabs(R[3]) * h[0]) + (fabs(R[4]) * h[1])) + (fabs(R[5]) * h[2]);
     const double  ylo = (c[1] - ry) - in->floor_y;
     const double  yhi = (c[1] + ry) - in->floor_y;
-    const int     is_door = ((in->box_kind != NULL) ? ((in->box_kind[b] == WBC_SCHEMA_KIND_DOOR) ? 1 : 0) : 0);
-    const int     is_tgt = ((in->target_slot >= 0) ? 1 : 0)
-                           * ((in->box_slot != NULL) ? ((in->box_slot[b] == in->target_slot) ? 1 : 0) : 0);
-    const int     door_hit = ((in->door_open != 0) ? 1 : 0) * is_door;
-    const int     furn_hit = ((in->furn_mode != 0) ? 1 : 0) * ((yhi <= in->furn_max_h) ? 1 : 0);
-    const uint8_t f_mode = (in->furn_mode == (int)WBC_SCHEMA_PERM_OPEN) ? WBC_SCHEMA_PERM_OPEN : WBC_SCHEMA_PERM_RAMP;
-    const uint8_t t_mode = (in->furn_mode == (int)WBC_SCHEMA_PERM_OPEN) ? WBC_SCHEMA_PERM_OPEN : WBC_SCHEMA_PERM_RAMP;
-    const uint8_t auto_m = (door_hit != 0)
-                           ? WBC_SCHEMA_PERM_OPEN
-                           : ((is_tgt != 0) ? t_mode : ((furn_hit != 0) ? f_mode : WBC_SCHEMA_PERM_FULL));
+    const uint8_t auto_m = auto_box_mode(in, b, yhi);
 
     ws->box_slab[b] = (yhi > in->step_min_m) ? wbc_schema_slab_mask(ylo, yhi, in->slab_lo, in->slab_hi) : 0U;
     ws->box_mode[b] = (in->box_perm != NULL) ? in->box_perm[b] : auto_m;

@@ -320,9 +320,19 @@ def nothing(g, gym, er, c, heard_fn, heard_say_fn):
 
 def out(g, gym, er, c, heard_fn, _say_fn):
     """At the stage facing out: release walk gaze and ask the planner for the straight run through the doorway."""
+    from machine.way import dock
     if '_gaze' in g and gaze_on(g):
         from machine.eyes import gaze
         gaze.rest(g)
+    things = g.get('things', ())
+    box = next((t for t in things if len(t) > 4 and int(t[4]) == int(er.get('slot', -2))), None)
+    if box is None:
+        box = next((t for t in things if t[0] == 'door'), None)
+    aj = dock.ajar_door(box, things) if box is not None else None
+    if aj is not None:
+        er['ajar'] = True
+        er['d_most'] += aj[3]
+        er['ajar_sgn'] = aj[4]
     goal = (er['x_dock'] - er['d_most'] * er['nx'], er['z_dock'] - er['d_most'] * er['nz'])
     er['xd'], er['zd'] = goal
     asked(g, er, 'plan', goal)

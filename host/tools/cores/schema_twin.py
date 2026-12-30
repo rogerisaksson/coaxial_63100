@@ -165,13 +165,13 @@ def _twin_box_mode(b, yhi, state):
     bperm = state.get('box_perm')
     if bperm is not None:
         return int(bperm[b])
-    bkind = state.get('box_kind')
-    if int(state.get('door_open', 0)) and bkind is not None and int(bkind[b]) == KIND_DOOR:
+    bkind, dopen = state.get('box_kind'), int(state.get('door_open', 0))
+    if dopen == sr.DOOR_PUSH and bkind is not None and int(bkind[b]) == KIND_DOOR:
         return sr.PERM_OPEN
+    if dopen == sr.DOOR_AJAR and yhi > float(state['furn_max_h']):
+        return sr.PERM_RAMP
     tgt, fmode = int(state.get('target_slot', -1)), int(state.get('furn_mode', 0))
-    if tgt >= 0 and int(state['box_slot'][b]) == tgt:
-        return sr.PERM_OPEN if fmode == sr.PERM_OPEN else sr.PERM_RAMP
-    if fmode and yhi <= float(state['furn_max_h']):
+    if (tgt >= 0 and int(state['box_slot'][b]) == tgt) or (fmode and yhi <= float(state['furn_max_h'])):
         return sr.PERM_OPEN if fmode == sr.PERM_OPEN else sr.PERM_RAMP
     return sr.PERM_FULL
 

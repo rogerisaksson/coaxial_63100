@@ -26,6 +26,12 @@ SUB_SLAB = (1e-3 * float(_SUB_Z[0]), 1e-3 * float(_SUB_Z[1]))
 #: Sub-tarsal hazard height gates (m), horizontal crural normal floor, stride spring numerator, and tiny floor.
 _GROUND_EPS_M, _STEP_MIN_M, _CRURAL_HORIZ_MIN = 0.015, 0.03, 0.5
 _SPRING_NUM, _TINY, _MIN_THING_LEN = 6.0, 1e-9, 4
+#: Trailing-foot bar-crossing stance gate (m) and forward-step planar shift cap multiple.
+_STANCE_PAST_M, _FWD_CAP_X = 0.02, 1.5
+#: The pendulum's growth `omega t` a landing is foretold over, at most: past a swing's own, a stopped rhythm's no overflow.
+_GROWN_MOST = 3.0
+#: Total forward toe-box extent past the ball (toe length plus physical contact box depth), m.
+_TOE_EXT_M = figure.TOE_M + 2.0 * float(next(h[1] for p, _k, h, _a in figure.CONTACTS if p == 'toes'))
 _WALK_KINDS = frozenset({'rug', 'deck', 'floor', 'ground', 'slope', 'door', 'stairs', 'step', 'platform'})
 
 
@@ -58,24 +64,38 @@ def _sub_bars(g, things, floor: float):
     return res
 
 
-def _escape_bar(aim_xz, bar, along_xz, left_xz):
-    """Planar `(dx, dz)` pushing `aim_xz` (heel to toe tip) off `bar` by at least `MIN_SHIN_M`."""
+def _axis_escape(p: float, bound: float, axis_dot: float, r0: float, r2: float, fwd_over: bool):
+    """Planar `(dx, dz)` along `(r0, r2)` clearing `[-bound, +bound]` (forward along `axis_dot` when `fwd_over`)."""
+    if fwd_over and abs(axis_dot) > _CRURAL_HORIZ_MIN:
+        sgn = 1.0 if axis_dot >= 0.0 else -1.0
+        return sgn * (bound - sgn * p) * r0, sgn * (bound - sgn * p) * r2
+    sgn = math.copysign(1.0, p) if abs(p) > _TINY else (1.0 if axis_dot >= 0.0 else -1.0)
+    return sgn * (bound - abs(p)) * r0, sgn * (bound - abs(p)) * r2
+
+
+def _escape_bar(aim_xz, bar, along_xz, left_xz, fwd_over: bool = False):
+    """Planar `(dx, dz)` pushing `aim_xz` (heel to toe tip) off `bar` by `MIN_SHIN_M` (`+ yhi` when `fwd_over`)."""
     from machine.law import poise
-    cx, cz, hx, hz, r00, r02, r20, r22, _yhi = bar
+    cx, cz, hx, hz, r00, r02, r20, r22, yhi = bar
     ux, uz, lx, lz = along_xz[0], along_xz[1], left_xz[0], left_xz[1]
-    half_len, toe_off = poise.HALF_M + 0.5 * figure.TOE_M, 0.5 * figure.TOE_M
+    half_len, toe_off = poise.HALF_M + 0.5 * _TOE_EXT_M, 0.5 * _TOE_EXT_M
     sx = abs(r00 * ux + r20 * uz) * half_len + abs(r00 * lx + r20 * lz) * figure.SOLE_HALF
     sz = abs(r02 * ux + r22 * uz) * half_len + abs(r02 * lx + r22 * lz) * figure.SOLE_HALF
     ox, oz = (aim_xz[0] + toe_off * ux) - cx, (aim_xz[1] + toe_off * uz) - cz
     px, pz = r00 * ox + r20 * oz, r02 * ox + r22 * oz
-    pen_x, pen_z = (hx + sx + MIN_SHIN_M) - abs(px), (hz + sz + MIN_SHIN_M) - abs(pz)
-    if pen_x <= 0.0 or pen_z <= 0.0:
+    clr = MIN_SHIN_M + (yhi if fwd_over else 0.0)
+    bx, bz = hx + sx + clr, hz + sz + clr
+    if bx <= abs(px) or bz <= abs(pz):
         return 0.0, 0.0
-    if pen_x <= pen_z:
-        sgn = math.copysign(1.0, px) if abs(px) > _TINY else (1.0 if (r00 * ux + r20 * uz) >= 0.0 else -1.0)
-        return sgn * pen_x * r00, sgn * pen_x * r20
-    sgn = math.copysign(1.0, pz) if abs(pz) > _TINY else (1.0 if (r02 * ux + r22 * uz) >= 0.0 else -1.0)
-    return sgn * pen_z * r02, sgn * pen_z * r22
+    if bx - abs(px) <= bz - abs(pz):
+        return _axis_escape(px, bx, r00 * ux + r20 * uz, r00, r20, fwd_over)
+    return _axis_escape(pz, bz, r02 * ux + r22 * uz, r02, r22, fwd_over)
+
+
+def _crossed(bar, along_xz, stance_xz) -> bool:
+    """Whether a sole standing at `stance_xz` is past `bar`'s middle along the robot's way, by `_STANCE_PAST_M`."""
+    (cx, cz, *_box), (ux, uz), (sx, sz) = bar, along_xz, stance_xz
+    return (sx - cx) * ux + (sz - cz) * uz > _STANCE_PAST_M
 
 
 def _slab_hit(p0: float, d: float, bound: float, t_lo: float, t_hi: float):
@@ -130,21 +150,24 @@ def _crural_push(crural):
 
 
 def guard_offset(aim_xz, bars, along_xz, left_xz, limb_sign: float, stance_xz, crural=None):
-    """Bounded `(dx, dz)` (`<= MAX_XY_M`) moving a swing foothold off sub-tarsal `bars` and crural hazards."""
+    """Bounded `(dx, dz)` moving a swing foothold off sub-tarsal `bars` and crural hazards: on past a bar the stance
+    sole has crossed (`<= _FWD_CAP_X * MAX_XY_M`), else to its nearer side (`<= MAX_XY_M`)."""
     from machine.law import stride
-    dx, dz, cur_x, cur_z = 0.0, 0.0, float(aim_xz[0]), float(aim_xz[1])
+    dx, dz, cap, cur_x, cur_z = 0.0, 0.0, MAX_XY_M, float(aim_xz[0]), float(aim_xz[1])
     for bar in bars:
-        ex, ez = _escape_bar((cur_x + dx, cur_z + dz), bar, along_xz, left_xz)
+        fwd = _crossed(bar, along_xz, stance_xz)
+        cap = _FWD_CAP_X * MAX_XY_M if fwd else cap
+        ex, ez = _escape_bar((cur_x + dx, cur_z + dz), bar, along_xz, left_xz, fwd_over=fwd)
         dx, dz = dx + ex, dz + ez
     cdx, cdz = _crural_push(crural)
-    dx, dz = _cap_planar(dx + cdx, dz + cdz, MAX_XY_M)
+    dx, dz = _cap_planar(dx + cdx, dz + cdz, cap)
     if dx == 0.0 and dz == 0.0:
         return 0.0, 0.0
     lx, lz = left_xz
     lat = limb_sign * ((cur_x + dx - stance_xz[0]) * lx + (cur_z + dz - stance_xz[1]) * lz)
     if lat < stride.APART_M:
         need = stride.APART_M - lat
-        dx, dz = _cap_planar(dx + limb_sign * need * lx, dz + limb_sign * need * lz, MAX_XY_M)
+        dx, dz = _cap_planar(dx + limb_sign * need * lx, dz + limb_sign * need * lz, cap)
     return dx, dz
 
 
@@ -213,21 +236,46 @@ def _scalar_cruise(a, out, stride, modal, latent) -> float:
     return max(going - stride.AHEAD_M_S, min(going + stride.AHEAD_M_S, raw))
 
 
-def _update_window(g, s, bars, ctx, limb: int, u_i: float):
-    """Evaluate sub-tarsal guard inside `[SWING_LO, SWING_HI]`, peak-latching `state[limb]` and bridge lift."""
+def _swing_left_s(a, out, limb: int, u_i: float) -> float:
+    """What is left of `limb`'s swing at its share `u_i`, s: a swing lasts `stride.swings` either side of its middle,
+    not the whole step between two landings."""
+    _furn, latent, modal, _se2, stride = _step_mods()
+    turns = float(out[latent.TURNS])
+    phi_w = float(stride.swings(out[latent.SWAY][modal.DRIVE], turns, a[modal.GOING]))
+    return 2.0 * phi_w * (1.0 - float(a[modal.BEGUN][limb])) / max(turns, _TINY) * max(0.0, 1.0 - u_i)
+
+
+def _carried(y, fr, along_xz, stance, cruise: float, left_s: float) -> float:
+    """How far on along the robot's way a landing's aim still goes in the swing's `left_s`, m: what the `cruise` makes of
+    it, and no more than the linear inverted pendulum about the `stance` sole, (xi - p) (e^(omega t) - 1) - by the cruise
+    alone a braked robot's trailing sole was foretold 0.19 to 0.27 m past where it came down, on the bar."""
+    from machine.law import impedance
+    _furn, _latent, modal, _se2, _stride = _step_mods()
+    c, v = y[modal.COM], y[modal.VCOM]
+    om = math.sqrt(modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), impedance.LOW_M))
+    ahead = ((float(c[0]) + float(v[0]) / om - float(stance[0])) * along_xz[0]
+             + (float(c[2]) + float(v[2]) / om - float(stance[2])) * along_xz[1])
+    way = math.copysign(1.0, cruise)
+    return way * min(way * cruise * left_s, way * ahead * (float(libm.exp(min(om * left_s, _GROWN_MOST))) - 1.0))
+
+
+def _update_window(g, s, bars, ctx, limb: int, left_s: float):
+    """Evaluate sub-tarsal guard inside `[SWING_LO, SWING_HI]` with `left_s` of the swing to go, the last shift kept in
+    `state[limb]`, and bridge lift.
+    The largest shift of the window kept instead, the leading sole came down 71 mm past its need, ahead of the robot's
+    capture point, and braked the walk."""
     _furn, _latent, modal, se2, _stride = _step_mods()
-    along_xz, left_xz, ox, oz, turns, cruise, aim_all, ref_p, er, _rot = ctx
-    a, state = g['a'], g['_foothold']
-    left_s = (math.pi / max(turns, _TINY)) * max(0.0, 1.0 - u_i)
-    px = float(aim_all[limb, 0]) * along_xz[0] + float(aim_all[limb, 1]) * left_xz[0] + ox + along_xz[0] * cruise * left_s
-    pz = float(aim_all[limb, 0]) * along_xz[1] + float(aim_all[limb, 1]) * left_xz[1] + oz + along_xz[1] * cruise * left_s
-    sole_xz = (float(s['feet'][limb]['sole'][0]) + ox, float(s['feet'][limb]['sole'][2]) + oz)
-    stance_xz = (float(s['feet'][1 - limb]['sole'][0]) + ox, float(s['feet'][1 - limb]['sole'][2]) + oz)
+    along_xz, left_xz, ox, oz, cruise, aim_all, ref_p, er, _rot = ctx
+    a, state, feet = g['a'], g['_foothold'], s['feet']
+    on = _carried(g['y'], g['fr'], along_xz, feet[1 - limb]['sole'], cruise, left_s)
+    px = float(aim_all[limb, 0]) * along_xz[0] + float(aim_all[limb, 1]) * left_xz[0] + ox + along_xz[0] * on
+    pz = float(aim_all[limb, 0]) * along_xz[1] + float(aim_all[limb, 1]) * left_xz[1] + oz + along_xz[1] * on
+    sole_xz = (float(feet[limb]['sole'][0]) + ox, float(feet[limb]['sole'][2]) + oz)
+    stance_xz = (float(feet[1 - limb]['sole'][0]) + ox, float(feet[1 - limb]['sole'][2]) + oz)
     dx, dz = guard_offset((px, pz), bars, along_xz, left_xz, 1.0 if limb == 0 else -1.0,
                           stance_xz, _crural_for_limb(g, er, ref_p, se2, limb))
-    if math.hypot(dx, dz) >= math.hypot(float(state[limb][0]), float(state[limb][1])):
-        state[limb][:] = [dx, dz, (dx != 0.0 or dz != 0.0)]
-    need = _bridge_need(sole_xz, (px + float(state[limb][0]), pz + float(state[limb][1])), bars)
+    state[limb][:] = [dx, dz, (dx != 0.0 or dz != 0.0)]
+    need = _bridge_need(sole_xz, (px + dx, pz + dz), bars)
     if need > float(a[modal.RAISE]):
         a[modal.RAISE] = need
 
@@ -244,11 +292,11 @@ def _step_limb(g, s, out, ask, bars, ctx, limb: int):
         state[limb][:] = [0.0, 0.0, False]
         return
     if u_i <= SWING_HI:
-        _update_window(g, s, bars, ctx, limb, u_i)
+        _update_window(g, s, bars, ctx, limb, _swing_left_s(a, out, limb, u_i))
     dx, dz, on = float(state[limb][0]), float(state[limb][1]), bool(state[limb][2])
     last[limb] = (dx, dz, u_i)
     if on:
-        _apply_shift(g, out, ask, ctx[9], limb, u_i, (dx, dz))
+        _apply_shift(g, out, ask, ctx[8], limb, u_i, (dx, dz))
 
 
 def step_foothold(g, s, out, ask, _dt: float):
@@ -263,14 +311,14 @@ def step_foothold(g, s, out, ask, _dt: float):
     use_ekf = bool(g.get('eyes')) or ('world' not in g)
     ref_p = g['inekf']['p'] if (use_ekf and 'inekf' in g) else (furniture.where(g) if 'world' in g else est_p)
     ox, oz = float(ref_p[0]) - float(est_p[0]), float(ref_p[2]) - float(est_p[2])
-    fy = min(float(s['feet'][0]['sole'][1]), float(s['feet'][1]['sole'][1])) - float(est_p[1]) + float(ref_p[1])
+    fy = float(fr[modal.FLOOR]) - float(est_p[1]) + float(ref_p[1])
     bars = _sub_bars(g, g.get('things') or (), fy)
     if not bars:
         state[0][:], state[1][:] = [0.0, 0.0, False], [0.0, 0.0, False]
         return
     rot = fr[modal.ROT].reshape(3, 3)
     ctx = ((float(rot[0, 0]), float(rot[0, 2])), (float(rot[1, 0]), float(rot[1, 2])), ox, oz,
-           float(out[latent.TURNS]), _scalar_cruise(a, out, stride, modal, latent),
+           _scalar_cruise(a, out, stride, modal, latent),
            a[modal.AIM].reshape(2, 2), ref_p, g.get('_errand'), rot)
     g.setdefault('_foothold_last', [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0)])
     _step_limb(g, s, out, ask, bars, ctx, 0)

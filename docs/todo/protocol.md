@@ -40,11 +40,12 @@ done: [kernel](../findings/kernel.md).
    (scenarios item 10). DOD: the room's schedule swapped in a run with no step
    in the torques; the tuner converged on the schedule.
 4. **Test 1, door and sill, the rest**: the door ajar at 0.80 of the robot's
-   shoulders passed (`tools/sim/doorway.py`, kernel findings). Left: a 40 mm
-   bar in the doorway (the lodge's sill is 35 mm), a table's corner inside.
-   DOD: the chest yawed ~60 deg and the elbows tucked 600 ms before the door,
-   the swing over the bar by the sub band; past the table the trailing elbow
-   clear of the corner, 0 N m to the ankles.
+   shoulders, a 40 mm bar in the doorway and a table's corner inside passed from
+   the test's start (`tools/sim/doorway.py`, kernel findings). Left: 2 of 6
+   starts within 10 mm along and 5 across, 2.195 and 2.205 m in, where the walk
+   stalls in the doorway, goes back and a sole meets the bar; what stalls it is
+   not known, the left hand's fingers lie on the far post the while. DOD: 6 of 6
+   starts with no touch of the bar or the table, 0 N m to the ankles.
 5. **Test 2, a chair shoved**: a chair across the robot's way to the stool, two
    legs on a rug, no fingers. DOD: the robot's forearms or carpal heels on the
    chair at 18 N or more (`ulnar-carpal-shove-bilateral` read against the

@@ -137,8 +137,8 @@ _PREPARED: list = []
 
 
 def walkable_step(thing, floor):
-    """Whether `thing` is a low floor-hugging step or rug below step-over height (`_STEP_MAX_M`)."""
-    return thing[0] in ('step', 'rug') and affordance.top(thing) <= floor + _STEP_MAX_M
+    """Whether `thing` is a low floor-hugging step, sill, or rug below step-over height (`_STEP_MAX_M`)."""
+    return thing[0] in ('step', 'rug', 'sill') and affordance.top(thing) <= floor + _STEP_MAX_M
 
 
 def _barring(things, floor):

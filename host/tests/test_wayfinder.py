@@ -13,6 +13,7 @@ from way_begun_kit import (test_a_turn_ended_is_not_begun_again, test_a_way_begu
 from wayfinder_rest_kit import (test_contorted_width_impassable_and_no_oscillation_before_doorway,
                                 test_crural_foothold_guard_places_foot_off_chair_crossbar,
                                 test_flow_bends_by_sherman_morrison_and_bakes_past_140_ms)
+from test1_doorway_kit import test_test1_door_sill_and_table_corner
 
 
 def test_the_wayfinder_gauges_the_robots_way(report):
@@ -255,7 +256,8 @@ ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_what_was_felt_cuts_the_
           test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again,
           test_flow_bends_by_sherman_morrison_and_bakes_past_140_ms,
           test_contorted_width_impassable_and_no_oscillation_before_doorway,
-          test_crural_foothold_guard_places_foot_off_chair_crossbar)
+          test_crural_foothold_guard_places_foot_off_chair_crossbar,
+          test_test1_door_sill_and_table_corner)
 
 
 def main(argv=None):

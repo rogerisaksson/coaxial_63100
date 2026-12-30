@@ -89,6 +89,8 @@ def thing_key(thing):
 
 def _bake_active(g, active, dt: float, er):
     """Advance hold timers for `active` box keys and bake any key held past `BAKE_S`."""
+    if er is not None and er.get('phase') == 'door':
+        return
     held = g.setdefault('_shield_held_s', {})
     for gone in [k for k in held if k not in active]:
         del held[gone]
@@ -202,7 +204,7 @@ def _trimmed_box(thing, floor: float, reach_t: float, target_m: float, baked_set
     if thing[0] != 'door' and bot >= floor + wayfinder.DUCK_MIN_M:
         return []
     relief = max(0.0, reach_t + half_cell - target_m)
-    if thing_key(thing) in baked_set or bot < floor + wayfinder.BAND[0] or relief <= 0.0:
+    if thing_key(thing) in baked_set or float(thing[1][1]) < floor + wayfinder.BAND[0] or relief <= 0.0:
         return [thing]
     slot_t = thing[_SLOT_IDX] if len(thing) > _SLOT_IDX else -1
     clear_t = thing[_CLEAR_IDX] if len(thing) > _CLEAR_IDX else 1.0

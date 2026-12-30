@@ -28,6 +28,7 @@ _GAUGE = kernel.node('synthesize-riemannian-metric', 'geodesic')['minkowski-gaug
 _SLICER = kernel.node('slice-narrow-aperture-axial', 'aperture')['aperture-yaw-slicer']
 #: How far ahead along the robot's flow a gap is gauged, s; its trunk's most twist, rad; contorted chest width, m.
 AHEAD_S, TWIST = _GAUGE['lookahead-horizon-s'], _SLICER['max-axial-twist-rad']
+TUCK_RAD = abs(float(_SLICER['arm-tuck-adduction-rad']))
 CONTORTED = NOMINAL * libm.cos(TWIST) + DEPTH * libm.sin(TWIST)
 #: Lateral hysteresis band suppressing trunk-slice sign chatter under bipedal doorway sway, m.
 _SLICE_HYST_M = 0.064
@@ -36,6 +37,9 @@ _BAND = kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs'][2].arg
 BAND = (1e-3 * _BAND[0], 1e-3 * _BAND[1])
 #: The skin a gap is read less, each side, m (`extrude-velocity-braking-cocoon`).
 MARGIN = kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['base-margin-m']
+#: Forward corridor gauge stations, lookahead reach cap (m), per-side limit (m), and channel span multiples of `NOMINAL`.
+CORR_STATIONS, _GAUGE_REACH_CAP_M, _CORR_MOST = 25, 0.45, NOMINAL + 2.0 * MARGIN
+_CORR_BACK_X, _CORR_SPAN_X = 2.0, 4.8
 #: Shoulder-slicing time constant (s), top-down turn cascade, centripetal torso banking gain (rad), and door reach parameters.
 _SLICE_TAU_S, _HEAD_LEAD_RAD, _TORSO_LEAD_RAD = 0.16, 0.26, 0.16
 _HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
@@ -74,6 +78,37 @@ def gap(centre, half, R, at, along, floor, most):
     behind = np.where(hit & (leave <= 0.0), -leave, most).min(initial=most)
     within = (hit & (enter < 0.0) & (leave > 0.0)).any()
     return np.where(within, 0.0, np.minimum(ahead_, most) + np.minimum(behind, most))
+
+
+def corridor_sides(centre, half, R, at, along, floor, reach):
+    """[left, right] m to the nearest high-band box across `CORR_STATIONS` channel stations over
+    `[-2 * NOMINAL .. reach + 2.8 * NOMINAL]`, capped at `_CORR_MOST`; compiled by `machine.law.compiled`."""
+    import numpy as np
+    tall = (np.abs(R[:, 1, :]) * half).sum(1)
+    meets = (centre[:, 1] - tall - floor <= BAND[1]) & (centre[:, 1] + tall - floor >= BAND[0])
+    y = np.clip(centre[:, 1], floor + BAND[0], floor + BAND[1])
+    o = np.stack([np.full(len(centre), at[0]), y, np.full(len(centre), at[1])], 1)
+    here = blas.einsum('kji,kj->ki', R, o - centre)
+    fwd = blas.einsum('kji,j->ki', R, np.array([along[0], 0.0, along[1]]))
+    d = blas.einsum('kji,j->ki', R, np.array([along[1], 0.0, -along[0]]))
+    on = np.arange(CORR_STATIONS) * ((reach + _CORR_SPAN_X * NOMINAL) / (CORR_STATIONS - 1)) - _CORR_BACK_X * NOMINAL
+    lo_ = here[None, :, :] + on[:, None, None] * fwd[None, :, :]
+    flat = np.abs(d) < 1e-12
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t1, t2 = (-half - lo_) / d, (half - lo_) / d
+    inside = np.abs(lo_) <= half
+    enter = np.where(flat, np.where(inside, -np.inf, np.inf), np.minimum(t1, t2)).max(2)
+    leave = np.where(flat, np.where(inside, np.inf, -np.inf), np.maximum(t1, t2)).min(2)
+    hit = meets & (enter <= leave)
+    left = np.where(hit & (enter >= 0.0), enter, _CORR_MOST).min(initial=_CORR_MOST)
+    right = np.where(hit & (leave <= 0.0), -leave, _CORR_MOST).min(initial=_CORR_MOST)
+    return np.stack([left, right])
+
+
+def laid(g):
+    """Allocate scratch `(at, along)` 2-vectors on session `g` for compiled `corridor_sides`."""
+    import numpy as np
+    g['_gauge_at'] = (np.zeros(2), np.zeros(2))
 
 
 def sliced(width, nominal, depth):
@@ -229,36 +264,63 @@ def _step_and_crowd(g, s, er, edge, modal, se2, upper):
         _bumped(g, er, at_x, at_z, edge, upper)
 
 
+def _ajar_gauged(g, er, boxes, at, spd: float, floor: float) -> float:
+    """Signed trunk twist across `CORR_STATIONS` channel stations for a locked-ajar doorway `er`."""
+    if not len(boxes['centre']):
+        g.pop('_slice_sign', None)
+        return 0.0
+    reach = min(_GAUGE_REACH_CAP_M, spd * AHEAD_S)
+    at_v, along_v = g['_gauge_at']
+    at_v[0], at_v[1] = at[0], at[1]
+    along_v[0], along_v[1] = -float(er['nx']), -float(er['nz'])
+    left_d, right_d = g['corridor_sides'](boxes['centre'], boxes['half'], boxes['R'], at_v, along_v, floor, reach).tolist()
+    width = left_d + right_d
+    mag = (0.0 if (left_d >= _CORR_MOST or right_d >= _CORR_MOST)
+           else float(sliced(width - 2.0 * MARGIN, NOMINAL, DEPTH)) * float(width > 0.0))
+    if mag <= 0.0:
+        g.pop('_slice_sign', None)
+        return 0.0
+    sgn = float(er.get('ajar_sgn', 1.0))
+    g['_slice_sign'] = sgn
+    return mag * sgn
+
+
 # without an errand the robot's gauge is 0.0 times the gap's: at rest it is 0.0, the gap unread (`composer`)
 @composer.capability(lambda g, _s: g.get('_errand') is not None, lambda _g, _s: 0.0)
 def gauged(g, s):
     """The robot's trunk's twist this pass of its session `g`: the gauge's for the gap the robot's
     route meets among its things' boxes (`schema.room`) - none on a word's twist -, its gaze
-    to be kept against it; the gap in C (`g['gap']`, `machine.law.motion.laid`)."""
+    to be kept against it; the gap and corridor gauges in C (`g['gap']`, `g['corridor_sides']`)."""
     schema, vision = _schema()
     vision.joined(g)
-    if g.get('_errand') is None:
+    er = g.get('_errand')
+    if er is None:
         g.pop('_slice_sign', None)
         return 0.0
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
     at = (float(p[0]), float(p[2]))
     boxes = schema.room(g.get('things', ()))
-    spd = float(g.get('twist', (0.0,))[0])
+    spd = max(0.0, float(g.get('twist', (0.0,))[0]))
+    if er.get('ajar'):
+        return _ajar_gauged(g, er, boxes, at, spd, floor)
     mag = float(ahead(boxes, at, g['heading'], spd, floor, MARGIN, g['gap']))
     if mag <= 0.0:
         g.pop('_slice_sign', None)
         return 0.0
     sh, ch = libm.sin(g['heading']), libm.cos(g['heading'])
-    reach = max(0.0, spd) * AHEAD_S
-    sgn = side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor, float(g.get('_slice_sign', 0.0)))
+    reach = spd * AHEAD_S
+    sgn = side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor,
+                    float(g.get('_slice_sign', 0.0)))
     g['_slice_sign'] = sgn
     return mag * sgn
 
 
 def _in_doorway(g, er, unborne: float) -> float:
     """0 to 1 the robot's forearms readied for the doorway errand `er` goes in by: whole at its leaf, none a reach before it
-    or clear of it."""
+    or clear of it (0 on a locked-ajar doorway so arms tuck rather than push forward)."""
+    if er.get('ajar'):
+        return 0.0
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     s_par = (float(p[0]) - er['x_dock']) * er['nx'] + (float(p[2]) - er['z_dock']) * er['nz']
     if not -_DOOR_CLEAR_M <= s_par <= _DOOR_REACH_M:
@@ -310,7 +372,7 @@ def poised(g, s, dt):
     u_door = _in_doorway(g, er, unborne) if phase == 'door' and len(er.get('way') or ()) <= 1 else 0.0
     k_door = min(1.0, dt / DOOR_TAU_S)
     u_slice = min(1.0, abs(st_p[0]) / max(TWIST, 1e-6)) * unborne
-    st_p[3] += k_door * (max(u_door * _DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD) - st_p[3])
+    st_p[3] += k_door * (max(u_door * _DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD * float(not er.get('ajar'))) - st_p[3])
     st_p[4] += k_door * (max(u_door * _DOOR_ELBOW_RAD, u_slice * _SLICE_ELBOW_RAD) - st_p[4])
     st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * _curved(er, vx, wz, se2) - st_p[5])
     return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]

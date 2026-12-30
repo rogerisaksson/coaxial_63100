@@ -1,4 +1,4 @@
-"""Dock stage-fitting layout class (`_Laying`) extracted from `machine.way.dock`."""
+"""Dock stage layout (`Laying`) and locked-ajar channel (`ajar_door`) for `machine.way.dock`."""
 import math
 
 from machine import libm
@@ -6,6 +6,74 @@ from machine.body import footprint
 from machine.eyes import voxels
 from machine.law import modal, se2
 from machine.way import wayfinder
+
+#: Doorway jamb detection bounds (m) and ajar gap multiple of `NOMINAL` for `ajar_door`.
+_JAMB_TOP_M, _JAMB_THIN_M, _DOOR_SHUT_M, _DOOR_SPAN_TOL_M = 1.5, 0.25, 0.15, 0.25
+_AJAR_GAP_MAX_X, _AJAR_GAP_SLACK_M = 1.2, 0.10
+
+
+def _ajar_strike_post(hinge_pt, free_pt, span: float, jambs):
+    """Find the far strike jamb on `free_pt`'s side of `hinge_pt` matching doorway width `2 * span`."""
+    hx, hz = float(hinge_pt[0]), float(hinge_pt[1])
+    fx, fz = float(free_pt[0]) - hx, float(free_pt[1]) - hz
+    best = None
+    for t in jambs:
+        cx, _cy, cz = t[1]
+        wx, wz = float(cx) - hx, float(cz) - hz
+        if wx * fx + wz * fz <= 0.0:
+            continue
+        wn = math.hypot(wx, wz)
+        err_w = abs(wn - 2.0 * span)
+        if err_w <= _DOOR_SPAN_TOL_M and (best is None or err_w < best[0]):
+            best = (err_w, t, wx, wz, wn)
+    return None if (best is None or best[4] < 1e-6) else best[1:]
+
+
+def _ajar_ends(box, jambs):
+    """`(hinge_pt, free_pt, span)` of locked-ajar door `box` relative to `jambs`, else `None` when shut."""
+    from machine.way import affordance
+    c_d, ax_d, h_d = affordance.footprint(box)
+    long_i = 0 if float(h_d[0]) >= float(h_d[1]) else 1
+    ux, uz, span = float(ax_d[long_i][0]), float(ax_d[long_i][1]), float(h_d[long_i])
+    e0 = (float(c_d[0]) - span * ux, float(c_d[1]) - span * uz)
+    e1 = (float(c_d[0]) + span * ux, float(c_d[1]) + span * uz)
+    d0 = min(affordance.distance(t, e0) for t in jambs)
+    d1 = min(affordance.distance(t, e1) for t in jambs)
+    if max(d0, d1) <= _DOOR_SHUT_M:
+        return None
+    return (e0, e1, span) if d0 <= d1 else (e1, e0, span)
+
+
+def ajar_door(box, things):
+    """`(hn, e_in, n_in, chan_len, ajar_sgn)` straight squeeze channel for a locked-ajar door `box`, else `None`."""
+    from machine.way import affordance
+    jambs = [t for t in things if t is not box and len(t) >= 4
+             and affordance.top(t) > _JAMB_TOP_M and min(float(t[2][0]), float(t[2][2])) < _JAMB_THIN_M]
+    ends = _ajar_ends(box, jambs) if jambs else None
+    if ends is None:
+        return None
+    hinge_pt, free_pt, span = ends
+    found = _ajar_strike_post(hinge_pt, free_pt, span, jambs)
+    if found is None:
+        return None
+    post, wx, wz, wn = found
+    twx, twz = wx / wn, wz / wn
+    p_s = affordance.support(post, libm.arctan2(-twx, -twz))
+    px_in, pz_in = float(post[1][0]) - twx * p_s, float(post[1][2]) - twz * p_s
+    u_free = (free_pt[0] - hinge_pt[0]) * twx + (free_pt[1] - hinge_pt[1]) * twz
+    u_post = (px_in - hinge_pt[0]) * twx + (pz_in - hinge_pt[1]) * twz
+    if not (wayfinder.CONTORTED - _AJAR_GAP_SLACK_M <= u_post - u_free <= _AJAR_GAP_MAX_X * wayfinder.NOMINAL):
+        return None
+    r_half = 0.5 * wayfinder.NOMINAL + wayfinder.MARGIN
+    e_in = (px_in - r_half * twx, pz_in - r_half * twz)
+    e_out = (free_pt[0] + r_half * twx, free_pt[1] + r_half * twz)
+    cx, cz = e_out[0] - e_in[0], e_out[1] - e_in[1]
+    cn = math.hypot(cx, cz)
+    if cn < 1e-6:
+        return None
+    ninx, ninz = -cx / cn, -cz / cn
+    ajar_sgn = 1.0 if ((-ninz) * twx + ninx * twz) >= 0.0 else -1.0
+    return libm.arctan2(ninx, ninz), e_in, (ninx, ninz), cn, ajar_sgn
 
 
 def ways(heading, to):

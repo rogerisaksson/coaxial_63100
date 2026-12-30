@@ -20,6 +20,8 @@ def laid(g):
     g['weighed'] = bodied.on_args(observer.weighed, 'weighed', (0, 1, 2, 3))
     g['clear'] = bodied.on_body(capsules.felt, 'clear', (1,))
     g['gap'] = bodied.on_shapes(wayfinder.gap, 'gap', (0, 1, 2, 3, 4, 5))
+    g['corridor_sides'] = bodied.on_shapes(wayfinder.corridor_sides, 'corridor_sides', tuple(range(7)))
+    wayfinder.laid(g)
     g['sides'] = bodied.on_shapes(beside.sides, 'sides', tuple(range(7)))     # what each arm passes
     beside.laid(g)
     g['rooms'] = bodied.on_shapes(cocoon.rooms_of, 'rooms', (0, 1, 2, 3, 4, 5))     # the cocoon's room along a way

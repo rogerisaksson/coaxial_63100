@@ -45,8 +45,9 @@ METRIC_FLOOR, REG_EPS, MARGIN_FLOOR, REACH_MIN = 1e-4, 1e-9, 1e-6, 1e-9
 TINY, W2_EPS, A_EPS, TAPER_EPS = 1e-15, 1e-30, 1e-24, 1e-12
 #: Maximum contact rows stacked in Khatib projector and maximum active ECBF rows per pass.
 MAX_CONTACTS, MAX_ROWS = 36, 32
-#: Permeability mode codes matching `wbc_schema.h`.
+#: Permeability mode codes and door permeability codes matching `wbc_schema.h`.
 PERM_FULL, PERM_RAMP, PERM_OPEN = 0, 1, 2
+DOOR_SHUT, DOOR_PUSH, DOOR_AJAR = 0, 1, 2
 #: Body capsule index markers matching `wbc_schema.c` and `wbc_schema_qp.c`.
 CAP_UPPER_FIRST, CAP_HEAD, CAP_TRUNK_LO, CAP_SH_HI = 6, 9, 6, 11
 CAP_KNEE_L, CAP_KNEE_R = 16, 17
@@ -141,10 +142,12 @@ def _stack_contacts(jc_buf, s_in, ask_in):
 
 
 def _door_open(g, er):
-    """Return 1 when the hinged door leaf is permeable (forward walk or active doorway exit)."""
+    """Door permeability code: 1 push hinged leaf, 2 ramp tall frame on locked-ajar exit, 0 full."""
+    if er is not None and er.get('ajar'):
+        return DOOR_AJAR if er.get('phase') == 'door' else DOOR_SHUT
     tw = g.get('twist')
     fwd = float(tw[0]) > 0.0 if tw else False
-    return 1 if (fwd or (er is not None and er.get('phase') in ('out', 'door'))) else 0
+    return DOOR_PUSH if (fwd or (er is not None and er.get('phase') in ('out', 'door'))) else DOOR_SHUT
 
 
 def _pose_base(g, obs, f0, f1, base_buf):

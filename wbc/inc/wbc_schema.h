@@ -48,6 +48,10 @@ typedef struct
 #define WBC_SCHEMA_KIND_PLAIN 0U
 #define WBC_SCHEMA_KIND_DOOR 1U
 
+/** Door permeability codes for `wbc_schema_in_t.door_open` (1 push leaf, 2 ramp tall ajar frame). */
+#define WBC_SCHEMA_DOOR_PUSH 1
+#define WBC_SCHEMA_DOOR_AJAR 2
+
 /** Inputs to one room-schema shield evaluation pass. */
 typedef struct
 {
