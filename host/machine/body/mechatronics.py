@@ -145,7 +145,7 @@ def craft_sources(spec: str | None = None):
 
 
 _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'guards',
-              'drives', 'build', 'carried', 'looped')
+              'drives', 'build', 'carried', 'looped', 'hand')
 
 
 def _laid_by(name, *at):

@@ -28,6 +28,7 @@ The hand's frame is the robot's hand segment's: y up from the fingers to the wri
 """
 import math
 
+from machine import libm
 from machine.body import drives, mechatronics, structural
 
 #: The teeth's module and the wheels' face, m; the hub's teeth, the middle joint's wheel's and the last's; the idlers' in the
@@ -111,7 +112,7 @@ def rotor():
     holds and does not drive (`drives.armature` says none of it)."""
     joint = 'left_gripper'
     box = drives.box(joint)
-    return (1.0 + float(box.get('input_j_share', drives.wave_box(box).input_j_share))) * drives.of(joint)[1].rotor * drives.ratio(joint) ** 2
+    return (1.0 + float(box.get('input_j_share', drives.wave_box(box).input_j_share))) * drives.of(joint)[1].rotor * libm.sq(drives.ratio(joint))
 
 
 def hinge(name, turn, opens):
@@ -146,7 +147,7 @@ def palm(side='', meets=''):
 
 def thumb(side='', meets=''):
     """The fin on the palm's heel, the palm's own: its pad on the fingers' side."""
-    aslant, up, thick = math.sin(math.radians(THUMB_LEAN_DEG)), math.cos(math.radians(THUMB_LEAN_DEG)), THUMB_THICK_M + THUMB_PAD_M
+    aslant, up, thick = libm.sin(math.radians(THUMB_LEAN_DEG)), libm.cos(math.radians(THUMB_LEAN_DEG)), THUMB_THICK_M + THUMB_PAD_M
     return '<geom name="%sthumb" type="box" pos="0 %g %g" size="%g %g %g" euler="%g 0 0" mass="%g"%s/>' % (
         side, -THUMB_AT_M - 0.5 * (THUMB_M * aslant + THUMB_PAD_M * up), PALM_HALF_M + 0.5 * (THUMB_M * up - THUMB_PAD_M * aslant),
         0.5 * THUMB_WIDE_M, 0.5 * thick, 0.5 * THUMB_M, THUMB_LEAN_DEG, THUMB_KG, meets)
@@ -155,7 +156,7 @@ def thumb(side='', meets=''):
 def clear(across, high):
     """How far up the palm, m, the middle of a bar `across` m lies clear of the thumb's pad, `high` m over the palm's print."""
     lean = math.radians(THUMB_LEAN_DEG)
-    return -THUMB_AT_M - (0.5 * (across + THUMB_THICK_M) + THUMB_PAD_M + high * math.sin(lean)) / math.cos(lean)
+    return -THUMB_AT_M - (0.5 * (across + THUMB_THICK_M) + THUMB_PAD_M + high * libm.sin(lean)) / libm.cos(lean)
 
 
 def seat(across, missed=(0.0, 0.0), thumbed=True):
@@ -167,8 +168,8 @@ def seat(across, missed=(0.0, 0.0), thumbed=True):
 
 def sunk(force, across, wide, pad):
     """How deep, m, a bar `across` m presses a pad `pad` m thick and `wide` m along it with `force`, N: a bed of springs."""
-    bed = SOLID_PA * FILL ** FILL_POWER / pad
-    return (force / (bed * wide * 4.0 / 3.0 * math.sqrt(across))) ** (2.0 / 3.0)             # known(a round bar's in Winkler's bed)
+    bed = SOLID_PA * libm.power(FILL, FILL_POWER) / pad
+    return libm.power(force / (bed * wide * 4.0 / 3.0 * math.sqrt(across)), 2.0 / 3.0)             # known(a round bar's in Winkler's bed)
 
 
 def _give(part, across, torque):
@@ -177,7 +178,7 @@ def _give(part, across, torque):
     wide, pad, contacts = {'thumb': (THUMB_WIDE_M, THUMB_PAD_M, 2), 'palm': (2.0 * HALF_M * FINGERS, PAD_M, 2)}.get(part, (2.0 * HALF_M, PAD_M, 1))
     force = PRESSES.get(part, PRESSES['finger']) * torque
     soft = sunk(force, across, wide, pad) / (1.5 * force)                                    # known(the tangent of a power of 3 / 2)
-    post = (0.5 * across + PAD_M) ** 3 / (0.25 * 1e9 * structural.PAHT_CF[0] * THUMB_WIDE_M * THUMB_THICK_M ** 3)     # known(a cantilever's)
+    post = libm.cube(0.5 * across + PAD_M) / (0.25 * 1e9 * structural.PAHT_CF[0] * THUMB_WIDE_M * libm.cube(THUMB_THICK_M))   # known(a cantilever's)
     return 1.0 / (soft + post * (part == 'thumb')) / contacts
 
 

@@ -14,10 +14,15 @@ A hand's pads meet what it may be given (THINGS) and nothing else; to the floor,
 it (`figure.BODY`), and the fist never meets what is given. What is given waits aside, borne where it is. The giver bears it as a
 table does, and lets go as the hand has closed. The hand wants a step of `hand.STEP_S`: a build with hands steps its world so
 (`peripherals.mujoco`).
+
+Where a hand and a thing are is read of the world's state alone (`qpos`: both are free), never of the poses MuJoCo works out of it
+(`xpos`): those its step's first half writes on a thread beside the pass (`steps.ahead`), and one late on a loaded bench told a
+thing just given 20 m off, where it had waited: the giver's arm threw it with 16 kN.
 """
 import math
 
 from machine.body import figure, hand, mechatronics
+from machine.world import steps
 
 #: The build's hands (`[hand]`): whether it has any, and the torque each closes with, N m.
 _HAND = mechatronics.robot().get('hand', {})
@@ -63,7 +68,6 @@ class Hands:
         self.world, m = world, world.model
         self.at = {side: int(m.joint(side + '_palm').qposadr[0]) for side in SIDES}
         self.arms = {side: m.body(side + '_forearm').id for side in SIDES}
-        self.palms = {side: m.body(side + '_palm').id for side in SIDES}
         self.rotors = {side: [int(m.joint('%s_h%d' % (side, k)).dofadr[0]) for k in range(hand.FINGERS)] for side in SIDES}
         self.things = {name: (m.body(name).id, int(m.joint(name).qposadr[0]), int(m.joint(name).dofadr[0])) for name in THINGS if WORN}
         self.held: dict = {}
@@ -92,22 +96,32 @@ class Hands:
         self.world.data.qpos[q:q + 7] = x, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0
         self.world.model.body_gravcomp[body] = 1.0
 
+    def _frame(self, side):
+        """Where the hand of `side` is, m, and its turn, a 3x3 of rows."""
+        x, y, z, *turn = self.world.data.qpos[self.at[side]:self.at[side] + 7].tolist()
+        return (x, y, z), figure.quat(*turn)
+
     def _seat(self, side, seat):
         """The place `seat`, m in the hand of `side`'s frame, in the world."""
-        d, palm = self.world.data, self.palms[side]
-        x, y, z = seat
-        turn = d.xmat[palm]
-        return d.xpos[palm] + x * turn[0::3] + y * turn[1::3] + z * turn[2::3]
+        at, turn = self._frame(side)
+        return [p + math.sumprod(row, seat) for p, row in zip(at, turn)]
+
+    def _place(self, name):
+        """Where the thing `name` is, m."""
+        q = self.things[name][1]
+        return self.world.data.qpos[q:q + 3].tolist()
 
     def grip(self, side, nm=GRIP_NM):
         """The hand of `side` closed with `nm`, N m, its fingers' all; 0 opens it."""
         self.world.data.qfrc_applied[self.rotors[side]] = nm / hand.FINGERS
 
     def given(self, side, name, nm=GRIP_NM):
-        """The thing `name` (THINGS) held into the open hand of `side`, which closes on it with `nm`."""
-        d, m, across, (body, q, dof) = self.world.data, self.world.model, THINGS[name][0], self.things[name]
+        """The thing `name` (THINGS) held into the open hand of `side`, which closes on it with `nm`: the state written, so a step's
+        half begun is joined first (`steps.behind`)."""
+        steps.behind(self.world)
+        d, m, across, (body, q, dof), at = self.world.data, self.world.model, THINGS[name][0], self.things[name], self.at[side]
         seat = hand.seat(across)
-        d.qpos[q:q + 3], d.qpos[q + 3:q + 7], d.qvel[dof:dof + 6] = self._seat(side, seat), d.xquat[self.palms[side]], 0.0
+        d.qpos[q:q + 3], d.qpos[q + 3:q + 7], d.qvel[dof:dof + 6] = self._seat(side, seat), d.qpos[at + 3:at + 7], 0.0
         m.body_gravcomp[body] = 0.0
         hand.padded(m, name, across, nm, side + '_')
         self.held[side] = {'name': name, 'since': d.time, 'seat': seat, 'at': None}
@@ -115,9 +129,9 @@ class Hands:
 
     def _seated(self, side):
         """Where in the hand of `side` what it was given lies, m."""
-        d, palm = self.world.data, self.palms[side]
-        off, turn = (d.xpos[self.things[self.held[side]['name']][0]] - d.xpos[palm]).tolist(), d.xmat[palm].tolist()
-        return tuple(math.sumprod(turn[k::3], off) for k in (0, 1, 2))
+        at, turn = self._frame(side)
+        off = [p - o for p, o in zip(self._place(self.held[side]['name']), at)]
+        return tuple(math.sumprod(axis, off) for axis in zip(*turn))
 
     def moved(self, side):
         """How far what the hand of `side` was given has moved in it since the giver let go, m; None till then."""
@@ -132,10 +146,12 @@ class Hands:
 
     def _giving(self, side, row):
         """The giver's arm on what the hand of `side` is being given (`row`), less of it as it lets go."""
-        d, (since, till), (body, _q, dof) = self.world.data, LETS_GO_S, self.things[row['name']]
+        d, (since, till), name = self.world.data, LETS_GO_S, row['name']
+        kg, dof = THINGS[name][1], self.things[name][2]
         still = min(1.0, max(0.0, (till - (d.time - row['since'])) / (till - since)))
-        away, weight = self._seat(side, row['seat']) - d.xpos[body], THINGS[row['name']][1] * self.world.model.opt.gravity
-        d.qfrc_applied[dof:dof + 3] = still * (GIVES * away - GIVES_D * d.qvel[dof:dof + 3] - weight)
+        speed, falls = d.qvel[dof:dof + 3].tolist(), self.world.model.opt.gravity.tolist()
+        d.qfrc_applied[dof:dof + 3] = [still * (GIVES * (to - at) - GIVES_D * v - kg * g)
+                                       for to, at, v, g in zip(self._seat(side, row['seat']), self._place(name), speed, falls)]
         row['at'] = self._seated(side) if still == 0.0 else None
 
 

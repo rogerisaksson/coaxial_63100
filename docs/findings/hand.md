@@ -109,6 +109,11 @@ its drive 337 and its board 120: 1.53 kg more than the two empty shells, 34.1 kg
 - Given a thing as it stands (`World.hands.given`: someone holds it in till the hand has closed), the robot
   walks off with it (`tools/sim/given.py`): a bar of 2 kg and a full mug at the walk, moved 0.3 and 0.1 mm in
   the hand over 4 s.
+- Who gives a thing reads where it lies off the world's state, never off the poses MuJoCo works out of it:
+  a step's first half writes those on a thread beside the pass (`machine/world/steps.py`). With that thread
+  late, a thing just given still read 20 m off, where it had waited, and was thrown with 16 kN: 14 of 14 such
+  givings crowded on two cores, 0 of 213 others, and the bar in two of the suite's five runs on a loaded
+  bench. Read off the state: 0 of 170, and a run the same to the bit, crowded or alone.
 - A bottle of 1.5 l lies 320 mm across the hand: at the side of the leg it is struck by the thigh and lost
   within a step or two. So the build's text has a gait of its own, `carry`, the elbows at a right angle and
   the arms still: 7.55 m in 12 s, the bottle moved 1.9 mm; on friction 0.5 2.1 mm.

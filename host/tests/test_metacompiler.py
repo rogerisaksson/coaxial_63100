@@ -253,7 +253,7 @@ def test_trunk_pair_mounts_boards_and_transitive_sources(r):
     r.check('inheritance drops superseded mount/board keys and hashes transitive solver modules',
             mm['mounts']['spine_roll'] == {'on': 'pelvis', 'x_m': -0.04, 'face': '-x'}
             and mb['boards']['ankle'] == {'on': 'shank', 'at': [0.0, -0.1, 0.0], 'face': 'x'}
-            and {'structural.py', 'linkage.py', 'skeleton.py', 'guards.py', 'loops.py', 'inertia.py'} <= srcs,
+            and {'structural.py', 'linkage.py', 'skeleton.py', 'guards.py', 'loops.py', 'inertia.py', 'hand.py'} <= srcs,
             (mm, mb))
     rod = lambda s: {'joint': 'spine', 'up': -0.086, 'ahead': 0.004, 'crank_m': 0.078, 'crank_deg': 134.0,
                      'ball_m': 0.085, 'ball_deg': 266.0, 'crank_x': s * 0.091, 'ball_x': s * 0.083,
