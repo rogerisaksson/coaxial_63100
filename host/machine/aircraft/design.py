@@ -138,6 +138,8 @@ TAIL_PEN_SHARE = 0.08
 #: A 3D head's blade on the runway: its tip gives as far as its dampers let it flap, degrees, before it breaks - a strike -,
 #: and a row that skims (`skim`) asks the tips so deep, m, the middle of what a figure's height wanders by.
 HELI_GRAZE_DEG, HELI_SKIM_M = 3.5, 0.010
+#: What a carbon blade's tip gives of how hard it bears on asphalt or on grass against its way, dry; one slower than so many m/s gives by how slow: assumed.
+HELI_TIP_MU, HELI_TIP_SLIPS_M_S = 0.35, 1.0
 GRIP_PEN_SHARE = 0.02
 WING_TAIL_UP = 0.4
 WING_RUN_G = 1.2

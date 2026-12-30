@@ -135,7 +135,7 @@ def step_arrays(mem, inp, out):
         gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
     mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], turn_hat = learnt_np(
         mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], posed.a_ff, turn_hat, act,
-        np.where(seen & ~stopped & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
+        np.where(seen & ~stopped & ~posed.stunt & (inp[P.I_SKIM] <= 0.0), 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
         cap=SO3['turn_cap'])
     sp_out, ctrl_out, frc_out, bound_f = _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, inflow)
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)

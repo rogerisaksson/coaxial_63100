@@ -5,7 +5,7 @@ import math
 import random
 import sys
 
-from scraped_kit import (test_a_blades_tip_gives_so_far, test_the_helicopter_scrapes_its_blades_down_the_runway,
+from scraped_kit import (test_a_blades_tip_gives_so_far, test_a_tip_on_the_ground_drags, test_the_helicopter_scrapes_its_blades_down_the_runway,
                          test_the_tail_holds_its_pirouettes)
 from tools.dev.focus import chosen
 from views_kit import Report
@@ -257,7 +257,7 @@ ROSTER = (test_the_helicopter_and_the_ornithopter_sweep,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
           test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading, test_a_stand_is_held_where_its_row_asks_it,
           test_helicopter_home_stays_upright, test_the_helicopter_scrapes_its_blades_down_the_runway,
-          test_a_blades_tip_gives_so_far, test_the_tail_holds_its_pirouettes)
+          test_a_blades_tip_gives_so_far, test_a_tip_on_the_ground_drags, test_the_tail_holds_its_pirouettes)
 
 
 def main(argv=None):

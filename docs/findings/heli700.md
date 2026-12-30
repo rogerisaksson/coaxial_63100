@@ -94,6 +94,14 @@ the pad on its back, before it climbs 12 m in a second still on its back.
   the lean nothing to steer by: told as deep as on the runway it swung out to
   2.7 m. Told twice as deep and stood lower, a tip is on the pad 50 to 80 % of
   the way, 34 mm deep at the most.
+- The ground only bore a tip up. Now it holds it back too, 0.35 of how hard it bears,
+  carbon on asphalt, assumed (`helicopter.sky.Sky._scrubbed`): that pulls at the
+  hub, holds the head back a blade out and loads its drive through the gear. A
+  tic-toc's tip bears 35 to 95 N for a tenth of a second: 10 to 25 N m on a head that
+  takes 3.5 to hover, and 13 to 32 N across. Round the pad it bears 7 to 14 N, and
+  the motor takes 30 A for 23.
+- The 700's law took that hold for its own actuators' as it wove and ringed, and read them
+  0.16 off for 0.06: it learns nothing of them while a row has its tips down.
 
 ## Past the spectator
 

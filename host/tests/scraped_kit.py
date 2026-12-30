@@ -82,6 +82,43 @@ def test_a_blades_tip_gives_so_far(report):
     report.check('the canopy on the runway is a strike', put(0.05, 0.0)[0] == 'floor')
 
 
+def test_a_tip_on_the_ground_drags(report):
+    """A helicopter leant over with its low tip in the runway, its head turning: that is pulled against the tip's way by a share of how hard it bears there, its head
+    held back by that pull a blade out, its drive loaded by as much through its gear; clear of the ground it is as it was, to the bit."""
+    import importlib
+    from machine.aircraft import compile as aircraft_compile
+    mu = aircraft_compile.part('mujoco')['blade_mu']
+    for kind in ('helicopter', 'heli700'):
+        craft, airframe = (importlib.import_module('machine.aircraft.' + name) for name in (kind, kind + '.airframe'))
+        w, over = airframe.GOV_RAD_S, 0.5 * math.pi
+
+        def put(deep):
+            """The craft after 10 ms with its low tip `deep` m in the ground, what that bears, its drives' loads before and after."""
+            sky = craft.Sky()
+            sky.reset()
+            sky.data.qpos[1] = airframe.ROTOR_R - deep
+            sky.data.qpos[3:7] = (math.cos(0.5 * over), 0.0, 0.0, math.sin(0.5 * over))
+            sky._mj.mj_forward(sky.model, sky.data)
+            speeds = tuple(w * by for by in (1.0, getattr(airframe, 'TAIL_GEAR', 1.0)))
+            sky.speeds, was = speeds, sky.loads()
+            for _ in range(5):
+                sky.step((*speeds, 0.0, 0.0, 0.0, 0.0), 0.002, None, True)
+            return sky, sky._pressed('disc')[0], was, sky.loads()
+        sky, bears, was, now = put(0.4 * airframe.GRAZE_M)
+        pulled, turned = sky.dragged[:3], sky.dragged[3:]
+        _x, _z, u, z_w = sky.scrapes[-1][1:]
+        against = -(pulled[0] * u + pulled[2] * z_w) / max(math.hypot(u, z_w) * math.hypot(*pulled), 1e-12)
+        report.check('%s: a tip in the runway pulls its craft against its own way by %.2f of how hard it bears' % (kind, mu),
+                     bears > 1.0 and abs(math.hypot(*pulled) - mu * bears) < 1e-6 * bears and against > 0.999, '%.1f N of %.1f, %.4f against it' % (math.hypot(*pulled), bears, against))
+        out = sky.brake / math.hypot(*pulled)
+        report.check('... holds its head back a blade out, and that head turns the craft about its middle',
+                     0.98 * airframe.ROTOR_R < out < 1.02 * airframe.ROTOR_R and abs(math.hypot(*turned) - math.hypot(*pulled) * airframe.DISC_M) < 0.02 * math.hypot(*pulled),
+                     '%.1f N m, %.3f m out' % (sky.brake, out))
+        carries = (now[0] - was[0]) * airframe.K_DRAG * w * w * airframe.MAIN_GEAR
+        report.check('... and its drive carries it', 0.1 * sky.brake < carries < 1.01 * sky.brake, '%.2f N m of %.2f after 10 ms' % (carries, sky.brake))
+        sky, bears, was, now = put(-0.05)
+        report.check('... none of it clear of the ground', bears == 0.0 and sky.brake == 0.0 and not any(sky.dragged) and was == now, (bears, sky.brake))
+
 def test_the_tail_holds_its_pirouettes(report):
     """The helicopter's pirouetting flips and its scoop out of inverted: the tail's blade short of its stall at its stop, and
     hardly ever at it. Pitched 16 degrees it stood there 21 % of the flips."""

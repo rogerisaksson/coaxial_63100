@@ -137,6 +137,7 @@ def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli
             'wheel_torsion_m': wheel_arms[0], 'wheel_roll_m': wheel_arms[1],
             'blade_solref_s': contacts.solref_period(sag_m, g, floor_solref),
             'blade_graze_m': round(mr['radius'] * libm.sin(math.radians(_d.HELI_GRAZE_DEG)), 3), 'blade_skim_m': _d.HELI_SKIM_M,
+            'blade_mu': _d.HELI_TIP_MU, 'blade_slips_m_s': _d.HELI_TIP_SLIPS_M_S,
             'prop_half_m': solver_aero.disc_half_height(a_pd),
             'rotor_half_m': aero_blk['quad_x_16x14'][1]['disc_half_height'],
             'helicopter': dict(_d.HELI_MJCF),

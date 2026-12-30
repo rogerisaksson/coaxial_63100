@@ -4,8 +4,8 @@
 """
 from typing import Any
 
-from machine.aircraft import helicopter, quad
-from machine.aircraft.heli700.airframe import (BACK, BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, GATHERS, GRAZE_M, K_TAIL, MAIN_GEAR, RHO, ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS,
+from machine.aircraft import helicopter
+from machine.aircraft.heli700.airframe import (BACK, BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, GATHERS, GRAZE_M, K_DRAG, K_TAIL, MAIN_GEAR, RHO, ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS,
                                                SKID_M, STILL, TAIL_M, drive_loads, gyred, held_back, mast_moment, mjcf, rotor_drag, rotor_thrust, washed)
 from machine.aircraft.helicopter.sky import init_sky
 from machine.aircraft.quad import STEP_S
@@ -17,6 +17,7 @@ class Sky(helicopter.Sky):
 
     _disc, _kind = (DISC_M, ROTOR_R), 'heli700'
     _rotors, _loads, _turns, _drags = DRIVE_ROTORS, staticmethod(drive_loads), ROTOR_TURNS, ROTOR_DRAGS
+    _way, _gear_drag = -1.0, (MAIN_GEAR, K_DRAG)
     #: What the drives' loads are told besides the controls (`loads`): the air the main rotor met last, and its motor's speed.
     share: Any = STILL
     #: The moment its head's blades have on the mast now, about x and z, N m, and its motor's speed a step ago, rad/s.
@@ -31,22 +32,13 @@ class Sky(helicopter.Sky):
         self.share, self.mast, self.w_was = STILL, (0.0, 0.0), 0.0
 
     def loads(self) -> tuple[float, ...]:
-        """What each drive carries now of its own rotor's drag, on the controls its servos stand at: every rotor's it turns."""
+        """What each drive carries now of its own rotor's drag, on the controls its servos stand at: every rotor's it turns, the head's held by its tips on the ground."""
         carried = tuple(zip(self._loads(self.controls, self.share), self._drags, self._turns))
-        return tuple(sum(scale * drag for scale, drag, by in carried if by == d) for d in range(len(self._rotors)))
+        return tuple(sum(scale * drag for scale, drag, by in carried if by == d) + self._held() * float(d == self._turns[0]) for d in range(len(self._rotors)))
 
     def wash(self):
         """The air its disc drives over its board now, m/s."""
         return washed(self.lift, self.share[0])
-
-    def _rubbed(self, place):
-        """A blade's tip on the floor at `place` (`quad.Sky._rubbed`), going there at the head's own speed besides, from x toward z."""
-        x, z, u, w = quad.Sky._rubbed(self, place)
-        xm, qp, turn = self._xm, self._qp, -self.speeds[0] / MAIN_GEAR
-        rx = place[0] - qp[0] - DISC_M * xm[1]
-        ry = place[1] - qp[1] - DISC_M * xm[4]
-        rz = place[2] - qp[2] - DISC_M * xm[7]
-        return x, z, u + turn * (xm[4] * rz - xm[7] * ry), w + turn * (xm[1] * ry - xm[4] * rx)
 
     def step(self, command, dt, air=None, driven=False):
         (w_m, w_t), (coll, cyc_p, cyc_r, tail_p), (wx, wy, wz), along, vh = self._unpack_and_wind(
@@ -69,5 +61,6 @@ class Sky(helicopter.Sky):
         ahead, up, roll, (f_t, lift, wx, wy, wz, dk) = self._qv[3], self._qv[4], self._qv[5], pushed
         self.mast = lets, rolls = mast_moment(self.mast, asked, (ahead, roll), w_m, dt)
         x, y, z = gyred((ahead, up, roll), w_m)
-        self._substep(f_t, lift, wx, wy, wz, dk, lets + x, ab1=about + y, ab2=rolls + z)
+        self._substep(f_t, lift, wx, wy, wz, dk, lets + x, ab1=about + self.brake + y, ab2=rolls + z, **self._wrench())
+        self._scrubbed(dt)
 
