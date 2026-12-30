@@ -20,7 +20,7 @@ MOST_S = 40.0
 #: How long a forked child tries a lock its parent's thread held, s: free at once where the child frees it.
 HELD_S = 0.2
 #: The longest a gate writer is waited for, to tell its first gate or let go, s by hand (`job_limit.bounded`):
-#: `gated.close_writer`'s own waits, 7 s at the most, and more; a cold writer's start, git's with it.
+#: A writer's own waits as it is let go (`gate_writer`), 7 s at the most, and more; a cold writer's start, git's with it.
 CLOSE_S = 8.0
 #: A gate's records queued as its writer is dropped, its last held in the writer's pipe till the drop has returned
 #: (`_Held`): written in milliseconds by a writer up.
@@ -171,22 +171,22 @@ def _check_drop_lets_writer_go(report):
     from machine.rig import gate
     scope, folder, heard, let = gate.Scope(), tempfile.mkdtemp(prefix='round7_gate_'), [], threading.Event()
     path, meta = os.path.join(folder, 'dropped.jsonl'), {'n': 1, 'name': 'round7', 'streams': {'x': {'kind': 'record'}}}
-    jobs, writer = scope._writer(), scope.writer
-    scope.pending[0] = (heard.append, {'t': -1.0})
-    jobs.put((0, os.path.join(folder, 'first.jsonl'), meta, {'x': ([0.0], [0.0])}, {'n': 1, 'name': 'round7'}))
+    scope.writer.write(0, (heard.append, {'t': -1.0}), (os.path.join(folder, 'first.jsonl'), meta, {'x': ([0.0], [0.0])},
+                                                         {'n': 1, 'name': 'round7'}))
+    writer = scope.writer.begun().process
     up = _until(lambda: heard, _within(CLOSE_S))
     times = [float(t) for t in range(RECORDS)]
-    scope.pending[1] = (heard.append, {'t': 0.0})
-    jobs.put((1, path, meta, {'x': (times, times[:-1] + [_Held(times[-1], let)])}, {'n': 1, 'name': 'round7'}))
+    scope.writer.write(1, (heard.append, {'t': 0.0}), (path, meta, {'x': (times, times[:-1] + [_Held(times[-1], let)])},
+                                                        {'n': 1, 'name': 'round7'}))
     try:
         scope.dropped({'heard': None})
-        beside = writer is not None and writer.poll() is None
+        beside = writer.poll() is None
     finally:
         let.set()
-    closing = scope.closing
+    closing = scope.writer.closing
     if closing is not None:
         closing.join(_within(CLOSE_S))
-    ended = (closing is None or not closing.is_alive()) and writer is not None and writer.poll() is not None
+    ended = (closing is None or not closing.is_alive()) and writer.poll() is not None
     gates = gate.read(path) if ended and os.path.exists(path) else []
     whole = len(gates) == 1 and gates[0]['trailer'] is not None and heard[1:] == [{'t': 0.0, 'records': RECORDS}]
     shutil.rmtree(folder, ignore_errors=True)
@@ -336,11 +336,9 @@ def _check_told_after_restart(report):
     spec = {'tag': 'round7', 'every_s': 0.1, 'pre_s': 0.0, 'post_s': 0.0, 'count': None}
     scope.gates[0] = {'spec': spec, 'streams': ['events'], 'events': ring, 'told': heard.append,
                       'path': os.path.join(folder, 'told.jsonl'), 'open': None, 'n': 0, 'from': 0.0, 'buckets': {}}
-    scope._writer()
-    dead = scope.writer
-    if dead is not None:
-        dead.kill()
-        dead.wait(_within(WAIT_S))
+    dead = scope.writer.begun().process
+    dead.kill()
+    dead.wait(_within(WAIT_S))
     scope._every(0, 1.0, True)
     wait_s = _within(CLOSE_S)
     told = _until(lambda: heard, wait_s)

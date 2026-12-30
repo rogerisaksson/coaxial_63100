@@ -45,7 +45,7 @@ class Bands(Replayed):
 
     def fresh(self):
         self.crew, self.frame, self.got = crew_of_two(), 0, NOTHING
-        self.pipes = list(self.crew.conns)
+        self.pipes = [pipe for pipe, _process in self.crew.hands]
 
     def tell(self, word):
         self.got = NOTHING
@@ -61,8 +61,7 @@ class Bands(Replayed):
 
     def cut(self):
         """A collect interrupted at its first strip, as a key does it: the interrupt is the word's own, no refusal."""
-        if self.crew.conns is not None:
-            self.pipes[0].cut = bool(self.crew.pending)
+        self.pipes[0].cut = bool(self.crew.pending)
         try:
             self.crew.collect()
         except KeyboardInterrupt:
@@ -72,7 +71,7 @@ class Bands(Replayed):
 
     def state(self):
         crew = self.crew
-        return {'closed': crew.conns is None, 'flight': bool(crew.pending), 'open': not all(pipe.closed for pipe in self.pipes),
+        return {'closed': not crew.hands, 'flight': bool(crew.pending), 'open': not all(pipe.closed for pipe in self.pipes),
                 '_got': self.got}
 
 
@@ -173,7 +172,7 @@ class Carded(Replayed):
 
     def state(self):
         crew = self.crew
-        return {'closed': crew.rasters is None, 'flight': bool(crew.pending), 'held': crew._frame is not None,
+        return {'closed': not crew.holds('solid'), 'flight': bool(crew.pending), 'held': crew._frame is not None,
                 'open': not all(raster.closed for raster in self.card.rasters), '_got': self.got}
 
 

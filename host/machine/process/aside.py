@@ -16,6 +16,7 @@ import pickle
 import subprocess
 import sys
 import threading
+from typing import Any
 
 from machine.process import placed, tether
 from machine.errors import MachineError
@@ -80,14 +81,37 @@ def _place_aside(fast: bool = False):
     return ok, (not shared) or bool(pool & ~(pool & -pool))
 
 
+#: Where an aside with no process stands (`Aside._runs`): none begun yet, or let go for good.
+UNBEGUN, CLOSED = 'unbegun', 'let go for good'
+#: What an aside's process says first, up and warm (`serve`, `ready`): the first answer it owes.
+BOOTED = 'booted'
+
+
 class Aside:
 
     """`module` on a process of its own (`serve`), spawned at its first `send` or at `start`; `name` its
     errors'."""
 
     def __init__(self, module, name):
-        self.module, self.name, self.process, self.into, self.out = module, name, None, None, None
-        self._listening, self._closed, self._lock = False, False, threading.Lock()
+        self.module, self.name = module, name
+        #: The process, UNBEGUN before there is one, CLOSED once let go for good (`start` begins it anew).
+        self._runs: Any = UNBEGUN
+        self._listening, self._lock = False, threading.Lock()
+
+    @property
+    def process(self) -> 'subprocess.Popen | None':
+        """The process held, None with none."""
+        return None if self._runs in (UNBEGUN, CLOSED) else self._runs
+
+    @property
+    def into(self):
+        """The pipe its asks go down, None where no process is held."""
+        return getattr(self.process, 'stdin', None)
+
+    @property
+    def out(self):
+        """The pipe its answers come up, None where no process is held."""
+        return getattr(self.process, 'stdout', None)
 
     def _spawn_unlocked(self):
         if self.process is None:
@@ -101,12 +125,11 @@ class Aside:
                 raise
             assert p.stdin is not None and p.stdout is not None
             tether.hold(p)
-            self.process, self.into, self.out, self._listening = p, p.stdin, p.stdout, False
+            self._runs, self._listening = p, False
 
     def start(self):
         """The process spawned, where it is not yet; itself."""
         with self._lock:
-            self._closed = False
             self._spawn_unlocked()
         return self
 
@@ -114,14 +137,13 @@ class Aside:
         """`ask` down its stdin, pickled whole first: one write, not the pickler's many."""
         blob = pickle.dumps(ask, protocol=pickle.HIGHEST_PROTOCOL)
         with self._lock:
-            if self._closed:
+            if self._runs == CLOSED:
                 raise MachineError('%s took no ask: closed' % self.name)
             self._spawn_unlocked()
-            if self.into is None:
-                raise MachineError('%s took no ask: closed' % self.name)
+            into = self._runs.stdin
             try:
-                self.into.write(blob)
-                self.into.flush()
+                into.write(blob)
+                into.flush()
             except (OSError, ValueError, RuntimeError) as e:
                 raise MachineError('%s took no ask: %s' % (self.name, e)) from e
 
@@ -132,7 +154,7 @@ class Aside:
             return pickle.load(self.out)
         except (EOFError, OSError, pickle.UnpicklingError) as e:
             why = self.ended()
-            self._reap(wait=_REAP_EOF_WAIT_S, mark_closed=False)
+            self._reap(wait=_REAP_EOF_WAIT_S, to=UNBEGUN)
             raise MachineError(why) from e
 
     def heard(self, answers):
@@ -170,7 +192,8 @@ class Aside:
             except (OSError, ValueError, RuntimeError):
                 pass
 
-    def _reap(self, wait=1.0, mark_closed=True):
+    def _reap(self, wait=1.0, to=CLOSED):
+        """The process let go, the aside left `to`: CLOSED, or UNBEGUN where the next ask begins another."""
         # A send may hold the lock in a write its process never reads, and the farewell below may stall alike:
         # past `wait` s the process is killed, so neither holds this close for ever.
         late = threading.Timer(wait, self._cut, (self.process,))
@@ -178,20 +201,16 @@ class Aside:
         late.start()
         try:
             with self._lock:
-                if mark_closed:
-                    self._closed = True
-                process, into, out, listening = self.process, self.into, self.out, self._listening
-                if process is None:
+                process, listening = self._runs, self._listening
+                self._runs, self._listening = CLOSED if process == CLOSED else to, False
+                if process in (UNBEGUN, CLOSED):
                     return
-                self.process = self.into = self.out = None
-                self._listening = False
-                if into is not None:
-                    self._farewell(into)
+                self._farewell(process.stdin)
         finally:
             late.cancel()
-        if not listening and out is not None:
+        if not listening:
             try:
-                out.close()
+                process.stdout.close()
             except (OSError, ValueError):
                 pass
         try:
@@ -207,7 +226,7 @@ class Aside:
 
     def close(self, wait=1.0):
         """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
-        self._reap(wait=wait, mark_closed=True)
+        self._reap(wait=wait)
 
 
 def _heard(out, answers):

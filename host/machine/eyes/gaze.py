@@ -56,15 +56,22 @@ def floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) + off
 
 
+#: What the robot's eyes explore next is to be chosen yet (`_next`); the floor it walks onto, none of it in their reach.
+CHOOSE, NOWHERE = 'to be chosen', ()
+
+
 def laid(g) -> dict[str, Any]:
-    """The robot's gaze memory, laid once on first read (avoids per-pass `setdefault` allocation)."""
+    """The robot's gaze memory, laid once on first read (avoids per-pass `setdefault` allocation). `points`: the places
+    its errand's scan has left, () once each is looked at, None with no scan; `held`: the looks taken where they are;
+    `anchor`: the floor walked onto, NOWHERE with none in reach, None standing; `explore`: what is explored now
+    (`_next`), CHOOSE before one is chosen, None once nothing is left or something else has the eyes."""
     st = g.get('_gaze')
     if st is None:
         head = head_pose(g)
         st = g['_gaze'] = {'at': REST, 'to': REST, 'from': REST, 't0': float(g['t']), 'T': 0.0, 'jump': True,
-                           'on': False, 't': float(g['t']), 'points': [], 'held': 0, 'after': None, 'fix': None,
-                           'way': None, 'lead': 0.0, 'ground': None, 'walking': False, 'anchor': None, 'exploring': True,
-                           'explore': None, 'seen': set(), 'visited': set(), 'foot': None, 'footed': 0, 'bow': 0.0, 'feet': [],
+                           'on': False, 't': float(g['t']), 'points': None, 'held': 0, 'fix': None,
+                           'way': None, 'lead': 0.0, 'ground': None, 'anchor': None,
+                           'explore': CHOOSE, 'seen': set(), 'visited': set(), 'foot': None, 'footed': 0, 'bow': 0.0, 'feet': [],
                            'here': (float(head['pos'][0]), float(head['pos'][2])), 'heading': heading_of(head)}
     return st
 
@@ -103,11 +110,16 @@ def _told_of(g, st, gz):
             st['seen'].add(s)
 
 
+def _sought(st):
+    """The place the robot's eyes explore now, None where they explore none."""
+    return st['explore']['point'] if isinstance(st['explore'], dict) else None
+
+
 def _aim(g, st, told=(None, None), head=None):
     """(across, down, vergence) rad of what the robot looks at now, from its head (`head_pose`), else rest."""
     point = next((p for p in (st['points'][0] if st['points'] else None, st['ground'], st['fix'],
-                              st['foot'][0] if st['foot'] is not None and st['footed'] < HELD else None, st['anchor'],
-                              (st['explore'] or {}).get('point')) if p is not None), None)
+                              st['foot'][0] if st['foot'] is not None and st['footed'] < HELD else None, st['anchor'] or None,
+                              _sought(st)) if p is not None), None)
     return REST if point is None else toward(head_pose(g) if head is None else head, point, told[1] if point is told[0] else None)
 
 
@@ -159,13 +171,13 @@ def _arrived(g, st):
         return
     twist = g.get('twist', (0.0, 0.0, 0.0))
     walking = any(abs(float(v)) > 1e-9 for v in twist[:2])
-    if walking != st['walking']:
-        st.update(walking=walking, anchor=None, jump=True, **({'exploring': False, 'explore': None} if walking else {}))
-    if walking and st['anchor'] is None:
-        st['anchor'] = anchored(g)
-        st['jump'] = st['jump'] or st['anchor'] is not None
+    if walking != (st['anchor'] is not None):
+        st.update(anchor=NOWHERE if walking else None, jump=True, **({'explore': None} if walking else {}))
+    if st['anchor'] == NOWHERE:
+        st['anchor'] = anchored(g) or NOWHERE
+        st['jump'] = st['jump'] or st['anchor'] != NOWHERE
     # exploring or walking the robot's head is not read: its heading told each law pass was 20 us of it
-    if not (st['exploring'] or walking):
+    if st['explore'] is None and not walking:
         _roused(g, st, twist)
 
 
@@ -174,9 +186,9 @@ def _roused(g, st, twist):
     head = head_pose(g)
     here, heading = (float(head['pos'][0]), float(head['pos'][2])), heading_of(head)
     if not any(abs(float(v)) > 1e-9 for v in twist) and math.dist(here, st['here']) > NEAR_M:
-        st.update(exploring=True, explore=None, seen=set(), visited=set(), here=here, heading=heading)
+        st.update(explore=CHOOSE, seen=set(), visited=set(), here=here, heading=heading)
     elif abs(math.remainder(heading - st.get('heading', heading), math.tau)) > 0.5 * HALF[0]:
-        st.update(exploring=True, explore=None, heading=heading)
+        st.update(explore=CHOOSE, heading=heading)
 
 
 def _quintic(u):
@@ -196,13 +208,11 @@ def moved(g):
     slew held fixations at `RATE` with `TAU` vergence lag, and mark `on` when settled."""
     st = laid(g)
     _arrived(g, st)
-    point, head = (None if st['explore'] is None else st['explore']['point']), head_pose(g)
+    point, head = _sought(st), head_pose(g)
     told = (point, None if point is None else _bearings(head, point))
-    if st['explore'] is not None and not reached(head, point, told[1]):
-        st['explore'] = None
-    if st['exploring'] and st['explore'] is None and not st['points'] and st['fix'] is None:
-        st['explore'] = _next(g, st)
-        st['exploring'], st['jump'] = st['explore'] is not None, True
+    lost = point is not None and not reached(head, point, told[1])
+    if (lost or st['explore'] == CHOOSE) and not st['points'] and st['fix'] is None:
+        st['explore'], st['jump'] = _next(g, st), True
     t = float(g['t'])
     dt, at = max(t - st['t'], 0.0), st['at']
     st['jump'] |= foot.footing(g, st, head, dt, ANCHOR_REACH_SHARE * PITCH[1])
@@ -320,41 +330,40 @@ def cruise_glance(g, st):
 
 def _glanced(g, st):
     """A look on an errand's way: HELD looks at its target, then HELD where the robot goes (`cruise_glance`), in turn."""
-    st['held'] += 1
-    if st['held'] >= HELD:
-        was, st['held'] = st['ground'], 0
-        st['ground'] = None if was is not None else cruise_glance(g, st)
-        st['jump'] = was is not None or st['ground'] is not None
+    st['held'] = (st['held'] + 1) % HELD
+    if st['held']:
+        return
+    was = st['ground']
+    st['ground'] = None if was is not None else cruise_glance(g, st)
+    st['jump'] = was is not None or st['ground'] is not None
 
 
 def _reanchored(g, st):
     """The robot's floor anchor held while a look at it shows the ground it walks onto, else a saccade on to it: a
     sawtooth."""
     head, a, ahead = head_pose(g), st['anchor'], anchored(g)
-    if (a is None or ahead is None or not reached(head, a) or not _shows(head, toward(head, a), ahead)
+    if (not a or ahead is None or not reached(head, a) or not _shows(head, toward(head, a), ahead)
             or math.dist(a, ahead) > ANCHOR_NEAR_PAD_M and abs(_bearings(head, ahead)[0]) >= ANCHOR_YAW_SHARE * YAW):
-        st['anchor'], st['jump'] = ahead, True
+        st['anchor'], st['jump'] = ahead or NOWHERE, True
 
 
 def _explored(g, st, gz):
     """A look of the robot's exploring at gaze `gz`: its sectors told seen, and on to the next once this has had its looks."""
     _told_of(g, st, gz)
     e = st['explore']
-    if e is None:
+    if e == CHOOSE:
         return
     e['looks'] += 1
     if e['looks'] >= e['need']:
         st['visited' if e['key'][0] == 'slot' else 'seen'].add(e['key'][1])
-        st['explore'] = _next(g, st)
-        st['exploring'], st['jump'] = st['explore'] is not None, True
+        st['explore'], st['jump'] = _next(g, st), True
 
 
 def _next_point(st):
     """The point looked at held a look longer, or the next taken up."""
-    st['held'] += 1
-    if st['held'] >= HELD:
-        st['points'], st['held'], st['jump'] = st['points'][1:], 0, True
-        st['after'] = 0 if not st['points'] else None
+    st['held'] = (st['held'] + 1) % HELD
+    if not st['held']:
+        st['points'], st['jump'] = st['points'][1:], True
 
 
 def asked(g, gz):
@@ -367,52 +376,52 @@ def asked(g, gz):
         return
     if st['points']:
         _next_point(st)
-    elif st['after'] is not None:
-        st['after'] += 1
+    elif st['points'] is not None:          # the scan over: the looks since it
+        st['held'] = st['held'] + 1
     elif st['way'] is not None or (st['fix'] is not None and (g.get('_errand') or {}).get('phase') == 'walk'):
         _glanced(g, st)
-    elif st['walking']:
+    elif st['anchor'] is not None:
         _reanchored(g, st)
-    elif st['fix'] is None and st['exploring']:
+    elif st['fix'] is None and st['explore'] is not None:
         _explored(g, st, gz)
 
 
 def _over(g, **told):
     """Reset exploration and floor anchor in `laid(g)` and apply errand gaze fields `told`."""
     head = head_pose(g)
-    laid(g).update(dict(held=0, after=None, exploring=False, explore=None, jump=True, way=None, lead=0.0, ground=None,
-                         walking=False, anchor=None, heading=heading_of(head)), **told)
+    laid(g).update(dict(points=None, held=0, explore=None, jump=True, way=None, lead=0.0, ground=None, anchor=None,
+                         heading=heading_of(head)), **told)
 
 
 def scan(g, points):
     """The robot's eyes on each of `points` [(x, y, z)] in turn, HELD looks each (`asked`), its exploring
     over."""
-    _over(g, points=[tuple(map(float, p)) for p in points], fix=None)
+    _over(g, points=tuple(tuple(map(float, p)) for p in points), fix=None)
 
 
 def scanned(g):
     """Whether the robot's eyes looked at each place told (`scan`), and a look on: their things its own."""
     st = g.get('_gaze') or {}
-    return not st.get('points') and (st.get('after') or 0) >= 1
+    return st.get('points') == () and st['held'] >= 1
 
 
 def fix(g, point, way=None, lead=0.0):
     """Hold gaze on world `point` (x, y, z) and alternate `HELD` looks along `way` `lead` s ahead (`_ahead`)."""
     np = numpy_once()
-    _over(g, points=[], fix=tuple(map(float, point)), lead=float(lead),
+    _over(g, fix=tuple(map(float, point)), lead=float(lead),
           way=None if way is None or len(way) < 2 else np.array(np.asarray(way, float)[:, :4]))
 
 
 def rest(g):
     """The robot's gaze let go: its eyes at rest and held there till it stands somewhere new (`arrived`)."""
-    _over(g, points=[], fix=None)
+    _over(g, fix=None)
 
 
 def dropped(g):
     """The robot's gaze let go where an errand held it - on its dock, in a scan or past one - as another's word drops
     that errand: left held, the robot's eyes stayed on the dock and never looked where a key took it."""
     st = g.get('_gaze')
-    if st is not None and (st['points'] or st['fix'] is not None or st['after'] is not None):
+    if st is not None and (st['points'] is not None or st['fix'] is not None):
         rest(g)
 
 

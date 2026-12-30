@@ -70,7 +70,8 @@ class Pool:
         self._stop, self._built = threading.Event(), threading.Event()
         self._blobs: list = []
         self._aborted = False
-        self._expected, self._entered, self._ended = None, 0, 0
+        #: The relay's jobs yet to enter (None: not told), and those in the pool now.
+        self._coming, self._flying = None, 0
 
     def __enter__(self):
         info = self._info = linux.workflow()
@@ -220,7 +221,7 @@ class Pool:
         """The relay's `count` jobs, each counted as it enters the pool: once all have, the batons past those still
         running let go (`_spare`)."""
         with self._lock:
-            self._expected, self._entered, self._ended = count, 0, 0
+            self._coming, self._flying = count, 0
 
     def _spare(self):
         """Each baton past the relay's jobs still running let go, said - its cores back to the ledger while the last
@@ -230,9 +231,9 @@ class Pool:
         containers kept 24 cores booked 1 h 48 min while its last suite ran and the host's relay beside it waited."""
         gone = []
         with self._lock:
-            if self._expected is None or self._entered < self._expected:
+            if self._coming != 0:
                 return
-            spare = len(self._slots) - (self._entered - self._ended)
+            spare = len(self._slots) - self._flying
             if spare >= 0:
                 self._stop.set()
             while spare > 0:
@@ -346,7 +347,7 @@ class Pool:
         if self._aborted:
             return '', 1, 0.0
         with self._lock:
-            self._entered += 1
+            self._coming, self._flying = self._coming and self._coming - 1, self._flying + 1
         self._spare()
         container = self._free.get()
         if container is None:                       # the pool ended while the job waited (`abort`)
@@ -371,7 +372,7 @@ class Pool:
             if not self._aborted:
                 self._free.put(container)
                 with self._lock:
-                    self._ended += 1
+                    self._flying -= 1
                 self._spare()
 
     def abort(self):

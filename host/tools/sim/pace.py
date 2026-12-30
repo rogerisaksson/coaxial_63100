@@ -5,7 +5,7 @@
     python tools/sim/pace.py walk door         # those named, here (COAXIAL_BENCH=1: above normal priority too)
     python tools/sim/pace.py quad helicopter ornithopter aerobat   # a craft's flight: its card's first FLOWN_S
     python tools/sim/pace.py walk --profile    # and where the robot's main thread spends its time, sampled
-    python tools/sim/pace.py door --time machine.law.motion.control tools.cores.bodied.Bound.__call__
+    python tools/sim/pace.py door --time machine.law.motion.control tools.cores.bound.Bound.__call__
     python tools/sim/pace.py door --here --time machine.eyes.registry.seen   # the robot's vision in this process
     python tools/sim/pace.py door --blind      # its eyes not its own: a sha1 over every pass, its bits' oracle
     python tools/sim/pace.py walk --ticks      # and its tail: each hot pass's wall time, the collector's pauses

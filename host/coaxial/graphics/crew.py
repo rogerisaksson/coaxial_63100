@@ -1,6 +1,7 @@
 """The staged engine's frame, cut into row bands drawn by processes."""
 import multiprocessing
 import os
+from contextlib import suppress
 
 from coaxial.graphics import engine, mesh
 from coaxial.errors import RigError
@@ -124,7 +125,9 @@ class Crew:
         self.workers = max(1, workers)
         self.solids = tuple(solids)
         context = multiprocessing.get_context('spawn')
-        self.conns, self.procs = [], []
+        #: Each worker's (pipe, process), none once the crew is closed; those whose bands of the frame in flight are
+        #: sent and not yet received - one frame at most.
+        self.hands, self.flight = [], []
         try:
             for _ in range(self.workers):
                 ours, theirs = context.Pipe()
@@ -137,48 +140,43 @@ class Crew:
                     theirs.close()
                     raise
                 theirs.close()
-                self.conns.append(ours)
-                self.procs.append(proc)
+                self.hands.append((ours, proc))
         except BaseException:
             self.close()
             raise
-        #: Bands sent and not yet received - one frame at most.
-        self.pending = 0
+
+    @property
+    def pending(self):
+        """How many bands are sent and not yet received."""
+        return len(self.flight)
 
     def holds(self, solid):
         """Whether `solid` - by identity - is one the workers were given."""
         return any(held is solid for held in self.solids)
 
     def close(self):
-        conns, procs = self.conns, self.procs
-        self.conns = self.procs = None
-        self.pending = 0                # closed, nothing is in flight: a frame asked says so, not "collect it first"
-        if conns is None or procs is None:
-            return
+        # closed, nothing is in flight: a frame asked says so, not "collect it first"
+        hands, self.hands, self.flight = self.hands, [], []
         try:
-            for conn in conns:
-                try:
+            for conn, _proc in hands:
+                with suppress(OSError, ValueError, EOFError):   # a worker already gone
                     conn.send(None)
-                except (OSError, ValueError, EOFError):   # a worker already gone
-                    pass
-            for proc in procs:
+            for _conn, proc in hands:
                 proc.join(timeout=CLOSE_S)
                 if proc.is_alive():
                     proc.terminate()
                     proc.join(timeout=CLOSE_S)
-                try:
+                with suppress(ValueError):
                     proc.close()
-                except ValueError:
-                    pass
         finally:
-            for conn in conns:
+            for conn, _proc in hands:
                 conn.close()
 
     def _live(self):
-        """The pipes, while there are any: a closed crew renders nothing."""
-        if self.conns is None:
+        """The workers, while there are any: a closed crew renders nothing."""
+        if not self.hands:
             raise RigError('the crew is closed')
-        return self.conns
+        return self.hands
 
     def __enter__(self):
         return self
@@ -192,20 +190,18 @@ class Crew:
 
     def submit(self, solid, m, cam, beam, sun_min, shading):
         """This frame's bands to the workers, one each."""
-        if self.pending:
+        if self.flight:
             raise RigError('a frame is in flight; collect it first')
-        conns = self._live()
+        hands = self._live()
         bands = split(cam['height'], self.workers)
         which = self._which(solid)
-        sent = 0
         try:
-            for conn, band in zip(conns, bands):
+            for (conn, _proc), band in zip(hands, bands):
                 conn.send((which, m, cam, beam, sun_min, band, shading))
-                sent += 1
         except BaseException:
             self.close()
             raise
-        self.pending = sent
+        self.flight = hands[:len(bands)]
 
     def collect(self):
         """The frame `submit` sent, waited for and concatenated in band
@@ -213,13 +209,11 @@ class Crew:
         coverage, reached, classes, levels, bare, seed) for a shaded
         frame.
         """
-        if not self.pending:
+        if not self.flight:
             raise RigError('nothing is in flight')
-        conns = self._live()
-        count = self.pending
-        self.pending = 0
+        flight, self.flight = self.flight, []
         try:
-            strips = self._strips(conns[:count])
+            strips = self._strips(flight)
         except BaseException:           # cut short, a strip may wait in a pipe yet: the next frame would be handed it
             self.close()
             raise
@@ -230,14 +224,13 @@ class Crew:
                 field += part
         return tuple(whole)
 
-    def _strips(self, conns):
-        """Each of `conns`' strip of the frame in flight, waited for; a worker gone raises."""
-        procs = self.procs or ()
+    @staticmethod
+    def _strips(flight):
+        """Each of `flight`'s workers' strip of the frame, waited for; a worker gone raises."""
         strips = []
-        for idx, conn in enumerate(conns):
-            proc = procs[idx] if idx < len(procs) else None
+        for idx, (conn, proc) in enumerate(flight):
             while not conn.poll(0.5):
-                if proc is not None and not proc.is_alive():
+                if not proc.is_alive():
                     raise RigError('crew worker %d exited (%s)' % (idx, proc.exitcode))
             try:
                 strips.append(conn.recv())

@@ -69,7 +69,7 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
             ev.append('conn')
 
     fake_crew = crew_mod.Crew.__new__(crew_mod.Crew)
-    fake_crew.conns, fake_crew.procs = [_FakeConn()], [_FakeProc()]
+    fake_crew.hands = [(_FakeConn(), _FakeProc())]
     fake_crew.close()
     report.check('Crew.close joins and closes terminated workers and closes pipes',
                  ev == ['join', 'term', 'join', 'close', 'conn'], ev)

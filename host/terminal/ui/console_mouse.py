@@ -19,13 +19,10 @@ class Mouse:
 
     reports: int
     _pan: bool
-    _dragging: bool
-    _holding: bool
+    #: The buttons held: RIGHT where it was told last, LEFT (where it was told last, where it was pressed while it has not
+    #: moved from there, else None).
+    _held: dict
     _unreleased: int
-    _last_row: int | None
-    _grip: tuple[int, int] | None
-    _pressed: tuple[int, int] | None
-    _pan_at: tuple[int, int] | None
     _clicked: list
     _spun: tuple[float, float]
     _panned: tuple[float, float]
@@ -65,63 +62,41 @@ class Mouse:
         """A button's release: the right's, the left's, or every button's where the report names none. The middle's
         lets go of neither: taken for every button's, it dropped a left button held, its press still owed a release."""
         if button in (RIGHT, RIGHT_DRAG):
-            self._right_up()
+            self._held.pop(RIGHT, None)
         elif button in (LEFT, LEFT_DRAG):
             # a click is a press let go where it was: on the press, every look round the view
             # said F's first offer, and that offer is what the view faces
-            self._clicked += [self._pressed] if self._pressed is not None else []
-            self._left_up()
+            _at, pressed = self._held.pop(LEFT, (None, None))
+            self._clicked += [pressed] if pressed is not None else []
         elif button & BUTTON == NO_BUTTON:
-            self._right_up()
-            self._left_up()
+            self._held.clear()
             self._unreleased = 0
-
-    def _right_up(self):
-        self._dragging = False
-
-    def _left_up(self):
-        self._holding, self._pressed = False, None
 
     def _moved(self, button, col, row):
         """A press or a drag at (`col`, `row`): what it zooms by, a right drag's where it does not pan."""
         at = (col, row)
         if button == RIGHT:
-            return self._right_down(at)
-        if button == RIGHT_DRAG:
-            return self._right_dragged(at)
-        if button == LEFT:
-            return self._left_down(at)
-        return self._left_dragged(at) if button == LEFT_DRAG else 0.0
-
-    def _right_down(self, at):
-        self._dragging, self._last_row, self._pan_at = True, at[1], at
-        return 0.0
-
-    def _left_down(self, at):
-        self._holding, self._grip, self._pressed = True, at, at
-        return 0.0
+            self._held[RIGHT] = at
+        elif button == LEFT:
+            self._held[LEFT] = at, at
+        elif button == LEFT_DRAG:
+            self._left_dragged(at)
+        return self._right_dragged(at) if button == RIGHT_DRAG else 0.0
 
     def _left_dragged(self, at):
         """The left button dragged to `at`: the view spun by the cells passed since the last report, no click any more."""
-        last = self._grip if self._holding and self._grip is not None else at
-        dx, dy = self._spun
+        (last, pressed), (dx, dy) = self._held.get(LEFT, (at, None)), self._spun
         self._spun = (dx + (at[0] - last[0]), dy + (at[1] - last[1]))
-        self._holding, self._grip = True, at
-        self._pressed = self._pressed if at == self._pressed else None
-        return 0.0
+        self._held[LEFT] = at, pressed if at == pressed else None
 
     def _right_dragged(self, at):
         """The right button dragged to `at`: the view panned, else what the rows moved zoom by."""
-        if not self._dragging or self._pan_at is None:
-            self._right_down(at)
-        (col, row), (dx, dy), was = at, self._panned, self._pan_at or at
+        (col, row), (dx, dy), was = at, self._panned, self._held.get(RIGHT, at)
+        self._held[RIGHT] = at
         if self._pan:
             self._panned = (dx + col - was[0], dy + row - was[1])
-            self._pan_at = at
             return 0.0
-        moved = row - (self._last_row if self._last_row is not None else row)
-        self._last_row = row
-        return -moved * DRAG_STEP
+        return -(row - was[1]) * DRAG_STEP
 
     def dragged(self):
         """Left-drag cell deltas (dx, dy) since the last call, drained."""

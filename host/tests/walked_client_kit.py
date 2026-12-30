@@ -93,7 +93,8 @@ class Client(Replayed):
 
     def state(self):
         c = self.client
-        return {'alive': c.alive(), 'closed': c._closed, 'connected': c._connected, 'owned': c._owned is not None,
+        return {'alive': c.alive(), 'closed': c._link.at == fusta_client.SHUT, 'connected': c._link.at == fusta_client.UP,
+                'owned': c._owned is not None,
                 'reads': c._thr.is_alive(), 'served': not self.server.closed}
 
 

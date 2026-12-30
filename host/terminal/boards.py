@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from machine.process.forward import Forward
 from machine.rig.links import EMULATOR_URL
 from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.node import arm_stage, stood
@@ -86,6 +87,10 @@ def _stood_off(*rigs):
     each([off for rig in rigs for off in (rig.board.drive.off, rig.gates.off)], quiet=LINK_FAULTS)
 
 
+#: How far a limb on Renode has come (`EmulatedLimb._stands`), each past the one before.
+WAITING, FRAMED, ARMED, ASKED_OFF, OFF = range(5)
+
+
 def limb_fusa(joints):
     """Build a `FuSaBridge` bounded to each humanoid joint's mechanical travel and speed."""
     return fusa_bridge.for_joints(joints, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
@@ -98,14 +103,12 @@ class EmulatedLimb:
     emulator laid over that."""
 
     _bus_lock = None
-    _disarm_asked = False
-    _disarmed = False
-    #: Whether a frame has come: the FuSa watchdog runs from the first, a boot's gap before it waited out.
-    _framed = False
+    #: How far the limb has come (`Forward`): waiting for its first frame, a boot's gap waited out with no watchdog; framed;
+    #: its held boards armed, on that frame, by the thread that supervises them from then on - armed at the end of opening,
+    #: a page or a world starting past the stage's lease lapsed it before its first write -; asked off; its drives off.
+    #: Each limb its own: laid once on the class, the first one off was every one's.
+    _stands: Forward
     _frames = 0
-    #: Whether the held boards are armed: on the first frame, by the thread that supervises them from then on - armed
-    #: at the end of opening, a page or a world starting past the stage's lease lapsed it before its first write.
-    _armed = False
     arm_refused = 0
 
     def _bus(self):
@@ -138,8 +141,7 @@ class EmulatedLimb:
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
             self.fusa = limb_fusa([j for _r, j in self.held])
             self._bus_lock = threading.Lock()
-            self._disarm_asked = False
-            self._disarmed = False
+            self._stands = Forward(WAITING)
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -174,7 +176,8 @@ class EmulatedLimb:
         """The frame the page shows: its angles the drives' next."""
         self._now = now
         self.fusa.heartbeat()
-        self._framed, self._frames = True, self._frames + 1
+        self._stands.come(FRAMED)
+        self._frames += 1
         self._shown.set()
 
     def mode_badge(self):
@@ -191,7 +194,7 @@ class EmulatedLimb:
 
     def _write_held(self, rig, theta):
         with self._bus():
-            if self._disarm_asked or self._disarmed:
+            if self._stands.at >= ASKED_OFF:
                 return False
             rig.board.drive.write(theta=theta)
             return True
@@ -199,20 +202,19 @@ class EmulatedLimb:
     def _waited(self):
         """True once the next frame has come or, the first one seen, the watchdog's time has passed without one: the
         pass then steps the watchdog on the last frame, so a pump stalled or a page gone trips the limb's STO."""
-        self._shown.wait(self.fusa.left_s() if self._framed else None)
+        self._shown.wait(None if self._stands.at == WAITING else self.fusa.left_s())
         return True
 
     def _arm(self):
         """Every held board armed, on the first frame: its stage leased to the FuSa watchdog first - a page gone still
         past it lets the board drop the stage by itself, and a lease stated after the arming forgot a lapse -, then
         armed on the model, holding; a refusal counted. None once disarm or close is asked, nor once armed."""
-        if self._armed:
+        if not self._stands.come(ARMED):
             return
-        self._armed = True
         lease = float(self.fusa.sup.raw.watchdog_s)
         for rig, _joint in self.held:
             with self._bus():
-                if self._disarm_asked or self._disarmed or self._stop.is_set():
+                if self._stands.at >= ASKED_OFF or self._stop.is_set():
                     return
                 try:
                     rig.gates.lease(lease)
@@ -238,7 +240,7 @@ class EmulatedLimb:
         while self._waited() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
             frame = self._frames
-            if self._disarm_asked:
+            if self._stands.at >= ASKED_OFF:
                 self.shutdown = self.shutdown or ('%s: FuSa STO tripped, drives off' % self.limb)
                 self._off()
                 return
@@ -278,16 +280,14 @@ class EmulatedLimb:
 
     def _off(self):
         with self._bus():
-            if self._disarmed:
-                return
-            self._disarmed = True
-            _stood_off(*(rig for rig, _joint in self.held))
+            if self._stands.come(OFF):
+                _stood_off(*(rig for rig, _joint in self.held))
 
     def disarm(self) -> None:
         """Signal non-blocking ISO 13849 STO disarm on this limb's bus thread."""
-        self._disarm_asked = True
+        self._stands.come(ASKED_OFF)
         self._shown.set()
-        if not self._thread.is_alive() and not self._disarmed:
+        if not self._thread.is_alive() and self._stands.at != OFF:
             threading.Thread(target=self._off, daemon=True).start()
 
     def _close_rigs(self, on_board=None):
@@ -306,7 +306,7 @@ class EmulatedLimb:
         def close(group):
             try:
                 with self._bus():
-                    if not self._disarmed:
+                    if self._stands.at != OFF:
                         _stood_off(*(rig for rig in group if id(rig) in held))
             finally:
                 for rig in group:
@@ -326,7 +326,7 @@ class EmulatedLimb:
                         future.result()
             finally:
                 # closed, the limb is disarmed: a disarm asked after told the closed boards' drives off once more
-                self._disarmed = True
+                self._stands.come(OFF)
         return n, getattr(self, 'urls', (self.url,))
 
     def close(self, told=None):

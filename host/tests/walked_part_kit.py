@@ -93,7 +93,7 @@ class Parted(Replayed):
             setattr(bodied, 'time', real[1])
             job = getattr(self, 'part', None) and self.part.job
             if job is not None and not isinstance(job, _Job):
-                self.part.job = _Job(job)
+                self.part.stage = self.part.stage._replace(job=_Job(job))
 
     def called(self, dt, paced=True):
         with self.told():
@@ -128,7 +128,7 @@ class Parted(Replayed):
         return None
 
     def kept(self, loading):
-        if loading == self.loading or self.part.looked:
+        if loading == self.loading or self.part.stage is not bodied.UNASKED:
             return 'the store was asked, or says so already'
         self.loading = loading
         return None
@@ -136,7 +136,7 @@ class Parted(Replayed):
     def state(self):
         part = self.part
         return {'made': part.made is not None, 'job': None if part.job is None else 'ended' if part.job.ended else 'under way',
-                'c': part.c is not None, 'why': None if part.why is None else type(part.why).__name__, 'looked': part.looked,
+                'c': part.c is not None, 'why': None if part.why is None else type(part.why).__name__, 'looked': part.stage is not bodied.UNASKED,
                 'due': self.now - bodied._LAST[0] >= SPREAD_S, 'loading': self.loading, 'apart': self.apart}
 
 

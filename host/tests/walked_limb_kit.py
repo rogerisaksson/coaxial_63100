@@ -3,7 +3,9 @@ import threading
 import time
 import types
 
+from machine.process.forward import Forward
 from machine.process import fusa_bridge
+from terminal import boards
 from terminal.boards import EmulatedLimb
 from walked_kit import Replayed, walked
 
@@ -66,8 +68,9 @@ class Limb(Replayed):
     def fresh(self):
         self.shut()
         self.calls = {'writes': 0, 'offs': 0, 'gates': 0, 'arms': 0, 'set': 0, 'lock': threading.Lock()}
-        self.wrote = 0
+        self.wrote, self.shown = 0, False
         limb = self.limb = EmulatedLimb.__new__(EmulatedLimb)
+        limb._stands = Forward(boards.WAITING)
         limb.limb, limb.url, limb.rigs = 'LA', 'walked', [_Board(self.calls) for _ in range(BOARDS)]
         limb.held = [(rig, 'left_knee') for rig in limb.rigs]
         limb.fusa = fusa_bridge.for_joints(['left_knee'] * BOARDS, watchdog_s=WATCHDOG_S)
@@ -90,11 +93,11 @@ class Limb(Replayed):
             time.sleep(LOOK_S)
 
     def _up(self):
-        return self.limb._thread.is_alive() and not self.limb._disarmed
+        return self.limb._thread.is_alive() and self.limb._stands.at != boards.OFF
 
     def framed(self):
         """A frame shown: where the limb is up, waited for till every board is written its angle."""
-        was, up = self.calls['writes'], self._up()
+        was, up, self.shown = self.calls['writes'], self._up(), True
         self.limb.sync({'angles': {'left_knee': 10.0}})
         if up:
             self._until(lambda: self.calls['writes'] - was >= BOARDS or not self._up())
@@ -104,7 +107,7 @@ class Limb(Replayed):
         """No frame for longer than the watchdog, where one has come and the limb is up: waited for till it says why
         its drives are off. Never framed, a look's wait: the boot's gap is its own test's (`fusta_faults_kit`)."""
         self.wrote = 0
-        if self.limb._framed and self._up():
+        if self.limb._stands.at != boards.WAITING and self._up():
             self._until(lambda: not self.limb._thread.is_alive())
         else:
             time.sleep(10 * LOOK_S)
@@ -112,7 +115,7 @@ class Limb(Replayed):
     def disarmed(self):
         self.wrote = 0
         self.limb.disarm()
-        self._until(lambda: self.limb._disarmed and not self.limb._thread.is_alive())
+        self._until(lambda: self.limb._stands.at == boards.OFF and not self.limb._thread.is_alive())
 
     def closed(self):
         self.wrote = 0
@@ -120,7 +123,7 @@ class Limb(Replayed):
 
     def state(self):
         limb, calls = self.limb, self.calls
-        return {'framed': limb._framed, 'asked': limb._disarm_asked, 'disarmed': limb._disarmed, 'closed': not limb.rigs,
+        return {'framed': self.shown, 'asked': limb._stands.at >= boards.ASKED_OFF, 'disarmed': limb._stands.at == boards.OFF, 'closed': not limb.rigs,
                 'runs': limb._thread.is_alive(), 'armed': _told(calls['arms']), 'off': _told(calls['offs']),
                 'gates': _told(calls['gates']), 'said': limb.shutdown is not None, '_wrote': _told(self.wrote)}
 

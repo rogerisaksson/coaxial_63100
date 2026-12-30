@@ -169,10 +169,10 @@ class Ahead:
             asks_r.close()
             drawn_w.close()
         self._up = None
-        self._asked = False
         self._laid = bool(laid)
         # Each drawing waited for, or the newest drawn (`drawn`); the calls since the one returned was asked; the
-        # calls so far, the call whose ask is being drawn and the one whose drawing was returned; that drawing.
+        # calls so far, the call whose ask is being drawn - 0 before any - and the one whose drawing was returned; that
+        # drawing.
         self.waits, self.behind, self.grace_s = waits, 0, float(grace_s)
         self._calls, self._at, self._of, self._shown = 0, 0, 0, None
 
@@ -235,7 +235,7 @@ class Ahead:
 
     def _waited(self, args, kwargs):
         """The picture of these arguments, or of those asked for before, waited for."""
-        if not self._asked:
+        if not self._at:
             self._ask((args, kwargs))
             self._at = self._calls
         self._shown, self._of = self._take(), self._at
@@ -264,11 +264,11 @@ class Ahead:
         self._calls += 1
         if self.waits:
             self._waited(args, kwargs)
-        instead = self._received() if self._asked and not self.waits else None
+        instead = self._received() if self._at and not self.waits else None
         if instead is not None:
             return instead[0]
         self._ask((args, kwargs))
-        self._asked, self._at = True, self._calls
+        self._at = self._calls
         return self._told()
 
     def _told(self):

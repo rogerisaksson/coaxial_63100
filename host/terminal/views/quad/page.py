@@ -78,9 +78,8 @@ def recorded(held, name, rotors):
     if held.get('recording') is None:
         held['recording'] = recorder.started(name, FLIGHT + tuple('w_%d' % k for k in range(len(rotors))))
         return
-    rec, held['recording'] = held['recording'], None
     held.pop('keyed', None)
-    held['recorded'] = recorder.saved(rec)
+    held['recorded'] = recorder.ended(held)
 
 
 def wheeled(zoomed, moved):

@@ -272,7 +272,7 @@ def test_a_chord_rearms_the_terminal(report):
     terminal's reporting off and on once (VS Code's xterm.js lost its drag and release listeners at the
     chord's second press and told presses alone after it: the atlas's tree froze, the wheel zoomed), no
     press left owed a release; a drag after it turns by its moves; presses after releases ask nothing."""
-    from terminal.ui import console
+    from terminal.ui import console, console_mouse
 
     class Fed(console.Keys):
         """Keys handed `reads` one a poll, holding the mouse, the re-arms they ask of the terminal counted."""
@@ -299,7 +299,7 @@ def test_a_chord_rearms_the_terminal(report):
         keys._strip_sequences()
     spun = keys.dragged()
     report.check('the drag after it: turned (10, 1) cells, let go', spun == (10, 1) and keys.rearmed == 1
-                 and not keys._unreleased and not keys._holding, '%s, %d re-arms' % (spun, keys.rearmed))
+                 and not keys._unreleased and console_mouse.LEFT not in keys._held, '%s, %d re-arms' % (spun, keys.rearmed))
     keys = Fed([esc + '[<0;30;23M', esc + '[<0;30;23m', esc + '[<2;31;23M', esc + '[<34;33;24M', esc + '[<2;33;24m'])
     for _ in range(5):
         keys._strip_sequences()

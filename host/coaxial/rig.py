@@ -6,6 +6,7 @@ from typing import Any
 
 from coaxial.acquire.acquisition import Acquisition
 from coaxial.acquire.clock import NTP_SERVER
+from coaxial.acquire.stamps import Stamps
 from coaxial.acquire.stream import TaskStream
 from coaxial.comm.hostclock import clock_of
 from coaxial.acquire.task import Task
@@ -158,7 +159,6 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self.baseline = None
 
         self.session: Any = None         # open() sets it, close() clears it
-        self._board = None
         # No `self.gates = None` here: before open() the name goes through
         # __getattr__ like every subsystem, so `stage = device.gates` binds a
         # Later whose open() opens the device.
@@ -171,15 +171,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self.simulated = self.execution_mode is SIMULATED
         self.layout = None
         self.sync = None
-        # The stamps' wrap count, carried from block to block - `_epoch` - and
-        # the last stamp itself, for a block of one record's dt.
-        self._last_raw = None
-        self._epoch = 0
-        self._last_stamp = None
-        self._afe_was_on = None
-        #: Whether this session holds a reference on the AFE rail, so
-        #: close() releases exactly what it took and no more.
-        self._afe_held = False
+        self._stamps = Stamps()
+        # Nothing to let go of the AFE's rail: close() releases exactly what this session took and no more.
+        self._rail = ()
         # The host-side reader, alive only between start() and stop().
         self._reader = None
         self._buffer_records = self.BUFFER_RECORDS
@@ -233,8 +227,6 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         """The board just linked made the rig's: its stage, its image asked about but where one was `loaded`, an
         emulated one's world, its supply."""
         self.gates = GateStage(self.board)
-        # The board's way back to its rig.
-        self.board.rig = self
         self.simulated = not self.origin.real
         if self.own_image and not self.simulated and not loaded and not self.chained:
             self._own_image()
@@ -245,11 +237,13 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     def _connect(self, simulated, why=None):
         """The session, and the board on it: opening the link is what finds none there - the port named alone,
-        none named every port. `why` a fallback's label."""
-        self.session, origin = sessionmod.open_session(
+        none named every port -, and one that finds none is no session of the rig's. `why` a fallback's label."""
+        session, origin = sessionmod.open_session(
             self.port if self._named else None, baud=self.baud, unit=self.unit, simulated=simulated)
         self._origin = origin._replace(label=why) if why else origin
-        self._board = self.session.board
+        # The board's way back to its rig, the link opened for it.
+        session.board.rig = self
+        self.session = session
 
     def _in_its_world(self):
         """An emulated MCU as its world has it: the heat on the world's clock, the stand-in's,
@@ -380,8 +374,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         it was this that switched the rail on.
         """
         already = self.board.afe.is_on()
-        self.board.afe.on()
-        self._afe_held = True
+        self.enable()
         if not already:
             clock_of(self).sleep(self.AFE_SETTLE)
 
@@ -390,7 +383,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         if name.startswith('_') or name in ('board', 'session'):
             raise AttributeError(name)
 
-        board = self.__dict__.get('_board')
+        board = self._board
         if board is None:
             return self._later(name)
         try:
@@ -400,6 +393,11 @@ class Coaxial63100(Task, TaskStream, Acquisition):
                 '%r is not a subsystem of this board. The board has: %s'
                 % (name, ', '.join(sorted(
                     n for n in vars(board) if not n.startswith('_')))))
+
+    @property
+    def _board(self):
+        """The board behind the session, None before open() and after close(): asking opens no link."""
+        return getattr(self.__dict__.get('session'), 'attached', None)
 
     def _later(self, name):
         """A handle on a subsystem named before open(), checked against the
@@ -430,27 +428,18 @@ class Coaxial63100(Task, TaskStream, Acquisition):
                 self._on_close.pop()()
         if self._board is not None:
             # One try per step.
-            for step in (self.stop, self._release_stage, self._release_afe):
+            for step in (self.stop, self._release_stage, self.disable):
                 with suppress(RigError):
                     step()
         if self.session is not None:
             self.session.close()
-        self.session = self._board = None
+        self.session = None
         vars(self).pop('gates', None)      # back to a Later, reopenable
 
     def _release_stage(self):
         """Disarm on the way out - the safety net for a run that was killed."""
         if self.gates.armed_here or not self._others_here():
             self.board.gate_drivers.off()
-
-    def _release_afe(self):
-        """Release this session's reference; the refcount keeps the rail up
-        for whoever else holds it.
-        """
-        if not self._afe_held:
-            return
-        self.board.afe.off()
-        self._afe_held = False
 
     def __enter__(self):
         return self.open()

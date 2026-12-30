@@ -114,7 +114,7 @@ def relays(count=RELAYS, passes=PASSES) -> dict[str, Any]:
 
 
 def _writers(me):
-    """The gate writers process `me` runs (`gate.Scope._writer`)."""
+    """The gate writers process `me` runs (`gate_writer.Writer.begun`)."""
     import psutil
     out = []
     for child in me.children(recursive=True):

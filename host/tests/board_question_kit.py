@@ -1,6 +1,7 @@
 """The firmware question on the C bootloader: green, an armed stage, a chain, the host that matches."""
 import contextlib
 import io
+import types
 
 from board_image_kit import UNIT, Desk, Scene, named, record
 
@@ -29,7 +30,7 @@ class Steadfast(Desk):
 
 def _rig(desk, unit, own_image):
     rig = Coaxial63100(port='COM9', unit=unit, own_image=own_image)
-    rig._board = Board(desk, unit=unit)
+    rig.session = types.SimpleNamespace(attached=Board(desk, unit=unit), close=lambda: None)
     rig._origin = Origin(True, 'COM9', 115200, None, 'COM9', 'debug probe', unit)
     return rig
 

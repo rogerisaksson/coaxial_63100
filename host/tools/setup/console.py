@@ -108,12 +108,18 @@ def _echoed(before):
         termios.tcsetattr(0, termios.TCSADRAIN, before)
 
 
+#: What a screen shows (`Screen.frame`: its columns and rows, its lines) before a sheet is drawn.
+NOTHING = (0, 0), []
+
+
 class Screen:
     """The terminal taken over: its alternate screen, its keys unechoed and one by one, given back at the end. Not
     `cleared`: what stands there, a picture of setup's own, stands till the first frame is drawn over it."""
 
     def __init__(self, cleared=True):
-        self.shown, self.sized, self.kept, self.cleared = [], None, None, cleared
+        self.frame, self.kept = NOTHING, None
+        #: What takes the terminal: what stands there cleared, or at the first taking left till it is drawn over.
+        self.opens = OPENED + (CLEARED if cleared else '')
         #: Whether the terminal is this screen's: taken once, given back once.
         self.taken = False
 
@@ -122,9 +128,9 @@ class Screen:
             return self
         sys.stdout.reconfigure(encoding='utf-8')            # pyright: ignore[reportAttributeAccessIssue]
         self.kept, self.taken = _unechoed(), True
-        self.shown, self.sized = [], None
-        self._write(OPENED + (CLEARED if self.cleared else ''))
-        self.cleared = True
+        self.frame = NOTHING
+        self._write(self.opens)
+        self.opens = OPENED + CLEARED
         return self
 
     def __exit__(self, *exc_info):
@@ -152,15 +158,16 @@ class Screen:
 
     def draw(self, sheet):
         """The sheet's rows that differ from what is shown, written as one frame."""
-        if self.sized != (sheet.cols, sheet.rows):
-            self.sized, self.shown = (sheet.cols, sheet.rows), [None] * sheet.rows
+        size, shown = self.frame
+        if size != (sheet.cols, sheet.rows):
+            size, shown = (sheet.cols, sheet.rows), [None] * sheet.rows
         lines = sheet.lines()
         # what stood after a shorter row erased; not after one that ends in the last column: the cell there would be
         moved = [AT % (y + 1) + line + (ERASED if len(sheet.cells[y]) and sheet.cells[y][-1] == (' ', '') else '')
-                 for y, line in enumerate(lines) if line != self.shown[y]]
+                 for y, line in enumerate(lines) if line != shown[y]]
         if moved:
             self._write(BEGUN + ''.join(moved) + ENDED)
-            self.shown = lines
+            self.frame = size, lines
 
     def keys(self, wait):
         """The keys pressed within `wait` s: each a character, or its name in NAMED; none waited for past the first."""

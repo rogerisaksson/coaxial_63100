@@ -13,6 +13,7 @@ import ctypes
 from typing import Any
 
 from machine.errors import MachineError
+from machine.process.worn import Window
 from machine.process.checkpoint_world import (
     capture_world as _capture_world,
     copy_val as _copy_val,
@@ -306,8 +307,7 @@ def _restore_g(g, snap):
     _restore_chain(g, snap['chain'])
     _restore_body(g['body'], snap['body'])
     vis = g['vision']
-    vis.pending, vis._things = snap['vision'][0], _copy_val(snap['vision'][1], 'vision._things')
-    vis._boxed.clear()
+    vis.restored(snap['vision'][0], _copy_val(snap['vision'][1], 'vision._things'))
     g['gym'] = list(snap['gym'])
     _restore_bank(g, snap['bank'])
     for k in _DERIVED_G:
@@ -332,13 +332,9 @@ def capture(s, allow_apart=False) -> dict[str, Any]:
                             or getattr(worn, 'apart', False)):
         raise MachineError('checkpoint requires in-process vision, no camera subprocess, and in-process wear')
     worn_apart = bool(getattr(worn, 'apart', False))
-    if not worn_apart and worn.due_at is not None and worn.got is None and worn.parts is not None:
-        while True:
-            try:
-                next(worn.parts)
-            except StopIteration as end:
-                worn.got = end.value
-                break
+    window = None if worn_apart else worn.window
+    if window is not None:
+        window.run(whole=True)
     return {
         'world': _capture_world(g['world']),
         'g': _capture_g(g),
@@ -358,7 +354,7 @@ def capture(s, allow_apart=False) -> dict[str, Any]:
             'wear_told': copy.deepcopy(s['wear_told']),
             'wear': {k: _copy_val(s['wear'][k], 'wear.%s' % k) for k in _WEAR_MUTABLE if k in s['wear']},
             'worn_ring': None if worn_apart else (worn.ring.rows.copy(), int(worn.ring.start), int(worn.ring.n)),
-            'worn_state': (None, None) if worn_apart else (_copy_val(worn.got, 'worn.got'), worn.due_at),
+            'worn_state': (None, None) if window is None else (_copy_val(window.got, 'worn.got'), window.due_at),
         },
     }
 
@@ -390,10 +386,8 @@ def restore(s, snap):
         np.copyto(worn.ring.rows, rows)
         worn.ring.start, worn.ring.n = start, n
         worn.w = s['wear']
-        worn.got, worn.due_at = _copy_val(ss['worn_state'][0], 'worn.got'), ss['worn_state'][1]
-        worn.parts = iter(()) if worn.due_at is not None else None
-    if getattr(s['g'].get('vision'), 'apart', False):
-        s['g']['vision'].pending = False
+        got, due_at = ss['worn_state']
+        worn.window = None if due_at is None else Window(due_at, parts=iter(()), got=_copy_val(got, 'worn.got'))
     pf = s['g'].get('_prefetch')
     if pf is not None:
         pf.rebuild(s['g'], eager=False)

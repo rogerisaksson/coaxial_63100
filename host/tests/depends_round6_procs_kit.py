@@ -250,7 +250,7 @@ def _flooded(report, introspect, server, hook, s):
     report.check("a pass takes no more of a flood of commands than the loop's queue holds",
                  0 < bound and asking.handled <= bound,
                  'a pass took %d of %d asked, the queue holds %s' % (asking.handled, FLOOD, bound or 'any number'))
-    queued, late, filler = getattr(introspect, '_queued', None), {'gate': None, 'end': False}, {'gate': None, 'end': False}
+    queued, late, filler = getattr(introspect, '_queued', None), {'line': introspect.Line()}, {'line': introspect.Line()}
     asker = threading.Thread(target=queued or time.sleep, args=(server, late, {'y': 2}) if queued else (0.0,),
                              daemon=True)
     while bound and not server.commands.full():
@@ -262,7 +262,7 @@ def _flooded(report, introspect, server, hook, s):
     # alive and nothing there, and waited on that empty queue for all that was left of the job
     taken = [server.commands.get_nowait()] if bound else []
     asker.join(bounded(HANG_S))
-    late['end'] = True
+    late['line'].stands(introspect.ENDED)
     taken += [server.commands.get_nowait() for _ in range(server.commands.qsize())]
     own = sum(1 for who, _what in taken if who is late)
     report.check("a command asked while the loop's queue is full waits for room, and is not lost",
@@ -284,7 +284,7 @@ def _stalled(report, introspect, server):
                 got.extend(chunk)
     try:
         up = _until(lambda: len(server.clients) == 1, bounded(HANG_S))
-        c = server.clients[0] if up else {'q': queue.Queue(), 'end': True}
+        c = server.clients[0] if up else {'q': queue.Queue(), 'line': introspect.Line(introspect.ENDED)}
         line, asked = b'', (None, None)
         time.sleep(3 * introspect.CLIENT_POLL_S)
         introspect.put(c['q'], b'{"k": 1}')
@@ -293,19 +293,19 @@ def _stalled(report, introspect, server):
             line = sock.recv(WHOLE)
         with contextlib.suppress(queue.Empty):
             asked = server.commands.get(timeout=bounded(HANG_S))
-        idle = up and line == b'{"k": 1}\n' and asked[0] is c and asked[1] == {'x': 1} and not c['end']
+        idle = up and line == b'{"k": 1}\n' and asked[0] is c and asked[1] == {'x': 1} and c['line'].at != introspect.ENDED
 
         def fed():
             for _ in range(introspect.QUEUED):
                 introspect.put(c['q'], big)
-            return bool(c.get('stalled'))
+            return c['line'].at == introspect.STALLED
         marked = up and _until(fed, bounded(2 * HANG_S))
         for _ in range(FRAMES):
             introspect.served(server, None, snap)
         quiet, kept = snap.laid, c in server.clients
         reader = threading.Thread(target=taking, daemon=True)
         reader.start()
-        caught = _until(lambda: not c.get('stalled') and c['q'].empty(), bounded(2 * HANG_S))
+        caught = _until(lambda: c['line'].at != introspect.STALLED and c['q'].empty(), bounded(2 * HANG_S))
         introspect.served(server, None, snap)
         reader.join(bounded(2 * HANG_S))
         whole = got[-len(tail):] == tail and set(bytes(got).split(b'\n')) <= {big, tail[:-1], b''}

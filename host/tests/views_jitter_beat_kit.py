@@ -84,12 +84,11 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
             def close(self):
                 closed_lit.append(True)
 
-        stand.STAGE.update({'ready': True, 'acts_ready': True, 'crew': 'KEEP', 'lit': _FakeRes()})
+        stand.STAGE.update({'crew': 'KEEP', 'lit': _FakeRes()})
     try:
         stand.release_lit()
         with stand.LOCK:
-            lit_ok = (bool(closed_lit) and stand.STAGE.get('crew') == 'KEEP'
-                      and stand.STAGE.get('ready') is True and stand.STAGE.get('lit') is None)
+            lit_ok = bool(closed_lit) and stand.STAGE.get('crew') == 'KEEP' and 'lit' not in stand.STAGE
     finally:
         with stand.LOCK:
             stand.STAGE.clear()

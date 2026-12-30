@@ -2,10 +2,9 @@
 import time
 from typing import Any
 
-from coaxial.acquire.clock import WRAP
 from coaxial.acquire.daq import REPLY_ROOM
 from coaxial.acquire.reader import BufferedReader
-from coaxial.acquire.record import build
+from coaxial.acquire.stamps import Stamps
 from coaxial.comm.hostclock import clock_of
 from coaxial.errors import CrcError, NoReplyError, RigError
 
@@ -18,8 +17,11 @@ class TaskStream:
     """The task started, read and stopped; every record timed on the board's clock."""
 
     # What the class this mixes into brings.
-    _first_orphan: Any = None
     _lost: Any
+    #: What lets this session's hold on the front end's rail go: the rail's own off, none while it has no hold.
+    _rail: tuple
+    #: The run's stamps (`stamps.Stamps`).
+    _stamps: Any
     board: Any
     configure: Any
     layout: Any
@@ -39,14 +41,14 @@ class TaskStream:
     def enable(self):
         """Power the analog front end for this session."""
         self.board.afe.on()
-        self._afe_held = True
+        self._rail = self.board.afe.off,
         return self
 
     def disable(self):
-        """Release this session's hold on the front end."""
-        if self._afe_held:
-            self.board.afe.off()
-            self._afe_held = False
+        """Release this session's hold on the front end: the refcount keeps the rail up for whoever else holds it."""
+        for off in self._rail:
+            off()
+        self._rail = ()
         return self
 
     def capture(self, *channels, **kw):
@@ -100,9 +102,7 @@ class TaskStream:
             self._reader.stop()
             self._reader = None
         self.board.daq.start()
-        self._last_raw = None
-        self._last_stamp = None
-        self._first_orphan = None
+        self._stamps = Stamps()
         # A reply carries as many records as fit in the board's own reply room,
         # and that is what the reader waits for rather than reading the instant
         # one record lands.
@@ -295,44 +295,4 @@ class TaskStream:
 
     def _timed(self, records):
         """Wall-clock time on each record, and each as a `Record`."""
-        if not records:
-            return records
-
-        stamps = None
-        sync = self.sync
-        if sync is not None:
-            stamps = [sync.to_host(c) for c in self._unwrapped(records, sync)]
-            for record, when in zip(records, stamps):
-                record['time'] = when
-
-        fields = (self.layout or {}).get('fields') or []
-        before, self._last_stamp = self._last_stamp, (stamps[-1] if stamps
-                                                      else None)
-        out = build(records, fields, stamps, before)
-        if self._first_orphan is not None and stamps:
-            self._first_orphan.dt = stamps[0] - self._first_orphan.start_time
-            self._first_orphan = None
-        elif before is None and len(out) == 1 and out[0].start_time is not None:
-            self._first_orphan = out[0]
-        return out
-
-    def _unwrapped(self, records, sync):
-        """The records' stamps as monotonic cycle counts, across blocks."""
-        out = []
-        for raw in (r['at'] for r in records):
-            self._epoch = self._epoch_of(raw, sync)
-            self._last_raw = raw
-            out.append(raw + self._epoch)
-        return out
-
-    def _epoch_of(self, raw, sync):
-        """The wrap this stamp is in: the host clock picks the first, and every
-        stamp after follows the last, a wrap added where the count falls.
-        """
-        if self._last_raw is None:
-            expected = (sync.at_cycles
-                        + (clock_of(self).now() - sync.at_host) * sync.hz)
-            return int(round((expected - raw) / WRAP)) * WRAP
-        if raw < self._last_raw:
-            return self._epoch + WRAP
-        return self._epoch
+        return self._stamps.timed(records, self.sync, (self.layout or {}).get('fields') or [], clock_of(self).now)

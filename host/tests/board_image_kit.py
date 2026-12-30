@@ -4,6 +4,7 @@ import io
 import os
 import struct
 import tempfile
+import types
 import zlib
 
 from test_boot_client import Bench
@@ -83,7 +84,7 @@ class Scene:
         desk = Desk(self.node.lib, named(self.old), self.says, shared)
         desk.armed = armed
         rig = Coaxial63100(port='COM9', unit=UNIT, own_image=own_image)
-        rig._board = Board(desk, unit=UNIT)
+        rig.session = types.SimpleNamespace(attached=Board(desk, unit=UNIT), close=lambda: None)
         rig._origin = Origin(True, 'COM9', 115200, None, 'COM9 - shared' if shared else 'COM9', 'debug probe', UNIT)
         kept = (boot.host_image, baselines.BASELINES, baselines.cached)
         boot.host_image = lambda: (BUILD, self.host)

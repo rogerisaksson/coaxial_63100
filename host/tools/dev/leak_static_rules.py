@@ -52,7 +52,8 @@ UNBOUNDED = {
 }
 #: Hits held apart, {path: {rule: count}}: told and counted, a commit stopped only past its row (`past`).
 APART = {
-    'host/machine/rig/gate.py': {'LEAK_QUEUE': 2, 'LEAK_THREAD': 1},
+    'host/machine/rig/gate.py': {'LEAK_QUEUE': 1},
+    'host/machine/rig/gate_writer.py': {'LEAK_QUEUE': 1},
     'host/tests/depends_audit_kit.py': {'LEAK_PROC': 1},
     'host/tests/depends_round7_py_kit.py': {'LEAK_TEMP': 2},
     'host/tools/cores/quick_crt.c': {'LEAK_PYREF': 3},

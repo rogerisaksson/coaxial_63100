@@ -50,7 +50,7 @@ class Drained(Replayed):
 
     def settle(self):
         """Each drain let go has ended."""
-        mine = self.server._streamer
+        mine = (self.server._streamer or (None,))[0]
         for thread in threading.enumerate():
             if thread.name == DRAINS and thread is not mine:
                 thread.join(ENDS_S)

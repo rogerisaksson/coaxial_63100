@@ -235,7 +235,8 @@ def _carried(apart):
         if s['wear_told'] is not was:
             was = s['wear_told']
             landed.append((s['passes'], was['load']['left_hand'][0]))
-    stood, read = s['fallen_at'] is None, getattr(s['worn'], 'aside', None) is not None
+    beside = getattr(s['worn'], 'beside', None)
+    stood, read = s['fallen_at'] is None, beside is not None and not beside.over
     hand_kg = float(g['body'].m.body_mass[g['body'].m.body('left_hand').id])
     late = _late(s) if apart else None
     s['worn'].close()

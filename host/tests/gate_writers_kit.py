@@ -14,7 +14,7 @@ LET_GO_S = 30.0
 
 
 def _writers(me):
-    """The gate writers process `me` runs (`gate.Scope._writer`)."""
+    """The gate writers process `me` runs (`gate_writer.Writer.begun`)."""
     import psutil
     out = []
     for child in me.children(recursive=True):
@@ -67,25 +67,25 @@ def _ended_held(s, name, let):
     are as the robot's loop goes on."""
     import psutil
     from machine.process import worker
-    from machine.rig import gate
-    own = gate.writer_argv
-    gate.writer_argv = lambda: [sys.executable, '-c', HELD % (let, own()[own().index('machine.rig.gate') + 1:])]
+    from machine.rig import gate_writer
+    own = gate_writer.writer_argv
+    gate_writer.writer_argv = lambda: [sys.executable, '-c', HELD % (let, own()[own().index('machine.rig.gate') + 1:])]
     try:
         worker.apply(s, {'record': name})
         for _ in range(60):
             worker.stepped(s)
         worker.apply(s, {'record': None})
     finally:
-        gate.writer_argv = own
+        gate_writer.writer_argv = own
     return _writers(psutil.Process())
 
 
 def _run_held(let, *args, **told):
     """The robot's process (`worker.run`), its recordings' writers held till a file lies at `let`."""
     from machine.process import worker
-    from machine.rig import gate
-    own = gate.writer_argv
-    gate.writer_argv = lambda: [sys.executable, '-c', HELD % (let, own()[own().index('machine.rig.gate') + 1:])]
+    from machine.rig import gate_writer
+    own = gate_writer.writer_argv
+    gate_writer.writer_argv = lambda: [sys.executable, '-c', HELD % (let, own()[own().index('machine.rig.gate') + 1:])]
     worker.run(*args, **told)
 
 
@@ -134,7 +134,7 @@ def test_a_recording_waits_for_its_writer(report):
     robot stood 1.7 s at every recording's end, and a writer up 6 s late was ended first, its recording gone and nothing
     said. One whose writer dies is told on the robot's page."""
     from machine.process import introspect, worker
-    from machine.rig import gate
+    from machine.rig import gate, gate_writer
     s, names = worker.session(), ['test_gate_%d_%s' % (os.getpid(), kind) for kind in ('late', 'dead')]
     late, dead = (os.path.join(introspect.RECORDINGS, name + '.jsonl') for name in names)
     let_go_s = bounded(LET_GO_S)
@@ -143,13 +143,13 @@ def test_a_recording_waits_for_its_writer(report):
         try:
             beside, early = len(_ended_held(s, names[0], lets[0])), os.path.exists(late)
             _laid(lets[0])
-            for writer in gate.writing():
+            for writer in gate_writer.writing():
                 writer.join(let_go_s)
             whole = os.path.exists(late) and gate.read(late)[-1]['trailer'] is not None
             told = s['refused']
             for process in _ended_held(s, names[1], lets[1]):
                 process.kill()
-            for writer in gate.writing():
+            for writer in gate_writer.writing():
                 writer.join(let_go_s)
             lost = s['refused']
         finally:
@@ -157,6 +157,6 @@ def test_a_recording_waits_for_its_writer(report):
                 if os.path.exists(path):
                     os.remove(path)
     report.check("a recording ended before its writer is up is written whole, the robot's loop gone on beside it",
-                 beside == 1 and not early and whole and not told and not gate.writing(),
+                 beside == 1 and not early and whole and not told and not gate_writer.writing(),
                  'writers beside the loop %d, written before one was up %s, whole %s, refused %s' % (beside, early, whole, told))
     report.check("one whose writer dies is told on the robot's page", names[1] in (lost or ''), lost)

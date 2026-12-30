@@ -4,7 +4,7 @@ import math
 import os
 import time
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 from rich.color import Color, ColorType
 from rich.segment import Segment
@@ -87,13 +87,22 @@ PALETTES = {
     },
 }
 
-#: The profile chosen and the last jolt: when, long ago at the start, and how hard.
+class Jolt(NamedTuple):
+
+    """A jolt of the tube's sync: when it came, how hard (0..1), the s it dies in, and whether an alarm's."""
+
+    at: float
+    amp: float
+    tau_s: float
+    alarm: bool
+
+
+#: No jolt: one of no strength, long ago.
+STILL = Jolt(-10.0, 0.0, JOLT_TAU_S, False)
+#: The profile chosen, None before one is, and the last jolt.
 _STATE: dict[str, Any] = {
     'profile': None,
-    'jolt_t': -10.0,
-    'jolt_amp': 0.0,
-    'jolt_tau': 0.18,
-    'jolt_alarm': False,
+    'jolt': STILL,
     'ticker': None,
     'last_key': ('', -10.0),
     'trail_until': -10.0,
@@ -141,10 +150,7 @@ def jolt(strength=0.65, reason='', alarm=False, now=None):
     amp = max(0.0, min(1.0, float(strength)))
     cur = jolt_level(t)[0]
     if amp >= cur * JOLT_KEPT:
-        _STATE['jolt_t'] = t
-        _STATE['jolt_amp'] = amp
-        _STATE['jolt_tau'] = JOLT_ALARM_TAU_S if alarm else JOLT_TAU_S
-        _STATE['jolt_alarm'] = bool(alarm)
+        _STATE['jolt'] = Jolt(t, amp, JOLT_ALARM_TAU_S if alarm else JOLT_TAU_S, bool(alarm))
     if alarm or amp >= JOLT_TEARS:
         crt_retro.trigger_h_tear(amp, alarm=bool(alarm), now=t)
     if reason:
@@ -154,10 +160,7 @@ def jolt(strength=0.65, reason='', alarm=False, now=None):
 def sync_lock(reason='', now=None):
     """Trigger a brief horizontal sync lock-in shimmer and vertical settle on page or tube switch."""
     t = time.monotonic() if now is None else now
-    _STATE['jolt_t'] = t
-    _STATE['jolt_amp'] = LOCK_AMP
-    _STATE['jolt_tau'] = LOCK_TAU_S
-    _STATE['jolt_alarm'] = False
+    _STATE['jolt'] = Jolt(t, LOCK_AMP, LOCK_TAU_S, False)
     crt_fx.trigger_sync(t)
     if reason:
         log_event('BUS/SYNC // %s' % reason, now=t)
@@ -166,11 +169,12 @@ def sync_lock(reason='', now=None):
 def jolt_level(now=None) -> tuple:
     """`(strength, is_alarm)` of any active CRT jolt/sync lock at `now`."""
     t = time.monotonic() if now is None else now
-    age = t - _STATE['jolt_t']
-    if age < 0.0 or age > JOLT_LONGEST_S or _STATE['jolt_amp'] <= 0.0:
+    last = _STATE['jolt']
+    age = t - last.at
+    if age < 0.0 or age > JOLT_LONGEST_S or last.amp <= 0.0:
         return 0.0, False
-    val = _STATE['jolt_amp'] * math.exp(-age / max(JOLT_LEAST_TAU_S, _STATE['jolt_tau']))
-    return (val, _STATE['jolt_alarm']) if val > crt_jolt.JOLT_QUIET else (0.0, False)
+    val = last.amp * math.exp(-age / max(JOLT_LEAST_TAU_S, last.tau_s))
+    return (val, last.alarm) if val > crt_jolt.JOLT_QUIET else (0.0, False)
 
 
 def log_event(msg: str, now=None, alarm: bool = False):
@@ -220,9 +224,7 @@ def hold_trail(seconds: float = 0.22, now=None):
 
 def reset_transient():
     """Clear active jolt, de-gauss, stress, and ticker state (for deterministic tests)."""
-    _STATE['jolt_t'] = -10.0
-    _STATE['jolt_amp'] = 0.0
-    _STATE['jolt_alarm'] = False
+    _STATE['jolt'] = STILL
     _STATE['ticker'] = None
     _STATE['last_key'] = ('', -10.0)
     _STATE['trail_until'] = -10.0

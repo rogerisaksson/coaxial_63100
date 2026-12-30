@@ -199,7 +199,7 @@ def test_the_stand_in_throttles_on_the_winding_too(r):
     """The stand-in's stage backs off on the motor's SOA as well as the
     switches', the way `board_thermal.c` does since MINOR 12.
     """
-    from coaxial.simulated.thermal.observer import SimulatedThermal
+    from coaxial.simulated.thermal.observer import HELD, SimulatedThermal
     from coaxial.devices.thermal import THROTTLE_AT
 
     model = SimulatedThermal()
@@ -213,7 +213,7 @@ def test_the_stand_in_throttles_on_the_winding_too(r):
     model.derate_to = got.append
     model.gate = lambda: gate.append(True) or True
     # The loop below is the clock: the wall's, with the stand-in's idle sampler, would cut in.
-    model._driven = True
+    model.clock = lambda: HELD
     # One instant of a balanced 20 A rms three-phase current: the peak on one
     # leg and half of it back on the other two. At the bench's winding it took
     # 60 A, and the leg ran away on its FETs' tempco first (28 K/W x 13 W x

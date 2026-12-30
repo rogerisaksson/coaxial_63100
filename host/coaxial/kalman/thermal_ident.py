@@ -76,6 +76,8 @@ RATIO_STABLE, RATIO_UNCERTAIN = 2.0, 3.0
 #: record's default, `thermal.IDENT_MARGIN_FLOOR`.
 MARGIN_FLOOR = thermal.IDENT_MARGIN_FLOOR
 STABLE_RUNS = 5
+#: The rung under those (`Identifier.quiet`): uncertain.
+UNSURE = -1
 MIN_HORIZON_S, MAX_HORIZON_S = 20.0, 600.0
 BLIND_S, SETTLE_SAMPLES = 90.0, 2
 EPS_T, EPS_S, EPS_AMB, SLICE_S = 0.5, 0.02, 0.5, 0.25
@@ -120,6 +122,36 @@ def _clamped(scale):
     return out
 
 
+#: Where a step goes (`Seat.routed`): the shadow seated on nothing, a blind run at its end or its horizon past; seated on
+#: what was read, passed unjudged as it settles after one; what was read judged; or the shadow left to run on.
+BLIND, SETTLES, JUDGED, LEFT = 'blind', 'settles', 'judged', 'left to run'
+
+
+class Seat:
+
+    """When the shadow was seated and a thermometer last read: what says where a step goes."""
+
+    def __init__(self):
+        #: The s since the shadow was seated and since a thermometer answered; the samples still passed unjudged.
+        self.horizon_s, self.since_sample_s, self.settle_left = 0.0, 0.0, 0
+
+    def on(self, dt):
+        """`dt` s on."""
+        self.horizon_s += dt
+        self.since_sample_s += dt
+
+    def routed(self, any_seen):
+        """Where the step now goes, a thermometer read in it or not."""
+        blind = any_seen and self.since_sample_s > BLIND_S
+        self.since_sample_s = 0.0 if any_seen else self.since_sample_s
+        ripe = any_seen and self.horizon_s >= MIN_HORIZON_S
+        settles = ripe and not blind and self.settle_left > 0
+        self.settle_left = SETTLE_SAMPLES if blind else self.settle_left - int(settles)
+        if blind or not ripe and self.horizon_s >= MAX_HORIZON_S:
+            return BLIND
+        return SETTLES if settles else JUDGED if ripe else LEFT
+
+
 class Identifier:
 
     """The quantities, their covariance, the shadow and its sensitivities."""
@@ -130,21 +162,19 @@ class Identifier:
         self._set_covariance(0.5)
         self.noise_k = noise_k if noise_k > 0.0 else 0.1
         self.innovation_k = self.noise_k
-        self.state = UNCERTAIN
+        #: How sure it is: UNSURE, then the quiet samples behind it as it converges, STABLE_RUNS of them once it is stable
+        #: (the C's `state` and `stable_runs`).
+        self.quiet = UNSURE
         self.updates = 0
-        self.stable_runs = 0
-        self.primed = False
-        self.shadow_t = None
+        self.shadow_t = None            # none before its first step seats one
         self.shadow_ntc = None
         self.shadow_cfg = None
         self.shadow_ambient = self.scale[AMBIENT]
         self.s = [dict.fromkeys(thermal.ALL_NODES, 0.0) for _ in range(PARAMS)]
         self.s_ntc = [0.0] * PARAMS
-        self.horizon_s = 0.0
-        self.since_sample_s = 0.0
+        self.seat = Seat()
         self.seated = set()
         self.seat_reading = {}
-        self.settle_left = 0
         self._pending = 0.0
 
     def _set_covariance(self, sigma):
@@ -154,6 +184,11 @@ class Identifier:
             self.p[k][k] = s * s
 
     # -- what it is worth ---------------------------------------------
+
+    @property
+    def state(self):
+        """UNCERTAIN, CONVERGING or STABLE, as the C's `state`."""
+        return UNCERTAIN if self.quiet < 0 else CONVERGING if self.quiet < STABLE_RUNS else STABLE
 
     @property
     def ambient(self):
@@ -209,7 +244,7 @@ class Identifier:
                    self.shadow_ambient)
         self.s = [dict.fromkeys(thermal.ALL_NODES, 0.0) for _ in range(PARAMS)]
         self.s_ntc = [0.0] * PARAMS
-        self.horizon_s = 0.0
+        self.seat.horizon_s = 0.0
         self.seated = set()
         self.seat_reading = {}
         if not seen:
@@ -319,7 +354,7 @@ class Identifier:
         """Back to UNCERTAIN: the scales' variance up by the floor's share of
         the prior, the room's back to its prior.
         """
-        self.state, self.stable_runs = UNCERTAIN, 0
+        self.quiet = UNSURE
         for k in range(PARAMS):
             self.p[k][k] += (FLOOR_SHARE[k] * PRIOR_SIGMA[k]) ** 2
         self._room_reset()
@@ -329,16 +364,14 @@ class Identifier:
             self._doubt_whole()
 
     def _judge_converging(self, ratio):
-        self.stable_runs = self.stable_runs + 1 if self._known(SIGMA_STABLE) and ratio < RATIO_STABLE else 0
+        self.quiet = self.quiet + 1 if self._known(SIGMA_STABLE) and ratio < RATIO_STABLE else 0
         if ratio > RATIO_UNCERTAIN:
-            self.state = UNCERTAIN
+            self.quiet = UNSURE
             self._room_reset()
-        elif self.stable_runs >= STABLE_RUNS:
-            self.state = STABLE
 
     def _judge_uncertain(self, ratio):
         if self._known(SIGMA_CONVERGING) and ratio < RATIO_UNCERTAIN:
-            self.state, self.stable_runs = CONVERGING, 0
+            self.quiet = 0
             return
         if ratio < RATIO_UNCERTAIN:
             return
@@ -420,23 +453,13 @@ class Identifier:
             self._pending = 0.0
 
     def _routed(self, temps, ntc, base, power, speed_rpm, seen, any_seen):
-        """A step on what the thermometers said, `ident_sample_route`'s twin: the shadow seated where a blind run ends and
-        while it settles, else judged; seated anew past the horizon with nothing read."""
-        blind = any_seen and self.since_sample_s > BLIND_S
-        self.since_sample_s = 0.0 if any_seen else self.since_sample_s
-        ripe = any_seen and self.horizon_s >= MIN_HORIZON_S
-        if blind:
-            self._reseat(temps, ntc, base, power, speed_rpm, None)
-            self.settle_left = SETTLE_SAMPLES
-            return False
-        if ripe and self.settle_left > 0:
-            self.settle_left -= 1
-            self._reseat(temps, ntc, base, power, speed_rpm, seen)
-            return False
-        if ripe:
+        """A step on what the thermometers said, `ident_sample_route`'s twin: judged, or the shadow seated anew - on what was
+        read as it settles, on nothing where a blind run ends or the horizon is past - as the seat says (`Seat.routed`)."""
+        to = self.seat.routed(any_seen)
+        if to == JUDGED:
             return self._sample(temps, ntc, base, power, speed_rpm, seen)
-        if self.horizon_s >= MAX_HORIZON_S:
-            self._reseat(temps, ntc, base, power, speed_rpm, None)
+        if to != LEFT:
+            self._reseat(temps, ntc, base, power, speed_rpm, seen if to == SETTLES else None)
         return False
 
     def step(self, temps, ntc, base, power, speed_rpm, seen, dt):
@@ -445,13 +468,11 @@ class Identifier:
         'mcu'}` or None) and the slice.
         """
         seen = seen or {}
-        if not self.primed:
+        if self.shadow_t is None:
             self._reseat(temps, ntc, base, power, speed_rpm, seen)
-            self.primed = True
             return False
         self._pending += dt
-        self.horizon_s += dt
-        self.since_sample_s += dt
+        self.seat.on(dt)
         any_seen = any(seen.get(k) is not None for k in ('ntc', 'afe', 'mcu'))
         self._advance(base, power, speed_rpm, any_seen)
         return self._routed(temps, ntc, base, power, speed_rpm, seen, any_seen)

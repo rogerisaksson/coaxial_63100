@@ -55,9 +55,11 @@ def _awaited(log, key, count):
 def _limb(rigs):
     """A live `EmulatedLimb` on fake boards, none of Renode's processes started, its FuSa watchdog `_WD_S`."""
     from machine.process import fusa_bridge
-    from terminal.boards import EmulatedLimb
+    from machine.process.forward import Forward
+    from terminal.boards import WAITING, EmulatedLimb
 
     limb = EmulatedLimb.__new__(EmulatedLimb)
+    limb._stands = Forward(WAITING)
     limb.limb, limb.rigs = 'LA', list(rigs)
     limb.held = [(rig, 'left_knee') for rig in rigs]
     limb.fusa = fusa_bridge.for_joints(['left_knee'] * len(rigs), watchdog_s=_WD_S)

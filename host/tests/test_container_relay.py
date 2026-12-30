@@ -93,7 +93,7 @@ def test_an_emulated_relay_leaves_as_it_drains(report):
     runs[0].start()
     one.inside.wait(10.0)
     runs[1].start()
-    while pool._entered < 2:
+    while pool._coming:
         held.wait(0.01)
     waited = one.gone
     held.set()

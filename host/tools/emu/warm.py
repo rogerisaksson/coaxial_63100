@@ -21,7 +21,9 @@ import re
 import subprocess
 import threading
 import time
+import typing
 
+from machine.process.forward import Forward
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
 from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, let_go, lost, own_temp, swept, tied,
@@ -107,11 +109,28 @@ def reaped(work=None):
     return ended, len(gone)
 
 
+class Run(typing.NamedTuple):
+
+    """A Renode as it runs: its process, its log's file, the job that ties it to this process."""
+
+    process: subprocess.Popen
+    sink: typing.Any
+    job: typing.Any
+
+    def end(self):
+        """Ended, its job and its log let go."""
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+        untied(self.job)
+        self.sink.close()
+
+
 def spawned(port, monitor, log, composed=None, ports=()):
     """A Renode started on `monitor`, its work under `port`'s names in WORK (`probes.swept` takes them back), its
     output into `log`; `composed` the script it runs from its start, none for a spare's; `ports` the others it
-    will listen on - none started where another process has taken one since its claim (`probes.lost`). (process,
-    the log's file, the job that ties it to this process)."""
+    will listen on - none started where another process has taken one since its claim (`probes.lost`). What a
+    `Run` holds."""
     renode = find_renode()
     if renode is None:
         raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the portable build under '
@@ -138,6 +157,10 @@ def spawned(port, monitor, log, composed=None, ports=()):
     return process, sink, tied(process)
 
 
+#: How far a spare has come (`Spare._stands`): made; its warming begun; that over, and it is no good, or whole; ended.
+COLD, BEGUN, FAILED, WHOLE, GONE = range(5)
+
+
 class Spare:
     """One Renode ahead of its emulator: its ports claimed, its monitor answering once `up` is set and `ok`, and by
     then the head of a limb's script run - `lines`: the models loaded (`source`, `models.source_of`) and,
@@ -148,23 +171,41 @@ class Spare:
         self.lines, self.machine = [], False
         self.log = os.path.join(_mon.WORK, RUN_LOG % self.port)
         self.monitor_socket = None
-        self.process = self.sink = self.job = self.source = None
-        self.up, self.ok, self.gone = threading.Event(), False, False
+        #: The Renode as it runs, None with none; what its models were loaded from.
+        self.run: Run | None = None
+        self.source = None
+        self.up, self._stands = threading.Event(), Forward(COLD)
         self._lock = threading.Lock()
+
+    @property
+    def process(self):
+        """The process of its Renode, None with none."""
+        return None if self.run is None else self.run.process
+
+    @property
+    def ok(self):
+        """Whether it came up whole and has not been ended."""
+        return self._stands.at == WHOLE
+
+    @property
+    def gone(self):
+        """Whether it has been ended."""
+        return self._stands.at == GONE
 
     def warm(self):
         """Started, waited on till its monitor answers, the models loaded and their assembly kept. Ended meanwhile
         (`end` - a page left, a terminal closed as it came up) it stops where it is: the Renode it waits on is its
-        own name for it, the spare's being taken back by then - read there, a thread died on None."""
-        if not self._begins():
+        own name for it, the spare's being taken back by then - read there, a thread died on None. Once a spare, and none
+        of one ended: begun again, a second Renode was started over the first, which ran on unheld."""
+        if not self._stands.come(BEGUN):
             return
+        came = FAILED
         try:
-            started = spawned(self.port, self.monitor, self.log, ports=(self.console,))
-            process = started[0]
+            started = Run(*spawned(self.port, self.monitor, self.log, ports=(self.console,)))
+            process = started.process
             with self._lock:
-                self.process, self.sink, self.job = started
-                gone = self.gone
-            if gone:
+                self.run = started
+            if self.gone:
                 self.end()
                 return
             deadline = time.perf_counter() + _mon.READY_S
@@ -186,28 +227,17 @@ class Spare:
             models.kept(self.port, lines)
             self.machine = len(lines) > len(head)
             self.lines, self.source = lines, models.source_of(lines)
-            self.ok = not self.machine or 'node1' in _mon.send_command(self, 'mach')
+            if not self.machine or 'node1' in _mon.send_command(self, 'mach'):
+                came = WHOLE
         except (OSError, RuntimeError):
-            self.ok = False
+            pass
         finally:
+            self._stands.come(came)
             with self._lock:
                 # A command sent as the spare ended opened its monitor anew: closed here, as `end` would have.
-                sock, self.monitor_socket = (self.monitor_socket, None) if self.gone else (None, self.monitor_socket)
-                self.ok = self.ok and not self.gone
-            if sock is not None:
-                with contextlib.suppress(OSError):
-                    sock.close()
+                if self.gone:
+                    _mon.hung_up(self)
             self.up.set()
-
-    def _begins(self):
-        """Whether a warming begins here: once, and not of a spare ended already - none is started for the end to end,
-        and `up` is told all the same. Begun again, a second Renode was started over the first, which ran on unheld."""
-        with self._lock:
-            ended = self.gone
-            idle = ended or self.process is not None or self.up.is_set()
-        if ended:
-            self.up.set()
-        return not idle
 
     def ready(self, source):
         """Whether the spare came up whole, lives, and holds the models of `source`: waited on till it is up."""
@@ -215,21 +245,15 @@ class Spare:
                 and self.process is not None and self.process.poll() is None)
 
     def end(self):
-        """The spare's Renode ended, the ports and the work kept: the emulator that took the spare starts a Renode there."""
+        """The spare's Renode ended, the ports and the work kept: the emulator that took the spare starts a Renode there.
+        Whoever waits for it to come up waits no more."""
+        self._stands.come(GONE)
+        self.up.set()
         with self._lock:
-            self.gone = True
-            process, sink, job = self.process, self.sink, self.job
-            self.process = self.sink = self.job = None
-            sock, self.monitor_socket = self.monitor_socket, None
-        if sock is not None:
-            with contextlib.suppress(OSError):
-                sock.close()
-        if process is not None and process.poll() is None:
-            process.kill()
-            process.wait()
-        untied(job)
-        if sink is not None:
-            sink.close()
+            run, self.run = self.run, None
+            _mon.hung_up(self)
+        if run is not None:
+            run.end()
 
     def stop(self):
         """Ended, and what it left in WORK swept with its ports' claims."""

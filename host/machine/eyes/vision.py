@@ -26,6 +26,8 @@ LOOKS = (lambda g: g['world'].props(), lambda g: g['keep'].told())
 #: What the robot's vision apart says for a look whose boxes are the last one's to the bit (`main`): its things as
 #: they were; and before the rows of a look whose things are the last one's but those rows: the rest as they were.
 SAME, ROWS = 'its things as the look before', 'its things as the look before but these rows'
+#: The ask a look is (`Apart._ask`).
+LOOK = 'look'
 #: How many of the robot's looks' periods (`schema.REFRESH_S`) its vision apart stays awake for the next after an
 #: answer (`aside.serve`'s spin), where it holds a core of its own (`placed`) - on one it shared it would take the
 #: robot's loop's: the next a period on at the robot's own pace, later at a pace under 1.5. Blocked between them its
@@ -165,6 +167,11 @@ class Here:
         self.pending = False
         return self._things
 
+    def restored(self, pending, seen):
+        """The look a checkpoint kept (`checkpoint.restore`): its things `seen`, in flight where `pending`."""
+        self.pending, self._things = pending, seen
+        self._boxed.clear()
+
     def boxes(self, g, least):
         """The robot's registry's boxes at `least` salience (`registry.boxes`), a look in flight joined first, cached a
         look."""
@@ -189,35 +196,44 @@ class Apart:
     apart = True
 
     def __init__(self):
-        self._aside, self.pending, self._looks = aside.Aside('machine.eyes.vision', 'its vision'), False, []
-        self._things, self._boxed, self._owed = None, {}, False
-        #: The answers asked for and not read yet: a read cut short leaves its answer in the pipe.
-        self._unread = 0
+        self._aside, self._looks = aside.Aside('machine.eyes.vision', 'its vision'), []
+        self._things, self._boxed = None, {}
+        #: The answers its process owes, in the order they come - its READY, then an ask's by its first word -: a read cut
+        #: short leaves its answer in the pipe, and here.
+        self._owed = []
+
+    @property
+    def pending(self):
+        """Whether a look is in flight: asked, its things not joined."""
+        return LOOK in self._owed
 
     def _ask(self, ask):
         """`ask` sent its process, an answer owed for it."""
         self._aside.send(ask)
-        self._unread += 1
+        self._owed.append(ask[0])
+
+    def _read(self):
+        """The next answer owed. The process ended, none is owed and no look flies."""
+        try:
+            got = self._aside.recv()
+        except MachineError:
+            self._owed.clear()
+            raise
+        del self._owed[0]
+        return got
 
     def _answer(self):
         """The answer to the ask sent last: those a read cut short left before it are read past - handed out, each ask
-        after got the answer of the one before. The process ended, none is owed and no look flies."""
-        aside = self.ready()._aside
-        try:
-            while True:
-                got = aside.recv()
-                self._unread -= 1
-                if self._unread <= 0:
-                    return got
-        except MachineError:
-            self._unread, self.pending = 0, False
-            raise
+        after got the answer of the one before."""
+        while len(self._owed) > 1:
+            self._read()
+        return self._read()
 
     def start(self, g=None, looks=(), head=None, dt=0.0, everywhere=True, at=None):
         """`Here.start` asked of its process - the look in flight before it dropped -; `g` None, its process spawned,
         its ready owed (`ready`)."""
         if self._aside.process is None:         # a process anew owes its ready, and no answer of the one before
-            self._owed, self._unread = True, 0
+            self._owed = [aside.BOOTED]
         self._aside.start()
         if g is None:
             return
@@ -226,9 +242,9 @@ class Apart:
         assert head is not None, 'a look is asked from the robot\'s head'
         # the robot's head as floats, its arrays laid anew there (`main`): two arrays pickled were most of an
         # ask's 37 us
-        self._ask(('look', _laid(g), self._changed(looks), len(looks), (tuple(map(float, head['pos'])),
+        self._ask((LOOK, _laid(g), self._changed(looks), len(looks), (tuple(map(float, head['pos'])),
                    tuple(map(float, head['quat']))), g['t'] if at is None else at, dt, everywhere))
-        self.pending, self._boxed = True, {}
+        self._boxed = {}
 
     def _changed(self, looks):
         """{place: look} of `looks` not as last sent - a part not the same object, its tuples and floats the same
@@ -246,7 +262,6 @@ class Apart:
         seated, every look's -, those with the rows told anew where the rest are (ROWS: a chair or a bed creeping
         under the robot, every look's - built whole, 130-150 us of numpy floats in tuples a look)."""
         got = self._answer()
-        self.pending = False
         if isinstance(got, str):
             return self._things
         self._things = things.patched(self._things, got[1], got[2:]) if got[0] == ROWS else things.things(got)
@@ -256,9 +271,8 @@ class Apart:
         """The process booted - its C warmed (`registry.warm`, `main`) -, its ready taken: waited for once, before the
         robot's first pass (`worker.readied`) or its first answer; itself. Asked at the robot's first pass,
         the robot's vision's boot held it 0.66 s."""
-        if self._owed:
-            self._owed = False
-            self._aside.recv()
+        if aside.BOOTED in self._owed:
+            self._read()
         return self
 
     def boxes(self, g, least):
@@ -272,6 +286,11 @@ class Apart:
             self._ask(('boxes', _laid(g), least))
             self._boxed[least] = things.things(self._answer())
         return self._boxed[least]
+
+    def restored(self, _pending, seen):
+        """A checkpoint's look (`Here.restored`): none is in flight, it was joined as it was kept and as it is laid."""
+        self._things = seen
+        self._boxed.clear()
 
     def slots(self, g):
         """Snapshot the remote registry slots dict held by `vision.Apart`."""

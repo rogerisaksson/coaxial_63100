@@ -119,13 +119,13 @@ class Run(Replayed):
     def shut(self):
         """The machine before let go to its end."""
         live = getattr(self, 'live', None)
-        if live is not None and live._thread is not None:
+        if live is not None:
             self.ended()
 
     def _rests(self):
         """The thread at its next pass, or ended."""
         thread, until = self.live._thread, time.monotonic() + PASS_S
-        while thread is not None and thread.is_alive() and not self.machine.loop.held.acquire(timeout=LOOK_S):
+        while thread.is_alive() and not self.machine.loop.held.acquire(timeout=LOOK_S):
             assert time.monotonic() < until, 'the player neither passes nor ends'
 
     def begun(self):
@@ -140,22 +140,22 @@ class Run(Replayed):
 
     def ended(self):
         thread = self.live._thread
-        if thread is not None and thread.is_alive():
-            self.live._stopping = True
+        if thread.is_alive():
+            self.live._stop.set()
             self.machine.loop.go.release()
         self.live.stop()
 
     def passed(self, falls=None):
         """One pass let go, `falls` raised in it; none waits for a machine that has ended."""
         thread = self.live._thread
-        if thread is not None and thread.is_alive():
+        if thread.is_alive():
             self.machine.loop.falls = falls
             self.machine.loop.go.release()
             self._rests()
 
     def state(self):
         live = self.live
-        return {'status': live.status, 'plays': live._thread is not None and live._thread.is_alive(), 'armed': self.machine.armed,
+        return {'status': live.status, 'plays': live._thread.is_alive(), 'armed': self.machine.armed,
                 'queued': len(live._chunks), 'playing': live._until > 0.0, 'half': bool(live._partial or live._block)}
 
 

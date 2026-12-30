@@ -32,24 +32,19 @@ import itertools
 import json
 import math
 import os
-import queue
 import re
-import subprocess
 import sys
-import threading
 import time
 import typing
 
 from machine.process import introspect
-from machine.rig import gate_spec
-from machine.rig.gated import close_writer, piped as _piped, read, told, writer_argv, writes as _writes, written
+from machine.rig import gate_spec, gate_writer
+from machine.rig.gated import read, told, writes as _writes, written
 
 _REEXPORT = (written,)
 
 #: Where gates are written, a file an arming (`introspect.RECORDINGS`).
 CAPTURES = introspect.RECORDINGS
-#: The thread a writer is let go in, by its name (`Scope.close`, `writing`).
-LET_GO = 'gate writer let go'
 
 
 def _ring(row, lay, span, s):
@@ -125,6 +120,23 @@ def _armed(g):
     return g['open'] is None and (count is None or g['n'] < count)
 
 
+class _Hears:
+
+    """The robot's commands heard through `scope` while a gate of it is armed: each to the hook there `was` first."""
+
+    def __init__(self, was, scope, s):
+        self.was, self.scope, self.s = was, scope, s
+
+    def __call__(self, entry):
+        self.was(entry)
+        self.scope._heard(self.s, entry)
+
+
+def _unheard(hook):
+    """The hook the robot's commands were heard by before a scope's (`_Hears`), itself where none is on."""
+    return hook.was if isinstance(hook, _Hears) else hook
+
+
 class Scope:
 
     """The robot's streams' rings and the gates armed on them, in its loop's thread; a writer's process."""
@@ -136,13 +148,8 @@ class Scope:
         self.last: typing.Any = None
         self.clock: typing.Any = None
         self.epoch: typing.Any = None
-        self.was: typing.Any = None
-        self.jobs: typing.Any = None
-        self.keys, self.writer, self.pending = itertools.count(), None, {}
-        self._threads: tuple[threading.Thread, ...] = ()
-        #: The last writer let go beside the loop (`close`), another scope's `after` till then: a next writer's pipe begins
-        #: once it has ended.
-        self.closing: threading.Thread | None = after
+        self.keys = itertools.count()
+        self.writer = gate_writer.Writer(after)
 
     def arm(self, s, spec, told):
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
@@ -175,15 +182,15 @@ class Scope:
             self._every(key, math.inf, True)
         del self.gates[key]
         if not self.gates:
-            s['heard'], self.was, self.rings, self.polled, self.last = self.was, None, {}, [], None
+            s['heard'], self.rings, self.polled, self.last = _unheard(s['heard']), {}, [], None
         else:
             self._laid(s)               # the rings the gates left want: none kept, and filled each pass, for no gate
 
     def dropped(self, s):
         """Every gate dropped, none written - a fault in the robot's telemetry -; its commands heard as before, the gates
         queued to the writer before written (`close`)."""
-        s['heard'] = self.was if self.was is not None else s['heard']
-        self.gates, self.rings, self.polled, self.was, self.last, self.clock = {}, {}, [], None, None, None
+        s['heard'] = _unheard(s['heard'])
+        self.gates, self.rings, self.polled, self.last, self.clock = {}, {}, [], None, None
         self.close()
 
     def _laid(self, s):
@@ -201,15 +208,14 @@ class Scope:
         for g in self.gates.values():
             g.setdefault('events', dict(_ring(streams.STREAMS[-1], None, span, s),
                                         meta=_described(streams.STREAMS[-1], None, s)))['span'] = span
-        if self.was is None:
-            self.was, s['heard'] = s['heard'], lambda entry: self._heard(s, entry)
+        if not isinstance(s['heard'], _Hears):
+            s['heard'] = _Hears(s['heard'], self, s)
         self.epoch = s['epoch']
         self.polled = [(row, self.rings[row.name]) for row in streams.STREAMS
                        if row.name in self.rings and row.due is not streams.pushed]
 
     def _heard(self, s, entry):
-        """A command heard (epoch, pass, t, command): told on, and into the heard stream at its time."""
-        self.was(entry)
+        """A command heard (epoch, pass, t, command), into the heard stream at its time."""
         if entry[0] != self.epoch:
             self._rolled(s)
         ring = self.rings.get('heard')
@@ -306,10 +312,8 @@ class Scope:
                 'streams': {n: dict(rings[n]['meta'], expected=None) for n in g['streams']}}
         trailer = {'n': g['n'], 'name': 'every', 'tag': sp['tag'], 'held_off': [], 'cut': None, 'to': window[1],
                    'armed': _armed(g)}
-        job, jobs = next(self.keys), self._writer()
-        self.pending[job] = (g['told'], {'t': window[1], 'analyzer': 'gate', 'event': 'every', 'tag': sp['tag'],
-                                         'window': window, 'file': g['path']})
-        jobs.put((job, g['path'], meta, taken, trailer))
+        notice = {'t': window[1], 'analyzer': 'gate', 'event': 'every', 'tag': sp['tag'], 'window': window, 'file': g['path']}
+        self.writer.write(next(self.keys), (g['told'], notice), (g['path'], meta, taken, trailer))
 
     def _gated(self, s, key, cut):
         """The gate `key`'s window as the rings hold it to the writer, the gate armed again while its
@@ -331,68 +335,14 @@ class Scope:
         g['from'] = trailer['to']
         if sp['every_s']:
             g['buckets'] = {n: [math.floor(g['from'] / sp['every_s'])] for n in g['streams']}
-        job, jobs = next(self.keys), self._writer()
-        self.pending[job] = (g['told'], {'t': trailer['to'], 'analyzer': 'gate', 'event': 'gated', 'n': meta['n'],
-                                         'name': meta['name'], 'tag': meta['tag'], 'at': meta['t'], 'file': g['path'],
-                                         'held_off': trailer['held_off'], 'cut': cut, 'armed': armed})
-        jobs.put((job, g['path'], meta, taken, trailer))
-
-    def _writer(self):
-        """The writer's queue, its process started where none runs (`python -m machine.rig.gate --writes`):
-        a thread pickles each gate into its pipe, another hears each written. Asked before a gate is laid
-        pending: a dead writer's restart (`close`) empties `pending`, and a gate laid there first was never told."""
-        if self.writer is not None and self.writer.poll() is None:
-            return self.jobs
-        if self.writer is not None or self.jobs is not None:
-            self.close()
-        self.writer = subprocess.Popen(writer_argv(),
-                                       cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.jobs = queue.Queue()
-        p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self.closing), daemon=True)
-        t_thr = threading.Thread(target=self._told, args=(self.writer, self.pending), daemon=True)
-        self._threads = (p_thr, t_thr)
-        p_thr.start()
-        t_thr.start()
-        return self.jobs
-
-    def _told(self, writer, pending):
-        """Each gate written, told to its client with the records it holds, from `pending` - its writer's own, so
-        one let go (`dropped`) tells its own beside the next's -; the writer's pipe closed (`close`)."""
-        try:
-            for line in writer.stdout:
-                job, n = json.loads(line)
-                entry = pending.pop(job, None)
-                if entry is not None:
-                    told_fn, notice = entry
-                    told_fn(dict(notice, records=n))
-        finally:
-            try:
-                writer.stdout.close()
-            except OSError:
-                pass
+        notice = {'t': trailer['to'], 'analyzer': 'gate', 'event': 'gated', 'n': meta['n'], 'name': meta['name'],
+                  'tag': meta['tag'], 'at': meta['t'], 'file': g['path'], 'held_off': trailer['held_off'], 'cut': cut,
+                  'armed': armed}
+        self.writer.write(next(self.keys), (g['told'], notice), (g['path'], meta, taken, trailer))
 
     def close(self):
-        """The writer let go (`close_writer`) in a thread of its own, `closing`: the gates queued to it written, its process
-        and its threads ended - left open, every recording's Scope kept a process and two threads for the robot's session.
-        Let go in the robot's loop, the robot stood 1.7 s at every recording's end. No daemon: a process that ends waits for
-        what it has recorded."""
-        writer, jobs, threads, pending = self.writer, self.jobs, self._threads, self.pending
-        self.writer, self.jobs, self._threads, self.pending = None, None, (), {}
-        if writer is None:
-            return
-        closing = threading.Thread(target=close_writer, args=(writer, jobs, threads, pending), name=LET_GO, daemon=False)
-        try:
-            closing.start()
-        except RuntimeError:  # no thread to be had (the interpreter ending): let go here
-            close_writer(writer, jobs, threads, pending)
-            return
-        self.closing = closing
-
-
-def writing():
-    """The writers let go that write yet, this process's scopes' all: each its thread (`Scope.close`)."""
-    return [thread for thread in threading.enumerate() if thread.name == LET_GO]
+        """The writer let go beside the loop, the gates queued to it written (`gate_writer.Writer.close`)."""
+        self.writer.close()
 
 
 def main(argv=None):

@@ -458,12 +458,12 @@ def _stop_recording(s):
 
 
 def _written(s, states):
-    """The robot's session's recordings let go and waited for as their writers write them (`gate.writing`), said on `states`
+    """The robot's session's recordings let go and waited for as their writers write them (`gate_writer.writing`), said on `states`
     each WRITING_S, before anything else of it is closed: the page waits a second past what it hears as it ends this
     process (`Running.close`), its eyes and its planner take longer, and a writer yet to start took its recording along."""
-    from machine.rig import gate
+    from machine.rig import gate_writer
     _stop_recording(s)
-    for writer in gate.writing():
+    for writer in gate_writer.writing():
         while writer.is_alive():
             apart.put(states, dict(WRITING))
             writer.join(timeout=WRITING_S)

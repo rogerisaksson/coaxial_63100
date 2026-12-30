@@ -45,7 +45,7 @@ class Core:
         self.a_fed, self.f_fed = None, None
         self.osc_off, self.stunt_u, self.head_rate = (0.0,) * 7, 0.0, 0.0
         self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
-        self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
+        self.r_prev, self.up_filt, self.w_ff = None, P.UPRIGHT, (0.0, 0.0, 0.0)
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
                           (1.0, 0.0), (0.0, 0.0, 0.0))
@@ -76,7 +76,6 @@ class Core:
                 through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)),
                 span=float(row.get('span', 1.0)), ay_use=ay_use, mass_kg=MASS_KG)
             self.r_prev, self.w_ff, self.flip_sense = r_des, w_ff, 0.0
-            self.up_filt = self.up_filt or (0.0, 1.0, 0.0)
             self.was_stunt = True
             a_ff = self.a_fed = jerked(self.a_fed, (0.0, 0.0, 0.0), JERK, dt)
         else:
@@ -204,7 +203,7 @@ class Core:
         """The answer on the floor: the drives governed or idling as `row` asks, the turns and the filter cleared."""
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
         self.gate_rate, self.was_stunt, self.osc_off, self.stunt_u, self.head_rate = 0.0, False, (0.0,) * 7, 0.0, 0.0
-        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.f_fed = None, None, (0.0, 0.0, 0.0), None, None
+        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.f_fed = None, P.UPRIGHT, (0.0, 0.0, 0.0), None, None
         hot = aerobatics.ease((row['height'] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))
         w_f_ask = IDLE_RAD_S + hot * (GOV_RAD_S - IDLE_RAD_S)
         w_a_ask = IDLE_RAD_S + hot * (AFT_GOV_RAD_S - IDLE_RAD_S)

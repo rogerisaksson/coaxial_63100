@@ -31,11 +31,24 @@ class Pipe:
         self.closed = True
 
 
+class Ended:
+
+    """A worker's process that has ended."""
+
+    def join(self, timeout=None):
+        pass
+
+    def is_alive(self):
+        return False
+
+    def close(self):
+        pass
+
+
 def crew_of_two():
     """A crew of two on pipes of the kit's own: its frames' bookkeeping, no process."""
     made = crew.Crew.__new__(crew.Crew)
-    made.workers, made.solids, made.pending = 2, ('solid',), 0
-    made.conns, made.procs = [Pipe('a'), Pipe('b')], []
+    made.workers, made.solids, made.hands, made.flight = 2, ('solid',), [(Pipe('a'), Ended()), (Pipe('b'), Ended())], []
     return made
 
 
@@ -47,7 +60,7 @@ def test_a_collect_cut_short_closes_the_crew(report):
     whole.submit('solid', 1, CAM, None, 0.0, None)
     first = whole.collect()
     cut = crew_of_two()
-    pipes = list(cut.conns)
+    pipes = [pipe for pipe, _process in cut.hands]
     cut.submit('solid', 1, CAM, None, 0.0, None)
     pipes[0].cut = True
     try:
@@ -63,5 +76,5 @@ def test_a_collect_cut_short_closes_the_crew(report):
     report.check('a frame collected whole is its own strips, a worker each',
                  first == (['a, frame 1', 'b, frame 1'],), first)
     report.check('a collect cut short closes the crew, and the next frame is refused: none is handed the one before',
-                 stopped and cut.conns is None and all(pipe.closed for pipe in pipes) and after == 'the crew is closed',
-                 (stopped, cut.conns is None, after))
+                 stopped and not cut.hands and all(pipe.closed for pipe in pipes) and after == 'the crew is closed',
+                 (stopped, not cut.hands, after))

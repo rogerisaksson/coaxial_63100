@@ -9,6 +9,7 @@ import select
 import sys
 import time
 
+from terminal.ui.console_mouse import LEFT
 from terminal.ui.console_win import RECORD
 
 #: Console mouse record flags and SGR drag/press button codes.
@@ -36,6 +37,12 @@ def _down(user32, vk):
     return bool(user32 is not None and vk and user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+#: What is known of the movement keys (`Reads._heard`): nothing; one typed, the hardware telling none down yet; one the
+#: hardware tells down; none down, the hardware having told one. Those where one is told, those where the hardware has.
+UNTOLD, TYPED, HELD, FREE = 'untold', 'typed', 'told down', 'told up'
+TOLD, SEEN = (TYPED, HELD), (HELD, FREE)
+
+
 class Reads:
 
     """What a console holds for a view: its records as characters, its keys held down."""
@@ -51,10 +58,10 @@ class Reads:
     _held_at: float
     _last_key_at: float
     _async_keys: bool
-    _latched_wasd: bool
-    _hw_seen: bool
+    #: What is known of the movement keys (UNTOLD, TYPED, HELD, FREE).
+    _heard: str
     _kitty: bool
-    _holding: bool
+    _held: dict
     _term_hwnd: int | None
 
     def _hw_buttons(self):
@@ -67,7 +74,7 @@ class Reads:
 
     def left_held(self):
         """Whether the left mouse button is currently held down."""
-        if self._holding:
+        if LEFT in self._held:
             return True
         if self._async_keys and self._is_console_focused() and sys.platform == 'win32':
             try:
@@ -98,11 +105,10 @@ class Reads:
             return set(self._keys_down)
         now = time.monotonic()
         if not self._is_console_focused():
-            had_hw = self._hw_seen
-            self._latched_wasd = self._hw_seen = False
+            seen, self._heard = self._heard in SEEN, UNTOLD
             self._keys_down.clear()
-            return set() if had_hw else None
-        if sys.platform == 'win32' and self.console and (self._latched_wasd or self._keys_down or self._async_keys):
+            return set() if seen else None
+        if sys.platform == 'win32' and self.console and (self._heard in TOLD or self._async_keys):
             try:
                 return self._hardware_held(ctypes.windll.user32, now)
             except AttributeError:
@@ -115,18 +121,20 @@ class Reads:
 
     def _hardware_held(self, user32, now):
         """The movement keys the hardware tells held at `now`; None where it has told none yet."""
-        self._async_keys = True
-        if not self._latched_wasd and not self._keys_down:
-            return set() if self._hw_seen else None
-        hw = self._hardware_down(user32)
-        moving = bool(hw & set(MOVING))
-        # none down: what the terminal told is let go where the hardware has told one before, or once its time is past
-        stands = not moving and not self._hw_seen and now - self._last_key_at <= HOLD_WINDOW_S
-        self._keys_down = set(hw) if moving else self._keys_down if stands else set()
-        self._latched_wasd = moving or stands and self._latched_wasd
-        self._last_key_at = now if moving else self._last_key_at
-        self._hw_seen = self._hw_seen or moving
-        return set(self._keys_down) if moving else set() if self._hw_seen else None
+        self._async_keys, seen = True, self._heard in SEEN
+        down = self._hardware_down(user32) if self._heard in TOLD else set()
+        if down & set(MOVING):
+            self._keys_down, self._last_key_at, self._heard = set(down), now, HELD
+            return down
+        # none down: what the terminal typed is let go where the hardware has told one before, or once its time is past
+        if seen or now - self._last_key_at > HOLD_WINDOW_S:
+            self._keys_down, self._heard = set(), FREE if seen else UNTOLD
+        return set() if seen else None
+
+    def _key_typed(self, key, down=False):
+        """A movement `key` the terminal typed, the hardware telling it `down` or not."""
+        self._heard = HELD if down or self._heard in SEEN else TYPED
+        self._keys_down.add(key)
 
     def _drain(self):
         """Every key waiting right now, and none of the ones that are not."""
@@ -206,12 +214,9 @@ class Reads:
         self._term_hwnd = fg or self._term_hwnd
         self._last_key_at = now
         if tok:
-            self._latched_wasd = True
-            self._keys_down.add(tok)
-            self._hw_seen = self._hw_seen or down
+            self._key_typed(tok, down)
         if key.ch in SHIFTED or (key.state & SHIFT_PRESSED):
-            self._latched_wasd = True
-            self._keys_down.add('shift')
+            self._key_typed('shift')
         return [self._key_of(key)]
 
     def _drain_msvcrt(self):
@@ -231,8 +236,8 @@ class Reads:
                 self._term_hwnd = fg
             moving = got.lower() in MOVING
             if moving:
-                self._last_key_at, self._latched_wasd = now, True
-                self._keys_down.add(got.lower())
+                self._last_key_at = now
+                self._key_typed(got.lower())
             if moving and got in SHIFTED:
                 self._keys_down.add('shift')
             keys.append(got)

@@ -126,7 +126,7 @@ def turntable(view, width=52, height=18):
     quad, hovering.
     """
     with LOCK:
-        if not STAGE['ready']:
+        if 'crew' not in STAGE:
             return ''
         lit_ref = STAGE.get('lit')
         crew_ref = STAGE.get('crew')
@@ -199,10 +199,10 @@ _STAND_ACTS = (draw, robot, quad)
 #: The turntable's solids build off the frame loop: the page is up in the
 #: import's 0.3 s and the board arrives when the parse and two decimations
 #: are done; drawn inline, the first frame waited 2.0 s, the parse twice.
-#: What is up - the board ('ready', on its 'crew'), the acts ('acts_ready', on their 'lit') -, the event that ends a
-#: warming ('stop') and the warming at it ('by'), a claim of its own: a close or a page's release takes the stage from
+#: What is up - the board on its 'crew', the acts on their 'lit', each None where no card draws it -, the event that ends
+#: a warming ('stop') and the warming at it ('by'), a claim of its own: a close or a page's release takes the stage from
 #: its warming, which then puts nothing up and makes no more.
-STAGE: dict = {'ready': False}
+STAGE: dict = {}
 LOCK = threading.RLock()
 
 
@@ -242,22 +242,21 @@ def _claimed(stop):
     where all of it is warm or another warming holds the stage, which goes by `stop` from here."""
     with LOCK:
         STAGE['stop'] = stop
-        if (STAGE['ready'] and STAGE.get('acts_ready')) or STAGE.get('by') is not None:
+        if {'crew', 'lit'} <= set(STAGE) or STAGE.get('by') is not None:
             return None
         claim = STAGE['by'] = object()
-        return claim, STAGE['ready']
+        return claim, 'crew' in STAGE
 
 
-def _put_up(key, made, claim, flag):
-    """`made` on the stage as `key`, its `flag` up, and the one before it closed; `made` itself closed where the stage
-    was taken from `claim`."""
+def _put_up(key, made, claim):
+    """`made` on the stage as `key`, and the one before it closed; `made` itself closed where the stage was taken from
+    `claim`."""
     with LOCK:
         if STAGE.get('by') is not claim:
             stale = made
         else:
             was = STAGE.get(key)
             STAGE[key] = made
-            STAGE[flag] = True
             stale = was if was is not made else None
     if stale is not None:
         stale.close()
@@ -272,7 +271,7 @@ def _board_warmed(claim):
         return False
     # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
     from coaxial.graphics import gpu, shading
-    _put_up('crew', gpu.card_crew(art=shading.face_art()), claim, 'ready')
+    _put_up('crew', gpu.card_crew(art=shading.face_art()), claim)
     return True
 
 
@@ -311,7 +310,7 @@ def _acts_warmed(claim):
     lit = None if found is None or _over(claim) else gpu.LitRaster(found=found)
     if found is not None and (lit is None or not _acts_on(lit, claim)):
         return
-    _put_up('lit', lit, claim, 'acts_ready')
+    _put_up('lit', lit, claim)
 
 
 def warm(stop=None):
@@ -326,7 +325,7 @@ def warm(stop=None):
     except BaseException:
         with LOCK:
             if STAGE.get('by') is claim:
-                STAGE['ready'] = True
+                STAGE.setdefault('crew', None)          # drawn on the CPU, where its warming broke
         raise
     finally:
         with LOCK:
@@ -339,7 +338,6 @@ def release_lit():
     taken from the warming at it, which puts no raster up while the page runs."""
     with LOCK:
         STAGE['by'] = None
-        STAGE['acts_ready'] = False
         lit = STAGE.pop('lit', None)
     if lit is not None:
         lit.close()
@@ -349,8 +347,6 @@ def close():
     """Release GPU resources cached on the front page stand, the stage taken from the warming at it."""
     with LOCK:
         STAGE['by'] = None
-        STAGE['ready'] = False
-        STAGE['acts_ready'] = False
         items = [STAGE.pop(key, None) for key in ('crew', 'lit')]
     for item in items:
         if item is not None:

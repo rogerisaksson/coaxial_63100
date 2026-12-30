@@ -1,6 +1,6 @@
 """The stand-in's thermal pair walked whole: its clock taken, its situations switched and laid."""
 from coaxial.comm.hostclock import Told
-from coaxial.simulated.thermal.observer import SimulatedThermal
+from coaxial.simulated.thermal.observer import HELD, SimulatedThermal
 from walked_kit import Replayed, walked
 
 #: The seconds a word tells the pair's clock, and those a caller runs it by itself, s.
@@ -24,14 +24,12 @@ class Pair(Replayed):
     }
     #: The tour told again is its next room, by its own word: no word of ONCE.
     ONCE = ('switching on', 'switching off')
-    STANDS = (
-        ('a switch is due, and switching is off - or on, and none is due', lambda s: s['switching'] == s['due']),
-    )
     AFTER = {
         'looked at': (('its caller has the clock, and a look runs the pair', lambda was, now, _no: not was['driven'] or now['_ran'] == 0),),
         'run by its caller': (("run by its caller, and the clock is not its caller's", lambda _was, now, _no: now['driven']),
                               ('run by its caller, and it stood still', lambda _was, now, _no: now['_ran'] == SOME)),
         'time told': (('time told, and the pair ran before it was looked at', lambda _was, now, _no: now['_ran'] == 0),),
+        'switching on': (('switching on, and no switch is due', lambda _was, now, _no: now['due']),),
         'switching off': (('switching off, and a switch is due', lambda _was, now, _no: not now['due']),),
     }
 
@@ -54,7 +52,7 @@ class Pair(Replayed):
 
     def state(self):
         pair = self.pair
-        return {'driven': pair._driven, 'switching': pair._switching, 'due': pair._switch_at is not None, 'tour': pair._tour,
+        return {'driven': pair.clock() is HELD, 'due': pair._switch_at is not None, 'tour': pair._tour,
                 'laid': pair._situation, '_ran': min(SOME, int(pair._model_s > self.at))}
 
 

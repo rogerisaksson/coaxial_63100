@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from machine.rig import links
 from coaxial.simulated.sto import PILOT_HZ
 from tools.emu import emu_monitor as _mon, models, protocol_frames as frames, warm, world as worlds
-from tools.emu.probes import RUN_LOG, RUN_SCRIPT, Cored, free_port, swept, untied
+from tools.emu.probes import RUN_LOG, RUN_SCRIPT, Cored, free_port, swept
 
 #: A board's console on this host, by its port.
 FRAMES = 'frames://' + links.LOOPBACK + ':%d'
@@ -68,11 +68,11 @@ class Emulator:
         self.mips = mips
         self.idle_mips = idle_mips
         self.world = worlds.load(world) if world else None
-        #: A Renode up ahead of this emulation (`warm.take`), its ports this one's: taken where the caller named
-        #: no port, monitor or log of its own, None where none waits.
-        self._spare = warm.take() if port is None and log is None and monitor in (None, True) else None
-        self.port = port or (self._spare.port if self._spare else free_port())
-        self.monitor = ((self._spare.monitor if self._spare else free_port()) if monitor in (None, True)
+        #: This emulation's Renode: one up ahead of it (`warm.take`, a Spare), its ports this one's - taken where the
+        #: caller named no port, monitor or log of its own -, the one it runs on once laid (`warm.Run`), or None.
+        self._renode = warm.take() if port is None and log is None and monitor in (None, True) else None
+        self.port = port or (self._renode.port if self._renode else free_port())
+        self.monitor = ((self._renode.monitor if self._renode else free_port()) if monitor in (None, True)
                         else monitor)
         self.monitor_socket = None
         self._monitor_lock = threading.Lock()
@@ -92,12 +92,15 @@ class Emulator:
                     if self.monitor else FRAMES % self.port)
         self.consoles = [self.port]
         #: The port its spare built a first node's console on: a limb's first console, and swept with the rest.
-        self._ahead = (self._spare.console,) if self._spare else ()
+        self._ahead = (self._renode.console,) if self._renode else ()
         #: The units its images answer to: the app's 1, none while blank in the bootloader.
         self.units = () if boot else (1,)
         self.log = log
-        self._sink = None
-        self.process = None
+
+    @property
+    def process(self):
+        """The Renode's process it runs on, None with none."""
+        return self._renode.process if isinstance(self._renode, warm.Run) else None
 
     def script(self):
         """The monitor's commands that build and start the emulation."""
@@ -121,12 +124,13 @@ class Emulator:
 
     def _spared(self, lines):
         """The spare this emulation had ahead, where one holds the models of its script `lines`; one that does not
-        ended, and None."""
-        spare, self._spare = self._spare, None
-        if spare is not None and not spare.ready(models.source_of(lines)):
-            spare.end()
-            spare = None
-        return spare
+        ended, as what is left of a Renode that ended by itself is, and None."""
+        held, self._renode = self._renode, None
+        if isinstance(held, warm.Spare) and held.ready(models.source_of(lines)):
+            return held
+        if held is not None:
+            held.end()
+        return None
 
     def _rest(self, spare, lines):
         """(whether `spare` ran the script's head, the script's `lines`, those left to run) on `spare`, or all on none."""
@@ -143,9 +147,8 @@ class Emulator:
         """The script `composed` run, from a Renode's start or on `spare`'s (`_taken`): the Renode's process."""
         if spare is not None:
             return self._taken(spare, whole, composed)
-        self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed,
-                                                            ports=(self.clock, *self.consoles))
-        return self.process
+        self._renode = warm.Run(*warm.spawned(self.port, self.monitor, self.log, composed, ports=(self.clock, *self.consoles)))
+        return self._renode.process
 
     def laid(self):
         """Renode up with this emulation built - its machines, their images and worlds loaded, its cores bound -
@@ -186,8 +189,7 @@ class Emulator:
         """The script `composed` run on `spare`'s Renode, this emulation's from here: cleared of the spare's machine
         first unless the script goes on from it (`whole`). A script's error is said on the monitor alone, no machine
         comes of it, and the start ends with what Renode said. The Renode's process."""
-        self.process, self._sink, self._job = spare.process, spare.sink, spare.job
-        self.monitor_socket = spare.monitor_socket
+        self._renode, self.monitor_socket = spare.run, spare.monitor_socket
         if spare.machine and not whole:
             self.command('Clear')
         told = self.command('include @%s' % composed.replace(os.sep, '/'))
@@ -215,9 +217,7 @@ class Emulator:
             if self.monitor:
                 self.url = FRAMES % self.port + '?monitor=%d&clock=%d&scale=%.3g' % (
                     self.monitor, self.clock or 0, self.awake_scale)
-            if self.monitor_socket is not None:
-                self.monitor_socket.close()
-                self.monitor_socket = None
+            _mon.hung_up(self)
             frames.CLOCKS[self.url] = {'time_scale_source': self.load,
                                        'virtual_seconds': self.virtual_seconds}
             return self
@@ -320,25 +320,15 @@ class Emulator:
             self.process.wait()
 
     def stop(self):
-        spare, self._spare = getattr(self, '_spare', None), None
-        if spare is not None:
-            spare.end()
         frames.CLOCKS.pop(self.url, None)
         _mon.unclocked(self)
-        if self.monitor_socket is not None:
-            self.monitor_socket.close()
-            self.monitor_socket = None
-        if self.process and self.process.poll() is None:
-            self.process.kill()
-            self.process.wait()
-        job, self._job = getattr(self, '_job', None), None
-        untied(job)
+        _mon.hung_up(self)
+        held, self._renode = self._renode, None
+        if held is not None:
+            held.end()
         cores, self._cores = getattr(self, '_cores', None), None
         if cores is not None:
             cores.free()
-        if self._sink is not None:
-            self._sink.close()
-            self._sink = None
         swept(WORK, self.port, self.log if getattr(self, '_own', False) else None,
               (self.monitor, self.clock, *self.consoles, *getattr(self, '_ahead', ())))
 

@@ -1,7 +1,7 @@
 """A process beside the loop walked whole: started, asked, dead by itself, read out, closed."""
 import walked_served_kit
 from machine.errors import MachineError
-from machine.process.aside import Aside
+from machine.process.aside import CLOSED, Aside
 from walked_kit import Replayed, walked
 
 #: A module that reads its stdin to the end and says nothing, as `python -m` finds it from host/; how long its end is waited
@@ -73,7 +73,7 @@ class Beside(Replayed):
 
     def state(self):
         a = self.aside
-        return {'closed': a._closed, 'process': a.process is not None, 'into': a.into is not None, 'out': a.out is not None,
+        return {'closed': a._runs == CLOSED, 'process': a.process is not None, 'into': a.into is not None, 'out': a.out is not None,
                 'runs': any(p.poll() is None for p in self.spawned)}
 
 

@@ -55,10 +55,10 @@ class _Line:
         if not self.waits:
             return len(left)
         self.waits -= 1
-        if self.kit.c['stalled']:
+        if self.kit.c['line'].at == introspect.STALLED:
             self.kit.served(amid=True)
         if not self.waits and self.then == 'ends':
-            self.kit.c['end'] = True
+            self.kit.c['line'].stands(introspect.ENDED)
         raise TimeoutError
 
 
@@ -86,8 +86,8 @@ class Client(Replayed):
 
     def fresh(self):
         self.scope, self.line, self.laid_amid, self.took = _Scope(), _Line(self), False, False
-        self.c = {'q': queue.Queue(introspect.QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False,
-                  'key': KEY, 'keyed': False}
+        self.c = {'q': queue.Queue(introspect.QUEUED), 'watch': None, 'gate': None, 'line': introspect.Line(), 'key': KEY,
+                  'keyed': False}
         self.server = types.SimpleNamespace(lock=threading.Lock(), clients=[self.c])
         self.session, self.ended_told = {'g': {'t': 0.0}}, False
 
@@ -117,7 +117,7 @@ class Client(Replayed):
             return 'no frame waits'
         self.line.waits, self.line.then = (2, then) if then else (0, None)
         self.took = bool(introspect._Client._sent(types.SimpleNamespace(connection=self.line), self.c, line + b'\n'))
-        if self.c['end'] and not self.ended_told:       # its handler's last act: its end told the loop
+        if self.c['line'].at == introspect.ENDED and not self.ended_told:       # its handler's last act: its end told the loop
             self.ended_told = True
             self.commanded(None)
         return None
@@ -126,14 +126,16 @@ class Client(Replayed):
         """The client's end as its reader and the loop take it: ended, its end the loop's last word of it."""
         if self.ended_told:
             return 'ended already'
-        self.c['end'], self.ended_told = True, True
+        self.c['line'].stands(introspect.ENDED)
+        self.ended_told = True
         self.commanded(None)
         return None
 
     def state(self):
         c = self.c
-        return {'keyed': c['keyed'], 'gate': c['gate'] is not None, 'armed': len(self.scope.gates), 'ended': c['end'],
-                'told': self.ended_told, 'stalled': c['stalled'], 'watch': c['watch'] is not None,
+        return {'keyed': c['keyed'], 'gate': c['gate'] is not None, 'armed': len(self.scope.gates),
+                'ended': c['line'].at == introspect.ENDED, 'told': self.ended_told,
+                'stalled': c['line'].at == introspect.STALLED, 'watch': c['watch'] is not None,
                 'waits': min(MORE, c['q'].qsize()), 'laid amid': self.laid_amid, '_took': self.took}
 
 

@@ -192,16 +192,17 @@ def _slow_rig(tracker):
 
 def _new_limb(rigs):
     """Construct a live `EmulatedLimb` around fake rigs without spawning Renode subprocesses."""
+    from machine.process.forward import Forward
     from machine.process import fusa_bridge
-    from terminal.boards import EmulatedLimb
+    from terminal import boards
 
-    limb = EmulatedLimb.__new__(EmulatedLimb)
+    limb = boards.EmulatedLimb.__new__(boards.EmulatedLimb)
     limb.limb, limb.rigs = 'LA', list(rigs)
     limb.held = [(rig, 'left_knee') for rig in rigs]
     limb.fusa = fusa_bridge.for_joints(['left_knee'] * len(rigs), watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
     limb.write_lost, limb.shutdown, limb._now = 0, None, {'angles': {'left_knee': 0.0}}
     limb._bus_lock = threading.Lock()
-    limb._disarm_asked, limb._disarmed = False, False
+    limb._stands = Forward(boards.WAITING)
     limb._shown, limb._stop = threading.Event(), threading.Event()
     limb._thread = threading.Thread(target=limb._run, daemon=True)
     limb._thread.start()

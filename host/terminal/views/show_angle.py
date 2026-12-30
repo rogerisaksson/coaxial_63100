@@ -337,7 +337,7 @@ def main(argv=None):
 
     # power_afe given: the default is False, as no connect flips the rail,
     # and the part this view shows is AFE-powered; rig.close() releases the
-    # rail (`Coaxial63100._release_afe`).
+    # rail (`TaskStream.disable`).
     rig = open_rig('LINKING A1335', port=args.port, power_afe=True,
                    execution_mode=mode_of(args))
     if rig is None:

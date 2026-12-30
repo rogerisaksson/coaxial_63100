@@ -1,15 +1,16 @@
 """The power stage stood down: the rails, and the gate drivers under the real arming policy."""
+import math
 import time
 from typing import Any, Callable
 
 from coaxial.comm.hostclock import clock_of
-from coaxial.devices.gates import LEASE_MOST_S, LEASE_S, GateControl
+from coaxial.devices.gates import LEASE_MOST_S, GateControl
 from coaxial.devices.power import named
 from coaxial.errors import RigError
 from coaxial.model import inverter
 from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES, VREF_V
-from coaxial.simulated import sto
+from coaxial.simulated import lease, sto
 from coaxial.simulated.values import (DCBUS_V, NOMINAL, VGATE_PIN_RATIO, phase_codes,
                                       quiet_code)
 from machine.rig.roles import Output
@@ -29,6 +30,19 @@ class SimulatedPower(Output):
     def off(self):
         self._mask = 0
         return True
+
+
+#: Until when compares stand that no counted hold holds (`SimulatedGateDrivers._triple`): the next write.
+FOR_GOOD = math.inf
+#: Where the stage stands, by what TIM1 says of it - its outputs' enable, MOE; its break's latch, BIF; whether the break is
+#: in circuit, BKE -, of which the chip leaves these five together: down, up, or latched down by the break; and down or up
+#: with the break out of circuit.
+DOWN, UP, LATCHED, DOWN_OUT, UP_OUT = ('stage down', 'stage up', 'stage latched', 'stage down, its break out',
+                                       'stage up, its break out')
+#: Those that drive, and those with no break; and where each goes as the stage is stood down, as its break is taken out of
+#: circuit - its latch cleared with it - and as it is put back. One not named stays.
+DRIVES, OUT = (UP, UP_OUT), (DOWN_OUT, UP_OUT)
+STOOD, TAKEN, PUT_BACK = {UP: DOWN, UP_OUT: DOWN_OUT}, {DOWN: DOWN_OUT, LATCHED: DOWN_OUT}, {DOWN_OUT: DOWN, UP_OUT: UP}
 
 
 class SimulatedGateDrivers(GateControl):
@@ -62,11 +76,10 @@ class SimulatedGateDrivers(GateControl):
         #: wires it.
         self.driven: Any = None
         self.armed = False
-        self.enabled = False
-        #: The host's compares, ticks, and when a counted hold of them runs out, s of the board's own (`clock_of`): laid
-        #: together, by `_lay` alone.
-        self.compares: tuple = (0, 0, 0)
-        self._hold_until = None
+        #: Where the stage stands: latched off, as the chain is down from power-on and the break enabled.
+        self._stage = LATCHED
+        #: The host's compares, ticks, and when a counted hold of them runs out, s of the board's own (`clock_of`).
+        self._triple: tuple = (0, 0, 0), FOR_GOOD
         #: CCR5, written at the first arming (Board_SyncTrigger reads 0 until then).
         self._at_trigger = 0
         #: Whether the AFE's reference is up, and the thermal stand-in the NTC follows; the
@@ -76,19 +89,24 @@ class SimulatedGateDrivers(GateControl):
         self._updates = 0
         self._keepalive = 0
         self._counted_at = time.perf_counter()
-        self._bypassed = False
         #: The chain; the board wires its +5 and pump.
         self.sto = sto.SimulatedSto(DCBUS_V)
         self.sto.clock = lambda: clock_of(getattr(self, 'board', None))
-        #: BIF: the chain is down from power-on, the break enabled.
-        self._fault = True
-        #: The stage's lease (gate op 11): its seconds, the board's clock and its time as motion last renewed it
-        #: (None: none runs), whether one ran out - sticky until stated or armed again -, and the board's loop's rows
-        #: playing, which the board wires.
-        self._lease_s, self._renewed, self._lapsed = LEASE_S, None, False
+        #: The stage's lease, and the board's loop's rows playing, which the board wires.
+        self._term = lease.Lease(lambda: clock_of(self.board))
         self.playing: Callable[[], bool] = lambda: False
         #: The board whose own time a lease counts and a stall holds main() for (`clock_of`); the board wires it.
         self.board: Any = None
+
+    @property
+    def enabled(self):
+        """MOE, as it stands."""
+        return self._stage in DRIVES
+
+    @property
+    def compares(self):
+        """The host's compares, ticks."""
+        return self._triple[0]
 
     def chain(self, stalled=None):
         """The chain on to now, and the break as its FAULTOUT stands: BIF latched while it is
@@ -99,9 +117,8 @@ class SimulatedGateDrivers(GateControl):
             self.sto.advance()
         else:
             self.sto.stalled(*stalled)
-        if not self.sto.faultout and not self._bypassed:
-            self._fault = True
-            self._stood_down()
+        if not self.sto.faultout and self._stage not in OUT:
+            self._stands(LATCHED)
         return self.sto
 
     def moe(self):
@@ -138,7 +155,7 @@ class SimulatedGateDrivers(GateControl):
                         else ((int(ADC_HALF_CODES), self.PIN_MID_UV),) * 2)
         return {
             'pwm_ready': True, 'pwm_enabled': self.enabled,
-            'fault': self._fault,
+            'fault': self._stage == LATCHED,
             'sync_ready': True, 'sync_armed': self.armed, 'afe_on': afe,
             'pilot_ok': True, 'level_ok': True,
             'period': self.PERIOD, 'deadtime': self._deadtime,
@@ -150,7 +167,7 @@ class SimulatedGateDrivers(GateControl):
                                  else self.GAP_ASLEEP),
             'pilot_raw': pilot[0], 'pilot_microvolts': pilot[1],
             'level_raw': level[0], 'level_microvolts': level[1],
-            'break_bypassed': self._bypassed,
+            'break_bypassed': self._stage in OUT,
             # TICKS, like the board: it sends Q16.16 of a CCR count and the
             # host divides that back.
             'requested_ticks': tuple(float(d) for d in self.compares),
@@ -171,7 +188,7 @@ class SimulatedGateDrivers(GateControl):
                 (min(chain.vgate * VGATE_PIN_RATIO, VREF_V) if afe else 0.5 * VREF_V)
                 / VGATE_PIN_RATIO * 1000.0)),
             # The lease ran out (MINOR 38).
-            'lapsed': self._lapsed,
+            'lapsed': self._term.since == lease.LAPSED,
         }
 
     def _latched(self):
@@ -237,20 +254,20 @@ class SimulatedGateDrivers(GateControl):
 
     def _bypass(self, on):
         self.chain()
-        if on and self.enabled and not self._bypassed:
+        if on and self._stage == UP:
             raise RigError('the board refused, and said nothing about why: its break is taken from no armed stage (simulated)')
-        self._bypassed = bool(on)
-        if self._bypassed:
-            self._fault = False          # BKE and BIF cleared together
+        to = TAKEN if on else PUT_BACK
+        self._stage = to.get(self._stage, self._stage)
         return True
 
     def _periods_left(self):
         """A counted hold's periods still to run - and the compares zeroed when
         it has run out, which is the update interrupt's job on the board.
         """
-        if self._hold_until is None:
+        _ticks, until = self._triple
+        if until == FOR_GOOD:
             return 0
-        remaining = self._hold_until - clock_of(self.board).at
+        remaining = until - clock_of(self.board).at
         if remaining > 0.0:
             return max(1, int(remaining * self.PWM_HZ))
         self._lay((0, 0, 0))
@@ -259,8 +276,7 @@ class SimulatedGateDrivers(GateControl):
     def _lay(self, ticks, periods=0):
         """The compares at `ticks`, for `periods` (0: until the next write): the one way they change, so that a hold goes
         with the triple it held - left to run on, it zeroed whatever was written after it."""
-        self.compares = ticks
-        self._hold_until = clock_of(self.board).at + periods / self.PWM_HZ if periods else None
+        self._triple = ticks, clock_of(self.board).at + periods / self.PWM_HZ if periods else FOR_GOOD
 
     def _writable(self):
         """Why no host may write the compares now, raised in the board's words: the stage off, or the drive's."""
@@ -278,24 +294,23 @@ class SimulatedGateDrivers(GateControl):
         # because nFAULT went low, and clearing the latch does not help while it
         # stays low.
         self.chain()
-        if self._fault and not self._bypassed:
+        if self._stage == LATCHED:
             raise RigError('the board refused to enable the gate drivers - check '
                            'fault, and whether the STO chain has released '
                            '(simulated)')
-        self.enabled = True
+        self._stage = UP_OUT if self._stage in OUT else UP
         # Armed, a lease begins: the last one's lapse forgotten.
-        self._lapsed = False
-        self.renew()
+        self._term.counts()
         return True
 
     def off(self):
         self.chain()                    # a lease that ran out before is told, off or not
-        self._stood_down()
+        self._stands(STOOD.get(self._stage, self._stage))
         return True
 
-    def _stood_down(self):
-        """The stage off, whatever dropped it: MOE, the compares and a hold of them together, as the board's one way off."""
-        self.enabled = False
+    def _stands(self, stage):
+        """The stage at `stage`, off: MOE, the compares and a hold of them go together, as the board's one way off."""
+        self._stage = stage
         self._lay((0, 0, 0))
 
     def _duty(self, ticks, periods):
@@ -338,8 +353,8 @@ class SimulatedGateDrivers(GateControl):
         if not on and self.driven is not None and self.driven._mode != 'off':
             raise RigError('the drive runs on these samples, its trip with it - set drive mode 0 (off) first (simulated)')
         self.armed = bool(on)
-        if self.armed and not self._at_trigger:
-            self._at_trigger = self.TRIGGER
+        if self.armed:
+            self._at_trigger = self._at_trigger or self.TRIGGER
         if self.driven is not None:
             self.driven.sampled(self.armed)
         return True
@@ -352,57 +367,38 @@ class SimulatedGateDrivers(GateControl):
 
     def clear(self):
         """BIF cleared, if BKIN has let go."""
-        chain = self.chain()
-        if chain.faultout or self._bypassed:
-            self._fault = False
+        if self.chain().faultout and self._stage == LATCHED:
+            self._stage = DOWN
         return True
 
     def renew(self):
         """A motion write taken - a duty, the drive's mode, setpoint or theta, the loop's rows or run: the lease
         counts anew from now, on the board's own time - one that ran out before has dropped its stage."""
         self._leased()
-        self._counts()
-
-    def _counts(self):
-        """The lease counted from now on the board's own time."""
-        clock = clock_of(self.board)
-        self._renewed = clock, clock.at
+        if self.enabled:
+            self._term.counts()
 
     def _lease(self, ms):
         if not 0 < int(ms) <= LEASE_MOST_S * 1e3:
             raise RigError('a lease is 1 ms up to the host deadman\'s, %d - none, or a longer one, would leave a '
                            'stage armed past the host that moved the motor (simulated)' % (LEASE_MOST_S * 1e3))
         self._leased()
-        self._lease_s, self._lapsed = int(ms) / 1e3, False
-        self._counts()
+        self._term.seconds = int(ms) / 1e3
+        self._term.counts()
         return True
 
     def _leased(self):
         """The lease on to now, as the board's main() polls it: past its seconds with neither committed rows nor a
-        counted hold playing, the session drops - MOE, and the break's bypass - and the lease stays lapsed. The
-        seconds are the board's own (`clock_of`), counted anew where the board is told them another way since: on the
-        wall's, a page told its seconds on a loaded host held a setpoint 4.2 s for 5.2 of the wall's, and its stage
-        dropped under its load."""
+        counted hold playing, the session drops - MOE, and the break's bypass - and the lease stays lapsed."""
         if not self.enabled:
-            self._renewed = None        # a lease is an armed stage's: off, none runs on to lapse
-        if self._renewed is None:
-            return
-        clock, since = self._renewed
-        if clock is not clock_of(self.board):
-            self._counts()
-            return
-        if clock.at - since < self._lease_s:
-            return
-        if self.playing() or self._periods_left():
-            self._counts()
-            return
-        self._renewed, self._lapsed = None, True
-        self.dropped()
+            self._term.rests()          # a lease is an armed stage's: off, none runs on to lapse
+        if self._term.out(lambda: self.playing() or self._periods_left()):
+            self.dropped()
 
     def dropped(self):
         """The session dropped as the board drops one (`Board_PwmSessionDrop`): MOE off and the break put back."""
-        self._bypassed = False
-        self._stood_down()
+        back = PUT_BACK.get(self._stage, self._stage)
+        self._stands(STOOD.get(back, back))
 
     def stall(self, ms):
         """main() held `ms` of the board's own time (gate op 12, a test build's; `clock_of`): the keepalive's burst

@@ -39,6 +39,8 @@ PLACED = ('geom_size', 'geom_pos')
 #: What the robot's map apart says once warm (`main`): no things, no view, no looks, no floor, no treads - its own till
 #: its first look's reach it.
 READY = ([], None, 0, None, None)
+#: What its process owes the robot's loop past its READY (`Camera._owed`): a look's things.
+LOOKED = 'looked'
 
 
 class _Posed:
@@ -107,12 +109,13 @@ class Camera:
         self._aside = aside.Aside('machine.eyes.camera', "the robot's camera's map apart").start()
         try:
             self._aside.heard(self._told_q)
-            # no look in flight, the robot's map apart's READY owed: its things the robot's own till its
-            # first look's reach it; a look laid onto its floor (`sight.Keep.took`) its own
-            # to take once (`fixed`)
-            self.looked_at, self.sent, self.things, self.seen, self.looks, self.fix = None, False, [], None, 0, None
+            #: The answers its process owes, in the order they come: its READY first, a look's while one is in flight.
+            self._owed = [aside.BOOTED]
+            # its things the robot's own till its first look's reach it; a look laid onto its floor
+            # (`sight.Keep.took`) its own to take once (`fixed`)
+            self.looked_at, self.things, self.seen, self.looks, self.fix = None, [], None, 0, None
             self.floor, self.lane = None, None
-            self.shot, self.shown, self._ready = None, None, True
+            self.shot, self.shown = None, None
             # the robot's model sent by a thread of its own, its write the first down the pipe (`_said`): the robot's map
             # apart booting, its 3 MB written here held the robot's laying till it read them
             warm = (_binary(world.model), None, None, None, None, None, False, None)
@@ -130,9 +133,8 @@ class Camera:
     def ready(self):
         """The robot's map apart booted and its model's renderer laid there (`main`), its READY taken: waited
         for once, before the robot's first pass (`worker.readied`) or at its second look; itself."""
-        if self._ready:
-            self._told()
-            self._ready = False
+        if aside.BOOTED in self._owed:
+            self._take(self._told_q.get())
         return self
 
     def due(self, now):
@@ -155,15 +157,14 @@ class Camera:
         if not waited and self._drained():
             self.looked_at = now
             return True
-        if self.sent:
-            self.ready()
-            self.things, self.seen, self.looks, self.fix, self.floor = self._told()
-            self.sent = False               # its answer taken: a send cut after it leaves no look in flight to wait on
+        while LOOKED in self._owed:
+            self._take(self._told_q.get())
         self._said((None, {k: getattr(world.data, k) for k in POSES}, {k: getattr(world.model, k) for k in PLACED},
                     head, tuple(map(float, gz)), None if held is None else {s: tuple(map(float, a)) for s, a in held.items()},
                     bool(unfloor), self.lane))
         self.shown, self.shot = self.shot, (now, head, tuple(map(float, gz)))
-        self.looked_at, self.sent = now, True
+        self.looked_at = now
+        self._owed.append(LOOKED)           # once it is sent: a send cut leaves no look in flight to wait on
         return True
 
     def _drained(self):
@@ -173,39 +174,28 @@ class Camera:
             try:
                 told = self._told_q.get_nowait()
             except queue.Empty:
-                return self.sent
-            if told is None:
-                self._gone()
-            if self._ready:
-                self._ready = False
-                continue
-            self.things, self.seen, self.looks, self.fix, self.floor = told
-            self.sent = False
+                return LOOKED in self._owed
+            self._take(told)
 
-    def _told(self):
-        """The look in flight's things, view and looks - the robot's map apart's READY first -; raises if it
-        ended without them."""
-        told = self._told_q.get()
+    def _take(self, told):
+        """`told`, the next answer the robot's map apart owed, taken: its READY, or a look's things, view and looks - one
+        come after the close, which nothing owes, passed by; raises if it ended without it."""
         if told is None:
             self._gone()
-        return told
+        if self._owed[:1] == [LOOKED]:
+            self.things, self.seen, self.looks, self.fix, self.floor = told
+        del self._owed[:1]
 
     def _gone(self) -> NoReturn:
         """The robot's map apart ended without its answer: nothing is in flight any more, all of it closed, why raised."""
-        self._ready, self.sent = False, False
         why = self._aside.ended()
         self.close()
         raise MachineError(why)
 
     def _said(self, frame):
-        self._warmed()
+        """`frame` sent, the robot's warm ask written whole first (`__init__`): a write after it its own, not amid it."""
+        self._warming.join()
         self._aside.send(frame)
-
-    def _warmed(self):
-        """The robot's warm ask written whole (`__init__`): a write after it its own, not amid it."""
-        if self._warming is not None:
-            self._warming.join()
-            self._warming = None
 
     def told(self):
         return self.things
@@ -231,14 +221,11 @@ class Camera:
     def close(self, wait=CLOSE_WAIT_S):
         """The robot's map apart ended (`aside.Aside.close`), its warm ask written first."""
         try:
-            if self._warming is not None:
-                self._warming.join(timeout=min(1.0, wait))
+            self._warming.join(timeout=min(1.0, wait))
         finally:
             self._aside.close(wait)
-            if self._warming is not None:
-                self._warming.join(timeout=0.5)
-                self._warming = None
-            self._ready, self.sent = False, False
+            self._warming.join(timeout=0.5)
+            self._owed.clear()
 
 
 def _binary(model):

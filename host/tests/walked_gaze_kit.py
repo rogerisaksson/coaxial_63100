@@ -98,11 +98,12 @@ class Gazed(Replayed):
 
     def state(self):
         st = self.g['_gaze']
-        return {'errand': (self.g['_errand'] or {}).get('phase'), 'keyed': any(self.g['twist']), 'points': len(st['points']),
-                'fix': st['fix'] is not None, 'after': None if st['after'] is None else min(st['after'], 2),
-                'walking': st['walking'], 'anchor': st['anchor'] is not None, 'exploring': st['exploring'],
-                'explore': st['explore'] is not None, 'seen': len(st['seen']), 'far': self.far(),
-                'held': st['held'], 'ground': st['ground'] is not None}
+        over = st['points'] == ()
+        return {'errand': (self.g['_errand'] or {}).get('phase'), 'keyed': any(self.g['twist']), 'points': len(st['points'] or ()),
+                'fix': st['fix'] is not None, 'after': min(st['held'], 2) if over else None,
+                'walking': st['anchor'] is not None, 'anchor': bool(st['anchor']), 'exploring': st['explore'] is not None,
+                'explore': gaze._sought(st) is not None, 'seen': len(st['seen']), 'far': self.far(),
+                'held': 0 if over else st['held'], 'ground': st['ground'] is not None}
 
 
 def test_the_robots_gaze_in_every_order(report):

@@ -78,8 +78,8 @@ class Looks(Replayed):
     def fresh(self):
         self.process, self.got, self.look = _Process(), NOTHING, 0
         self.vision = vision.Apart.__new__(vision.Apart)
-        self.vision._aside, self.vision.pending, self.vision._looks = self.process, False, []
-        self.vision._things, self.vision._boxed, self.vision._owed, self.vision._unread = None, {}, False, 0
+        self.vision._aside, self.vision._looks, self.vision._things = self.process, [], None
+        self.vision._boxed, self.vision._owed = {}, []
         self.g = {'vision': self.vision, 'registry': vision.Kept(), 't': 0.0}
         self.vision.start()
         self.vision.ready()
@@ -123,7 +123,7 @@ class Looks(Replayed):
 
     def state(self):
         seen = self.vision
-        return {'pending': seen.pending, 'unread': min(MORE, seen._unread), 'dead': self.process.dead,
+        return {'pending': seen.pending, 'unread': min(MORE, len(seen._owed)), 'dead': self.process.dead,
                 'piped': min(MORE, sum(1 for owed in self.process.owed if owed != 'ready')), '_got': self.got}
 
 

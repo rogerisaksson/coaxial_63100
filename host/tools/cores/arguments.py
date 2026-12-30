@@ -12,7 +12,7 @@ from tools.cores import trace
 
 def tree_in(prog, k, path, v, specs, top):
     """Argument `k`'s `v` at `path` as traced: an array or a float (or at the top a number) an extern
-    over a copy of it in C's order, as `bodied.Bound.leaf` lays every array its C reads - traced in its own order, an
+    over a copy of it in C's order, as `bound.Bound.leaf` lays every array its C reads - traced in its own order, an
     F-ordered array's views were baked transposed and read wrong, held apart and left numpy's (the robot's gate's
     leave, ten or eleven points under it as it lay, 93 us a law pass); a dict lazy (`Lazy`), a list of arrays its
     own of each, its length pinned; anything else itself, pinned (`specs`)."""

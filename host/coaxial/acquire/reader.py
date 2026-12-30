@@ -58,7 +58,7 @@ class BufferedReader:
         self._rate = 0.0                      # records/s, this reader's own
         self._since = 0.0            # the rate window's start; _run sets it
         self._blocks = collections.deque(maxlen=HOST_BLOCKS)   # `_keep` drops, and counts, the oldest first
-        self._thread = None
+        self._thread = threading.Thread()    # the last begun; before any, one that never runs
         self._stop = threading.Event()
         self.error = None
         self.dropped = 0
@@ -87,7 +87,7 @@ class BufferedReader:
 
     def start(self):
         """Take the link. Idempotent."""
-        if self._thread is not None and self._thread.is_alive():
+        if self.running:
             return self
         self._stop = stop = threading.Event()
         self.error = None
@@ -98,18 +98,17 @@ class BufferedReader:
 
     def stop(self, timeout=5.0):
         """Give the link back, and do not return until it is given back."""
-        if self._thread is None:
+        if not self.running:
             return self
         self._stop.set()
         self._thread.join(timeout)
-        if self._thread.is_alive():
+        if self.running:
             raise RigError('daq-reader thread did not stop within %.1f s' % float(timeout))
-        self._thread = None
         return self
 
     @property
     def running(self):
-        return self._thread is not None and self._thread.is_alive()
+        return self._thread.is_alive()
 
     # -- what the consumer sees -----------------------------------------
 

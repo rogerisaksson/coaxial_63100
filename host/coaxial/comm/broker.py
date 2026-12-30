@@ -42,8 +42,6 @@ class _Handler(socketserver.StreamRequestHandler):
 
     def setup(self):
         socketserver.StreamRequestHandler.setup(self)
-        # A look is not a use.
-        self.uses = False
         #: What the client says it is (`broker_client.who`), told with each line.
         self.who = None
 
@@ -61,13 +59,11 @@ class _Handler(socketserver.StreamRequestHandler):
 
     def _release(self):
         """Give up this client's use, if it had one. True if it was the last."""
-        if not self.uses:
-            return False
-        self.uses = False
+        users = self.served.users
         with self.served.lock:
-            self.served.clients -= 1
-            self.served.users.discard(self)
-            return self.served.clients == 0
+            used = self in users
+            users.discard(self)
+            return used and not users
 
     def handle(self):
         while True:
@@ -89,10 +85,9 @@ class _Handler(socketserver.StreamRequestHandler):
         served = self.served
         op = message.get('op')
         self.who = message.get('who') or self.who
-        if op in ('request', 'broadcast', 'daq_stream', 'daq_take') and not self.uses:
-            self.uses = True
+        # A look is not a use.
+        if op in ('request', 'broadcast', 'daq_stream', 'daq_take') and self not in served.users:
             with served.lock:
-                served.clients += 1
                 served.users.add(self)
                 served.ever_used = True
         try:
@@ -230,9 +225,8 @@ class _Server(socketserver.ThreadingTCPServer):
     """The broker's own state: the transport, the lock, and who is using it."""
     daemon_threads = True
     allow_reuse_address = True
-    clients = 0
     until_idle = True
-    #: The handlers that use the port, `clients` of them: each names its session.
+    #: The handlers that use the port: each names its session.
     users: set
     #: Set by `serve()` once the port is open: the wire, its name, and
     #: the one lock every request takes.
@@ -254,11 +248,10 @@ class _Server(socketserver.ThreadingTCPServer):
     #: broker drains it once and every client reads its own way through
     #: `coaxial.acquire.fanout` from its own cursor.
     fanout = None
-    streaming = False
     #: Which unit the ring is being filled from.
     stream_unit = 1
+    #: (the thread that drains it, what stops it) while the ring is filled, else None.
     _streamer = None
-    _stop_stream = None
 
     #: Records a client asks for in one go. Whole replies only - the board
     #: fits four or so in a PDU, and asking for more is a loop here.
@@ -283,6 +276,16 @@ class _Server(socketserver.ThreadingTCPServer):
                 lock = self._stream_guard = threading.RLock()
         return lock
 
+    @property
+    def clients(self):
+        """How many use the port."""
+        return len(self.users)
+
+    @property
+    def streaming(self):
+        """Whether the ring is being filled."""
+        return self._streamer is not None
+
     def stream(self, stride, records, unit=1):
         """Start draining unit `unit` into a ring of `records`, or resize it.
         """
@@ -297,24 +300,21 @@ class _Server(socketserver.ThreadingTCPServer):
             self.unstream()
             self.fanout = Fanout(stride, records)
             self.stream_unit = unit
-            self._stop_stream = threading.Event()
-            self._streamer = threading.Thread(
-                target=_stream_loop,
-                args=(self, self.fanout, self.stream_unit, self._stop_stream),
-                name='broker-daq', daemon=True)
-            self.streaming = True
-            self._streamer.start()
+            stop = threading.Event()
+            thread = threading.Thread(target=_stream_loop, args=(self, self.fanout, self.stream_unit, stop),
+                                      name='broker-daq', daemon=True)
+            self._streamer = thread, stop
+            thread.start()
 
     def unstream(self):
         """Stop draining. What the ring holds stays readable."""
         with self._s_lock():
-            if self._stop_stream is not None:
-                self._stop_stream.set()
-            if self._streamer is not None:
-                self._streamer.join(2.0)
+            if self._streamer is None:
+                return
+            thread, stop = self._streamer
+            stop.set()
+            thread.join(2.0)
             self._streamer = None
-            self._stop_stream = None
-            self.streaming = False
 
     def spoke(self):
         self.heard = time.perf_counter()

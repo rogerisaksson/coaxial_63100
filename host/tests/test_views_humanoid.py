@@ -9,7 +9,7 @@ from views_kit import Report, typed
 
 def test_the_humanoid_pages_mouse(report):
     """The HUMANOID page holds the mouse, a key typed kept (`viewpoint`)."""
-    from terminal.ui import console, console_reads
+    from terminal.ui import console, console_mouse, console_reads
     from terminal.views import humanoid_keys, viewpoint
     keys = console.Keys(console=True, mouse=True, select=frozenset(), pan=True)
     esc = chr(27)
@@ -46,17 +46,17 @@ def test_the_humanoid_pages_mouse(report):
                                 for x, b in ((10, 1), (15, 1), (18, 0))), []))
     keys.poll()
     d_ok = (keys.clicked() == [(55, 22)] and keys.dragged() == (5, 0)
-            and keys._buttons == 0 and not keys._holding)
-    keys._grabbed, keys._holding, keys._buttons, keys._held_at = True, True, 1, 0.0
+            and keys._buttons == 0 and console_mouse.LEFT not in keys._held)
+    keys._grabbed, keys._held, keys._buttons, keys._held_at = True, {console_mouse.LEFT: ((5, 2), None)}, 1, 0.0
     keys._hold = lambda: setattr(keys, '_held_at', 999.0)
     keys.poll()
-    keys._async_keys, keys._hw_seen, keys._is_console_focused = True, False, lambda: False
+    keys._async_keys, keys._heard, keys._is_console_focused = True, console_reads.UNTOLD, lambda: False
     unfoc = keys.held()
     keys._is_console_focused = lambda: True
-    keys._hw_seen = False
+    keys._heard = console_reads.UNTOLD
     vk0_ok = keys._TOK_VK.get('w') == 87 and keys.held() is None
     report.check('a click by key records, a drag and its release no click, a stuck drag reset, ConPTY vk0/focus safe',
-                 lv_c is None and d_ok and keys._buttons == 0 and not keys._holding and keys._held_at == 999.0
+                 lv_c is None and d_ok and keys._buttons == 0 and not keys._held and keys._held_at == 999.0
                  and unfoc is None and vk0_ok)
 
 

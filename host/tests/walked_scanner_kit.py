@@ -82,7 +82,7 @@ class Scanned(Replayed):
         sc = self.sc
         self.out = told(sc.identified(now))
         again = told(sc.identified(now))
-        sc._ident_ref, sc._scans, sc._snaps, sc._snap_refs = None, {}, [], {}
+        sc._told, sc._scans, sc._snaps, sc._snap_refs = None, {}, [], {}
         self.alike = self.alike and self.out == again == told(sc.identified(now))
         if anew or back:
             self.as_new = self.as_new and self.out == told(VisionScanner().identified(now))

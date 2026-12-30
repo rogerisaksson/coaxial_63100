@@ -5,7 +5,7 @@
     walk = glue.walk(bound, todo)     # args -> whether each leaf fits, its extern addressed (`Bound.fits`)
 
 Each a Python function of straight lines, its paths, shapes and places constants of the build: a loop
-over them a call had walked 1 us a leaf (`tools.cores.bodied.Bound`). The walk in C where the host
+over them a call had walked 1 us a leaf (`tools.cores.bound.Bound`). The walk in C where the host
 builds it (`tools.cores.quick`), these lines its fallback.
 """
 from collections.abc import Callable

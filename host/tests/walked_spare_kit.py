@@ -2,7 +2,7 @@
 import tempfile
 import types
 
-from tools.emu import warm
+from tools.emu import emu_monitor, warm
 from walked_kit import Replayed, walked
 
 #: The steps of a warming a spare can be ended amid: as its Renode starts, as its monitor first answers, as its models load.
@@ -72,7 +72,7 @@ class Ahead(Replayed):
 
     def _patched(self, call, *args):
         """`call` with the spare's world the kit's own: no Renode started, no monitor asked, WORK a folder of the walk's."""
-        monitor = types.SimpleNamespace(
+        monitor = types.SimpleNamespace(hung_up=emu_monitor.hung_up,
             READY_S=0.0, POLL_S=0.0, WORK=self.work, ELF=self.work + '/none.elf', listening=lambda *_a: None,
             send_command=self._asked, limb_head=lambda _elf: ['a model'], node_board=lambda *_a: [])
         models = types.SimpleNamespace(kept=lambda *_a: None, source_of=lambda lines: tuple(lines))
@@ -88,7 +88,7 @@ class Ahead(Replayed):
         self.sinks.append(sink)
         if self.amid == STARTS:
             self.spare.end()
-        return renode, sink, 'a job'
+        return renode, sink, None
 
     def _asked(self, _spare, command):
         if self.amid is not None and command.startswith(self.amid):
@@ -116,7 +116,7 @@ class Ahead(Replayed):
         return {'gone': spare.gone, 'up': spare.up.is_set(), 'ready': self._patched(spare.ready, ('a model',)),
                 'held': spare.process is not None, 'running': min(2, len(running)),
                 'orphans': min(1, sum(renode is not spare.process for renode in running)),
-                'open': min(1, sum(not sink.closed for sink in self.sinks) - (spare.sink is not None))}
+                'open': min(1, sum(not sink.closed for sink in self.sinks) - (spare.run is not None))}
 
 
 def test_a_spare_in_every_order(report):

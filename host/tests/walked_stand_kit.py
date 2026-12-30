@@ -99,7 +99,6 @@ class Stage(Replayed):
         ('a thing on the stage that is closed', lambda s: not s['shut']),
         ('a thing made on the card that neither the stage nor a warming holds',
          lambda s: s['adrift'] == sum(at in IN_HAND for at in s['at'])),
-        ('the crew up and the board not said to be', lambda s: s['ready'] or not s['crew']),
         ('the acts said to be up with no raster, or a raster up and they not', lambda s: s['acts'] == s['lit']),
         ('the stand closed, and something of it up', lambda s: s['menu'] is not None or _none_up(s)),
         ('a page runs, and the raster is up', lambda s: not (s['page'] and s['lit'])),
@@ -134,7 +133,6 @@ class Stage(Replayed):
             self._on(warming, _Gone())
         with stand.LOCK:
             stand.STAGE.clear()
-            stand.STAGE['ready'] = False
         self.at_it, self.made, self.errs = [], [], []
         self.stop, self.menu, self.page, self.broke, self.before = None, None, False, False, 0
 
@@ -246,7 +244,7 @@ class Stage(Replayed):
         with stand.LOCK:
             stage = dict(stand.STAGE)
         up = [thing for thing in (stage.get('crew'), stage.get('lit')) if thing is not None]
-        return {'ready': bool(stage.get('ready')), 'acts': bool(stage.get('acts_ready')), 'crew': stage.get('crew') is not None,
+        return {'ready': 'crew' in stage, 'acts': 'lit' in stage, 'crew': stage.get('crew') is not None,
                 'lit': stage.get('lit') is not None, 'menu': self.menu, 'page': self.page, 'broke': self.broke,
                 'at': tuple(w.at for w in self.at_it), 'void': tuple(w.void for w in self.at_it),
                 'adrift': sum(not thing.closed for thing in self.made) - sum(not thing.closed for thing in up),
@@ -282,7 +280,6 @@ def _carded(kit):
 def _let_go_alone():
     """A page's release that lets the raster go and leaves the stage with the warming at it."""
     with stand.LOCK:
-        stand.STAGE['acts_ready'] = False
         lit = stand.STAGE.pop('lit', None)
     if lit is not None:
         lit.close()

@@ -29,9 +29,9 @@ class Judge(Replayed):
     }
     ONCE = ('known well', 'known roughly', 'known little')
     STANDS = (
-        ('stable, and not STABLE_RUNS quiet samples behind it', lambda s: s['state'] != ident.STABLE or s['runs'] == ident.STABLE_RUNS),
+        ('stable, and not STABLE_RUNS quiet samples behind it', lambda s: (s['state'] == ident.STABLE) == (s['runs'] == ident.STABLE_RUNS)),
         ('quiet samples counted, and neither converging nor stable',
-         lambda s: s['runs'] == 0 or s['state'] in (ident.CONVERGING, ident.STABLE)),
+         lambda s: s['runs'] <= 0 or s['state'] in (ident.CONVERGING, ident.STABLE)),
     )
     AFTER = {
         'a loud sample': (('a loud sample, and not uncertain after it', lambda _was, now, _no: now['state'] == ident.UNCERTAIN),),
@@ -58,7 +58,7 @@ class Judge(Replayed):
 
     def state(self):
         judge = self.judge
-        return {'state': judge.state, 'runs': min(judge.stable_runs, ident.STABLE_RUNS), 'known': _known(judge)}
+        return {'state': judge.state, 'runs': judge.quiet, 'known': _known(judge)}
 
 
 def test_a_judge_in_every_order(report):

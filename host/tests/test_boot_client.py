@@ -4,6 +4,7 @@ import ctypes
 import struct
 import sys
 import time
+import types
 import zlib
 
 from boot_node_kit import (CHUNK, CHUNK_OP, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STAY, STORE_BASE, TYPE,
@@ -269,12 +270,12 @@ def test_the_front_door_owns_the_image(report, node):
             bench = Bench(node.lib, 3, (len(old), zlib.crc32(old)))
             if counted is not None:
                 setattr(bench, 'clients', lambda count=counted: count)
-            rig._board = Board(bench, unit=3)
+            rig.session = types.SimpleNamespace(attached=Board(bench, unit=3), close=lambda: None)
             rig._origin = Origin(True, 'COM9', 115200, None, label, 'debug probe', 3)
             said = _io.StringIO()
             try:
                 with contextlib.redirect_stderr(said):
-                    rig._board.probe = lambda tries=3: dict(zip(('proto_major', 'proto_minor'), PROTO), firmware='0.0.7')
+                    rig.board.probe = lambda tries=3: dict(zip(('proto_major', 'proto_minor'), PROTO), firmware='0.0.7')
                     rig._own_image()
                 refused = None
             except RigError as exc:

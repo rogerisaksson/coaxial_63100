@@ -61,12 +61,7 @@ class _MonitorClock:
         with self.clock_lock:
             mon.unclocked(self)
         with self._lock:
-            sock, self.monitor_socket = self.monitor_socket, None
-            if sock is not None:
-                try:
-                    sock.close()
-                except OSError:
-                    pass
+            mon.hung_up(self)
 
 
 def frame(data):

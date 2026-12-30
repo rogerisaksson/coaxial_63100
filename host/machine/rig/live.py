@@ -51,13 +51,27 @@ class Live:
         self._chunks = collections.deque()
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
-        self._thread, self._stopping, self._passed = None, False, threading.Event()
+        #: The thread that plays, the last begun: before any, one that never runs.
+        self._thread = threading.Thread()
+        self._stop, self._passed = threading.Event(), threading.Event()
         self._until, self._partial, self._block = 0.0, '', []
         self._idle, self._parsing = self._clock(), 0
-        self.status, self.reason, self.errors, self.waits, self.played = 'stopped', None, [], [], 0
+        #: Where the machine stands, and why: told together, so that none reads one's status with another's why.
+        self._stands = 'stopped', None
+        self.errors, self.waits, self.played = [], [], 0
         self.events, self._heard, self._told = [], 0, 0
         if self._failsafe:
             self._parse(self._failsafe)      # a failsafe that would be refused is refused now
+
+    @property
+    def status(self):
+        """Where the machine stands: running, failsafe, or one of ENDED."""
+        return self._stands[0]
+
+    @property
+    def reason(self):
+        """Why it stands there, None where nothing says."""
+        return self._stands[1]
 
     def _parse(self, text):
         m = self.machine
@@ -106,7 +120,8 @@ class Live:
                 self._parsing -= 1
 
     def _ended(self):
-        return 'refused: the machine is %s%s' % (self.status, ' - ' + self.reason if self.reason else '')
+        status, reason = self._stands
+        return 'refused: the machine is %s%s' % (status, ' - ' + reason if reason else '')
 
     def _dropped(self):
         """What was sent and not played, gone: the queue, the chunk playing, a line or a block half fed."""
@@ -156,8 +171,9 @@ class Live:
                     what = self.events[self._told]
                     self._told += 1
                     break
-                if self.status in ENDED:
-                    what = self.status + (': ' + self.reason if self.reason else '')
+                status, reason = self._stands
+                if status in ENDED:
+                    what = status + (': ' + reason if reason else '')
                     break
                 if self.buffered() <= low:
                     what = 'low %.2f s' % self.buffered()
@@ -170,7 +186,7 @@ class Live:
 
     def _event(self, status, reason=None):
         with self._cond:
-            self.status, self.reason = status, reason
+            self._stands = status, reason
             self.events.append(status + (': ' + reason if reason else ''))
             self._cond.notify_all()
 
@@ -190,7 +206,7 @@ class Live:
         """Arm, then play from the buffer, empty, on a thread of its own; refused as it plays already. An arming that raised
         is disarmed whole before it is raised again: the actuators armed before the fault were left on with no thread to
         play their failsafe."""
-        if self._thread is not None and self._thread.is_alive():
+        if self._thread.is_alive():
             raise MachineError('the machine is %s already - stop() it first' % self.status)
         self._dropped()
         try:
@@ -204,7 +220,8 @@ class Live:
         # clock than the board's millisecond; once the rig times its intervals by time.perf_counter, each node's
         # gates are leased to self.timeout (`GateControl.lease`).
         self._heard, self._told = self.machine.alarms.begin(), len(self.events)
-        self.status, self.reason, self._stopping = 'running', None, False
+        self._stands = 'running', None
+        self._stop.clear()
         self._passed.clear()
         self._thread = threading.Thread(target=self._play, daemon=True)
         self._thread.start()
@@ -217,7 +234,7 @@ class Live:
         self.waits.append(self._clock() - sent)
         if len(self.waits) > 256:
             del self.waits[:-50]
-        self.status, self.reason = 'running', None
+        self._stands = 'running', None
         try:
             seq.play(loop, watch=self._alarmed)
         finally:
@@ -233,7 +250,7 @@ class Live:
         with self._lock:
             self._idle = self._clock()
         try:
-            while not self._stopping:
+            while not self._stop.is_set():
                 with self._cond:
                     chunk = self._chunks.popleft() if self._chunks else None
                     if chunk is not None:
@@ -284,16 +301,15 @@ class Live:
 
     def stop(self):
         """Stop playing: whatever is queued is dropped; the failsafe; disarmed."""
-        self._stopping = True
+        self._stop.set()
         self._dropped()
-        if self._thread is not None:
+        if self._thread.is_alive():
             self._thread.join()
-            self._thread = None
         return self.state()
 
     def state(self):
-        waits = self.waits[-50:]
-        return {'status': self.status, 'reason': self.reason, 'buffered': self.buffered(),
+        waits, (status, reason) = self.waits[-50:], self._stands
+        return {'status': status, 'reason': reason, 'buffered': self.buffered(),
                 'queued': len(self._chunks), 'played': self.played,
                 'wait_max': max(waits) if waits else None,
                 'wait_mean': sum(waits) / len(waits) if waits else None,

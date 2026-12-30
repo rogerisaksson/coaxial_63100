@@ -28,20 +28,23 @@ class Served(Replayed):
         self.handlers = {}
         for who in WHO:
             handler = self.handlers[who] = broker._Handler.__new__(broker._Handler)
-            handler.server, handler.uses, handler.who = server, False, None
+            handler.server, handler.who = server, None
+        self.using = set()
 
     def said(self, who, op):
         """A line of `who`'s told its handler: an op the broker has none of is a look, a request a use - its answer an error in
         words either way, no board being there."""
         self.handlers[who]._answer({'op': op, 'who': who})
+        self.using |= {who} if op == 'request' else set()
 
     def ended(self, who):
         """`who`'s connection gone: its use given up, as `finish` gives it."""
         self.handlers[who]._release()
+        self.using.discard(who)
 
     def state(self):
         server = self.server
-        return {'clients': server.clients, 'users': len(server.users), 'using': sum(h.uses for h in self.handlers.values()),
+        return {'clients': server.clients, 'users': len(server.users), 'using': len(self.using),
                 'ever': server.ever_used}
 
 

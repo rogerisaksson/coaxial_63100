@@ -38,7 +38,8 @@ _STYLE_SGR: dict = {}
 #: Held over each write to the terminal - a frame's (`Writer`), the keys' modes (`console._wrote`): a pty takes a
 #: write in parts, and another between two would land inside a character.
 WRITING = threading.Lock()
-_STOP = object()
+#: What a writer's thread has where it has no frame (`Writer._job`): it is not begun, it waits for one, it is told to end; its name.
+NO_THREAD, FREE, STOP, WRITES = 'no thread', 'waits for a frame', 'told to end', 'tty writer'
 #: What `written` was asked to write while a frame was being written: written right after that frame.
 LATER: list = []
 
@@ -302,20 +303,27 @@ class Writer:
 
     def __init__(self, console):
         self.console, self.took, self.fault = console, 0.0, None
-        self._cond, self._job, self._thread = threading.Condition(), None, None
+        #: What its thread has: a frame, (prepared, at); none yet, FREE; the word to end, STOP; or there is no thread, NO_THREAD.
+        self._cond, self._job = threading.Condition(), NO_THREAD
         # each frame's write as it went where TRACE names a file: its start and end (time.perf_counter, the
         # host's one clock on Windows), its bytes and its slot - what tools/dev/conpty_frames.py holds a
         # pseudoconsole's output against
-        self._trace = open(os.environ[TRACE], 'a', encoding='ascii') if os.environ.get(TRACE) else None
+        self._times = []
+        if os.environ.get(TRACE):
+            self._times.append(open(os.environ[TRACE], 'a', encoding='ascii'))
         # each frame's cells, kept as it is written where tty_cells.TRACE names a file: what a judge holds the screen to
-        self._cells = tty_cells.Trace(os.environ[tty_cells.TRACE]) if tty_cells.traced() else None
+        self._cells = [tty_cells.Trace(os.environ[tty_cells.TRACE])] if tty_cells.traced() else []
         # a frame begun a refresh past its slot is shown late: what else loads the machine reported (`stalls`)
         self._late = stalls.late_s()
 
     def busy(self):
         """Whether a frame handed over is not yet all written."""
         with self._cond:
-            return self._job is not None
+            return not self._rests()
+
+    def _rests(self):
+        """Whether no frame is in flight, nor its thread on its way out."""
+        return self._job in (NO_THREAD, FREE)
 
     def put(self, prepared, wait=True, at=None):
         """`prepared` handed to the writer after the frame before is written - not where `wait` is False and that
@@ -325,17 +333,16 @@ class Writer:
         if prepared is None:
             return True
         with self._cond:
-            if self._job is not None and not wait:
+            if not self._rests() and not wait:
                 return False
-            while self._job is not None:
+            while not self._rests():
                 self._cond.wait()
             fault, self.fault = self.fault, None
             if fault is not None:
                 raise fault
+            if self._job == NO_THREAD:
+                threading.Thread(target=self._run, name=WRITES, daemon=True).start()
             self._job = (prepared, at)
-            if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name='tty writer', daemon=True)
-                self._thread.start()
             self._cond.notify_all()
         return True
 
@@ -344,7 +351,7 @@ class Writer:
         (`screen.run_view`): the writer has the interpreter meanwhile and writes at once, on the beat as a write of
         the loop's own was; a frame not written by then is a terminal behind."""
         with self._cond:
-            return self._cond.wait_for(lambda: self._job is None, timeout)
+            return self._cond.wait_for(self._rests, timeout)
 
     def close(self):
         """Every frame handed over written, and what waited for one; the thread let go."""
@@ -352,35 +359,34 @@ class Writer:
         with self._cond:
             with WRITING:
                 _later()
-            if self._thread is not None:
-                self._job, self._thread = (_STOP, None), None
+            if self._job == FREE:
+                self._job = STOP
                 self._cond.notify_all()
-            if self._trace is not None:
-                self._trace.close()
-                self._trace = None
-            if self._cells is not None:
-                self._cells.close()
-                self._cells = None
+            for times in self._times:
+                times.close()
+            for cells in self._cells:
+                cells.close()
+            self._times, self._cells = [], []
 
     def _run(self):
         """The frames written as they are handed over, till `close`: whatever writing one raises is the next `put`'s,
         and the frame is off this thread's hands. An error other than the terminal's ended the thread with its frame
         in flight, and the page waited for it for good."""
-        prepared = None
-        while prepared is not _STOP:
+        while True:
             with self._cond:
-                while self._job is None:
-                    self._cond.wait()
-                prepared, at = self._job
+                self._cond.wait_for(lambda: not self._rests())
+                job = self._job
             try:
-                if prepared is not _STOP:
-                    self._written(prepared, at)
+                if job != STOP:
+                    self._written(*job)
             except Exception as e:  # the thread's edge: raised on the loop's at its next frame
                 self.fault = e
             finally:
                 with self._cond:
-                    self._job = None
+                    self._job = NO_THREAD if job == STOP else FREE
                     self._cond.notify_all()
+            if job == STOP:
+                return
 
     def _written(self, prepared, at):
         """The frame `prepared` written at `at`, or now; `took` its write's seconds, its line of the trace."""
@@ -388,16 +394,16 @@ class Writer:
             sleep_until(at)
         began = time.perf_counter()
         with WRITING:
-            cells = self._cells if self._cells is not None and self._cells.writing(prepared) else None
+            kept = [cells for cells in self._cells if cells.writing(prepared)]
             emit_atomic(self.console, prepared)
             _later()
-            if cells is not None:
+            for cells in kept:
                 cells.written()
         ended = time.perf_counter()
         self.took = ended - began
         if at is not None and began - at > self._late:
             stalls.missed('late', began - at)
-        if self._trace is not None:
+        for times in self._times:
             size = len(prepared[0]) if isinstance(prepared, tuple) else 0   # its data, where it goes (`prepare_write`)
-            self._trace.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
-            self._trace.flush()
+            times.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
+            times.flush()

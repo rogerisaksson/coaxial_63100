@@ -46,7 +46,6 @@ class Pointer(Replayed):
     STANDS = (
         ('a left press owed its release, and the left not held', lambda s: not s['owed'] & OWED['left'] or s['holding']),
         ('a right press owed its release, and the right not held', lambda s: not s['owed'] & OWED['right'] or s['dragging']),
-        ('a press waits for its click, and the left not held', lambda s: not s['pressed'] or s['holding']),
     )
     AFTER = {
         'left pressed': (('a press, and no click waits on it', lambda _was, now, _no: now['pressed'] and now['holding']),),
@@ -71,8 +70,8 @@ class Pointer(Replayed):
 
     def state(self):
         keys = self.keys
-        return {'owed': keys._unreleased, 'holding': keys._holding, 'dragging': keys._dragging,
-                'pressed': keys._pressed is not None, '_clicks': self.clicks}
+        return {'owed': keys._unreleased, 'holding': told.LEFT in keys._held, 'dragging': told.RIGHT in keys._held,
+                'pressed': keys._held.get(told.LEFT, (None, None))[1] is not None, '_clicks': self.clicks}
 
 
 def test_a_mouse_in_every_order(report):

@@ -150,7 +150,7 @@ def turn_the_handle(rig, view):
     if at != DEMO:
         # another has the shaft, or none: the cycle's stage is entered anew once the demo drives again, its loop afresh.
         # Left as they were through a burst, the loop went on from the current it held before 80 A had spun the rotor up
-        view['looped'], view['stage_index'] = False, None
+        view['entered'] = None
     if at in (UNDRIVEN, CUT):
         forget_written(view)
         view.update({'burst_until': min(view['burst_until'], now), 'iq': 0.0} if at == CUT else {})
@@ -166,7 +166,7 @@ def turn_the_handle(rig, view):
     if view['spin']:
         sweep(rig, view)
     else:
-        view['looped'] = False
+        view['entered'] = None
 
 
 def load_loop(rig, view):
@@ -354,12 +354,16 @@ def _loop(view):
                           else 0.0)}
 
 
+#: The stage a demo is in (`view['entered']`: its index, whether the speed loop has run in it) before it enters one.
+NOWHERE = None, False
+
+
 def _entered(drive, view, stage, w_hat, now, kt):
     """The demo come to another `stage` (`stage_at`): its load, the drive's mode, the vector held, the spool from the
     rotor's speed `w_hat`."""
     index, segment, name, _into, _seconds, _rpm, load, how = stage
-    pi = view['speed_loop']['pi']
-    view['stage_index'], view['stage'], view['segment'] = index, name, segment
+    pi, (_was, ran) = view['speed_loop']['pi'], view.get('entered') or NOWHERE
+    view['entered'], view['stage'], view['segment'] = (index, False), name, segment
     view['stage_load'], view['load_full'] = 0.0, load * kt
     mode = 'sensorless' if how in ('speed', 'free') else 'hold'
     moved = mode != view.get('stage_mode')
@@ -378,10 +382,9 @@ def _entered(drive, view, stage, w_hat, now, kt):
     # integrator from a stage it ran in - reset at each stage, the current it carried
     # dropped at every change - and starts afresh after a hold or a coast.
     view['spool_from'], view['spool_x'] = w_hat, 0.0
-    if moved or not view.get('looped'):
+    if moved or not ran:
         pi.reset()
         pi.was = w_hat
-    view['looped'] = False
     view['speed_at'] = now
 
 
@@ -437,12 +440,11 @@ def _coasting(drive, view, w_hat):
     view['spool_from'] = view['speed_loop']['pi'].was = w_hat
     _write(drive, view, id_ref=0.0, iq_ref=0.0)
     view['iq'] = 0.0
-    view['looped'] = False
 
 
 def _spooled(drive, view, stage, w_hat, dt, kt):
     """The reference on towards the `stage`'s speed and the loop's current after it."""
-    _index, _segment, _name, _into, seconds, rpm, _load, how = stage
+    index, _segment, _name, _into, seconds, rpm, _load, how = stage
     # The spool's clock waits for the rotor: on while the reference leads the estimate by less
     # than the error that alone commands the loop's reach. On regardless, the lag held under the
     # 10 A through zero came back at 2 110 rpm/s where the clamp opened.
@@ -454,7 +456,7 @@ def _spooled(drive, view, stage, w_hat, dt, kt):
     if abs(w_ref - w_hat) < pi.limit * kt / (math.tau * SPEED_HZ * view['j']):
         view['spool_x'] = x + dt / ramp
     view['iq'] = pi.step(dt, setpoint=w_ref, measured=w_hat)['command'] if dt else view['iq']
-    view['looped'] = True
+    view['entered'] = index, True
     _write(drive, view, id_ref=0.0, iq_ref=view['iq'])
 
 
@@ -475,9 +477,9 @@ def sweep(rig, view):
     if abs(w_hat) > LOST * top and stage[-1] in ('speed', 'free'):
         # The demo's operator: the estimate lost, the cycle again from the pull onto the frame.
         view['said'] = 'estimate lost at %.0f rpm - aligned again' % (w_hat / RAD_S_PER_RPM)
-        view['spin_at'], view['stage_index'] = now + start_of(START_AT), None
+        view['spin_at'], view['entered'] = now + start_of(START_AT), None
         stage = stage_at(view, now)
-    if stage[0] != view.get('stage_index'):
+    if stage[0] != (view.get('entered') or NOWHERE)[0]:
         _entered(drive, view, stage, w_hat, now, kt)
     dt = min(STEP_MOST_S, max(0.0, now - view.get('speed_at', now)))
     view['speed_at'] = now

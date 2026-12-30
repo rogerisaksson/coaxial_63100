@@ -54,7 +54,7 @@ class Emulation(Replayed):
         emu = self.emulator
         runs = emu.process is not None and emu.process.poll() is None
         return {'runs': runs, 'answers': runs and _taken(lambda: emu.command('version')) is None,
-                'monitor': emu.monitor_socket is not None and not runs, 'log': emu._sink is not None,
+                'monitor': emu.monitor_socket is not None and not runs, 'log': emu._renode is not None and not runs,
                 'work': os.path.exists(os.path.join(emu_monitor.WORK, 'renode_%d.config' % emu.port))}
 
 

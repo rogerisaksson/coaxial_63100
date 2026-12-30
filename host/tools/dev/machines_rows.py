@@ -1,51 +1,7 @@
 """Which test walks each object that stands in two flags or more, and which wait."""
 
-#: {'path:Class' or 'path:dict[]': the kit in host/tests that tells it every word in every state it comes to}.
-WALKED: dict[str, str] = {
-    'coaxial/acquire/reader.py:BufferedReader': 'walked_reader_kit.py',
-    'coaxial/acquire/stream.py:TaskStream': 'walked_rig_kit.py',
-    'coaxial/comm/broker.py:_Handler': 'walked_clients_kit.py',
-    'coaxial/graphics/cloth_worn.py:Worn': 'walked_cloth_kit.py',
-    'coaxial/graphics/crew.py:Crew': 'walked_crew_kit.py',
-    'coaxial/graphics/gpu.py:GpuCrew': 'walked_crew_kit.py',
-    'coaxial/comm/broker.py:_Server': 'walked_stream_kit.py',
-    'coaxial/kalman/thermal_ident.py:Identifier': 'walked_identifier_kit.py',
-    'coaxial/rig.py:Coaxial63100': 'walked_rig_kit.py',
-    'coaxial/simulated/boot.py:SimulatedBoot': 'walked_boot_kit.py',
-    'coaxial/simulated/power.py:SimulatedGateDrivers': 'walked_twins_kit.py',
-    'coaxial/simulated/thermal/observer.py:SimulatedThermal': 'walked_thermal_kit.py',
-    'machine/aircraft/helicopter/law.py:Core': 'walked_craft_kit.py',
-    'machine/aircraft/ornithopter/law.py:Core': 'walked_craft_kit.py',
-    'machine/eyes/camera.py:Camera': 'walked_camera_kit.py',
-    'machine/eyes/gaze.py:st[]': 'walked_gaze_kit.py',
-    'machine/eyes/vision.py:Apart': 'walked_vision_kit.py',
-    'machine/process/aside.py:Aside': 'walked_aside_kit.py',
-    'machine/process/introspect.py:c[]': 'walked_introspect_kit.py',
-    'machine/process/worker_heard.py:g[]': 'walked_decoder_kit.py',
-    'machine/process/worn.py:Apart': 'walked_worn_kit.py',
-    'machine/process/worn.py:Here': 'walked_worn_kit.py',
-    'machine/process/worn.py:Ring': 'walked_ring_kit.py',
-    'machine/process/fusta_client.py:FuStaClient': 'walked_client_kit.py',
-    'machine/process/fusta_net.py:FuStaServer': 'walked_server_kit.py',
-    'machine/rig/gate.py:Scope': 'walked_scope_kit.py',
-    'machine/rig/live.py:Live': 'walked_live_kit.py',
-    'terminal/boards.py:EmulatedLimb': 'walked_limb_kit.py',
-    'terminal/stand.py:STAGE[]': 'walked_stand_kit.py',
-    'terminal/ui/ahead.py:Ahead': 'walked_ahead_kit.py',
-    'terminal/ui/console.py:Keys': 'walked_keys_kit.py',
-    'terminal/ui/console_mouse.py:Mouse': 'walked_mouse_kit.py',
-    'terminal/ui/console_reads.py:Reads': 'walked_held_kit.py',
-    'terminal/ui/phosphor.py:_STATE[]': 'walked_phosphor_kit.py',
-    'terminal/ui/tty_out.py:Writer': 'walked_writer_kit.py',
-    'terminal/ui/tty_plane.py:Plane': 'walked_plane_kit.py',
-    'terminal/views/humanoid_keys.py:state[]': 'walked_choice_kit.py',
-    'terminal/views/rotor/motions.py:view[]': 'walked_rotor_kit.py',
-    'terminal/views/scanner.py:VisionScanner': 'walked_scanner_kit.py',
-    'tools/cores/bodied.py:Compiled': 'walked_part_kit.py',
-    'tools/dev/linux_pool.py:Pool': 'walked_pool_kit.py',
-    'tools/emu/emulator.py:Emulator': 'walked_emulator_kit.py',
-    'tools/emu/warm.py:Spare': 'walked_spare_kit.py',
-    'tools/setup/console.py:Screen': 'walked_screen_kit.py',
-}
+#: {'path:Class' or 'path:dict[]': the kit in host/tests that tells it every word in every state it comes to}: none, every object
+#: stands in one value - 44 stood in two flags or more, their walks kept (tests/walked_*_kit.py).
+WALKED: dict[str, str] = {}
 #: Those no test walks yet: none. A name is not added - a new object in two flags is given one value, or walked.
 WAITING: tuple[str, ...] = ()

@@ -1,7 +1,7 @@
 """What a change to machine/ reaches: its folders' modules, a prefix each, and their suites."""
 from tools.dev.suites import QUADS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORNE, BUSES, CAMERA, CHAIR_SEATED, FUSTA,
-                                    COMPILED, CONTROLLER, CRAWL, CTRL_CORE, CYCLIC, DOCKS, DSP, ENGRAMS, ERRANDS,
+                                    COMPILED, CONTROLLER, CRAWL, CTRL_CORE, CYCLIC, DEPENDS, DOCKS, DSP, ENGRAMS, ERRANDS,
                                     FLEXED, FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HELICOPTER, HOTSWAP, INTROSPECT,
                                     KERNEL, LEAP, LIBM, MCP, MIRRORS, MOVE_HANDOVER, FLOOR_MOVES, MPPI_CORE, NATIVE_BODY,
                                     NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PLACED, PLATFORM, PORTED, POSTURES, QUAD_STREAMS,
@@ -80,6 +80,7 @@ MACHINE = (
     ('host/machine/analyzers/',                (STRUCTURE, INTROSPECT)),
     ('host/machine/rig/gate.py',                   (STRUCTURE, GATE)),
     ('host/machine/rig/gated.py',                  (STRUCTURE, GATE)),
+    ('host/machine/rig/gate_writer.py',            (STRUCTURE, GATE, DEPENDS)),
     ('host/machine/rig/gate_spec.py',              (STRUCTURE, GATE)),
     ('host/machine/rig/streams.py',                (STRUCTURE, GATE)),
     ('host/machine/body/bemf.py',                   (STRUCTURE, SHIELD, ORTHO, SCENARIOS)),

@@ -14,7 +14,6 @@ def _check_stand_and_ui_caches(report):
     orig_draw = stand.draw
     with stand.LOCK:
         orig_stage = dict(stand.STAGE)
-        stand.STAGE['ready'] = True
         stand.STAGE['lit'] = None
         stand.STAGE['crew'] = 'crew-sentinel'
     try:

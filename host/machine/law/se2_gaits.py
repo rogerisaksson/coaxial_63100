@@ -278,6 +278,11 @@ def _waits(g, cur_d, target):
             or (g.get('_jump_until', 0.0) > g['t'] and not g.get('_leap')))
 
 
+def let_go(g):
+    """The robot walks by no twist any more: none active, none held on past its key."""
+    g['_twist_active'], g['_twist_stop_until'] = False, 0.0
+
+
 def heard_twist(g, gym, tw, has_say, heard_say_fn):
     """The twist `tw` (None: none) told the robot: its gait steered in its stride, else the gait it asks said
     (`heard_say_fn`) where nothing is said besides (`has_say`)."""

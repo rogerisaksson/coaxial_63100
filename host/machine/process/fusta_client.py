@@ -12,6 +12,7 @@ import time
 from contextlib import suppress
 from typing import Any
 
+from machine.process.forward import Forward
 from machine.process import apart, fusta_wire
 from machine.process.fusta_wire import (
     DEFAULT_HOST, MAX_STATES, UDP_RECV_MAX, decode_frame, decode_payload, encode_frame,
@@ -25,6 +26,10 @@ _LOCAL_DIAL_S, _POLL_S, _JOIN_S, _BIND_RETRY_S, _KEEPALIVE_S = (
     0.35, fusta_wire.POLL_S, 0.5, 0.05, 0.5)
 #: Wildcard IPv4 bind address for remote UDP telemetry sockets.
 _ANY_IPV4 = '0.0.0.0'
+
+
+#: How a terminal's link to its FuSta server stands, each past the one before: being dialled, up, its server gone, closed.
+NEW, UP, LOST, SHUT = range(4)
 
 
 class FuStaClient:
@@ -43,8 +48,7 @@ class FuStaClient:
         self.fusa = None
         self.emu_info: dict[str, Any] | None = None
         self._owned = None
-        self._closed = False
-        self._connected = False
+        self._link = Forward(NEW)
         self._use_udp = bool(use_udp)
         self._udp_target: tuple[str, int] | None = None
         self._session_id = 0
@@ -91,7 +95,7 @@ class FuStaClient:
                 self._udp_thr.start()
             else:
                 self.udp_port = 0
-            self._connected = True
+            self._link.come(UP)
             self._thr = threading.Thread(target=self._read_loop, daemon=True)
             self._thr.start()
             apart.LIVE.add(self)
@@ -100,17 +104,17 @@ class FuStaClient:
             raise
 
     def _send_udp_bind(self) -> None:
-        if self._udp is not None and self._udp_target is not None and not self._closed:
+        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
             with suppress(OSError):
                 pkt = fusa.pack_chunk(fusa.KIND_BIND, self._next_udp_seq(), self._session_id, 0, 1, b'')
                 self._udp.sendto(pkt, self._udp_target)
 
     def _send_keepalive(self) -> None:
-        if self._udp is not None and self._udp_target is not None and not self._closed:
+        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
             with suppress(OSError):
                 pkt = fusa.pack_chunk(fusa.KIND_PING, self._next_udp_seq(), self._session_id, 0, 1, b'')
                 self._udp.sendto(pkt, self._udp_target)
-        elif self._connected and not self._closed:
+        elif self._link.at == UP:
             self._post({'op': 'ping', 't': time.perf_counter()})
 
     def _next_udp_seq(self) -> int:
@@ -150,7 +154,7 @@ class FuStaClient:
             return
         last_bind = 0.0
         last_ka = time.perf_counter()
-        while not self._closed:
+        while self._link.at != SHUT:
             now_loop = time.perf_counter()
             if self._udp_target is not None and self._udp_rx == 0 and now_loop - last_bind >= _BIND_RETRY_S:
                 self._send_udp_bind()
@@ -163,7 +167,7 @@ class FuStaClient:
             except socket.timeout:
                 continue
             except (EOFError, OSError, ValueError):
-                self._connected = False
+                self._link.come(LOST)
                 return
             if not isinstance(msg, dict):
                 continue
@@ -178,7 +182,7 @@ class FuStaClient:
         udp = self._udp
         if udp is None:
             return
-        while not self._closed:
+        while self._link.at != SHUT:
             try:
                 raw, _addr = udp.recvfrom(UDP_RECV_MAX)
             except socket.timeout:
@@ -202,7 +206,7 @@ class FuStaClient:
                     self._hear(msg)
 
     def _post(self, msg: dict) -> None:
-        if self._closed or self._sock is None:
+        if self._link.at == SHUT or self._sock is None:
             return
         fusta_wire.send_frame(self._sock, self._lock, encode_frame(msg))
 
@@ -228,7 +232,7 @@ class FuStaClient:
 
     def shown(self, t: float) -> None:
         """Notify the FuSta controller of UI playback time `t` over UDP when bound, else TCP."""
-        if self._udp is not None and self._udp_target is not None and not self._closed:
+        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
             with suppress(OSError):
                 pkt = fusa.pack_chunk(fusa.KIND_SHOWN, self._next_udp_seq(), self._session_id,
                                       0, 1, struct.pack('>d', float(t)))
@@ -265,15 +269,14 @@ class FuStaClient:
 
     def alive(self) -> bool:
         """Whether the Ethernet session (and any owned local FuSta server) remains alive."""
-        if self._closed or not self._connected:
+        if self._link.at != UP:
             return False
         return True if self._owned is None else self._owned.world.alive()
 
     def close(self, wait: float = 1.0) -> None:
         """Close TCP and UDP sockets and shut down any owned local FuSta server."""
         apart.LIVE.discard(self)
-        self._closed = True
-        self._connected = False
+        self._link.come(SHUT)
         for sock in (self._sock, self._udp):
             if sock is not None:
                 with suppress(OSError):

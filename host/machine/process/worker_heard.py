@@ -58,7 +58,8 @@ def _clear_heading(g):
 
 
 def _clear_twist(g):
-    g['_twist_active'], g['_twist_stop_until'], g[braking.KEY] = False, 0.0, braking.of(g)._replace(halt=None, then=None)
+    se2.let_go(g)
+    g[braking.KEY] = braking.of(g)._replace(halt=None, then=None)
     g['twist'] = g['governed'] = g['asked'] = ZERO_TWIST
 
 

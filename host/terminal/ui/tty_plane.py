@@ -57,8 +57,8 @@ class Plane:
         """No look met: the looks and their SGR, the styles graded by value, the styles - the frame before with them,
         its looks no more these."""
         from coaxial.model.blocks import numpy as np
-        self.looks, self.valued, self.count, self.longest = {}, {}, 1, 0
-        self.blob, self.used = np.zeros(LOOKS_CAP, np.uint8), 0
+        self.looks, self.valued, self.longest = {}, {}, 0
+        self.blob = np.zeros(LOOKS_CAP, np.uint8)
         self.at, self.lens, self.plain = (np.zeros(STYLES_CAP, np.int32), np.zeros(STYLES_CAP, np.int32),
                                           np.ones(STYLES_CAP, np.uint8))
         self.held = None
@@ -119,7 +119,7 @@ class Plane:
 
     def _kept_within(self, cs, h, w):
         """What the planes hold let go past its caps or with another colour system `cs`, and laid anew at another size."""
-        if cs is not self.cs or self.count > LOOKS_CAP:
+        if cs is not self.cs or len(self.looks) >= LOOKS_CAP:
             self.cs = cs
             self._looks_let_go()
         if len(self.valued) > LOOKS_CAP:
@@ -188,15 +188,16 @@ class Plane:
         got = self.looks.get((sgr, plain))
         if got is not None:
             return got
-        got = self.looks[(sgr, plain)] = self.count
+        got = self.looks[(sgr, plain)] = len(self.looks) + 1
         if got == self.at.size:
             self.at, self.lens, self.plain = (np.concatenate((a, np.zeros_like(a))) for a in
                                               (self.at, self.lens, self.plain))
-        if self.used + len(sgr) > self.blob.size:
+        start = int(self.at[got - 1]) + int(self.lens[got - 1])     # where the look before it ends
+        if start + len(sgr) > self.blob.size:
             self.blob = np.concatenate((self.blob, np.zeros_like(self.blob)))
-        self.blob[self.used:self.used + len(sgr)] = np.frombuffer(sgr, np.uint8)
-        self.at[got], self.lens[got], self.plain[got] = self.used, len(sgr), plain
-        self.used, self.count, self.longest = self.used + len(sgr), got + 1, max(self.longest, len(sgr))
+        self.blob[start:start + len(sgr)] = np.frombuffer(sgr, np.uint8)
+        self.at[got], self.lens[got], self.plain[got] = start, len(sgr), plain
+        self.longest = max(self.longest, len(sgr))
         return got
 
     def _mixed(self, console, rows, prof, payload, twin, diff):

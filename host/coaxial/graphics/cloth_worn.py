@@ -202,6 +202,10 @@ def dressed(parts, pose_fn):
     return sewn, out + [(name, seg, (), offset, 0.0, mesh) for name, seg, offset, mesh in sewn.parts]
 
 
+#: What the garments were drawn on last (`Worn.last`); the time gone, s, since a frame there was none of: no step's.
+MOVED, HUNG, BEFORE = 'moved', 'hung', -1.0
+
+
 class Worn:
 
     """The garments of `body` (`body.sewn`) on the robot as it moves."""
@@ -225,13 +229,13 @@ class Worn:
             self.spans.append(slice(body.spans[own[0][0]][0], body.spans[own[-1][0]][1]))
         # Each garment's triangles, its corners numbered from its own first (`apart`).
         self.triangles = [body.index[(body.index[:, 0] >= span.start) & (body.index[:, 0] < span.stop)] - span.start for span in self.spans]
-        self.t: Any = None                # the time of the frame before, its robot's frames, where its pelvis stood and its speed
-        self.was: Any = None
+        #: What the garments were drawn on last: (MOVED, a frame's time) or (HUNG, a still's pose), (None, None) before any.
+        self.last: Any = (None, None)
+        self.was: Any = None              # the frame before's robot's frames, where its pelvis stood and its speed
         self.stands: Any = None           # where what each garment's skin is kept off stands, about the pelvis, its links with it
         self.place: Any = 0.0
         self.speed: Any = 0.0
         self.clock: float = 0.0           # how far the garments' worlds have come
-        self.still: Any = None            # the pose of the still last hung
 
     def about(self, frames):
         """([a garment's frames], the pelvis's place) of the body's `frames`, about its pelvis."""
@@ -275,8 +279,8 @@ class Worn:
         """The garments stepped to the robot's `frames` at the world's time `t`, drawn `travel` (x, z) off where it stands."""
         now, spot = self.about(frames)
         place = spot + (travel[0], 0.0, travel[1])
-        was = t + 1.0 if self.t is None else float(self.t)
-        gone = t - was
+        kind, at = self.last
+        gone = t - float(at) if kind == MOVED else BEFORE
         if gone == 0.0:
             return
         if not 0.0 < gone <= GAP_S or not all(garment.whole() for garment in self.garments):
@@ -284,15 +288,15 @@ class Worn:
             self.speed, self.clock = 0.0, t
         else:
             self._carried(place, gone, t, now)
-        self.t, self.was, self.place, self.still = t, now, place, None
+        self.last, self.was, self.place = (MOVED, t), now, place
 
     def hung(self, angles, root):
         """The garments as they hang on the robot still at `angles`, hung anew only where the still before was another."""
         pose = (tuple(sorted((joint, float(deg)) for joint, deg in angles.items())),
                 () if root is None else tuple(float(value) for row in root[1] for value in row))
-        if pose != self.still:
+        if self.last != (HUNG, pose):
             self.hang(angles, root)
-            self.t, self.still = None, pose
+            self.last = HUNG, pose
 
     def laid(self, laid, pelvis):
         """`laid` (places, facings) of the body's corners, in place: its clothes' as they hang about `pelvis`, the jeans under the

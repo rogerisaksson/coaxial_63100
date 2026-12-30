@@ -38,11 +38,27 @@ __all__ = [
 _POLL_S, _PUMP_S, _ACCEPT_S = fusta_wire.POLL_S, 0.004, 0.1
 #: Default link watchdog timeout (s) for `FuStaServer` FuSa supervision.
 _DEFAULT_FUSA_WATCHDOG_S = 2.0
+#: The first terminal's session.
+FIRST_SESSION = 1
 
 
 def _default_world(spec: dict) -> Any:
     from machine.process import worker
     return worker.Running(**spec)
+
+
+class Bound:
+
+    """The buses' driver a FuSta server syncs (`EmulatedBody`), and whether it has told it to disarm since the last STO began."""
+
+    def __init__(self, driver):
+        self.driver, self.off = driver, False
+
+    def stopped(self, sto):
+        """The driver disarmed on an STO's first pass, where it can be, and ready for the next once it is over."""
+        first, self.off = sto and not self.off, sto
+        if first and hasattr(self.driver, 'disarm'):
+            self.driver.disarm()
 
 
 class FuStaServer:
@@ -68,7 +84,7 @@ class FuStaServer:
             self.world = (world_factory or _default_world)(world_spec)
             opened = emu if emu is not None else (fusta_wire.open_emu(port_arg, emu_factory, emu_told) if port_arg else None)
             self.emu_info = fusta_wire.emu_summary(opened)
-            self.emu = opened if (opened is not None and (emu is not None or getattr(opened, 'rigs', None))) else None
+            self._bound = Bound(opened) if opened is not None and (emu is not None or getattr(opened, 'rigs', None)) else None
             self._emu_lock = threading.Lock()
         except BaseException:
             self._udp.close()
@@ -77,11 +93,9 @@ class FuStaServer:
         self._stop = threading.Event()
         self._clients: list[dict[str, Any]] = []
         self._clients_lock = threading.Lock()
-        self._session_seq = 1
+        self._session_seq = FIRST_SESSION
         self._udp_seq = 1
         self._last_state = None
-        self._ever_connected = False
-        self._emu_disarmed = False
         #: Why the pump stood the buses down - the world ended or a pass raised -, None while it pumps.
         self.fault: str | None = None
         self.udp_tx = 0
@@ -100,6 +114,10 @@ class FuStaServer:
             self._session_seq += 1
             return sid
 
+    def _met(self) -> bool:
+        """Whether a terminal has ever come: before one, there is no link to wait for."""
+        return self._session_seq > FIRST_SESSION
+
     def _accept_loop(self) -> None:
         while not self._stop.is_set():
             try:
@@ -110,9 +128,8 @@ class FuStaServer:
                 return
             with suppress(OSError):
                 conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self._ever_connected = True
-            self._beat()
             sid = self._next_session()
+            self._beat()
             entry: dict[str, Any] = {'sock': conn, 'lock': threading.Lock(), 'sid': sid, 'udp': None}
             hello = encode_frame({'op': 'hello', 'endpoint': format_endpoint(*self.address),
                                   'udp_port': self.udp_port, 'session_id': sid, 'emu': self.emu_info})
@@ -227,21 +244,18 @@ class FuStaServer:
             extra['mj'] = tuple(wmj[:3])
         supervised = latest
         sto_active = bool(latest.get('estop'))
-        if self.fusa is not None and not self._ever_connected:
+        if self.fusa is not None and not self._met():
             self.fusa.heartbeat()
         if self.fusa is not None:
             fusa_snap, supervised = self.fusa.supervise_state(latest, dt)
             extra['fusa'] = fusa_snap
             sto_active = bool(fusa_snap.get('sto')) or bool(supervised.get('fusa_sto'))
         with self._emu_lock:
-            emu = self.emu
-        if emu is None:
+            bound = self._bound
+        if bound is None:
             return dict(latest, **extra) if extra else latest
-        disarms = sto_active and not self._emu_disarmed and hasattr(emu, 'disarm')
-        self._emu_disarmed = sto_active and (self._emu_disarmed or disarms)
-        if disarms:
-            emu.disarm()
-        emu.sync(supervised)
+        bound.stopped(sto_active)
+        bound.driver.sync(supervised)
         return dict(latest, **extra) if extra else latest
 
     def _pumped(self, last_t, said, heard):
@@ -271,20 +285,28 @@ class FuStaServer:
                 self._supervise_silence()
             time.sleep(_PUMP_S)
 
+    @property
+    def emu(self) -> Any:
+        """The buses' driver bound, None with none."""
+        return None if self._bound is None else self._bound.driver
+
+    def _stopped(self) -> None:
+        """An STO told the buses bound, where any are."""
+        with self._emu_lock:
+            bound = self._bound
+        if bound is not None:
+            bound.stopped(True)
+
     def _supervise_silence(self) -> None:
         """A pass the world said nothing on: the FuSa link watchdog stepped all the same, its targets held, and the
         buses disarmed on its STO. A terminal gone stops the world it paces; stepped on the world's states alone, the
         watchdog's 2 s never ran, and the emulated limbs' own 5 s stood the boards down."""
-        if not self._ever_connected:
+        if not self._met():
             self.fusa.heartbeat()
         raw = self.fusa.sup.raw
         if not self.fusa.step(self.fusa.wall_dt(), [float(raw.out_pos[i]) for i in range(self.fusa.n_nodes)]):
             return
-        with self._emu_lock:
-            emu = self.emu
-        if emu is not None and not self._emu_disarmed and hasattr(emu, 'disarm'):
-            self._emu_disarmed = True
-            emu.disarm()
+        self._stopped()
 
     def _pump(self) -> None:
         """The pump's thread, and its edge: the world ended, or a pass raising, stands the buses down in words."""
@@ -304,11 +326,7 @@ class FuStaServer:
         if self.fusa is not None:
             self.fusa.step(_fusa_bridge.MIN_STEP_DT_S, [0.0] * self.fusa.n_nodes, estop=1)
             snap = self.fusa.snapshot()
-        with self._emu_lock:
-            emu = self.emu
-        if emu is not None and not self._emu_disarmed and hasattr(emu, 'disarm'):
-            self._emu_disarmed = True
-            emu.disarm()
+        self._stopped()
         with self._clients_lock:
             last = dict(self._last_state or {}, shutdown=why, estop=True)
             if snap is not None:
@@ -319,14 +337,13 @@ class FuStaServer:
     def attach_emu(self, emu: Any) -> None:
         """Bind an RS-485/Renode bus driver (`EmulatedBody`) to be synced on the FuSta/FuSa pump."""
         with self._emu_lock:
-            self.emu = emu
-            self._emu_disarmed = False
+            self._bound = None if emu is None else Bound(emu)
 
     def detach_emu(self) -> Any:
         """Detach and return the bound RS-485/Renode bus driver without closing it."""
         with self._emu_lock:
-            emu, self.emu = self.emu, None
-        return emu
+            bound, self._bound = self._bound, None
+        return None if bound is None else bound.driver
 
     def close(self) -> None:
         """Stop client streams, close TCP and UDP sockets, and tear down the FuSta world."""

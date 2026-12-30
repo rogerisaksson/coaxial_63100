@@ -11,6 +11,7 @@ affordance interaction shortcuts displayed beneath the robot's picture-in-pictur
 """
 import math
 import threading
+from contextlib import suppress
 
 from machine.world import room
 from machine.eyes import stereo, voxels, wholes
@@ -71,11 +72,12 @@ class VisionScanner:
     since its scene was laid kept (`identified`)."""
 
     def __init__(self):
-        self._ollama_checked = False
-        self._ollama_model = None
+        #: The local model's name asked once, by a thread of its own (`_check_ollama`): [the name, or None] once it is known.
+        self._model: list | None = None
         self._laid, self._last_t, self._known, self._places, self._remembered = None, None, set(), [], []
         self._snaps, self._snap_refs, self._scans = [], {}, {}
-        self._ident_key, self._ident_ref, self._ident = None, None, []
+        #: What `identified` told last: (the state, its things, what it is kept by, the things told), None before the first.
+        self._told = None
 
     def warm(self):
         """Start the Ollama model probe ahead of the live render loop so imports never stall frame 1."""
@@ -84,19 +86,17 @@ class VisionScanner:
     def model_name(self):
         """Return the name of the local Ollama model if connected, else 'local/stereo'."""
         self._check_ollama()
-        return self._ollama_model or 'stereo (sight)'
+        return next(iter(self._model or ()), None) or 'stereo (sight)'
 
     def _check_ollama(self):
-        if self._ollama_checked:
+        if self._model is not None:
             return
-        self._ollama_checked = True
+        told = self._model = []
 
         def _probe():
-            try:
+            with suppress(Exception):
                 from coaxial_ollama import decide
-                self._ollama_model = decide.available(timeout=0.35)
-            except Exception:
-                self._ollama_model = None
+                told.append(decide.available(timeout=0.35))
 
         threading.Thread(target=_probe, daemon=True).start()
 
@@ -107,16 +107,15 @@ class VisionScanner:
         eyes = bool(now and now.get('eyes'))
         self._relaid(now, eyes)
         snap, src = (_snap_key(now), now.get('things') or now.get('props')) if now else (None, None)
-        if (snap is not None and self._ident_ref is not None
-                and self._ident_ref[0] is now and self._ident_ref[1] is src and self._ident_key == self._kept(snap)):
-            return list(self._ident)
+        last = self._told
+        if snap is not None and last is not None and last[0] is now and last[1] is src and last[2] == self._kept(snap):
+            return list(last[3])
         all_near = self.scan(now, reach=SIGHT_M)
         has_things = eyes and bool(now.get('things'))
         out = self._told_apart(all_near if has_things else self.seen(now), all_near)
         if eyes and (has_things or self._remembered):
             out = self._with_remembered(now, out, all_near)
-        self._ident_key = self._kept(snap)
-        self._ident_ref, self._ident = (now, src), out
+        self._told = now, src, self._kept(snap), out
         return list(out)
 
     def _told_apart(self, shown, all_near):
@@ -139,7 +138,7 @@ class VisionScanner:
         t = now.get('t') if now else None
         if laid != self._laid or (t is not None and self._last_t is not None and t < self._last_t):
             self._laid, self._known, self._places, self._remembered = laid, set(), [], []
-            self._ident_key, self._ident_ref = None, None
+            self._told = None
         self._last_t = t
 
     def _kept(self, snap):

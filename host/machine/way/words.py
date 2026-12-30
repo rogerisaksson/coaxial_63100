@@ -8,6 +8,7 @@ import math
 
 from machine import libm
 from machine.errors import MachineError
+from machine.law import se2_gaits
 from machine.process import braking
 from machine.way.seen_floor import ditch_grid, seen_grid
 from machine.way.steer import steer, tell
@@ -21,7 +22,8 @@ def _fire_errand_stunt(g, gym, kind, heard_say_fn, at=None, thing=None):
     from machine.eyes import gaze
     g['_errand'] = None
     gaze.rest(g)
-    g['_twist_active'], g['_twist_stop_until'], g['has_heading'], g[braking.KEY] = False, 0.0, 0.0, braking.NONE
+    se2_gaits.let_go(g)
+    g['has_heading'], g[braking.KEY] = 0.0, braking.NONE
     g['twist'] = g['asked'] = STOP
     by = {e[0]: e for e in gym}
     if kind in by:

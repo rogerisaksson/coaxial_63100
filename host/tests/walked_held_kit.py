@@ -2,7 +2,8 @@
 import types
 
 from terminal.ui import console_reads
-from terminal.ui.console_reads import HOLD_WINDOW_S, MOVING, Reads
+from terminal.ui.console import Keys
+from terminal.ui.console_reads import HOLD_WINDOW_S, MOVING
 from walked_kit import Replayed, walked
 
 #: The terminal's window and another's; Windows' numbers of the keys the walk presses, each's token.
@@ -33,8 +34,8 @@ class _Keyboard:
 
 class Held(Replayed):
 
-    """`console_reads.Reads` as a view's keys hold it, on a keyboard of the kit's own: what an ask of the keys held
-    answers (`held`), against what the keyboard holds."""
+    """A view's keys (`console.Keys`, its `console_reads.Reads`) on a keyboard of the kit's own: what an ask of the keys
+    held answers (`held`), against what the keyboard holds."""
 
     WORDS = {
         'w pressed': lambda h: h.keyed(87, down=True),
@@ -61,10 +62,7 @@ class Held(Replayed):
 
     def fresh(self):
         self.board, self.now, self.got = _Keyboard(), 100.0, UNTOLD
-        self.keys = held = Reads.__new__(Reads)
-        held.console, held._keys_down, held._buttons, held._held_at, held._last_key_at = True, set(), 0, 0.0, 0.0
-        held._async_keys = held._latched_wasd = held._hw_seen = held._kitty = held._holding = False
-        held._term_hwnd = None
+        self.keys = Keys(True)
 
     def tell(self, word):
         self.got = UNTOLD
@@ -98,7 +96,7 @@ class Held(Replayed):
     def state(self):
         held, holds = self.keys, {KEYS[vk] for vk in self.board.down}
         return {'front': self.board.front == TERMINAL, 'holds': tuple(sorted(holds)), 'moving': bool(holds & set(MOVING)),
-                'latched': held._latched_wasd, 'seen': held._hw_seen, 'kept': tuple(sorted(held._keys_down)),
+                'latched': held._heard in console_reads.TOLD, 'seen': held._heard in console_reads.SEEN, 'kept': tuple(sorted(held._keys_down)),
                 'fresh': self.now - held._last_key_at <= HOLD_WINDOW_S, '_got': self.got}
 
 

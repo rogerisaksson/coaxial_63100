@@ -116,15 +116,12 @@ def _release_gpu_raster(state):
             state[3] = ()
 
 
-def _release_gpu_crew(state):
+def _release_gpu_crew(lock, rasters):
     """Close every cached `GpuRaster` held by a `GpuCrew` once, at close() or GC."""
-    with state[0]:
-        rasters = state[1]
-        state[1] = None
-        if rasters is not None:
-            for _solid, raster in rasters.values():
-                raster.close()
-            rasters.clear()
+    with lock:
+        for _solid, raster in rasters.values():
+            raster.close()
+        rasters.clear()
 
 
 class GpuRaster:
@@ -260,22 +257,21 @@ class GpuCrew:
         self.name = found.info.get('device', 'GPU')
         self._lock = threading.RLock()
         #: id -> (solid, its GpuRaster): the solid held so its id stays its own.
-        self.rasters: dict | None = {}
-        self._state = [self._lock, self.rasters]
-        self._finalizer = weakref.finalize(self, _release_gpu_crew, self._state)
+        self.rasters: dict = {}
+        #: The frame drawn and not yet collected - `Crew`'s pipelining, drawn at submit -, else None.
+        self._frame = None
+        #: The end of the rasters, alive till the crew is closed.
+        self._finalizer = weakref.finalize(self, _release_gpu_crew, self._lock, self.rasters)
         try:
             for solid in solids:
                 self._raster_of(solid)
         except BaseException:
             self.close()
             raise
-        #: A frame drawn and not yet collected - `Crew`'s pipelining, drawn at submit.
-        self.pending = 0
-        self._frame = None
 
     def _raster_of(self, solid):
         with self._lock:
-            if self.rasters is None:
+            if not self._finalizer.alive:
                 raise RigError('the crew is closed')
             got = self.rasters.get(id(solid))
             if got is not None and got[0] is solid:
@@ -289,14 +285,19 @@ class GpuCrew:
             got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
             return got[1]
 
+    @property
+    def pending(self):
+        """How many frames are in flight: one at most."""
+        return int(self._frame is not None)
+
     def holds(self, solid):
         """Always: a solid not on the card yet is uploaded when it is drawn."""
-        return self.rasters is not None
+        return self._finalizer.alive
 
     def close(self):
         """The crew's rasters let go, and the frame drawn and not collected with them: closed, nothing is in flight."""
         with self._lock:
-            self.rasters, self.pending, self._frame = None, 0, None
+            self._frame = None
             self._finalizer()
 
     def __enter__(self):
@@ -309,19 +310,17 @@ class GpuCrew:
     def submit(self, solid, m, cam, beam, sun_min, shading):
         """This frame, drawn: the GPU's raster, folded and shaded here."""
         with self._lock:
-            if self.pending:
+            if self._frame is not None:
                 raise RigError('a frame is in flight; collect it first')
             depth, top, sun = self._raster_of(solid).raster(m, engine.fine(cam), beam, sun_min)
             self._frame = crewmod.cells(depth, top, sun, m, cam, (0, cam['height']), shading,
                                         face_art=self.art)
-            self.pending = 1
 
     def collect(self):
         """The frame `submit` drew, as `Crew.collect` hands it over."""
         with self._lock:
-            if not self.pending:
+            if self._frame is None:
                 raise RigError('nothing is in flight')
-            self.pending = 0
             frame, self._frame = self._frame, None
             return frame
 

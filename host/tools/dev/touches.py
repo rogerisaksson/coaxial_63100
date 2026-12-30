@@ -37,6 +37,7 @@ TOUCHES = (
     ('host/coaxial/rig.py',                    (DAQ_API, SIMULATED, BOOT_CLIENT, BOARD_IMAGE, WALKED,
                                                 *VIEWS)),
     ('host/coaxial/acquire/stream.py',         (DAQ_API, SIMULATED, WALKED)),
+    ('host/coaxial/acquire/stamps.py',         (DAQ_API, SIMULATED, WALKED)),
     ('host/coaxial/acquire/record.py',         (DAQ_API,)),
     ('host/coaxial/acquire/fanout.py',         (DAQ_API, BROKER)),
     ('host/coaxial/acquire/reader.py',         (DAQ_API, WALKED)),

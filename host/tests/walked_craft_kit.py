@@ -7,7 +7,7 @@ from walked_kit import Replayed, walked
 #: A pass, s; the passes of its routine a craft is flown; how far the compiled law's answer may lie from the scalar's.
 DT, FLOWN, APART = 1.0 / 120.0, 4800, 1e-10
 #: The memories a rotor craft's law stands in, each none or held; what an answer is made of.
-FLAGS, ANSWER = ('a_fed', 'f_fed', 'r_prev', 'up_filt'), ('speeds', 'controls', 'thrust', 'head', 'wind')
+FLAGS, ANSWER = ('a_fed', 'f_fed', 'r_prev'), ('speeds', 'controls', 'thrust', 'head', 'wind')
 #: The flight's states the walk's passes are told at: the first where each holds, of `(state, law)`.
 STATES = {
     'standing': lambda state, law: True,

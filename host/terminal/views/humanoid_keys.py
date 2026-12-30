@@ -136,13 +136,9 @@ def recorded(state):
     """R: recording from now, the robot's epoch's commands so far its first row's, the robot's loop recording
     its layers beside it (`watch.recorded`, the same name's .jsonl); again: written to RECORDINGS, its name on
     the page."""
-    body = state.get('body')
     if state['recording'] is None:
-        return _recording_begun(state, body)
-    rec, state['recording'] = state['recording'], None
-    if body is not None:
-        body.send(record=None)
-    state['recorded'] = recorder.saved(rec, RECORDINGS)
+        return _recording_begun(state, state.get('body'))
+    state['recorded'] = left(state)
 
 
 def left(state):

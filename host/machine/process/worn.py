@@ -15,6 +15,8 @@ import copy
 import os
 import queue
 import sys
+from contextlib import suppress
+from typing import Any
 
 from machine.body.figure import JOINTS
 from machine.identify import sysid, wear, wear_movers, wear_told
@@ -47,8 +49,8 @@ class Ring:
         """The rows in memory another process may map: made here, or the one `name` names."""
         from multiprocessing import resource_tracker, shared_memory
         kept = {'track': False} if name is not None and sys.version_info >= (3, 13) else {}
-        self.made = name is None
         self.block = shared_memory.SharedMemory(name=name, create=name is None, size=self.cap * WIDTH * 8, **kept)
+        self.unnamed = [self.block] if name is None else []
         try:
             if name is not None and sys.version_info < (3, 13) and os.name != 'nt':
                 resource_tracker.unregister(self.block._name, 'shared_memory')   # else its process's tracker unlinks it
@@ -61,10 +63,11 @@ class Ring:
     def __init__(self, steps, shared=False, name=None):
         import numpy as np
         self.steps, self.cap, self.block, self.name = steps, 2 * (steps + 1), None, None
+        #: The block whose name is this ring's to let go: made here, and not let go yet (`mapped`).
+        self.unnamed = []
         if shared or name is not None:
             self._shared(name, np)
         else:
-            self.made = False
             self.rows = np.zeros((self.cap, WIDTH))
         try:
             from tools.cores import quick
@@ -107,12 +110,9 @@ class Ring:
         """The block's name let go where it was made here, once every process that maps it does: its memory stays
         while mapped, and a process ended after - the robot's, cut in its closing - leaves no name behind for its
         tracker to remove and tell of ("leaked shared_memory objects")."""
-        if self.made and self.block is not None:
-            self.made = False
-            try:
-                self.block.unlink()
-            except OSError:
-                pass
+        while self.unnamed:
+            with suppress(OSError):
+                self.unnamed.pop().unlink()
 
     def close(self):
         """The ring's block let go, unlinked where it was made here."""
@@ -125,11 +125,7 @@ class Ring:
         try:
             block.close()
         finally:
-            if getattr(self, 'made', False):
-                try:
-                    block.unlink()
-                except (FileNotFoundError, OSError):
-                    pass
+            self.mapped()
 
 
 def _read(w, ys, taus, dt):
@@ -153,6 +149,27 @@ def _rehearsed(w, ys, taus, dt):
         w.update(was)
 
 
+class Window:
+
+    """A window in flight, landing at pass `due_at`: its rows read apart (`rows`: their start and their count), or here in
+    `parts`, one a pass, `got` what they came to once all are run."""
+
+    def __init__(self, due_at, rows=None, parts=None, got=None):
+        self.due_at, self.rows, self.got = due_at, rows, got
+        self.parts: Any = parts
+
+    def run(self, whole):
+        """A part of it run here, all that are left where `whole`: what they came to, None while any is left."""
+        while self.got is None:
+            try:
+                next(self.parts)
+            except StopIteration as end:
+                self.got = end.value
+            if not whole:
+                break
+        return self.got
+
+
 class Here:
 
     """The robot's wear's windows in its loop's process: a window's parts one a pass, its load laid at
@@ -162,12 +179,17 @@ class Here:
 
     def __init__(self, dt, ring=None):
         self.dt, self.ring = dt, ring or Ring(_steps(dt))
-        self.w = self.parts = self.got = self.due_at = None
+        self.w, self.window = None, None
+
+    @property
+    def due_at(self):
+        """The pass the window in flight lands at, None with none."""
+        return None if self.window is None else self.window.due_at
 
     def laid(self, w):
         """The robot's wear as laid on its body (`wear_movers.laid`) at an epoch: its window empty, none in
         flight."""
-        self.w, self.parts, self.got, self.due_at = w, None, None, None
+        self.w, self.window = w, None
         self.ring.n = 0
 
     def put(self, y, tau):
@@ -181,29 +203,21 @@ class Here:
     def shut(self, at):
         """The window shut at pass `at`: its parts begun, its load due LAND passes on."""
         ys, taus = self.ring.window()
-        self.parts, self.got, self.due_at = _read(self.w, ys, taus, self.dt), None, at + LAND
+        self.window = Window(at + LAND, parts=_read(self.w, ys, taus, self.dt))
         self.ring.next()
 
     def due(self, at, g):
         """At pass `at` a part of the window in flight; at its landing - any part left run first - its load
         laid on the robot (`wear.landed`, `g`): its wear told, else None."""
-        if self.due_at is None:
+        if self.window is None:
             return None
-        assert self.parts is not None
-        while self.got is None:
-            try:
-                next(self.parts)
-            except StopIteration as end:
-                self.got = end.value
-            if at < self.due_at:
-                break
-        if at < self.due_at:
-            return None
-        return self._landed(self.got, g)
+        lands = at >= self.window.due_at
+        moved = self.window.run(whole=lands)
+        return self._landed(moved, g) if lands else None
 
     def _landed(self, moved, g):
         wear.landed(self.w, moved, g)
-        self.parts = self.got = self.due_at = None
+        self.window = None
         return wear_told.told(self.w)
 
     def close(self, wait=1.0):
@@ -212,6 +226,46 @@ class Here:
     def ready(self):
         """The wear reader warm before the robot's first pass (`Apart.ready`)."""
         return None
+
+
+#: The ask its process rehearses by (`main`): rows read, nothing kept.
+REHEARSE = 'rehearse'
+
+
+class _Beside:
+
+    """The process the robot's wear's windows are read on (`main`): its asks, the answers it owes, its end."""
+
+    def __init__(self):
+        self.aside, self.answers = aside.Aside('machine.process.worn', 'its wear'), queue.Queue()
+        #: What it was asked and has not answered, in the order it will; the kinds it was ever asked.
+        self.owed, self.asked = [], set()
+        #: Whether it has ended: the robot's windows are read here from then on.
+        self.over = False
+
+    def start(self):
+        """The process spawned, where it is not yet, its answers heard as they come."""
+        if self.aside.process is None and not self.over:
+            self.aside.start().heard(self.answers)
+
+    def ask(self, *ask):
+        """`ask` sent it, by its first word an answer owed."""
+        self.start()
+        self.aside.send(ask)
+        self.owed.append(ask[0])
+        self.asked.add(ask[0])
+
+    def answer(self):
+        """The next answer, waited for: None once the process has ended."""
+        got = self.answers.get()
+        del self.owed[:got is not None]
+        return got
+
+    def end(self, wait):
+        """Let go, `wait` s to end by itself: it owes nothing any more."""
+        self.over = True
+        self.owed.clear()
+        self.aside.close(wait)
 
 
 class Apart(Here):
@@ -230,27 +284,28 @@ class Apart(Here):
         ring = Ring(_steps(dt), shared=True)
         try:
             super().__init__(dt, ring)
-            self.aside, self.answers, self.asked, self.flight = aside.Aside('machine.process.worn', 'its wear'), None, 0, None
-            self.rehearsed = False
+            self.beside = _Beside()
         except BaseException:
             ring.close()
             raise
 
+    @property
+    def flight(self):
+        """The rows its process reads - their start, their count -, None with none in flight there."""
+        return None if self.window is None else self.window.rows
+
     def start(self):
         """The process spawned, its answers heard as they come; itself."""
-        if self.aside is not None and self.answers is None:
-            self.aside.start()
-            self.answers = queue.Queue()
-            self.aside.heard(self.answers)
+        self.beside.start()
         return self
 
     def laid(self, w):
+        flew = self.flight is not None
         super().laid(w)
-        if self.flight is not None:
+        if flew:
             self._heard(block=True)
-            self.flight = None
-        if self.aside is not None:
-            self._ask(('laid', self.ring.name, self.ring.steps, self.dt, w['nominal']))
+        if not self.beside.over:
+            self._ask('laid', self.ring.name, self.ring.steps, self.dt, w['nominal'])
 
     def ready(self):
         """Wait until the wear process has laid its body and warmed its kernels."""
@@ -258,10 +313,9 @@ class Apart(Here):
 
     def put(self, y, tau):
         whole = super().put(y, tau)
-        if not self.rehearsed and self.aside is not None and self.ring.n == LAND:
+        if self.ring.n == LAND and not self.beside.over and REHEARSE not in self.beside.asked:
             # its process reads the first window's rows so far and keeps nothing: its first read is not a landing's
-            self.rehearsed = True
-            self._ask(('rehearse', self.ring.start, self.ring.n))
+            self._ask(REHEARSE, self.ring.start, self.ring.n)
         return whole
 
     def emptied(self):
@@ -276,10 +330,11 @@ class Apart(Here):
             # paced, its process a window behind: the one in flight lands as it comes, this one goes unread
             return self.emptied()
         self._heard(block=False)
-        if self.aside is None:
+        if self.beside.over:
             return super().shut(at)
-        self.flight, self.due_at = (self.ring.start, self.ring.n), at + LAND
-        self._ask(('read',) + self.flight)
+        rows = self.ring.start, self.ring.n
+        self.window = Window(at + LAND, rows=rows)
+        self._ask('read', *rows)
         self.ring.next()
         return None
 
@@ -288,31 +343,28 @@ class Apart(Here):
         parts = _read(self.w, ys, taus, self.dt)
         if not self.paced:
             return self._landed(sysid.done(parts), g)
-        self.parts, self.got, self.due_at = parts, None, at + LAND
+        self.window = Window(at + LAND, parts=parts)
         return None
 
     def due(self, at, g):
-        if self.flight is None:
+        window = self.window
+        if window is None or window.rows is None:
             return super().due(at, g)
-        if at < self.due_at:
+        if at < window.due_at:
             return None
-        got, (start, n) = self._heard(block=not self.paced), self.flight
-        if got is None and self.paced and self.aside is not None and self.asked:
+        got, (start, n) = self._heard(block=not self.paced), window.rows
+        if got is None and self.paced and self.beside.owed:
             return None
-        self.flight = None
+        self.window = None
         if got is None:
             return self._read_here(at, g, *self.ring.window(start, n))
         moved, told = got
         wear.landed(self.w, moved, g)
-        self.due_at = None
         return told
 
-    def _ask(self, ask):
-        held = self.start().aside
-        assert held is not None
+    def _ask(self, *ask):
         try:
-            held.send(ask)
-            self.asked += 1
+            self.beside.ask(*ask)
         except (MachineError, OSError) as e:
             self._ended(e)
 
@@ -320,13 +372,11 @@ class Apart(Here):
         """The process's answers taken as they come - a lay said, refused, a read, its end -; blocking, up to the read in
         flight's: its (moved, told), None where it was not read there."""
         got = None
-        answers = self.answers
-        while self.aside is not None and answers is not None and self.asked and (block or not answers.empty()):
-            answer = answers.get()
+        while self.beside.owed and (block or not self.beside.answers.empty()):
+            answer = self.beside.answer()
             if answer is None:
                 self._ended('the process ended')
                 return None
-            self.asked -= 1
             self.ring.mapped()                  # its first answer is its first lay's: the ring mapped there
             if isinstance(answer, str):
                 self._ended(answer)
@@ -336,16 +386,14 @@ class Apart(Here):
 
     def _ended(self, why):
         """The robot's windows read here from now on: said once, its process let go."""
-        if self.aside is not None:
+        if not self.beside.over:
             print('the robot\'s wear apart ended, its windows read here: %s' % why, file=sys.stderr)
-            self.aside.close(ASIDE_CLOSE_S)
-            self.aside, self.asked = None, 0
+            self.beside.end(ASIDE_CLOSE_S)
 
     def close(self, wait=1.0):
         try:
-            if self.aside is not None:
-                self.aside.close(wait)
-                self.aside = None
+            if not self.beside.over:
+                self.beside.end(wait)
         finally:
             super().close(wait)
 
@@ -395,7 +443,7 @@ def main():
         if w is None:
             return False
         ys, taus = kept['ring'].window(ask[1], ask[2])
-        if ask[0] == 'rehearse':
+        if ask[0] == REHEARSE:
             _rehearsed(w, ys, taus, kept['dt'])
             return True
         moved = sysid.done(_read(w, ys, taus, kept['dt']))

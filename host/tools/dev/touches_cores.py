@@ -54,6 +54,7 @@ CORES = (
     ('host/tools/cores/held.py',               (STRUCTURE, COMPILED, SYSID, WEAR, ORTHO)),
     ('host/tools/cores/held_apart.py',         (STRUCTURE, SYSID, WEAR)),
     ('host/tools/cores/bodied.py',             (STRUCTURE, COMPILED, QUICK, ORTHO)),
+    ('host/tools/cores/bound.py',              (STRUCTURE, COMPILED, QUICK, ORTHO)),
     ('host/tools/cores/glue.py',               (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/quick.py',              (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/quick.c',               (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),

@@ -400,6 +400,14 @@ def said(emu):
     return (':\n  ' + '\n  '.join(lines[-8:])) if lines else ''
 
 
+def hung_up(emu):
+    """The connection `emu` keeps to its monitor closed, where it has one: the next command opens it anew."""
+    sock, emu.monitor_socket = emu.monitor_socket, None
+    if sock is not None:
+        with contextlib.suppress(OSError):
+            sock.close()
+
+
 def send_command(emu, text):
     if emu.monitor_socket is None:
         sock = socket.create_connection((links.LOOPBACK, emu.monitor), timeout=2.0)
@@ -415,15 +423,9 @@ def send_command(emu, text):
         raw = heard_until(emu.monitor_socket, PROMPT, ANSWER_S)
         clean = ANSI.sub('', raw.decode('utf-8', 'replace'))
         if PROMPT.search(clean) is None:
-            sock, emu.monitor_socket = emu.monitor_socket, None
-            sock.close()
+            hung_up(emu)
     except BaseException:
-        sock, emu.monitor_socket = emu.monitor_socket, None
-        if sock is not None:
-            try:
-                sock.close()
-            except OSError:
-                pass
+        hung_up(emu)
         raise
     lines = [line.strip() for line in clean.splitlines()]
     return '\n'.join(line for line in lines[1:-1] if line)

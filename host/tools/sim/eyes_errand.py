@@ -78,7 +78,7 @@ def _surveyed(g, verb, here, floor, why):
 
 #: What the robot's gaze is on, the first of its state's fields that says so; at rest with none.
 GAZES = (('scan', lambda st: st['points']), ('ground', lambda st: st['ground'] is not None),
-         ('dock', lambda st: st['fix'] is not None), ('explore', lambda st: st['explore']))
+         ('dock', lambda st: st['fix'] is not None), ('explore', lambda st: isinstance(st['explore'], dict)))
 
 
 class _Followed:

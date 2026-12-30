@@ -98,7 +98,7 @@ class Demo(Machine):
     def demo(self):
         """The demo's key (`keys._key_spin`)."""
         view = self.view
-        view['spin'], view['spin_at'], view['stage_index'] = not view['spin'], view['clock'].now(), None
+        view['spin'], view['spin_at'], view['entered'] = not view['spin'], view['clock'].now(), None
         if not view['spin']:
             self.rig.board.drive.write(omega_target=0.0, iq_ref=0.0)
         self.frame()
@@ -122,7 +122,7 @@ class Demo(Machine):
         stage = motions.stage_at(view, now)
         iq = [told['iq_ref'] for told in self.wrote if 'iq_ref' in told]
         return {'driving': view['driving'], 'on': on, 'bursts': now < view['burst_until'], 'spin': view['spin'],
-                'looped': bool(view.get('looped')), 'stage': view.get('stage_index'), 'kind': _kind(stage) if runs else None,
+                'looped': (view.get('entered') or motions.NOWHERE)[1], 'stage': (view.get('entered') or motions.NOWHERE)[0], 'kind': _kind(stage) if runs else None,
                 '_iq': max(iq, key=abs) if iq else None}
 
     def save(self):

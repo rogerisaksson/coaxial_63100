@@ -78,7 +78,7 @@ class Drawing(Replayed):
 
     def state(self):
         a = self.ahead
-        return {'alive': a.alive(), 'held': a._process is not None, 'asked': a._asked, 'runs': self._runs()}
+        return {'alive': a.alive(), 'held': a._process is not None, 'asked': bool(a._at), 'runs': self._runs()}
 
 
 def test_a_drawing_ahead_in_every_order(report):

@@ -10,6 +10,7 @@ import ctypes
 import random
 import threading
 import time
+import types
 from typing import Any, Callable, Optional
 
 from coaxial.comm.hostclock import WALL
@@ -27,6 +28,10 @@ _HEATS = Slots(stand.SLOTS)
 BUDGET_RAW_DERATE_AT = 26
 IDENT_EARNED_AT = -1
 TRUTH_NTC_AT = 20
+
+
+#: A clock that stands: its pair is moved on by a caller alone.
+HELD = types.SimpleNamespace(at=0.0)
 
 
 class SimulatedThermal(ThermalControl):
@@ -101,16 +106,15 @@ class SimulatedThermal(ThermalControl):
         self._margin_floor = self.MARGIN_FLOOR
         self._throttle_at = THROTTLE_AT
         self._situation: Optional[str] = None
-        self._switching = False
+        #: When the situation switches next by itself, s of the wall, None where it switches at its caller's word alone.
         self._switch_at = None
         self._tour = False
         self._earned_s = 0.0
         self._switches = 0
         self._switched_s = 0.0
-        #: Whose clock: the wall's until `fast_forward` takes it.
-        self._driven = False
         #: The clock the pair is brought on by - the board's own where the board is told its seconds, the wall's else; the
-        #: stand-in board wires it -, and that clock with where it stood at the last advance, none yet.
+        #: stand-in board wires it -, HELD once a caller moves it on itself (`fast_forward`); and that clock with where it stood
+        #: at the last advance, none yet.
         self.clock: Callable[[], Any] = lambda: WALL
         self._at: Optional[tuple] = None
         self._cycle = None
@@ -190,12 +194,10 @@ class SimulatedThermal(ThermalControl):
         return self._view(stand.STATE)[28] / 1000.0
 
     def _advance(self):
-        """The pair on to now at HASTE, by the clock its board talks through (`clock`), unless a caller has the clock.
+        """The pair on to now at HASTE, by the clock its board talks through (`clock`): not at all by one that stands.
         On the wall's beside a board told its seconds, a grant of emergency power ended by how fast the host was, as
         the STO chain's recovery did (`SimulatedSto.advance`); across a change of clock no time is counted."""
         with self._lock:
-            if self._driven:
-                return
             clock = self.clock()
             now = clock.at
             was, self._at = self._at, (clock, now)
@@ -205,8 +207,7 @@ class SimulatedThermal(ThermalControl):
             if elapsed <= 0.0:
                 return
             # The situation switches on the wall clock, when switching is on.
-            if self._switching and not self._tour and self._switch_at is not None \
-                    and time.perf_counter() >= self._switch_at:
+            if self._switch_at is not None and not self._tour and time.perf_counter() >= self._switch_at:
                 self.situation('random')
             self._run(elapsed * self.haste, None, True)
 
@@ -214,7 +215,7 @@ class SimulatedThermal(ThermalControl):
         """The truth, the observer and the identification `model_seconds` on - a test's or a
         notebook's way through a cooldown without waiting for one."""
         with self._lock:
-            self._driven = True
+            self.clock = lambda: HELD
             self._run(model_seconds, seen, live)
 
     def _judge(self):
@@ -397,9 +398,8 @@ class SimulatedThermal(ThermalControl):
         on or off."""
         with self._lock:
             if switching is not None:
-                self._switching = bool(switching)
                 self._switch_at = (time.perf_counter() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
-                                   if self._switching else None)
+                                   if switching else None)
             if name is not None:
                 self._tour = name == 'tour'
                 self._earned_s = 0.0
@@ -428,7 +428,7 @@ class SimulatedThermal(ThermalControl):
             self._switched_s = self._model_s
             self._lib.world_stand_room(self._slot, float(laid['ambient']), float(laid['air']),
                                        float(laid['capacity']))
-            if self._switching:
+            if self._switch_at is not None:
                 self._switch_at = time.perf_counter() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
 
     def _tour_step(self, dt):
@@ -455,7 +455,7 @@ class SimulatedThermal(ThermalControl):
         name = self._situation or 'bench'
         return views.decode_truth(self._view(stand.TRUTH), name, self.SITUATIONS[name],
                                   self._switches, self._model_s - self._switched_s,
-                                  self._switching, self._tour, has_cycle=bool(self._cycle))
+                                  self._switch_at is not None, self._tour, has_cycle=bool(self._cycle))
 
     def load_cycle(self, amps=CYCLE_AMPS, on_s=CYCLE_ON_S, off_s=CYCLE_OFF_S):
         """A load on and off by the model's own clock: `on_s` at `amps` on all three phases,

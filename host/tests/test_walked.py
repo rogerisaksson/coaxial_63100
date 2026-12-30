@@ -141,8 +141,8 @@ def test_no_machine_goes_unwalked(report):
     """The tree's objects that stand in two flags or more (`tools/dev/machines.py`): each walked by the kit its row names, or
     waiting, and no row left behind; a name let wait that did not before is refused."""
     found, faults = machines.judged(readme.Tree())
-    report.check('each machine has its row, and each row its machine', not faults and found, faults or '%d machines, %d walked' % (
-        len(found), len(WALKED)))
+    report.check('each machine has its row, and each row its machine', not faults and set(found) == set(WALKED),
+                 faults or '%d machines, %d walked' % (len(found), len(WALKED)))
     tests = os.path.join(REPO, 'host', 'tests')
     unnamed = []
     for name, kit in WALKED.items():

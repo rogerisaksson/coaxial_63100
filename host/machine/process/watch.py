@@ -128,7 +128,7 @@ def recorded(s, name):
     robot, a stumble, a fall -; a hook on its passes, on its snapshots (`introspect.Tap`).
     None, the recording under way ended, its last written."""
     from machine.process import introspect, sprung
-    from machine.rig import gate, gated
+    from machine.rig import gate, gate_writer
     was = s.pop('recording', None)
     if was is not None:
         was['on'] = False
@@ -136,7 +136,7 @@ def recorded(s, name):
         # the recording's writer and hook let go with it: kept, each recording's writer ran on, a process and two
         # threads, and its hook stayed on the robot's passes holding its Tap, Watch and Scope, for the session's life
         was['scope'].close()
-        s['let_go'] = was['scope'].closing      # a next recording of the same name written after it
+        s['let_go'] = was['scope'].writer.closing     # a next recording of the same name written after it
         s['each'].remove(was['hook'])
     if not name:
         return None
@@ -144,7 +144,7 @@ def recorded(s, name):
 
     def told(notice):
         """What its writer never wrote said on the robot's page; its other notices nobody's."""
-        if notice['event'] == gated.LOST:
+        if notice['event'] == gate_writer.LOST:
             s['refused'] = 'recording %s: its writer ended, its last not written' % name
 
     try:
@@ -170,3 +170,12 @@ def recorded(s, name):
     s['each'].append(hook)
     s['recording'] = r
     return r
+
+
+def unrecorded(s):
+    """The robot's session's recording ended, where one is under way, and its writer waited for, WRITTEN_S at the most:
+    whether it is written whole. Asked what was pending as it was let go, nothing was, and its file was read half written."""
+    from machine.rig import gate_writer
+    scope = (s.get('recording') or {}).get('scope')
+    recorded(s, None)
+    return scope is None or scope.writer.waited(gate_writer.WRITTEN_S)

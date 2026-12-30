@@ -56,7 +56,7 @@ class Core:
         self.learnt, self.act, self.known, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False
         self.begun, self.flip_ang, self.roll_ang, self.was_stunt = False, 0.0, 0.0, False
         self._last_roll, self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0, 0.0
-        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, None, (0.0, 0.0, 0.0), None, False
+        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, P.UPRIGHT, (0.0, 0.0, 0.0), None, False
         self.a_sm_fed, self.a_wb_fed = None, None
         self.osc_off, self.stunt_u, self.roll_u, self.stunt_roll, self.head_rate = (0.0,) * 7, 0.0, 0.0, 0.0, 0.0
         self._tr_marg = None
@@ -278,7 +278,7 @@ class Core:
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.rotated = 0.0
         self.wingborne = self.wing_air = 0.0
         self.was_stunt = False
-        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, None, (0.0, 0.0, 0.0), None, False
+        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, P.UPRIGHT, (0.0, 0.0, 0.0), None, False
         self.a_sm_fed, self.a_wb_fed = None, None
         self.osc_off, self.stunt_u, self.roll_u, self.stunt_roll, self.head_rate = (0.0,) * 7, 0.0, 0.0, 0.0, 0.0
         self._tr_marg = None

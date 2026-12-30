@@ -87,9 +87,8 @@ SCENARIOS.update({'play_' + n: ('flat', *played(k), 'stands', None) for n, k in 
 FALL_M_S = 1.0
 #: A shove's run, s; a shove past this may fell the robot, N; the span its last speed is read over, s.
 SHOVED_S, FELLING_N, LAST_S = 9.0, 150, 0.05
-#: The percentile a run's jerk is told by; the share of its weight its soles bear once it has risen; how often a
-#: recording's writer is asked whether it is done.
-JERK_PERCENTILE, RISEN, ASKED = 99, 0.8, 200
+#: The percentile a run's jerk is told by; the share of its weight its soles bear once it has risen.
+JERK_PERCENTILE, RISEN = 99, 0.8
 
 SCENARIOS.update({key: (scene, plan, (PLAYED_S if start is None else start) + ref['seconds'] + STILL_S, 'stunt', key)
                   for key, (_take, scene, plan, start, _signature) in STUNTS.items()
@@ -334,14 +333,8 @@ def judged(out):
 def ended(s):
     """The recording on the robot's session `s` ended (`watch.recorded`) where the run ended first - a fall
     before the window's end -, its windows written before the run is summed."""
-    import time
     from machine.process import watch
-    scope = (s.get('recording') or {}).get('scope')
-    watch.recorded(s, None)
-    for _ in range(ASKED):
-        if scope is None or not scope.pending:
-            break
-        time.sleep(0.1)
+    watch.unrecorded(s)
 
 
 def _told(name, r):

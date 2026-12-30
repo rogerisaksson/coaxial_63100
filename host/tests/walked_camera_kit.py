@@ -5,6 +5,7 @@ import types
 
 from machine.errors import MachineError
 from machine.eyes import camera, sight_eyes
+from machine.process import aside
 from walked_kit import Replayed, walked
 
 #: The answers a state tells apart; the robot's head; what the process says first.
@@ -107,8 +108,9 @@ class Looks(Replayed):
     def fresh(self):
         self.process, self.now, self.hung = _Process(), 0.0, False
         self.camera = held = camera.Camera.__new__(camera.Camera)
-        held._told_q, held._aside, held._warming, held._ready = self.process, self.process, None, True
-        held.looked_at, held.sent, held.things, held.seen, held.looks, held.fix = None, False, [], None, 0, None
+        held._told_q, held._aside, held._owed = self.process, self.process, [aside.BOOTED]
+        held._warming = types.SimpleNamespace(join=lambda timeout=None: None)
+        held.looked_at, held.things, held.seen, held.looks, held.fix = None, [], None, 0, None
         held.floor, held.lane, held.shot, held.shown = None, None, None, None
         self.world = types.SimpleNamespace(data=_Still(), model=_Still())
 
@@ -131,7 +133,7 @@ class Looks(Replayed):
     def state(self):
         held, owed = self.camera, self.process
         said = [answer for answer in (*owed.owed, *owed.came) if answer is not None]
-        return {'ready': held._ready, 'sent': held.sent, 'boots': READY in said,
+        return {'ready': aside.BOOTED in held._owed, 'sent': camera.LOOKED in held._owed, 'boots': READY in said,
                 'looks': min(MORE, sum(1 for answer in said if answer != READY)),
                 'came': min(MORE, len(owed.came)), 'over': owed.dead or owed.closed, 'dead': owed.dead,
                 'closed': owed.closed, 'hung': self.hung}

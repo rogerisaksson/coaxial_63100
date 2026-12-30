@@ -10,16 +10,18 @@ from walked_kit import Replayed, walked
 MORE, SOME, REACH_S, PASSES = 2, ('heard', 'felt'), 0.01, 200
 
 
-class _Scope(gate.Scope):
+class _Kept:
 
-    """A scope whose writer is the kit's: each window kept as it is handed over, no process, no file."""
+    """A scope's writer of the kit's own: each window kept as it is handed over, no process, no file."""
 
     def __init__(self):
-        super().__init__()
         self.handed: queue.Queue = queue.Queue()
 
-    def _writer(self):
-        return self.handed
+    def write(self, _job, _told, gate):
+        self.handed.put(gate)
+
+    def close(self):
+        """No process to let go."""
 
 
 class Gates(Replayed):
@@ -56,7 +58,8 @@ class Gates(Replayed):
 
     def fresh(self):
         self.session['heard'] = self.heard
-        self.scope, self.foreign = _Scope(), False
+        self.scope, self.foreign = gate.Scope(), False
+        self.scope.writer = self.writer = _Kept()
 
     def tell(self, word):
         try:
@@ -66,8 +69,8 @@ class Gates(Replayed):
 
     def _judged(self):
         """Each window handed to the writer: foreign where its streams are not its gate's own."""
-        while not self.scope.handed.empty():
-            _job, _path, meta, taken, _trailer = self.scope.handed.get()
+        while not self.writer.handed.empty():
+            _path, meta, taken, _trailer = self.writer.handed.get()
             self.foreign = self.foreign or sorted(taken) != sorted(meta['streams'])
 
     def armed(self, more):
@@ -111,7 +114,7 @@ class Gates(Replayed):
         return {'gates': min(MORE, len(gates)), 'open': min(MORE, sum(g['open'] is not None for g in gates)),
                 'spent': min(MORE, sum(g['open'] is None and not gate._armed(g) for g in gates)),
                 'some': any(len(g['streams']) == len(SOME) for g in gates), 'on': any(g['spec']['every_s'] for g in gates),
-                'hooked': scope.was is not None, 'through': self.session['heard'] is not self.heard,
+                'hooked': isinstance(self.session['heard'], gate._Hears), 'through': self.session['heard'] is not self.heard,
                 'lacks': bool(wanted - set(scope.rings) - {'events'}), 'spare': bool(set(scope.rings) - wanted),
                 'clock': scope.clock is not None, 'foreign': self.foreign}
 

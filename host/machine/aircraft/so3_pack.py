@@ -5,6 +5,8 @@ from machine.aircraft import aerokin
 
 _DOING_MAP = {None: 0.0, aerokin.BURN: 1.0, aerokin.FALL: 2.0}
 _DOING_REV = (None, aerokin.BURN, aerokin.FALL)
+#: A craft's up before its law has asked one of it, and once it stands.
+UPRIGHT = (0.0, 1.0, 0.0)
 
 #: Persistent state vector `mem` offsets: common core + law state (`MEM_BASE`), the rotary laws' fed-forward
 #: acceleration (`MEM_ROTOR`), aerobat tail (`MEM_AERO`).
@@ -108,8 +110,7 @@ def _pack_core(core, law, mv):
     else:
         mv[M_HAS_R] = 0.0
     uf = core.up_filt
-    if uf is not None:
-        mv[M_UP], mv[M_UP + 1], mv[M_UP + 2] = uf[0], uf[1], uf[2]
+    mv[M_UP], mv[M_UP + 1], mv[M_UP + 2] = uf[0], uf[1], uf[2]
     wf = core.w_ff
     mv[M_WFF], mv[M_WFF + 1], mv[M_WFF + 2] = wf[0], wf[1], wf[2]
     mv[M_BEGUN] = 1.0 if core.begun else 0.0
@@ -210,7 +211,7 @@ def unpack_common(core, law, mv, ov, answer_cls):
                        (mv[M_RPREV + 6], mv[M_RPREV + 7], mv[M_RPREV + 8]))
         core.up_filt = (mv[M_UP], mv[M_UP + 1], mv[M_UP + 2])
     else:
-        core.r_prev, core.up_filt = None, None
+        core.r_prev, core.up_filt = None, UPRIGHT
     core.w_ff = (mv[M_WFF], mv[M_WFF + 1], mv[M_WFF + 2])
     core.begun = mv[M_BEGUN] > 0.5
     core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase = mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC]

@@ -147,7 +147,7 @@ def test_settings_are_taken(report, rig):
     rig.daq.enable()
     reclaimed = b.afe.is_on()
     rig.daq.disable()
-    report.check('daq.enable reclaims AFE_ON even when dropped behind _afe_held', reclaimed)
+    report.check('daq.enable reclaims AFE_ON even when dropped behind its hold', reclaimed)
     report.check('settings are taken, the firmware acknowledging each',
                  not raised, '%d settings%s' % (len(calls), '; ' + str(raised) if raised else ''))
 

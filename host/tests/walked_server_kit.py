@@ -66,8 +66,8 @@ class Server(Machine):
 
     def __init__(self):
         self.server = server = fusta_net.FuStaServer.__new__(fusta_net.FuStaServer)
-        server.fusa, server.emu, server._emu_lock = _Told(), None, threading.Lock()
-        server._ever_connected, server._emu_disarmed, server.fault = False, False, None
+        server.fusa, server._bound, server._emu_lock = _Told(), None, threading.Lock()
+        server._session_seq, server.fault = fusta_net.FIRST_SESSION, None
         server.world, server._clients, server._clients_lock = object(), [], threading.Lock()
         server._last_state, server._udp_seq, server.udp_tx = None, 1, 0
         self.before = 0
@@ -86,7 +86,7 @@ class Server(Machine):
 
     def connected(self):
         """A terminal's connection as `_accept_loop` takes it: the link heard, and never taken for unconnected again."""
-        self.server._ever_connected = True
+        self.server._next_session()
         self.server.fusa.heartbeat()
 
     def detached(self):
@@ -96,24 +96,24 @@ class Server(Machine):
         server, body = self.server, self.server.emu
         raw = server.fusa.sup.raw
         return {'sto': server.fusa.sto, 'body': body is not None, 'off': body is not None and body.off,
-                'latch': server._emu_disarmed, 'connected': server._ever_connected,
+                'latch': body is not None and server._bound.off, 'connected': server._met(),
                 'old': float(raw.link_age_s) > float(raw.watchdog_s), 'ended': server.fault is not None,
                 '_told': 0 if body is None else min(MORE, body.told - self.before)}
 
     def save(self):
         server, body, raw = self.server, self.server.emu, self.server.fusa.sup.raw
-        return (server.fusa.sto, float(raw.link_age_s), None if body is None else (body.off, body.told),
-                server._emu_disarmed, server._ever_connected, server.fault)
+        return (server.fusa.sto, float(raw.link_age_s), None if body is None else (body.off, body.told, server._bound.off),
+                server._session_seq, server.fault)
 
     def load(self, kept):
-        sto, age, body, latch, connected, fault = kept
+        sto, age, body, connected, fault = kept
         self.__init__()
         server = self.server
         server.fusa.sto, server.fusa.sup.raw.link_age_s = sto, age
         if body is not None:
-            server.emu = _Body()
-            server.emu.off, server.emu.told = body
-        server._emu_disarmed, server._ever_connected, server.fault = latch, connected, fault
+            server.attach_emu(_Body())
+            server.emu.off, server.emu.told, server._bound.off = body
+        server._session_seq, server.fault = connected, fault
 
 
 def test_a_fusta_server_s_latch_in_every_order(report):

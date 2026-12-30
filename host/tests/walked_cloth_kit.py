@@ -1,7 +1,7 @@
 """The robot's garments as worn walked whole on a garment of the kit's own: frames, a gap, a still."""
 import numpy as np
 
-from coaxial.graphics import cloth_world
+from coaxial.graphics import cloth_world, cloth_worn
 from coaxial.graphics.cloth_worn import Worn
 from coaxial.graphics.hoses import GAP_S
 from walked_kit import Replayed, walked
@@ -92,7 +92,7 @@ class Clothes(Replayed):
         self.garment, self.worn = _Garment(self), Worn.__new__(Worn)
         held = self.worn
         held.body, held.garments, held.index = _Body(), [self.garment], {'pelvis': 0}
-        held.t, held.was, held.place, held.speed, held.clock, held.still = None, None, 0.0, 0.0, 0.0, None
+        held.last, held.was, held.place, held.speed, held.clock = (None, None), None, 0.0, 0.0, 0.0
 
     def tell(self, word):
         self.done = NOTHING
@@ -107,11 +107,12 @@ class Clothes(Replayed):
         self.worn.hung(POSES[which], None)
 
     def state(self):
-        held = self.worn
-        still = None if held.still is None else next(k for k, pose in enumerate(POSES) if held.still[0] == tuple(sorted(
+        held, (kind, at) = self.worn, self.worn.last
+        moving = kind == cloth_worn.MOVED
+        still = None if kind != cloth_worn.HUNG else next(k for k, pose in enumerate(POSES) if at[0] == tuple(sorted(
             (joint, float(deg)) for joint, deg in pose.items())))
-        return {'moving': held.t is not None, 'still': still, 'torn': self.garment.torn,
-                'ahead': held.t is not None and held.clock > float(held.t) + 1e-9, '_did': self.done}
+        return {'moving': moving, 'still': still, 'torn': self.garment.torn,
+                'ahead': moving and held.clock > float(at) + 1e-9, '_did': self.done}
 
 
 def test_the_robots_garments_in_every_order(report):

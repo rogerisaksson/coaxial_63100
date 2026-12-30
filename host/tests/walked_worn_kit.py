@@ -23,6 +23,8 @@ class _Process:
     """A process that answers its oldest ask when told to, or when waited for: a read by a serial of its own, its
     window's rows looked at; ended, what it was asked since is gone and its end said once."""
 
+    process = 'begun already'
+
     def __init__(self, kit):
         self.kit, self.asks, self.came, self.dead, self.reads = kit, collections.deque(), collections.deque(), False, 0
 
@@ -132,7 +134,8 @@ class Windows(Replayed):
         """The robot's wear apart on the kit's process, its ring the kit's own: no process spawned, no memory shared."""
         held = worn.Apart.__new__(worn.Apart)
         worn.Here.__init__(held, DT, worn.Ring(STEPS))
-        held.aside, held.answers, held.asked, held.flight, held.rehearsed = self.process, self.process, 0, None, False
+        held.beside = beside = worn._Beside.__new__(worn._Beside)
+        beside.aside, beside.answers, beside.owed, beside.asked, beside.over = self.process, self.process, [], set(), False
         held.paced = self.PACED
         return held
 
@@ -183,11 +186,13 @@ class Windows(Replayed):
         in_pipe = sum(1 for answer in owed.came if answer is not None)
         told = {serial for serial, epoch in self.there.items() if epoch == self.epoch}
         waits = {answer[0][READ] for answer in owed.came if isinstance(answer, tuple)}
-        flight, asked = getattr(held, 'flight', None) is not None, getattr(held, 'asked', 0)
-        flies = flight or held.parts is not None
-        return {'rows': held.ring.n, 'flight': flight, 'parts': held.parts is not None,
+        flight, beside = getattr(held, 'flight', None) is not None, getattr(held, 'beside', None)
+        asked = 0 if beside is None else len(beside.owed)
+        parts = held.window is not None and held.window.parts is not None
+        flies = flight or parts
+        return {'rows': held.ring.n, 'flight': flight, 'parts': parts,
                 'asked': min(MORE, asked), 'owed': min(MORE, len(owed.asks)), 'came': min(MORE, in_pipe),
-                'apart': getattr(held, 'aside', None) is not None, 'dead': owed.dead, 'paced': self.PACED,
+                'apart': beside is not None and not beside.over, 'dead': owed.dead, 'paced': self.PACED,
                 'due': None if held.due_at is None else min(MORE, max(0, held.due_at - self.at)),
                 'counted': asked == len(owed.asks) + in_pipe, 'lost': min(MORE, len(told - set(self.here) - waits)),
                 'unread': min(MORE, abs(self.shut - len(self.here) - flies)),

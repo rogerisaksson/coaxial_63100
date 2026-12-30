@@ -290,8 +290,9 @@ def relaid_here(g, yaw):
     g['a'][:], g['a'][modal.STANCE], g['ref_q'][:], g['ref_v'][:], g['hold'][:] = 0.0, 1.0, q0, 0.0, 0.0
     g['left'], g['eso'][:], g['surety'] = WEP_S, [q0, 0.0 * q0, 0.0 * q0], 1.0
     g['heat'], g['temp'][:] = type(g['heat']).for_joints(), AMBIENT_C
-    g['_twist_active'], g['_twist_stop_until'], g['twist'], g['asked'], g['governed'], g['twist_actual'] = (
-        False, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    se2.let_go(g)
+    g['twist'], g['asked'], g['governed'], g['twist_actual'] = (
+        (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     g['active_entry'], g['n'], g['_jog_until'], g[braking.KEY] = None, 0, 0.0, braking.NONE
     g['twisted'][se2.LOOK_YAW:] = 0.0
     g['touched'][:] = touch.REST       # what the robot felt stood in the world laid away

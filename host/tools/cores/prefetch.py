@@ -139,22 +139,19 @@ def _probe_for_kept(g, hook: str):
 
 def _eager_bind_kept(g) -> int:
     """Bind already-cached `kept` libraries onto unbound `bodied.Compiled` hooks before tick 0."""
-    from tools.cores import bodied, kept
+    from tools.cores import bodied, bound, kept
     kept.settle()
     bound_n = 0
     for hook, part in list(g.items()):
-        if not isinstance(part, bodied.Compiled) or part.c is not None or part.looked or not kept.ready(part):
+        if not isinstance(part, bodied.Compiled) or part.stage is not bodied.UNASKED or not kept.ready(part):
             continue
         probe = _probe_for_kept(g, hook)
         if probe is None:
             continue
-        got = kept.taken(part, probe, bodied.Bound, waited=True)
+        got = kept.taken(part, probe, bound.Bound, waited=True)
         if isinstance(got, tuple):
-            prog, info, specs, c = got
-            c.seen[:] = [None] * len(c.seen)
-            part.made = (prog, info, None, specs)
-            part.c = c
-            part.looked = True
+            got[-1].seen[:] = [None] * len(got[-1].seen)
+            part.taken_up(got)
             bound_n += 1
     return bound_n
 

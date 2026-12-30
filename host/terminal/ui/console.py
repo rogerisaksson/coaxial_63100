@@ -1,12 +1,15 @@
 """The console's input: keys and the mouse, read raw off the Windows console or a tty."""
+import contextlib
 import ctypes
+import functools
 import os
 import re
 import signal
 import sys
 import time
+from typing import Any, Callable
 
-from terminal.ui import kitty, tty_out
+from terminal.ui import console_reads, kitty, tty_out
 from terminal.ui.console_mouse import Mouse
 from terminal.ui.console_reads import Reads
 
@@ -133,11 +136,15 @@ class Keys(Mouse, Reads):
         self._quits, self._select, self._pan, self._menus = frozenset(quits), frozenset(select), pan, frozenset(menus)
         self.console, self.mouse, self.reports = console, mouse and console, 0
         self._clicked, self._typed, self._keys_down = [], [], set()
-        self._saved = self._was_mode = self._posix = self._last_row = self._grip = self._term_hwnd = self._pressed = None
-        self._dragging = self._holding = self._grabbed = self._async_keys = self._latched_wasd = self._hw_seen = False
+        self._was_mode = self._term_hwnd = None
+        self._held: dict = {}
+        self._grabbed = self._async_keys = False
+        self._heard = console_reads.UNTOLD
+        #: What gives a tty its mode back (`_come`): nothing to give before.
+        self._given_back: Callable[[], Any] = lambda: None
         self._buffer = self._pending = self._paste_held = ''
         self._pasting = False
-        self._pan_at, self._panned, self._spun = (0, 0), (0.0, 0.0), (0.0, 0.0)
+        self._panned, self._spun = (0.0, 0.0), (0.0, 0.0)
         self._buttons, self._held_at, self._reassert_at, self._last_key_at, self._paste_at = 0, 0.0, 0.0, 0.0, 0.0
         self._unreleased = 0                 # the buttons the terminal told pressed and not let go, a bit each
         self._kitty = self._kitty_on = False    # keys told pressed and let go (`kitty`); the protocol pushed
@@ -157,13 +164,11 @@ class Keys(Mouse, Reads):
         if sys.platform != 'win32':
             import termios
             import tty
-            self._posix = termios
-            try:
-                self._saved = termios.tcgetattr(sys.stdin)
+            with contextlib.suppress(termios.error, OSError, ValueError, TypeError):
+                self._given_back = functools.partial(termios.tcsetattr, sys.stdin, termios.TCSADRAIN,
+                                                     termios.tcgetattr(sys.stdin))
                 tty.setcbreak(sys.stdin.fileno())
                 self._kitty_on = os.isatty(1) and _wrote(kitty.PUSH + kitty.FOCUS_ON)
-            except (termios.error, OSError, ValueError, TypeError):
-                self._saved = None
         else:
             self._was_mode = set_console_mode(mouse=False)
         if not self.mouse:
@@ -186,8 +191,7 @@ class Keys(Mouse, Reads):
                 if self._kitty_on:
                     self._kitty_on = not _wrote(kitty.FOCUS_OFF + kitty.POP)
         finally:
-            if self._saved is not None and self._posix is not None:
-                self._posix.tcsetattr(sys.stdin, self._posix.TCSADRAIN, self._saved)
+            self._given_back()
         return False
 
     def _strip_sequences(self):
@@ -249,8 +253,8 @@ class Keys(Mouse, Reads):
         if self._async_keys and self._hw_buttons():
             self._held_at = time.monotonic()
         else:
-            self._holding = self._dragging = False
-            self._buttons, self._pressed = 0, None
+            self._held.clear()
+            self._buttons = 0
             self._hold()
 
     def poll(self):

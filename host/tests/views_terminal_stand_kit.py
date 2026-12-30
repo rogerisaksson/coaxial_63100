@@ -24,7 +24,7 @@ def test_the_stand_shows_its_acts(report):
         clock['now'] = 1000.0 + seconds
         return set(stand.turntable(view, 20, 6)) - set('\n')
     try:
-        stand.STAGE.update(ready=True, lit=object())
+        stand.STAGE.update(crew=None, lit=object())
         got = [at(1.0), at(stand.BOARD_S + 2.0), at(stand.BOARD_S + stand.ROBOT_S + 2.0),
                at(cycle + 2.0)]
         report.check('the stand: the board, the robot, the quad and the board again',

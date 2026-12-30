@@ -62,7 +62,7 @@ class Reader(Replayed):
     def _rests(self):
         """The reader at its next read, or ended."""
         thread, until = self.reader._thread, time.monotonic() + READ_S
-        while thread is not None and thread.is_alive() and not self.board.held.acquire(timeout=LOOK_S):
+        while thread.is_alive() and not self.board.held.acquire(timeout=LOOK_S):
             assert time.monotonic() < until, 'the reader neither reads nor ends'
 
     def begun(self):
@@ -86,7 +86,7 @@ class Reader(Replayed):
 
     def state(self):
         r = self.reader
-        return {'reads': r._thread is not None and r._thread.is_alive(), 'running': r.running, 'failed': r.error is not None,
+        return {'reads': r._thread.is_alive(), 'running': r.running, 'failed': r.error is not None,
                 'queued': min(MORE, len(r)), 'backlog': bool(r.backlog)}
 
 

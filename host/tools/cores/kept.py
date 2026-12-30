@@ -9,7 +9,7 @@
 Each laying of the robot's world made its law's parts anew, and each traced and held its program again: 33
 traces and 31 holds, 0.23 s of the first second of every errand after the first, and of each process's first. A
 program held fits another part of its function, its name, its inputs and its body where that part's arguments pass
-its checks (`bodied.Bound.fits`); the robot's body's constants of the same bits (`same`) are taken as another
+its checks (`bound.Bound.fits`); the robot's body's constants of the same bits (`same`) are taken as another
 laying's body's own objects, that body bound anew. Kept on disk beside the libraries (KEPT) under the stamp of
 every source a trace reads and the host it was held on (`stamp`): one of them changed, none is taken; a nested
 function's, never - its cells were its process's.
@@ -477,7 +477,7 @@ def _rebodied(prog, body):
 
 
 def taken(part, args, bound, waited=True):
-    """(program, info, specs, a `bound` - `bodied.Bound` - of its build on `args`) of a program held for `part`'s
+    """(program, info, specs, a `bound` - `bound.Bound` - of its build on `args`) of a program held for `part`'s
     kind that `args` fit - its body's constants and equal-value guards rebound to `args`'s own objects, a kept one's
     library waited for where it still loads, or LOADING where not `waited` -; None where none fits."""
     warm(part)

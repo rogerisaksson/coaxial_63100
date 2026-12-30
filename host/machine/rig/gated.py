@@ -6,23 +6,12 @@
 import json
 import pickle
 import re
-import subprocess
-import sys
-import threading
-from contextlib import suppress
-
 
 #: What a gate's file may be named (`named`): no separator, no drive, '.' never first - a name in the
 #: recordings folder (`gate.CAPTURES`).
 FILE_NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*\Z')
 #: The names Windows opens as devices whatever the folder or the extension: COM4 is the board's port.
 DEVICES = frozenset(['CON', 'PRN', 'AUX', 'NUL'] + ['%s%d' % (kind, k) for kind in ('COM', 'LPT') for k in range(10)])
-
-#: The longest a writer let go is waited for, s - a cold Python on a machine with every core taken, git's word and its gates'
-#: lines -, and one ended, or each of its threads.
-WRITTEN_S, REAPED_S = 60.0, 1.0
-#: What a gate its writer never wrote is told as, in place of 'gated'.
-LOST = 'lost'
 
 
 def named(name):
@@ -77,35 +66,6 @@ def told(g, fields=()):
     return out
 
 
-def piped(writer, jobs, after=None):
-    """Each gate of `jobs` pickled into the writer's pipe, once `after` - the last writer's letting go, if any
-    (`Scope.dropped`) - has ended: two writers never append to one file at once; the queue ended (`Scope.close`),
-    the pipe closed."""
-    try:
-        if after is not None:
-            after.join()
-        for job in iter(jobs.get, None):
-            try:
-                pickle.dump(job, writer.stdin, protocol=pickle.HIGHEST_PROTOCOL)
-                writer.stdin.flush()
-            except OSError:
-                break
-    finally:
-        try:
-            writer.stdin.close()
-        except OSError:
-            pass
-
-
-def writer_argv():
-    """The writer's process's command line (`writes`), its git's time told it: `commit.GIT_S`, in a relay's job what
-    is left of its limit as this process reckons it (`job_limit.bounded`) - the writer's own, younger, would reckon
-    more than is left."""
-    from machine.process import commit
-    from tools.dev.job_limit import bounded
-    return [sys.executable, '-X', 'utf8', '-m', 'machine.rig.gate', '--writes', '--git-s', repr(bounded(commit.GIT_S))]
-
-
 def writes(pipe, done, git_s=None):
     """The writer's process: each gate its parent pipes in written (`written`), its metadata the commit
     HEAD stood at as the writer began (`commit.head`, `git_s` s at the most, `commit.GIT_S` untold: git apart from
@@ -135,37 +95,3 @@ def written(path, meta, taken, trailer):
                                 'v': v.tolist() if hasattr(v, 'tolist') else introspect.plain(v)}) + '\n')
         f.write(json.dumps({'gated': dict(trailer, records={n: len(taken[n][0]) for n in order})}) + '\n')
     return len(keys)
-
-
-def _reaped(writer):
-    """The writer's process ended where it has not of itself: asked first, killed where it does not go."""
-    if writer.poll() is None:
-        with suppress(OSError):
-            writer.terminate()
-    try:
-        writer.wait(timeout=REAPED_S)
-    except subprocess.TimeoutExpired:
-        with suppress(OSError):
-            writer.kill()
-        with suppress(OSError, subprocess.TimeoutExpired):
-            writer.wait(timeout=REAPED_S)
-
-
-def close_writer(writer, jobs, threads, pending):
-    """A writer let go: its queue ended - `piped` closes its pipe after the last gate -, and its process waited for as it
-    writes them and ends of itself, WRITTEN_S at the most. Each gate of `pending` it never told written is told LOST.
-    Ended 4 s after it was let go, a recording's writer whose Python came up 6 s late on a loaded machine had not read a
-    gate: the recording was gone, and nothing said so."""
-    from tools.dev.job_limit import bounded
-    jobs.put(None)
-    with suppress(subprocess.TimeoutExpired):
-        writer.wait(timeout=bounded(WRITTEN_S))
-    _reaped(writer)
-    for thread in threads:
-        if thread is not threading.current_thread():
-            thread.join(timeout=REAPED_S)
-    for pipe in (writer.stdin, writer.stdout):
-        with suppress(OSError):
-            pipe.close()
-    for told_fn, notice in [pending.pop(job) for job in list(pending)]:
-        told_fn(dict(notice, event=LOST))

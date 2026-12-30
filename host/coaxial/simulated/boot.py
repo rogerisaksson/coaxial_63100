@@ -39,16 +39,25 @@ class SimulatedBoot(BootControl):
         self.position = 0
         self.flags = 0
         self.session = 0
-        self.size = self.crc = 0
+        self.offered = (0, 0)             # the size and the sum of the image offered
         self.held = set()
-        self.chunks = 0
-        self.first = None                 # the first word, held back
+        self.first = b''                  # the first word, held back; empty where none is
         self.record_bytes = bytearray()
         self.image = (0, 0)               # what RAM holds verified
 
     def _enter(self, state):
         """The one way into a state, as boot_core.c's `enter`: a go given in the one before goes with it."""
         self._state, self.jumped = state, False
+
+    @property
+    def size(self):
+        """The size of the image offered."""
+        return self.offered[0]
+
+    @property
+    def chunks(self):
+        """How many chunks the image offered comes in."""
+        return -(-self.size // CHUNK)
 
     @property
     def verified(self):
@@ -67,7 +76,7 @@ class SimulatedBoot(BootControl):
                 and HEADER < size <= RUN_BYTES)
 
     def _image_crc(self):
-        head = self.first if self.first is not None else self.ram[:WORD]
+        head = self.first or self.ram[:WORD]
         return zlib.crc32(bytes(head) + bytes(self.ram[WORD:self.size]))
 
     def stored(self):
@@ -121,11 +130,11 @@ class SimulatedBoot(BootControl):
     def offer(self, type_, size, crc):
         if type_ != self.type or self._state < ASSIGNED or not WORD <= size <= RUN_BYTES:
             return
-        self.size, self.crc, self.chunks = size, crc, -(-size // CHUNK)
-        self.first, self.record_bytes = None, bytearray()
+        self.offered = size, crc
+        self.first, self.record_bytes = b'', bytearray()
         held_size = struct.unpack_from('<I', self.ram, HEADER + 4)[0]
-        kept = self.valid() and held_size == self.size and self._image_crc() == self.crc
-        if not kept and self.stored() == (self.size, self.crc):
+        kept = self.valid() and (held_size, self._image_crc()) == self.offered
+        if not kept and self.stored() == self.offered:
             self.ram[:self.size] = self.store[WORD:WORD + self.size]
             kept = True                                 # copied: nothing streams
         if kept:
@@ -160,8 +169,9 @@ class SimulatedBoot(BootControl):
             return False, 0
         crc = self._image_crc()
         # The state follows the answer where the two disagree: a no takes back a seal too, a yes nothing.
-        if (crc == self.crc) != self.verified:
-            self._enter(VERIFIED if crc == self.crc else ERASED)
+        whole = crc == self.offered[1]
+        if whole != self.verified:
+            self._enter(VERIFIED if whole else ERASED)
         return self.verified, crc
 
     def record(self, offset, data):
@@ -185,15 +195,15 @@ class SimulatedBoot(BootControl):
             _refused('the image is not verified - verify first, and it must say ok')
         if self.record_bytes:
             self._record_kept()
-        if self.first is not None:
+        if self.first:
             self.ram[:WORD] = self.first
-            self.first = None
-        if persist and self.stored() != (self.size, self.crc):
+            self.first = b''
+        if persist and self.stored() != self.offered:
             self.store[:] = b'\xff' * len(self.store)
             self.store[WORD:WORD + self.size] = self.ram[:self.size]
-            self.store[:16] = struct.pack('<IIII', SEAL_MAGIC, self.size, self.crc, self.type)
+            self.store[:16] = struct.pack('<IIII', SEAL_MAGIC, *self.offered, self.type)
             self.stores += 1
-        self.image = (self.size, self.crc)
+        self.image = self.offered
         self._enter(SEALED)
 
     def go(self, session):

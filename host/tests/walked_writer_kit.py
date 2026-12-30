@@ -71,7 +71,7 @@ class Written(Replayed):
             took = self.writer.put(('a frame',), wait=False)
         except (OSError, ValueError):
             return None
-        self.thread = self.writer._thread or self.thread
+        self.thread = next((t for t in threading.enumerate() if t.name == tty_out.WRITES and t is not self.thread), self.thread)
         if took and not was:
             self._rests()
         return None if took else 'the frame before is not written'

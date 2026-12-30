@@ -207,13 +207,7 @@ def test_a_recording_is_60_hz_and_whole_about_the_robots_stumble(report):
             worker.apply(s, {'push': (200.0, 0.0, 0.0)})
             shoved = True
         worker.stepped(s)
-    scope = s['recording']['scope']
-    watch.recorded(s, None)
-    path = os.path.join(introspect.RECORDINGS, name + '.jsonl')
-    for _ in range(200):
-        if not scope.pending:
-            break
-        time.sleep(0.1)
+    written, path = watch.unrecorded(s), os.path.join(introspect.RECORDINGS, name + '.jsonl')
     try:
         gates = gate.read(path)
         spans = sorted(g['meta']['window'] for g in gates)
@@ -224,7 +218,7 @@ def test_a_recording_is_60_hz_and_whole_about_the_robots_stumble(report):
         inside = lambda t: any(g['meta']['window'][0] <= t <= g['meta']['window'][1]
                                                  for g in gates if g['meta']['name'] != 'every')
         report.check('60 Hz between its windows, its blocks one after another',
-                     len(dts) and abs(dts.mean() - sprung.SAY_S) < 1e-3 and dts.max() <= sprung.SAY_S + 1.5e-3
+                     written and len(dts) and abs(dts.mean() - sprung.SAY_S) < 1e-3 and dts.max() <= sprung.SAY_S + 1.5e-3
                      and all(b[0] > a[1] for a, b in zip(spans, spans[1:])),
                      'dt %.4f..%.4f s, %d blocks' % (dts.min(), dts.max(), len(spans)))
         report.check('the robot\'s spasm, its stumble and its fall each told, each in a window',

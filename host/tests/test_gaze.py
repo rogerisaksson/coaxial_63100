@@ -204,7 +204,7 @@ def test_the_robots_gaze_explores_then_holds(report):
                  '%d of %d sectors seen, %d looks off rest' % (len(g['_gaze']['seen'] & reach), len(reach), len(off)))
     rest = looks[len(off):]
     report.check('then the robot\'s gaze held at rest', bool(rest) and all(max(abs(v) for v in gz[:2]) < 1e-9 for gz, _t in rest)
-                 and not g['_gaze']['exploring'], '%d looks at rest' % len(rest))
+                 and g['_gaze']['explore'] is None, '%d looks at rest' % len(rest))
 
 
 def test_the_robots_saccades_and_fixations(report):
@@ -387,8 +387,8 @@ def test_the_robots_gaze_follows_its_walk(report):
     g['twist'] = (0.0, 0.0, 0.0)
     _walked(g, g['t'] + 1.0)
     st = g['_gaze']
-    report.check('stood, the robot\'s anchor let go and its gaze exploring anew where it stands', st['anchor'] is None and st['exploring'],
-                 'anchor %s, exploring %s' % (st['anchor'], st['exploring']))
+    report.check('stood, the robot\'s anchor let go and its gaze exploring anew where it stands', st['anchor'] is None
+                 and st['explore'] is not None, 'anchor %s, exploring %s' % (st['anchor'], st['explore']))
 
 
 ROSTER = [test_the_stereo_holds_to_the_depth, test_the_robots_squint_told_from_its_pictures, test_the_robots_eyes_as_built_and_told,

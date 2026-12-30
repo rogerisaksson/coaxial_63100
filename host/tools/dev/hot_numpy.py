@@ -43,7 +43,7 @@ from tools.dev.hot_reader import NAMED_SO, Unit, read
 #: solver, a text's compiler. Every other folder is taken for a loop's, one not yet there too. The tracer (TRACER), which
 #: runs numpy to compile it, and numpy's libm twin are never a loop's.
 OFF = re.compile(r'^host/(tools/(?!cores/)|examples/|coaxial_(mcp|ollama)/|testline|machine/(identify|solver|texts)/|motor/sysid\.py)')
-TRACER = re.compile(r'^host/(machine/libm\w*|tools/cores/(trace\w*|emit|held|orders|kept|bodied|arguments|libm\w*|vectorized|'
+TRACER = re.compile(r'^host/(machine/libm\w*|tools/cores/(trace\w*|emit|held|orders|kept|bodied|bound|arguments|libm\w*|vectorized|'
                     r'manifest|model|footprint|reach|terms|defaults|gmo_probe|layout|build))\.py$')
 #: The passes' side and the pages': what leaves one is no room for more in the other.
 SIDES = re.compile(r'^host/(coaxial|terminal)/')

@@ -24,8 +24,6 @@ ENSEMBLE = ((0.89, 0.90, 0.91), (0.028, 0.03, 0.032))
 LANDED, LET_GO = 0.2, 0.02
 #: The driven play is met where the robot backs this far, m, and stands at its two stops under this, m/s.
 BACKED_M, STOPPED_M_S = 0.02, 0.3
-#: How often a recording's writer is asked whether it is done, s.
-WRITER_S = 0.05
 #: How long a run of a play lasts, about, s, the longest begun first: the driven one, a scenario, any other.
 DRIVEN_S, SCENARIO_S, PLAYED_S = 30.0, 20.0, 15.0
 
@@ -156,18 +154,6 @@ class _Driven:
                 'stumbles': stumbles, 'spasms': sum(e['event'] == 'spasm' for e in self.told)}
 
 
-def _unrecorded(s):
-    """The session's recording ended, its writer waited out."""
-    import time
-    from machine.process import watch
-    scope = (s.get('recording') or {}).get('scope')
-    watch.recorded(s, None)
-    for _ in range(100):
-        if not scope or not scope.pending:
-            break
-        time.sleep(WRITER_S)
-
-
 def _scenario(name: str, wobble: float, texts: Any) -> dict[str, Any]:
     """A bench's scenario laid turned `wobble`, as a play's row."""
     from tools.sim import scenarios
@@ -195,7 +181,7 @@ def ran_special(spec: dict[str, Any], play: str, wobble: float, texts: Any, reco
     run, z0 = _Driven(s), float(s['g']['est']['pos'][2])
     marks = [run.hold_word(word, seconds) for word, seconds in DRIVEN]
     if record:
-        _unrecorded(s)
+        watch.unrecorded(s)
     return {'spec': label, 'play': play, 'wobble': wobble, **run.play_row(marks, z0)}
 
 

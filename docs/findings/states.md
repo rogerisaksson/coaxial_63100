@@ -23,7 +23,9 @@ boards, what each did wrong, and what holds it now.
   host's that keeps where it stands in two flags or more. A flag read through
   a dict's `get` it did not see: counted so, five more stood in two flags.
   The steering is one value now; the two views, the stand and the keys' twist
-  have their own page (view_states.md). None waits unwalked.
+  have their own page (view_states.md). The 44 it listed stand in one value
+  each now, their walks kept: what a process owes is a list of its answers, a
+  button held its place, a stage off, on or latched one word.
 - **By counting moves**: `tools/dev/moves.py` counts, in C too, the moves of a
   kept state one function lays by hand in its branches, a loop's own variables
   with them. Forty-seven functions hid two or more - the board's lease, the
@@ -176,8 +178,6 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- None of the host's objects that stand in two flags or more waits to be walked
-  (`tools/dev/machines_rows.py`): the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
 - Nor are the places the robot's law keeps in its arrays. A sole's in its step
