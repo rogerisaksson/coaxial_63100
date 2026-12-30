@@ -103,7 +103,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
     flight.update(pull=have, share=share, row=row)
-    waits = aerobatics.waited(route, clock)
+    waits = aerobatics.waited(route)
     if not qflight.readied(rotors, sky, flight, waits, dt, craft):
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
     if 'fit' in waits and not fit:

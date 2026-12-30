@@ -261,9 +261,10 @@ class Flown(Machine):
         "a wait's time": lambda m: m.waited(),
         'begun again': lambda m: m.reset(),
     }, **{'its pack %s' % name: (lambda name: lambda m: m.charged(name))(name) for name in PACKS})
-    HOME, REST = ('begun again',), ('row', 'run', 'wreck', 'pack', 'gates', 'left')
+    HOME, REST = ('begun again',), ('row', 'run', 'wreck', 'pack', 'gates', 'left', 'landed')
     STANDS = ROTOR_STANDS + (
-        ('in the air, and a rotor not driven', lambda s: s['row'] in (0, 1, 6, 7) or s['wreck'] or s['run'] == drives.DRIVEN),
+        ('in the air, and a rotor not driven', lambda s: s['row'] in (0, 1, 6, 7) or s['wreck'] or s['landed'] or s['run'] == drives.DRIVEN),
+        ('landed, and not on its landing or a rotor driven', lambda s: not s['landed'] or (s['row'] in (5, 11) and s['run'] in (drives.REST, drives.FREE))),
         ('a wreck, and a rotor driven', lambda s: not s['wreck'] or not s['loop']),
         ('the gates up off their flight, or down on it', lambda s: s['gates'] == (s['row'] >= 6)),
         ('a lap told off a line', lambda s: not s['lap'] or s['row'] in (3, 9)),
@@ -275,6 +276,8 @@ class Flown(Machine):
          or was['row'] in (now['row'], 5, 11) or was['wreck'] or (was['row'] in (1, 7) and was['pack'] == 'spent'))) for word in ('a pass', 'the craft held', "its line's end")}
     AFTER['too weak for its line'] = (('too weak for its line, and not on its way down', lambda was, now, _no: was['row'] not in (3, 9)
                                        or was['wreck'] or now['row'] == was['row'] + 1),)
+    for _word in ('a pass', "its line's end", 'too weak for its line', 'struck', "a wait's time"):
+        AFTER[_word] = AFTER.get(_word, ()) + (('told landed, and not held there', lambda was, now, _no: was['landed'] or not now['landed']),)
     AFTER['begun again'] = (('begun again, and not as it began', lambda _was, now, _no: now['row'] == 0 and now['run'] == drives.REST
                              and not now['wreck'] and now['pack'] == 'full'),)
 
@@ -288,7 +291,8 @@ class Flown(Machine):
     def state(self):
         row, run = self.route['row'], self.route.get('run')
         return dict(_flags(self.rotors[0]), row=row, wreck=self.flight['wreck'] is not None, pack=_pack(self.flight['cells']['left']),
-                    hot=self.heat.hold < pull.I_MAX, gates=self.sky.gates, lap=bool(self.flight['lap']), left=run is not None)
+                    hot=self.heat.hold < pull.I_MAX, gates=self.sky.gates, lap=bool(self.flight['lap']), left=run is not None,
+                    landed=bool(self.route['landed']))
 
     def save(self):
         kept = {k: v for k, v in self.flight.items() if k != 'core'}

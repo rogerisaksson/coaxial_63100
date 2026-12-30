@@ -226,10 +226,10 @@ def laid(card):
 
 def begun(route, row, now) -> dict[str, Any]:
     """`route` at its card's `row` from `now`, nothing else of what it held kept - a lap, a line's clock, what a row waited
-    for -: its card and that card's table (`laid`), the row left and the row flown last."""
+    for, a landing -: its card and that card's table (`laid`), the row left and the row flown last."""
     card, plan, there = route['card'], route['plan'], route['card'][row][1]
     route.clear()
-    route.update(row=row, at=now, was=dict(there), flown=dict(there), card=card, plan=plan)
+    route.update(row=row, at=now, was=dict(there), flown=dict(there), landed=0, card=card, plan=plan)
     return route
 
 
@@ -238,12 +238,10 @@ def routine(card) -> dict[str, Any]:
     return begun({'card': card, 'plan': laid(card)}, 0, 0.0)
 
 
-def waited(route, now):
-    """What the row flown waits for `now`: a flight's last, its craft landed and its seconds up, 'down' too - its rotors are let go, and the card goes
+def waited(route):
+    """What the row flown waits for: a flight's last, its craft landed (`fly`), 'down' too - its rotors are let go, and the card goes
     on, to another ground maybe, once they stand. Put there at their idle, they stopped between two pictures, their sound cut."""
-    plan, row = route['plan'], route['row']
-    waits = plan['waits'][row]
-    return waits | (frozenset(), LET_GO)[int(SPUN_DOWN in waits) * int(now - route['at'] >= plan['seconds'][row])]
+    return route['plan']['waits'][route['row']] | (frozenset(), LET_GO)[route['landed']]
 
 
 def fly(route, now, holds=('held', 'fit'), turning=True, still=True) -> tuple[str, dict[str, Any]]:
@@ -256,8 +254,10 @@ def fly(route, now, holds=('held', 'fit'), turning=True, still=True) -> tuple[st
     plan, row = route['plan'], route['row']
     down = max(int('spent' in holds) * int(plan['down'][row] >= 0),
                int('weak' in route.get('holds', ())) * int(plan['out'][row] >= 0))
-    on = (1 - down) * int(now - route['at'] >= plan['seconds'][row]) * int(
-        plan['waits'][row] <= {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)], ('', SPUN_DOWN)[int(still)]})
+    held = {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)]}
+    waits, up = plan['waits'][row], int(now - route['at'] >= plan['seconds'][row])
+    landed = max(route['landed'], up * int(waits - held == {SPUN_DOWN}))    # all its own words held once: let go of, it is not started again
+    on = (1 - down) * up * (int(waits <= held), int(still))[landed]
     moved = down + on
     row = down * plan['out'][row] + on * ((row + 1) % len(plan['name'])) + (1 - moved) * row
     flown = route['flown']
@@ -266,7 +266,7 @@ def fly(route, now, holds=('held', 'fit'), turning=True, still=True) -> tuple[st
     target = route['card'][row][1]
     was = dict((flown, target)[abort * int(isinstance(target, dict))])
     route.update(row=row, at=(route['at'], now)[moved], was=(route['was'], was)[moved],
-                 holds=(route.get('holds', ()), ())[moved])
+                 holds=(route.get('holds', ()), ())[moved], landed=(1 - moved) * landed)
     route['flown'] = here = plan['give'][row](route, now)
     seconds = plan['seconds'][row]                # a figure's turns, paced and its thrust kept as its row's `kept` asks
     turns = int(isinstance(target, dict)) * (abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0))) * seconds

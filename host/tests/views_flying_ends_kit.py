@@ -101,12 +101,17 @@ def test_a_landed_crafts_rotors_stand_before_it_goes_on(report):
     from machine.aircraft import aerobatics, flightpack
     from machine.rig.modes import SIMULATED
     from terminal.views.quad import drives, flight as view
-    route = aerobatics.routine((('idle', aerobatics.DOWN, 2.0, 0.0, 'fit'), ('land', aerobatics.DOWN, 1.5, 0.0, '')))
-    rows = []
-    for now, still in ((0.0, True), (2.0, True), (3.0, False), (3.6, False), (9.0, False), (9.1, True)):
-        aerobatics.fly(route, now, still=still)
-        rows.append((route['row'], 'down' in aerobatics.waited(route, now)))
-    report.check("a flight's last row is left once its rotors stand", rows == [(0, False), (1, False), (1, False), (1, True), (1, True), (0, False)], rows)
+    ways = {}
+    for word in ('', 'held'):                 # a landing of its seconds alone, and one that waits to be held as well
+        route = aerobatics.routine((('idle', aerobatics.DOWN, 2.0, 0.0, 'fit'), ('land', aerobatics.DOWN, 1.5, 0.0, word)))
+        ways[word] = []
+        for now, still, holds in ((0.0, True, ('fit',)), (2.0, True, ('fit',)), (3.0, False, ('held',)), (3.6, False, ()), (4.0, False, ('held',)),
+                                  (9.0, False, ()), (9.1, True, ())):
+            aerobatics.fly(route, now, holds, still=still)
+            ways[word].append((route['row'], 'down' in aerobatics.waited(route)))
+    flown = [(0, False), (1, False), (1, False), (1, True), (1, True), (1, True), (0, False)]
+    report.check("a flight's last row is left once its rotors stand, let go once its own words hold", ways == {
+        '': flown, 'held': flown[:3] + [(1, False)] + flown[4:]}, ways)
     rig, speeds = Coaxial63100(execution_mode=SIMULATED).open(), []
     try:
         rotor, drive = view.arm(rig), rig.board.drive

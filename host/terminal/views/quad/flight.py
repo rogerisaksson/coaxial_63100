@@ -297,7 +297,7 @@ def step(rotors, sky, route, law, flight, clock, dt):
         flying.stood(sky, route, law, flight, begun)
         rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-    waits = aerobatics.waited(route, clock)
+    waits = aerobatics.waited(route)
     if not readied(rotors, sky, flight, waits, dt):
         core = flight['core']
         spool = tuple(max(s) for s in zip(*[aerokin.spooled(
