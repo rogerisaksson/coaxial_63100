@@ -191,7 +191,7 @@ def test_a_build_leaves_the_others_whole(report):
             os.utime(plain, (long_ago, long_ago))
             built(3)
             whole = os.path.exists(plain) == os.path.exists(plain + kept_libs.WARNINGS) == (os.name == 'nt')
-            runs = [n for n, _s in kept_libs.compiled(build.OUT, 0.0) if n.startswith(name)]
+            runs = [made.file for made in kept_libs.compiled(build.OUT, 0.0) if made.name == name]
             if os.name == 'nt':
                 ctypes.windll.kernel32.FreeLibrary(ctypes.c_void_p(held._handle))
         finally:

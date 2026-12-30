@@ -1,10 +1,12 @@
 """A library kept built in its folder: laid whole with what its build warned, its other builds let go."""
 import glob
+import json
 import os
 import re
 import threading
 import time
 from contextlib import suppress
+from typing import NamedTuple
 
 from tools import REPO
 from tools.cores.compiler import GCOV_VAR
@@ -60,20 +62,34 @@ def room(files, most_b):
     return kept
 
 
-def noted(lib, seconds):
-    """`lib`'s build put down in its folder's list (COMPILED), a line: when, how long it took, its file."""
+class Built(NamedTuple):
+
+    """A library's build as its folder's list tells it: when, how long it took, its file, and what it was built of."""
+
+    at: float
+    seconds: float
+    file: str
+    sources: list
+    includes: list
+    name: str
+    extra: list
+
+
+def noted(lib, seconds, *made_of):
+    """`lib`'s build put down in its folder's list (COMPILED), a line of JSON (`Built`): `made_of` its sources, its includes,
+    its name and its flags."""
     with suppress(OSError), open(os.path.join(os.path.dirname(lib), COMPILED), 'a', encoding='utf-8') as f:
-        f.write('%.0f %.2f %s\n' % (time.time(), seconds, os.path.basename(lib)))
+        f.write(json.dumps([time.time(), round(seconds, 2), os.path.basename(lib), *made_of]) + '\n')
 
 
 def compiled(folder, since):
-    """[(file, seconds)] of each library built in `folder` from the time `since` on, in turn (`noted`)."""
+    """Each library built in `folder` from the time `since` on, in turn (`Built`)."""
     try:
         with open(os.path.join(folder, COMPILED), encoding='utf-8') as f:
-            rows = [line.split() for line in f]
+            rows = [Built(*json.loads(line)) for line in f if line.startswith('[')]
     except OSError:
         return []
-    return [(row[2], float(row[1])) for row in rows if len(row) == 3 and float(row[0]) >= since]
+    return [row for row in rows if row.at >= since]
 
 
 def said(lib):

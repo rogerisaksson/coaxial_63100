@@ -1,10 +1,8 @@
 """A portable C core built with the host's compiler into a shared library."""
 import ctypes
 import functools
-import glob
 import hashlib
 import os
-import re
 import socket
 import subprocess
 import sys
@@ -20,9 +18,6 @@ from tools.cores.ccode import headers
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
 from tools.cores.kept_libs import OUT, laid, named, noted, placeless, pruned, said, told, used
 from tools.dev import arithmetic
-
-#: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
-MUJOCO_H, MUJOCO_DLL = 'mujoco.h', 'mujoco.dll'
 
 # The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
 # every firmware target (MISRA C:2012 Rule 17.3, held by the compiler: docs/MISRA.md).
@@ -134,23 +129,6 @@ CONDITIONS = '-fcondition-coverage'
 def conditioned(cc):
     """Whether compiler `cc` counts a decision's conditions (CONDITIONS)."""
     return subprocess.run([cc, CONDITIONS, '-x', 'c', '-fsyntax-only', os.devnull], capture_output=True).returncode == 0
-
-
-def mujoco_headers():
-    """('-isystem', the directory MuJoCo's headers are included from, their version a define), beside its package -
-    wbc_world.c reads its data through them -, found without importing it; () where it is not installed. The
-    version is the library's digest's (`cached`): the path is the same through a pull that moves MuJoCo's pin
-    (host/requirements.txt), and a library built on the old headers would read the new one's data."""
-    import importlib.util
-    spec = importlib.util.find_spec('mujoco')
-    roots = list(spec.submodule_search_locations or ()) if spec is not None else []
-    found = sorted(h for r in roots for h in glob.glob(os.path.join(r, 'include', '**', MUJOCO_H), recursive=True))
-    if not found:
-        return ()
-    with open(found[0], encoding='utf-8', errors='replace') as f:
-        version = re.search(r'^#define\s+mjVERSION_HEADER\s+(\d+)', f.read(), re.M)
-    return ('-isystem', os.path.dirname(os.path.dirname(found[0])),
-            '-DMUJOCO_HEADER=%s' % (version.group(1) if version else ''))
 
 
 def _link_only(arg):
@@ -342,7 +320,7 @@ def cached(sources, includes, name, extra=(), heads=None):
                                '(setup.ps1 installs one)' % name)
         began = time.monotonic()
         made, warnings = build(cc, sources, includes, '%s_%d_%d' % (named(name), os.getpid(), threading.get_ident()), extra)
-        noted(lib, time.monotonic() - began)
+        noted(lib, time.monotonic() - began, list(sources), list(includes), name, list(extra))
         WARNED[name] = warnings
         told(lib, warnings)
         try:

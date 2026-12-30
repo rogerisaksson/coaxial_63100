@@ -12,7 +12,7 @@ import sysconfig
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import build, mujoco_built
 from tools.dev import cover, leak_audit, within
 
 #: What the vendor ships: ST's HAL and CMSIS, the core CubeMX generates.
@@ -138,7 +138,7 @@ def hosts():
     from tools.cores import fakeboard, held, native, se3
     fast = list(build.FAST)
     first = ['--include=' + rel(fast.pop(fast.index('-include') + 1), REPO)] if '-include' in fast else []
-    flags, mj = ['-std=c11'] + [f for f in fast if f != '-include'], build.mujoco_headers()
+    flags, mj = ['-std=c11'] + [f for f in fast if f != '-include'], mujoco_built.headers()
     packages = [sysconfig.get_path('include'), numpy.get_include()] + list(mj[1:2])
     told = first + [d[2:] for d in mj[2:]] + ['QUICK_NUMPY=' + numpy.__version__,
                                               'LIBM_QUICK_NUMPY=' + numpy.__version__]

@@ -190,11 +190,7 @@ jobs:
       - id: carried
         shell: bash
         working-directory: host
-        run: |
-          key="$(python tools/dev/carried.py key)"
-          echo "key=$key-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
-        env:
-          COAXIAL_ISA: ${{ steps.held.outputs.isa }}      # in the step's environment: a step's title names no set
+        run: echo "key=$(python tools/dev/carried.py key)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: build/hosttest
@@ -234,6 +230,13 @@ jobs:
         env:
           MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
           NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}   # Windows' numpy has none of them
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
+      # What this machine compiled, for the other instruction set its kind comes with too (host/tools/dev/other_set.py).
+      - if: always() && needs.workflow.outputs.carry
+        run: python tools/dev/other_set.py
+        shell: bash
+        working-directory: host
+        env:
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       - if: always() && needs.workflow.outputs.carry
         shell: bash
@@ -409,11 +412,7 @@ jobs:
       - id: carried
         shell: bash
         working-directory: host
-        run: |
-          key="$(python tools/dev/carried.py key)"
-          echo "key=$key-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
-        env:
-          COAXIAL_ISA: ${{ steps.held.outputs.isa }}      # in the step's environment: a step's title names no set
+        run: echo "key=$(python tools/dev/carried.py key)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: build/hosttest
@@ -445,6 +444,13 @@ jobs:
         env:
           MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
           NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
+      # What this machine compiled, for the other instruction set its kind comes with too (host/tools/dev/other_set.py).
+      - if: always() && env.CARRY && !matrix.alone
+        run: python tools/dev/other_set.py
+        shell: bash
+        working-directory: host
+        env:
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       - if: always() && env.CARRY && !matrix.alone
         shell: bash
@@ -543,7 +549,6 @@ jobs:
           [ ${#tars[@]} -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
           python3 host/tools/dev/carried.py union build/hosttest "${tars[@]}"
           echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
-          printf '%s\n' "${tars[@]}" > "$RUNNER_TEMP/tars"
       - if: steps.laid.outputs.key
         uses: actions/cache/save@v6
         with:
@@ -554,28 +559,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: set-${{ steps.laid.outputs.key }}
-          path: build/hosttest
-          retention-days: 3
-      # The builds of the platform's other processor, where its machines came with two: an entry of their own.
-      - id: other
-        if: steps.laid.outputs.key
-        shell: bash
-        env:
-          KEY: ${{ steps.laid.outputs.key }}
-        run: |
-          rm -rf build/hosttest && mapfile -t tars < "$RUNNER_TEMP/tars"
-          python3 host/tools/dev/carried.py union build/hosttest --but "$KEY" "${tars[@]}"
-          [ ! -f build/hosttest/carried.key ] || echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
-      - if: steps.other.outputs.key
-        uses: actions/cache/save@v6
-        with:
-          path: build/hosttest
-          key: ${{ steps.other.outputs.key }}-${{ github.run_id }}
-          enableCrossOsArchive: true
-      - if: steps.other.outputs.key
-        uses: actions/upload-artifact@v7
-        with:
-          name: set-${{ steps.other.outputs.key }}
           path: build/hosttest
           retention-days: 3
       - if: matrix.platform == 'x86-64'

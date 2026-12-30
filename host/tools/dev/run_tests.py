@@ -175,8 +175,8 @@ class _Tally:
               % (mark, self.passed + self.failed + skipped, self.passed,
                  mark, skipped, self.failed, len(self.crashed), self.ran, len(ALL_SUITES)), flush=True)
         built = kept_libs.compiled(kept_libs.OUT, self.began)
-        print('C: %d libraries compiled, %.0f s of it%s' % (len(built), sum(s for _name, s in built),
-                                                          ': ' + ', '.join(name for name, _s in built) if built else ''), flush=True)
+        print('C: %d libraries compiled, %.0f s of it%s' % (len(built), sum(made.seconds for made in built),
+                                                          ': ' + ', '.join(made.file for made in built) if built else ''), flush=True)
         for line in self.failing:
             print('  ' + line, flush=True)
         if self.failed and any(line.split(':')[0] in NEEDS_BOARD for line in self.failing):

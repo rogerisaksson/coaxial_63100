@@ -384,10 +384,10 @@ def test_a_header_beside_its_source_builds_anew(report, _lib):
 
 
 def test_mujoco_s_version_is_a_flag(report, _lib):
-    """The builder's MuJoCo flags (tools.cores.build.mujoco_headers): its headers' version is one, so the robot's
+    """The builder's MuJoCo flags (tools.cores.mujoco_built.headers): its headers' version is one, so the robot's
     whole-body core, which reads MuJoCo's data through them, is built anew as a pull moves MuJoCo's pin."""
-    from tools.cores.build import mujoco_headers
-    flags = mujoco_headers()
+    from tools.cores import mujoco_built
+    flags = mujoco_built.headers()
     if not flags:
         print('  no MuJoCo here: no flags of it')
         return

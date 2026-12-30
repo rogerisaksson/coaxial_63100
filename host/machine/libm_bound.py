@@ -52,7 +52,7 @@ def bind(mj):
     """[names] of NAMES whose imports in `mj`'s shared library now call the robot's libm."""
     here = os.path.dirname(mj.__file__)
     if sys.platform == 'win32':
-        from tools.cores.build import MUJOCO_DLL
+        from tools.cores.mujoco_built import MUJOCO_DLL
         return _pe(os.path.join(here, MUJOCO_DLL), _ours())
     if sys.platform == 'darwin':
         from machine import libm_macho

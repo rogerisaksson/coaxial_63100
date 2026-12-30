@@ -288,11 +288,11 @@ def _la_fanalyzed(cc, workers, mj_flags):
 
 def check_c_static(jobs=None):
     """Run parallel `cppcheck` and `gcc -c -O1 -fanalyzer` across all first-party C11 files."""
-    from tools.cores import build
+    from tools.cores import build, mujoco_built
     workers = max(1, jobs or min(24, os.cpu_count() or 2))
     cpp_rc, cpp_hits = _la_run_cppcheck(workers)
     cc = build.find_cc()
-    gcc_hits, compiled = _la_fanalyzed(cc, workers, build.mujoco_headers()) if cc is not None else ({}, 0)
+    gcc_hits, compiled = _la_fanalyzed(cc, workers, mujoco_built.headers()) if cc is not None else ({}, 0)
     return {'cppcheck_rc': cpp_rc, 'cppcheck': cpp_hits, 'gcc': cc,
             'gcc_compiled': compiled, 'fanalyzer': gcc_hits}
 

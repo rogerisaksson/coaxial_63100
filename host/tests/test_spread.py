@@ -17,7 +17,7 @@ from tools.dev import spread as _spread
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import spread_given_kit
-from spread_handed_kit import test_a_commit_s_set_is_handed_on
+from spread_handed_kit import test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets
 from spread_machines_kit import SEEDS, test_a_runner_is_laid_by_runners, test_the_machines_end_together
 
 PYTHONS = ['3.12', '3.14']
@@ -200,8 +200,8 @@ def test_a_run_carries_what_it_built(report):
             for name, said in (('carried.key', kind), ('wbc_%012x.so' % k, kind)):
                 with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
                     f.write(said)
-        kinds = [[os.path.basename(f) for f in carried.alike(folders, but)] for but in (None, 'avx2')]
-        other = carried.union(os.path.join(top, 'other'), folders, but='avx2')
+        kinds = [os.path.basename(f) for f in carried.alike(folders)]
+        other = carried.union(os.path.join(top, 'other'), folders)
     report.check("of each library's kind those in use with what their builds warned - one name's two sets of flags both, one "
                  "left days ago for other code not -, none too old, nothing half-built, no process's own nor one with no digest, each "
                  "Python's own extension, the rest kept", laid == [
@@ -211,8 +211,8 @@ def test_a_run_carries_what_it_built(report):
                      'wbc_bbbbbbbbbbbb.so.warnings'], laid)
     report.check('past its room a set keeps the libraries last used, and every other file', len(tight) < len(laid)
                  and 'native_1.flags' in tight and 'isa_cccccccccccc.so' not in tight and 'quick_cp314_bbbbbbbbbbbb.so' in tight, tight)
-    report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold, then of the next",
-                 kinds == [['0', '2'], ['1']] and other == ['carried.key', 'wbc_%012x.so' % 1], (kinds, other))
+    report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold", kinds == ['0', '2']
+                 and other == ['carried.key', 'wbc_%012x.so' % 0, 'wbc_%012x.so' % 2], (kinds, other))
     stem = carried.key().split('-')
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',
@@ -300,7 +300,7 @@ def test_a_slow_software_opengl_alone_draws_few_frames(report):
                                                            else (True, False, [])) for p in seen), (sorted(few), seen))
 
 
-ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_a_commit_s_set_is_handed_on, test_every_suite_visits_every_platform, test_the_machines_end_together,
+ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_runner_is_laid_by_runners, test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
           test_a_scarce_platform_is_asked_for_first, test_a_slow_software_opengl_alone_draws_few_frames)
 

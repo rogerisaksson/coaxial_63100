@@ -2,7 +2,7 @@
 """The robot's C a gate job built, carried to the runs after it by each library's digest.
 
     python tools/dev/carried.py key                 # this machine's cache key's stem: its system, its processor, its compiler
-    python tools/dev/carried.py union OUT [--but KEY] TAR ...   # the jobs' builds in one folder: each library's newest, none too old
+    python tools/dev/carried.py union OUT TAR ...   # the jobs' builds in one folder: each library's newest, none too old
 
 A library's file is named by the digest of its sources, its headers and its flags (`tools.cores.build.library_path`),
 so one laid by an earlier run is the one this run would build, as long as the compiler is the same: the key says
@@ -67,16 +67,14 @@ def unpacked(tars, into):
     return out
 
 
-def alike(folders, but=None):
-    """Those of `folders` one kind of machine built: of the keys they hold (KEYED), `but` left out, the one most of them
-    do, the first by name of two that as many hold. Laid together, x86-64 Windows' builds and arm64's went into one entry
+def alike(folders):
+    """Those of `folders` one kind of machine built: of the keys they hold (KEYED), the one most of them do, the first by name of two that as many hold. Laid together, x86-64 Windows' builds and arm64's went into one entry
     by the key of the later, each library's newest whosever it was, and x86-64 Windows built its own anew every run."""
     keys = {}
     for folder in folders:
         path = os.path.join(folder, KEYED)
         with open(path if os.path.isfile(path) else os.devnull, encoding='utf-8') as f:
             keys.setdefault(f.read().strip(), []).append(folder)
-    keys.pop(but, None)
     return max(sorted(keys.items()), key=lambda kept: len(kept[1]))[1] if keys else []
 
 
@@ -94,12 +92,12 @@ def _handed(folders):
                 yield name, path, os.path.getmtime(path), library.group(1) if library else name
 
 
-def union(out, folders, but=None, most_b=CARRIED_B):
+def union(out, folders, most_b=CARRIED_B):
     """`folders`' libraries in `out`, those of one kind of machine (`alike`): of each library's kind those last used within
     BESIDE_S of the newest, in `most_b` bytes the last used; and every other file each folder holds (`_handed`), the newest.
     The names laid, sorted."""
     newest, latest = {}, {}
-    for name, path, at, kind in _handed(alike(folders, but)):
+    for name, path, at, kind in _handed(alike(folders)):
         latest[kind] = max(latest.get(kind, at), at)
         if newest.get(name, ('', -1.0, kind))[1] < at:
             newest[name] = (path, at, kind)
@@ -164,9 +162,8 @@ def main(argv=None):
         return 0
     if words[:1] == ['union'] and len(words) >= 3:
         import tempfile
-        but, tars = (words[3], words[4:]) if words[2] == '--but' else (None, words[2:])
         with tempfile.TemporaryDirectory() as into:
-            laid = union(words[1], unpacked(tars, into), but=but)
+            laid = union(words[1], unpacked(words[2:], into))
         print('carried: %d files in %s' % (len(laid), words[1]))
         return 0
     if words[:1] == ['pack-meshes'] and len(words) == 3:
@@ -179,7 +176,7 @@ def main(argv=None):
             laid = union_meshes(words[1], unpacked(words[2:], into))
         print('carried: %d mesh files in %s' % (len(laid), words[1]))
         return 0
-    print('usage: carried.py key | union OUT [--but KEY] TAR ... | pack-meshes SRC TAR | union-meshes OUT TAR ...',
+    print('usage: carried.py key | union OUT TAR ... | pack-meshes SRC TAR | union-meshes OUT TAR ...',
           file=sys.stderr)
     return 2
 

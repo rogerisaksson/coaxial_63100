@@ -20,6 +20,10 @@ CORES = (
     # The one way to a core that has a twin, and this interpreter's own laid before the rest.
     ('host/tools/cores/found.py',              (STRUCTURE, LIBM, QUICK, PLATFORM, *VIEWS)),
     ('host/tools/cores/first.py',              (STRUCTURE, LIBM, SETUP)),
+    ('host/tools/cores/ccode.py',              (STRUCTURE, SETUP, LIBM, VECTORIZED)),
+    ('host/tools/cores/kept_libs.py',          (STRUCTURE, SETUP, CONTAINER_RELAY)),
+    ('host/tools/cores/shelf.py',              (STRUCTURE, SETUP)),
+    ('host/tools/cores/mujoco_built.py',       (STRUCTURE, WORLD_CORE, WBC_CORE, VECTORIZED)),
     ('host/tools/cores/arrays.py',             (STRUCTURE, WBC_CORE, LEAP)),
     ('host/tools/cores/motion.py',             (STRUCTURE, WBC_CORE, PORTED)),
     ('host/tools/cores/step.py',               (STRUCTURE, WBC_CORE, PORTED, QUICK)),

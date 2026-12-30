@@ -31,4 +31,21 @@ def test_a_commit_s_set_is_handed_on(report):
                  and new == 1 and left == 'here', (handed.newest(given, 'a1'), new, left))
     report.check('gate.yml asks for it in each job with suites and uploads each set it saves, its token let read the runs',
                  gate.count('tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA"') == 2
-                 and gate.count('          name: set-${{ steps.') == 3 and '\n  actions: read ' in gate)
+                 and gate.count('          name: set-${{ steps.') == 2 and '\n  actions: read ' in gate)
+
+
+def test_a_library_is_built_for_both_sets(report):
+    """`tools.dev.other_set`: what a machine compiled for AVX2 is asked for with AVX-512's flags in their place, and the other
+    way; one of no set's is every machine's. One key holds both, and gate.yml builds the other's once the suites are done."""
+    from tools.cores import build
+    from tools.dev import carried, other_set
+    gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
+    two, five = (build.TARGETS[isa] for isa in ('avx2', 'avx512'))
+    flags = ['-O2', '-ffp-contract=off', *two, '-DK=1']
+    other = other_set.turned(flags, two, five)
+    report.check('the one set in the place of the other, and back', other == ['-O2', '-ffp-contract=off', *five, '-DK=1']
+                 and other_set.turned(other, five, two) == flags and other_set.turned(['-O2'], two, five) is None, other)
+    after = [job.find('tools/dev/other_set.py') < job.find('-C build hosttest') for job in gate.split('run: python tools/dev/run_tests.py --offline --on')[1:]]
+    report.check('one key for both, the other set built after the suites and before the builds are kept',
+                 'key=$(python tools/dev/carried.py key)' in gate and 'avx' not in carried.key() and all(after)
+                 and gate.count('tools/dev/other_set.py') >= 2, after)

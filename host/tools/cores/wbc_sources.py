@@ -2,7 +2,7 @@
 import os
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import build, mujoco_built
 
 #: The robot's C law, its eyes' classes and wholes (wbc_classes.c, wbc_wholes.c), its harnesses, the bus it answers
 #: on, and the SE(3) core's friction its world's contacts take (wbc_world.c: se3_rubs, se3_kept).
@@ -19,4 +19,4 @@ INCLUDES = [os.path.join(REPO, *folder) for folder in (('wbc', 'inc'), ('modbus'
 #: host's own instruction sets (`build.native`), with no errno branch on sqrt and non-trapping comparisons (no fenv
 #: anywhere): nothing contracted, a loop's elements four or eight at once are the same bits.
 FLAGS = (('-O2', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
-         + ('-fno-builtin-sin', '-fno-builtin-cos') + build.mujoco_headers())
+         + ('-fno-builtin-sin', '-fno-builtin-cos') + mujoco_built.headers())
