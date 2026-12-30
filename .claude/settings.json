@@ -9,6 +9,12 @@
             "command": "python -X utf8 \"$CLAUDE_PROJECT_DIR/host/tools/dev/relay_first.py\"",
             "timeout": 10,
             "statusMessage": "Suites on the relay"
+          },
+          {
+            "type": "command",
+            "command": "python -X utf8 \"$CLAUDE_PROJECT_DIR/host/tools/dev/solver_first.py\"",
+            "timeout": 10,
+            "statusMessage": "A mesh checked before it is solved"
           }
         ]
       }

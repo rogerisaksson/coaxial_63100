@@ -62,9 +62,9 @@ def test_a_strip_bends_and_twists_as_theory_has_it(report):
     report.check('it twists as a thin strip does, less what its clamped end holds', 0.85 < twist / thin < 1.0, '%.4f of %.4f rad' % (twist, thin))
 
 
-#: A square tube, m: its side, its length, its wall; the film over its far end that holds its shape and lets it warp; the
-#: moment about it, N m.
-SIDE, TUBE, WALL, FILM, MOMENT = 0.04, 0.3, 0.001, 0.0002, 20.0
+#: A square tube, m: its side, its length, its wall, how wide it is slit; the film over its far end that holds its shape and lets it
+#: warp; the moment about it, N m.
+SIDE, TUBE, WALL, SLIT, FILM, MOMENT = 0.04, 0.3, 0.001, 2e-5, 0.0002, 20.0
 
 
 def _turned(slit, n=6, rows=24):
@@ -72,7 +72,7 @@ def _turned(slit, n=6, rows=24):
     import numpy as np
     from tools.render import shells
     way = [(k * SIDE / n, 0.0) for k in range(n)] + [(SIDE, k * SIDE / n) for k in range(n)]
-    ring = np.array(way + [(SIDE - x, SIDE - y) for x, y in way] + way[:1] * slit)
+    ring = np.array(way + [(SIDE - x, SIDE - y) for x, y in way] + [(0.0, SLIT)] * slit)
     m, last, middle = len(ring), rows * len(ring), np.array([0.5 * SIDE, 0.5 * SIDE])
     points = [(x, y, z) for z in np.linspace(0.0, TUBE, rows + 1) for x, y in ring] + [(*middle, TUBE)]
     cells = [cell for i in range(rows) for j in range(4 * n) for a, b in [(i * m + j, i * m + (j + 1) % m)]

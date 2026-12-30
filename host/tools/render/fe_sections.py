@@ -104,6 +104,8 @@ def _twist(inside, smooth, pitch, window):
     from scipy import ndimage, sparse
     from scipy.sparse.linalg import spsolve
     from scipy.spatial import KDTree
+    from tools.render import mesh_checked
+    mesh_checked.raster(inside)
     labelled: Any = ndimage.label(ndimage.binary_fill_holes(inside) & ~inside)
     holes, lids = labelled
     count, own = int(inside.sum()), np.argwhere(inside)

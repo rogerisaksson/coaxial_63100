@@ -19,6 +19,7 @@ import numpy as np
 
 from machine.errors import MachineError
 from tools.dev import background
+from tools.render import mesh_checked
 
 #: The turn about a triangle's normal, that its own plane has no stiffness for, is held by this share of G t A.
 DRILLED = 1e-3
@@ -164,8 +165,9 @@ class Frame:
         np.add.at(self.mass, np.asarray(nodes, int), (kg, about))
 
     def laid(self):
-        """(its stiffness, its lumped masses a way)."""
+        """(its stiffness, its lumped masses a way), once its mesh is one sound frame (`mesh_checked.frame`)."""
         from scipy.sparse import coo_matrix
+        mesh_checked.frame(self.points, [skin[0] for skin in self.skins], [pairs for pairs, _across in self.rods])
         rows, cols, values = (np.concatenate([t[k] for t in self.ties]) for k in range(3))
         n = 6 * len(self.points)
         return coo_matrix((values, (rows, cols)), shape=(n, n)).tocsc(), np.repeat(self.mass, 3, 1).reshape(-1) + 1e-12

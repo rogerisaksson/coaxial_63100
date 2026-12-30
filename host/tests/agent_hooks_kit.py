@@ -14,6 +14,15 @@ TOLD = {
         ({'tool_name': 'Bash', 'tool_input': {'command': 'python -X utf8 host/tools/dev/run_tests.py --file test_floor.py'}},
          {'tool_name': 'Bash', 'tool_input': {'command': 'git add host/tools/dev/ci.py host/tests/test_floor.py'}}),
     ),
+    'solver_first.py': (
+        ({'tool_name': 'Bash', 'tool_input': {'command': "python -X utf8 - <<'E'\nfrom scipy.sparse.linalg import splu\nsplu(k).solve(f)\nE"}},
+         {'tool_name': 'PowerShell', 'tool_input': {'command': 'python -c "import gmsh; gmsh.initialize()"'}},
+         {'tool_name': 'Bash', 'tool_input': {'command': 'cd /c/x && ccx bracket'}}),
+        ({'tool_name': 'Bash', 'tool_input': {'command': "python - <<'E'\nfrom scipy.sparse.linalg import splu\nfrom tools.render import mesh_checked\nmesh_checked.bricks(p, t, held)\nsplu(k)\nE"}},
+         {'tool_name': 'Bash', 'tool_input': {'command': 'grep -rn "from scipy.sparse.linalg import splu" host/tools'}},
+         {'tool_name': 'Bash', 'tool_input': {'command': 'python -X utf8 host/tools/render/face_plates.py'}},
+         {'tool_name': 'Bash', 'tool_input': {'command': 'python -X utf8 host/tools/render/topo_solve.py; echo done with gmsh'}}),
+    ),
     'state_header.py': (
         ({'last_assistant_message': 'The robot stands.'}, {'last_assistant_message': '[STATE 9: DREAM]\n\nThe robot stands.'}),
         ({'last_assistant_message': '[STATE 1: BASELINE]\n\nThe robot stands.'}, {'last_assistant_message': '**[STATE 4: FALSIFICATION]** Done.'},

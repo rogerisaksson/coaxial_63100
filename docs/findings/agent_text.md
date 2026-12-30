@@ -35,6 +35,7 @@ in fifty comes that far.
 | how to set up a machine | 25 lines | `setup.ps1 -Check` |
 | 20 invariants to answer yes to | 45 lines | types, MISRA, parity, layering and leaks have their suites; the rest were answered by no one |
 | a blocked command is put in a script another program runs | an axiom | dropped: what is blocked is not done another way |
+| no finite elements on a mesh that was not validated first | said again and again, and forgotten | `mesh_checked.py` in the solvers, `solver_first.py` before a command, the commit's rule; and in words |
 
 Every rule of the commit's is told its breach in `tests/commit_rules_kit.py` and
 has to refuse it, saying what to do instead. A rule gone blind would need its

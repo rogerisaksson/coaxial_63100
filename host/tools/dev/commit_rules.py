@@ -11,7 +11,7 @@ import os
 
 from tools.dev import (
     arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, machines, magic_static,
-    measured, memory_static, module_names, named, once, schemes, signed, stepped, suite_names, token_budget, wire_map,
+    measured, memory_static, module_names, named, once, schemes, signed, solver_first, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
 
@@ -149,6 +149,14 @@ def _held(items):
                   ['%s:%d %s' % row for row in memory_static.finds((p, text) for p, _t, text in items)])
 
 
+def _solved(items):
+    unchecked = [(p, solver_first.brought(text)) for p, _t, text in items
+                 if p.startswith(memory_static.FOLDERS) and p.endswith('.py') and os.path.basename(p) not in solver_first.APART]
+    return listed('a solver brought in with no check of its mesh before it - no finite elements on a mesh that has not been validated: solve through '
+                  'topo_solve.moved or shells.Frame, or call tools.render.mesh_checked before a matrix is laid (tools/dev/solver_first.py)',
+                  ['%s: %s' % row for row in unchecked if row[1]])
+
+
 def _suites(items):
     bare = ['%s:%d %r' % row for row in suite_names.finds((p, text) for p, _t, text in items)]
     laid = any(p.startswith(suite_names.LAYS) for p, _t, _x in items) and suite_names.stale()
@@ -176,7 +184,7 @@ def _walked(items):
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named, _persons, _signed)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _held, _sown, _stepped, _arity, _wire,
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _held, _solved, _sown, _stepped, _arity, _wire,
          _walked)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (

@@ -20,6 +20,8 @@ SAMPLES = {
                'import json\ndef f(p):\n    with open(p) as h:\n        return json.load(h)\n'),
     '_held': ('host/tools/sim/x.py', 'from scipy.sparse.linalg import splu\ndef f(a, b):\n    return splu(a).solve(b)\n',
               'from scipy.sparse.linalg import splu\nfrom tools.dev import background\ndef f(a, b):\n    background.capped()\n    return splu(a).solve(b)\n'),
+    '_solved': ('host/tools/sim/x.py', 'from scipy.sparse.linalg import splu\ndef f(a, b):\n    return splu(a).solve(b)\n',
+                'from scipy.sparse.linalg import splu\nfrom tools.render import mesh_checked\ndef f(p, t, held, a, b):\n    mesh_checked.bricks(p, t, held)\n    return splu(a).solve(b)\n'),
     '_sown': ('host/tools/sim/x.py', 'import numpy as np\nrng = np.random.default_rng(1)\nx = rng.uniform(0.0, 1.0)\n',
               'import numpy as np\nfrom machine import sown\nrng = np.random.default_rng(1)\nx = sown.uniform(rng, 0.0, 1.0)\n'),
     '_walked': ('host/machine/rig/x.py', 'class Door:\n    def shut(self):\n        if not self.locked:\n            self.closed, self.locked = True, None\n'

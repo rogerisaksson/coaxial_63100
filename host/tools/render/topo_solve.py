@@ -10,8 +10,8 @@ FE_GPU set to 1 and a card that answers (`host/requirements-gpu.txt`), the same 
 matrix laid - each voxel's 24 x 24 stiffness gathered, applied and scattered - in a few arrays the size of the mesh.
 
 A factorised matrix fills: the knee's spigot held 4.3 GB at 2 mm and 9.9 at 1.5, all of a desk's at 1, where these steps hold 38 kB a voxel. What no
-step can solve is refused, told: a freedom nothing stiffens - Jacobi's step divides by it -, a load that is no number, an answer STEPS_MOST steps
-did not reach, which was read as one.
+step can solve is refused, told: a mesh that is no one sound body, held (`mesh_checked.bricks`, before anything is laid), a freedom nothing stiffens -
+Jacobi's step divides by it -, a load that is no number or that pulls at nothing, an answer STEPS_MOST steps did not reach, which was read as one.
 """
 from machine.errors import MachineError
 from tools.dev import background
@@ -30,6 +30,10 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
     background.capped()
     import numpy as np
     from scipy.sparse import coo_matrix, diags
+    from tools.render import mesh_checked
+    held = np.ones(basis.N, bool)
+    held[free] = False
+    mesh_checked.bricks(basis.mesh.p.T, basis.mesh.t.T, held[basis.nodal_dofs].T, 'this piece')
     card = _card()
     if card is not None:                                 # on the card, no matrix laid (`FE_GPU`, `_on_card`)
         return _on_card(card, basis, k0, young, loads, free, starts, also=also)
@@ -81,6 +85,9 @@ def _solvable(loose, loads):
     lost = [k for k, f in enumerate(loads) if not np.isfinite(f).all()]
     if lost:
         raise MachineError('refused: the loads %s are no numbers: what they were divided by was nought' % lost)
+    idle = [k for k, f in enumerate(loads) if not np.any(f)]
+    if idle:
+        raise MachineError('refused: the loads %s pull at nothing that can move: a patch with no voxel left? The piece would read as holding for ever' % idle)
 
 
 def _on_card(card, basis, k0, young, loads, free, starts, *, also):
@@ -118,8 +125,11 @@ def _on_card(card, basis, k0, young, loads, free, starts, *, also):
         z = inverse * r
         p, rz, goal = z.copy(), float(r @ z), 1e-4 * float(cp.linalg.norm(b))
         for _step in range(STEPS_MOST):
-            if float(cp.linalg.norm(r)) <= goal:
+            left = float(cp.linalg.norm(r))
+            if left <= goal:
                 break
+            if not left < np.inf:
+                raise MachineError('refused: the steps lost their numbers: a singular mesh, or a load without end')
             q = stiff(p)
             step = rz / float(p @ q)
             x += step * p

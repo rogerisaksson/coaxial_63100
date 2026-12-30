@@ -52,6 +52,8 @@ became: `docs/findings/agent_text.md`.
   so that nothing in it is free to move, every number finite, its size counted
   before memory is asked for. One that fails is refused, never mended by hand or
   solved anyway: by the user's count such a mesh has stopped the machine ten times.
+  `host/tools/render/mesh_checked.py` holds it, the tree's solvers ask it, a hook
+  and the commit stop what goes round it.
 - A part is made by solid modelling (`tools.render.cad`): sketches, extrusions,
   cuts, unions that join in volume. No loose polygons or triangles laid to look
   like a part. What was neither read nor reckoned is not made up.

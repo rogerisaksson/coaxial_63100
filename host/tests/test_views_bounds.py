@@ -66,6 +66,49 @@ def test_what_is_thrown_far_off_is_refused_before_it_is_laid(report):
     report.check('a room of 64 000 million cells: refused', isinstance(many[0], str) and many[1] < REFUSED_MB, many)
 
 
+def _cube(at=(0.0, 0.0, 0.0)):
+    """A cube of 1 as twelve triangles, a corner of it at `at`."""
+    import numpy as np
+    corner = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)], float) + at
+    sides = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+    return np.array([corner[[side[0], *side[k:k + 2]]] for side in sides for k in (1, 2)])
+
+
+def test_no_broken_mesh_is_solved(report):
+    """`mesh_checked`: a surface that is open, falls in two, touches itself at an edge or a corner, is turned about or holds a face of no area, a mesh of bricks
+    in two bodies, joined by an edge alone or held by too little, a frame with a seam or a loose node: each is refused by name; the whole ones pass. Each
+    solver of the tree asks it before it lays a matrix."""
+    import numpy as np
+    from skfem import MeshHex
+    from tools.render import mesh_checked, shells
+    whole = _cube()
+    skins = {'open': whole[1:], 'turned about': np.concatenate([whole[:1, ::-1], whole[1:]]), 'inside out': whole[:, ::-1], 'two apart': np.concatenate([whole, _cube((3.0, 0.0, 0.0))]),
+             'touching at a corner': np.concatenate([whole, _cube((1.0, 1.0, 1.0))]), 'touching at an edge': np.concatenate([whole, _cube((1.0, 1.0, 0.0))]),
+             'of no numbers': whole * np.nan, 'with a flat face': np.concatenate([whole, [[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)]]]), 'of no face': whole[:0]}
+    said = {name: _asked(mesh_checked.surface, tris)[0] for name, tris in skins.items()}
+    report.check('a surface that closes no one solid is refused, a whole one passes', all(isinstance(s, str) and s.startswith('refused: ') for s in said.values())
+                 and len(mesh_checked.surface(whole)) == len(whole), said)
+    block = MeshHex.init_tensor(*(np.arange(5.0),) * 3)
+    middle = block.p[:, block.t].mean(axis=1)
+
+    def bricks(keep, held=lambda p: p[:, 2] == 0.0):
+        mesh = block.remove_elements(np.nonzero(~keep)[0])
+        corners, own = np.unique(mesh.t, return_inverse=True)
+        points = block.p.T[corners]
+        return _asked(mesh_checked.bricks, points, own.reshape(mesh.t.shape).T, np.repeat(held(points)[:, None], 3, axis=1))[0]
+    every = np.ones(middle.shape[1], bool)
+    meshes = {'two apart': bricks((middle[2] < 1.0) | (middle[2] > 2.0)), 'joined by an edge': bricks((middle[0] < 2.0) == (middle[2] < 2.0)), 'held by nothing': bricks(every, lambda p: p[:, 0] > 9.0),
+              'held at a corner': bricks(every, lambda p: ~p.any(axis=1)), 'held along a line': bricks(every, lambda p: ~p[:, :2].any(axis=1))}
+    report.check('a mesh of bricks that is no one held body is refused, a whole one passes', all(isinstance(s, str) for s in meshes.values()) and bricks(every) is None, meshes)
+    sheet = np.array(((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+    frames = {}
+    for name, cells in (('a seam not joined', ((0, 1, 2), (4, 3, 5))), ('a loose node', ((0, 1, 2), (1, 3, 2)))):
+        frame = shells.Frame(sheet)
+        frame.shell(cells, 0.001, (7e10, 2.6e10, 0.3))
+        frames[name] = _asked(frame.modes, 1)[0]
+    report.check('a frame that falls apart is refused as it is solved', all(isinstance(s, str) and s.startswith('refused: ') for s in frames.values()), frames)
+
+
 def test_triangles_of_every_size_are_tried_alike(report):
     """`clips.crossed` over triangles from 2 mm to 3 m across counts what every pair tried counts, and asks for no more where they are large: on one
     grid of 6 mm one 5 m across marked 580 million cells. One that is no number is refused."""
@@ -127,7 +170,7 @@ def test_what_no_step_solves_is_refused(report):
     report.check('the same piece, held and loaded, answers', not isinstance(sound, str) and np.isfinite(sound[0]).all(), type(sound).__name__)
 
 
-ROSTER = [test_what_is_thrown_far_off_is_refused_before_it_is_laid, test_triangles_of_every_size_are_tried_alike,
+ROSTER = [test_what_is_thrown_far_off_is_refused_before_it_is_laid, test_no_broken_mesh_is_solved, test_triangles_of_every_size_are_tried_alike,
           test_the_spigots_elements_are_solved_in_little, test_what_no_step_solves_is_refused]
 
 
