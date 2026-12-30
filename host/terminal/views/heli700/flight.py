@@ -11,7 +11,7 @@ warmed on it, then the 16-gate course (`machine.aircraft.course`). The loop is t
 from typing import Any
 
 from machine.aircraft import compile as aircraft_compile, flightpack, heli700, pull, sweep
-from machine.aircraft.heli700 import scraped
+from machine.aircraft.heli700 import scraped, wide
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import observers, reset, struck
@@ -20,10 +20,11 @@ from terminal.views.quad.flight import observers, reset, struck
 ROTORS = tuple(name for name, _model in heli700.DRIVES)
 #: What each turns, as the page's LINKING counts them: a rotor.
 KIND = hflight.KIND
-#: The page's flights: the 3D routine first, its blades down the runway after its sweep and round its pad before its last climb, then the course.
-CARD = scraped.on_pad(sweep.opened(heli700.CARD, heli700.SWEEP)) + heli700.COURSE_CARD
-#: What of its own pack each takes (`quad.flight.NEEDS`): by flight 0.155 and 0.066, and a tenth over.
-NEEDS = (0.17, 0.073)
+#: The page's flights: the 3D routine first, its blades down the runway after its sweep, wide and fast past the spectator, and round its pad before its
+#: last climb, then the course.
+CARD = scraped.on_pad(wide.opened(sweep.opened(heli700.CARD, heli700.SWEEP))) + heli700.COURSE_CARD
+#: What of its own pack each takes (`quad.flight.NEEDS`): by flight 0.202 and 0.066, and a tenth over.
+NEEDS = (0.222, 0.073)
 
 
 def _none():

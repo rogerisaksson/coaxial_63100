@@ -95,6 +95,31 @@ the pad on its back, before it climbs 12 m in a second still on its back.
   2.7 m. Told twice as deep and stood lower, a tip is on the pad 50 to 80 % of
   the way, 34 mm deep at the most.
 
+## Past the spectator
+
+The spectator stands 10 m off the runway's line, and what a figure's tone does is
+what the helicopter does toward them and from them. The funnels went round 3.5 m
+at 12 m/s, the tic-toc down the runway at 6 (`doppler`, cents, a halftone 100):
+
+| | was | now |
+| --- | --- | --- |
+| a funnel | -61 to +67 | -107 to +114, 28 m across at 21 m/s, twice round |
+| a tic-toc down the runway | -23 to +14 | -74 to +100, 21 m/s in, 14 out |
+| a dash back up it | none | -72 to +111, 24 m/s |
+
+`wide.py` lays them, 5.5 m from the spectator at the nearest; `test_heli700_flown.py`
+holds them in a gusty and a turbulent air.
+
+- A tic-toc has its cyclic at its stop for the rocking alone. Asked along the
+  runway from a stand it came to 3 m/s in five seconds; flown into at 21 it
+  carries that past, and is asked no more than its drag leaves.
+- A ring told by the clock ran away from the helicopter: come to in 1.7 s the
+  drive's 90 A were not enough, the head lost 15 % of its turns, and the law chased
+  a point long gone, out to 32 m and into the ground. Told by where the
+  helicopter is, and come to in 2.6 s, it holds within 0.6 m.
+- Rings of 24 m at 21.5 m/s, 3.9 g, left the board so hot that the course ended
+  in its first lap. At 28 m and 21 m/s, 3.2 g, both laps are flown.
+
 ## The sides
 
 Two prints 10 mm thick, 196 g each, shaped by eight loads (`heli_plate.py`, the

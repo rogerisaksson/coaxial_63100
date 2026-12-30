@@ -25,6 +25,9 @@ TAIL_MOST, AT_STOP = 0.85, 0.10
 TOUCHES, RINGED, PAD_HALF_M, CLIMBED_M, STOPPED_M = 3, 0.4, 1.2, 10.0, 0.05
 #: What of a cyclic or a tail its law may come to think it has more or less than it has, a share.
 LEARNT = 0.15
+#: How far each figure flown past the spectator bends its tone at the least, coming and going, cents - a halftone is a hundred -, and how near them it may
+#: come, m.
+BENDS, NEAR_M = {'hurricane': (95.0, 95.0), 'funnel': (95.0, 95.0), 'tic-toc pass': (80.0, 55.0), 'dash': (90.0, 55.0)}, 4.5
 
 
 def _shown(air, seed):
@@ -34,7 +37,16 @@ def _shown(air, seed):
     from terminal.views.heli700 import flight
     show = flight.CARD[:len(flight.CARD) - len(heli700.COURSE_CARD)]
     return scraped_kit.flown(heli700, (*show, ('end', heli700.STUNTS['hover'], 9.0, 0.0, 'held')), air, seed, 'end', flight.fresh()['top'],
-                             more=lambda sky, core, ans: (math.hypot(*sky.mast), math.hypot(*ans.controls[1:3]), tuple(core.learnt[:3])), most_s=140.0)
+                             more=lambda sky, core, ans: (math.hypot(*sky.mast), math.hypot(*ans.controls[1:3]), tuple(core.learnt[:3])), most_s=165.0)
+
+
+def _bent(run):
+    """(how far the tone of a figure's `run` of rows is bent up and down to the spectator, cents, how near them it comes, m): a pass is 2 ms, read every tenth."""
+    from coaxial.audio.laws import C
+    from machine.aircraft.heli700 import wide
+    far = [math.dist(row[1:3], wide.SPOT_AT) for row in run[::10]]
+    cents = [-1200.0 * math.log2(1.0 + (b - a) / (0.02 * C)) for a, b in zip(far, far[1:])]
+    return max(cents), -min(cents), min(far)
 
 
 def _show(r, air, seed):
@@ -62,6 +74,10 @@ def _show(r, air, seed):
     r.check("its tips are on the runway in both runs and round the pad's ring, no deeper than they give",
             min(downs.values()) >= TOUCHES and on >= RINGED and off < PAD_HALF_M and 0.0 < deep < airframe.GRAZE_M,
             '%s times, %.0f %% of the ring %.2f m out at the most, %.0f mm deep' % (tuple(downs.values()), 100.0 * on, off, 1e3 * deep))
+    bends = {name: _bent(at[name]) for name in BENDS}
+    r.check('its rings, its long tic-toc and its dash bend its tone past the spectator, and none comes too near them',
+            all(came >= BENDS[name][0] and went >= BENDS[name][1] and near > NEAR_M for name, (came, went, near) in bends.items()),
+            ', '.join('%s +%.0f -%.0f cents, %.1f m off' % (name, *row) for name, row in bends.items()))
     up = at['rocket'][-1][3] - at['rocket'][0][3]
     r.check('it climbs on its back and falls to a stop over the pad', up > CLIMBED_M and min(row[3] for row in at['hold']) > STOPPED_M,
             '%.1f m in %.1f s; %.2f m over the pad' % (up, scraped.ROCKET_S, min(row[3] for row in at['hold'])))
