@@ -42,15 +42,15 @@ def split(faces, value):
     whole = (count == 0) | (count == 3)
     out, side = [faces[whole]], [count[whole] == 3]
     for lone in (1, 2):                                          # one corner over, or one under: it is brought first
-        mine = count == lone
-        f, w, o = faces[mine], v[mine], over[mine] if lone == 1 else ~over[mine]
+        mine, up = count == lone, lone == 1
+        f, w, o = faces[mine], v[mine], over[mine] if up else ~over[mine]
         first = np.argmax(o, axis=1)[:, None]
         turn = (first + np.arange(3)) % 3
         f, w = np.take_along_axis(f, turn[..., None], axis=1), np.take_along_axis(w, turn, axis=1)
         a, b, c = f.transpose(1, 0, 2)
         ab, ac = (a + (p - a) * (w[:, 0] / (w[:, 0] - q))[:, None] for p, q in ((b, w[:, 1]), (c, w[:, 2])))
         out += [np.stack([a, ab, ac], 1), np.stack([ab, b, c], 1), np.stack([ab, c, ac], 1)]
-        side += [np.full(len(f), lone == 1)] + [np.full(len(f), lone == 2)] * 2
+        side += [np.full(len(f), up)] + [np.full(len(f), not up)] * 2
     return np.concatenate(out), np.concatenate(side)
 
 

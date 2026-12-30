@@ -146,14 +146,10 @@ def poking():
     """[(a part, how far it is within the canopy's shell, mm; under nought, in it or out)]: those under it that the shell does not clear."""
     import numpy as np
     from tools.render import heli_canopy
-    out = []
-    for name, part in solids().items():
-        if name.startswith(HIDDEN):
-            at = cad.told(part.solid).reshape(-1, 3)
-            room = heli_canopy.room(at)[heli_canopy.covered(at)] - form.SHELL
-            if len(room) and hs.MM * float(np.min(room)) < NEAR_MM:
-                out.append((name, hs.MM * float(np.min(room))))
-    return sorted(out, key=lambda row: row[1])
+    hidden = {name: cad.told(part.solid).reshape(-1, 3) for name, part in solids().items() if name.startswith(HIDDEN)}
+    rooms = {name: heli_canopy.room(at)[heli_canopy.covered(at)] - form.SHELL for name, at in hidden.items()}
+    least = [(name, hs.MM * float(np.min(room))) for name, room in rooms.items() if len(room)]
+    return sorted([row for row in least if row[1] < NEAR_MM], key=lambda row: row[1])
 
 
 def travel():
