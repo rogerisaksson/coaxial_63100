@@ -84,9 +84,10 @@ def blocks():
 
 @functools.cache
 def board():
-    """{name: solid} of the board on its own middle. known(shape: its rim's four holes)."""
+    """{name: solid} of the board on its own middle; its files name no holes but the middle's: what holds it holds its rim.
+    known(shape: how round its coils' edges are)."""
     (side, high), low, r = parts.TERMINAL, parts.LAMINATE, parts.RADIUS
-    pcb = _up().circle(r).circle(parts.BORE).extrude(low).cut(_up(-1.0).polarArray(0.94 * r, 60.0, 360.0, 4).circle(1.6).extrude(4.0))
+    pcb = _up().circle(r).circle(parts.BORE).extrude(low)
     posts = [v for x, z in parts.PHASES + parts.SUPPLY for v in _up(low).center(x, -z).rect(side, side).extrude(high).edges('|Y').fillet(1.0).edges(
         '>Y').chamfer(0.5).cut(_up(low + 2.0).center(x, -z).circle(SCREW_R).extrude(high)).vals()]
     chips = [(*at, *parts.PACKAGE) for at in parts.SWITCHES] + [(*at, *parts.SHUNT) for at in parts.SHUNTS] + list(parts.CHIPS)
@@ -145,4 +146,4 @@ def boot(at, way, reach):
     room = _up(SCREWED - 1.0).circle(0.5 * PALM + 0.05).extrude(thick + 1.05 + 0.05).union(_up(SCREWED).circle(0.5 * HEAD + 0.1).extrude(thick + HIGH + 0.1))
     room = room.union(_up(SCREWED - 1.0).center(0.0, 0.5 * reach).rect(TUBE + 0.1, reach).extrude(TUBE - 0.3)).union(
         _up(foot - 6.0).center(0.0, reach).circle(r + 0.05).extrude(SCREWED + thick - foot + 6.0))
-    return _outward(cap.union(sleeve).cut(room), at, way)
+    return _outward(cap.union(sleeve).cut(room).cut(_lug(reach)[0]), at, way)

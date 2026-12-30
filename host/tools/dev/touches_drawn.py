@@ -1,6 +1,6 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
-from tools.dev.suites_named import (ERRANDS, GYNOID, RENDER, STRUCTURE, VIEWS_BARED, VIEWS_CLOTH, VIEWS_CLOTH_CORE,
+from tools.dev.suites_named import (BOARD_SINK, ERRANDS, FLEXED, GYNOID, RENDER, STRUCTURE, VIEWS_BARED, VIEWS_CLOTH, VIEWS_CLOTH_CORE,
                                     VIEWS_CLOTHES,
                                     VIEWS_FACE, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS,
                                     VIEWS_MARKS, VIEWS_SEAT)
@@ -13,6 +13,9 @@ _CLOTH = (VIEWS_CLOTH, VIEWS_CLOTH_CORE, VIEWS_HUMANOID, VIEWS_FACE)
 #: The robot's drawing's rows of the path map (`touches.TOUCHES`), a module each: touches.py stood 6 characters
 #: under its budget.
 DRAWN = (
+    # The board's own drawing and its CAD, that the crafts carry; a craft's frame's finite elements.
+    ('host/tools/render/board_',               (BOARD_SINK, STRUCTURE, RENDER, *VIEWS)),
+    ('host/tools/render/shells.py',            (FLEXED, STRUCTURE)),
     ('host/coaxial/graphics/gynoid.py',        (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/gynoid_form.py',   (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/shapes.py',        (RENDER, *VIEWS, GYNOID)),

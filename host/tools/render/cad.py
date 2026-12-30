@@ -16,6 +16,7 @@ own outward, the corners to DIGITS decimals of a metre, the triangles in one ord
 same solid told in another process is the same list. `drawn` keeps a told piece a build (`roomed.kept`), the
 digest of `key` and of `make`'s own source.
 """
+import importlib
 import inspect
 import math
 from typing import Any
@@ -131,16 +132,18 @@ def stepped(solids, path):
     cq.exporters.export(cq.Workplane('XY').newObject(shapes), path, exportType='STEP')
 
 
+def kernel(name) -> Any:
+    """The module `name` of the kernel cadquery draws with: they carry no types, and cadquery brings them."""
+    return importlib.import_module('OCP.' + name)
+
+
 def sewn(tris):
     """The closed mesh `tris` (n, 3, 3) mm as a solid, or as one solid a closed body where the mesh holds several:
     every triangle a flat face, the faces sewn along their shared edges, each body's outside out. A shape measured
     or fitted has no profile to turn or outline to stand, and is told to a CAD program this way; a mesh left open,
     or sewn to no valid solid, raises ValueError."""
-    import importlib
-
     import cadquery as cq
     import numpy as np
-    kernel: Any = lambda name: importlib.import_module('OCP.' + name)  # noqa: E731  (the kernel's modules carry no types)
     make, gp, shape = kernel('BRepBuilderAPI'), kernel('gp'), kernel('TopoDS').TopoDS
     sewing = make.BRepBuilderAPI_Sewing(SEW_MM)
     for a, b, c in np.asarray(tris, float):
