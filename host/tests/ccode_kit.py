@@ -1,12 +1,22 @@
 """What of a C source makes its library another: its code, no comment, no line, no tree (test_setup)."""
 import os
 import tempfile
+import time
 
+#: How far ahead of the clock a check's files are written, s: just written, however long the check takes.
+AHEAD_S = 3600.0
 #: Pairs of C that are one to a compiler, and pairs that are not.
 ALIKE = ((b'int a; /* one */\n', b'int a;\n'), (b'/* gone */\n\nint a;\n', b'int a;\n'), (b'f(/* x */ 1);', b'f(/* why */ 1);'),
          (b'#define A 1 /* t\n t */ + 2\n', b'#define A 1 /* u */ + 2\n'), (b'int a; // z\r\n', b'int a;\n'))
 APART = ((b's = "a /* b */";', b's = "a";'), (b's = "a  b";', b's = "a b";'), (b'#define A\nb', b'#define A b'),
          (b"c = '\"'; /* a */ d", b"c = '\"'; /* a */ e"), (b'x; // __LINE__ 1', b'x; // __LINE__ 2'))
+
+
+def _wrote(path, says, at):
+    """`says` in the file at `path`, its time `at` whichever write it is: two within one tick of a file system's clock bear one."""
+    with open(path, 'w', encoding='ascii', newline='\n') as f:
+        f.write(says)
+    os.utime(path, (at, at))
 
 
 def test_a_comment_builds_nothing(report):
@@ -18,14 +28,13 @@ def test_a_comment_builds_nothing(report):
     report.check('comments and blank lines are no code, strings and lines are', all(
         ccode.bare(a) == ccode.bare(b) for a, b in ALIKE) and all(ccode.bare(a) != ccode.bare(b) for a, b in APART),
         [ccode.bare(a) for a, _b in ALIKE + APART])
-    was, folder = os.environ.pop(GCOV_VAR, None), os.path.join(build.REPO, 'build')
+    was, folder, at = os.environ.pop(GCOV_VAR, None), os.path.join(build.REPO, 'build'), time.time() + AHEAD_S
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as top:
         def named(text, header='#define K 1\n'):
             """The library's path of a source and a header of this tree's."""
             for name, says in (('named.c', '#include "named.h"\n' + text), ('named.h', header)):
-                with open(os.path.join(top, name), 'w', encoding='ascii', newline='\n') as f:
-                    f.write(says)
+                _wrote(os.path.join(top, name), says, at)
             return build.library_path([os.path.join(top, 'named.c')], [top], 'ccode_named')
         first = named('int one;\n')
         same = [named('/* why */\nint one;   // here\n'), named('int one;\n', '/* a header told */\n#define K 1\n')]
@@ -56,7 +65,7 @@ def test_a_library_is_told_by_what_it_reads(report):
     reads four of a folder's headers is the same library after a change of a fifth. Where a macro names one, every header of
     the folders."""
     from tools.cores import build
-    folder = os.path.join(build.REPO, 'build')
+    folder, at = os.path.join(build.REPO, 'build'), time.time() + AHEAD_S
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as top:
         inc = os.path.join(top, 'inc')
@@ -64,8 +73,7 @@ def test_a_library_is_told_by_what_it_reads(report):
 
         def wrote(name, says):
             """A file of the check's tree."""
-            with open(os.path.join(top, name), 'w', encoding='ascii', newline='\n') as f:
-                f.write(says)
+            _wrote(os.path.join(top, name), says, at)
 
         def named(*asks):
             """The library's path of a source that asks so."""

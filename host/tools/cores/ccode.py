@@ -13,8 +13,10 @@ anew for a change of a fifth.
 import functools
 import glob
 import hashlib
+import itertools
 import os
 import re
+import time
 
 from tools import REPO
 from tools.cores.compiler import GCOV_VAR
@@ -27,6 +29,9 @@ ENDED = re.compile(rb'[ \t\r]*\n(?:[ \t\r]*\n)*')
 PLACED = (b'__LINE__', b'__FILE__')
 #: A file asked for: by its name in quotes, sought beside the asker first, or in angles; or by a macro, that tells no name.
 ASKED = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>|\S)', re.M)
+#: How old a file's write is before its time tells it, ns: two writes of as many bytes within one tick of a file system's clock
+#: - 4 ms on Linux, 2 s on FAT - bear one time, and the second's code was read off the first's. Till then each ask is its own.
+SETTLED_NS, _FRESH = 2 * 10**9, itertools.count(1)
 
 
 def bare(text):
@@ -42,9 +47,16 @@ def exact():
     return bool(os.environ.get(GCOV_VAR))
 
 
+def _stands(path):
+    """What tells the file at `path` as it stands from what it was: its size, its time and, just written (SETTLED_NS), this ask."""
+    stands = os.stat(path)
+    fresh = time.time_ns() - stands.st_mtime_ns < SETTLED_NS
+    return stands.st_size, stands.st_mtime_ns, next(_FRESH) if fresh else 0
+
+
 @functools.lru_cache(maxsize=4096)
-def _digested(path, _size, _written_ns, whole):
-    """The digest of the file at `path` as it was written then: of all of it where `whole`, else of its code."""
+def _digested(path, _as_it_stands, whole):
+    """The digest of the file at `path` as it stands (`_stands`): of all of it where `whole`, else of its code."""
     with open(path, 'rb') as f:
         text = f.read()
     return hashlib.sha1(text if whole else bare(text)).digest()
@@ -58,8 +70,7 @@ def _ours(path):
 def of(path):
     """The digest of the code of the source at `path`, read once a process while it stands as it is; of its bytes where it is
     none of this tree's - an interpreter's headers change with their version - or lines count (`exact`)."""
-    stands = os.stat(path)
-    return _digested(path, stands.st_size, stands.st_mtime_ns, exact() or not _ours(path))
+    return _digested(path, _stands(path), exact() or not _ours(path))
 
 
 def headers(folders):
@@ -68,8 +79,8 @@ def headers(folders):
 
 
 @functools.lru_cache(maxsize=8192)
-def _asks(path, _size, _written_ns, folders):
-    """The files of `folders`, or beside it, that the source at `path` as it was written then includes: each its path; None
+def _asks(path, _as_it_stands, folders):
+    """The files of `folders`, or beside it, that the source at `path` as it stands (`_stands`) includes: each its path; None
     where a macro names one. What is in none is the compiler's own."""
     with open(path, 'rb') as f:
         asked = ASKED.findall(bare(f.read()))
@@ -94,8 +105,7 @@ def included(sources, folders):
         key = os.path.normcase(path)
         if key in seen or (key.startswith(whole) and key not in first):
             continue
-        stands = os.stat(path)
-        asks = _asks(path, stands.st_size, stands.st_mtime_ns, folders)
+        asks = _asks(path, _stands(path), folders)
         if asks is None:
             return None
         seen[key] = path
