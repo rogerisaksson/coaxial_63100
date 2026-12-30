@@ -13,13 +13,12 @@ import hashlib
 import os
 import shutil
 import threading
-import time
 
 from tools.cores import compiler, kept_libs
 
-#: Where this user's shelves are, and how long a library none has taken stays on one, s.
+#: Where this user's shelves are, and the most each holds, bytes: what was taken last stays.
 SHELVES = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser(os.path.join('~', '.cache')), 'coaxial_63100', 'built')
-KEPT_S = 7 * 86400.0
+SHELF_B = 2_000_000_000
 
 
 def _folder():
@@ -60,7 +59,7 @@ def taken(lib):
 
 
 def put(lib):
-    """`lib` on the shelf, what none has taken for KEPT_S gone from it."""
+    """`lib` on the shelf, what it has no room for gone from it (`kept_libs.room`)."""
     folder = _folder() if of_the_tree(lib) else None
     if folder is None:
         return
@@ -68,7 +67,7 @@ def put(lib):
         os.makedirs(folder, exist_ok=True)
         _laid(lib + kept_libs.WARNINGS, os.path.join(folder, os.path.basename(lib) + kept_libs.WARNINGS))
         _laid(lib, os.path.join(folder, os.path.basename(lib)))
-        for old in glob.glob(os.path.join(folder, '*')):
-            if not old.endswith(kept_libs.WARNINGS) and time.time() - os.path.getmtime(old) > KEPT_S:
-                os.remove(old)
-                os.remove(old + kept_libs.WARNINGS)
+        held = [lib for lib in glob.glob(os.path.join(folder, '*')) if not lib.endswith(kept_libs.WARNINGS)]
+        for old in set(held).difference(kept_libs.room([(lib, os.path.getmtime(lib)) for lib in held], SHELF_B)):
+            os.remove(old)
+            os.remove(old + kept_libs.WARNINGS)

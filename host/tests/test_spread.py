@@ -192,7 +192,8 @@ def test_a_run_carries_what_it_built(report):
             tars.append(os.path.join(top, 'job%d.tar' % k))
             with tarfile.open(tars[-1], 'w') as tar:
                 tar.add(folder, 'hosttest')
-        laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')), now)
+        laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')))
+        tight = carried.union(os.path.join(top, 'tight'), carried.unpacked(tars, os.path.join(top, 'in')), most_b=60)
         folders = [os.path.join(top, 'kinds', str(k)) for k in range(4)]
         for k, (folder, kind) in enumerate(zip(folders, ('avx2', 'avx512', 'avx2', 'own'))):
             os.makedirs(folder)
@@ -200,14 +201,16 @@ def test_a_run_carries_what_it_built(report):
                 with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
                     f.write(said)
         kinds = [[os.path.basename(f) for f in carried.alike(folders, but)] for but in (None, 'avx2')]
-        other = carried.union(os.path.join(top, 'other'), folders, now, but='avx2')
+        other = carried.union(os.path.join(top, 'other'), folders, but='avx2')
     report.check("of each library's kind those in use with what their builds warned - one name's two sets of flags both, one "
-                 "left days ago not -, none unused a week, nothing half-built, no process's own nor one with no digest, each "
+                 "left days ago for other code not -, none too old, nothing half-built, no process's own nor one with no digest, each "
                  "Python's own extension, the rest kept", laid == [
-                     'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'part_333333333333.so', 'part_444444444444.so',
+                     'isa_cccccccccccc.so', 'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'part_333333333333.so', 'part_444444444444.so',
                      'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so', 'regressor_14b074ea8b67_865d70b9b63c.so',
                      'servo_111111111111.so', 'wbc_aaaaaaaaaaaa.so', 'wbc_aaaaaaaaaaaa.so.warnings', 'wbc_bbbbbbbbbbbb.so',
                      'wbc_bbbbbbbbbbbb.so.warnings'], laid)
+    report.check('past its room a set keeps the libraries last used, and every other file', len(tight) < len(laid)
+                 and 'native_1.flags' in tight and 'isa_cccccccccccc.so' not in tight and 'quick_cp314_bbbbbbbbbbbb.so' in tight, tight)
     report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold, then of the next",
                  kinds == [['0', '2'], ['1']] and other == ['carried.key', 'wbc_%012x.so' % 1], (kinds, other))
     stem = carried.key().split('-')

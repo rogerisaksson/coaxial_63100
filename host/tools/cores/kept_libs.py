@@ -41,11 +41,23 @@ def laid(lib):
 
 
 def used(lib):
-    """`lib`, found built, marked as in use now, where it was not within USED_S: what is kept goes by its last use, not by
-    when it was built - by that, every library of the gate's was built cold once a week."""
+    """`lib`, found built, marked as in use now, where it was not within USED_S: where there is no room for all, what was
+    used last stays (`room`). By when it was built, every library of the gate's was built cold once a week."""
     with suppress(OSError):
         if time.time() - os.path.getmtime(lib) > USED_S:
             os.utime(lib)
+
+
+def room(files, most_b):
+    """Those of `files` [(path, when last used)] kept in `most_b` bytes, the last used first: a library has no last day - of the
+    same code, flags and compiler it is as good in a year -, only the room it takes."""
+    kept, taken = [], 0
+    for path, _at in sorted(files, key=lambda file: -file[1]):
+        taken += os.path.getsize(path)
+        if taken > most_b:
+            break
+        kept.append(path)
+    return kept
 
 
 def noted(lib, seconds):
