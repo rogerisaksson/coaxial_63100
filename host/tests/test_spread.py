@@ -169,7 +169,7 @@ def test_a_run_carries_what_it_built(report):
     import tarfile
     import tempfile
     import time
-    from tools.dev import carried
+    from tools.dev import carried, workflow
     now = time.time()
     with tempfile.TemporaryDirectory() as top:
         tars = []
@@ -179,7 +179,9 @@ def test_a_run_carries_what_it_built(report):
                                     'regressor_14b074ea8b67_865d70b9b63c.so': 60, 'wbc_dddddddddddd.so.building': 1,
                                     'quick_cp312_aaaaaaaaaaaa.so': 3600, 'quick_cp314_bbbbbbbbbbbb.so': 60,
                                     'libm_eeeeeeeeeeee.dll': 120, 'libm_10116_5236.dll': 1,
-                                    'libm_10116_5236.dll-libm.gcda': 1})):
+                                    'libm_10116_5236.dll-libm.gcda': 1, 'servo_111111111111.so': 7200,
+                                    'servo.so': 5, 'compiled.log': 5, 'part_222222222222.so': 6 * 86400,
+                                    'part_333333333333.so': 60, 'part_444444444444.so': 86400})):
             folder = os.path.join(top, 'job%d' % k, 'hosttest')
             os.makedirs(folder)
             for name, age in files.items():
@@ -198,10 +200,13 @@ def test_a_run_carries_what_it_built(report):
                     f.write(said)
         kinds = [[os.path.basename(f) for f in carried.alike(folders, but)] for but in (None, 'avx2')]
         other = carried.union(os.path.join(top, 'other'), folders, now, but='avx2')
-    report.check("of each library's kind the newest with what its build warned, none a week old, nothing half-built nor a "
-                 "process's own, each Python's own extension, the rest kept", laid == [
-                     'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so',
-                     'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so', 'wbc_bbbbbbbbbbbb.so.warnings'], laid)
+    report.check("of each library's kind those in use with what their builds warned - one name's two sets of flags both, one "
+                 "left days ago not -, none unused a week, nothing half-built, no process's own nor one with no digest, each "
+                 "Python's own extension, the rest kept", laid == [
+                     'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'part_333333333333.so', 'part_444444444444.so',
+                     'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so', 'regressor_14b074ea8b67_865d70b9b63c.so',
+                     'servo_111111111111.so', 'wbc_aaaaaaaaaaaa.so', 'wbc_aaaaaaaaaaaa.so.warnings', 'wbc_bbbbbbbbbbbb.so',
+                     'wbc_bbbbbbbbbbbb.so.warnings'], laid)
     report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold, then of the next",
                  kinds == [['0', '2'], ['1']] and other == ['carried.key', 'wbc_%012x.so' % 1], (kinds, other))
     stem = carried.key().split('-')
@@ -214,11 +219,14 @@ def test_a_run_carries_what_it_built(report):
     before = [job.rfind('path: build/hosttest') < job.rfind(laid_first) for job in gate.split(suites)[:-1]]
     report.check('gate.yml lays the cores side by side in each job with suites, what was carried taken and no suite begun',
                  before == [True, True] and gate.count(laid_first) == len(before), (before, gate.count(laid_first)))
-    named, taken = 'carried-${{ matrix.platform }}-part-${{ matrix.part }}', 'pattern: carried-${{ matrix.platform }}-part-*'
+    named, taken = 'name: carried-${{ matrix.carries }}\n', 'pattern: carried-${{ matrix.platform }}-part-*'
     mixed = [(a, b) for a in _spread.PLATFORMS for b in _spread.PLATFORMS if a != b
-             and fnmatch.fnmatch('carried-%s-part-1' % b, 'carried-%s-part-*' % a)]
-    report.check("a platform's builds are taken by a name no other platform's fits", gate.count(named) == 2 and taken in gate
-                 and not mixed, (gate.count(named), mixed))
+             and fnmatch.fnmatch('carried-' + workflow.carries(b, 1), 'carried-%s-part-*' % a)]
+    report.check("a platform's builds are taken by a name no other platform's fits, but the reference's second row's by the "
+                 "reference's: one save under their one key", gate.count(named) == 2 and taken in gate
+                 and mixed == [(_spread.REFERENCE, _spread.ALSO)]
+                 and all(_spread.ALSO not in {k['platform'] for k in workflow.plan(20, '3.12 3.14', 'Debug', seed, 'true')['kinds']}
+                         for seed in range(6)), (gate.count(named), mixed))
     report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it, a "
                  "row run in a run of its own by the same union of its own build",
                  len(stem) == 4 and stem[0] == 'c' and len(stem[3]) == 12 and gate.count(wired[0]) == 2

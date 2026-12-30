@@ -77,7 +77,7 @@ def test_a_step_has_no_branch(report):
     set from its data, and its passes are packed - their arithmetic a vector's lanes at once, the weights'
     division among it; what is left of single numbers is the sums' ends."""
     from tools.cores import se3
-    from tools.cores.build import FLAGS, OUT, build, find_cc
+    from tools.cores.build import FLAGS, OUT, cached, find_cc
     root = os.path.dirname(se3.INCLUDES[0])
     sources = sorted(glob.glob(os.path.join(root, 'src', '*.[ch]')) + glob.glob(os.path.join(root, 'inc', '*.h')))
     found = []
@@ -93,7 +93,7 @@ def test_a_step_has_no_branch(report):
     for single in (False, True):
         name = 'float' if single else 'double'
         flags = [flag for flag in se3.built(single) if not flag.startswith('-Wl')]
-        _lib, warnings = build(cc, se3.SOURCES, se3.INCLUDES, 'se3_warned', list(se3.built(single)))
+        _lib, warnings = cached(se3.SOURCES, se3.INCLUDES, 'se3_warned_' + name, list(se3.built(single)))
         report.check('%s: built under the firmware\'s warnings with none' % name, not warnings,
                      '; '.join(warnings[:2]) or '0 warnings')
         flagged, jumps, sizes, packed, alone, divided = [], 0, [], 0, 0, 0

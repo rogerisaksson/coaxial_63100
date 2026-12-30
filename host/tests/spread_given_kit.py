@@ -60,13 +60,13 @@ def _planned(report, seeds):
                  and spread.longest(spread.WINARM, seeds[0], arm) <= spread.longest(spread.REFERENCE, seeds[0], ref)
                  and list(dict.fromkeys(r['platform'] for r in laid['x86'])) == [spread.REFERENCE, spread.AGAIN, spread.WINDOWS]
                  and {(r['runner'], r['system']) for r in laid['x86'] if r['platform'] == spread.WINDOWS} == {('windows-latest', spread.WINDOWS)}
-                 and {k['platform'] for k in laid['kinds']} == {r['platform'] for r in rows}
+                 and {k['platform'] for k in laid['kinds']} == {r['carries'].rpartition('-part-')[0] for r in rows}
                  and len(rows) + len(own) == laid['jobs'] - 2,
                  [(r['platform'], r['part'], r['n']) for r in rows + own])
     names = {arch: ['%s %s %d/%d' % (r['system'], r['python'], r['part'], r['n']) for r in some]
              for arch, some in ((spread.X86, laid['x86']), (spread.ARM, arm64), ('own', own))}
     said = sorted({str(value) for row in rows + own for value in row.values()} & set(build.TARGETS)) + [
-        key for row in rows + own for key in row if key not in ('platform', 'runner', 'system', 'python', 'part', 'n', 'alone')]
+        key for row in rows + own for key in row if key not in ('platform', 'runner', 'system', 'python', 'part', 'n', 'carries', 'alone')]
     report.check("a job is named by its row - its system, its Python, its part - and on the gate's two Pythons the name "
                  "is one job's in its matrix: x86-64's two Linux platforms are Linux on a Python each, Windows is "
                  "Windows under either architecture; no row names an instruction set",

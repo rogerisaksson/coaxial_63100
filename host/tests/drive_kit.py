@@ -2,7 +2,7 @@
 import ctypes
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 from tools.cores.drive import INCLUDES, SOURCES
 from tools.dev.focus import chosen
 
@@ -17,7 +17,7 @@ def suite(roster, name, argv=None):
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, INCLUDES, name=name)
+    lib_path, warnings = cached(SOURCES, INCLUDES, name)
     lib = ctypes.CDLL(lib_path)
     report = Report()
     report.check('drive/ builds warning-free with the firmware flags',

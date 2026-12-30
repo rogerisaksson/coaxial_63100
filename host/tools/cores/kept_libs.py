@@ -3,13 +3,19 @@ import glob
 import os
 import re
 import threading
+import time
 from contextlib import suppress
 
+from tools import REPO
 from tools.cores.compiler import GCOV_VAR
 
+#: Where a tree's libraries are built.
+OUT = os.path.join(REPO, 'build', 'hosttest')
 #: Beside a library, what its build warned, a line each: a process that finds it built is told the same (`said`),
 #: a carried build's as its own - else a check of a core's warnings held on a cache's hit and compiled nothing.
 WARNINGS = '.warnings'
+#: How long a library is taken to be in use from when it was built or last found, s; the list of a folder's builds.
+USED_S, COMPILED = 86400.0, 'compiled.log'
 #: What a build for gcov is named by after its core.
 COUNTED = '_gcov'
 
@@ -34,6 +40,30 @@ def laid(lib):
     return os.path.exists(lib) and os.path.exists(lib + WARNINGS)
 
 
+def used(lib):
+    """`lib`, found built, marked as in use now, where it was not within USED_S: what is kept goes by its last use, not by
+    when it was built - by that, every library of the gate's was built cold once a week."""
+    with suppress(OSError):
+        if time.time() - os.path.getmtime(lib) > USED_S:
+            os.utime(lib)
+
+
+def noted(lib, seconds):
+    """`lib`'s build put down in its folder's list (COMPILED), a line: when, how long it took, its file."""
+    with suppress(OSError), open(os.path.join(os.path.dirname(lib), COMPILED), 'a', encoding='utf-8') as f:
+        f.write('%.0f %.2f %s\n' % (time.time(), seconds, os.path.basename(lib)))
+
+
+def compiled(folder, since):
+    """[(file, seconds)] of each library built in `folder` from the time `since` on, in turn (`noted`)."""
+    try:
+        with open(os.path.join(folder, COMPILED), encoding='utf-8') as f:
+            rows = [line.split() for line in f]
+    except OSError:
+        return []
+    return [(row[2], float(row[1])) for row in rows if len(row) == 3 and float(row[0]) >= since]
+
+
 def said(lib):
     """What `lib`'s build warned, a line each, as kept beside it; none where it kept none."""
     try:
@@ -52,7 +82,8 @@ def told(lib, warnings):
 
 
 def pruned(lib, name):
-    """`name`'s other builds gone once `lib` is laid: each change of its sources built one and kept it - 11 369 over
+    """`name`'s other builds gone once `lib` is laid, but those in use within USED_S - one name under two sets of flags each
+    let the other go, and both were built every run -: each change of its sources built one and kept it - 11 369 over
     1757 cores, 1.2 GB, one core 1015 times -, and a build its process could not lay (`build.cached`) after it went; one a
     process holds stays, as Windows removes no open file, and what its build warned with it: without, it was built no more
     (`laid`), and every process after built it anew."""
@@ -60,7 +91,9 @@ def pruned(lib, name):
     own = re.compile(re.escape(name) + r'_(?:([0-9a-f]{12})|(\d+)(?:_\d+)?)\.(?:dll|so)$')
     for other in glob.glob(os.path.join(os.path.dirname(lib), glob.escape(name) + '_*')):
         built = own.match(os.path.basename(other))
-        if other != lib and built and (built.group(1) or not alive(int(built.group(2)))):
-            with suppress(OSError):
+        if other == lib or not built:
+            continue
+        with suppress(OSError):
+            if time.time() - os.path.getmtime(other) > 2 * USED_S if built.group(1) else not alive(int(built.group(2))):
                 os.remove(other)
                 os.remove(other + WARNINGS)

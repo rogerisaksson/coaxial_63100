@@ -18,12 +18,14 @@ Exit code is 0 only if every requested suite ran and nothing in it failed.
 """
 import os
 import sys
+import time
 
 # The stand-in where no board answers, not an emulator a suite: the emulator's own suite names
 # its URLs.
 os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import kept_libs
 from tools.dev import background, counts, linux_pool, machine_detector, spread, verified
 from tools.dev.run_options import options
 from tools.dev.runner import results
@@ -97,7 +99,6 @@ def _drawn(cad=CAD):
     the drawing was asked for, and its traceback read as a fault of a green job."""
     import importlib.util
     import subprocess
-    import time
     if importlib.util.find_spec(cad) is None:
         print('relay: the robot not drawn here: this Python has no %s - none is made for an arm64 Windows '
               '(.github/withheld.txt), elsewhere setup lays it (host/requirements.txt)' % cad, flush=True)
@@ -116,7 +117,7 @@ class _Tally:
         self.args, self.slices, self.words = args, getattr(args, 'slices', None) or {}, getattr(args, 'words', None) or {}
         self.passed = self.failed = self.skipped = self.ran = 0
         self.crashed, self.sizes, self.seconds, self.failing, self.unmeasured = [], {}, {}, [], []
-        self.approx, self.ok = False, True
+        self.approx, self.ok, self.began = False, True, time.time()
 
     def take(self, name, result, ran_whole, tested):
         """The suite `name`'s `result` told and counted: None where its file is missing, why where it did not run."""
@@ -173,6 +174,9 @@ class _Tally:
               '(%d of %d suites ran)'
               % (mark, self.passed + self.failed + skipped, self.passed,
                  mark, skipped, self.failed, len(self.crashed), self.ran, len(ALL_SUITES)), flush=True)
+        built = kept_libs.compiled(kept_libs.OUT, self.began)
+        print('C: %d libraries compiled, %.0f s of it%s' % (len(built), sum(s for _name, s in built),
+                                                          ': ' + ', '.join(name for name, _s in built) if built else ''), flush=True)
         for line in self.failing:
             print('  ' + line, flush=True)
         if self.failed and any(line.split(':')[0] in NEEDS_BOARD for line in self.failing):

@@ -9,8 +9,7 @@ so one laid by an earlier run is the one this run would build, as long as the co
 which (`key`). Cold, each of the gate's machines built its own - 265 s of compiling in an arm64 part of 441 s, 125 of
 them three of the robot's regressors, and its other suites waiting on each. A push to main keeps what its jobs
 built, each machine's kind in an entry of its own (`union`); every run after takes the newest of its kind and builds
-what its tree changed. A library past KEPT_S old is left out, built again by the next run that asks: the cache never holds
-more than a week of the tree's builds, and every library is built cold once a week at the least.
+what its tree changed. A library no run has used for KEPT_S is left out (`kept_libs.used`): one in use is never built again.
 """
 import hashlib
 import os
@@ -22,15 +21,17 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.cores.kept_libs import WARNINGS  # noqa: E402 - the tree on the path first: beside a library, what its build warned
+from tools.cores.kept_libs import COMPILED, USED_S, WARNINGS  # noqa: E402 - the tree on the path first
 from tools.dev import arithmetic  # noqa: E402
 
-#: The oldest a library is carried, s.
-KEPT_S = 7 * 86400.0
-#: A library's file: its name and the digest it is named by where it has one - each kind's newest kept (`union`). A
+#: How long since it was last used a library is carried, s, and how long before its kind's newest one is it carried beside
+#: it: one name built under two sets of flags is two libraries, and the one alone carried had the other built every run.
+KEPT_S, BESIDE_S = 7 * 86400.0, 2 * USED_S
+#: A library's endings, and its file: its name and the digest it is found by. A
 #: process's own (`build.cached`: another's stood held in its place), named by it and its thread, no run after finds: the
 #: newest of its kind, it was kept in the found one's place, and every gate on Windows built its libm anew.
-LIBRARY = re.compile(r'^(.+?)(?:_[0-9a-f]{12})?\.(?:so|dll|dylib)$')
+SHARED = ('.so', '.dll', '.dylib')
+LIBRARY = re.compile(r'^(.+?)_[0-9a-f]{12}\.(?:so|dll|dylib)$')
 PROCESS_OWN = re.compile(r'^.+_\d+_\d+\.(?:so|dll|dylib)$')
 #: Portable content-addressed robot CAD mesh caches kept across CI runs (excluding large body `.pkl` files and limbs).
 MESH_FILE = re.compile(r'^(mecha_coax|head_coax_bare|face_term|face_head|face_partition)_[0-9a-f]{16}\.(?:npz|json)$')
@@ -76,28 +77,30 @@ def alike(folders, but=None):
     return max(sorted(keys.items()), key=lambda kept: len(kept[1]))[1] if keys else []
 
 
-def union(out, folders, now=None, but=None):
-    """`folders`' libraries in `out`, those of one kind of machine (`alike`): of each library's kind (LIBRARY: its name
-    without its digest) the newest, none KEPT_S older than `now`, nothing half-built nor a process's own; and every other
-    file each folder holds, the newest. The names laid, sorted."""
-    now = time.time() if now is None else now
-    newest = {}
-    for folder in alike(folders, but):
+def _handed(folders, now):
+    """(file, its path, when it was last used or written, its kind) of each that `folders` hand on: a library its kind (LIBRARY:
+    its name without its digest), none KEPT_S unused before `now` nor with no digest, that none finds; any other file its
+    own; nothing half-built, no process's own."""
+    for folder in folders:
         for name in os.listdir(folder):
             path = os.path.join(folder, name)
-            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS,)) or PROCESS_OWN.match(name):
+            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS, COMPILED)) or PROCESS_OWN.match(name):
                 continue
-            built = LIBRARY.match(name)
-            kind, at = (built.group(1) if built else name), os.path.getmtime(path)
-            if built and now - at > KEPT_S:
-                continue
-            if newest.get(kind, ('', -1.0))[1] < at:
-                newest[kind] = (path, at)
-    laid = []
-    for path, _at in newest.values():
-        laid.append(path)
-        if os.path.isfile(path + WARNINGS):        # a library with what its build warned
-            laid.append(path + WARNINGS)
+            library, at = LIBRARY.match(name), os.path.getmtime(path)
+            if not name.endswith(SHARED) or (library is not None and now - at <= KEPT_S):
+                yield name, path, at, library.group(1) if library else name
+
+
+def union(out, folders, now=None, but=None):
+    """`folders`' libraries in `out`, those of one kind of machine (`alike`): of each library's kind those last used within
+    BESIDE_S of the newest; and every other file each folder holds (`_handed`), the newest. The names laid, sorted."""
+    newest, latest = {}, {}
+    for name, path, at, kind in _handed(alike(folders, but), time.time() if now is None else now):
+        latest[kind] = max(latest.get(kind, at), at)
+        if newest.get(name, ('', -1.0, kind))[1] < at:
+            newest[name] = (path, at, kind)
+    laid = [path for path, at, kind in newest.values() if latest[kind] - at <= BESIDE_S]
+    laid += [path + WARNINGS for path in laid if os.path.isfile(path + WARNINGS)]        # a library with what its build warned
     os.makedirs(out, exist_ok=True)
     for path in laid:
         shutil.copy2(path, os.path.join(out, os.path.basename(path)))

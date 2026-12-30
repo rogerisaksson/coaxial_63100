@@ -3,7 +3,7 @@ import ctypes
 import math
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 from tools.cores.thermal import (
     AMBIENT, INCLUDES, LAMINATE, LEG_LIMIT_C, LIMIT_C, NODES, SOURCES,
     WINDING_LIMIT_C, Model, edges, losses, power,
@@ -442,7 +442,7 @@ def main():
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, INCLUDES, name='thermalcore')
+    lib_path, warnings = cached(SOURCES, INCLUDES, 'thermalcore')
     lib = ctypes.CDLL(lib_path)
     report = Report()
     report.check('thermal/ builds warning-free with the firmware flags',

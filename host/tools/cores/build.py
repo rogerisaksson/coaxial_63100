@@ -15,14 +15,14 @@ from contextlib import suppress
 import tempfile
 
 from tools import REPO
+from tools.cores import ccode, shelf
+from tools.cores.ccode import headers
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
-from tools.cores.kept_libs import laid, named, placeless, pruned, said, told
+from tools.cores.kept_libs import OUT, laid, named, noted, placeless, pruned, said, told, used
 from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
 MUJOCO_H, MUJOCO_DLL = 'mujoco.h', 'mujoco.dll'
-
-OUT = os.path.join(REPO, 'build', 'hosttest')
 
 # The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
 # every firmware target (MISRA C:2012 Rule 17.3, held by the compiler: docs/MISRA.md).
@@ -263,16 +263,6 @@ def host():
     return ','.join(sorted(k for k, on in sets.items() if on))
 
 
-def headers(includes):
-    """Every header in `includes`, their bytes in their names' order: the last part of a library's digest
-    (`cached`)."""
-    out = []
-    for path in sorted(h for d in includes for h in glob.glob(os.path.join(d, '*.h'))):
-        with open(path, 'rb') as f:
-            out.append(f.read())
-    return b''.join(out)
-
-
 def beside(sources, includes):
     """`includes` and, after them, the folders of `sources` that are none of them: a quoted include is sought beside
     the file that names it before any -I, so a header there is the library's too (`cached`) - aero_bits.h, beside
@@ -284,15 +274,16 @@ def beside(sources, includes):
 
 
 def library_path(sources, includes, name, extra=(), heads=None):
-    """Output shared-library path in `OUT` keyed by flags, host ISA, sources, and headers: one library for a tree reached
-    by two paths, or by two interpreters (`placeless`), never one built for each."""
+    """Output shared-library path in `OUT` keyed by flags, host ISA, and the code of its sources and headers (`ccode.of`):
+    one library for a tree reached by two paths, by two interpreters (`placeless`), or with a comment put right."""
     digest = hashlib.sha1(placeless(FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
     digest.update(' '.join(UNALIGNED).encode())
     digest.update((host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
-        with open(path, 'rb') as f:
-            digest.update(f.read())
+        digest.update(ccode.of(path))
+    for forced in (flag for flag in extra if flag.endswith('.h') and os.path.isfile(flag)):     # -include's, in no folder
+        digest.update(ccode.of(forced))
     digest.update(headers(beside(sources, includes)) if heads is None else heads)
     return os.path.join(OUT, '%s_%s%s' % (named(name), digest.hexdigest()[:12],
                                           '.dll' if os.name == 'nt' else '.so'))
@@ -339,14 +330,19 @@ def cached(sources, includes, name, extra=(), heads=None):
     thread beside its loop, they held its builds 0.63 s of its first second."""
     lib = library_path(sources, includes, name, extra, heads)
     if laid(lib) or not claimed(lib):
+        used(lib)
         return lib, said(lib)
     marker = lib + '.building'
     try:
+        if shelf.taken(lib):
+            return lib, said(lib)
         cc = find_cc()
         if cc is None:
             raise RuntimeError('%s is C built on this host, and there is no C compiler here '
                                '(setup.ps1 installs one)' % name)
+        began = time.monotonic()
         made, warnings = build(cc, sources, includes, '%s_%d_%d' % (named(name), os.getpid(), threading.get_ident()), extra)
+        noted(lib, time.monotonic() - began)
         WARNED[name] = warnings
         told(lib, warnings)
         try:
@@ -354,6 +350,7 @@ def cached(sources, includes, name, extra=(), heads=None):
         except OSError:
             return made, warnings           # another process's is there, loaded
         pruned(lib, named(name))
+        shelf.put(lib)
         return lib, warnings
     finally:
         unmarked(marker)

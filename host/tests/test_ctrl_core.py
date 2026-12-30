@@ -8,7 +8,7 @@ import sys
 from machine.rig import parts
 from machine.rig.controller import Feedback, Loop, Polled
 from machine.rig.roles import Part
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 from test_modbus_core import Report
 from machine import sown
@@ -264,8 +264,7 @@ def main():
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, [os.path.join(CTRL, 'inc'), os.path.join(REPO, 'comms', 'inc')],
-                               name='ctrlcore')
+    lib_path, warnings = cached(SOURCES, [os.path.join(CTRL, 'inc'), os.path.join(REPO, 'comms', 'inc')], 'ctrlcore')
     c = C(ctypes.CDLL(lib_path))
     report = Report()
     report.check('ctrl/ builds warning-free with the firmware flags',

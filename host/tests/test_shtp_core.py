@@ -4,7 +4,7 @@ import ctypes
 import os
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 from test_modbus_core import Report
 
@@ -179,8 +179,7 @@ def main():
 
     print('-- %s --' % cc)
     try:
-        lib_path, warnings = build(cc, SOURCES,
-                                   [os.path.join(SHTP, 'inc')], 'shtpcore')
+        lib_path, warnings = cached(SOURCES, [os.path.join(SHTP, 'inc')], 'shtpcore')
     except RuntimeError as exc:
         print('  FAIL  %-58s %s' % ('the SHTP layer builds on this host',
                                     str(exc).splitlines()[-1][:80]))

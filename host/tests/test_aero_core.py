@@ -46,7 +46,7 @@ def test_a_pass_has_no_branch(report):
     float compare, no move or set on a condition: what conditional jumps it has are its loops'
     ends."""
     from tools.cores import aero
-    from tools.cores.build import FLAGS, OUT, build, find_cc
+    from tools.cores.build import FLAGS, OUT, cached, find_cc
     here = os.path.join(os.path.dirname(aero.INCLUDES[0]), 'src')
     sources = sorted(glob.glob(os.path.join(here, '*.c')) + glob.glob(os.path.join(here, '*.h')))
     found = []
@@ -61,7 +61,7 @@ def test_a_pass_has_no_branch(report):
                  == [os.path.basename(p) for p in sources if p.endswith('.c')],
                  ', '.join(found[:6]) or ' '.join(os.path.basename(p) for p in sources))
     cc = find_cc()
-    _lib, warnings = build(cc, aero.SOURCES, aero.INCLUDES, 'aero_warned', list(aero.BUILT))
+    _lib, warnings = cached(aero.SOURCES, aero.INCLUDES, 'aero_warned', list(aero.BUILT))
     report.check('built under the firmware\'s warnings with none', not warnings,
                  '; '.join(warnings[:2]) or '0 warnings')
     machine = 'arm' if arithmetic.machine() in arithmetic.ARM else 'x86'

@@ -336,12 +336,18 @@ WRITERS = {'fill': _fill, 'ew': _elementwise, 'einsum': _contracted, 'gather': _
            'matmul': _matmul, 'reduce': reduced, 'mj': _called, 'solve': _solved}
 
 
+def _stood(where):
+    """The Python file of `where`, file:line, from its host folder on: a statement's note, no line and no tree's place in it -
+    the C the same where its code is."""
+    return where.replace('\\', '/').rpartition(':')[0].rpartition('/host/')[2].replace('*/', '* /')
+
+
 def _laid_body(w, prog, statements, laid):
     """Each of `statements` written in C into `w`'s body, then each of the program's outputs that has no place of its own
     copied out."""
     for k, st in enumerate(statements):
         w.unit()
-        w.body.append('  /* %d %s %s */' % (k, st.kind, st.where.replace('*/', '* /')))
+        w.body.append('  /* %d %s %s */' % (k, st.kind, _stood(st.where)))
         if st.kind != 'mj' and st.out.buffer.role == 'in':
             raise Untraced('its code writes an input (%s)' % st.where)
         if st.kind == 'mj' or 0 not in (st.args[0].shape if st.kind == 'scatter' else st.out.shape):

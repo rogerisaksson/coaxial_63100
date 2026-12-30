@@ -286,6 +286,7 @@ Six firmware defects, no hardware fault:
 | Renode's speed: the pace under the image, a Renode's start and memory | [findings/emulation_speed.md](findings/emulation_speed.md) |
 | Host pages, tooling, suites, the local model's runner | [findings/host.md](findings/host.md) |
 | The terminal's pages and what they draw | [findings/pages.md](findings/pages.md) |
+| What the host compiles, and compiled for nothing | [findings/builds.md](findings/builds.md) |
 | The robot's law compiled from numpy: numpy's orders, the parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
 | The dual-domain kernel: the momentum observer, the steps, the tests in the lodge | [findings/kernel.md](findings/kernel.md) |
 | The robot's seat: where a sit lands the robot, the Coulomb slide as the step's ask, a seat as two points | [findings/seat.md](findings/seat.md) |

@@ -7,7 +7,7 @@ import sys
 import weakref
 
 from coaxial.acquire import bessel
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 from test_modbus_core import Report
 
@@ -330,8 +330,7 @@ def main():
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, [os.path.join(FILTER, 'inc')],
-                               name='filtercore')
+    lib_path, warnings = cached(SOURCES, [os.path.join(FILTER, 'inc')], 'filtercore')
     lib = ctypes.CDLL(lib_path)
     report = Report()
     report.check('filter/ builds warning-free with the firmware flags',

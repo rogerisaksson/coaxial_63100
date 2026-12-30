@@ -1,6 +1,7 @@
 # Findings: host
 
-Tooling, suites and the local model's runner; the pages': [pages](pages.md).
+Tooling, suites and the local model's runner; the pages': [pages](pages.md),
+the builds': [builds](builds.md).
 The board's findings: [FINDINGS](../FINDINGS.md).
 
 ## Tooling and suites
@@ -316,14 +317,6 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   (`focus.LEDGER`), each counted at the commit still to come, measured and
   booked under one lock: two relays side by side, room for 3 jobs of 2 GB, held
   5 before, room for 2 held 2 after.
-- A gate with no C changed built 95 libraries anew on an x86-64 machine that was
-  given 604, amid its suites, the last 643 s in. A library is named by a digest
-  of its flags, and those held the path of MuJoCo's headers: python3.12's on one
-  turn, python3.14's on the next. A path counts by its last name now, and an
-  interpreter's own extension bears its version (`tools.cores.kept_libs`). On
-  the turn after, two such machines built 13 and 14 of 632, an arm64 one 5 of
-  696. The cores are laid before the suites (`environment.py cores`), in 1 to
-  3 s on Linux where all are built.
 - Branchless SIMD and SoA DoD sweep across wayfinding, stereo/grid vision and
   3D raster cores (`way.c`, `vision.c`, `vision_grid.c`, `vision.py`,
   `raster_fsaa.c`, `raster_drape.c`, `raster_retro.c`, `quick_part.c`,

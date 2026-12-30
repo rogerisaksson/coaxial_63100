@@ -4,7 +4,7 @@ import os
 import struct
 import zlib
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 from test_modbus_core import Report
 
@@ -153,7 +153,7 @@ def run(roster, name='bootcore'):
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, INCLUDES, name=name)
+    lib_path, warnings = cached(SOURCES, INCLUDES, name)
     lib = ctypes.CDLL(lib_path)
     lib.boot_h_crc32.restype = ctypes.c_uint32
     lib.boot_h_programs.restype = ctypes.c_uint32

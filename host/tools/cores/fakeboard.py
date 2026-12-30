@@ -20,7 +20,7 @@ from serial.serialutil import SerialBase
 
 from tools import REPO
 from machine.body import mechatronics
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 from tools.cores.model import built
 
 #: comms/ less what touches the HAL - the console, the test rig, the UARTs - and the
@@ -67,7 +67,7 @@ def library():
             if cc is None:
                 raise RuntimeError('no C compiler for the fake board')
             name = 'fakeboard' if mechatronics.ROBOT == mechatronics.STOCK else 'fakeboard_' + mechatronics.cache_id()
-            path, _warnings = build(cc, built(SOURCES), INCLUDES, name)
+            path, _warnings = cached(built(SOURCES), INCLUDES, name)
             os.environ[BUILT] = path
         lib = ctypes.CDLL(path)
         lib.fake_exchange.restype = ctypes.c_uint16

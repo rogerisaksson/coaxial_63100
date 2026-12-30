@@ -8,6 +8,18 @@ import tempfile
 import threading
 import time
 
+
+@contextlib.contextmanager
+def _own_folder(top):
+    """The builds of a check of the builder in `top`, its own: no library of the tree's, none a run counts as compiled."""
+    from tools.cores import build
+    was, build.OUT = build.OUT, top
+    try:
+        yield
+    finally:
+        build.OUT = was
+
+
 #: How long a build stands still with every slot of the compilers' gate taken, s, and the most it then takes.
 GATE_HELD_S, GATE_ENDS_S = 0.5, 60.0
 
@@ -130,7 +142,7 @@ def test_a_kept_library_tells_what_its_build_warned(report):
     if build.find_cc() is None:
         print('  SKIP  no host C compiler; setup installs one')
         return
-    with tempfile.TemporaryDirectory() as top:
+    with tempfile.TemporaryDirectory() as top, _own_folder(top):
         source = os.path.join(top, 'warned.c')
         with open(source, 'w', encoding='ascii') as f:
             f.write('int warned(void) { int unused; return 0; }\n')
@@ -157,7 +169,7 @@ def test_a_build_leaves_the_others_whole(report):
         print('  SKIP  no host C compiler; setup installs one')
         return
     was, name = os.environ.pop(GCOV_VAR, None), 'setup_apart_%d_%d' % (os.getpid(), time.time_ns())
-    with tempfile.TemporaryDirectory() as top:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as top, _own_folder(top):
         source = os.path.join(top, 'apart.c')
 
         def built(answer):
@@ -172,7 +184,14 @@ def test_a_build_leaves_the_others_whole(report):
             both = plain != counted and kept_libs.laid(plain) and kept_libs.laid(counted)
             held = ctypes.CDLL(built(1))
             other = built(2)
-            whole = os.path.exists(plain) == os.path.exists(plain + kept_libs.WARNINGS)
+            beside = kept_libs.laid(plain)
+            long_ago = time.time() - 3 * kept_libs.USED_S
+            os.utime(plain, (long_ago, long_ago))
+            again, stands = built(1), os.path.getmtime(plain) > long_ago
+            os.utime(plain, (long_ago, long_ago))
+            built(3)
+            whole = os.path.exists(plain) == os.path.exists(plain + kept_libs.WARNINGS) == (os.name == 'nt')
+            runs = [n for n, _s in kept_libs.compiled(build.OUT, 0.0) if n.startswith(name)]
             if os.name == 'nt':
                 ctypes.windll.kernel32.FreeLibrary(ctypes.c_void_p(held._handle))
         finally:
@@ -182,7 +201,9 @@ def test_a_build_leaves_the_others_whole(report):
             for left in glob.glob(os.path.join(build.OUT, name + '*')):      # the check's own: none left for a run to carry
                 os.remove(left)
     report.check('a core built for gcov and the plain one are both laid', both, (plain, counted))
-    report.check('another build of its name: the one before gone whole, or held and left whole', whole and other != plain, plain)
+    report.check('another build of its name leaves the one in use, found again as it stands and marked so',
+                 beside and other != plain and again == plain and stands and len(runs) == 4, (plain, beside, stands, runs))
+    report.check('one long unused gone whole as another is laid, or held and left whole', whole, plain)
 
 
 def test_a_library_is_named_by_what_it_is_built_of(report):

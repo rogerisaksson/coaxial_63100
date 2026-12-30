@@ -24,11 +24,18 @@ from tools.dev import spread
 SUMMARY = 'GITHUB_STEP_SUMMARY'
 
 
+def carries(platform, part):
+    """What the builds of `platform`'s machine `part` are handed on as, a platform's together: the reference's second row's
+    (`spread.ALSO`) are the reference's, of the same key. Two jobs saved under it, the later was refused in 12 gates of 14,
+    and what four machines had built was built again."""
+    return '%s-part-again-%d' % (spread.REFERENCE, part) if platform == spread.ALSO else '%s-part-%d' % (platform, part)
+
+
 def rows(platforms, shared, seed, pythons) -> list[dict[str, Any]]:
-    """[{'platform', 'runner', 'system', 'python', 'part', 'n'}] the machines `shared` gives those of `platforms` it
-    names, in their order: a matrix's rows, a job named by the last four."""
+    """[{'platform', 'runner', 'system', 'python', 'part', 'n', 'carries'}] the machines `shared` gives those of
+    `platforms` it names, in their order: a matrix's rows, a job named by the four before the last."""
     return [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'system': spread.PLATFORMS[p].system,
-             'python': spread.python_of(p, seed, pythons), 'part': k, 'n': shared[p]}
+             'python': spread.python_of(p, seed, pythons), 'part': k, 'n': shared[p], 'carries': carries(p, k)}
             for p in platforms if p in shared for k in range(1, shared[p] + 1)]
 
 
@@ -48,7 +55,7 @@ def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     count = int(machines) - len(presets)
     shared = spread.machines(count, seed)
     scarce = [p for p in spread.BESIDE if p in shared]
-    kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared if p not in scarce] * bool(carry)
+    kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared if p not in (*scarce, spread.ALSO)] * bool(carry)
     return {'presets': presets, 'x86': rows(_own(spread.X86), shared, seed, pythons),
             'scarce': {p: [dict(row, alone=True) for row in rows([p], shared, seed, pythons)] for p in scarce},
             'arm64': rows(_own(spread.ARM), shared, seed, pythons), 'kinds': kinds, 'seed': seed,

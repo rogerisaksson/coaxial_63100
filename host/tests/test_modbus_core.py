@@ -4,7 +4,7 @@ import ctypes
 import os
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 from modbus_rtu_kit import (
     Core, REPO, test_fixed_dict_matches_tables, test_oracle_prefixes,
     test_rtu_addressing, test_rtu_early_dispatch, test_rtu_exception,
@@ -311,7 +311,7 @@ def main():
 
     print('-- %s --' % cc)
     try:
-        lib_path, warnings = build(cc, SOURCES, INCLUDES, 'mbcore')
+        lib_path, warnings = cached(SOURCES, INCLUDES, 'mbcore')
     except RuntimeError as exc:
         print('  FAIL  %-58s %s' % ('the portable core builds on this host',
                                     str(exc).splitlines()[-1][:80]))

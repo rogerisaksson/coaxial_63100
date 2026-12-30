@@ -19,7 +19,7 @@ import argparse
 import ctypes
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 from tools.cores.thermal import INCLUDES, SCALES, SOURCES, GroundTruth, Ident, Model, power
 
 #: A leg's mean square current over a run, A^2; how long a cycle runs, and cools, s.
@@ -31,9 +31,7 @@ def build_traced():
     cc = find_cc()
     if cc is None:
         sys.exit('no host C compiler; setup.ps1 installs one')
-    # build() passes its sources to the compiler verbatim and has no defines.
-    lib_path, _warnings = build(cc, ['-DTHERMAL_IDENT_TRACE'] + SOURCES,
-                                INCLUDES, 'thermaltrace')
+    lib_path, _warnings = cached(SOURCES, INCLUDES, 'thermaltrace', ('-DTHERMAL_IDENT_TRACE',))
     return ctypes.CDLL(lib_path)
 
 

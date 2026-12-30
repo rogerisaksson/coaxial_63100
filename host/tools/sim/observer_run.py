@@ -31,7 +31,7 @@ from motor.catalog import BENCH_MOTOR, PLATINUM_5230SL
 from motor.loads import APC20x10E
 from motor.pmsm import Motor
 from tools.cores import drive as H
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 MOTORS = {'5230': PLATINUM_5230SL, 'bench': BENCH_MOTOR}
 
@@ -183,7 +183,7 @@ def main():
     if cc is None:
         print('no host C compiler; setup.ps1 installs one')
         return 1
-    path, warnings = build(cc, H.SOURCES, H.INCLUDES, name='drivecore')
+    path, warnings = cached(H.SOURCES, H.INCLUDES, 'drivecore')
     if warnings:
         print('BUILD WARNINGS: %s' % '; '.join(warnings[:3]))
     lib = ctypes.CDLL(path)

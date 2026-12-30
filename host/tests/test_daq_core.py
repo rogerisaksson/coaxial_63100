@@ -5,7 +5,7 @@ import os
 import struct
 import sys
 
-from tools.cores.build import build, find_cc
+from tools.cores.build import cached, find_cc
 
 from daq_ladder_kit import TESTS as LADDER
 from test_modbus_core import Report
@@ -436,7 +436,7 @@ def main():
         print('  SKIP  no host C compiler; setup.ps1 installs one')
         print('\n0 passed, 0 failed')
         return 0
-    lib_path, warnings = build(cc, SOURCES, INCLUDES, name='daqcore')
+    lib_path, warnings = cached(SOURCES, INCLUDES, 'daqcore')
     lib = ctypes.CDLL(lib_path)
     report = Report()
     report.check('daq/ builds warning-free with the firmware flags',
