@@ -28,9 +28,9 @@ SMOOTH, CARRIED_S, GONE_M, MOVED_MM = 0.5, 4.0, 1.0, 10.0
 #: What the build's own process is asked to weigh.
 WEIGHED = """
 import json
-from machine.body import build, figure, hand, mechatronics
+from machine.body import build, figure, hand, hand_form as form, mechatronics
 from machine.world import hands, physics
-laid = {k: [sum(float(row[0]) for row in rows), *map(float, rows[0][2:])] for k, rows in mechatronics.robot()['holds'].items() if k in ('forearm', 'hand', 'fingers')}
+laid = {k: [sum(float(row[0]) for row in rows), *map(float, rows[0][1:])] for k, rows in mechatronics.robot()['holds'].items() if k in ('forearm', 'hand', 'fingers')}
 weighs = hand.WEIGHS
 world = physics.World()
 m = world.model
@@ -42,7 +42,7 @@ for name, (body, _q, dof) in world.hands.things.items():
     world.hands.given('left', name)
     world.hands.borne()
     over[name] = max(abs(float(n) + float(m.body_mass[body]) * float(g)) for n, g in zip(world.data.qfrc_applied[dof:dof + 3], m.opt.gravity))
-print(json.dumps({'laid': laid, 'hand': [weighs['palm'][0], *weighs['palm'][1]], 'fingers': hand.FINGERS * sum(kg for part, (kg, _at, _about) in weighs.items() if part != 'palm'),
+print(json.dumps({'laid': laid, 'hand': [hand.GLOVE_KG + sum(row[0] for part, row in weighs.items() if part.split()[0] in ('palm', 'metacarpal', 'thumb')), *weighs['palm'][1]], 'fingers': sum(row[0] for part, row in weighs.items() if part.split()[0] in form.FINGERS),
                   'law': figure.mass(), 'world': sum(float(m.body_subtreemass[b]) for b in bodies) - loose, 'step': m.opt.timestep, 'asked': hand.STEP_S, 'over': over}))
 world.close()
 """
@@ -60,7 +60,7 @@ def test_the_build_weighs_its_hands(report):
     as a thing is given."""
     got = _asked('-c', WEIGHED)[0]
     laid = got.get('laid', {})
-    report.check('the palm holds its servos, its clutches and its thumb where they are, the fingers what they weigh, the forearm nothing of a hand',
+    report.check('the palm holds its servos and its clutches where they are and its thumb with them, the fingers what they weigh, the forearm nothing of a hand',
                  'forearm' not in laid and max(abs(a - b) for a, b in zip(laid.get('hand', [0.0]), got.get('hand', [1.0]))) < SAME_KG
                  and abs(laid.get('fingers', [0.0])[0] - got.get('fingers', 1.0)) < SAME_KG, got)
     report.check("the robot's world weighs what its law does, the hands whole in the one and lumps in the other",

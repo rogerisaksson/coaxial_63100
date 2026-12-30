@@ -92,9 +92,9 @@ CEILING = {
     # 231: its shoulders' lift turned back to front, a four-bar of its own behind the chest's drives, and the two flat plates over those a
     # domed cup a side (`[guards.cup]`): how a drive stands and what covers it are construction
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 231,
-    # 10: the robot's own build with a hand on each arm: the torque it closes with, and what its parts weigh and where they sit -
-    # construction, held to the hand's own numbers (test_hands)
-    'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 10,
+    # 14: the robot's own build with a hand on each arm: the torque it closes with, and what its parts weigh and where they sit, the
+    # thumb's its own - construction, held to the hand's own numbers (test_hands)
+    'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 14,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

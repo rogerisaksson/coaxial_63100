@@ -332,3 +332,27 @@ corners 50 mm apart, it cuts through a shin's round between two of them.
   off the jeans, and its hem is 395 mm round for 360: narrower, its threads
   stood 5 % long there at rest. Over one step from four sides the mechanism is
   seen through on 612 pixels for 4790. Kept 12 mm off, the hem kicks up behind.
+
+## A glove, knitted
+
+The build with hands that grip wears gloves (`cloth_glove`, `cloth_gloved`), made as the tee and the jeans are: panels
+of threads, sewn, hung in a world of their own on convex shells of what is under them, drawn by the same skins. The
+cloth is another: a knit that gives.
+
+- A first one was cut as a leather glove is, of fifteen flat pieces with strips between the fingers. That one hung well
+  and looked like a glove; a model of a seamless one was then sent as what was wanted.
+- A knitted glove was never flat. Told as its tubes slit open and unrolled, a finger bent 60 deg turned 26 cells over;
+  its threads stood 50 % long and 16 corners lay in the hand. A thread is as long as on the shape it is knitted to now.
+- The knit's corners stand 10 mm apart, a fifth of a tee's. In a step of 1/120 s as much falls as in a tee, and that is five
+  times as much of a thread: at that step the threads stood 175 % long and a third of the rows were off their bones. At a
+  quarter of it 1 %, and every row round.
+- A thread's time constant makes it give: at 0.12 of a step, as a tee's, or at half a step, as a knit. At two steps the
+  knit hung slack in ridges. Knitted 1.5 % small and laid close, it is drawn out 13 % at the worst hundredth, at the
+  edges of the pads, and lies smooth.
+- A tip was told as a half round and is a box round at its edges by 5 mm: the shell lay up to 2.4 mm inside the pad's
+  corners. With shell and knit as the tip is, the worst thread is drawn out 28 % for 46.
+- Laid 1.6 mm off the thumb it was 10 mm too wide round it and lay in flutes.
+- Of 5 079 corners of the hand's real parts 1.1 % stand out of it as it is drawn, 2.4 mm at the most: sharp edges of the
+  thumb's root, its metacarpal and the heel. The shells it is hung on have none.
+- A glove is hung once, on a hand at rest, in 6 s, and kept with the body: the robot's law holds its fingers still, so a frame
+  of the walk costs nothing more.

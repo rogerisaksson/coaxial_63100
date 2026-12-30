@@ -16,14 +16,14 @@ HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, HOST)
 
 from machine.body import hand, hand_form as form, structural  # noqa: E402
-from tools.render import hand_drive, hand_finger as hf, hand_palm  # noqa: E402
+from tools.render import hand_drive, hand_finger as hf, hand_heel, hand_palm, hand_thumb  # noqa: E402
 from tools.render.cad_shapes import mm  # noqa: E402
 
 #: The Lewis form factor of a tooth of 20 degrees by its wheel's teeth (Shigley's table).
 LEWIS = {12: 0.245, 16: 0.296, 24: 0.337, 40: 0.389}
 #: What a N m of grip lays on the parts at the most, over what is held (`grips.BARS`): N on a finger's two outer phalanges, and
-#: N m at the thumb's root as the robot's walk, or a blow of 6 g, shakes the hand.
-OUTER_N, THUMB_NM = 8.1, 1.6
+#: N m at the thumb's root square to its hinge and onto its stop, as the robot's walk, or a blow of 6 g, shakes the hand.
+OUTER_N, THUMB_NM, STOP_NM = 8.1, 1.4, 0.95
 #: How a tooth's life falls with its load, through-hardened steel's (ISO 6336-3), and the cycles its table's figure is for.
 LIFE_POWER, LIFE_AT = 6.2, 3e6
 #: What a hardened dowel (ISO 8734, 550 to 650 HV) may bear in bending, MPa: half its strength, some 3.2 times its hardness.
@@ -71,16 +71,21 @@ def _socket(load):
 def stressed(torque):
     """{member: (its stress, what it may bear), MPa} as the hand grips with `torque`. Of steel the smallest wheel's tooth's root and its pin. Of the print
     the walls that pin bears on, the right ear at the middle joint, which bears the teeth's force on its wheel and what presses the phalanges past it, the lids'
-    bosses round their pin, and the thumb's root."""
+    bosses round their pin; of the thumb its root over the hinge, bent along that, the cover the hinge's rod ends in and the foot on its stop."""
     force, printed = hand.along(torque), structural.PAHT_CF[2]
-    teeth, both, small = min(form.IDLERS[1]), 2.0 * force, mm(form.SMALL_PIN_M)
+    teeth, both, small = form.SMALL, 2.0 * force, mm(form.SMALL_PIN_M)
     pin, right, left = _pin(both, small)
     _bends, ear, _left = _pin(both + OUTER_N * torque / hand.FINGERS, mm(form.PIN_M))
-    x0, x1, _r = hf.OUTER['middle'][1]
-    section = form.THUMB_WIDE_M * form.THUMB_THICK_M ** 2 / 6.0                         # known(a rectangle's modulus)
+    x0, x1, _r = hf.EARS['middle'][0][1]
+    (begins, ends), foot = hand_thumb.BARREL, hand_thumb.FOOT_TO
+    section = (hand_thumb.ROOT_HALF + foot) * (ends - begins) ** 2 / 6.0                # known(a rectangle's modulus)
+    shut_in = hand_heel.FLOOR - hand_thumb.SKIN
+    apart = 0.5 * (hand_heel.POST[0] + hand_heel.ROD_TO) + 0.5 * shut_in                # the rod's two bearings: in the post and in the cover
+    treads = (ends - begins) * (foot - hand_thumb.BARREL_R) * 0.5 * (foot + hand_thumb.BARREL_R)
     return {'tooth': (1e-6 * force / (form.FACE_M * form.MODULE_M * LEWIS[teeth]), float(form.BOUGHT['root_mpa'][1])), 'pin': (pin, DOWEL_MPA),
             'wall': (max(right, left), printed), 'ear': (ear * (hf.RIGHT - hf.ROOM[1]) / (x1 - x0), printed), 'lids': (_socket(both), printed),
-            'thumb': (1e-6 * THUMB_NM * torque / section, printed)}
+            'thumb': (1e3 * THUMB_NM * torque / section, printed), 'hinge': (1e3 * THUMB_NM * torque / apart / (mm(form.KNUCKLE_ROD_M) * shut_in), printed),
+            'foot': (1e3 * STOP_NM * torque / treads, printed)}
 
 
 def most_nm():
@@ -98,39 +103,50 @@ def _mitten():
     """The robot's fingers as they stand (`figure.BODY`): one capsule on the knuckle."""
     from machine.body import figure
     half, near, far = next(row[1:] for row in figure.BODY if row[0] == 'fingers')
-    return '<body name="f1_0" pos="0 %g %g">%s<geom name="f1_0" type="capsule" fromto="0 %g 0 0 %g 0" size="%g" mass="%g"/></body>' % (
-        -form.WRIST_M, hand.knuckle(), hand.hinge('q1_0', hand.ALONE_DEG, hand.OPENS[0]), near[1], far[1], half, sum(kg for part, (kg, _at, _about) in hand.WEIGHS.items() if part != 'palm'))
+    kg = sum(row[0] for part, row in hand.WEIGHS.items() if part.split()[0] in form.FINGERS)
+    return '<body name="f1_index" pos="0 %g %g">%s<geom name="f1_index" type="capsule" fromto="0 %g 0 0 %g 0" size="%g" mass="%g"/></body>' % (
+        -form.WRIST_M, hand.knuckle(), hand.hinge('q1_index', hand.ALONE_DEG, hand.OPENS['hub']), near[1], far[1], half, kg)
+
+
+def drives(which, torque):
+    """The drives of `which` hand as it grips with `torque`: the capsule has one for all, stiff fingers turn on their knuckles alone."""
+    if which == 'mitten':
+        return [hand.Drive('index', {'q1_index': 1.0}, len(form.STAGES), torque, form.SLIPS * torque)]
+    some = hand.drives(torque, which == 'thumbed')
+    return [drive._replace(joints={'q1_' + drive.name: 1.0}) for drive in some] if which == 'stiff' else some
 
 
 def model(which, held, torque=hand.GRIP_NM, friction=hand.SKIN, clutch=True):
-    """MuJoCo's model of `which` hand (HANDS) about what is `held` (`Held`), driven with `torque`, N m, its palm still: y along the
+    """MuJoCo's model of `which` hand (HANDS) about what is `held` (`Held`), its palm still: a motor on each of its `drives`, closing it; y along the
     hand from the fingers to the wrist, z out of the palm; no gravity but what is laid on (`grips.Grip.shaken_by`)."""
     from machine import libm_bound
-    count, thumbed = 1 if which == 'mitten' else hand.FINGERS, which == 'thumbed'
+    thumbed, some = which == 'thumbed', drives(which, torque)
     meets = ('', hand.smooth(min(friction, hand.SMOOTH_PRINT)))
-    fingers = _mitten() if which == 'mitten' else ''.join(hand.finger(k, CURL if which == 'stiff' else (), meets=meets) for k in range(count))
-    coefs = hand.shares() if which in ('geared', 'thumbed') else (1.0,)
-    rotors, tendons = zip(*(hand.driven(k, torque, coefs, count, clutch) for k in range(count)))
-    motors = ''.join('<motor joint="h%d"/>' % k if clutch else '<motor tendon="chain%d"/>' % k for k in range(count))
-    apart = ''.join('<exclude body1="%s" body2="%s"/>' % pair for pair in (hand.own() if count > 1 else [('palm', 'f1_0')]))
+    fingers = _mitten() if which == 'mitten' else ''.join(hand.finger(digit, CURL if which == 'stiff' else (), meets=meets) for digit in form.FINGERS)
+    rotors, tendons = zip(*(hand.driven(drive, clutch, turning=hand.FINGERS / (1 if which == 'mitten' else hand.FINGERS)) for drive in some))
+    motors = ''.join('<motor joint="h_%s"/>' % drive.name if clutch else '<motor tendon="chain_%s"/>' % drive.name for drive in some)
+    apart = ''.join('<exclude body1="%s" body2="%s"/>' % pair for pair in ([('palm', 'f1_index')] if which == 'mitten' else hand.own(thumbed=thumbed)))
     return hand.padded(libm_bound.mujoco().MjModel.from_xml_string(
         '<mujoco><compiler angle="degree"/><option timestep="%g" gravity="0 0 0" integrator="implicitfast" cone="elliptic" impratio="10"/>'
         '<default><geom%s condim="4"/></default><worldbody><body name="palm">%s</body>'
         '<body name="held" pos="0 %g %g"><freejoint name="held"/><geom name="held" type="capsule" size="%g %g" euler="0 90 0" mass="%g"/>'
         '</body></worldbody><tendon>%s</tendon><actuator>%s</actuator><contact>%s</contact></mujoco>' % (
-            STEP_S, hand.rubs(friction), hand.palm(meets=meets) + hand.thumb(meets=meets) * thumbed + fingers + ''.join(rotors), *held.at, 0.5 * held.across,
+            STEP_S, hand.rubs(friction), hand.palm(meets=meets) + (hand.thumb(meets=meets) if thumbed else '') + fingers + ''.join(rotors), *held.at, 0.5 * held.across,
             BAR_HALF_M, held.kg, ''.join(tendons), motors, apart)), 'held', held.across, torque)
 
 
 def main():
-    first, second, tip = hand.lengths()
-    print('the hub %d teeth, idlers %s, the middle wheel %d, idlers %s, the last %d, module %g mm' % (
-        form.HUB, form.IDLERS[0], form.MIDDLE, form.IDLERS[1], form.LAST, 1e3 * form.MODULE_M))
-    print('phalanges %.1f, %.1f and %.1f mm; the hub %.1f mm over its tips; the joints share its torque as 1 : %.2f : %.2f' % (
-        1e3 * first, 1e3 * second, 1e3 * tip, 1e3 * 2.0 * form.tips(form.HUB), *hand.shares()[1:]))
-    each = hand.GRIP_NM / hand.FINGERS
-    print('a servo gives %.2f of its %.2f N m to grip and %.3f to hold, %.3f rated, through %.2f; a finger shut in %.1f s; a clutch slips at %.2f N m, pressed with %.0f N, its spring squeezed %.2f mm gives %.0f' % (
-        form.servo_nm(each), max(form.SERVO['stall_nm']), form.holding_nm(each), form.SERVO['rated_nm'], form.ratio(), sum(math.radians(turn) * share for turn, share in zip(form.TURNS, hand.shares())) / form.pace(),
+    for digit in form.DIGITS:
+        print('%-7s the hub %d teeth, idlers %s, to a last of %d: bones of %s mm, the tip with its pad; the joints share its torque as %s' % (
+            digit, form.HUB, ' and '.join('-'.join(map(str, some)) for some in form.IDLERS[digit]), form.LAST, ', '.join('%.1f' % mm(long) for long in form.lengths(digit)),
+            ' : '.join('%.2g' % share for share in hand.shares(digit).values())))
+    for drive in hand.drives()[-3:]:
+        turns = {'thumb': form.THUMB_TURNS + form.TURNS['last'] * hand.shares('thumb')[3], 'root': form.SWINGS_DEG}.get(
+            drive.name, sum(form.TURNS[joint] * share for joint, share in zip(form.joints('index'), hand.shares().values())))
+        print('%-7s %.2f N m of a servo that gives %.3f of its %.2f to it and bears %.3f of the %.3f it is rated for as it holds, through %.2f; shut in %.1f s; its clutch slips at %.2f' % (
+            drive.name, drive.nm, form.servo_nm(drive.nm, drive.stages), max(form.SERVO['stall_nm']), form.holding_nm(drive.nm, drive.stages), form.SERVO['rated_nm'], form.ratio(drive.stages),
+            math.radians(turns) / form.pace(drive.stages), drive.slips))
+    print('a clutch slips at %.2f N m on its shaft, pressed with %.0f N, its spring squeezed %.2f mm gives %.0f' % (
         form.slips(hand.GRIP_NM), form.pressed(hand.GRIP_NM), hand_drive.SQUEEZED, form.sprung(1e-3 * hand_drive.SQUEEZED)))
     for torque, said in ((hand.GRIP_NM, 'at the grip'), (form.SLIPS * hand.GRIP_NM, 'as the clutches slip')):
         for member, (got, may) in stressed(torque).items():

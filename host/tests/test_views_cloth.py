@@ -166,7 +166,7 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
             for corners, line in ((panel.numbers[0], own[0]), (panel.numbers[-1], own[-1]),
                                   (panel.numbers[:, 0], own[:, 0]), (panel.numbers[:, -1], own[:, -1])):
                 for k, (a, b) in enumerate(zip(corners.tolist(), corners[1:].tolist())):
-                    cell = line[k * cloth_skin.EACH:(k + 1) * cloth_skin.EACH + 1]
+                    cell = line[k * drawn.skins.each:(k + 1) * drawn.skins.each + 1]
                     places[garment.cut.name, min(a, b), max(a, b)].append(cell if a < b else cell[::-1])
     seams = [each for each in places.values() if len(each) > 1]
     apart = max(float(np.abs(each[0] - other).max()) for each in seams for other in each[1:])

@@ -6,7 +6,7 @@
 
 One way only: the robot's mechanism moves the cloth, the cloth nothing of the robot's - its own world, stepped where the
 robot is drawn, so not a bit of the robot's loop is another for its clothes. The mechanism's shells are laid where the
-robot has them (mocap bodies), each corner is a sphere RADIUS_M that meets the NEAREST shells it hangs by, and each thread is
+robot has them (mocap bodies), each corner is a sphere (`cloth_weight`) that meets the NEAREST shells it hangs by, and each thread is
 an equality on its length. A slant of each cell is a soft spring: a weave gives across its cells, but hardly under its own weight.
 Held by its threads alone a cell lies down as a lattice does, and such cloth has no cut and no fold: half of a tee stood 17 %
 drawn out one way and 22 % pressed together the other, and lay about the robot as a stocking.
@@ -25,6 +25,7 @@ short of it.
 import math
 from typing import Any
 
+from coaxial.graphics import cloth_hand, cloth_weight
 from coaxial.graphics.cloth_cut import numpy
 from coaxial.graphics.cloth_shells import LINKS, PLATES, surface
 from machine import libm_bound
@@ -33,41 +34,42 @@ from tools.cores import raster_cloth
 
 #: The world's step, s, its solver's passes, and the threads' time constant, a share of the step, with their impedance: as it holds,
 #: a spring of 2200 N/m. A step is half a frame of a page at 60 a second: at a whole one the threads stood 40 % long.
-STEP_S, PASSES, SHORT, THREAD_D = 1.0 / 120.0, 20, 0.12, (0.80, 0.84)
+STEP_S, PASSES, THREAD_D = 1.0 / 120.0, 20, (0.80, 0.84)
+#: That time constant: woven thread, which does not give; a knit of elastane, which does - knitted narrower than the hand it is drawn out over it.
+SHORT = {'tee': 0.12, 'jeans': 0.12, 'glove': 0.5}
+#: How many steps a garment's own world takes in one of those: a glove's corners are 10 mm apart, and what falls in a whole step is as much of that as
+#: in a tee five times as wide.
+FINER = {'tee': 1, 'jeans': 1, 'glove': 4}
 #: A slant's spring, N/m, where a metre of a tee weighs 2 N a metre wide, and its damping, s. As stiff as a thread, cells of 50 mm could
 #: not turn round a knee: a leg sat down came through its trousers. Held as the threads are, softer, it cost a third of a step. At half this
 #: the tee fell as silk does; at twice, its threads stood 20 % long.
-SLANT_N_M, SLANT_S = {'tee': 3.0, 'jeans': 3.0}, 0.005
+SLANT_N_M, SLANT_S = {'tee': 3.0, 'jeans': 3.0, 'glove': 0.8}, 0.005
 #: A contact's time constant, a share of the step, and its impedance: 3000 N/m. At a whole step it was 67, and a thread drew a
 #: corner in through a knee.
 MET = 0.15
 HELD = (0.90, 0.95)
-#: A corner's sphere, a share of the way to the corners beside it and m at the least and the most: the cloth lies that far off the
-#: shells all round, so at 14 mm a tee's chest had 20 mm of its 110 left to hang in and a trouser's calf none. How near a shell
-#: stands to a corner that can meet it, m, and how many of the nearest it is given.
-RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.002, 0.004), 0.16, 3
-#: The cloth's mass, kg/m2: a tee's heavy jersey, denim. How far off what the jeans cover the tee is kept, m: the denim between.
-MASS, UNDER_M = {'tee': 0.22, 'jeans': 0.35}, 0.006
+#: How far off what the jeans cover the tee is kept, m: the denim between.
+UNDER_M = 0.006
+#: How near a shell stands to a corner that can meet it, m, and how many of the nearest it is given.
+NEAR_M, NEAREST = 0.16, 3
 #: How far off a shin - a shank's last shell, under its calf - its trouser is kept, m: told at corners 50 mm apart, cloth drawn tight
 #: cuts 5 mm into a shin's round between them, and the rods that drive an ankle stand up to 7 mm out of the shell.
 SHIN, SHIN_M = 2, 0.006
-#: A corner weighs no less than this share of its garment's mean: the slants' and the bends' springs are told as a step begins, and the
-#: lightest corners, at an armhole, leapt 20 mm in and out of a raised arm from frame to frame at 0.6 of it.
-LEAST = 1.0
 #: The bend's spring between the corners either side of one, N/m, a garment's each, and its damping, s; the air's drag, 1/s, against the
 #: segment a corner hangs about: the air in a trouser leg goes with the leg. The springs are told as a step begins: at 4 N/m a tee blew up.
 #: Braked as hard as the jeans a tee followed the trunk as if it stuck to it.
-BEND_N_M, BEND_S, DRAG = {'tee': 1.0, 'jeans': 0.4}, 0.01, {'tee': 3.0, 'jeans': 8.0}
+BEND_N_M, BEND_S, DRAG = {'tee': 1.0, 'jeans': 0.4, 'glove': 0.5}, 0.01, {'tee': 3.0, 'jeans': 8.0, 'glove': 8.0}
 #: The segments and links each garment meets, and those the jeans lie between a tee and: the two lowest plates go down in the waistband.
 MEETS = {'tee': ('torso', 'pelvis', 'neck', 'left_upper_arm', 'right_upper_arm', 'left_forearm', 'right_forearm',
                  'left_thigh', 'right_thigh', *LINKS),
-         'jeans': ('pelvis', 'left_thigh', 'right_thigh', 'left_shank', 'right_shank', *LINKS)}
+         'jeans': ('pelvis', 'left_thigh', 'right_thigh', 'left_shank', 'right_shank', *LINKS),
+         'glove': cloth_hand.SEGMENTS}
 COVERED = ('pelvis', 'left_thigh', 'right_thigh', *PLATES[:2])
 #: The limbs a garment's rows go round, by a segment's name's end. A row meets its own limb and its neighbours yield: at a knee
 #: bent past 120 deg a calf lies against its thigh, and cloth held as hard by both was wrung out from between them; held by
 #: its own alone, a thigh's rows slipped off it at the hip, so the hips hold them too. Either way the leg came out of its
 #: trousers. The knee's drum, a shank's first shell, turns with either limb and holds a thigh's rows as hard: it stood out of them.
-LIMBS = ('_shank', '_thigh', '_upper_arm')
+LIMBS = ('_shank', '_thigh', '_upper_arm', cloth_hand.BONE, cloth_hand.METACARPAL)
 #: The shells that hang beside the trunk, a segment's and from which of its shells on: an elbow hangs 2 mm off a hip, no room for
 #: cloth, so a corner that is not their own meets them as a point, m round, and gives way - the impedance of that contact - and is
 #: not held between the two: taken as the rest, a tee's side stood 21 % long at the elbow and shook, and an arm raised drew its
@@ -90,25 +92,6 @@ _FLOATS = '%.6g'
 def _said(values):
     """`values` as an XML attribute's numbers."""
     return ' '.join(_FLOATS % value for value in values)
-
-
-def _masses(cut):
-    """A corner's mass each, kg: a third of the cloth of every triangle at it, no less than LEAST of the garment's mean. The
-    bend's springs are taken as they stand at a step's start: at a corner of 0.05 g - a collar's cell - they threw it 100 mm
-    in one."""
-    np = numpy()
-    a, b, c = (cut.corners[cut.triangles[:, k]] for k in range(3))
-    area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
-    mass = MASS[cut.name] / 3.0 * np.bincount(cut.triangles.ravel(), np.repeat(area, 3), len(cut.corners))
-    return np.maximum(mass, LEAST * mass.mean())
-
-
-def _spheres(cut):
-    """A corner's sphere each, m: by the way to the corners beside it."""
-    np = numpy()
-    ends, count = cut.threads.ravel(), len(cut.corners)
-    mean = np.bincount(ends, np.repeat(cut.lengths, 2), count) / np.maximum(1, np.bincount(ends, minlength=count))
-    return np.clip(RADIUS_OF[cut.name] * mean, *RADIUS_M)
 
 
 def _bends(cut):
@@ -169,7 +152,7 @@ def _bodies(cut, shells, placed):
     """(the world's bodies, the name of the one each corner of the garment rides): the segments it meets, laid by the robot, and
     a corner's each, a sphere on three slides, but for those a segment holds."""
     np = numpy()
-    held, weight, wide = set(cut.pins.tolist()), _masses(cut), _spheres(cut)
+    held, weight, wide = set(cut.pins.tolist()), cloth_weight.masses(cut), cloth_weight.spheres(cut)
     # Each segment where the cut has it: a thread's length is told as the world is made, one end of a collar's the torso's.
     turned = raster_cloth.quaternions(np.array([placed[seg][0] for seg in MEETS[cut.name]], float))
     out = ['<body name="%s" mocap="true" pos="%s" quat="%s">%s</body>' % (
@@ -213,7 +196,7 @@ def _pairs(cut, shells, placed):
     for corner, seg, k, yields in _met(cut, shells, placed):
         ball, off = 't' if yields and seg in BESIDE else 'c', kept(cut.name, seg, k)
         out.append('<pair geom1="%s_%d" geom2="%s%d" condim="1" solref="%g 1" solimp="%g %g 0.001" margin="%g"/>'
-                   % (seg, k, ball, corner, STEP_S * (1.0 if yields else MET), *(YIELDS if yields else HELD), off))
+                   % (seg, k, ball, corner, step(cut.name) * (1.0 if yields else MET), *(YIELDS if yields else HELD), off))
     return ''.join(out)
 
 
@@ -226,10 +209,10 @@ def _model(cut, shells, placed):
         '<default><geom contype="0" conaffinity="0" condim="1"/></default><asset>%s</asset><worldbody>%s</worldbody>'
         '<deformable>%s</deformable><equality><flex flex="threads" solref="%g 1" solimp="%g %g 0.001"/></equality>'
         '<contact>%s</contact></mujoco>'
-        % (MEMORY, -float(peripherals.mujoco()['gravity']), STEP_S, PASSES, *CCD,
+        % (MEMORY, -float(peripherals.mujoco()['gravity']), step(cut.name), PASSES, *CCD,
            ''.join('<mesh name="%s_%d" vertex="%s"/>' % (seg, k, _said(shell.ravel()))
                    for seg in MEETS[cut.name] for k, shell in enumerate(shells[seg])),
-           bodies, _flexes(cut, placed, names), SHORT * STEP_S, *THREAD_D, _pairs(cut, shells, placed)))
+           bodies, _flexes(cut, placed, names), SHORT[cut.name] * step(cut.name), *THREAD_D, _pairs(cut, shells, placed)))
 
 
 class Garment:
@@ -355,6 +338,11 @@ def frames(segments, placed, middle=0.0):
     return spots - middle, raster_cloth.quaternions(turns)
 
 
-def steps(seconds):
-    """How many of the world's steps `seconds` are, one at the least."""
-    return max(1, int(math.ceil(seconds / STEP_S - 1e-9)))
+def step(garment):
+    """A step of the world of a garment by its name, s."""
+    return STEP_S / FINER[garment]
+
+
+def steps(seconds, garment='tee'):
+    """How many steps of a garment's world `seconds` are, one at the least."""
+    return max(1, int(math.ceil(seconds / step(garment) - 1e-9)))

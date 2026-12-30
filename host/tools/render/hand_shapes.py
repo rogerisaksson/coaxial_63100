@@ -7,7 +7,9 @@
     arched(x, at, (r0, r1), (a0, a1))            # a ring's part about an axle, deg off the way to the wrist, over the hand's back
     coned(x, spring, high, at)                   # a disc spring
     rail(x, at, up)                              # a rail across a finger that a soft pad is slid on; `slot` its room in the pad
+    hull(x, [(at, r), ...])                      # the hull of three circles
     less(body, *cuts), more(body, *parts)
+    laid(solid, at, across, out)                 # a solid of a lane's own axes laid in others
     Part(solid, of)                              # a part as the tables of its makers tell it: `of` its stuff
 
 A box, and a form's metres told in millimetres, are the crafts' own (`cad_shapes.block`, `mm`).
@@ -17,8 +19,8 @@ from typing import Any, NamedTuple
 
 from tools.render import sketched
 
-#: What the hand's parts are of: steel; bronze; carbon-filled nylon, printed; soft urethane, printed with little infill; the servo, as bought.
-STEEL, BRONZE, PRINT, SOFT, SERVO = 'steel', 'bronze', 'print', 'soft', 'servo'
+#: What the hand's parts are of: steel; bronze; brass inserts; carbon-filled nylon, printed; soft urethane, printed with little infill; the servo, as bought.
+STEEL, BRONZE, BRASS, PRINT, SOFT, SERVO = 'steel', 'bronze', 'brass', 'print', 'soft', 'servo'
 #: A pad's rail, mm: its foot's breadth, its head's, its height, how deep it is rooted; the room round it in its pad.
 RAIL_FOOT, RAIL_HEAD, RAIL_HIGH, RAIL_ROOT, RAIL_AIR = 2.0, 2.9, 1.0, 0.3, 0.12
 #: Two circles so near are one, mm.
@@ -77,6 +79,22 @@ def link(x, a, ra, b, rb):
         return c[0] + r * math.cos(angle), c[1] + r * math.sin(angle)
     return (sketched.across(x[0]).moveTo(*on(a, ra, way + lean)).threePointArc(on(a, ra, way + math.pi), on(a, ra, way - lean)).lineTo(*on(b, rb, way - lean))
             .threePointArc(on(b, rb, way), on(b, rb, way + lean)).close().extrude(x[1] - x[0]))
+
+
+def hull(x, circles):
+    """The hull of three circles, [(their middle, their radius)]."""
+    (a, _), (b, _), (c, _) = circles
+    out = stood(x, [a, b, c])
+    for (p, rp), (q, rq) in zip(circles, circles[1:] + circles[:1]):
+        out = out.union(link(x, p, rp, q, rq))
+    return out
+
+
+def laid(solid, at, across, out):
+    """`solid` of axes of its own laid in others: its nought at `at`, its x along `across`, its z along `out`."""
+    import cadquery as cq
+    plane = cq.Plane(origin=cq.Vector(*at), xDir=cq.Vector(*across), normal=cq.Vector(*out))
+    return cq.Workplane(obj=solid.val().located(cq.Location(plane) * solid.val().location()))
 
 
 def arched(x, at, radii, degs):

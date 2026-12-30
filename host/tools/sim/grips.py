@@ -21,6 +21,7 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
+from machine import blas  # noqa: E402
 from machine.body import hand as made, hand_form as form  # noqa: E402
 from tools.sim import finger  # noqa: E402
 
@@ -39,8 +40,8 @@ PULL_N_S, MOST_N, MOVED_M, LOST_M = 900.0, 600.0, 0.010, 0.05
 WAYS = tuple((0.0, math.cos(k * math.pi / 6), math.sin(k * math.pi / 6)) for k in range(7)) + ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
 #: The robot's walk a hold is carried through: its speed, m/s, how long it stands first and then goes, s; the weight laid on, s.
 WALK_M_S, STOOD_S, WALKED_S, LAID_S = 0.69, 0.3, 8.0, 0.15
-#: The workers side by side.
-WORKERS = max(1, (os.cpu_count() or 2) // 2)
+#: The workers side by side, at the most.
+WORKERS = min(4, max(1, (os.cpu_count() or 2) // 2))
 #: What the robot's hand feels, told each worker once (`_told`): its times, s, and its weight in the hand's frame, m/s2.
 _FELT: list = []
 
@@ -57,7 +58,7 @@ class Grip:
         self.np, self.mj, self.stiction, self.clutch = np, libm_bound.mujoco(), stiction, clutch
         self.m = finger.model(hand, held, torque, friction, clutch)
         self.d, self.slips = self.mj.MjData(self.m), stiction.laid(self.m)
-        self.each = torque / self.m.nu
+        self.asked = np.array([drive.nm for drive in finger.drives(hand, torque)])
         joint = self.m.joint('held')
         self.v, self.q, self.force = int(joint.dofadr[0]), int(joint.qposadr[0]), np.zeros(6)
 
@@ -78,14 +79,14 @@ class Grip:
         for i in range(round(CLOSED_S / finger.STEP_S)):
             t = i * finger.STEP_S
             propped = min(1.0, max(0.0, (till - t) / (till - since)))
-            self.d.ctrl[:] = self.each * min(1.0, t / RISES_S)
+            self.d.ctrl[:] = self.asked * min(1.0, t / RISES_S)
             self.step_on(-propped * ARM_N_M * (self.held_at() - x0), DRAG + propped * ARM_D)
         return self
 
     def opened(self):
         """How far the fingers' joints still stand folded, rad, at the most, once their servos have turned back as long as they took to close."""
-        joints = [int(self.m.joint('q%d_%d' % (n, k)).qposadr[0]) for n in (1, 2, 3) for k in range(self.m.nu)]
-        self.d.ctrl[:] = -self.each
+        joints = [int(self.m.joint('q%d_%s' % (n, digit)).qposadr[0]) for digit in form.FINGERS for n in made.shares(digit)]
+        self.d.ctrl[:] = -self.asked
         for _ in range(round(CLOSED_S / finger.STEP_S)):
             self.step_on()
         return float(abs(self.d.qpos[joints]).max())
@@ -122,8 +123,17 @@ class Grip:
         return out
 
     def leant_on(self):
-        """The moment at the thumb's root, N m, of what bears on it; 0 on a hand without."""
-        return sum(force * high for part, force, high in self.touches() if part == 'thumb')
+        """The moment at the thumb's root, N m, of what bears on it: (what of it presses the thumb onto its stop, what is square to its hinge); noughts on a hand without."""
+        np, turned = self.np, self.np.zeros(3)
+        own, way = self.m.geom('held').id, np.array(made.hinged()[1])
+        for c in range(self.d.ncon):
+            pair = [int(g) for g in self.d.contact.geom[c]]
+            if own in pair and self.m.geom(sum(pair) - own).name.split('_')[-1] == 'thumb':
+                self.mj.mj_contactForce(self.m, self.d, c, self.force)
+                push = blas.mm(self.d.contact.frame[c].reshape(3, 3).T, self.force[:3]) * (1.0 if pair[0] == own else -1.0)
+                turned += np.cross(self.d.contact.pos[c] - form.HINGE_AT, push)
+        shut = -blas.dot(turned, way)
+        return shut, math.hypot(*(turned + shut * way).tolist())
 
     def pulled(self, way):
         """The force along `way`, N, the hold bore as the bar had moved MOVED_M; MOST_N where it never did."""
@@ -138,35 +148,36 @@ class Grip:
         return min(self.pulled(way) for way in WAYS) if self.pressed_by() else 0.0
 
     def on_the_chain(self, before):
-        """(the most a finger's chain bears now, N m, its tendons' speeds): what its clutch passes on, or the motor's less what its
+        """(the most a finger's chain bears now over what its drive is asked, its tendons' speeds): what its clutch passes on, or the motor's less what its
         rotor takes to turn faster than a step `before`."""
         m, d = self.m, self.d
         now = d.ten_velocity.copy()
         pull = (d.efc_force[d.efc_type == self.mj.mjtConstraint.mjCNSTR_FRICTION_TENDON] if self.clutch
                 else d.ctrl - m.tendon_damping * now - m.tendon_armature * (now - before) / finger.STEP_S)
-        return float(abs(pull).max()), now
+        return float((abs(pull) / self.asked)[:made.FINGERS].max()), now
 
     def shaken_by(self, times, weight):
-        """(how far the bar slipped, m - LOST_M where it was lost -, the most the chain bore over the grip's own torque, the most at
-        the thumb's root, N m) carried through `weight`, m/s2 in the hand's frame at `times`: what it weighs as the hand is shaken."""
+        """(how far the bar slipped, m - LOST_M where it was lost -, the most the chain bore over the grip's own torque, at the thumb's root the most onto its
+        stop, off it and square to its hinge, N m) carried through `weight`, m/s2 in the hand's frame at `times`: what it weighs as the hand is shaken."""
         np, hold = self.np, self.held_copy()
         if not hold.pressed_by():
-            return LOST_M, 0.0, 0.0
+            return LOST_M, 0.0, 0.0, 0.0, 0.0
         for i in range(round(LAID_S / finger.STEP_S)):
             hold.m.opt.gravity[:] = weight[0] * min(1.0, i * finger.STEP_S / LAID_S)
             hold.step_on(drag=0.0)
-        x0, slipped, most, leant, speed = hold.held_at(), 0.0, 0.0, 0.0, hold.d.ten_velocity.copy()
+        x0, slipped, most, leant, speed = hold.held_at(), 0.0, 0.0, (0.0, 0.0, 0.0), hold.d.ten_velocity.copy()
         ticks = np.arange(0.0, times[-1], finger.STEP_S)
         for g in np.stack([np.interp(ticks, times, weight[:, k]) for k in range(3)], axis=1):
             hold.m.opt.gravity[:] = g
             hold.step_on(drag=0.0)
             slipped = max(slipped, math.dist(hold.held_at(), x0))
             pull, speed = hold.on_the_chain(speed)
-            most, leant = max(most, pull / self.each), max(leant, hold.leant_on())
+            shut, square = hold.leant_on()
+            most, leant = max(most, pull), tuple(map(max, leant, (shut, -shut, square)))
             if slipped >= LOST_M:
                 break
         hold.m.opt.gravity[:] = 0.0
-        return min(slipped, LOST_M), most, leant
+        return min(slipped, LOST_M), most, *leant
 
 
 def laid(name, missed=(0.0, 0.0), thumbed=True):
@@ -207,7 +218,7 @@ def _told(times, weight):
 
 
 def _read(job):
-    """(the job, its hold's strength, N, its slip in the walk, m, its chain's most, its thumb's, N m): a hand, a bar, a miss, a
+    """(the job, its hold's strength, N, its slip in the walk, m, its chain's most, its thumb's three, N m): a hand, a bar, a miss, a
     torque, a friction and whether the clutch is there."""
     hand, bar, missed, torque, friction, clutch = job
     grip = Grip(hand, laid(bar, missed, hand == 'thumbed'), torque, friction, clutch).grasped()
@@ -215,7 +226,7 @@ def _read(job):
 
 
 def told(torque=made.GRIP_NM, friction=made.SKIN, clutch=True, hands=finger.HANDS):
-    """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's, N m)] a miss} over `hands`, BARS and MISSED_M."""
+    """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's three, N m)] a miss} over `hands`, BARS and MISSED_M."""
     from tools.dev import background
     jobs = [(hand, bar, missed, torque, friction, clutch) for hand in hands for bar in BARS for missed in MISSED_M]
     out: dict = {}
@@ -235,13 +246,13 @@ def main(argv=None):
     args = p.parse_args(argv)
     got = told(args.torque, args.friction, not args.no_clutch, (args.hand,) if args.hand else finger.HANDS)
     print('%g N m, friction %g, %d places a bar%s' % (args.torque, args.friction, len(MISSED_M), ', no clutch' * args.no_clutch))
-    print('%-7s %-6s %28s   %s' % ('hand', 'bar', 'strength N, median and worst', 'the walk: kept, slip mm median and worst, the chain over the grip, the thumb N m'))
+    print('%-7s %-6s %28s   %s' % ('hand', 'bar', 'strength N, median and worst', 'the walk: kept, slip mm median and worst, the chain over the grip, the thumb onto its stop, off it, square N m'))
     for (hand, bar), rows in got.items():
         strengths, slips = [row[0] for row in rows], [row[1] for row in rows]
         kept = [slip for slip in slips if slip < LOST_M]
-        print('%-7s %-6s %17.0f %10.0f   %d of %d %8s %8s     x%.1f %5.1f' % (
+        print('%-7s %-6s %17.0f %10.0f   %d of %d %8s %8s     x%.1f %5.1f %5.2f %5.1f' % (
             hand, bar, median(strengths), min(strengths), len(kept), len(rows), *('%.1f' % (1e3 * f(kept)) if kept else '-' for f in (median, max)),
-            *(max(row[k] for row in rows) for k in (2, 3))))
+            *(max(row[k] for row in rows) for k in (2, 3, 4, 5))))
     return 0
 
 

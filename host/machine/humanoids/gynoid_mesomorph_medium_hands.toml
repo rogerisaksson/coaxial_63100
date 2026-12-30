@@ -1,16 +1,17 @@
 # The gynoid mesomorph medium with hands that grip: the robot's own build (`extends`) with a hand on each forearm - four
-# fingers of three joints, each on a micro servo of its own in the palm behind a slip clutch, a thumb of the palm's own, soft
-# pads (`machine/body/hand.py`, docs/findings/hand.md) - where the stock wears an empty shell held as a fist. In the robot's
-# world the hands are there whole (`machine/world/hands.py`); its law holds each as the lump it weighs, and its gripper still
-# (`[passive]`): nothing of a hand is on the forearm.
+# fingers of three joints, each on a micro servo of its own in the palm behind a slip clutch, a thumb on two more, one that
+# swings it against the fingers and one that closes it, soft pads (`machine/body/hand.py`, docs/findings/hand.md) - where the
+# stock wears an empty shell held as a fist. In the robot's world the hands are there whole (`machine/world/hands.py`); its law
+# holds each as the lumps it weighs, and its gripper still (`[passive]`): nothing of a hand is on the forearm.
 extends = "gynoid_mesomorph_medium_coax"
 
 # The torque a hand closes with, N m, its four fingers' all.
 [hand]
 grip_nm = 4.0
 
-# What the hands weigh, [kg, x, y, z] (`hand.WEIGHS`): the palm with its four servos, their wheels and clutches, its pad and its
-# thumb; the four fingers, their wheels and pads, as they close on something.
+# What the left hand weighs, [kg, x, y, z] (`hand.WEIGHS`), the right one its mirror: the palm with its heel, the fingers' four
+# servos and the thumb's root's, their wheels and clutches, its pad and the glove over it all; the thumb as it stands against
+# the fingers; the four fingers, their wheels and pads, as they close on something.
 [holds]
-hand = [[0.3585, 0.0, -0.0480, 0.0041]]
-fingers = [[0.1496, 0.0, -0.036, 0.0]]
+hand = [[0.4010, 0.0048, -0.0449, 0.0018], [0.0907, 0.0350, -0.0198, 0.0579]]
+fingers = [[0.1472, 0.0009, -0.038, 0.0]]

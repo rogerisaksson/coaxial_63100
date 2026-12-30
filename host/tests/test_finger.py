@@ -5,8 +5,9 @@ The chain's wheels, stock ones, rolled one on the next, turn as the joints' shar
 again and all that the clutches let by; a servo at its stall would give more than they bear, and turns a clutch well before that.
 Pulled the way it holds least, the hand bears more than the robot's capsule on something smooth; with a thumb it keeps a mug and
 a bottle that go without. A hand presses on what it holds and nowhere on itself: a thumb whose root stood in the palm, held there
-as in a vice, once kept what the grip did not. A finer step holds the same. What a grip lays on the parts is what their strength
-was reckoned from. A blow on what it holds never reaches the teeth harder than the clutches slip. Turned back, it lets go."""
+as in a vice, once kept what the grip did not. What it holds presses the thumb onto its stop, by its pads and not by the bare print
+of its joint: that met a bottle first once, and lost it. A finer step holds the same. What a grip lays on the parts is what their
+strength was reckoned from. A blow on what it holds never reaches the teeth harder than the clutches slip. Turned back, it lets go."""
 import math
 import os
 import sys
@@ -29,7 +30,11 @@ STRONGER = 2.0
 MARGIN, WEIGHTS, PRESSED = 1.5, 5.0, 0.5
 #: How near a hold at half the step comes, as a share.
 FINER = 0.15
-#: What a grip lays on the parts comes this near what their strength was reckoned from (`finger.OUTER_N`, `THUMB_NM`), and no more.
+#: How many times over the thumb's pads bear of a bottle what its bare print does; how far a thumb may give off its stop, deg.
+ON_PADS, OFF_STOP = 5.0, 1.0
+#: A human's bones, m, the thumb's metacarpal and proximal, the fingers' proximal ones from the little finger on (Buryanov and Kotiuk, 2010), and how near.
+HUMAN_M, NEAR_M = {'metacarpal': 46.2e-3, 'thumb': 31.6e-3, 'little': 32.7e-3, 'ring': 41.4e-3, 'middle': 44.6e-3, 'index': 39.8e-3}, 3e-3
+#: What a grip lays on the parts comes this near what their strength was reckoned from (`finger.OUTER_N`, `THUMB_NM`, `STOP_NM`), and no more.
 NEAR = 0.6
 #: A blow as the robot's walk gives its hand (`grips.shaken`): this much for so long, one each so long, all in s; its samples.
 BLOW_M_S2, BLOW_S, EVERY_S, SHAKEN_S, SAMPLES = 60.0, 0.010, 0.2, 1.2, 10
@@ -48,11 +53,13 @@ def _passed_on(angle, teeth):
     return angle
 
 
-def _rolled(h, q1, q2):
-    """The last phalanx's turn, rad, as the wheels roll one on the next: the hub at `h`, the first two joints at `q1` and `q2`."""
+def _rolled(digit, h, turns):
+    """The last phalanx's turn, rad, as the wheels of `digit` roll one on the next: the hub at `h`, the joints before the last at `turns`."""
     from machine.body import hand_form as f
-    middle = _passed_on(h - q1, (f.HUB, *f.IDLERS[0], f.MIDDLE))            # each wheel told on the phalanx it runs on
-    return _passed_on(middle - q2, (f.MIDDLE, *f.IDLERS[1], f.LAST))
+    names = f.joints(digit)
+    for behind, ahead, idlers, q in zip(names, names[1:], f.IDLERS[digit], turns):
+        h = _passed_on(h - q, (f.WHEELS[behind], *idlers, f.WHEELS[ahead]))            # each wheel told on the phalanx it runs on
+    return h
 
 
 def _blows():
@@ -66,15 +73,19 @@ def _blows():
 
 
 def test_the_wheels_turn_as_the_joints_share(report):
-    """The chain rolled wheel by wheel from random postures against `hand.shares`; its wheels' counts, each the library's."""
+    """Each digit's chain rolled wheel by wheel from random postures against `hand.shares`; its wheels' counts, each the library's; its bones a human's."""
     from machine import sown
     from machine.body import hand, hand_form as f
     postures = sown.uniform(np.random.default_rng(7), 0.0, 1.5, (POSTURES, 3))
-    apart = max(abs(h - sum(share * q for share, q in zip(hand.shares(), (q1, q2, _rolled(h, q1, q2))))) for h, q1, q2 in postures)
-    report.check("rolled one on the next, the wheels turn the hub by the joints' shares", apart < SAME_RAD, apart)
-    wheels = {f.HUB, *f.IDLERS[0], f.MIDDLE, *f.IDLERS[1], f.LAST, *(teeth for stage in f.STAGES for teeth in stage)}
+    apart = {digit: max(abs(h - sum(share * q for share, q in zip(hand.shares(digit).values(), (*turns, _rolled(digit, h, turns)))))
+                        for h, *some in postures for turns in [some[:len(f.IDLERS[digit])]]) for digit in f.DIGITS}
+    report.check("rolled one on the next, the wheels of every digit turn its hub by the joints' shares", max(apart.values()) < SAME_RAD, apart)
+    idlers = [some for rows in f.IDLERS.values() for some in rows]
+    wheels = {*f.WHEELS.values(), *(teeth for some in idlers for teeth in some), *(teeth for stage in f.STAGES for teeth in stage)}
     report.check('odd idlers between two joints, every wheel one the library sells, the hub under the face of the palm',
-                 all(len(some) % 2 for some in f.IDLERS) and wheels <= {int(teeth) for teeth in f.BOUGHT['wheels']} and f.tips(f.HUB) < f.FACE_OUT_M, wheels)
+                 all(len(some) % 2 for some in idlers) and wheels <= {int(teeth) for teeth in f.BOUGHT['wheels']} and f.tips(f.HUB) < f.FACE_OUT_M, wheels)
+    off = {name: (f.METACARPAL_M if name == 'metacarpal' else f.lengths(name)[0]) - long for name, long in HUMAN_M.items()}
+    report.check("with those wheels its bones are a human's", max(map(abs, off.values())) <= NEAR_M, off)
 
 
 def test_its_members_bear_what_its_clutches_let_by(report):
@@ -90,7 +101,9 @@ def test_its_members_bear_what_its_clutches_let_by(report):
     each = hand.GRIP_NM / hand.FINGERS
     report.check('a servo turns its finger to the grip with less than half of what it can, and its clutch round',
                  f.servo_nm(each) < 0.5 * stall and f.servo_nm(slips / hand.FINGERS) < stall, (f.servo_nm(slips / hand.FINGERS), stall))
-    report.check('held shut, it stands within what it is rated to give for good', f.holding_nm(each) <= float(f.SERVO['rated_nm']), (f.holding_nm(each), f.SERVO['rated_nm']))
+    held = {drive.name: f.holding_nm(drive.nm, drive.stages) for drive in hand.drives()}
+    report.check('held shut, every servo stands within what it is rated to give for good, and turns its clutch round',
+                 max(held.values()) <= float(f.SERVO['rated_nm']) and all(f.servo_nm(drive.slips, drive.stages) < stall for drive in hand.drives()), (held, f.SERVO['rated_nm']))
     _outer, _inner, thick, high = f.DISC_M
     read = {share: f.sprung(share * (high - thick)) for share in MAKERS_N}
     report.check("the disc spring's force is its maker's, and squeezed as it is drawn it presses as the slip asks",
@@ -123,15 +136,21 @@ def test_a_thumb_keeps_a_mug_and_a_bottle(report):
     finally:
         finger.STEP_S = coarse
     report.check('at half the step the mug is held as hard', abs(finer / pulled['thumbed', 'mug'] - 1.0) <= FINER, (finer, pulled['thumbed', 'mug']))
-    finger_pad, thumb_pad = (2.0 * f.PAD_HALF_M, f.PAD_M), (f.THUMB_WIDE_M, f.THUMB_PAD_M)
+    finger_pad, thumb_pad = (2.0 * f.PAD_HALF_M, f.PAD_M), (2.0 * f.PAD_HALF_M, f.THUMB_PAD_M)
     sunk = {(bar, part): made.sunk(made.PRESSES[part] * made.GRIP_NM, grips.BARS[bar][0], *pad) / pad[1]
             for bar, part, pad in (('ear', 'finger', finger_pad), ('bottle', 'finger', finger_pad), ('bottle', 'thumb', thumb_pad))}
     report.check('the pads sink in and are not pressed through', 0.0 < min(sunk.values()) and max(sunk.values()) <= PRESSED, sunk)
     levers = [grips.Grip('geared', grips.laid('lever', missed)).grasped().pressed_by() for missed in grips.MISSED_M]
     outer = max(by.get('f2', 0.0) + by.get('f3', 0.0) for by in levers) / made.FINGERS / made.GRIP_NM
-    _slipped, _chain, root = held['thumbed', 'bottle'].shaken_by(*_blows())
+    bottle = held['thumbed', 'bottle']
+    _slipped, _chain, shut, off, square = bottle.shaken_by(*_blows())
+    lays = {'outer': (outer, finger.OUTER_N), 'square': (square / made.GRIP_NM, finger.THUMB_NM), 'stop': (shut / made.GRIP_NM, finger.STOP_NM)}
     report.check('what a grip lays on the outer phalanges, and a blow at the root of the thumb, is what their strength was reckoned from',
-                 NEAR * finger.OUTER_N <= outer <= finger.OUTER_N and NEAR * finger.THUMB_NM <= root / made.GRIP_NM <= finger.THUMB_NM, (outer, root / made.GRIP_NM))
+                 all(NEAR * said <= got <= said for got, said in lays.values()), lays)
+    by, swung = bottle.pressed_by(), math.degrees(float(bottle.d.qpos[bottle.m.joint('q0_thumb').qposadr[0]]))
+    report.check('a bottle lies on the pads of the thumb and not on its bare joint, and presses it onto its stop: its servo holds next to nothing',
+                 by.get('t0', 0.0) + by.get('t1', 0.0) + by.get('t3', 0.0) >= ON_PADS * sum(n for part, n in by.items() if part.startswith(made.BARE))
+                 and off < made.SWING_NM and swung < OFF_STOP, (by, off, swung))
 
 
 def test_the_clutch_spares_the_teeth(report):

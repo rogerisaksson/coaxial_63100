@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 
 from coaxial.audio import acoustics
 from coaxial.audio.laws import C, LAWS, RHO, SLOW, air
-from coaxial.graphics import cloth_world, sneaker
+from coaxial.graphics import cloth_weight, sneaker
 from machine.body import build, drives, figure, mechatronics
 from machine.senses import edge
 from machine.world import room
@@ -181,7 +181,7 @@ def worn(joint):
     """The cloth over a `joint` (`acoustics.cloth`), as the build dresses it (`[cloth]`): a leg's in the jeans, the rest of what is dressed in the tee."""
     garment = 'jeans' if joint.endswith(figure.LEG) else 'tee'
     dressed = float(mechatronics.robot()['cloth'][drives.kind(joint)]) > mechatronics.BARE
-    return acoustics.cloth(cloth_world.MASS[garment], AIRED_PA / AIRED[garment], RHO, C) if dressed else acoustics.BARE
+    return acoustics.cloth(cloth_weight.MASS[garment], AIRED_PA / AIRED[garment], RHO, C) if dressed else acoustics.BARE
 
 
 def _law(joint):

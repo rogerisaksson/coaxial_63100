@@ -2,7 +2,6 @@
 
     faces = overhung.stood(faces, up)           # (n, 3, 3) mm turned so that `up` is up, z, its lowest on the bed
     mm = overhung.bridged(faces)                # how far what leans more than LEAN is from what bears it, twice; nought where nothing does
-    mm = overhung.broadest(faces)               # ... how broad that is, borne or not
     say = overhung.told(faces, up, bed, tall)   # what is wrong with it as a print, a phrase each
 
 No print asks for a support: a face leans LEAN deg off upright at the most, or is bridged over no more than a bore's roof is broad, BRIDGED. What bears a patch of such faces is the
@@ -85,11 +84,6 @@ def bridged(faces):
     return max((far for far, _wide, _at in patches(faces)), default=0.0)
 
 
-def broadest(faces):
-    """How broad, mm, the broadest patch of a print's `faces` that lean more than LEAN over the bed is."""
-    return max((wide for _far, wide, _at in patches(faces)), default=0.0)
-
-
 def _span(flat, borne):
     """Twice the farthest any corner, side or middle of a patch's triangles `flat` (n, 3, 2) is from those of its sides that `borne` (n, 3) tells; endless where none is."""
     import numpy as np
@@ -104,11 +98,11 @@ def _span(flat, borne):
     return 2.0 * far
 
 
-def told(faces, up, bed, tall, measure=bridged):
+def told(faces, up, bed, tall):
     """[a phrase]: what is wrong with a print of `faces`, mm, stood `up` on a bed `bed` mm square under a printer `tall` mm high."""
     import numpy as np
     turned = stood(faces, up)
-    size, broad = np.ptp(turned.reshape(-1, 3), axis=0), measure(turned)
+    size, broad = np.ptp(turned.reshape(-1, 3), axis=0), bridged(turned)
     out = ['%.0f mm tall, the printer %.0f' % (size[2], tall)] if size[2] > tall else []
     out += ['%.0f by %.0f mm, the bed %.0f' % (size[0], size[1], bed)] if min(size[:2]) > bed or math.hypot(size[0], size[1]) > math.sqrt(2.0) * bed else []
     if broad <= BRIDGED:

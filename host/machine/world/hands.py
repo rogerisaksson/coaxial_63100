@@ -1,7 +1,8 @@
 """The robot's hands that grip, where its build has them: one on each forearm, closed by a torque.
 
     world.hands = hands.laid(world)             # on a build without, a pair of none: every call does nothing
-    world.hands.grip('left', 4.0)               # closed with N m; 0 has its servos turn it open
+    world.hands.grip('left', 4.0)               # closed with N m, its thumb against the fingers; 0 has its servos turn it open, the thumb at rest
+    world.hands.offered('left')                 # held out: the fingers open, the thumb where it stands against them
     world.hands.given('left', 'mug')            # someone holds a mug into the open hand till it has closed on it
     world.hands.moved('left')                   # how far that has moved in the hand since it was let go, m; None till then
 
@@ -21,7 +22,7 @@ thing just given 20 m off, where it had waited: the giver's arm threw it with 16
 """
 import math
 
-from machine.body import figure, hand, mechatronics
+from machine.body import figure, hand, hand_form as form, mechatronics
 from machine.world import steps
 
 #: The build's hands (`[hand]`): whether it has any, and the torque each closes with, N m.
@@ -47,9 +48,9 @@ def hung(friction=hand.SKIN):
     bodies, tendons, apart, welds = [], [], [], []
     for side in SIDES:
         s = side + '_'
-        rotors, chains = zip(*(hand.driven(k, side=s) for k in range(hand.FINGERS)))
+        rotors, chains = zip(*(hand.driven(drive, side=s) for drive in hand.drives(GRIP_NM)))
         bodies.append('<body name="%spalm"><freejoint name="%spalm"/>%s%s%s%s</body>' % (
-            s, s, hand.palm(s, meets), hand.thumb(s, meets), ''.join(hand.finger(k, side=s, meets=meets) for k in range(hand.FINGERS)), ''.join(rotors)))
+            s, s, hand.palm(s, meets), hand.thumb(s, meets), ''.join(hand.finger(digit, side=s, meets=meets) for digit in form.FINGERS), ''.join(rotors)))
         tendons += chains
         apart += hand.own(s) + [(s + part, name) for part in ('hand', 'fingers', 'forearm') for name in THINGS]
         welds.append('<weld body1="%sforearm" body2="%spalm" relpose="0 %g 0 1 0 0 0" %s/>' % (s, s, -figure.FOREARM, WELDED))
@@ -68,17 +69,19 @@ class Hands:
         self.world, m = world, world.model
         self.at = {side: int(m.joint(side + '_palm').qposadr[0]) for side in SIDES}
         self.arms = {side: m.body(side + '_forearm').id for side in SIDES}
-        self.rotors = {side: [int(m.joint('%s_h%d' % (side, k)).dofadr[0]) for k in range(hand.FINGERS)] for side in SIDES}
+        self.rotors = {side: [int(m.joint('%s_h_%s' % (side, drive.name)).dofadr[0]) for drive in hand.drives()] for side in SIDES}
+        self.swings = {side: int(m.joint(side + '_q0_thumb').qposadr[0]) for side in SIDES}
         self.things = {name: (m.body(name).id, int(m.joint(name).qposadr[0]), int(m.joint(name).dofadr[0])) for name in THINGS if WORN}
         self.held: dict = {}
 
     def home(self):
-        """Each hand open at its wrist where the robot has just been posed, what they were given put aside again (a reset)."""
+        """Each hand open at its wrist where the robot has just been posed, its thumb at rest, what they were given put aside again (a reset)."""
         if not WORN:
             return
         self.world.mj.mj_kinematics(self.world.model, self.world.data)
         for side in SIDES:
             self._on_wrist(side)
+            self.world.data.qpos[self.swings[side]] = math.radians(form.SWINGS_DEG)
             self.grip(side, 0.0)
         for k, name in enumerate(THINGS):
             self._aside(name, ASIDE_M + k * APART_M)
@@ -112,11 +115,15 @@ class Hands:
         return self.world.data.qpos[q:q + 3].tolist()
 
     def grip(self, side, nm=GRIP_NM):
-        """The hand of `side` closed with `nm`, N m, its fingers' all; 0 has its servos turn it open as hard as it grips."""
-        self.world.data.qfrc_applied[self.rotors[side]] = (nm or -GRIP_NM) / hand.FINGERS
+        """The hand of `side` closed with `nm`, N m, its fingers' all; 0 has its servos turn it open as hard as it grips, its thumb back to its rest."""
+        self.world.data.qfrc_applied[self.rotors[side]] = [drive.nm if nm else -drive.nm for drive in hand.drives(nm or GRIP_NM)]
+
+    def offered(self, side):
+        """The hand of `side` held out for what it is to be given: its fingers and its thumb open, the thumb swung to where it stands against them."""
+        self.world.data.qfrc_applied[self.rotors[side]] = [drive.nm if drive.name == 'root' else -drive.nm for drive in hand.drives(GRIP_NM)]
 
     def given(self, side, name, nm=GRIP_NM):
-        """The thing `name` (THINGS) held into the open hand of `side`, which closes on it with `nm`: the state written, so a step's
+        """The thing `name` (THINGS) held into the hand of `side`, `offered` before, which closes on it with `nm`: the state written, so a step's
         half begun is joined first (`steps.behind`)."""
         steps.behind(self.world)
         d, m, across, (body, q, dof), at = self.world.data, self.world.model, THINGS[name][0], self.things[name], self.at[side]

@@ -19,11 +19,12 @@ import math
 from coaxial.graphics.cloth_cut import numpy
 from tools.cores import raster_cloth
 
-#: A cell of a panel is drawn in so many parts each way: at four a fold lay in steps.
-EACH = 6
-#: From fold to fold, m: a tee's jersey, denim; how much of a way's length's square is pressed together with no fold to see, and the
-#: most a fold is made of: what is pressed past that lies over itself, and the sheet's own corners tell it.
-FOLD_M, PRESS = {'tee': 0.066, 'jeans': 0.076}, {'tee': (0.030, 0.100), 'jeans': (0.040, 0.140)}
+#: A cell of a panel is drawn in so many parts each way: at four a fold lay in steps. A glove's cells are a fifth as wide.
+EACH = {'tee': 6, 'jeans': 6, 'glove': 3}
+#: From fold to fold, m: a tee's jersey, denim, a glove's knit; how much of a way's length's square is pressed together with no fold to
+#: see, and the most a fold is made of: what is pressed past that lies over itself, and the sheet's own corners tell it. A glove's
+#: knit gives where it is pressed, and lies in no fold.
+FOLD_M, PRESS = {'tee': 0.066, 'jeans': 0.076, 'glove': 0.012}, {'tee': (0.030, 0.100), 'jeans': (0.040, 0.140), 'glove': (2.0, 3.0)}
 #: The ways cloth is told to be pressed along, deg from across a panel: a fold runs across the one it is pressed most, and with half as
 #: many two as good drew a chequer. A fold's second wave, a share of its first, and its phase.
 WAYS_DEG, SHARPER, LATER = tuple(22.5 * k for k in range(8)), 0.15, 0.6
@@ -31,7 +32,7 @@ WAYS_DEG, SHARPER, LATER = tuple(22.5 * k for k in range(8)), 0.15, 0.6
 WANDER, DEPTH = ((1.7, 0.31, 0.23, 0.4), (1.1, -0.17, 0.26, 2.1), (0.6, 0.11, -0.13, 4.0)), (0.27, -0.21, 1.3)
 #: A fold's least depth along its line, a share of its most; and how far in from a seam or a hem, which holds the cloth flat, it is
 #: whole, m.
-SHALLOW, WHOLE_M = 0.35, 0.035
+SHALLOW, WHOLE_M = 0.35, {'tee': 0.035, 'jeans': 0.035, 'glove': 0.007}
 
 #: Catmull and Rom's cubic: of the corners a point lies between, the one before them and the one after, each one's share as told by
 #: how far on it lies, 1, t, t squared and t cubed, twice over.
@@ -59,6 +60,15 @@ def _curve(count, at):
     return out[:, 1:-1]
 
 
+def _around(count, at):
+    """`_curve` round a tube slit open, its last corner its first: as smooth over the slit as elsewhere."""
+    np = numpy()
+    laid, out = _curve(3 * count, at + count), np.zeros((len(at), count + 1))
+    for corner in range(3 * count + 1):
+        out[:, corner % count] += laid[:, corner]
+    return out
+
+
 def _broken(count, at, breaks):
     """`_curve` in pieces, each from one of the `breaks` to the next."""
     np = numpy()
@@ -80,16 +90,16 @@ def _breaks(line, owners):
     return [k for k in range(1, len(sewn)) if sewn[k] != sewn[k - 1]]
 
 
-def _meeting(cut, panels):
+def _meeting(cut, panels, parts):
     """The sparse rows (`_rows`) that give each corner of the skins `panels` the mean of all that lie where it does: those of the
-    panels sewn there."""
+    panels sewn there, a cell in so many `parts` each way."""
     np = numpy()
     there = collections.defaultdict(set)
     for panel, skin in zip(cut.panels, panels):
         own = skin.first + np.arange(skin.flat.shape[0] * skin.flat.shape[1]).reshape(skin.flat.shape[:2])
         for line, along in zip(_rims(panel.numbers), _rims(own)):
             for k, (a, b) in enumerate(zip(line.tolist(), line[1:].tolist())):
-                cell = along[k * EACH:(k + 1) * EACH + 1].tolist()
+                cell = along[k * parts:(k + 1) * parts + 1].tolist()
                 there[a].add(cell[0])
                 there[b].add(cell[-1])
                 for part, corner in enumerate(cell[1:-1] if a < b else cell[-2:0:-1]):
@@ -107,7 +117,8 @@ def _shares(panel, up, across, owners):
     """(len(up) * len(across), corners of the `panel`): each corner of its skin a sum of the panel's, rows first."""
     np = numpy()
     rows, columns = (n - 1 for n in panel.numbers.shape)
-    out = np.einsum('ia,jb->ijab', _curve(rows, up), _curve(columns, across))
+    closed = (panel.numbers[:, 0] == panel.numbers[:, -1]).all()
+    out = np.einsum('ia,jb->ijab', _curve(rows, up), _around(columns, across) if closed else _curve(columns, across))
     for side, line in enumerate(_rims(panel.numbers)):
         along, count = ((across, columns) if side < 2 else (up, rows))
         last, shares = -(side % 2), _broken(count, along, _breaks(line, owners))
@@ -163,7 +174,7 @@ def _folds(name, flat, inside):
     wander = np.sum([far * np.sin(2.0 * math.pi * (flat[:, 0] / x + flat[:, 1] / y) + phase) for far, x, y, phase in WANDER], axis=0)
     x, y, phase = DEPTH
     depth = SHALLOW + (1.0 - SHALLOW) * np.cos(math.pi * (flat[:, 0] / x + flat[:, 1] / y) + phase) ** 2
-    depth *= np.clip(inside / WHOLE_M, 0.0, 1.0)
+    depth *= np.clip(inside / WHOLE_M[name], 0.0, 1.0)
     turn = 2.0 * math.pi / FOLD_M[name] * flat @ ways.T + wander[:, None] + np.arange(len(ways))
     # A wave A deep and L long is longer than its line by (pi A / L) ** 2, and that is half of what its square is short by.
     whole = FOLD_M[name] / math.pi * math.sqrt(0.5)
@@ -177,7 +188,7 @@ class Skins:
 
     def __init__(self, cut):
         np = numpy()
-        owners = collections.defaultdict(set)
+        self.each, owners = EACH[cut.name], collections.defaultdict(set)
         for k, panel in enumerate(cut.panels):
             for line in _rims(panel.numbers):
                 for a, b in zip(line.tolist(), line[1:].tolist()):
@@ -185,7 +196,7 @@ class Skins:
         self.panels, weave, between, beside, cells, inside, first = [], [], [], [], [], [], 0
         for panel in cut.panels:
             rows, columns = (n - 1 for n in panel.numbers.shape)
-            up, across = (np.linspace(0.0, count, count * EACH + 1) for count in (rows, columns))
+            up, across = (np.linspace(0.0, count, count * self.each + 1) for count in (rows, columns))
             shares = _shares(panel, up, across, owners)
             flat = (shares @ panel.flat.reshape(-1, 2)).reshape(len(up), len(across), 2)
             weave.append(_rows(shares, panel.numbers.ravel()))
@@ -197,7 +208,7 @@ class Skins:
             inside.append(self._inside(flat.reshape(-1, 2), rims))
             self.panels.append(Skin(first, flat, up, across))
             first += len(shares)
-        self.weave, self.between, self.meeting = _joined(weave), _joined(between), _meeting(cut, self.panels)
+        self.weave, self.between, self.meeting = _joined(weave), _joined(between), _meeting(cut, self.panels, self.each)
         self.beside = np.concatenate(beside).astype(np.int32)
         self.cells, self.flats = (np.concatenate(each) for each in zip(*cells))
         self.press = np.array(PRESS[cut.name])
@@ -236,7 +247,7 @@ class Skins:
         t, s = row - i, column - j
         which = skin.first + i * columns + j
         return (np.stack([which, which + 1, which + columns, which + columns + 1], 1).astype(np.int32),
-                np.stack([(1.0 - t) * (1.0 - s), (1.0 - t) * s, t * (1.0 - s), t * s], 1), row / EACH)
+                np.stack([(1.0 - t) * (1.0 - s), (1.0 - t) * s, t * (1.0 - s), t * s], 1), row / self.each)
 
     def laid(self, corners, off=None):
         """(places, facings, ways out), (n, 3) each, of the skins' corners, the sheet's at `corners`: the way out is all of theirs that

@@ -1,7 +1,7 @@
 """What the coaxial build wears over its links: hands, shoes, its seat's nets and its guards."""
 from typing import Any
 
-from coaxial.graphics import clothed, formed, guards, mecha_links, plated, sneaker
+from coaxial.graphics import cloth_gloved, clothed, formed, guards, mecha_links, plated, sneaker
 from coaxial.graphics.gynoid_form import Z0, figure_meshes
 from coaxial.graphics.lit import paint
 from coaxial.graphics.livery import TUBE
@@ -12,7 +12,7 @@ from machine.body.guards import clears
 
 def hands_and_shoes(bare, liked, dressed=False):
     """Return hand and sneaker part tuples for plated or dressed coaxial views, the sneakers white under the jeans."""
-    return [] if bare else _hands(liked) + _shoes(paint(sneaker.SNEAKER) if dressed else TUBE)
+    return [] if bare else (cloth_gloved.bare() if cloth_gloved.WORN else _hands(liked)) + _shoes(paint(sneaker.SNEAKER) if dressed else TUBE)
 
 
 def _hands(liked):

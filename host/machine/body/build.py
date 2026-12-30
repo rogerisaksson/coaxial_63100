@@ -153,7 +153,8 @@ def _pieces(name, framed, on, empty):
     """[(kg, where, 3x3 inertia about it)] of what the segment or stage `name` is: its shells, its frame `framed`, its
     guards, what it holds but where its part is `empty`, its release, and the drives and boards `on` it."""
     pieces = _shells(_part(name)) + framed + guards.pieces(name)
-    pieces += [(kg, at, [[0.0] * 3 for _ in range(3)]) for kg, at in HOLDS.get(_part(name), ()) if _part(name) not in empty]
+    side = -1.0 if name.startswith('right_') else 1.0                                             # a side's own is told of the left one
+    pieces += [(kg, (side * x, y, z), [[0.0] * 3 for _ in range(3)]) for kg, (x, y, z) in HOLDS.get(_part(name), ()) if _part(name) not in empty]
     pieces += [(kg, (0.0, y, 0.0), [[0.0] * 3 for _ in range(3)])
                for y, _r, _l, kg in ([RELEASES[_part(name)]] if _part(name) in RELEASES else [])]
     return pieces + [(kg, at, [[i[k] if k == j else 0.0 for j in range(3)] for k in range(3)])

@@ -14,7 +14,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from coaxial.graphics import cloth_drawn, cloth_jeans, cloth_shells, cloth_tee, cloth_tucked, cloth_world, clothed
+from coaxial.graphics import cloth_drawn, cloth_gloved, cloth_jeans, cloth_shells, cloth_tee, cloth_tucked, cloth_world, clothed
 from coaxial.graphics.cloth_cut import numpy
 from coaxial.graphics.hoses import GAP_S
 from coaxial.graphics.shapes import turn_about
@@ -94,7 +94,7 @@ class Sewn:
                      for cut, at in zip(self.cuts, self.cut_at)]
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
         fine = cloth_shells.shells(built, *cloth_shells.FINE)
-        self.rest = {seg: built.placed[seg] for garment in (*cloth_world.MEETS.values(), fine) for seg in garment}
+        self.rest = {seg: built.placed[seg] for garment in (*(cloth_world.MEETS[cut.name] for cut in self.cuts), fine) for seg in garment}
         skins = [drawn.skins for drawn in self.drawn]
         self.clear = [cloth_tucked.Clear(cut, skin, skin.laid(corners)[0], fine, self.rest)
                       for cut, skin, corners in zip(self.cuts, skins, self.hung)]
@@ -199,16 +199,18 @@ def ridden(parts, pose_fn):
 
 
 def dressed(parts, pose_fn):
-    """(`Sewn`, the parts): the built robot's `parts`, bare, in a tee and jeans cut to it: what they always cover is not drawn,
-    a part that holds or poses another kept with nothing of its own."""
+    """(`Sewn`, the parts): the built robot's `parts`, bare, in a tee and jeans cut to it, its hands that grip in gloves: what they always cover is not
+    drawn, a part that holds or poses another kept with nothing of its own."""
     sewn = Sewn(parts, pose_fn)
     shown, out = _shown(sewn), []
     for part, (seg, height) in zip(parts, ridden(parts, pose_fn)):
+        if part[0] in cloth_gloved.COVERED:
+            continue
         if seg in shown:
             part = (*part[:5], _between(part[5], height, *shown[seg]))
         if len(part[5][1]) or clothed.holds(part):
             out.append(part)
-    return sewn, out + [(name, seg, (), offset, 0.0, mesh) for name, seg, offset, mesh in sewn.parts]
+    return sewn, out + [(name, seg, (), offset, 0.0, mesh) for name, seg, offset, mesh in sewn.parts] + cloth_gloved.parts()
 
 
 #: What the garments were drawn on last (`Worn.last`); the time gone, s, since a frame there was none of: no step's.

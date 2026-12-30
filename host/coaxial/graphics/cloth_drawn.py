@@ -10,6 +10,7 @@ folds. A triangle is of the ink of its first corner.
 """
 import math
 
+from coaxial.graphics import cloth_glove
 from coaxial.graphics.cloth_cut import PITCH_M, numpy
 from coaxial.graphics.cloth_skin import Skins
 from coaxial.graphics.lit import PALE, WORN as WORN_CLOTH, paint
@@ -23,7 +24,13 @@ CUFF_M = SEWN_M
 #: The inks, as the pictures' cloth over what the page's light leaves of one: a tee's jersey, denim, denim's wrong side, a jeans'
 #: thread; and how much one corner's tone is another's, a share.
 JERSEY, DENIM, WRONG, THREAD = (250, 36, 48), (56, 86, 126), (150, 164, 180), (168, 122, 84)
-UNEVEN = {'tee': 0.012, 'jeans': 0.050}
+UNEVEN = {'tee': 0.012, 'jeans': 0.050, 'glove': 0.010}
+#: A glove's: its nitrile's blue, the rolled hem of its cuff, the field on its back; how far out its skin is drawn, m, what lies on it, and its hem.
+NITRILE, HEM, FIELD = (52, 66, 164), (40, 50, 128), (26, 26, 28)
+GLOVE_FULLER_M, GLOVE_SEWN_M, HEM_FULLER_M, GLOVE_STEP_M = 0.0006, 0.0011, (0.0010, 0.0026, 0.0010), 0.003
+#: How broad the hem's roll is, m; the field's three corners on the hand's back, m to the thumb's side of its middle and from the webs to the wrist, and how
+#: round they are; how many places that round is told by.
+HEM_M, FIELD_SIDES, FIELD_AT, FIELD_ROUND_M = 0.0040, 72, ((-0.024, 0.006), (0.023, 0.003), (0.004, 0.048)), 0.006
 #: Tones of a cloth's ink, under 0 darker, over it so far toward pale (`lit.WORN`): a seam's line in denim; a stitch in jersey and its
 #: seams'; the rib about a neck; a seam within a front or a back; where denim is worn along a seam; and of a leg's hem, which lies in
 #: ropes where its stitches draw it: three parts dark to one worn pale.
@@ -98,7 +105,8 @@ class Drawn:
     def __init__(self, cut):
         np = numpy()
         self.skins, self._cut, self._lists, self._count = Skins(cut), cut, [], 0
-        ink, rng = {'tee': JERSEY, 'jeans': DENIM}[cut.name], np.random.default_rng(1)
+        ink, rng = {'tee': JERSEY, 'jeans': DENIM, 'glove': NITRILE}[cut.name], np.random.default_rng(1)
+        fuller = GLOVE_FULLER_M if cut.name == 'glove' else FULLER_M
         for k, (panel, skin) in enumerate(zip(cut.panels, self.skins.panels)):
             rows, columns = skin.flat.shape[:2]
             own = skin.first + np.arange(rows * columns)
@@ -106,12 +114,14 @@ class Drawn:
             if cut.name == 'jeans':
                 tones += _worn(panel.piece, skin.flat.reshape(-1, 2))
             shares = np.repeat(own[:, None], 4, axis=1).astype(np.int32), np.tile((1.0, 0.0, 0.0, 0.0), (len(own), 1))
-            self._sewn_on(k, (*shares, np.repeat(skin.up, columns)), _shaded(ink, 0.0), _quads(rows, columns), FULLER_M, tones)
+            self._sewn_on(k, (*shares, np.repeat(skin.up, columns)), _shaded(ink, 0.0), _quads(rows, columns), fuller, tones)
         for k, panel in enumerate(cut.panels):
             if cut.name == 'tee':
                 self._tee(k, panel)
-            else:
+            elif cut.name == 'jeans':
                 self._jeans(k, panel)
+            else:
+                self._glove(k, panel)
         which, share, self.fuller, self.inks, self.tones, self.triangles, self.parts = (np.concatenate(each) for each in zip(*self._lists))
         self.shares = which, share
         del self._lists, self._cut
@@ -230,6 +240,28 @@ class Drawn:
         self._sewn_line(k, self._row(k, TURNED_M - 0.5 * TURNED_HEM_M), TURNED_HEM_M, ropes, ON_CUFF_M, ROPE_M)
         self._sewn_line(k, self._row(k, TURNED_M - TURNED_HEM_M), STITCH_M, thread, ON_CUFF_M)
         self._sewn_line(k, self._rim(k, 'last', FELLED_M[1], (0.0, TURNED_M / PITCH_M)), SEAM_M, seam, ON_CUFF_M)
+
+    def _glove(self, k, panel):
+        """What a glove's panel `k` has on it: its cuff's rolled hem, the field on its back."""
+        np = numpy()
+        if panel.piece == cloth_glove.CUFF:
+            rows = np.stack([self._rim(k, 'top', HEM_M * share) for share in (0.0, 0.5, 1.0)])
+            told = self.skins.on_flat(k, rows.reshape(-1, 2))
+            self._sewn_on(k, told, _shaded(HEM, 0.0), _quads(*rows.shape[:2]), np.repeat(HEM_FULLER_M, rows.shape[1]))
+        elif panel.piece == cloth_glove.HAND and panel.numbers[0, 0] != panel.numbers[-1, 0] and (panel.numbers[1, 0] != panel.numbers[1, -1]):
+            self._back_field(k)
+
+    def _back_field(self, k):
+        """The dark field on a glove's back: a triangle round at its corners."""
+        np = numpy()
+        flat = self.skins.panels[k].flat
+        middle, corners = np.array([flat[0, cloth_glove.BEHIND * self.skins.each, 0], flat[0, 0, 1]]), np.array(FIELD_AT)
+        inner = corners.mean(axis=0) + (corners - corners.mean(axis=0)) * (1.0 - FIELD_ROUND_M / np.linalg.norm(corners - corners.mean(axis=0), axis=1))[:, None]
+        round_ = np.array([(math.cos(a), math.sin(a)) for a in np.arange(FIELD_SIDES) * 2.0 * math.pi / FIELD_SIDES])
+        far = inner[np.argmax(inner @ round_.T, axis=0)] + FIELD_ROUND_M * round_                  # the hull of a round about each corner
+        rim = _stepped(np.vstack([far, far[:1]]), GLOVE_STEP_M)
+        shares = np.linspace(1.0, 0.0, 12)[:, None, None]
+        self._sewn_patch(k, middle + corners.mean(axis=0) + shares * (rim - corners.mean(axis=0)), _shaded(FIELD, 0.0), GLOVE_SEWN_M)
 
     def laid(self, skin):
         """(places, facings) of the drawn corners, the garment's `skin` as `Skins.laid` has it."""

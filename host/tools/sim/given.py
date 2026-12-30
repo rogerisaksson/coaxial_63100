@@ -5,8 +5,8 @@
     python tools/sim/given.py bottle --say carry           # as its text's carry: its elbows bent, a long thing clear of its legs
     python tools/sim/given.py mug --friction 0.5 --json    # on something smooth; a line of numbers a thing
 
-On the build with hands (HANDED; `machine.world.hands`), whatever this process's own is. The robot stands, someone holds the
-thing into its open left hand, the hand closes, the giver lets go, and the robot walks at WALK_M_S.
+On the build with hands (HANDED; `machine.world.hands`), whatever this process's own is. The robot stands, its left hand
+held out, someone holds the thing into it, the hand closes, the giver lets go, and the robot walks at WALK_M_S.
 """
 import argparse
 import json
@@ -42,6 +42,7 @@ def _handed_over(s, thing, side, bent, seconds):
     from machine.process import joints, worker
     run: deque = deque(maxlen=0)
     programs: Any = joints.PROGRAMS
+    s['g']['world'].hands.offered(side)
     run.extend(_passes(s, STOOD_S))
     if bent:
         programs['given'] = (('bent', BENDS_S, joints.both(elbow=BENT_DEG)), ('held', STOOD_S + CLOSED_S + STOOD_S, {}))

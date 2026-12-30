@@ -110,20 +110,21 @@ class Sewn:
         """The line between two corners' numbers, `ends`, told how long it is on a flat panel: `way` across it."""
         lines.setdefault((min(ends), max(ends)), []).append(math.hypot(*way))
 
-    def panel(self, piece, numbers, flat, part, out=1):
+    def panel(self, piece, numbers, flat, part, out=1, shaped: Any = None):
         """The panel `piece`: `numbers` (rows, columns) its corners, `flat` (rows, columns, 2) where each lies on the cloth, m;
-        `part(row)` the segment the cells over a row dress. `out` -1 where its columns run the other way about the robot."""
-        np = numpy()
+        `part(row)` the segment the cells over a row dress. `out` -1 where its columns run the other way about the robot. Woven cloth is cut flat, and its threads
+        are as long as there; one knitted to its shape never was: `shaped` (rows, columns, 3) is that shape, and its threads are as long as on it."""
+        np, long = numpy(), flat if shaped is None else shaped
         rows, columns = flat.shape[:2]
         for i, j in np.ndindex(rows, columns):
             for a, b in ((i + 1, j), (i, j + 1)):
                 if a < rows and b < columns:
-                    self._held(self.threads, (numbers[i][j], numbers[a][b]), flat[a, b] - flat[i, j])
+                    self._held(self.threads, (numbers[i][j], numbers[a][b]), long[a, b] - long[i, j])
         for i, j in np.ndindex(rows - 1, columns - 1):
             a, b, c, d = (i, j), (i, j + 1), (i + 1, j), (i + 1, j + 1)
             # Held across one way in every other cell, so a left panel's cloth is its right's mirrored.
             one, other, ways = (a, d, ((a, b, d), (a, d, c))) if (i + j) % 2 else (b, c, ((a, b, c), (b, d, c)))
-            self._held(self.slants, (numbers[one[0]][one[1]], numbers[other[0]][other[1]]), flat[one] - flat[other])
+            self._held(self.slants, (numbers[one[0]][one[1]], numbers[other[0]][other[1]]), long[one] - long[other])
             self.triangles += [[numbers[row][column] for row, column in way[::out]] for way in ways]
         self.panels.append(Panel(piece, np.array(numbers), np.array(flat), [part(row) for row in range(rows - 1)], out))
 
