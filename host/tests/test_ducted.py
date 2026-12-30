@@ -92,6 +92,32 @@ def test_more_cells_than_it_may_have_are_refused(report):
     report.check('a thousand million cells are refused, and told', said.startswith('refused: 1000 x 1000 x 1000 cells'), said)
 
 
+def _refused(run):
+    """What a call is refused with; '' where it is not."""
+    from machine.errors import MachineError
+    try:
+        run()
+    except MachineError as e:
+        return str(e)
+    return ''
+
+
+def test_a_broken_mesh_is_refused_before_a_cell_is_laid(report):
+    """A mesh open to the grid's columns, a corner that is no number, a grid out of all proportion: refused by name, the last with no memory asked for."""
+    import numpy as np
+    from tools.render import ducted
+    lo, shape, h = np.zeros(3), (20, 20, 20), 1.0
+    tris = _box((3.2, 3.2, 3.2), (15.7, 15.7, 15.7))
+    level = np.flatnonzero(np.ptp(tris[:, :, 2], axis=1) < 1e-9)
+    said = _refused(lambda: ducted.filled(np.delete(tris, level[0], 0), lo, shape, h))
+    report.check('a mesh with a face lost is refused, and its open columns counted', 'open' in said and 'columns' in said, said)
+    lost = tris.copy()
+    lost[2, 1, 0] = np.nan
+    report.check('a corner that is no number is refused', 'no number' in _refused(lambda: ducted.filled(lost, lo, shape, h)))
+    said = _refused(lambda: ducted.filled(tris, lo, (100_000, 100_000, 100_000), h))
+    report.check('10^15 cells are refused where the mesh is filled in, not only where its air is stepped', said.startswith('refused: 100000 x 100000 x 100000 cells'), said)
+
+
 def test_the_fins_drag_is_two_plates(report):
     """What a step takes between plates 2 mm apart at 10 m/s, off what is known of settled air between two plates: twelve times its thickness by the gap squared."""
     from tools.render import ducted
@@ -101,7 +127,8 @@ def test_the_fins_drag_is_two_plates(report):
     report.check('half the way open doubles it, the wind twice as fast halves it', math.isclose(ducted.finned(2e-3, 0.5, 20.0, 1e-3), got, rel_tol=1e-9))
 
 
-ROSTER = (test_a_square_ducts_air_runs_as_it_is_known_to, test_what_is_solid_is_told_by_its_faces, test_more_cells_than_it_may_have_are_refused, test_the_fins_drag_is_two_plates)
+ROSTER = (test_a_square_ducts_air_runs_as_it_is_known_to, test_what_is_solid_is_told_by_its_faces, test_more_cells_than_it_may_have_are_refused, test_the_fins_drag_is_two_plates,
+          test_a_broken_mesh_is_refused_before_a_cell_is_laid)
 
 
 def main(argv=None):

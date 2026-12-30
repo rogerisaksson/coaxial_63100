@@ -39,8 +39,11 @@ ACROSS = 1e3
 
 def filled(tris, lo, shape, h):
     """Which cells of a grid of `shape`, its corner at `lo` and its cells `h` wide, have their middle inside the closed triangles `tris` (n, 3, 3): each
-    column along z goes in where a triangle faces down it and out where one faces up, those counted."""
-    nx, ny, nz = shape
+    column along z goes in where a triangle faces down it and out where one faces up, those counted. Refused before any memory is asked for: a grid of more cells
+    than MOST_CELLS, a corner that is no number; and triangles that leave a column unshut, for they close nothing in."""
+    nx, ny, nz = _bounded(shape)
+    if not np.isfinite(tris).all():
+        raise MachineError('refused: %d of %d triangles have a corner that is no number' % (int((~np.isfinite(tris)).any(axis=(1, 2)).sum()), len(tris)))
     diff = np.zeros(nx * ny * (nz + 1), np.int32)
     t = (np.asarray(tris, float) - lo) / h - 0.5 + np.array(ASTRAY)
     low = np.maximum(np.ceil(t[..., :2].min(axis=1)).astype(int), 0)
@@ -49,7 +52,17 @@ def filled(tris, lo, shape, h):
     ends = np.searchsorted(many, np.arange(0, many[-1] + AT_A_TIME, AT_A_TIME)) if len(many) else ()
     for first, last in zip(ends, [*ends[1:], len(t)]):
         _crossed(diff, t[first:last], low[first:last], wide[first:last], (ny, nz + 1))
-    return np.cumsum(diff.reshape(nx, ny, nz + 1), axis=2)[..., :nz] > 0
+    deep = np.cumsum(diff.reshape(nx, ny, nz + 1), axis=2)
+    if deep[..., nz].any():
+        raise MachineError('refused: the triangles are open: %d columns of the grid go in and never out' % np.count_nonzero(deep[..., nz]))
+    return deep[..., :nz] > 0
+
+
+def _bounded(shape):
+    """The grid's `shape`, refused where it has more cells than MOST_CELLS."""
+    if math.prod(shape) > MOST_CELLS:
+        raise MachineError('refused: %d x %d x %d cells, %.1f million at the most' % (*shape, MOST_CELLS / 1e6))
+    return shape
 
 
 def _crossed(diff, t, low, wide, across):
@@ -125,8 +138,7 @@ def _bound(dev, usage, kinds, wind, tends, eddies, fins):
 def blown(kinds, wind, *, steps=STEPS, tends=TENDS, eddies=EDDIES, fins=(ACROSS, 0.0, 0.0)):
     """(*shape, 3): the mean air over the later half of `steps`, in the wind's own speeds, past cells of `kinds` (`ended`) in a wind along `wind`; `fins`
     what a step takes between fins along x, y and z (`finned`). None where no card answers; refused where the grid has more cells than MOST_CELLS."""
-    if kinds.size > MOST_CELLS:
-        raise MachineError('refused: %d x %d x %d cells, %.1f million at the most' % (*kinds.shape, MOST_CELLS / 1e6))
+    _bounded(kinds.shape)
     background.held(MOST_GB)
     import wgpu
     from coaxial.graphics.card import adapter

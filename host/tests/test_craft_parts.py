@@ -176,8 +176,27 @@ def test_what_is_kept_is_known_by_all_it_is_laid_by(report):
                  and laid_by.coded(text.replace('3.0', '3.5')) != told, told)
 
 
+def test_a_broken_solid_is_refused(report):
+    """A solid with a face lost, one inside out and one flung out of all proportion are refused by name; a whole one comes back as it was."""
+    import cadquery as cq
+    from machine.errors import MachineError
+    from tools.render import cad
+    plate = cq.Workplane('XY').box(100.0, 60.0, 3.0)
+    open_ = cq.Workplane(obj=cq.Shell.makeShell(plate.val().Faces()[:5]))
+    turned = cq.Workplane(obj=cq.Solid(plate.val().wrapped.Reversed()))
+    report.check('a whole plate comes back as it was', cad.sound(plate, 400.0) is plate)
+    for what, solid, why in (('a plate with a face lost', open_, 'no closed body'), ('one inside out', turned, 'no volume'), ('one 5 000 km long', cq.Workplane('XY').box(5e9, 60.0, 3.0), '400 at the most')):
+        try:
+            cad.sound(solid, 400.0, what)
+            said = ''
+        except MachineError as e:
+            said = str(e)
+        report.check('%s is refused, and told why' % what, said.startswith('refused: ') and what in said and why in said, said)
+
+
 ROSTER = (test_a_hull_is_laid_of_planes_its_edges_round_where_asked, test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support, test_parts_in_one_another_are_told_and_how_much,
-          test_a_print_is_told_to_hang_where_it_does, test_the_eyes_turn_in_the_mouth_and_touch_nothing, test_what_is_kept_is_known_by_all_it_is_laid_by)
+          test_a_print_is_told_to_hang_where_it_does, test_the_eyes_turn_in_the_mouth_and_touch_nothing, test_what_is_kept_is_known_by_all_it_is_laid_by,
+          test_a_broken_solid_is_refused)
 
 
 def main(argv=None):

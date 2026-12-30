@@ -7,6 +7,7 @@
     corners, normals, tris = cad.shaded(solid, 0.4, 0.3)    # ... with each corner's normal off its own surface
     tris = cad.drawn(name, make, *key)                      # `make()`'s solid told once, kept in .cache/solids
     cad.stepped(solids, path)                               # the solids as one STEP file
+    solid = cad.sound(solid, 400.0)                         # ... as it came, or refused: broken, or larger than a part of its kind is
     solid = cad.sewn(tris)                                  # a closed mesh (n, 3, 3) mm sewn to a solid of flat faces
 
 A piece is modelled in millimetres, the scale the kernel's tolerances are made for, in the drawing's own frame: y up
@@ -21,6 +22,8 @@ import importlib
 import inspect
 import math
 from typing import Any
+
+from machine.errors import MachineError
 
 #: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
 #: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
@@ -81,6 +84,23 @@ def extruded(loops, y0, y1):
         return cq.Wire.assembleEdges(edges)
     face = cq.Face.makeFromWires(wire(loops[0]), [wire(loop) for loop in loops[1:]])
     return cq.Workplane(plane).add(cq.Solid.extrudeLinear(face, cq.Vector(0.0, y1 - y0, 0.0)))
+
+
+def sound(solid, most_mm, what='a solid'):
+    """`solid` as it came, once it is one: every body of it closed and valid to the kernel, its volume more than none, its box finite and no way longer than `most_mm`. Refused
+    else, by name: a mesh or a grid laid by a broken one's box asks for all the memory there is, in seconds."""
+    vals = solid.vals() if hasattr(solid, 'vals') else [solid]
+    bodies = [body for value in vals for body in value.Solids()]
+    if not bodies:
+        raise MachineError('refused: %s has no closed body' % what)
+    for n, body in enumerate(bodies):
+        box = body.BoundingBox()
+        ways = (box.xlen, box.ylen, box.zlen)
+        wrong = ('is not valid' if not body.isValid() else 'is open' if not all(shell.Closed() for shell in body.Shells()) else 'holds no volume' if not body.Volume() > 0.0
+                 else '' if all(math.isfinite(way) and way <= most_mm for way in ways) else 'is %.3g x %.3g x %.3g mm, %g at the most' % (*ways, most_mm))
+        if wrong:
+            raise MachineError('refused: body %d of %s %s' % (n, what, wrong))
+    return solid
 
 
 def told(solid):
