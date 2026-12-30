@@ -278,6 +278,23 @@ def _nearer(e, at, pyaw: float, steer_m, going: float):
     return err_w, aim_m, along, clear, pace, bend
 
 
+def _bent_aim(g, e, phase: str, at, aim_pt, along: float):
+    """Bend walking aim `(ax, az)` and `along` by active non-target room-shield pullback rows (`pullback.bend_flow`)."""
+    if phase != 'walk' or g.get('_room_shield') is None:
+        return aim_pt, along
+    from machine.way import pullback
+    dx, dz = aim_pt[0] - at[0], aim_pt[1] - at[1]
+    dist = math.hypot(dx, dz)
+    if dist <= 1e-6:
+        return aim_pt, along
+    bx, bz = pullback.bend_flow(g, (dx, dz), int(e.get('slot', -1)))
+    bn = math.hypot(bx, bz)
+    if bn <= 1e-6 or (bx == dx and bz == dz):
+        return aim_pt, along
+    scale = dist / bn
+    return (at[0] + bx * scale, at[1] + bz * scale), libm.arctan2(bx, bz)
+
+
 def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par: float, s_perp: float,
               err_yaw: float, stride_m: float, route, steer_m, turn_way_fn):
     """Populate `ctx` for an active `'walk'` or `'door'` pass inside the fuzzy narrowing corridor."""
@@ -299,6 +316,7 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par
         _on_curve(e, at, pyaw, v, dist_stop, s_par=s_par, s_perp=s_perp, stride_m=stride_m, final_leg=final_leg) if curved
         else _on_leg(e, at, v, stop, dist_stop, phase, s_par=s_par, s_perp=s_perp, s_perp_stop=s_perp_stop,
                      err_yaw=err_yaw, stride_m=stride_m, final_leg=final_leg, brake=route.BRAKE))
+    (ax, az), along = _bent_aim(g, e, phase, at, (ax, az), along)
     bend = _bowed(g, e, ctx, bend, gap, at=at, along=along, phase=phase, err_yaw=err_yaw, final_leg=final_leg,
                   stride_m=stride_m, steer_m=steer_m, turn_way_fn=turn_way_fn)
     track, door_flow = (_through_door(e, at, s_par, s_perp, s_perp_stop, v_perp, err_yaw)

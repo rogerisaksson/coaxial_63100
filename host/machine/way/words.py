@@ -118,7 +118,7 @@ def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=Fal
     askew - led three of nine walked-up errands 0.2 m past their stage: seated 14.5 s later."""
     from machine.senses import edge
     from machine.law import latent
-    from machine.way import furniture, planner, wayfinder
+    from machine.way import furniture, planner, pullback, wayfinder
     q, v, on = furniture.where(g), g['est']['vel'], planner.LATENCY_S * float(kind == 'watch')
     g['planner'].ask(g['t'], {
         'kind': kind, 'at': (float(q[0]) + float(v[0]) * on, float(q[2]) + float(v[2]) * on),
@@ -127,7 +127,7 @@ def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=Fal
         'floor': furniture.floor(g), 'seen': seen_grid(g), 'ditch': ditch_grid(g),
         'slack': furniture.slack(g) if e.get('dock_retries', 0) >= RETRY_LOOKS else 0.0,
         'slot': e['slot'], 'face': e['face'],
-        'crowd': wayfinder.crowded(g), 'crowd_dirty': bool(crowd_dirty),
+        'crowd': wayfinder.crowded(g), 'baked': pullback.baked_boxes(g), 'crowd_dirty': bool(crowd_dirty),
         'to': to, 'dock': dock, 'warm': e['held'], 'passed': passed, 'way': way})
 
 

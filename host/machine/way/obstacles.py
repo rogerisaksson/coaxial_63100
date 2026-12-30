@@ -343,8 +343,8 @@ def _low_steps(grid_pts, things, floor, rough_gain: float):
             np.ascontiguousarray([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64))
 
 
-def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
-    """Prepare `work_base` (with ditches blocked) and contiguous parameter arrays for `shaped` and `shaped_twin`."""
+def _shape_inputs(base, grid_pts, things, floor, crowd, ditch, baked=()):
+    """Prepare `work_base` (with ditches blocked and baked boxes scaled) and parameter arrays for `shaped` and `shaped_twin`."""
     law_all = laws()
     metric = law_all['geodesic']['metric-tensor-law']
     th_gain = float(metric['trail-thalweg-attractor'])
@@ -352,6 +352,9 @@ def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
     iso_gain = 0.5 * (float(metric['longitudinal-grade-gain']) + float(metric['coronal-camber-gain']))
     decay_m = 1e-3 * float(law_all['costmap']['clearance-decay-mm'])
     work = _drops_blocked(base, grid_pts, things, floor, ditch, float(law_all['obstacle-boxes']['ditch-depth-m']))
+    if baked:
+        from machine.way import pullback
+        work = pullback.scale_baked(work, grid_pts, things, floor, baked)
     mov_arr = _movers(things)
     low_d, low_h = _low_steps(grid_pts, things, floor, rough_gain)
     slp = slopes(things, floor)
@@ -391,9 +394,9 @@ def _roughened(extra, low_d, low_h, *, pad_m, gain, decay_m):
     return extra
 
 
-def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
+def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None, baked=()):
     """NumPy/libm reference twin of `shaped`, bit-for-bit identical to C11 `way.shaped`."""
-    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch)
+    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch, baked)
     th_gain, decay_m, cell_m, span_m = th_cfg
     mov_arr, wake_t, wake_cost = mov_cfg
     low_d, low_h, rough_gain, step_pad_m = low_cfg
@@ -437,11 +440,11 @@ def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
     return out
 
 
-def shaped(base, grid_pts, things, floor, crowd=(), ditch=None):
+def shaped(base, grid_pts, things, floor, crowd=(), ditch=None, baked=()):
     """Shape `(nx, nz)` traversal costs in C11 (`way.shaped`) with NumPy fallback (`shaped_twin`)."""
     from tools.cores import way
-    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch)
+    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch, baked)
     got = way.shaped(work, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg)
     if got is not None:
         return got
-    return shaped_twin(base, grid_pts, things, floor, crowd, ditch)
+    return shaped_twin(base, grid_pts, things, floor, crowd, ditch, baked)

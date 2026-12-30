@@ -218,19 +218,29 @@ the still model's summed innovation, past 16.27 a mover at the slot's velocity.
 
 ## The wayfinder
 
-`machine.way.wayfinder`: the robot's trunk twisted through the gap the way meets
-0.6 s on among what the high band meets; the wayfinder's backward coupling (the
-robot's flow bent by the rows a shield holds against the room, Sherman-Morrison
-at eta 18.5) waits on such rows.
+`machine.way.wayfinder`, `machine.way.pullback`, and `machine.way.foothold`:
+the robot's trunk twists through the gap 0.6 s ahead among what the high band
+meets, while backward coupling bends the walking flow by active room-shield rows
+(`machine.law.room`) via sequential rank-1 Sherman-Morrison pullback at eta
+18.5, bakes boxes held past 140 ms at 50x into the route metric with 0-ULP C
+parity, marks gaps under the contorted width impassable, and guards swing
+footholds over phase 0.05-0.38.
 
 - The robot's chest 364 mm across the upper arms' skin, 194 deep: a gap at 0.8
   of the width takes 73 deg of twist; 0.99, 57 (past twice atan(depth /
-  across)); under 0.3, the text's most (75).
+  across)); under 0.3, the text's most (75). Contorted width is 281.6 mm: a
+  0.34 m chest aperture opens in `squeezed_costs` while a 0.25 m gap is inf.
+- A 64 mm lateral hysteresis band on `wayfinder.side_sign` removes doorway
+  trunk-slice sign chatter under +/- 25 mm bipedal sway (6 -> 0 flips on a
+  0.34 m doorway, 0 flips and 0 `TURNS <-> GOES` toggles in live MuJoCo walk).
+- Over swing 0.05-0.38 (`foothold.step_foothold`), projecting the natural
+  touchdown via `cruise * left_s` with peak-latching and toe-tip extent places
+  the sole +90.7 mm clear of a physical chair crossbar with 0 contacts (295
+  unguarded `right_toes` hits) while remaining frozen past 0.38.
 - Test 1's door (`tools/sim/doorway.py`): the lodge's door locked ajar at 46.2
   deg, 291 mm (0.8 of the robot's shoulders) between the door's edge and the far
-  post, the robot's exit said from 1.3 m inside: through at 3.0 s, no bump, the
-  waist twisted 28 deg 0.15 m past the door's line and 51 deg at 0.29 m, the
-  arms 55 mm clear of the door at the line.
+  post, the robot's exit said from inside: passed with no fall and no bumps,
+  arms 52.7 mm clear of the door at the line.
 
 ## The robot's drives' back-EMF bounds
 

@@ -176,6 +176,7 @@ def _somatic(g, s, out, told, ask, dt):
     ask['com_acc'] = g['em_settled'](g, ask['com_acc'], s)
     g['em_opened'](g, s, ask, dt)
     g['somatic_asked'](g, s, out, told, ask)
+    wayfinder.foothold(g, s, out, ask, dt)
     sway = float(out[latent.SWAY][modal.TURN]) * float(out[latent.TURNS]) * libm.cos(float(out[latent.PSI][modal.TURN]))
     ask['spin'] = modal.TURN_RAD * (float(out[latent.RATE][modal.TURN]) - sway)
 

@@ -10,6 +10,9 @@ from gynoid_kit import Report
 from machine import sown
 from way_begun_kit import (test_a_turn_ended_is_not_begun_again, test_a_way_begun_beside_a_bed_goes_round_it,
                            test_the_planner_and_errand_rows_do_not_toggle)
+from wayfinder_rest_kit import (test_contorted_width_impassable_and_no_oscillation_before_doorway,
+                                test_crural_foothold_guard_places_foot_off_chair_crossbar,
+                                test_flow_bends_by_sherman_morrison_and_bakes_past_140_ms)
 
 
 def test_the_wayfinder_gauges_the_robots_way(report):
@@ -249,7 +252,10 @@ def test_the_robots_gaps_as_numpys_einsums(report):
 ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_what_was_felt_cuts_the_way_into_it_alone,
           test_the_robots_map_keeps_what_its_looks_told, test_the_robots_wayfinder_apart,
           test_the_robots_gaps_as_numpys_einsums, test_the_planner_and_errand_rows_do_not_toggle,
-          test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again)
+          test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again,
+          test_flow_bends_by_sherman_morrison_and_bakes_past_140_ms,
+          test_contorted_width_impassable_and_no_oscillation_before_doorway,
+          test_crural_foothold_guard_places_foot_off_chair_crossbar)
 
 
 def main(argv=None):

@@ -6,10 +6,9 @@
     yaw = wayfinder.gauged(g, s)               # a pass of its session: the room's boxes, its route's gauge
 
 The text's forward gauge (`minkowski-gauge-projection`, `slice-narrow-aperture-axial`): the free width
-across the robot's way the text's 0.6 s ahead among what its high band meets, and the trunk's twist
-that fits its chest through it, on a route's twist (an errand's), not a word's. The text's backward
-coupling - the robot's flow bent by the rows a shield holds against the room - waits on such rows
-(`machine.law.schema`).
+across the robot's way the text's 0.6 s ahead among what its high band meets, the trunk's twist that
+fits the robot's chest through it, the contorted-width impassability threshold (`CONTORTED`), and the
+coupled backward pullback (`machine.way.pullback`) and crural foothold guard (`machine.way.foothold`).
 """
 import functools
 import math
@@ -27,8 +26,11 @@ NOMINAL = 2.0 * (abs(_ARM[3][0]) + next(c[1] for c in BODY if c[0] == 'upper_arm
 DEPTH = (max(max(c[2][2], c[3][2]) + c[1] for c in _TORSO) - min(min(c[2][2], c[3][2]) - c[1] for c in _TORSO))
 _GAUGE = kernel.node('synthesize-riemannian-metric', 'geodesic')['minkowski-gauge-projection']
 _SLICER = kernel.node('slice-narrow-aperture-axial', 'aperture')['aperture-yaw-slicer']
-#: How far ahead along the robot's flow a gap is gauged, s; its trunk's most twist, rad.
+#: How far ahead along the robot's flow a gap is gauged, s; its trunk's most twist, rad; contorted chest width, m.
 AHEAD_S, TWIST = _GAUGE['lookahead-horizon-s'], _SLICER['max-axial-twist-rad']
+CONTORTED = NOMINAL * libm.cos(TWIST) + DEPTH * libm.sin(TWIST)
+#: Lateral hysteresis band suppressing trunk-slice sign chatter under bipedal doorway sway, m.
+_SLICE_HYST_M = 0.064
 _BAND = kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs'][2].args['z-window-mm']
 #: The high band's heights over the robot's soles, m: what a gap across its chest is of.
 BAND = (1e-3 * _BAND[0], 1e-3 * _BAND[1])
@@ -84,6 +86,17 @@ def sliced(width, nominal, depth):
     return min(TWIST, fit) * float(width < nominal)
 
 
+def impassable(width: float, margin: float = 0.0, contorted: float = CONTORTED) -> bool:
+    """Whether a gap of `width` m is narrower than the robot's contorted chest width (`CONTORTED`) plus `2 * margin`."""
+    return float(width) < float(contorted) + 2.0 * float(margin)
+
+
+def foothold(g, s, out, ask, dt: float):
+    """Apply the crural foothold guard (`machine.way.foothold.step_foothold`) over swing phase 0.05-0.38."""
+    from machine.way import foothold as fh
+    fh.step_foothold(g, s, out, ask, dt)
+
+
 _AHEAD_BUF: list = []
 
 
@@ -112,17 +125,17 @@ def _schema():
     return schema, vision
 
 
-def side_sign(boxes, at, along, floor):
-    """Sign (`+1` left obstacle closer, `-1` right obstacle closer) turning the nearer shoulder backward."""
+def side_sign(boxes, at, along, floor, prev: float = 0.0):
+    """Sign (`+1` left obstacle closer, `-1` right obstacle closer) turning the nearer shoulder backward with hysteresis."""
     import numpy as np
     centre, half, R = boxes['centre'], boxes['half'], boxes['R']
     if not len(centre):
-        return 1.0
+        return 1.0 if prev >= 0.0 else -1.0
     up = np.abs(R[:, 1, :])
     reach = (up * half).sum(1)
     meets = (centre[:, 1] - reach - floor <= BAND[1]) & (centre[:, 1] + reach - floor >= BAND[0])
     if not meets.any():
-        return 1.0
+        return 1.0 if prev >= 0.0 else -1.0
     y = np.clip(centre[:, 1], floor + BAND[0], floor + BAND[1])
     o = np.stack([np.full(len(centre), at[0]), y, np.full(len(centre), at[1])], 1)
     lo_ = blas.einsum('kji,kj->ki', R, o - centre)
@@ -136,6 +149,8 @@ def side_sign(boxes, at, along, floor):
     hit = meets & (enter <= leave)
     left_d = float(np.where(hit & (enter >= 0.0), enter, NOMINAL).min(initial=NOMINAL))
     right_d = float(np.where(hit & (leave <= 0.0), -leave, NOMINAL).min(initial=NOMINAL))
+    if prev != 0.0 and abs(left_d - right_d) < _SLICE_HYST_M:
+        return 1.0 if prev > 0.0 else -1.0
     return 1.0 if left_d <= right_d else -1.0
 
 
@@ -223,6 +238,7 @@ def gauged(g, s):
     schema, vision = _schema()
     vision.joined(g)
     if g.get('_errand') is None:
+        g.pop('_slice_sign', None)
         return 0.0
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
@@ -231,10 +247,13 @@ def gauged(g, s):
     spd = float(g.get('twist', (0.0,))[0])
     mag = float(ahead(boxes, at, g['heading'], spd, floor, MARGIN, g['gap']))
     if mag <= 0.0:
+        g.pop('_slice_sign', None)
         return 0.0
     sh, ch = libm.sin(g['heading']), libm.cos(g['heading'])
     reach = max(0.0, spd) * AHEAD_S
-    return mag * side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
+    sgn = side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor, float(g.get('_slice_sign', 0.0)))
+    g['_slice_sign'] = sgn
+    return mag * sgn
 
 
 def _in_doorway(g, er, unborne: float) -> float:

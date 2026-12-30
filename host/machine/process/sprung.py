@@ -318,7 +318,8 @@ def relaid_here(g, yaw):
         g['posture'][idx] = 0.0
     dropped(g)
     g['labels'] = []
-    for gone in ('_post_stunt', 'chained', '_settled_c'):    # the last by its pass's time, which comes again
+    for gone in ('_post_stunt', 'chained', '_settled_c', '_room_shield', '_shield_held_s',
+                 '_baked_boxes', '_foothold', '_foothold_last', '_slice_sign', '_sub_bars'):
         g.pop(gone, None)
     body.chain_warm, body.chain_let = ((), ()), set()
     from tools.cores import step as c_step

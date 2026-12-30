@@ -17,12 +17,12 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine.body import bemf, capsules
-from machine.law import latent
+from machine.law import latent, modal
 from machine.law.schema import HORIZON, INFLUENCE, KD, KP, SPILL_KG, room as room_boxes
 from machine.senses import edge
 from machine.stack.wrench import STANCE_DAMP
 from machine.texts import kernel
-from machine.way import furniture
+from machine.way import furniture, pullback
 
 #: Room static skin margin (m), 160 mm approach permeability ramp (m), and surprise-reflex threshold (N).
 FLOOR_ROOM = float(kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['base-margin-m'])
@@ -213,6 +213,7 @@ def room_laid(body):
             box_arrays = empty
         if box_arrays[0] == 0 and not payloads:
             g['_schema_com'] = (0.0, 0.0, 0.0)
+            g['_room_shield'] = None
             return got
         state = _room_state(g, s_in, ask_in, got, (jc_buf, base_buf, act_i32, ank_i32, box_arrays, payloads))
         if ws is not None:
@@ -225,6 +226,7 @@ def room_laid(body):
             got['qacc'] = res['qacc']
         com_acc = np.asarray(res['com_acc'], dtype=np.float64)
         g['_schema_com'] = (float(com_acc[0]), 0.0, float(com_acc[2]))
+        pullback.note_held(g, box_arrays, res, float(g['fr'][modal.DT]))
         info = g.get('schema')
         if isinstance(info, dict):
             info.update(room_d=res['min_d'], room_lse=res['lse_d'], room_rows=res['n_rows'],

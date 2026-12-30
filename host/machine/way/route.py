@@ -151,49 +151,29 @@ def grid():
     return at, shape
 
 
-def costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
+def costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None, *, baked=()):
     """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed` + `shaped`):
-    `inf` where blocked or ditched, `seen` `(nx, nz)` 1 where observed, and `slot` opened before normal `face`."""
+    `inf` where blocked, ditched, or under contorted width, `seen` `(nx, nz)` 1 where observed, and `slot` opened."""
     np = sight.numpy_once()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
     if len(known) != len(ones):
         known = ones
     base = obstacles.costed(at, things, floor, known, slot, face).reshape(shape)
-    out = obstacles.shaped(base, at, things, floor, crowd, ditch)
+    out = obstacles.shaped(base, at, things, floor, crowd, ditch, baked=baked)
+    if any(len(t) > 6 and float(t[6]) < 0.0 for t in (things or ())):
+        from machine.way import pullback
+        pullback.bar_impassable(out, at, things, float(floor))
     grad = obstacles.slope_grid(at, shape, things, floor)
     _LAST_GRAD[:] = (out, grad) if grad is not None else (None, None)
     return out
 
 
-def _trimmed(t, floor, relief):
-    """[thing `t` as a squeezed way passes it]: none where the robot ducks under it, narrower by `relief` over the knees."""
-    from machine.way import affordance, wayfinder
-    if len(t) < 4 or len(t[1]) < 3 or sight.numpy_once().size(t[2]) < 3:
-        return [t]
-    bot = affordance.bottom(t)
-    if t[0] != 'door' and bot >= floor + wayfinder.DUCK_MIN_M:
-        return []
-    if not (relief > 0.0 and bot >= floor + wayfinder.BAND[0]):
-        return [t]
-    slot_t = t[4] if len(t) > 4 else -1
-    clear_t = t[5] if len(t) > 5 else 1.0
-    sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
-    return [(t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:])]
-
-
-def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
-    """Fallback `(nx, nz)` costmap opening chest-band narrow gaps via axial trunk slicing (`wayfinder.sliced`) and
-    low overhead beams (`bottom >= floor + wayfinder.DUCK_MIN_M`) via crouch ducking at `+_SQUEEZE_COST` per metre."""
-    from machine.way import wayfinder
-    np = sight.numpy_once()
-    base = costs(things, floor, seen, slot, face, crowd, ditch)
-    relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
-    trimmed = []
-    for t in things:
-        trimmed += _trimmed(t, floor, relief)
-    sliced = costs(trimmed, floor, seen, slot, face, crowd, ditch)
-    return np.where(np.isinf(base) & ~np.isinf(sliced), sliced + _SQUEEZE_COST, base)
+def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None, *, baked=()):
+    """Fallback `(nx, nz)` costmap opening passable chest gaps and duckable beams while barring sub-contorted gaps."""
+    from machine.way import pullback
+    return pullback.squeezed_costs(things, floor, seen, slot, face, crowd, ditch,
+                                   baked=baked, squeeze_cost=_SQUEEZE_COST)
 
 
 def blocked(things, floor, slot=-1, face=None):

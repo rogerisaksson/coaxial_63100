@@ -39,7 +39,7 @@ WARM = ('machine.way.dock', 'machine.way.route', 'machine.texts.maneuver', 'mach
 CORES = ('machine.way.affordance', 'tools.cores.way')
 
 
-def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
+def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch, baked=()):
     """`cost`, or the squeezed costs (`route.squeezed_costs`) where no way through `cost` takes the robot from the ask's
     place to `to` and one through those does."""
     import numpy as np
@@ -55,7 +55,7 @@ def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
                            g_ij if not cells[g_ij] else grids.nearest_free(cells, g_ij))
     if through(cost):
         return cost
-    squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
+    squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch, baked=baked)
     return squeezed if through(squeezed) else cost
 
 
@@ -79,9 +79,10 @@ def answered(ask: dict[str, Any]):
     if laid is None or ask['kind'] == 'peek':
         return {'laid': laid}
     to, face, crowd, ditch = laid.get('stage', ask['to']), laid.get('face', ask['face']), ask.get('crowd', ()), ask.get('ditch')
-    cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
+    baked = ask.get('baked', ())
+    cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch, baked=baked)
     if to is not None and ask['kind'] in ('dock', 'plan'):
-        cost = _squeezed_where_shut(ask, cost, to, face, crowd, ditch)
+        cost = _squeezed_where_shut(ask, cost, to, face, crowd, ditch, baked)
     if ask['kind'] == 'watch' and not ask.get('crowd_dirty') and not route.barred(np.isinf(cost), ask['way']):
         return {}
     if ask['kind'] == 'dock' and laid.get('d_stage') is not None:
