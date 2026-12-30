@@ -54,7 +54,7 @@ concurrency:
 
 permissions:
   contents: write        # the failure steps post the log tail as a commit comment
-  actions: read          # what another run of this commit built (host/tools/dev/handed.py)
+  actions: write         # a red run stopped (host/tools/dev/stopped.py); what another run of this commit built (handed.py)
 
 jobs:
   # The workflow laid out: the machines - the inputs' where asked by hand, else these defaults, the one place they are
@@ -85,8 +85,7 @@ jobs:
   # Setup tried on new machines each tenth push to main (host/tools/dev/tenth.py): where setup.yml has no run on main
   # among the gate's last ten for a push, one is asked - each system and processor on its own metal; else nothing.
   # Once the Mac is asked for (`mac`): setup's own Macs stand in GitHub's queue behind the gate's.
-  # No push starts setup.yml itself: a run made to skip its jobs would stand under every push. A job of its own, as
-  # asking a run takes a right no other job here is to hold.
+  # No push starts setup.yml itself: a run made to skip its jobs would stand under every push.
   tenth:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: mac
@@ -144,8 +143,9 @@ jobs:
   # parts of equal work (tests/runner.json, the heaviest first into the lightest part: machine_detector.parts); and
   # beside them, again on the other Python, the suites that hold the robot's C to its Python; and x86-64 Windows in
   # its turn (`windows-latest`), the robot's C by the GNU compiler setup lays there and its eyes on Mesa's software
-  # OpenGL (.github/inputs_windows.txt), every step in the one shell. Every part reports: with fail-fast the first
-  # red cancelled the others and their verdict went unseen for weeks.
+  # OpenGL (.github/inputs_windows.txt), every step in the one shell. The first red stops the run, the red one's own
+  # verdict kept: another machine cancels it (host/tools/dev/stopped.py), in every matrix and in the firmware's.
+  # Every part to its end, all its reds at once: the `measure` input.
   arch-x86-64:
     name: ${{ matrix.system }} ${{ matrix.python }} ${{ matrix.part }}/${{ matrix.n }}
     if: ${{ !inputs.machine }}
@@ -164,6 +164,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      # The run stopped as another of its jobs is red (host/tools/dev/stopped.py), but where every suite is asked to its end.
+      - if: ${{ !inputs.measure }}
+        run: python host/tools/dev/stopped.py ${{ strategy.job-index }} ${{ strategy.job-total }} > stopped.log 2>&1 &
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
       # What the suites take from outside, kept in the Actions cache (.github/actions/inputs): their
       # environment, and Mesa's EGL in software for the robot's eyes' renderer (machine.eyes.sight,
       # MuJoCo's) - the runner has no display; without it mjr_makeContext raised and test_sight
@@ -296,6 +302,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      # The run stopped as another of its jobs is red (host/tools/dev/stopped.py), but where every suite is asked to its end.
+      - if: ${{ !inputs.measure }}
+        run: python host/tools/dev/stopped.py ${{ strategy.job-index }} ${{ strategy.job-total }} > stopped.log 2>&1 &
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Everything else the job takes from outside - ninja and Renode as .github/inputs.txt pins them,
       # the environment the emulator's suites run in - kept in the Actions cache: a run reaches nothing
       # but GitHub (.github/actions/inputs). Fetched afresh every run, a mirror whose name did not
@@ -394,6 +406,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      # The run stopped as another of its jobs is red (host/tools/dev/stopped.py), but where every suite is asked to its end.
+      - if: ${{ !inputs.measure }}
+        run: python host/tools/dev/stopped.py ${{ strategy.job-index }} ${{ strategy.job-total }} > stopped.log 2>&1 &
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: ./.github/actions/inputs
         with:
           tools: ${{ runner.os == 'Windows' }}

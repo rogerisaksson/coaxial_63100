@@ -17,7 +17,8 @@ from tools.dev import spread as _spread
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import spread_given_kit
-from spread_handed_kit import test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets
+from spread_handed_kit import (test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets,
+                               test_a_red_job_stops_the_run)
 from spread_machines_kit import SEEDS, test_a_runner_is_laid_by_runners, test_the_machines_end_together
 
 PYTHONS = ['3.12', '3.14']
@@ -300,7 +301,7 @@ def test_a_slow_software_opengl_alone_draws_few_frames(report):
                                                            else (True, False, [])) for p in seen), (sorted(few), seen))
 
 
-ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets, test_every_suite_visits_every_platform, test_the_machines_end_together,
+ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_a_commit_s_set_is_handed_on, test_a_library_is_built_for_both_sets, test_a_red_job_stops_the_run, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_runner_is_laid_by_runners, test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
           test_a_scarce_platform_is_asked_for_first, test_a_slow_software_opengl_alone_draws_few_frames)
 

@@ -31,7 +31,7 @@ def test_a_commit_s_set_is_handed_on(report):
                  and new == 1 and left == 'here', (handed.newest(given, 'a1'), new, left))
     report.check('gate.yml asks for it in each job with suites and uploads each set it saves, its token let read the runs',
                  gate.count('tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA"') == 2
-                 and gate.count('          name: set-${{ steps.') == 2 and '\n  actions: read ' in gate)
+                 and gate.count('          name: set-${{ steps.') == 2 and '\n  actions: write ' in gate)
 
 
 def test_a_library_is_built_for_both_sets(report):
@@ -49,3 +49,31 @@ def test_a_library_is_built_for_both_sets(report):
     report.check('one key for both, the other set built after the suites and before the builds are kept',
                  'key=$(python tools/dev/carried.py key)' in gate and 'avx' not in carried.key() and all(after)
                  and gate.count('tools/dev/other_set.py') >= 2, after)
+
+
+def test_a_red_job_stops_the_run(report):
+    """`tools.dev.stopped`: a machine that finds another's job red cancels the run and asks no more; none red, or GitHub not
+    answering, it looks again. gate.yml starts it in each job of suites and in the firmware's, but where all are measured."""
+    from tools.dev import github, stopped
+    gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
+    answers = [TimeoutError('late'), {'jobs': [{'name': 'a', 'conclusion': None}, {'name': 'b', 'conclusion': 'cancelled'}]},
+               {'jobs': [{'name': 'a', 'conclusion': 'success'}, {'name': 'b', 'conclusion': 'failure'}]}, {}]
+    said, was = [], github.asked
+
+    def asked(method, path, _token, body=None):
+        """GitHub's next answer, the ask kept."""
+        said.append((method, path.rpartition('/')[2].partition('?')[0]))
+        answer = answers[len(said) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    github.asked = asked
+    try:
+        code = stopped.main(['0', '1', '0'])
+    finally:
+        github.asked = was
+    report.check('looks till one is red, then cancels the run once', code == 0
+                 and said == [('GET', 'jobs')] * 3 + [('POST', 'cancel')], said)
+    begun = 'run: python host/tools/dev/stopped.py ${{ strategy.job-index }} ${{ strategy.job-total }}'
+    report.check('every job of suites and the firmware\'s looks', gate.count(begun) == 3 and gate.count(
+        '      - if: ${{ !inputs.measure }}\n        ' + begun) == 3, gate.count(begun))
