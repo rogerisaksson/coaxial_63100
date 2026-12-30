@@ -265,10 +265,21 @@ def test_ram_floor_and_aside_parent_watch(report):
                  % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone, wait_s))
 
 
+def _swollen(gb):
+    """What a program that lays `gb` of ones comes to: 'laid', or 'refused' where the system would not give it."""
+    import numpy as np
+    try:
+        return 'laid %d' % np.ones(int(gb * 2 ** 27)).nbytes
+    except MemoryError:
+        return 'refused'
+
+
 def test_a_volume_never_takes_the_desk(report):
     """A grid of more voxels than MOST_VOXELS is refused before any memory is asked for it - a box told in mm asked a thousand million
-    times its own and took the desk down -, and on Windows a process that lays one is refused what is over its cap by the system."""
+    times its own and took the desk down -, and a process that lays one is refused what is over its cap by the system: alone, with what
+    it starts, and as a worker of a pool."""
     from machine.errors import MachineError
+    from tools.dev import background
     from tools.render import roomed
     code = ('from tools.dev import background; import numpy as np; held = background.capped(1.0); held = background.capped(50.0) and held\n'
             'try:\n    print(held, np.ones(2 ** 28).nbytes)\nexcept MemoryError:\n    print(held, "refused")')
@@ -277,11 +288,21 @@ def test_a_volume_never_takes_the_desk(report):
     except MachineError as refused:
         said = str(refused)
     report.check('a box told in mm is refused, its voxels told', said.startswith('refused: a grid of 75000 x 50000 x 75000'), said)
-    if sys.platform != 'win32':
-        report.skip('a process held to 1 GB is refused 2', "Windows' jobs alone")
+    if sys.platform == 'darwin':
+        report.skip('a process held to 1 GB is refused 2', 'macOS holds no process to a figure')
         return
     out = subprocess.run([sys.executable, '-X', 'utf8', '-c', code], capture_output=True, text=True, check=False)
     report.check('a process held to 1 GB is refused 2, the first cap its own', out.stdout.split() == ['True', 'refused'], out.stdout + out.stderr[-300:])
+    asks = 'import numpy as np\ntry:\n    print("laid", np.ones(2 ** 28).nbytes)\nexcept MemoryError:\n    print("refused")'
+    tree = ('import subprocess, sys; from tools.dev import background\n'
+            'print(background.held(1.0), background.held(50.0), background.capped(50.0), flush=True)\n'
+            'subprocess.run([sys.executable, "-X", "utf8", "-c", %r])' % asks)
+    out = subprocess.run([sys.executable, '-X', 'utf8', '-c', tree], capture_output=True, text=True, check=False)
+    report.check('what a tool held to 1 GB starts is refused 2 as well, no later word for more heard', out.stdout.split() == ['True', 'True', 'True', 'refused'],
+                 out.stdout + out.stderr[-300:])
+    with background.pooled(1, 1.0) as pool:
+        said = [pool.submit(_swollen, gb).result(timeout=60) for gb in (0.25, 2.0)]
+    report.check("a pool's worker held to 1 GB lays a quarter and is refused 2", said == ['laid %d' % 2 ** 28, 'refused'], said)
 
 
 ROSTER = (test_a_volume_never_takes_the_desk, test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,

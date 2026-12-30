@@ -10,10 +10,8 @@ standing survival, actuator torque headroom (`scale_min`), and hand/torso smooth
 per-measure anatomical bottleneck diagnostics and parallel A/B diffs.
 """
 import argparse
-import concurrent.futures
 import json
 import math
-import multiprocessing
 import os
 import sys
 from typing import Any
@@ -22,7 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import arithmetic
+from tools.dev import arithmetic, background
 
 arithmetic.hold()
 
@@ -244,9 +242,7 @@ def _ran(tasks, workers) -> list[dict[str, Any]]:
     if workers <= 1 or len(tasks) == 1:
         return [_worker_eval(t) for t in tasks]
     from tools.sim.engram_scenes import worker_init
-    ctx = multiprocessing.get_context('spawn')
-    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
-                                                initializer=worker_init) as pool:
+    with background.pooled(workers, begin=worker_init) as pool:
         return list(pool.map(_worker_eval, tasks))
 
 
@@ -261,7 +257,6 @@ def analyze(stunt_keys=None, engram_map=None, spec_list=None, wobble=0.0, worker
     keys = list(stunt_keys or staged.STUNTS)
     emap = engram_map or {}
     tasks = [(k, tuple(emap.get(k, ())), spec_list, wobble) for k in keys]
-    from tools.dev import background
     background.lower()
     n_workers = background.workers(SIM_GB, asked=workers, most=len(tasks))
     rows = _ran(tasks, n_workers)

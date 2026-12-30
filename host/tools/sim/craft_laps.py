@@ -13,14 +13,13 @@ is searched whole (`quad_race.py --search`), not centred gate by gate.
 import argparse
 import importlib
 import math
-import multiprocessing
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.aircraft import aerobatics, aerokin, course, grounds, pull, weather
+from tools.dev import background
 
 #: A flight's longest, s; the law's pass and the sky's step, s.
 LONGEST_S, PASS_S, STEP_S = 100.0, 0.02, 0.002
@@ -84,7 +83,7 @@ def main(argv=None):
     parser.add_argument('--air', default='gusty', help="the air's kind (`weather.air`): gusty, turbulent")
     args = parser.parse_args(argv)
     ways = getattr(course, WAYS[args.craft])
-    with ProcessPoolExecutor(len(args.seeds), mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(len(args.seeds)) as pool:
         flights = pool.map(flown, [(args.craft, ways, args.g, args.m_s, s, args.air) for s in args.seeds])
         for seed, (lap_s, struck, misses) in zip(args.seeds, flights):
             far = max((max(abs(a), abs(u)) / (0.5 * grounds.GATES[k][4]) for k, got in misses.items()

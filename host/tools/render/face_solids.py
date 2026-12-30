@@ -305,8 +305,6 @@ def written(panels, shell, folder, jobs, into=None):
     `into` ({panel: bores}, _inserted) cut, in as many processes of `jobs` as the machine's free memory holds, each
     held to WORKER_GB. ({panel: _job()'s telling}, {panel: its triangles mm as the solids give them} for the
     panels a plate was drawn of or a bore cut into)."""
-    import concurrent.futures
-    import multiprocessing
     import pathlib
 
     from tools.dev import background
@@ -314,7 +312,6 @@ def written(panels, shell, folder, jobs, into=None):
     work = [(name, np.asarray(tris, float), str(pathlib.Path(folder) / (name + '.step')), name in shell, (into or {}).get(name, []))
             for name, tris in panels.items()]
     workers = max(1, min(int(jobs), len(work), background.roomy(WORKER_GB)))
-    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context('spawn'),
-                                                initializer=background.guarded, initargs=(WORKER_GB,)) as pool:
+    with background.pooled(workers, WORKER_GB) as pool:
         done = list(pool.map(_job, work))
     return {name: told for name, told, _m in done}, {name: mesh for name, told, mesh in done if told['plates'] or told['bores'] or told['into']}

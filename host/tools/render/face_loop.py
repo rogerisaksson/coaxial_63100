@@ -19,6 +19,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
+from tools.dev import background  # noqa: E402
 from tools.render import face_arch as farch, face_built as fb, face_cranium as fc, face_delta as fd, face_hull as fhull, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_stereo as fs, face_vault as fv  # noqa: E402
 
 #: Posed keys whose triangles follow the crown tables; the rest of the head is rastered from one build per run.
@@ -368,8 +369,6 @@ def _arch_kept(tries, cand):
 
 def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     """Pattern search of the crown layout on the four views' class error: `(best layout tables, wrong pixels)`."""
-    import concurrent.futures as cf
-    import multiprocessing
     from coaxial.graphics import gpu
     refs = fd.get_refs(pathlib.Path(ref_dir))
     rcls, ht = fs.decided(refs), np.asarray(fl.anchors()[2], float)
@@ -380,8 +379,7 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     p, steps = layout_params(sp0), np.array(LAYOUT_STEPS, float)
     cand = lambda q: json.dumps({**layout_tables(q, sp0), 'dr': [list(r) for r in sp0['dr']]})
     moved = lambda i, d: p + np.eye(len(p))[i] * d
-    with gpu.LitRaster() as lr, cf.ProcessPoolExecutor(max_workers=jobs or max(1, (os.cpu_count() or 2) // 2),
-                                                       mp_context=multiprocessing.get_context('spawn')) as pool:
+    with gpu.LitRaster() as lr, background.pooled(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
         score = lambda built: _wrong_layout(built, packs, views, lr)
         best = score(_plates_worker(cand(p)))
         log('layout round 0 (uniform widths: rows %.2f mm, coronal %.2f mm): wrong %d px' % (p[8], p[16], best))

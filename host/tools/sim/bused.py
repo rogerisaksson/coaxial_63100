@@ -13,10 +13,8 @@ protection cuts in (`inverters.toml`: `volts`, `trip_v`), the least it sags to, 
 and the scene's mean watts. The pack takes what is braked into it: no bleed, no BMS cutting the charge off.
 """
 import argparse
-import concurrent.futures
 import json
 import math
-import multiprocessing
 import os
 import sys
 
@@ -152,6 +150,7 @@ def _told(rows, shares):
 def main(argv=None):
     from machine.body import battery
     from machine.errors import MachineError
+    from tools.dev import background
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('scenes', nargs='*', default=SCENES, help="a bench scenario, or 'gym:walk', 'gym:hop'")
     parser.add_argument('--left', nargs='+', type=float, default=None, help='the shares of its charge the pack holds')
@@ -163,8 +162,7 @@ def main(argv=None):
     except MachineError as err:
         raise SystemExit(str(err)) from None
     args.left = args.left or (round(battery.CHARGED, 3),) + LEFT
-    with concurrent.futures.ProcessPoolExecutor(max(1, min(args.jobs, len(args.scenes))),
-                                                mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(max(1, min(args.jobs, len(args.scenes)))) as pool:
         rows = list(pool.map(row, args.scenes, [tuple(args.left)] * len(args.scenes)))
     if args.json:
         print(json.dumps(rows))

@@ -8,6 +8,8 @@ FE_GPU set to 1 and a card that answers (`host/requirements-gpu.txt`), the same 
 matrix laid - each voxel's 24 x 24 stiffness gathered, applied and scattered - in a few arrays the size of the mesh.
 """
 
+from tools.dev import background
+
 #: The environment's word that solves on a CUDA card (`host/requirements-gpu.txt`): 1 there, the processor else.
 FE_GPU = 'COAXIAL_FE_GPU'
 #: The most steps a load case's conjugate gradients take.
@@ -17,6 +19,7 @@ STEPS_MOST = 8000
 def moved(basis, k0, young, loads, free, starts, also=None):
     """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next);
     `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
+    background.capped()
     import numpy as np
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import cg

@@ -12,9 +12,7 @@ the shares the core held at the end.
 """
 import argparse
 import math
-import multiprocessing
 import sys
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -124,7 +122,7 @@ def main(argv=None):
     from tools.dev import background
     background.lower()
     n_workers = background.workers(SIM_GB, asked=args.jobs, most=len(jobs))
-    with ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(n_workers) as pool:
         got = {}
         for job, row in zip(jobs, pool.map(_one, jobs)):
             got.setdefault(job[:2], []).append(row)

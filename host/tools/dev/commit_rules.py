@@ -11,7 +11,7 @@ import os
 
 from tools.dev import (
     arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, machines, magic_static,
-    measured, module_names, named, once, schemes, signed, stepped, suite_names, token_budget, wire_map,
+    measured, memory_static, module_names, named, once, schemes, signed, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
 
@@ -143,6 +143,12 @@ def _stepped(items):
                   ['%s:%d time.%s' % row for p, _t, text in items for row in stepped.found(p, text)])
 
 
+def _held(items):
+    return listed("a pool whose workers nothing holds, or a solver that asks no cap - share work out by background.pooled, ask "
+                  'background.held or background.capped before a mesh, a grid or a field is laid (tools/dev/memory_static.py)',
+                  ['%s:%d %s' % row for row in memory_static.finds((p, text) for p, _t, text in items)])
+
+
 def _suites(items):
     bare = ['%s:%d %r' % row for row in suite_names.finds((p, text) for p, _t, text in items)]
     laid = any(p.startswith(suite_names.LAYS) for p, _t, _x in items) and suite_names.stale()
@@ -170,7 +176,7 @@ def _walked(items):
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named, _persons, _signed)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _stepped, _arity, _wire,
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _held, _sown, _stepped, _arity, _wire,
          _walked)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (

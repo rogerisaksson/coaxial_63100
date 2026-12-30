@@ -262,8 +262,6 @@ def laid(jobs=None) -> dict[str, dict[str, Any]]:
     iyz) about it kg m^2, that link's frame, 'bonded': whether it sits on carbon}}: the build's printed frame, each
     piece stood where the whole draws it (OFF_M) and weighed, a process a core the batch is left
     (`background.cores`) and no more than the free memory holds at WORKER_B each, unless `jobs` says."""
-    import concurrent.futures
-    import multiprocessing
     from machine.errors import MachineError
     from tools.dev import background
     rows = stood()
@@ -272,10 +270,8 @@ def laid(jobs=None) -> dict[str, dict[str, Any]]:
         raise MachineError('pieces off the whole as drawn, m: %s' % astray)
     glued = bonded(rows)
     roomy = background.roomy(WORKER_B / GIB)             # a worker draws pieces as CAD solids: WORKER_B each
-    with concurrent.futures.ProcessPoolExecutor(max_workers=min(len(rows), jobs or max(1, min(background.cores(), roomy))),
-                                                mp_context=multiprocessing.get_context('spawn'),
-                                                initializer=background.guarded,      # each its own guard: one deep in a
-                                                initargs=(2.0 * WORKER_B / GIB,)) as pool:  # CAD call hears no parent
+    at_once = min(len(rows), jobs or max(1, min(background.cores(), roomy)))
+    with background.pooled(at_once, 2.0 * WORKER_B / GIB) as pool:          # each its own guard: one deep in a CAD call hears no parent
         out = dict(pool.map(_row, sorted(rows, key=lambda row: -len(row[3]))))
     return {name: dict(row, bonded=glued[name]) for name, row in out.items()}
 

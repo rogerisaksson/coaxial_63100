@@ -26,7 +26,7 @@ from tools.dev import background
 
 #: The most voxels a grid may have, and the most memory a process that lays one may hold, GB: a grid's middles alone (`Grid.centres`) are
 #: 24 bytes a voxel, 4.8 GB of these. A size told in mm for m asks a thousand million times the voxels, and took the desk down.
-MOST_VOXELS, MOST_GB = 200_000_000, 12.0
+MOST_VOXELS, MOST_GB = 200_000_000, background.FIELD_GB
 #: A kept thing's file, its name and its key.
 KEPT = '%s-%s.npz'
 

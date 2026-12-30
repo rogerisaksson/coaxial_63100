@@ -13,10 +13,8 @@ drive (SEEN where it has it), of itself, and what its board is told; the legs' d
 and their observers' push, N m rms, from READ s on; every drive whose reading stands off what is laid.
 """
 import argparse
-import multiprocessing
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -117,7 +115,7 @@ def main(argv=None):
     from tools.dev import background
     background.lower()
     n_workers = background.workers(SIM_GB, asked=args.jobs, most=len(jobs))
-    with ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(n_workers) as pool:
         for row in pool.map(_one, jobs):
             print('%-13s | %.2f | %7s | %.2f | %.2f | %10.1f | %9.2f | %s' % (
                 row['case'], row['speed'], '-' if row['fell'] is None else '%.1f' % row['fell'], row['read'],

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Full-resolution (896x1200 / 1200x896) unmasked raytracing + pixel-diff CAD optimizer."""
-import concurrent.futures
 import itertools
 import json
-import multiprocessing
 import os
 import pathlib
 from typing import Any
 
 from tools.cores import ROBOT_VAR
+from tools.dev import background
 from tools.render import (
     face_built, face_calibration as fcal, face_carve, face_contours as fcon, face_cranium as fc,
     face_delta, face_epipolar as fep, face_groups as fgrp, face_hull as fhull, face_laid as fl,
@@ -234,8 +233,7 @@ def _knobs_fitted(best, at, targets, max_rounds, jobs, history):
     steps = 0
     if int(max_rounds) <= 0:
         return best, steps
-    with concurrent.futures.ProcessPoolExecutor(max_workers=int(jobs),
-                                                mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(int(jobs)) as pool:
         for rnd in range(int(max_rounds)):
             scale, rnd_start = ROUND_SCALES[min(rnd, len(ROUND_SCALES) - 1)], dict(best)
             for stage in STAGE_GROUPS:

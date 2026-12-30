@@ -22,6 +22,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
+from tools.dev import background  # noqa: E402
 
 _BONDED = mechatronics.materials()['bond']
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
@@ -268,6 +269,7 @@ def _stiffness(basis, mesh, mu, lam):
     from scipy.sparse import coo_matrix
     from skfem import Basis, BilinearForm, ElementHex1, ElementVector, MeshHex
     from skfem.helpers import ddot, div, sym_grad
+    background.capped()
     one = Basis(MeshHex(mesh.p[:, mesh.t[:, 0]], np.arange(8)[:, None]), ElementVector(ElementHex1()))
     local = one.element_dofs[:, 0]
 

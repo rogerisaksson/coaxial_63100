@@ -12,10 +12,8 @@ what the tones cannot: a border where a plate rounds softly into the eye is no c
 one, ours measured off it.
 """
 import argparse
-import concurrent.futures as cf
 import functools
 import json
-import multiprocessing
 import os
 import pathlib
 import sys
@@ -263,8 +261,7 @@ def read(ref_dir, round_dir=None, ks=KS, starts=STARTS, jobs=None):
     from tools.dev import background
     res: dict[str, dict[str, Any]] = {}
     drawn: dict[str, dict[str, Any]] = {}
-    with cf.ProcessPoolExecutor(max_workers=jobs or max(1, background.cores()),
-                                mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(jobs or max(1, background.cores())) as pool:
         for view, (_rgb, lum, masks) in plates(ref_dir, round_dir).items():
             for plate, mask in masks.items():
                 tone, core = smoothed(lum, mask)

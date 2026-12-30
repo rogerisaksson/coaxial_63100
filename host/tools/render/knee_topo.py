@@ -21,6 +21,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
+from tools.dev import background  # noqa: E402
 from tools.render import knee_loads as kl, primitives  # noqa: E402
 
 #: The penalty, the filter's reach in voxels, the optimality step's largest move, its iterations, the void's share
@@ -63,6 +64,7 @@ def grid(lo, hi, h, keep):
     """(mesh, basis, cells (n, 3) ints) of the voxels whose middles `keep(x, y, z)` holds, between corners lo, hi mm."""
     import numpy as np
     from skfem import Basis, ElementHex1, ElementVector, MeshHex
+    background.capped()
     axes = [np.arange(a, b + 1e-9, h) for a, b in zip(lo, hi)]
     mesh = MeshHex.init_tensor(*axes)
     mid = mesh.p[:, mesh.t].mean(axis=1)
@@ -103,6 +105,7 @@ def neighbours(cells, reach):
 
 def solved(basis, k0, young, loads, fixed):
     """[displacements] for each load case, the stiffness assembled from each voxel's modulus `young`."""
+    background.capped()                                  # a factor fills in: one mesh too fine is refused, no desk taken
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import splu

@@ -7,12 +7,11 @@ A least-time line is the least about its guess alone: a lap came out at 8.93 to 
 each guess is laid by several seeds, a process each, every one shaking what it found.
 """
 import math
-import multiprocessing
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 from machine.aircraft import aerokin, quad
+from tools.dev import background
 from tools.sim import leasttime_bounds as bd
 
 #: What the lines ask of the quad, g: the most and the least of its pull; its axis's turn, rad/s, and what that changes by,
@@ -68,7 +67,7 @@ def laid(job):
 
 def side_by_side(does, jobs):
     """[`does` of each of `jobs`], a process each."""
-    with ProcessPoolExecutor(min(JOBS, len(jobs)), mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(min(JOBS, len(jobs))) as pool:
         return list(pool.map(does, jobs))
 
 

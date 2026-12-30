@@ -11,6 +11,8 @@ from typing import Any
 
 import numpy as np
 
+from tools.dev import background
+
 #: Two faces within this of facing each other squarely (deg) are the two skins of one plate there; a skin's face
 #: leans from the plate's normal by a cosine of STEEP at the least: past it the skin is no height over the plane.
 CREASE_DEG, STEEP = 25.0, 0.15
@@ -209,6 +211,7 @@ def fitted(samples, low, high):
     (the two knot rows, the poles' heights (nu, nv), the median and the largest miss mm)."""
     from scipy import sparse
     from scipy.sparse.linalg import spsolve
+    background.capped()
     knots = []
     for k in range(2):
         inner = np.linspace(low[k], high[k], max(2, int(np.ceil((high[k] - low[k]) / KNOT_MM))) + 1)

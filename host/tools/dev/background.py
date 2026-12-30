@@ -16,7 +16,10 @@ measures it (`widths`, `machine_detector.host`).
     background.widths()                      # the jobs at once it may run: (51,) here, (2, 4) on a runner
     background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
     background.capped(12.0)                  # the system refuses it more, where nobody has said how much yet
+    background.held(4.0)                     # it and all it starts held together to so much, the card's memory with it
     background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
+    with background.pooled(4, 2.0) as pool:  # a pool of so many workers, each held to so much
+        pool.map(work, jobs)
     with background.Counted(argv) as run:    # a program the system counts with all it begins
         run.wait(); run.most_gb()            # the most they held together, as the system counted it
 
@@ -26,6 +29,7 @@ than FLOOR_GB free, so a run that swells cannot take the desk down with it. Free
 left (`census.free_commit_gb`) and the RAM available: the page file is in neither - counted, 54 GB of commit
 was free where 37 GB of RAM was, and a pool sized by it paged the desk -; and a pool takes SHARE of it at the most (`roomy`).
 """
+import contextlib
 import ctypes
 import os
 import subprocess
@@ -55,6 +59,12 @@ LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
 #: A job's limit of each process's committed memory, the leave it gives the processes they start to stand outside it
 #: (JOB_OBJECT_LIMIT_PROCESS_MEMORY, _SILENT_BREAKAWAY_OK), and its extended limits' information class.
 LIMIT_PROCESS_MEMORY, SILENT_BREAKAWAY, EXTENDED_LIMITS = 0x100, 0x1000, 9
+#: A job's limit of the memory all its processes commit together (JOB_OBJECT_LIMIT_JOB_MEMORY).
+LIMIT_JOB_MEMORY = 0x200
+#: The most a pool's worker may hold where its tool states no less, GB (`pooled`): a flight's or a render's takes one or two.
+EACH_GB = 6.0
+#: The most a field may take where its tool states no less, GB: a mesh's matrix, a grid of voxels (`tools.render.roomed`'s).
+FIELD_GB = 12.0
 #: CreateProcess's flag that starts a program with its threads suspended: Windows' own number (winbase.h).
 SUSPENDED = 0x4
 #: What getrusage's ru_maxrss counts in, bytes: kilobytes, bytes on macOS (getrusage(2)).
@@ -279,14 +289,24 @@ def workers(each_gb, asked=None, most=None):
     return max(1, cap)
 
 
-_CAPS: list = []
+#: The caps this process stands under (`_capped`): for each, its job (None on Linux) and whether what it starts shares it.
+_CAPS: list[tuple[Any, bool]] = []
 
 
-def _capped(most_gb):
-    """This process held to `most_gb` of committed memory by the system itself, on a desk (Windows: a job's process
-    memory limit, the processes it starts left outside it to hold their own): an allocation past it fails at once,
-    a MemoryError, where a watching thread waits on whatever holds the interpreter - one long call in C took a
-    process to 56 GB of the 10 asked and the desk to 0.9 GB free before the thread was heard. Whether it holds."""
+def _capped(most_gb, together=False):
+    """This process held to `most_gb` of committed memory by the system itself (Windows: a job's process memory limit, the
+    processes it starts left outside it to hold their own; Linux: its limit of data, RLIMIT_DATA, those it starts each begun
+    with the same; macOS has none that holds): an allocation past it fails at once, a MemoryError, where a watching thread
+    waits on whatever holds the interpreter - one long call in C took a process to 56 GB of the 10 asked and the desk to
+    0.9 GB free before the thread was heard. `together`, on Windows, this process and all it starts from now on share the
+    `most_gb`. A card's buffers are counted in it there: 1 GB of them took 1 GB of the process's own. Whether it holds."""
+    if sys.platform == 'linux':
+        import resource
+        hard = resource.getrlimit(resource.RLIMIT_DATA)[1]
+        asked = int(most_gb * census.GIB)
+        resource.setrlimit(resource.RLIMIT_DATA, (asked if hard == resource.RLIM_INFINITY else min(asked, hard), hard))
+        _CAPS.append((None, together))
+        return True
     if sys.platform != 'win32':
         return False
     kernel = getattr(ctypes, 'windll').kernel32
@@ -294,19 +314,43 @@ def _capped(most_gb):
     kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
     kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
     info = _Extended()
-    info.basic.flags = LIMIT_PROCESS_MEMORY | SILENT_BREAKAWAY
-    info.process_memory = int(most_gb * census.GIB)
+    info.basic.flags = LIMIT_JOB_MEMORY if together else LIMIT_PROCESS_MEMORY | SILENT_BREAKAWAY
+    info.process_memory = info.job_memory = int(most_gb * census.GIB)
     job = kernel.CreateJobObjectW(None, None)
     held = bool(job and kernel.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info))
                 and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()))
-    _CAPS.append(job)                                    # the job lives while its handle does
+    _CAPS.append((job, together))                        # the job lives while its handle does
     return held
 
 
-def capped(most_gb):
+def capped(most_gb=FIELD_GB):
     """This process held to `most_gb` of committed memory by the system (`_capped`), once: the first who asks says how much, a tool's own
-    `guarded` before what it calls. Whether it is held."""
+    `guarded` or `held` before what it calls. What solves a field asks it as it is called (`tools.dev.memory_static`). Whether it is held."""
     return bool(_CAPS) or _capped(most_gb)
+
+
+def held(most_gb):
+    """This process and all it starts from now on held together to `most_gb` of committed memory by the system (`_capped`), or to what the
+    machine has free over FLOOR_GB where that is less; once, as `capped`. The first thing a tool asks that lays a mesh, fills a grid or steps a
+    field - heat, air, stress -: one that outgrew its bound took a desk's memory in seconds, faster than a watch hears of it. Whether it is held."""
+    return any(both for _job, both in _CAPS) or _capped(min(most_gb, max(1.0, free_gb() - FLOOR_GB)), together=True)
+
+
+def _begun(each_gb, begin, told):
+    """A pool's worker as it begins: guarded, then what its tool begins it by."""
+    guarded(each_gb)
+    if begin is not None:
+        begin(*told)
+
+
+@contextlib.contextmanager
+def pooled(workers, each_gb=EACH_GB, begin=None, told=()):
+    """A pool of `workers` processes, each begun afresh and held to `each_gb` (`guarded`), `begin(*told)` run in each first: the tools' one way to
+    share work out (`tools.dev.memory_static`), for a worker that swells is ended alone and says so."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context('spawn'), initializer=_begun, initargs=(each_gb, begin, told)) as pool:
+        yield pool
 
 
 def guarded(most_gb=None):

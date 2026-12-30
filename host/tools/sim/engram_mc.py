@@ -12,11 +12,9 @@ restoring the pre-dock checkpoint per trial and grading world stability plus moc
 """
 import argparse
 import collections
-import concurrent.futures
 import itertools
 import json
 import math
-import multiprocessing
 import os
 import random
 import sys
@@ -26,7 +24,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import arithmetic
+from tools.dev import arithmetic, background
 from tools.sim.engram_scenes import (SCENES, apply_wobble, eval_bed, eval_chair, eval_crouch,
                                      eval_turn, setup_checkpoint, worker_init)
 from machine import sown
@@ -221,9 +219,7 @@ def _swept(tasks, workers) -> list[dict[str, Any]]:
     """The trials of `tasks`, a shard each, over `workers` processes where more than one."""
     if workers <= 1 or len(tasks) == 1:
         return [row for task in tasks for row in run_shard(task)]
-    ctx = multiprocessing.get_context('spawn')
-    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
-                                                initializer=worker_init) as pool:
+    with background.pooled(workers, begin=worker_init) as pool:
         return [row for shard_out in pool.map(run_shard, tasks) for row in shard_out]
 
 
@@ -261,7 +257,6 @@ def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_s
             tasks.append((scene, combos[i:i + chunk_size], wobbles, extras, spec_list, bool(sight)))
     if not tasks:
         return {'trials': [], 'summary': []}
-    from tools.dev import background
     background.lower()
     n_workers = background.workers(CAMERA_GB if sight else SIM_GB, asked=workers, most=len(tasks))
     trials = _swept(tasks, n_workers)

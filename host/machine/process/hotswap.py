@@ -1,5 +1,4 @@
 """Live hot-swap, MuJoCo checkpoint/pose reload, parallel iteration, and IPC for cores and engrams."""
-from concurrent.futures import ProcessPoolExecutor
 import copy
 import json
 import os
@@ -315,7 +314,7 @@ def _iterated(candidates, s, checkpoint_name, path, steps, reload_kw) -> list[di
 def iterate(candidates: list[Any], *, s=None, checkpoint_name: str = 'default',
             path: str | None = None, steps: int = DEFAULT_STEPS, jobs: int = 0, **reload_kw) -> list[dict[str, Any]]:
     """Evaluate multiple LLM core/engram candidates from one MuJoCo state in-memory or in parallel."""
-    from tools.dev import census
+    from tools.dev import background, census
     compile_batch([item for cand in candidates for item in normalize_specs(cand)],
                   g=None if s is None else s['g'])
     workers = census.physical_cores() if jobs == 0 else max(1, int(jobs))
@@ -332,10 +331,8 @@ def iterate(candidates: list[Any], *, s=None, checkpoint_name: str = 'default',
         raise MachineError('iterate requires either session `s` or checkpoint `path`')
     clean_kw = {k: v for k, v in reload_kw.items() if k not in ('snap', 'path', 'name')}
     tasks = [(idx, cand, int(steps), clean_kw) for idx, cand in enumerate(candidates)]
-    import multiprocessing
     n_proc = min(workers, max(1, len(tasks)))
-    with ProcessPoolExecutor(max_workers=n_proc, mp_context=multiprocessing.get_context('spawn'),
-                             initializer=_mp_init, initargs=(packed_bytes,)) as pool:
+    with background.pooled(n_proc, begin=_mp_init, told=(packed_bytes,)) as pool:
         return list(pool.map(_mp_eval, tasks))
 
 

@@ -14,10 +14,8 @@ stages it missed most in.
 import argparse
 import importlib
 import math
-import multiprocessing
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -119,13 +117,14 @@ def _one(job: tuple[str, str]) -> tuple[tuple[str, str], dict[str, Any]]:
 
 def main(argv=None):
     """Every kind named, every case, a row each."""
+    from tools.dev import background
     parser = argparse.ArgumentParser(description="The crafts' cards on actuators giving a share of their torque.")
     parser.add_argument('kinds', nargs='*', default=list(KINDS))
     parser.add_argument('--jobs', type=int, default=8)
     args = parser.parse_args(argv)
     jobs = [(kind, case) for kind in args.kinds for case in CASES]
     print('%-11s | %-8s | landed | s     | miss, deg | most | shares held     | missed most in' % ('kind', 'plant'))
-    with ProcessPoolExecutor(args.jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+    with background.pooled(args.jobs) as pool:
         for (kind, case), row in pool.map(_one, jobs):
             print('%-11s | %-8s | %-6s | %5.1f | %9.2f | %4.1f | %s | %s' % (
                 kind, case, 'yes' if row['landed'] else 'no %s' % (row['hit'] or ''), row['seconds'], row['miss'],
