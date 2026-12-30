@@ -7,6 +7,8 @@
 #include "sound_libm.h"
 
 #define TWO_PI 6.283185307179586
+/* Under this there is no cloth. */
+#define SD_BARE 1e-30
 
 /** Where a rotor's air stands: its wash now, the one its thrust holds in the end, m/s along that thrust. */
 typedef struct
@@ -100,9 +102,19 @@ static void sd_passes(const double *laws, const double *of, const sd_stand_t *st
   out[SD_H_PULL] = (pull * (1.0 - torn)) + (((0.5 * of[SD_W_CHORD]) / miss) * torn);
 }
 
-/** The motor's tones and the gear's, `on` of them, into `tones`: a force wave by its rate and its winding's flux beside its magnets', each
-    multiple of it let go near half the samples a second; a gear by what it carries. */
-static void sd_sounded(const double *laws, const double *of, const double *hub, double on, double *tones)
+/** What of a tone of `hz` the cloth about a hub of law `of` lets out, a share: a thin sheet between air and air gives way by its weight, and the
+    air goes through it by its threads - two ways beside each other. */
+static double sd_let_out(const double *of, double hz)
+{
+  const double heavy = of[SD_W_HEAVY] * hz;
+  const double dense = of[SD_W_DENSE];
+  const double both = fmax((heavy * heavy) + (dense * dense), SD_BARE);
+  return 1.0 / wbc_hypot(1.0 + ((dense * (heavy * heavy)) / both), (heavy * (dense * dense)) / both);
+}
+
+/** The motor's tones and the gear's of `order` a turn, `on` of them, into `tones`: a force wave by its rate and its winding's flux beside its
+    magnets', each multiple of it let go near half the samples a second; a gear by what it carries; each as the cloth over them lets it out. */
+static void sd_sounded(const double *laws, const double *of, const double *hub, double order, double on, double *tones)
 {
   const double w = fabs(hub[SD_D_OMEGA] * of[SD_W_TURNS]);
   const double loud = (of[SD_W_MOTOR] * w) * wbc_hypot(1.0, of[SD_W_DRIVEN] * hub[SD_D_AMPS]);
@@ -111,14 +123,15 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
   {
     const double hz = ((laws[SD_G_TIMES + k] * of[SD_W_PAIRS]) * w) / (TWO_PI * laws[SD_G_RATE]);
     const double kept = sd_within((laws[SD_G_GONE] - hz) / (laws[SD_G_GONE] - laws[SD_G_GOES]), 0.0, 1.0);
-    tones[k] = ((loud * laws[SD_G_SHARES + k]) * kept) * on;
+    tones[k] = (((loud * laws[SD_G_SHARES + k]) * kept) * on) * sd_let_out(of, hz * laws[SD_G_RATE]);
   }
-  tones[SD_MOTOR] = gear * on;
-  tones[SD_MOTOR + 1U] = (gear * laws[SD_G_SECOND]) * on;
+  const double mesh = (order * fabs(hub[SD_D_OMEGA])) / TWO_PI;
+  tones[SD_MOTOR] = (gear * on) * sd_let_out(of, mesh);
+  tones[SD_MOTOR + 1U] = ((gear * laws[SD_G_SECOND]) * on) * sd_let_out(of, 2.0 * mesh);
 }
 
 /** A craft's state as its engine hears it, `row`, off what its flight tells of it, `raw`: how it moves as it is, each hub's sound by its
-    laws, the airframe's noises by how fast the air goes past. */
+    laws, the airframe's noises by how fast the air goes past, or what rubs; how its limbs stand as it is. */
 void sd_voiced(sd_score_t *s, const double *raw, double *row)
 {
   const double *laws = s->laws;
@@ -145,15 +158,17 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     out[SD_H_GUSTS] = stand.meets / (TWO_PI * (2.0 * of[SD_W_RADIUS]));
     sd_hisses(laws, of, &stand, omega, hub[SD_D_THRUST], out);
     sd_passes(laws, of, &stand, &wash, omega, along, out);
-    sd_sounded(laws, of, hub, on, &out[SD_H_TONES]);
+    sd_sounded(laws, of, hub, s->engine->laid[h][SD_L_ORDERS + 1U], on, &out[SD_H_TONES]);
     out[SD_H_HISS] *= on;
     out[SD_H_PULL] *= on;
   }
   for (uint32_t k = 0U; k < SD_BODY; k++)
   {
     const double *of = s->shed[k];
-    row[SD_FRAME + (2U * k)] = of[0] * wbc_power(wind, of[1]);
-    row[SD_FRAME + (2U * k) + 1U] = of[2] * wbc_power(fmax(wind, SD_CALM), of[3]);
+    const double  goes = wind + raw[SD_D_RUBS + k];
+    row[SD_FRAME + (2U * k)] = of[0] * wbc_power(goes, of[1]);
+    row[SD_FRAME + (2U * k) + 1U] = of[2] * wbc_power(fmax(goes, SD_CALM), of[3]);
   }
+  (void)memcpy(&row[SD_LIMB], &raw[SD_D_LIMB], (size_t)(SD_LIMBS * SD_OF_LIMB) * sizeof(double));
   s->washed = raw[0];
 }

@@ -268,8 +268,8 @@ def test_a_host_with_no_card_flies_silent(r):
     was = os.environ.get(speaker.SOUND)
     os.environ[speaker.SOUND] = '0'
     try:
-        r.check('none wanted, none begun', isinstance(heard.begun(KIND), heard.Deaf) and speaker.opened() is None)
-        page = heard.Heard(KIND)
+        r.check('none wanted, none begun', isinstance(heard.begun(flown, KIND), heard.Deaf) and speaker.opened() is None)
+        page = heard.Heard(flown, KIND)
         try:
             state = {'t': 0.0, 'epoch': 0}
             until = time.monotonic() + 60.0

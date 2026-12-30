@@ -8,7 +8,8 @@
     score.took(states, frames)
     db = score.block(wall, on, ahead)                           # the next block in `engine.out`, None where nothing is heard
 
-A `Hub` is what turns or beats at a place of the craft, a `Load` what it does in a state, a noise the airframe's.
+A `Hub` is what turns or beats at a place of the craft, a `Load` what it does in a state, a noise the airframe's. An engine is built for a
+`Size`: a craft's, or the robot's, whose hubs are its joints' motors and whose limbs strike a ground (`Ground`) in a room (`Room`).
 """
 import ctypes
 import functools
@@ -20,19 +21,20 @@ from tools import REPO
 from tools.cores import build, found
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
-    'sound.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_ear.c',
-    'sound_law.c', 'sound_shown.c', 'sound_score.c')]
+    'sound.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c',
+    'sound_ear.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h and sound_score.h lie beside their sources, in the library's digest
 #: (`ccode.included`).
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
-#: sound.h's: a block's samples and the samples a second it is heard at; the most hubs, tones and noises; a blade's strips; a
-#: state's, a hub's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
+#: sound.h's: a block's samples and the samples a second it is heard at; the most tones and noises; a blade's strips; a state's before
+#: its hubs, a hub's, a limb's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
-HUBS, BLADES, STRIPS, TONES, NOISES, WAYS = 4, 3, 4, 6, 4, 2
-STATE, OF_HUB, LAID, EAR, MOTOR, ORDERS = 87, 15, 45, 9, 4, 2
-#: sound_score.h's: a craft's state as its flight tells it, a hub's of that, a hub's law, the laws' numbers, a noise's, a frame's doubles.
-RAW, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN = 40, 5, 17, 32, 4, 9
+STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS = 19, 15, 2, 45, 9, 4, 2
+#: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
+#: frame's doubles; the passes a second a limb's force is told at.
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ = 20, 5, 19, 32, 4, 9, 1000.0
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
@@ -51,8 +53,65 @@ HEAD_M = 0.0875
 #: The ear: what is put out by a root of a pascal, the least pressure it opens up for, Pa(A), and how long it takes to be used to a
 #: louder and to a quieter sound, s.
 LEVEL, LEAST_PA, RISE_S, FALL_S = 0.4, 1e-3, 0.15, 1.5
-#: A stretch's time, s: a quarter of a block, at whose ends the craft is told.
-STRETCH_S = BLOCK / 4.0 / RATE
+#: A stretch's samples and time, s: a quarter of a block, at whose ends the craft is told.
+STRETCH = BLOCK // 4
+STRETCH_S = STRETCH / RATE
+
+
+class Size(NamedTuple):
+
+    """What an engine is built for: the most hubs, a hub's blades, the noise's lanes, and the limbs that strike something."""
+
+    hubs: int = 4
+    blades: int = 3
+    lanes: int = 16
+    limbs: int = 1
+
+    @property
+    def state(self):
+        """A state's doubles (SD_STATE)."""
+        return MOVES + self.hubs * OF_HUB + 2 * NOISES + self.limbs * OF_LIMB
+
+    @property
+    def raw(self):
+        """... as its flight tells it (SD_RAW)."""
+        return TOLD + self.hubs * OF_DRIVE + NOISES + self.limbs * OF_LIMB
+
+    @property
+    def flags(self):
+        """What the compiler is told of it: nothing of a craft's, sound.h's own."""
+        return () if self == CRAFT else ('-DSD_HUBS=%dU' % self.hubs, '-DSD_BLADES=%dU' % self.blades, '-DSD_LANES=%dU' % self.lanes,
+                                         '-DSD_LIMBS=%dU' % self.limbs)
+
+
+#: A craft's engine; the robot's: its driven joints, none a blade, its feet, its arms, its shanks, its seat and its back.
+CRAFT, ROBOT = Size(), Size(hubs=23, blades=1, lanes=4, limbs=8)
+#: ... and a craft's state's doubles, as its engine hears it and as its flight tells it.
+HUBS, STATE, RAW = CRAFT.hubs, CRAFT.state, CRAFT.raw
+
+
+class Ground(NamedTuple):
+
+    """What limbs strike (sound.h's SD_GROUND): the boards' first beat between two joists, Hz, and one over its Q; what a newton on them is heard
+    as a metre off over that beat, Pa; what a sole hisses by the newtons a second that come on to it, to the power 1.5, Pa rms a metre off,
+    in the colour of the last of the airframe's noises; each limb's sole's own beat, Hz, and one over its Q."""
+
+    board_hz: float
+    board_rings: float
+    loud: float
+    tread: float
+    soles: tuple
+
+
+class Room(NamedTuple):
+
+    """What a sound is heard in (sound.h's SD_ROOM): how loud it is there over how loud a metre off, a share; how long it takes to go down by
+    60 dB, s, over how many Hz it takes half as long; how large it is, m3."""
+
+    loud: float
+    lasts_s: float
+    dull_hz: float
+    large_m3: float
 
 
 class Hub(NamedTuple):
@@ -145,32 +204,35 @@ def state(t, at, vel, turn, through, loads, noises):
     out += [0.0] * ((HUBS - len(loads)) * OF_HUB)
     for pa, hz in noises:
         out += [pa, hz]
-    out += [0.0] * (2 * (NOISES - len(noises)))
+    out += [0.0] * (2 * (NOISES - len(noises)) + CRAFT.limbs * OF_LIMB)
     if len(out) != STATE:
         raise ValueError('a state of %d hubs and %d noises: sound.h holds %d and %d' % (len(loads), len(noises), HUBS, NOISES))
     return out
 
 
 def current() -> bool:
-    """Whether the engine is already loaded or compiled on disk for this host."""
-    return found.here(library, SOURCES, SOUND_INCLUDES, 'sound', FLAGS)
+    """Whether the engine is already loaded or compiled on disk for this host, a craft's and the robot's."""
+    return found.here(library, SOURCES, SOUND_INCLUDES, 'sound', FLAGS) and build.is_built(SOURCES, SOUND_INCLUDES, 'sound', FLAGS + ROBOT.flags)
 
 
 def ensure():
-    """Compile and load the engine if a host C compiler is available."""
-    return library()
+    """Compile and load the engine if a host C compiler is available, a craft's and the robot's."""
+    return library(ROBOT) and library()
 
 
-@functools.lru_cache(maxsize=1)
-def library():
-    """The engine loaded, built where it is not yet; None where neither can be (`found`): the crafts fly silent."""
-    path = found.library(SOURCES, SOUND_INCLUDES, 'sound', FLAGS, 'is left out, the crafts fly silent')
+@functools.lru_cache(maxsize=None)
+def library(size=CRAFT):
+    """The engine of a `size` loaded, built where it is not yet; None where neither can be (`found`): the crafts fly silent."""
+    path = found.library(SOURCES, SOUND_INCLUDES, 'sound', FLAGS + size.flags, 'is left out, the crafts fly silent')
     if path is None:
         return None
     lib = ctypes.CDLL(path)
     vp, f64, u32 = ctypes.c_void_p, ctypes.c_double, ctypes.c_uint32
     lib.sd_bytes.argtypes, lib.sd_bytes.restype = [], ctypes.c_size_t
     lib.sd_begin.argtypes, lib.sd_begin.restype = [vp, u32, vp, vp, vp, u32], None
+    lib.sd_grounded.argtypes, lib.sd_grounded.restype = [vp, vp], None
+    lib.sd_roomed.argtypes, lib.sd_roomed.restype = [vp, vp], None
+    lib.sd_clicked.argtypes, lib.sd_clicked.restype = [vp, u32, vp], None
     lib.sd_cut.argtypes, lib.sd_cut.restype = [vp], None
     lib.sd_said.argtypes, lib.sd_said.restype = [vp, vp], None
     lib.sd_block.argtypes, lib.sd_block.restype = [vp, f64, f64, vp, f64, vp], f64
@@ -178,16 +240,17 @@ def library():
     lib.sd_score_bytes.argtypes, lib.sd_score_bytes.restype = [], ctypes.c_size_t
     lib.sd_score_begin.argtypes, lib.sd_score_begin.restype = [vp, vp, vp, vp, vp], None
     lib.sd_score_state.argtypes, lib.sd_score_state.restype = [vp, f64, vp], None
+    lib.sd_score_bears.argtypes, lib.sd_score_bears.restype = [vp, f64, f64, u32, vp], None
     lib.sd_score_frame.argtypes, lib.sd_score_frame.restype = [vp, vp], None
     lib.sd_score_block.argtypes, lib.sd_score_block.restype = [vp, f64, f64, f64, vp], f64
     lib.sd_voiced.argtypes, lib.sd_voiced.restype = [vp, vp, vp], None
     return lib
 
 
-def engine(hubs, air, body=(PLAIN,) * NOISES, seed=1):
-    """An `Engine` of `hubs` in `air`, its airframe's noises coloured `body`, or None where this host has none."""
-    lib = library()
-    return None if lib is None else Engine(lib, hubs, air, body, seed)
+def engine(hubs, air, body=(PLAIN,) * NOISES, seed=1, size=CRAFT):
+    """An `Engine` of `size` of `hubs` in `air`, its airframe's noises coloured `body`, or None where this host has none."""
+    lib = library(size)
+    return None if lib is None else Engine(lib, hubs, air, body, seed, size)
 
 
 def _aligned(size):
@@ -207,18 +270,34 @@ def _doubles(values):
 
 class Engine:
 
-    """A craft heard: its states `said`, `block` after block of it in `out`; `cut` between two flights."""
+    """A craft heard: its states `said`, `block` after block of it in `out`; `cut` between two flights; what its limbs strike and the room it is
+    in where `within` them."""
 
-    def __init__(self, lib, hubs, air, body, seed=1):
-        if not 0 < len(hubs) <= HUBS or len(body) != NOISES:
-            raise ValueError('%d hubs and %d noises: the engine holds 1 to %d, and %d' % (len(hubs), len(body), HUBS, NOISES))
-        self.lib, self.air, self.hubs = lib, air, len(hubs)
+    def __init__(self, lib, hubs, air, body, seed=1, size=CRAFT):
+        if not 0 < len(hubs) <= size.hubs or len(body) != NOISES:
+            raise ValueError('%d hubs and %d noises: the engine holds 1 to %d, and %d' % (len(hubs), len(body), size.hubs, NOISES))
+        self.lib, self.air, self.hubs, self.size = lib, air, len(hubs), size
         self._raw, self.at = _aligned(lib.sd_bytes())
         lib.sd_begin(self.at, len(hubs), _doubles([v for hub in hubs for v in laid(hub)]), _doubles([v for colour in body for v in colour]),
                      _doubles(air), seed)
-        self._state, self._ears = (ctypes.c_double * STATE)(), (ctypes.c_double * (2 * EAR))()
+        self._state, self._ears = (ctypes.c_double * size.state)(), (ctypes.c_double * (2 * EAR))()
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()
+
+    def within(self, ground=None, room=None):
+        """This engine on a `Ground` its limbs strike and in a `Room`, each where it is told."""
+        if ground is not None:
+            self.lib.sd_grounded(self.at, _doubles([*ground[:-1], *(v for sole in ground.soles for v in sole)]))
+        if room is not None:
+            self.lib.sd_roomed(self.at, _doubles(room))
+        return self
+
+    def clicked(self, seconds):
+        """What a click is heard as in its room, so many `seconds` of it, left and right a sample; the room silent again after it."""
+        stretches = math.ceil(seconds / STRETCH_S)
+        out = (ctypes.c_float * (2 * STRETCH * stretches))()
+        self.lib.sd_clicked(self.at, stretches, out)
+        return out
 
     def said(self, row):
         """The craft's next state (`state`)."""
@@ -251,7 +330,8 @@ class Score:
         if len(laws) != LAWS or len(law) != LAW * engine.hubs or len(shed) != OF_SHED * NOISES:
             raise ValueError('%d laws, %d of the hubs, %d of the airframe: sound_score.h holds %d, %d a hub, %d' % (
                 len(laws), len(law), len(shed), LAWS, LAW, OF_SHED * NOISES))
-        self.engine, self._raw, self._frame, self._state = engine, (ctypes.c_double * RAW)(), (ctypes.c_double * SHOWN)(), (ctypes.c_double * STATE)()
+        self.engine, self._raw, self._frame = engine, (ctypes.c_double * engine.size.raw)(), (ctypes.c_double * SHOWN)()
+        self._state = (ctypes.c_double * engine.size.state)()
         self._bytes, self._at = _aligned(engine.lib.sd_score_bytes())
         engine.lib.sd_score_begin(self._at, engine.at, _doubles(laws), _doubles(law), _doubles(shed))
         self._told = (ctypes.c_double * 3).from_address(self._at)
@@ -275,6 +355,11 @@ class Score:
         """A state of flight `scene` (RAW doubles, sound_score.h's)."""
         self._raw[:] = raw
         self.engine.lib.sd_score_state(self._at, scene, self._raw)
+
+    def bears(self, scene, last, rows):
+        """What the limbs bear, N, in flight `scene` since the state before: `rows` of the engine's size's limbs, one after another, a pass apart
+        (PASS_HZ), the last at the flight's time `last`, s."""
+        self.engine.lib.sd_score_bears(self._at, scene, last, len(rows) // self.engine.size.limbs, (ctypes.c_double * len(rows))(*rows))
 
     def frame(self, frame):
         """What the page shows (SHOWN doubles): when it is seen, the flight's time, its scene, the eye's place, its right hand's way."""

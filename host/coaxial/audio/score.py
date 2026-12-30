@@ -27,11 +27,13 @@ class Score(sound.Score):
 
     def __init__(self, engine, voice):
         super().__init__(engine, *voice.laws())
-        self.voice = voice
+        self.voice, self._bears = voice, getattr(voice, 'bears', None)
 
     def took(self, states, frames):
-        """What the page has told since: its flight's states, its frames."""
+        """What the page has told since: its flight's states, what its limbs bore in each where it has any, its frames."""
         for raw in states:
             self.state(raw[flown.SCENE], self.voice.told(raw))
+            if self._bears is not None:
+                self.bears(raw[flown.SCENE], *self._bears(raw))
         for frame in frames:
             self.frame(frame)

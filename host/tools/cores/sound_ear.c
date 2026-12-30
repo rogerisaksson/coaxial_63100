@@ -132,9 +132,9 @@ static void sd_shaded(const sd_engine_t *e, uint32_t a, uint32_t k, float *befor
   }
 }
 
-/** A stretch at both ears: each lane's shadow's own pole, the ways summed, what is too low let go by two pairs of poles, the second a sample
-    after the first. */
-static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], float (*restrict out)[SD_EARS])
+/** A stretch at both ears: each lane's shadow's own pole, the ways summed and the `room` with them, what is too low let go by two pairs of
+    poles, the second a sample after the first. */
+static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], const float (*restrict room)[SD_EARS], float (*restrict out)[SD_EARS])
 {
   const float back = (ear->corner - 2.0f) / (ear->corner + 2.0f);
   const float g = ear->turn;
@@ -148,7 +148,7 @@ static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], floa
     }
     for (size_t k = 0U; k < SD_EARS; k++)
     {
-      x[k] = ear->shade_out[k] + ear->shade_out[SD_EARS + k];
+      x[k] = (ear->shade_out[k] + ear->shade_out[SD_EARS + k]) + room[i][k];
       x[SD_EARS + k] = ear->passed[k];
     }
     for (size_t k = 0U; k < SD_HEARD; k++)
@@ -209,7 +209,7 @@ double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float
   {
     sd_shaded(e, a, k, &ear->shade_in[k], come);
   }
-  sd_reached(ear, (const float (*)[SD_HEARD])come, felt);
+  sd_reached(ear, (const float (*)[SD_HEARD])come, (const float (*)[SD_EARS])e->room.heard, felt);
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
     for (size_t k = 0U; k < SD_EARS; k++)

@@ -19,7 +19,8 @@
 #define SD_S_RIGHT 6U
 
 /* A craft's state as its flight tells it (SD_RAW doubles): how it moves as its engine's state has it, the air's unrest, m/s rms, then each
-   hub's rad/s, N, N m, its drive's A, and what its gear carries, W. */
+   hub's rad/s, N, N m, its drive's A, and what its gear carries, W; how fast what makes each of its airframe's noises goes besides the
+   wind, m/s; each limb's as its engine's state has it. */
 #define SD_D_ROUGH  19U
 #define SD_D_HUB    20U
 #define SD_OF_DRIVE 5U
@@ -28,13 +29,19 @@
 #define SD_D_TORQUE 2U
 #define SD_D_AMPS   3U
 #define SD_D_WATT   4U
-#define SD_RAW      40U
+#define SD_D_RUBS   (SD_D_HUB + (SD_HUBS * SD_OF_DRIVE))
+#define SD_D_LIMB   (SD_D_RUBS + SD_BODY)
+#define SD_RAW      (SD_D_LIMB + (SD_LIMBS * SD_OF_LIMB))
+/* What its limbs bear, told apart: so many a second, so many kept. */
+#define SD_PASS_HZ 1000.0
+#define SD_PASSES  4096U
 
 /* A hub's law (SD_LAW doubles): its tips' m a radian; its mean lift coefficient by its thrust over their speed squared, and its wash's
    square by its thrust; its disc's radius, m; whether its wash is told late; its hiss a blade by their speed cubed and a root of its
    lift, its hump by its blades' speed; the lift it stalls from; a blade's chord, m, and how many; the gap of what they pass, m, and
    that one's pull by a root of its lift; its motor's tone by that one's speed, how its current's flux stands to its magnets', its pole
-   pairs, its turns a turn of the hub; its gear's tone at a kilowatt. */
+   pairs, its turns a turn of the hub; its gear's tone at a kilowatt; the cloth it is worn under, none on a craft: what its weight and
+   what its threads leave of a tone (`sd_let_out`). */
 #define SD_W_REACH  0U
 #define SD_W_LIFT   1U
 #define SD_W_WASH   2U
@@ -52,7 +59,9 @@
 #define SD_W_PAIRS  14U
 #define SD_W_TURNS  15U
 #define SD_W_GEAR   16U
-#define SD_LAW      17U
+#define SD_W_HEAVY  17U
+#define SD_W_DENSE  18U
+#define SD_LAW      19U
 
 /* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, the least and the most; the
    most a jerk of pitch brings, a coefficient and a ratio; a lift's slope; how a stall comes, its loudness's exponent, its hump; a wash's own
@@ -148,6 +157,9 @@ typedef struct
   uint32_t      begun[SD_SCENES];
   uint32_t      scenes; /* so many begun so far */
   double        rows[SD_SCENES][SD_STATES][SD_STATE]; /* ... and its states, the newest last */
+  float         bears[SD_SCENES][SD_PASSES][SD_LIMBS]; /* what its limbs bear at each pass, N, and the first pass told and the last */
+  double        passed[SD_SCENES][2];
+  double        borne; /* the flight's time that is heard to */
   double        rate;
   double        base;
   double        now;
@@ -172,6 +184,7 @@ bool sd_seen(const sd_shown_t *s, double wall, double now, sd_view_t *view);
 size_t sd_score_bytes(void);
 void   sd_score_begin(sd_score_t *s, sd_engine_t *engine, const double *laws, const double *law, const double *shed);
 void   sd_score_state(sd_score_t *s, double scene, const double *raw);
+void   sd_score_bears(sd_score_t *s, double scene, double last, uint32_t passes, const double *bears);
 void   sd_score_frame(sd_score_t *s, const double *frame);
 double sd_score_block(sd_score_t *s, double wall, double on, double ahead, float *out);
 

@@ -20,3 +20,10 @@ def raw(state, scene):
     return [state['t'], float(scene), *map(float, frame['at']), *map(float, frame['vel']), *map(float, frame['turn'].ravel()),
             *(float(v) - u for v, u in zip(frame['vel'], wind)), *map(float, frame.get('controls', (0.0,) * 4)[:4]), rough,
             *drives, *([0.0] * (RAW - DRIVES - len(drives)))]
+
+
+def heard_by(kind):
+    """(the engine the craft `kind` is heard by, None where this host makes none; its voice): `heard`'s process asks."""
+    from coaxial.audio import voiced
+    voice = voiced.voice(kind)
+    return voiced.engine(voice.hubs), voice

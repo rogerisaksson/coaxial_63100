@@ -1,6 +1,6 @@
 # Findings: sound
 
-What is heard of the crafts (`coaxial.audio`, the engine
+What is heard of the crafts and of the robot (`coaxial.audio`, the engine
 `tools.cores.sound`), held to what was measured on benches. The scenes run
 anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`;
 to listen to, `soundstand.py --flac FOLDER`. Held by `test_sound.py`.
@@ -140,6 +140,86 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   Lehmann and Sane, Science 284, 1954), and what is heard of a wing is how its
   force changes (elifesciences.org/articles/63107): a third of the mean lift
   there, over in a tenth of a beat, takes the beat from 42 to 57 dB(A).
+
+## The robot in its lodge
+
+The robot's page is heard as the crafts' are (`coaxial.audio.robot`), by the
+same engine built for its size: 23 hubs with no blades, eight limbs that strike
+something, a room. N switches the sound off and on. The ear hangs as a film's
+microphone does, on the way to the page's eye, 1.2 m off the robot at the most.
+
+- **Standing** makes none. The simulated soles bear the same newton pass after
+  pass, and a drive at rest feels for its rotor at 25 kHz, over hearing.
+- **A joint** is its motor's force wave and its gear's rollers, by the bill of
+  materials: a wave box of 30 waves, 45 at the ankles, each roller pushed out
+  once a turn of the motor. A knee at 5 rad/s whines at 1 003 and 716 Hz.
+- The motor is held to NASA's (above), out of a housing a quarter open. The gear
+  is held to VDI 2159 by the watts through it, less 8 dB: in one test a strain
+  wave gear's teeth made up to 65 dB and a drive that rolls on smooth rings
+  under 50 (IMSystems); rollers on waves lie between, assumed.
+- **Clothes** are over most of them. Denim of 0.35 kg/m2 lets 35 mm/s of air
+  through at 100 Pa (measured, 27 to 42) and takes 5 dB of a tone at 500 Hz, 9
+  at 1 kHz and 12 at 2; a tee takes one. Rubbed, cloth goes by the speed squared,
+  as a sportswear's 16 dB from 0.2 to 0.5 m/s has it; how loud is assumed.
+- **A step** is the force on the foot, told a pass apart - a thousand times a
+  second -, through the sole's spring into the lodge's boards. A foot with its
+  shank on a sneaker's sole, 20 mm at the heel and 13 at the ball, beats at
+  30 Hz, a pad of the robot's at 60; 60 mm of spruce on joists 0.9 m apart at
+  162 Hz, 162 times one, four, nine and sixteen its higher beats. Reckoned apart
+  in steps a hundredth as long the same blow is 0.3 % off. On a joist the first
+  beat is not struck, so no two steps are alike. A mattress lets nothing through.
+- **A sole hisses** as it is pressed, by how fast the force comes on: gum, and
+  the air from under it. How loud, and that it is dull, are assumed.
+- **The room** is the lodge's own boards, panes and bed, 13 m2 of open window in
+  96 m3, and 12 m2 more for what a home has in it: a sound lasts 0.6 s, where
+  measured living rooms have 0.5. Each of 64 lines is an echo, as late as the
+  echoes of a room so large come in, and is turned into all the others. Who
+  listens at a screen is given half of it, assumed: in the room itself two ears
+  set aside what comes after (Koenig, JASA 22, 61).
+
+| 1.2 m off, dB(A) | half a second's middle | the loudest |
+| --- | --- | --- |
+| standing | none | none |
+| walking, 0.8 m/s | 37 to 43 | 51, a step |
+| ... its joints alone | 36 to 41 | 49 |
+| sitting down, rising | 16 to 37 | 53, a step |
+| moving in the bed | 15 to 40 | 48 |
+
+A quadruped of 15 kg was measured at 73.5 dB(A) on a wooden floor half a metre
+from its feet, 0.5 m/s, 83 at the most, and 8 less on a gait taught to be quiet
+(arXiv 2506.23114).
+
+What misled:
+
+- The first lodge sounded like a tin container. Sixteen lines have 0.55 tones a
+  hertz, each 1.9 Hz broad, and ring one by one; a room so large has 7.5 at
+  500 Hz. Held to noise:
+
+  | | 10 ms | 20 ms | 30 ms | 50 ms | its tones stray by |
+  | --- | --- | --- | --- | --- | --- |
+  | noise | 1 | 1 | 1 | 1 | 5.6 dB |
+  | 16 lines, echoes as dense | 0.01 | 0.03 | 0.06 | 0.15 | 8.9 dB |
+  | 64 lines | 0.23 | 0.77 | 1.03 | 0.98 | 6.0 dB |
+
+- Heard at the page's eye, 3.2 m off, the room lay 16 dB over the robot and no
+  joint could be told from the next.
+- The motors were heard as bare cans on a test stand, the gears as an industry's.
+- A sole's hiss told with the states, 60 a second, was smeared over a tenth of a
+  second. Told by the force itself it is over in 15 ms.
+- Laid after forty recorded clips of steps (ESC-50), most of them in hard shoes,
+  that hiss clattered; and hissing as the sole sprang back too, a landing was
+  five taps where it is two or three.
+- A bay of boards alone rings on at 1/Q 0.08, and any step was a drum; the bays
+  beside it are as free, and take the beat along in two or three swings (0.35,
+  assumed).
+- What bears the robot was read off how much its contact gives (`edge.GIVE`), one
+  law on a chair and a bed: the bed was a wooden floor. By where the pelvis is,
+  now.
+- A page that labours lets states go, and the passes in them: bridged straight,
+  the walk with each fifth state lost is as loud and no sharper.
+
+A block costs 0.26 ms, half of it the joints'; one that stands still costs
+nothing.
 
 ## The same on every machine
 

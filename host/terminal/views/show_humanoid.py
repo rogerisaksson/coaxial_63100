@@ -12,6 +12,7 @@ from typing import Any
 
 from rich.text import Text
 
+from coaxial.audio import heard as _heard, robot as _robot
 from coaxial.comm.session import Origin
 
 from machine.rig.links import EMULATOR_URL
@@ -257,6 +258,11 @@ def _step_frame(state, dt):
     return t_mono
 
 
+def _sound(state):
+    """The page's sound: none's where nothing began one."""
+    return state.setdefault('sound', _heard.Deaf())
+
+
 def _blank(width, height):
     return '\n'.join(' ' * width for _ in range(height))
 
@@ -279,9 +285,9 @@ def _draw_viewport(state, now, width, height, terminal):
         pk_t / 60.0, width, height, clock=float(now.get('t', 0.0)),
         title='VU TORQUE', told=lambda peak: '%.0f/%.0fNM' % (min(VU_MOST_NM, pk_t), min(VU_MOST_NM, peak * 60.0)),
         channel='humanoid', taken=inset))
-    ahead = state['ahead']
+    ahead, pan = state['ahead'], viewpoint.panned(state)
     lines = ahead.drawn(
-        now['angles'], width, height, yaw=state['yaw'], pitch=state['pitch'], pan=viewpoint.panned(state),
+        now['angles'], width, height, yaw=state['yaw'], pitch=state['pitch'], pan=pan,
         zoom=state['zoom'], colour=terminal, travel=camera, lit=True,
         root=((x - camera[0], y, z - camera[1]), quat(*now['turn'])),
         labels=labels(now, state['called'], state['shown'], held=state.setdefault('callout_held', {})),
@@ -293,8 +299,10 @@ def _draw_viewport(state, now, width, height, terminal):
         hosed=None if state['skin'] == 'dressed' else now['t'], own_head=True, built=True, clock=now['t'],
         horizon=horizon.segments(now, now.get('props') or (), state.get('horizon') or 'off') or None)
     asked = state.setdefault('asked', collections.deque(maxlen=ASKED))
-    asked.append(now)
-    state['drawn'] = asked[max(0, len(asked) - 1 - ahead.behind)]
+    asked.append((now, _robot.heard_from(gynoid.seen_from(state['yaw'], state['pitch'], state['zoom'], camera, pan), now['where'])))
+    state['drawn'], eye = asked[max(0, len(asked) - 1 - ahead.behind)]
+    _sound(state).switched(state.get('loud', True))
+    _sound(state).shows(state['drawn'], eye, _beat.drawn_at())
     return (_blank(width, height), now) if lines is None else (Marquee.of(lines, centred=True), state['drawn'])
 
 
@@ -363,7 +371,7 @@ def _opened(args) -> dict[str, Any]:
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,
              'called': 'strong', 'follow': gynoid.Follow(), 'recording': None, 'recorded': None,
              'playback': Playback.steady(), 'shown': 'torque', 'skin': 'dressed', 'scanner': VisionScanner(),
-             'now': None, 'tour': None, 'pad': pad(), 'max': args.max,
+             'now': None, 'tour': None, 'pad': pad(), 'max': args.max, 'loud': True, 'sound': _heard.begun(_robot, 'robot', not args.frames),
              'fusta': args.fusta or (links.LOCALHOST if args.frames else fusta_link.current()),
              'emu_port': args.port if (not args.simulated and str(args.port).startswith(EMULATOR_URL)) else None,
              'emu': None, 'origin': ORIGIN, 'chat_rows': [gym.CHAT_GREETING]}
@@ -379,6 +387,7 @@ def _told(state):
     said = []
     state['body'].latest(into=said)
     heard(state, state['body'].heard())
+    _sound(state).took(said)
     if state['recording'] is not None:
         recorder.added(state['recording'], rows_of(state, said))
     state['playback'].push(said)
@@ -432,6 +441,7 @@ def _let_go(state, body):
     target = body or state['body']
     with contextlib.ExitStack() as ends:
         ends.callback(lambda: state['ahead'].close() if state.get('ahead') is not None else None)
+        ends.callback(_sound(state).close)
         ends.callback(lambda: target.close() if target is not None else None)
         ends.callback(lambda: _unplugged(
             target.detach_emu() if (target is not None and hasattr(target, 'detach_emu')

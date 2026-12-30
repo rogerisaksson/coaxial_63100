@@ -4,6 +4,7 @@
     pa = acoustics.broadband_pa(blade_m2, tip_m_s, thrust_n, rho, c)                   # a rotor's hiss at 1 m, Pa rms
     pa = acoustics.force_wave_pa(slots, pole_pairs, can_m2, rad_s, drive)              # a motor's whine at 1 m, Pa peak
     pa, second = acoustics.gear_pa(watt)                                               # a gear's, by what it carries
+    share = acoustics.let_out(hz, acoustics.cloth(kg_m2, pa_s_m, rho, c))              # what of either gets out of a cloth over it
     pa = acoustics.shed_pa(across_m, long_m, lift, m_s, rho, c)                        # a rod's in the wind
     pa = acoustics.wing_pa(area_m2, m_s)                                               # a wing's
     db = acoustics.air_db_m(hz, celsius, humidity)                                     # what the air takes a metre
@@ -75,6 +76,8 @@ STROUHAL_ROD, TOGETHER = 0.2, 5.0
 #: 19770011166, equation 1); its hump at WING_HUMP of the speed over its boundary layer at the trailing edge, a flat plate's
 #: turbulent one: PLATE of the chord by its Reynolds number to the power PLATE_BY.
 WING_DB, WING_M_S, WING_HUMP, PLATE, PLATE_BY = 108.3, 100.0, 0.1, 0.37, -0.2
+#: No cloth about what sounds (`cloth`).
+BARE = (0.0, 0.0)
 #: The air's kinematic viscosity, m2/s; the least wind and wash a noise's Hz are told of, m/s.
 NU, CALM = 1.56e-5, 0.1
 #: What a rotor meets of its own wash as it stands, a share, and more where it sinks into it, most at the wash's own speed.
@@ -157,6 +160,18 @@ def gear_pa(watt):
     rms = pa(GEAR_DB - ROUND_DB) * (abs(watt) / 1e3) ** (GEAR_TENFOLD_DB / TENFOLD_DB)
     first = rms * math.sqrt(2.0 / (1.0 + MESH_SECOND * MESH_SECOND))
     return first, MESH_SECOND * first
+
+
+def cloth(kg_m2, pa_s_m, rho, c):
+    """The cloth about what sounds as a law has it (sound_score.h's SD_W_HEAVY and SD_W_DENSE): what its weight holds a Hz, and what its threads hold of
+    the air pressed through it at a metre a second, each over what the air on both its sides does."""
+    return math.pi * kg_m2 / (rho * c), pa_s_m / (2.0 * rho * c)
+
+
+def let_out(hz, worn):
+    """What of a tone a `cloth` about its source lets out, a share: it gives way by its weight, and the air goes through it by its threads."""
+    heavy, dense = worn[0] * hz, worn[1]
+    return 1.0 / abs(1.0 + complex(0.0, heavy * dense) / complex(dense, heavy)) if dense else 1.0
 
 
 def shed_pa(across_m, long_m, lift, m_s, rho, c):
@@ -256,3 +271,24 @@ def air_pole_hz(celsius, humidity, hz=POLE_AT_HZ):
     """The pole a way of 1 m is as, Hz, one over the root of its length further off: a pole's 4.34 (f / f0)^2 dB as the air's at
     `hz`."""
     return hz * math.sqrt(10.0 / math.log(10.0) / air_db_m(hz, celsius, humidity))
+
+
+def board_hz(thick_m, bay_m, along_pa, kg_m3):
+    """A board's first beat between two joists `bay_m` apart, Hz: a beam's on two supports, as each bay swings against the next."""
+    return 0.5 * math.pi * thick_m * math.sqrt(along_pa / (12.0 * kg_m3)) / (bay_m * bay_m)
+
+
+def boards_pa(kg_m2, rho):
+    """What a newton on boards of `kg_m2` midway between two joists is heard as a metre off over their first beat, Pa: the air a bay throws as it
+    swings, 2 / pi of its area by its middle's way, into the half room over the floor, and twice the push a square metre's weight takes."""
+    return rho * (2.0 / math.pi) * (2.0 / kg_m2) / math.tau
+
+
+def lasts_s(volume_m3, takes_m2, c):
+    """How long a sound takes to go down by 60 dB in a room, s, whose walls take as much as `takes_m2` of an open window: Sabine's."""
+    return 24.0 * math.log(10.0) * volume_m3 / (c * takes_m2)
+
+
+def room_share(takes_m2):
+    """How loud a sound is all over such a room over how loud it is a metre off in the open, a share: as much let in as the walls take."""
+    return math.sqrt(16.0 * math.pi / takes_m2)

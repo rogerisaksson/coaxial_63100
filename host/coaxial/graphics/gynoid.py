@@ -276,6 +276,13 @@ def looked(width, height, yaw, pitch, zoom, pan):
     return m, fine, np.asarray(CENTRE) + np.asarray(pan) @ np.reshape(m, (3, 3))[:2]
 
 
+def seen_from(yaw, pitch, zoom, travel, pan):
+    """(the eye's place in the world, m, its right hand's way) as `render` has it: as much nearer as its picture is `zoom`ed."""
+    m, (x, y, z), (aside, up), off = view(yaw, pitch), CENTRE, pan, DISTANCE / zoom
+    return (x + travel[0] + aside * m[0] + up * m[3] + off * m[6], y + aside * m[1] + up * m[4] + off * m[7],
+            z + travel[1] + aside * m[2] + up * m[5] + off * m[8]), m[:3]
+
+
 def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0), *, pan=(0.0, 0.0)):
     """(row, col) cells for world `points` in `render`, or None behind eye."""
     if not len(points):

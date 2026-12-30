@@ -80,7 +80,7 @@ def test_the_humanoid_pages_keys(report):
                  st['called'] == 'all' and (s_pwr, s_tmp, st['shown']) == ('power', 'temp', 'torque')
                  and st['skin'] == 'shell' and st['orbit'] is True)
     letters = ''.join(sorted(k for k in pad['keys'] if len(k) == 1 and k.isalpha() and k.islower()))
-    report.check('its letters: verbs, the view, the lab - none moves it', letters == 'cfhloprtuvxz', letters)
+    report.check('its letters: verbs, the view, the lab - none moves it', letters == 'cfhlnoprtuvxz', letters)
     sent.clear()
     yaw = st['yaw']
     typed(pad, ('left', '<', '\r'), st)

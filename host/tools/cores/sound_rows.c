@@ -79,23 +79,12 @@ static void sd_halved(sd_engine_t *e)
   }
 }
 
-/** Hub `hub`'s stretch of `seconds` along way `way` from end `a`: its turn and its distance a sample a place on the curves their rates
-    give - the doppler -, the rest at every other one, what goes smoothly through the ends before and after, what does not straight.
-    The whole turns the turn is told past. */
-double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds)
+/** What hub `hub`'s blades are told by over the stretch from end `a` along way `way`, at every other sample: what goes smoothly through the
+    ends before and after, what does not straight. */
+static void sd_laid_rows(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub)
 {
   const double *from = e->told[a][way][hub];
   const double *to = e->told[a + 1U][way][hub];
-  const double  whole = floor(from[SD_T_TURN] / TWO_PI);
-  const double  turns[4] = {(from[SD_T_TURN] / TWO_PI) - whole, (to[SD_T_TURN] / TWO_PI) - whole, (from[SD_T_RATE] * seconds) / TWO_PI,
-                            (to[SD_T_RATE] * seconds) / TWO_PI};
-  const double  goes[4] = {from[SD_T_FAR], to[SD_T_FAR], from[SD_T_GOING] * seconds, to[SD_T_GOING] * seconds};
-  sd_curved(e->into, turns, e->turn, SD_STRETCH);
-  sd_curved(e->into, goes, e->far, SD_STRETCH);
-  if (e->laid[hub][SD_L_SLOWS] > 0.0)
-  {
-    sd_heaved((float)e->laid[hub][SD_L_SLOWS], e->turn);
-  }
   for (uint32_t k = SD_T_WAY; k < SD_T_OMEGA; k++)
   {
     const double ends[4] = {e->told[a - 1U][way][hub][k], from[k], to[k], e->told[a + 2U][way][hub][k]};
@@ -113,6 +102,28 @@ double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double s
     }
   }
   sd_halved(e);
+}
+
+/** Hub `hub`'s stretch of `seconds` along way `way` from end `a`: its turn and its distance a sample a place on the curves their rates
+    give - the doppler -, and what its blades are told by where it has any. The whole turns the turn is told past. */
+double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds)
+{
+  const double *from = e->told[a][way][hub];
+  const double *to = e->told[a + 1U][way][hub];
+  const double  whole = floor(from[SD_T_TURN] / TWO_PI);
+  const double  turns[4] = {(from[SD_T_TURN] / TWO_PI) - whole, (to[SD_T_TURN] / TWO_PI) - whole, (from[SD_T_RATE] * seconds) / TWO_PI,
+                            (to[SD_T_RATE] * seconds) / TWO_PI};
+  const double  goes[4] = {from[SD_T_FAR], to[SD_T_FAR], from[SD_T_GOING] * seconds, to[SD_T_GOING] * seconds};
+  sd_curved(e->into, turns, e->turn, SD_STRETCH);
+  sd_curved(e->into, goes, e->far, SD_STRETCH);
+  if (e->laid[hub][SD_L_SLOWS] > 0.0)
+  {
+    sd_heaved((float)e->laid[hub][SD_L_SLOWS], e->turn);
+  }
+  if (e->laid[hub][SD_L_BLADES] > 0.0)
+  {
+    sd_laid_rows(e, a, way, hub);
+  }
   return whole;
 }
 

@@ -14,8 +14,8 @@ import importlib
 import math
 from typing import NamedTuple
 
-from coaxial.audio import acoustics
-from coaxial.audio.loads import ACROSS, AHEAD, BODY, C, CELSIUS, HUMIDITY, Made, Motor, Part, RHO, UP, Voice, Wash
+from coaxial.audio import acoustics, laws
+from coaxial.audio.loads import ACROSS, AHEAD, BODY, Made, Motor, Part, UP, Voice, Wash
 from machine.aircraft import compile as aircraft_compile
 from machine.aircraft.heli_form import form as heli_form
 from machine.body import mechatronics
@@ -215,7 +215,7 @@ def voice(kind):
 
 def air():
     """The world's air as the engine is begun in it."""
-    return sound.Air(C, RHO, far=acoustics.air_pole_hz(CELSIUS, HUMIDITY))
+    return laws.air()
 
 
 def engine(hubs, within=None, seed=1):

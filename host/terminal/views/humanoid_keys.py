@@ -393,6 +393,7 @@ _ROWS = (
     ('VIEW', 'U', 'undress a layer: dressed, see-through, skeleton and guards, mechanism, stick figure; SHIFT+U one back on', (),
      _cased('u', _undressed)),
     ('VIEW', 'L / T', 'callouts / torque, power, temp', (), {**_cased('l', _cycled), **_cased('t', _cycled)}),
+    ('VIEW', 'N', 'the robot heard, or silent', (('N', 'SOUND'),), {'n': _did(lambda state: state.update(loud=not state['loud']))}),
     ('LAB', '[ / ] , < / ENTER', 'scene before / after / again', (('[ ]', 'SCENE'),),
      {k: lambda state, key, _now: gym.step_scenario(state, _SCENES[key]) for k in _SCENES}),
     ('LAB', 'P held', 'charge a push along the view', (), {'p': _charged}),

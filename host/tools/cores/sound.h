@@ -20,15 +20,25 @@
 /* ... of which the first so many are the block before's. */
 #define SD_CARRIED 3U
 /* The ways a sound comes: straight, and off the floor. What a craft has at the most: its hubs, a hub's blades, a blade's
-   strips, a hub's tones, its airframe's noises; a noise lane a blade and one each of the airframe's. */
-#define SD_WAYS   2U
-#define SD_HUBS   4U
+   strips, a hub's tones, its airframe's noises; a noise lane a blade and one each of the airframe's; what of it strikes something.
+   A library is built for a craft where nothing else is said: the robot's says its joints, that none has a blade, and its limbs. */
+#ifndef SD_HUBS
+#define SD_HUBS 4U
+#endif
+#ifndef SD_BLADES
 #define SD_BLADES 3U
+#endif
+#ifndef SD_LANES
+#define SD_LANES 16U
+#endif
+#ifndef SD_LIMBS
+#define SD_LIMBS 1U
+#endif
+#define SD_WAYS   2U
 #define SD_STRIPS 4U
 #define SD_TONES  6U
 #define SD_ORDERS 2U
 #define SD_BODY   4U
-#define SD_LANES  16U
 /* A lane's colour, its numbers: its pole over its hump and its pole under it, each of that one's Hz, one over the Q of its
    resonance about it, how much of that is in it. */
 #define SD_COLOUR 4U
@@ -56,15 +66,18 @@
 #define SD_EAR  64U
 
 /* A state's places: its time, the craft's place, its speed, its turn (a row an axis of the world), its way through the
-   air in its own axes; then each hub's (SD_OF_HUB), then the airframe's noises, each its Pa at 1 m and its Hz. */
+   air in its own axes; then each hub's (SD_OF_HUB), then the airframe's noises, each its Pa at 1 m and its Hz; then each limb's
+   (SD_OF_LIMB): how much of what it bears is borne by boards, a share, and where along their bay between two joists, a share. */
 #define SD_AT      1U
 #define SD_VEL     4U
 #define SD_TURN    7U
 #define SD_THROUGH 16U
 #define SD_HUB     19U
 #define SD_OF_HUB  15U
-#define SD_FRAME   79U
-#define SD_STATE   87U
+#define SD_FRAME   (SD_HUB + (SD_HUBS * SD_OF_HUB))
+#define SD_LIMB    (SD_FRAME + (2U * SD_BODY))
+#define SD_OF_LIMB 2U
+#define SD_STATE   (SD_LIMB + (SD_LIMBS * SD_OF_LIMB))
 /* A hub's of a state: rad/s, N, N m, its hiss Pa at 1 m, that one's hump Hz, its gusts' share of its load and their Hz, how far
    under its blades is what they pass once a turn, m, and what that adds to a blade's load, a share; then its tones, Pa at 1 m. */
 #define SD_H_OMEGA  0U
@@ -120,6 +133,28 @@
 #define SD_A_RISE   9U
 #define SD_A_FALL   10U
 #define SD_AIR      11U
+
+/* What a limb strikes, its numbers: the boards' first beat between two joists, Hz, and one over its Q; what a newton on them is heard as a
+   metre off over that beat, Pa; what a sole hisses by the newtons a second that come on to it, to the power 1.5, Pa rms a metre off, in
+   the airframe's last noise's colour; then each limb's sole's own beat, Hz, and one over that one's Q. The boards' beats: once, twice, three and four
+   times over the bay, each by its square as often. */
+#define SD_G_BOARD  0U
+#define SD_G_RINGS  1U
+#define SD_G_LOUD   2U
+#define SD_G_TREAD  3U
+#define SD_G_SOLES  4U
+#define SD_GROUND   (SD_G_SOLES + (2U * SD_LIMBS))
+#define SD_BEATS    4U
+/* The room it is in, its numbers: how loud it is there over how loud a metre off, a share - none, no room -, how long a sound takes to go
+   down by 60 dB, s, over how many Hz it takes half as long, how large it is, m3. The lines it is laid in, a power of two, and the
+   longest, samples: so many stretches. */
+#define SD_O_LOUD  0U
+#define SD_O_LASTS 1U
+#define SD_O_DULL  2U
+#define SD_O_LARGE 3U
+#define SD_ROOM    4U
+#define SD_LINES   64U
+#define SD_LINE    (16U * SD_STRETCH)
 
 /* A hub along a way as a stretch's end is told it (SD_TOLD doubles): its turn as the sound left, rad, and how far off it was, m;
    then what goes smoothly through the ends: the way to the ear in its own axes, its own speed that way over the sound's, a
@@ -236,6 +271,40 @@ typedef struct
   double fade;
 } sd_ear_t;
 
+/** What a craft strikes: a limb a lane, its sole first and each beat of the boards under it after that. */
+typedef struct
+{
+  float turn[1U + SD_BEATS][SD_LIMBS]; /* a beat's turn a sample, its half's tangent */
+  float damp[1U + SD_BEATS][SD_LIMBS]; /* one over its Q */
+  float part[1U + SD_BEATS][SD_LIMBS]; /* one over its whole */
+  float loud;                          /* a newton's Pa a metre off */
+  float held1[1U + SD_BEATS][SD_LIMBS];
+  float held2[1U + SD_BEATS][SD_LIMBS];
+  float under[SD_BEATS][SD_LIMBS]; /* how much each beat has of a limb where it stands */
+  float tread[SD_LIMBS];           /* what a sole hisses by its beat's swing, Pa, and that where it stands */
+  float hisses[SD_LIMBS];
+  bool  there;
+} sd_ground_t;
+
+/** The room: lines of its sound, each as long as an echo is late, turned into one another. */
+typedef struct
+{
+  float    line[SD_LINES][2U * SD_LINE]; /* ... laid twice over, a stretch of it one run wherever it begins */
+  float    out[SD_LINES][SD_STRETCH];    /* what comes out of them */
+  uint32_t back[SD_LINES];               /* how long each is, samples */
+  float    keeps[SD_LINES];              /* what is left of a sound that has gone through it, and what a sample either side has of that */
+  float    beside[SD_LINES];
+  float    takes[SD_LINES];              /* which way it takes a sound in, and what either ear has of it */
+  float    gives[2][SD_LINES];
+  float    ears[2][SD_STRETCH];
+  float    low[2];                       /* either ear's low tones, that both have, and their pole's share a sample */
+  float    alike;
+  float    loud;                         /* what of them is heard ... */
+  float    heard[SD_STRETCH][2];         /* ... at both ears */
+  uint32_t at;
+  bool     there;
+} sd_room_t;
+
 typedef struct
 {
   double   states[SD_KEPT][SD_STATE];
@@ -287,6 +356,10 @@ typedef struct
   sd_sums_t   sums[SD_WAYS];
   float       smooth[SD_WAYS][SD_TAPS + SD_HALF]; /* the strips' pressure, every other sample */
   float       pressed[SD_WAYS][SD_BLOCK];         /* the pressure at the head's middle, Pa, before the air's and the floor's loss */
+  float       borne[SD_BLOCK][SD_LIMBS];          /* what each limb bears at each sample, N */
+  float       struck[SD_RING];                    /* what they strike is heard as a metre off, Pa: a ring as the noise's */
+  sd_ground_t ground;
+  sd_room_t   room;
   sd_ear_t    ear;
 } sd_engine_t;
 
@@ -301,6 +374,15 @@ void   sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double 
 void   sd_cut(sd_engine_t *e);
 double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double fade, float *out);
 void   sd_pressed(const sd_engine_t *e, float *out);
+/* sound_struck.c */
+void sd_grounded(sd_engine_t *e, const double *ground);
+void sd_rested(sd_engine_t *e);
+void sd_struck(sd_engine_t *e);
+/* sound_room.c */
+void sd_roomed(sd_engine_t *e, const double *room);
+void sd_emptied_room(sd_engine_t *e);
+void sd_clicked(sd_engine_t *e, uint32_t stretches, float *out);
+void sd_echoed(sd_engine_t *e, uint32_t a);
 /* sound_way.c */
 void sd_said(sd_engine_t *e, const double *state);
 void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear);
@@ -314,7 +396,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way);
 void sd_coloured(sd_engine_t *e, const double *body);
 void sd_hissed(sd_engine_t *e);
 void sd_behind(sd_engine_t *e);
-void sd_lagged(const sd_engine_t *e, uint32_t lane, const float *restrict env, float *restrict out);
+void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out);
 /* sound_tone.c */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole);
 

@@ -12,7 +12,7 @@ import math
 import sys
 from typing import Any
 
-from coaxial.audio import heard
+from coaxial.audio import heard, told
 from coaxial.graphics import craft_view, foc_panel, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad
 from machine.body.heat import AMBIENT_C
@@ -277,7 +277,7 @@ class CraftPage:
         self.near_m, self.base_yaw = home
         self.name = craft.__name__.rpartition('.')[2]
         self.labels, self.w_top = getattr(flown_mod, 'ROTORS', ROTORS), _craft_w_top(self.name, craft)
-        self.sound = heard.begun(self.name, loud)
+        self.sound = heard.begun(told, self.name, loud)
         self.playback, self.trace = Playback.steady(blended.blend), collections.deque()
         self.asked, self.first = collections.deque(maxlen=ASKED_STATES), said[-1]
         self.camera: dict[str, Any] = {'reach': self.near_m, 'yaw': self.base_yaw, 'pitch': SIDE_PITCH, 't': None, 'zoom': 1.0}

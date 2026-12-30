@@ -1,4 +1,4 @@
-/** sound.c - a craft heard a block at a time: its blades, tones and noise along two ways, the head they reach, the ear used to it. */
+/** sound.c - a craft heard a block at a time: its blades, tones and noise along two ways, what it strikes, the room, the ear. */
 #include "sound.h"
 
 #include <math.h>
@@ -45,6 +45,10 @@ void sd_cut(sd_engine_t *e)
 {
   e->said = 0U;
   e->begun = 0U;
+  if (e->room.there)
+  {
+    sd_emptied_room(e);
+  }
   for (uint32_t w = 0U; w < SD_WAYS; w++)
   {
     for (uint32_t h = 0U; h <= SD_HUBS; h++)
@@ -55,7 +59,8 @@ void sd_cut(sd_engine_t *e)
   }
 }
 
-/** The airframe's noises a stretch from end `a`, heard along way `way`. */
+/** The airframe's noises a stretch from end `a`, heard along way `way`; what its limbs strike with them, that lies on the floor and comes one
+    way alone. */
 static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
 {
   const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
@@ -72,8 +77,16 @@ static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
       {
         e->env[i] = (first + (on * e->into[i])) / e->far[i];
       }
-      sd_lagged(e, e->body + k, e->env, &e->pressed[way][e->from]);
+      sd_lagged(e, e->ring[e->body + k], e->env, &e->pressed[way][e->from]);
     }
+  }
+  if (e->ground.there && (way == 0U))
+  {
+    for (size_t i = 0U; i < SD_STRETCH; i++)
+    {
+      e->env[i] = 1.0f / e->far[i];
+    }
+    sd_lagged(e, e->struck, e->env, &e->pressed[way][e->from]);
   }
 }
 
@@ -87,6 +100,29 @@ static void sd_emptied(sd_engine_t *e, uint32_t way)
   (void)memset(&e->pressed[way][e->from], 0, SD_STRETCH * sizeof(float));
 }
 
+/** Whether hub `h` makes any sound over the stretch from end `a` along way `w`: it has blades, or a tone at either end. */
+static bool sd_sounds(const sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h)
+{
+  double loud = e->laid[h][SD_L_BLADES];
+  for (uint32_t k = SD_T_TONES; k < (SD_T_TONES + SD_TONES); k++)
+  {
+    loud += fabs(e->told[a][w][h][k]) + fabs(e->told[a + 1U][w][h][k]);
+  }
+  return loud > 0.0;
+}
+
+/** Hub `h` over the stretch of `seconds` from end `a` along way `w`: its blades where it has any, its tones. */
+static void sd_hub_heard(sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h, double seconds)
+{
+  const double whole = sd_rowed(e, a, w, h, seconds);
+  if (e->laid[h][SD_L_BLADES] > 0.0)
+  {
+    sd_behind(e);
+    sd_blades(e, h, w);
+  }
+  sd_toned(e, a, w, h, whole);
+}
+
 /** A stretch of `seconds` heard along both ways from end `a`, a flight's `first` or not. */
 static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
 {
@@ -95,10 +131,10 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
     sd_emptied(e, w);
     for (uint32_t h = 0U; h < e->hubs; h++)
     {
-      const double whole = sd_rowed(e, a, w, h, seconds);
-      sd_behind(e);
-      sd_blades(e, h, w);
-      sd_toned(e, a, w, h, whole);
+      if (sd_sounds(e, a, w, h))
+      {
+        sd_hub_heard(e, a, w, h, seconds);
+      }
     }
     sd_shed(e, a, w);
     sd_radiated(e, w, (double)SD_STRETCH / seconds, first);
@@ -135,7 +171,15 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
   e->from = SD_STRETCH * a;
   sd_hissed(e);
+  if (e->ground.there)
+  {
+    sd_struck(e);
+  }
   sd_stretch(e, a + 1U, seconds, first);
+  if (e->room.there)
+  {
+    sd_echoed(e, a + 1U);
+  }
   e->at += SD_STRETCH;
   if (first)
   {

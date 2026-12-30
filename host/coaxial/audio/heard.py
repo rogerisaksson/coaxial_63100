@@ -1,12 +1,13 @@
-"""A flying page's sound, made in a process of its own: the craft heard from where its picture is seen.
+"""A page's sound, made in a process of its own: what it shows heard from where its picture is seen.
 
-    heard = begun('quad')                     # its process started; one that is deaf where no sound is wanted
+    heard = begun(told, 'quad')               # its process started; one that is deaf where no sound is wanted
     heard.took(states)                        # the states the flight has said, as they come: ahead of what is shown
     heard.shows(shown, view, wall)            # a frame: the state its picture shows, from where, when it is seen
     heard.switched(False)                     # N: off, or on again
     heard.close()
 
-The page never waits for its sound: what it tells is written into memory both share, a ring of states and one of frames,
+What is heard is the page's to say: the module that tells its states (`told` a flight's, `robot` the robot's: RAW doubles each by its `raw`)
+and what they are heard by (its `heard_by`), and the kind of it. The page never waits for its sound: what it tells is written into memory both share, a ring of states and one of frames,
 each row told whole by its number at both ends. The process opens the card first (`speaker`) and ends at once
 where there is none, before it has loaded anything; else it loads the craft's voice (`voiced`) and plays
 block after block, each of the moment the page shows as it is heard (`score`). On a loaded host the sound waits
@@ -14,12 +15,13 @@ deeper in its card (`Depth`): the pitch is the craft's own all the same, and the
 """
 import contextlib
 import ctypes
+import importlib
 import math
 import multiprocessing
 import os
 import time
 
-from coaxial.audio import speaker, told as flown
+from coaxial.audio import speaker
 from coaxial.audio.score import STATES, Score
 from machine.process import collector, placed, tether
 from machine.process.apart import CONTEXT
@@ -131,11 +133,9 @@ def _played(card, score, words, states, frames):
             card.put(score.engine.out, sound.BLOCK)
 
 
-def _scored(kind):
-    """The craft `kind`'s `Score`, None where no compiler makes its engine."""
-    from coaxial.audio import voiced
-    voice = voiced.voice(kind)
-    engine = voiced.engine(voice.hubs)
+def _scored(teller, kind):
+    """The `Score` of the `kind` the module named `teller` tells of, None where no compiler makes its engine."""
+    engine, voice = importlib.import_module(teller).heard_by(kind)
     return Score(engine, voice) if engine is not None else None
 
 
@@ -152,13 +152,13 @@ def _outlasted(card, score, words, states, frames):
     return speaker.opened()
 
 
-def serve(kind, words, states, frames):
-    """The process: the card, then the craft `kind`'s voice and its engine, played; a card that goes looked for again."""
+def serve(teller, kind, words, states, frames):
+    """The process: the card, then the `kind`'s voice and its engine, played; a card that goes looked for again."""
     with _quiet():
         card = speaker.opened()
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')      # a voice asks no pool of threads, nor their memory
         placed.placed()
-        score = _scored(kind) if card is not None else None
+        score = _scored(teller, kind) if card is not None else None
         words[STANDS] = PLAYING if score is not None else NONE
         with collector.Held():
             while score is not None and not words[END]:
@@ -170,12 +170,12 @@ class Heard:
 
     """A page's sound: the process that plays it, and what the page tells it."""
 
-    def __init__(self, kind):
-        self._words = CONTEXT.RawArray(ctypes.c_double, WORDS)
-        self._states, self._frames = Ring(STATES, flown.RAW), Ring(FRAMES, FRAME)
+    def __init__(self, teller, kind):
+        self._words, self._told = CONTEXT.RawArray(ctypes.c_double, WORDS), teller
+        self._states, self._frames = Ring(STATES, teller.RAW), Ring(FRAMES, FRAME)
         self._words[ON] = 1.0
         self._scenes: dict = {}
-        self._process = CONTEXT.Process(target=serve, daemon=True, args=(kind, self._words, self._states, self._frames))
+        self._process = CONTEXT.Process(target=serve, daemon=True, args=(teller.__name__, kind, self._words, self._states, self._frames))
         self._process.start()
         tether.hold(self._process)
 
@@ -187,7 +187,7 @@ class Heard:
         """The flight's `states` since the last."""
         for state in states:
             number = int(self._words[N_STATES]) + 1
-            self._states.write(number, flown.raw(state, self._scene(state)))
+            self._states.write(number, self._told.raw(state, self._scene(state)))
             self._words[N_STATES] = float(number)
 
     def shows(self, shown, view, wall):
@@ -242,9 +242,9 @@ class Deaf:
         """Nothing."""
 
 
-def begun(kind, wanted=True):
-    """The sound of the craft `kind` begun for its page, `Deaf` where it is not `wanted` or this process makes none."""
-    return Heard(kind) if wanted and speaker.wanted() else Deaf()
+def begun(teller, kind, wanted=True):
+    """The sound of the `kind` the module `teller` tells of begun for its page, `Deaf` where it is not `wanted` or this process makes none."""
+    return Heard(teller, kind) if wanted and speaker.wanted() else Deaf()
 
 
 def view_of(reach, centre, yaw, pitch, sight):

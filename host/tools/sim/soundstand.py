@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The crafts heard on a stand, and the bench's scenes: the same to the bit on every machine.
+"""The crafts and the robot heard on a stand, and the bench's scenes: the same bits on every machine.
 
     python -X utf8 tools/sim/soundstand.py                       # every sound: its digest, and whether it is the one laid here
     python -X utf8 tools/sim/soundstand.py quad pull --flac DIR  # ... these, each written as DIR/NAME.flac too
@@ -24,7 +24,7 @@ import numpy as np
 
 from coaxial.audio import score as played, told, voiced
 from tools.cores import sound
-from tools.sim import flac, sound_rows, soundbench
+from tools.sim import flac, sound_rows, soundbench, walkstand
 
 #: The plan: when, s; the drives' speed over the craft's SPIN; its collective, or its throttle; how fast it flies on, m/s; whether it banks.
 PLAN = ((0.0, 0.0, 0.2, 0.0, False), (1.0, 1.0, 0.2, 0.0, False), (2.0, 1.0, 0.35, 0.0, False), (2.1, 1.25, 1.0, 0.0, False),
@@ -97,13 +97,15 @@ def octaves(x):
     return tuple(round(10.0 * float(np.log10(max(least, power[(hz >= c / half) & (hz < c * half)].sum()))), 1) for c in OCTAVES)
 
 
-#: Every sound: the crafts on the stand, and the bench's scenes that leave one.
-SOUNDS = (*voiced.KINDS, 'brake', 'propeller', 'wind', 'pull', 'beat')
+#: What makes each sound: the crafts the stand, the robot a stand of its own, the rest the bench by its scenes that leave one.
+MAKES = {**dict.fromkeys(voiced.KINDS, flown), 'robot': lambda _name: walkstand.walked(),
+         **dict.fromkeys(('brake', 'propeller', 'wind', 'pull', 'beat'), benched)}
+SOUNDS = tuple(MAKES)
 
 
 def made(name):
     """The sound `name` of SOUNDS."""
-    return flown(name) if name in voiced.KINDS else benched(name)
+    return MAKES[name](name)
 
 
 def moved(name, x):

@@ -99,6 +99,94 @@ void sd_score_state(sd_score_t *s, double scene, const double *raw)
   s->said[of]++;
 }
 
+/** The passes of flight `of` nobody told of, after the last told on to `from`: straight from what the limbs bore then to what they `bear` next.
+    A page that labours lets states go. */
+static void sd_bridged(sd_score_t *s, uint32_t of, double from, const double *bears)
+{
+  const double   was = s->passed[of][1];
+  const uint32_t gone = (uint32_t)fmin(from - was, (double)SD_PASSES - 1.0);
+  const float   *a = s->bears[of][(uint64_t)was % SD_PASSES];
+  float          last[SD_LIMBS];
+  (void)memcpy(last, a, sizeof(last));
+  for (uint32_t n = 1U; n <= gone; n++)
+  {
+    const float part = (float)n / (float)(gone + 1U);
+    float      *row = s->bears[of][((uint64_t)from - gone + n) % SD_PASSES];
+    for (uint32_t k = 0U; k < SD_LIMBS; k++)
+    {
+      row[k] = last[k] + (((float)bears[k] - last[k]) * part);
+    }
+  }
+}
+
+/** Flight `of` told on by passes from after `from`: begun there where this is its first state, bridged to there where some were let go. */
+static void sd_passed_on(sd_score_t *s, uint32_t of, double from, const double *bears)
+{
+  if (s->said[of] <= 1U)
+  {
+    s->passed[of][0] = from + 1.0;
+  }
+  else if (from > s->passed[of][1])
+  {
+    sd_bridged(s, of, from, bears);
+  }
+  else
+  {
+    /* told on from the last. */
+  }
+}
+
+/** What the limbs bear in the flight of `scene` whose state was told last: `passes` rows, a pass apart, the last of them at its time `last`. */
+void sd_score_bears(sd_score_t *s, double scene, double last, uint32_t passes, const double *bears)
+{
+  const uint32_t of = sd_flight(s, scene);
+  if ((of < SD_SCENES) && (passes > 0U))
+  {
+    const double to = floor((last * SD_PASS_HZ) + 0.5);
+    const double from = fmax(0.0, to - (double)passes);
+    sd_passed_on(s, of, from, bears);
+    s->passed[of][1] = to;
+    for (uint32_t n = 0U; n < passes; n++)
+    {
+      float *row = s->bears[of][((uint64_t)from + n + 1U) % SD_PASSES];
+      for (uint32_t k = 0U; k < SD_LIMBS; k++)
+      {
+        row[k] = (float)bears[(n * SD_LIMBS) + k];
+      }
+    }
+  }
+}
+
+/** What the limbs bear at each sample of a block of flight `of` from where the last one ended to its time `to`: smooth through the passes
+    told, a cubic spline by four of them; as they were told last where the page is past that. */
+static void sd_borne(sd_score_t *s, uint32_t of, double to)
+{
+  const double from = s->borne;
+  const double most = s->passed[of][1] - 2.0;
+  const double least = fmin(fmax(s->passed[of][0], s->passed[of][1] - ((double)SD_PASSES - 1.0)) + 1.0, most);
+  for (uint32_t i = 0U; i < SD_BLOCK; i++)
+  {
+    const double at = (from + ((to - from) * ((double)(i + 1U) / (double)SD_BLOCK))) * SD_PASS_HZ;
+    const double pass = fmax(1.0, fmin(fmax(at, least), most));
+    const double whole = floor(pass);
+    const float  x = (float)(pass - whole);
+    const float  y = 1.0f - x;
+    const float  part[4] = {((y * y) * y) / 6.0f, ((((3.0f * x) - 6.0f) * (x * x)) + 4.0f) / 6.0f,
+                            ((((3.0f * y) - 6.0f) * (y * y)) + 4.0f) / 6.0f, ((x * x) * x) / 6.0f};
+    float       *out = s->engine->borne[i];
+    (void)memset(out, 0, SD_LIMBS * sizeof(float));
+    for (uint32_t n = 0U; n < 4U; n++)
+    {
+      const float *row = s->bears[of][((uint64_t)whole + n - 1U) % SD_PASSES];
+      for (uint32_t k = 0U; k < SD_LIMBS; k++)
+      {
+        out[k] += part[n] * row[k];
+      }
+    }
+  }
+  s->borne = to;
+}
+
 void sd_score_frame(sd_score_t *s, const double *frame)
 {
   sd_showed(&s->shown, frame);
@@ -189,6 +277,7 @@ static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, doubl
   (void)memcpy(s->ear.place, view->place, sizeof(s->ear.place));
   (void)memcpy(s->ear.speed, view->speed, sizeof(s->ear.speed));
   (void)memcpy(s->right, view->right, sizeof(s->right));
+  s->borne = view->t - ((s->rate * block) / (double)SD_STRETCHES);
   sd_cut(s->engine);
   sd_flown(s, of, view->t, row);
   for (uint32_t k = 0U; k < 3U; k++)
@@ -225,6 +314,10 @@ static void sd_goes_on(sd_score_t *s, const sd_view_t *view, uint32_t of)
   }
   sd_led(&s->craft, &row[SD_AT], goes, block);
   sd_told(s, row, (s->now + block) + (block / (double)SD_STRETCHES));
+  if (s->engine->ground.there)
+  {
+    sd_borne(s, of, s->told[SD_TELLS_T] - ((s->rate * block) / (double)SD_STRETCHES)); /* the state told is a stretch past the block */
+  }
   sd_led(&s->ear, (view != NULL) ? place : was, (view != NULL) ? speed : went, block);
   for (uint32_t k = 0U; k < 3U; k++)
   {

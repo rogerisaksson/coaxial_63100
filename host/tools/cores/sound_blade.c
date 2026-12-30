@@ -313,6 +313,6 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
       sd_hiss(e->rows[SD_T_HISS], e->rows[SD_T_WAY + 2U], &e->strip, e->hissed);
     }
     sd_enveloped(e->hissed, &e->hiss[way][lane], first, e->env);
-    sd_lagged(e, lane, e->env, &e->pressed[way][e->from]);
+    sd_lagged(e, e->ring[lane], e->env, &e->pressed[way][e->from]);
   }
 }

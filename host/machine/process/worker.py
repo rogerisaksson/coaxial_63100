@@ -8,7 +8,7 @@ import queue
 import time
 from contextlib import suppress
 from typing import Any
-from machine.process import apart, fallen, gaits, governed, sprung, worker_heard as _wh, worn
+from machine.process import apart, fallen, felt, gaits, governed, sprung, worker_heard as _wh, worn
 from machine.world import physics, referee, steps
 from machine.body.figure import JOINTS
 from machine.senses import edge
@@ -106,7 +106,7 @@ def laid(s):
     _paired, averaged, address = referee.passing()
     from tools.cores import quick_law
     s.update(fallen_at=None, shutdown=None, torque=torque, power=power, watts=0.0, epoch=s['epoch'] + 1,
-             passes=0, wear=wear_movers.laid(g['body']), _wear_y=np.zeros(edge.SENSED),
+             passes=0, wear=wear_movers.laid(g['body']), _wear_y=np.zeros(edge.SENSED), felt=felt.Kept(g['world']),
              _avg=(averaged, ctypes.byref(g['world'].passing), address(torque), address(power)))
     s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
@@ -392,14 +392,15 @@ def stepped(s):
     else:
         key = 'active'
     _STEP_DISPATCH[key](s)
+    s['felt'].passed()
 
 
 def told(s) -> dict:
-    """The robot's state as the page hears it (`sprung.state`), the robot's epoch, its wear and the
-    robot's docks foreseen (`peek.told`) beside it, as its last window left it."""
+    """The robot's state as the page hears it (`sprung.state`), the robot's epoch, its wear, what its skin bore in each pass since
+    the last (`felt.Kept.said`) and the robot's docks foreseen (`peek.told`) beside it, as its last window left it."""
     return dict(sprung.state(s['g'], s['torque'], s['power'], s['watts'], s['ratio'], s['fallen_at'],
                              s['says'], refused=s['refused'], headroom=s['headroom']), epoch=s['epoch'], wear=s['wear_told'],
-                shutdown=s['shutdown'], docks=peek.told(s))
+                shutdown=s['shutdown'], docks=peek.told(s), felt=s['felt'].said(s['g']['t']))
 
 
 class Robot:

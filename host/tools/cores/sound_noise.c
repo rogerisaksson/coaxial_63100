@@ -304,10 +304,9 @@ void sd_behind(sd_engine_t *e)
   }
 }
 
-/** Lane `lane` of this stretch heard from there (`sd_behind`), by `env`, into `out`. */
-void sd_lagged(const sd_engine_t *e, uint32_t lane, const float *restrict env, float *restrict out)
+/** A `ring` as the lanes' heard from there this stretch (`sd_behind`), by `env`, into `out`. */
+void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out)
 {
-  const float *restrict   ring = e->ring[lane];
   const int32_t *restrict back = e->back;
   const float *restrict   part = e->part;
   for (size_t i = 0U; i < SD_STRETCH; i++)

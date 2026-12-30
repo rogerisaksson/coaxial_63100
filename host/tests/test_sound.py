@@ -8,6 +8,7 @@ the bit on every machine: sound_stand_kit. The page's side - what is played when
 was held against: docs/findings/sound.md."""
 import math
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,6 +21,7 @@ from sound_noise_kit import (test_blades_a_wing_and_rods_in_the_wind, test_each_
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
                               test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent,
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
+from sound_robot_kit import TESTS as ROBOT_TESTS
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
 from structure_kit import HOST, Report
 from coaxial.audio import acoustics, loads, score, voiced
@@ -33,6 +35,22 @@ LOUDEST = {'heli700': 90.0}
 
 def _still(load):
     return lambda _t: bench.Told([load])
+
+
+def _laid(size):
+    """{a place of sound.h's or sound_score.h's: the number it is in a library built for `size`}."""
+    said = {'SD_' + k.upper(): str(v) for k, v in size._asdict().items()}
+    for name in ('sound.h', 'sound_score.h'):
+        with open(os.path.join(HOST, 'tools', 'cores', name), encoding='utf-8') as f:
+            for row in re.finditer(r'^#define (SD_\w+)[ \t]+([^/\n]+)', f.read(), re.M):
+                said.setdefault(row.group(1), re.sub(r'(?<=\d)U\b', '', row.group(2).strip()))
+    out = {}
+    while len(out) < len(said):
+        for name, text in said.items():
+            told = re.sub(r'SD_\w+', lambda at: str(out.get(at.group(0), at.group(0))), text)
+            if name not in out and 'SD_' not in told:
+                out[name] = told if re.search(r'[^-\d. ()+*]', told) else eval(told, {'__builtins__': {}})      # noqa: S307 - numbers alone
+    return out
 
 
 def test_the_air_and_the_blades_are_the_tables(r):
@@ -52,12 +70,12 @@ def test_the_air_and_the_blades_are_the_tables(r):
     r.check("a motor's slots and a gear's teeth follow from the specs", slots == 12 and teeth == [60, 72], (slots, teeth))
     told = [acoustics.level(math.hypot(*acoustics.gear_pa(watt)) / math.sqrt(2.0)) + acoustics.ROUND_DB for watt in (1000.0, 100.0)]
     r.check("a gear's sound's power is VDI 2159's by what it carries", abs(told[0] - 77.1) < 0.01 and abs(told[1] - 64.8) < 0.01, told)
-    with open(os.path.join(HOST, 'tools', 'cores', 'sound.h'), encoding='utf-8') as f:
-        said = dict(line.split()[1:3] for line in f if line.startswith('#define SD_') and len(line.split()) > 2)
-    mine = {'BLOCK': sound.BLOCK, 'HUBS': sound.HUBS, 'BLADES': sound.BLADES, 'STRIPS': sound.STRIPS, 'TONES': sound.TONES,
-            'BODY': sound.NOISES, 'WAYS': sound.WAYS, 'STATE': sound.STATE, 'OF_HUB': sound.OF_HUB, 'LAID': sound.LAID,
-            'AIR': len(sound.Air._fields)}
-    r.check("sound.h's places are the binding's", all(int(said['SD_' + k].rstrip('U')) == v for k, v in mine.items()), mine)
+    for size in (sound.CRAFT, sound.ROBOT):
+        said, mine = _laid(size), {'BLOCK': sound.BLOCK, 'HUBS': size.hubs, 'BLADES': size.blades, 'LANES': size.lanes, 'LIMBS': size.limbs,
+                                   'STRIPS': sound.STRIPS, 'TONES': sound.TONES, 'BODY': sound.NOISES, 'WAYS': sound.WAYS, 'STATE': size.state,
+                                   'RAW': size.raw, 'OF_HUB': sound.OF_HUB, 'LAID': sound.LAID, 'AIR': len(sound.Air._fields),
+                                   'GROUND': len(sound.Ground._fields) - 1 + 2 * size.limbs, 'ROOM': len(sound.Room._fields)}
+        r.check("sound.h's places are the binding's", all(said['SD_' + k] == v for k, v in mine.items()), mine)
 
 
 def test_a_motor_on_a_silent_brake(r):
@@ -290,7 +308,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent]
+         test_a_host_with_no_card_flies_silent, *ROBOT_TESTS]
 
 
 def main(argv=None):

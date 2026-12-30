@@ -13,27 +13,14 @@ import os
 from typing import Any, Callable, NamedTuple
 
 from coaxial.audio import acoustics, told
+from coaxial.audio.laws import APART_S, C, LAWS, LET_GO, PULLED_LIFT, RHO, SLOW_RAD_S, SURGE_LIFT, SURGES, WASH_LEAST
 from coaxial.devices.drive import PROFILES
 from machine.body import mechatronics
 from tools.cores import sound
 
-_ENV, _LIB = mechatronics.environment(None), mechatronics.library()
-#: The air's density, kg/m3, its temperature, C, and its humidity, a share: a summer's day's.
-RHO, CELSIUS, HUMIDITY = float(_ENV['air_kg_m3']), float(_ENV['ambient_c']), 0.6
-C = acoustics.sound_m_s(CELSIUS)
+_LIB = mechatronics.library()
 #: The craft's axes: across to its right, up its thrust's way, ahead.
 ACROSS, UP, AHEAD = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
-#: A tone is let go between these shares of the samples a second: over half of them it would come back down.
-LET_GO = (0.40, 0.45)
-#: Under this many rad/s a hub's noise and tones go with its turning.
-SLOW_RAD_S = 50.0
-#: States further apart than this are another flight's, s: a rotor's wash as its thrust holds it. The least wash a change is told of, m/s.
-APART_S, WASH_LEAST = 0.1, 1.0
-#: The most a blade's lift comes to in a jerk of pitch, a coefficient, over what it holds, and its load over the law's, a ratio; the
-#: least an arm's pull is told at, a coefficient.
-SURGE_LIFT, SURGES, PULLED_LIFT = 1.5, 1.6, 0.1
-
-
 #: An airframe's noises' colours: its rods', then its wing's.
 BODY = (acoustics.ROD_COLOUR,) * (sound.NOISES - 1) + (acoustics.WING_COLOUR,)
 
@@ -199,14 +186,6 @@ def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 
                       acoustics.unrest(rough, lift, meets), meets / (math.tau * eddy_m), gap, pull * on, tuple(x * on for x in tones))
 
 
-#: The laws' own numbers as sound_score.h places them (SD_LAWS).
-LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics.SLOPE, acoustics.STALL_SPAN,
-        acoustics.STALL_DB / acoustics.TENFOLD_DB * math.log(10.0), acoustics.STALL_HUMP, acoustics.WASH_TURN, APART_S, WASH_LEAST, PULLED_LIFT,
-        acoustics.CORE, acoustics.OWN_WASH, acoustics.SUNK_WASH, acoustics.UNREST_MOST, acoustics.UNREST_LIFT, acoustics.UNREST_M_S, SLOW_RAD_S,
-        sound.RATE, *LET_GO, acoustics.GEAR_TENFOLD_DB / acoustics.TENFOLD_DB, acoustics.MESH_SECOND,
-        *(float(k) for k, _share in acoustics.MOTOR_ORDERS), *(share for _k, share in acoustics.MOTOR_ORDERS))
-
-
 def law(made):
     """What is `made` at a hub as its law's numbers (sound_score.h's SD_LAW): `load`'s, all that no state changes reckoned."""
     part, motor, (half, gap, share), wash = made
@@ -216,7 +195,7 @@ def law(made):
               acoustics.gear_pa(1e3)[0]) if motor else (0.0,) * 5
     return (part.reach_m, acoustics.MEAN_LIFT / (RHO * part.blade_m2), 1.0 / (2.0 * RHO * part.disc_m2), math.sqrt(part.disc_m2 / math.pi),
             float(wash is not None), hiss / (C ** 3 * math.sqrt(acoustics.LIFT * part.blades)), acoustics.hump_hz(part.chord_m, 1.0, part.strouhal),
-            part.stalls, part.chord_m, part.blades, gap, pull, *turned)
+            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *acoustics.BARE)
 
 
 def sheds(rods, wing):
