@@ -103,7 +103,7 @@ def _told(output):
 
 def main(argv=None):
     from tools.dev import background, focus
-    background.guarded(GUARD_GB)                        # a voxel FE swells: ended before it takes the desk's memory
+    background.guarded(GUARD_GB, alone=True)                        # a voxel FE swells: ended before it takes the desk's memory
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('asked', nargs='*', help="a kind - shape, whole, sheet, check - or 'kind:name'")
     parser.add_argument('--out', default=os.path.join(os.getcwd(), 'sheets'), help='where the sheets go')

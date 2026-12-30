@@ -231,5 +231,5 @@ def graded(log=None):
 
 if __name__ == '__main__':
     from tools.dev import background
-    background.guarded(10.0)
+    background.guarded(10.0, alone=True)
     print(graded(log=print) if '--lattice' in sys.argv[1:] else read())

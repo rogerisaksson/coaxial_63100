@@ -145,7 +145,7 @@ def _stepped(items):
 
 def _held(items):
     return listed("a pool whose workers nothing holds, or a solver that asks no cap - share work out by background.pooled, ask "
-                  'background.held or background.capped before a mesh, a grid or a field is laid (tools/dev/memory_static.py)',
+                  'background.held or background.capped before a mesh, a grid or a field is laid, background.guarded(gb, alone=True) in a drawing tool (tools/dev/memory_static.py)',
                   ['%s:%d %s' % row for row in memory_static.finds((p, text) for p, _t, text in items)])
 
 

@@ -16,6 +16,7 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from heavy_kit import test_heavy_tools_take_turns
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
@@ -326,7 +327,7 @@ ROSTER = (test_a_volume_never_takes_the_desk, test_a_runner_keeps_no_desk_s_floo
           test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
           test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
-          test_ram_floor_and_aside_parent_watch, test_the_page_file_is_no_room_to_spend)
+          test_ram_floor_and_aside_parent_watch, test_the_page_file_is_no_room_to_spend, test_heavy_tools_take_turns)
 
 
 def main(argv=None):

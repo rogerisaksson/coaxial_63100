@@ -83,7 +83,7 @@ def faults():
 
 
 def main():
-    background.guarded(heli_solids.HELD_GB)
+    background.guarded(heli_solids.HELD_GB, alone=True)
     got = faults()
     print('\n'.join(got) if got else 'nothing stands in another, hangs over, rubs or is loose')
     return int(bool(got))

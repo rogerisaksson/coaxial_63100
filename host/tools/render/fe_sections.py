@@ -250,6 +250,6 @@ def cut_up(cases, sample=SAMPLE):
 if __name__ == '__main__':
     import json
     from tools.dev import background
-    background.guarded(8.0)
+    background.guarded(8.0, alone=True)
     for piece in sys.argv[1:]:
         print(json.dumps(dict(piece=piece, **read(piece))), flush=True)

@@ -200,7 +200,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     from tools.dev import background
     from tools.render import heli_prints
-    background.guarded(HELD_GB)
+    background.guarded(HELD_GB, alone=True)
     rows = weighed()
     for name, kg, at, _own in sorted(rows, key=lambda row: -row[1]):
         print('%-16s %7.1f g  at %6.0f %6.0f %6.0f mm' % (name, 1e3 * kg, *(1e3 * at)))

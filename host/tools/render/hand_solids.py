@@ -251,7 +251,7 @@ def main(argv=None):
     p.add_argument('--prints', help='the folder each kind of print is told into as an STL, stood its way up')
     args = p.parse_args(argv)
     from tools.dev import background
-    background.guarded(HELD_GB)
+    background.guarded(HELD_GB, alone=True)
     built()
     whole = solids()
     for stuff in (hs.STEEL, hs.PRINT, hs.SERVO, hs.SOFT, hs.BRONZE):

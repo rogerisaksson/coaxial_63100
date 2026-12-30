@@ -333,7 +333,7 @@ def _sketched(names, net=False):
     from tools.dev import background
     from tools.render import prints
     legs = {p[0] for p in prints.PIECES}
-    background.guarded(PIECE_GB if all(name in legs for name in names) else ABOVE_GB)
+    background.guarded(PIECE_GB if all(name in legs for name in names) else ABOVE_GB, alone=True)
     for name in names:
         try:
             got: dict[str, Any] = dict(piece=name, **read(name))

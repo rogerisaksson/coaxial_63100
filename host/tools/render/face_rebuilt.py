@@ -344,7 +344,7 @@ def main(argv=None):
     ap.add_argument('--fields', help='fields.npz of an earlier run: its fit is laid again, no pictures read')
     ap.add_argument('--pinned-camera', action='store_true', help="cast the 3/4 picture through face_ray's preset, read by hand, not the camera solved from the screws found")
     args = ap.parse_args(argv)
-    background.guarded()                                 # ended before the desk runs out of memory
+    background.guarded(alone=True)                                 # ended before the desk runs out of memory
     res = run(args.ref_dir, args.out, args.printer, args.jobs, fitted=args.fields, found=not args.pinned_camera)
     return _said(res)
 

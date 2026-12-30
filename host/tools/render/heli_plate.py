@@ -245,7 +245,7 @@ def main(argv=None):
     p.add_argument('--laid', action='store_true', help='how many times over the outline as it is laid carries each load')
     args = p.parse_args(argv)
     from tools.dev import background
-    background.guarded(HELD_GB)
+    background.guarded(HELD_GB, alone=True)
     if args.laid:
         for name, times in carries(outline()).items():
             print('%-20s %.1f times over, %.0f asked' % (name, times, SAFE))

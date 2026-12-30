@@ -306,7 +306,7 @@ if __name__ == '__main__' and '--write' not in sys.argv[1:]:
 if __name__ == '__main__':
     from tools.cores import written
     from tools.dev import background
-    background.guarded(MAIN_B / GIB)
+    background.guarded(MAIN_B / GIB, alone=True)
     page = text()
     os.makedirs(os.path.dirname(path()), exist_ok=True)
     written(path(), page)

@@ -24,6 +24,10 @@ from tools.dev.bookings import effective_free_gb, removed, reserve_gb
 from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, Locked, booked, queued, tally, waiting
 
 
+#: What books cores by itself, by how its booking's name begins: what it is, what it is a process of; a container's else.
+OWNERS = {'renode-': ('emulator', 'process'), 'heavy-': ('heavy tool', 'process')}
+
+
 def short(gb, room):
     """What a request that waits says beside its cores where the commit is what it waits for: `gb` asked of the
     `room` free over what is owed and the reserve (None: untold); '' where the commit holds it. A container waited
@@ -140,7 +144,7 @@ def _working(ledger, names):
             continue
         tree, what = os.path.basename(str(job.get('tree', ''))), name.split('-', 1)[1]
         if job.get('cores') and not what.isdigit():        # a relay's jobs are numbered, the rest named
-            whose = ('emulator', 'process') if what.startswith('renode-') else ('container', 'relay')
+            whose = next((who for begins, who in OWNERS.items() if what.startswith(begins)), ('container', 'relay'))
             lines.append('%s %s (%s %s%s, %s): %d cores, %.1f GB' % (
                 whose[0], what, whose[1], job['relay'], '' if census.alive(job['relay']) else ', gone', tree,
                 job['cores'], job['gb']))

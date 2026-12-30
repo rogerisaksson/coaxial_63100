@@ -94,7 +94,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('--write', action='store_true', help='its faces laid in solid_rows.py')
     args = p.parse_args(argv)
-    background.guarded(heli_solids.HELD_GB)
+    background.guarded(heli_solids.HELD_GB, alone=True)
     parts = seen()
     print('%d parts, %d corners, %d faces' % (len(parts), sum(len(p[2]) for p in parts), sum(len(p[3]) for p in parts)))
     if args.write:

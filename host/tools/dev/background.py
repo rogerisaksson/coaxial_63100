@@ -15,6 +15,7 @@ measures it (`widths`, `machine_detector.host`).
     background.cores()                       # the physical cores the batch is left
     background.widths()                      # the jobs at once it may run: (51,) here, (2, 4) on a runner
     background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
+    background.guarded(8.0, alone=True)      # ... and is the desk's one heavy tool while it runs: CAD, finite elements, flow
     background.capped(12.0)                  # the system refuses it more, where nobody has said how much yet
     background.held(4.0)                     # it and all it starts held together to so much, the card's memory with it
     background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
@@ -370,13 +371,16 @@ def pooled(workers, each_gb=EACH_GB, begin=None, told=()):
         yield pool
 
 
-def guarded(most_gb=None):
+def guarded(most_gb=None, alone=False):
     """Hold this process to `most_gb` by the system (`_capped`), and watch it from a thread of its own: past
     `most_gb` of its own private bytes, or the machine left under `floor_gb` free, it is ended - told on stderr, exit
-    code 3 - before the desk runs out of memory."""
+    code 3 - before the desk runs out of memory. `alone`, a heavy tool's own beginning: once it has the desk's one turn (`tools.dev.heavy`)."""
     import threading
     import time
     import psutil
+    if alone:
+        from tools.dev import heavy
+        heavy.turn(FIELD_GB if most_gb is None else most_gb, os.path.splitext(os.path.basename(sys.argv[0]))[0] or 'tool')
     me, floor = psutil.Process(), floor_gb()
     if most_gb is not None and not _capped(most_gb) and sys.platform == 'win32':
         sys.stderr.write('background.guarded: the system would not hold this process to %.1f GB\n' % most_gb)

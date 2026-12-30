@@ -51,7 +51,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('--write', action='store_true', help='the leads laid anew from where they lie, in lead_rows.py')
     args = p.parse_args(argv)
-    background.guarded(heli_solids.HELD_GB)
+    background.guarded(heli_solids.HELD_GB, alone=True)
     free, laid = room(), bands()
     if args.write:
         lines = banded.laid(free, laid)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A pool whose workers nothing holds, a solver that asks no cap: a desk's memory gone in seconds.
+"""A pool nothing holds, a solver with no cap, a heavy tool with no turn: a desk gone in seconds.
 
     from tools.dev import memory_static
     memory_static.finds(items)                     # [(path, line, what)] of (path, text) items as staged: the pre-commit's
@@ -11,7 +11,8 @@ system itself refuses is refused at once. So in the tools' and the machine's own
 
 - a pool of processes is `background.pooled`'s, each worker held to what its work takes;
 - a module that brings in what solves a field (FIELDS: a sparse matrix's factor, its iterations and its modes, a mesh's solve, a card's
-  buffers) asks a cap itself: `background.held` first thing in a tool, `background.capped` in what a tool calls.
+  buffers) asks a cap itself: `background.held` first thing in a tool, `background.capped` in what a tool calls;
+- a drawing tool that guards itself as it is started by hand is the desk's one heavy tool meanwhile (`tools.dev.heavy`): `background.guarded(gb, alone=True)`.
 """
 import ast
 import os
@@ -30,6 +31,8 @@ POOLS = frozenset({'ProcessPoolExecutor', 'Pool'})
 FIELDS: dict[str, frozenset[str]] = {'scipy.sparse.linalg': frozenset(), 'skfem': frozenset({'solve', 'condense'}), 'cupy': frozenset(), 'wgpu': frozenset()}
 #: What asks the system for a cap (`tools.dev.background`).
 CAPS = frozenset({'held', 'capped', 'guarded'})
+#: The folder whose tools build solids and solve fields, started by hand; a tool that waits for its cores and its commit in the ledger itself.
+HEAVY, QUEUED = 'host/tools/render/', frozenset({'host/tools/render/pelvis_held.py'})
 #: Pools of another kind, by module, with what holds them.
 APART = {'host/tools/dev/run_tests.py': "the relay's batons in a container, whose own memory is the engine's"}
 
@@ -62,14 +65,22 @@ def _read(path, text):
 
 
 def found(path, text):
-    """[(path, line, what)] of each pool in Python `text` nothing holds, and of the first solver it brings in where it asks no cap."""
+    """[(path, line, what)] of each pool in Python `text` nothing holds, of the first solver it brings in where it asks no cap, and of each guard with no
+    turn (`_turnless`)."""
     nodes = _read(path, text)
     calls = [node for node in nodes if isinstance(node, ast.Call)]
     pools = [(path, node.lineno, _named(node)) for node in calls if _named(node) in POOLS]
     imports = [node for node in nodes if isinstance(node, (ast.Import, ast.ImportFrom))]
     solvers = sorted((node.lineno, module) for node in imports for module, name in _brought(node) if _solves(module, name))
     asked = any(_named(node) in CAPS for node in calls)
-    return pools + [(path, *solver) for solver in solvers[:1] if not asked]
+    return pools + [(path, *solver) for solver in solvers[:1] if not asked] + _turnless(path, calls)
+
+
+def _turnless(path, calls):
+    """[(path, line, what)] of each guard a drawing tool puts itself under as it begins with no turn asked."""
+    guards = [node for node in calls if isinstance(node.func, ast.Attribute) and ast.unparse(node.func) == 'background.guarded']
+    return [(path, node.lineno, 'guarded with no turn: alone=True') for node in guards
+            if path.startswith(HEAVY) and path not in QUEUED and 'alone' not in [word.arg for word in node.keywords]]
 
 
 def finds(items):
