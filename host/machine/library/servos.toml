@@ -1,4 +1,4 @@
-# Model servos as bought, Futaba's brushless S.Bus2 high-voltage line: each its datasheet's two bus
+# Model servos as bought, Futaba's brushless S.Bus2 high-voltage line and a finger's micro servo: each its datasheet's two bus
 # voltages (V), its time to turn 60 degrees with no load (s) and its stall torque (N m) at each,
 # its neutral pulse (us) and PWM frame (Hz), its dead band's width (deg, Futaba's S.Bus parameter
 # chart), its mass (kg), and its travel's ends either way of neutral (deg; Futaba's sheets: 60 at
@@ -92,3 +92,26 @@ frame_hz = 200
 dead_band_deg = 0.36
 mass_kg = 0.028
 travel_deg = 60.0
+
+[STS3032]
+# A finger's: a micro servo on a serial bus, its place, speed and load told back, 1:205 on a coreless motor. By its maker's sheet, 2020:
+# 0.11 s / 3.5 kgf cm at 4.8 V, 0.09 s / 4.5 kgf cm at 6 V, 1.5 kgf cm rated there; a place a turn's 4096th, one told each ms; 20.6 g.
+# As drawn there (`drawn`), m: the case long, wide and tall; its shaft off the case's one end; its two lugs' length over all, their feet and
+# tops over the case's foot, their holes either way of the shaft, apart and across; the ring round the shaft, across and high; the
+# spline, across and high.
+volts = [4.8, 6.0]
+seconds_60deg = [0.11, 0.09]
+stall_nm = [0.3432, 0.4413]
+rated_nm = 0.1471
+ratio = 205.0
+frame_hz = 1000
+dead_band_deg = 0.088
+mass_kg = 0.0206
+travel_deg = 180.0
+[STS3032.drawn]
+case = [0.023, 0.012, 0.0275]
+shaft = 0.00571
+lugs = [0.032, 0.0205, 0.022]
+holes = [0.00821, 0.01979, 0.006, 0.0025]
+ring = [0.009, 0.001]
+spline = [0.00495, 0.0034]

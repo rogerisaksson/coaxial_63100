@@ -1,7 +1,7 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
-from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FLEXED, GYNOID, HELI700, RENDER, STRUCTURE, VIEWS_BACK,
-                                    VIEWS_BARED, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
+from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FINGER, FLEXED, GYNOID, HAND_SOLIDS, HELI700, RENDER, STRUCTURE,
+                                    VIEWS_BACK, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
                                     VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
 
 _BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
@@ -18,7 +18,11 @@ DRAWN = (
     ('host/tools/render/ducted',               (DUCTED, STRUCTURE)),
     # The crafts' shared CAD parts and the checks they are held to.
     *((path, (CRAFT_PARTS, STRUCTURE)) for path in ('host/tools/render/%s.py' % name for name in (
-        'faceted', 'scooped', 'gimbal_eyes', 'crossings', 'overhung', 'laid_by', 'craft_inks', 'craft_boxes', 'sketched'))),
+        'faceted', 'scooped', 'gimbal_eyes', 'laid_by', 'craft_inks', 'craft_boxes'))),
+    *(('host/tools/render/%s.py' % name, (CRAFT_PARTS, HAND_SOLIDS, STRUCTURE)) for name in ('crossings', 'overhung', 'sketched')),
+    # The robot's hand's; its strength is reckoned off its walls and its lids as they are drawn.
+    ('host/tools/render/hand_',                (HAND_SOLIDS, FINGER, STRUCTURE)),
+    ('host/tools/render/spur.py',              (HAND_SOLIDS, STRUCTURE)),
     ('host/coaxial/graphics/eyes_moved.py',    (CRAFT_PARTS, STRUCTURE)),
     ('host/coaxial/graphics/gynoid.py',        (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/gynoid_form.py',   (RENDER, *VIEWS, GYNOID)),

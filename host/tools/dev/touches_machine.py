@@ -2,7 +2,7 @@
 from tools.dev.suites import QUADS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORNE, BUSES, CAMERA, CHAIR_SEATED, FUSTA,
                                     COMPILED, CONTROLLER, CRAWL, CTRL_CORE, CYCLIC, DEPENDS, DOCKS, DSP, ENGRAMS, ERRANDS,
-                                    FINGER, FLEXED, FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HELI700, HELI700_FLOWN, HANDS, HELICOPTER, HOTSWAP,
+                                    FINGER, FLEXED, FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HELI700, HELI700_FLOWN, HANDS, HAND_SOLIDS, HELICOPTER, HOTSWAP,
                                     INTROSPECT,
                                     KERNEL, LEAP, LIBM, MCP, MIRRORS, MOVE_HANDOVER, FLOOR_MOVES, MPPI_CORE, NATIVE_BODY,
                                     NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PLACED, PLATFORM, PORTED, POSTURES, QUAD_STREAMS,
@@ -71,7 +71,8 @@ MACHINE = (
     ('host/machine/texts/tune.py',                   (STRUCTURE, TUNE)),
     ('host/machine/texts/kernel.py',                 (STRUCTURE, DSP, KERNEL)),
     ('host/machine/texts/lowering.py',               (STRUCTURE, SHIELD)),
-    ('host/machine/body/hand.py',                   (STRUCTURE, FINGER, HANDS, PLATFORM)),
+    # The hand's form, its physics and its solids; the wheels and the servo it is bought of.
+    ('host/machine/body/hand',                      (STRUCTURE, FINGER, HANDS, HAND_SOLIDS, PLATFORM)),
     ('host/machine/world/hands.py',                 (STRUCTURE, HANDS, GYNOID, TICK, PLATFORM)),
     ('host/machine/body/rc_servo.py',               (STRUCTURE, SERVO_CORE)),
     ('host/machine/body/capsules.py',               (STRUCTURE, SHIELD, WAYFINDER, ORTHO, SCENARIOS, ERRANDS)),

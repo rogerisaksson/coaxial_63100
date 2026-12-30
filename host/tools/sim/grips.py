@@ -3,13 +3,12 @@
 
     python tools/sim/grips.py                                # the four hands (`finger.HANDS`) on five bars
     python tools/sim/grips.py --friction 0.5 --torque 4      # on something smoother, more gently
-    python tools/sim/grips.py --no-spring                    # the drive stiff on its chain
+    python tools/sim/grips.py --no-clutch                    # the drive stiff on its chain
 
-The bars: a mug's ear, a door's lever, a rail, a mug and a bottle (BARS). Each is laid before the palm, clear of the thumb, at
+The bars: a mug's ear, a door's lever, a rail, a mug and a bottle (BARS). Each is laid where a hand has it (`hand.seat`), at
 places apart by what a hand misses (MISSED_M), on what bears it as a door or a table does (ARM_N_M), and let go once the hand
 has closed. A hold is read twice. Pulled, its force growing, in nine ways out of the hand and along the bar (WAYS): what it
-bore before it had moved MOVED_M - the pads and the drive's spring give some of that -, and the least of the ways is the hold's
-strength. Carried, 2 kg of it, a full mug or bottle, by what the robot's left hand feels in the robot's own world as it walks
+bore before it had moved MOVED_M - the pads give some of that -, and the least of the ways is the hold's strength. Carried, 2 kg of it, a full mug or bottle, by what the robot's left hand feels in the robot's own world as it walks
 (`shaken`: up to 7 g at a foot's landing): how far it slipped, the most its chain bore over the grip's own torque, and the most
 the thumb's root bore. One place is one sample: the places' median and worst are told. The contacts stick and slide as the
 robot's world's do (`machine.world.stiction`).
@@ -22,17 +21,15 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
-from machine.body import hand as made  # noqa: E402
+from machine.body import hand as made, hand_form as form  # noqa: E402
 from tools.sim import finger  # noqa: E402
 
 #: What is held: a mug's ear, a door's lever, a rail, a full mug and a full bottle of 1.5 l, {name: (across, m, kg)}.
 BARS = {'ear': (0.012, 2.0), 'lever': (0.022, 2.0), 'rail': (0.032, 2.0), 'mug': (0.080, 0.65), 'bottle': (0.088, 1.55)}
-#: How far the hand misses the place it aimed at, (up the palm, off it) m; the place: a share of the bar's width up the palm
-#: from the knuckles, the air left before it, m.
+#: How far the hand misses the place it aimed at, (up the palm, off it) m.
 MISSED_M = ((-0.0127, 0.0), (-0.0067, 0.004), (-0.0007, -0.002), (0.0053, 0.006), (0.0113, 0.002))
-UP_THE_PALM, AIR_M = 0.25, 0.004
 #: A hand closes: its torque laid on over the first, all of it in the second, what bears the bar let go over the third, s.
-RISES_S, CLOSED_S, FREED_S = 0.25, 0.9, (0.55, 0.70)
+RISES_S, CLOSED_S, FREED_S = 0.25, 2.6, (2.2, 2.4)
 #: What bears the bar till then, N/m and N s/m; what the air and the hand's skin take of it after, N s/m and N m s/rad.
 ARM_N_M, ARM_D, DRAG, SPIN_DRAG = 800.0, 40.0, 6.0, 0.004
 #: A pull grows so fast, N/s, to so much at the most, N; a hold has moved at this, m, and is lost at that.
@@ -52,13 +49,13 @@ class Grip:
 
     """A `hand` closed on what is `held`: MuJoCo's model and data, its contacts' slips."""
 
-    def __init__(self, hand, held, torque=made.GRIP_NM, friction=made.SKIN, spring=True):
+    def __init__(self, hand, held, torque=made.GRIP_NM, friction=made.SKIN, clutch=True):
         import numpy as np
 
         from machine import libm_bound
         from machine.world import stiction
-        self.np, self.mj, self.stiction, self.spring = np, libm_bound.mujoco(), stiction, spring
-        self.m = finger.model(hand, held, torque, friction, spring)
+        self.np, self.mj, self.stiction, self.clutch = np, libm_bound.mujoco(), stiction, clutch
+        self.m = finger.model(hand, held, torque, friction, clutch)
         self.d, self.slips = self.mj.MjData(self.m), stiction.laid(self.m)
         self.each = torque / self.m.nu
         joint = self.m.joint('held')
@@ -85,6 +82,14 @@ class Grip:
             self.step_on(-propped * ARM_N_M * (self.held_at() - x0), DRAG + propped * ARM_D)
         return self
 
+    def opened(self):
+        """How far the fingers' joints still stand folded, rad, at the most, once their servos have turned back as long as they took to close."""
+        joints = [int(self.m.joint('q%d_%d' % (n, k)).qposadr[0]) for n in (1, 2, 3) for k in range(self.m.nu)]
+        self.d.ctrl[:] = -self.each
+        for _ in range(round(CLOSED_S / finger.STEP_S)):
+            self.step_on()
+        return float(abs(self.d.qpos[joints]).max())
+
     def held_copy(self):
         """The same hold, its state its own."""
         other = object.__new__(Grip)
@@ -106,7 +111,7 @@ class Grip:
             if own not in pair:
                 continue
             self.mj.mj_contactForce(self.m, self.d, c, self.force)
-            rows.append((self.m.geom(sum(pair) - own).name.split('_')[0], float(self.force[0]), float(self.d.contact.pos[c][2]) - made.PALM_HALF_M))
+            rows.append((self.m.geom(sum(pair) - own).name.split('_')[0], float(self.force[0]), float(self.d.contact.pos[c][2]) - form.PALM_HALF_M))
         return rows
 
     def pressed_by(self):
@@ -133,11 +138,11 @@ class Grip:
         return min(self.pulled(way) for way in WAYS) if self.pressed_by() else 0.0
 
     def on_the_chain(self, before):
-        """(the most a finger's chain bears now, N m, its tendons' speeds): its spring's pull, or the motor's less what its
+        """(the most a finger's chain bears now, N m, its tendons' speeds): what its clutch passes on, or the motor's less what its
         rotor takes to turn faster than a step `before`."""
         m, d = self.m, self.d
         now = d.ten_velocity.copy()
-        pull = (m.tendon_stiffness * d.ten_length + m.tendon_damping * now if self.spring
+        pull = (d.efc_force[d.efc_type == self.mj.mjtConstraint.mjCNSTR_FRICTION_TENDON] if self.clutch
                 else d.ctrl - m.tendon_damping * now - m.tendon_armature * (now - before) / finger.STEP_S)
         return float(abs(pull).max()), now
 
@@ -164,10 +169,10 @@ class Grip:
         return min(slipped, LOST_M), most, leant
 
 
-def laid(name, missed=(0.0, 0.0)):
-    """The bar `name` (BARS) before the palm, `missed` m up it and off it from where the hand aimed: `finger.Held`."""
-    (across, kg), (up, off) = BARS[name], missed
-    return finger.Held(across, kg, (-made.PALM_M + UP_THE_PALM * across + up, made.PALM_HALF_M + 0.5 * across + AIR_M + off))
+def laid(name, missed=(0.0, 0.0), thumbed=True):
+    """The bar `name` (BARS) before the palm, `missed` m up it and off it from where the hand aimed, clear of the thumb where it has one: `finger.Held`."""
+    across, kg = BARS[name]
+    return finger.Held(across, kg, made.seat(across, missed, thumbed)[1:])
 
 
 def shaken(seconds=WALKED_S):
@@ -203,16 +208,16 @@ def _told(times, weight):
 
 def _read(job):
     """(the job, its hold's strength, N, its slip in the walk, m, its chain's most, its thumb's, N m): a hand, a bar, a miss, a
-    torque, a friction and whether the spring is there."""
-    hand, bar, missed, torque, friction, spring = job
-    grip = Grip(hand, laid(bar, missed), torque, friction, spring).grasped()
+    torque, a friction and whether the clutch is there."""
+    hand, bar, missed, torque, friction, clutch = job
+    grip = Grip(hand, laid(bar, missed, hand == 'thumbed'), torque, friction, clutch).grasped()
     return (job, grip.strength(), *grip.shaken_by(*_FELT))
 
 
-def told(torque=made.GRIP_NM, friction=made.SKIN, spring=True):
-    """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's, N m)] a miss} over HANDS, BARS and MISSED_M."""
+def told(torque=made.GRIP_NM, friction=made.SKIN, clutch=True, hands=finger.HANDS):
+    """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's, N m)] a miss} over `hands`, BARS and MISSED_M."""
     from tools.dev import background
-    jobs = [(hand, bar, missed, torque, friction, spring) for hand in finger.HANDS for bar in BARS for missed in MISSED_M]
+    jobs = [(hand, bar, missed, torque, friction, clutch) for hand in hands for bar in BARS for missed in MISSED_M]
     out: dict = {}
     with background.pooled(WORKERS, begin=_told, told=shaken()) as pool:
         for job, *got in pool.map(_read, jobs):
@@ -225,10 +230,11 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--torque', type=float, default=made.GRIP_NM, help="the grip's torque, all fingers', N m (%(default)g)")
     p.add_argument('--friction', type=float, default=made.SKIN, help="the skin's on the bar (%(default)g)")
-    p.add_argument('--no-spring', action='store_true', help='the drive stiff on its chain')
+    p.add_argument('--no-clutch', action='store_true', help='the drive stiff on its chain')
+    p.add_argument('--hand', choices=finger.HANDS, help='one of the four alone')
     args = p.parse_args(argv)
-    got = told(args.torque, args.friction, not args.no_spring)
-    print('%g N m, friction %g, %d places a bar%s' % (args.torque, args.friction, len(MISSED_M), ', no spring' * args.no_spring))
+    got = told(args.torque, args.friction, not args.no_clutch, (args.hand,) if args.hand else finger.HANDS)
+    print('%g N m, friction %g, %d places a bar%s' % (args.torque, args.friction, len(MISSED_M), ', no clutch' * args.no_clutch))
     print('%-7s %-6s %28s   %s' % ('hand', 'bar', 'strength N, median and worst', 'the walk: kept, slip mm median and worst, the chain over the grip, the thumb N m'))
     for (hand, bar), rows in got.items():
         strengths, slips = [row[0] for row in rows], [row[1] for row in rows]

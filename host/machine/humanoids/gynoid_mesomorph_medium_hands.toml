@@ -1,27 +1,16 @@
 # The gynoid mesomorph medium with hands that grip: the robot's own build (`extends`) with a hand on each forearm - four
-# fingers of three joints on one drive, a thumb of the palm's own, soft pads (`machine/body/hand.py`,
-# docs/findings/hand.md) - where the stock wears an empty shell held as a fist. In the robot's world the hands are there
-# whole (`machine/world/hands.py`); its law holds each as the lump it weighs, and its gripper still (`[passive]`).
+# fingers of three joints, each on a micro servo of its own in the palm behind a slip clutch, a thumb of the palm's own, soft
+# pads (`machine/body/hand.py`, docs/findings/hand.md) - where the stock wears an empty shell held as a fist. In the robot's
+# world the hands are there whole (`machine/world/hands.py`); its law holds each as the lump it weighs, and its gripper still
+# (`[passive]`): nothing of a hand is on the forearm.
 extends = "gynoid_mesomorph_medium_coax"
-
-# A hand's drive, a small motor on its planetary gearbox as bought: 8.5 N m rated for a grip of 6, 30.6 at stall where the
-# hand's walls bear 15; its board the library's 70 mm one.
-[drives.motors]
-G4310 = ["gripper"]
-
-[drives.gearboxes]
-P40_57 = ["gripper"]
-
-[drives.inverters]
-coaxial_63050 = ["gripper"]
 
 # The torque a hand closes with, N m, its four fingers' all.
 [hand]
-grip_nm = 6.0
+grip_nm = 4.0
 
-# What the hands weigh, [kg, x, y, z]: on the forearm the drive, 337 g, and its board, 120; the palm with its hubs, its pad
-# and its thumb; the four fingers, their wheels and pins.
+# What the hands weigh, [kg, x, y, z] (`hand.WEIGHS`): the palm with its four servos, their wheels and clutches, its pad and its
+# thumb; the four fingers, their wheels and pads, as they close on something.
 [holds]
-forearm = [[0.457, 0.0, -0.165, 0.0]]
-hand = [[0.164, 0.0, -0.045, 0.002]]
-fingers = [[0.144, 0.0, -0.030, 0.0]]
+hand = [[0.3585, 0.0, -0.0480, 0.0041]]
+fingers = [[0.1496, 0.0, -0.036, 0.0]]

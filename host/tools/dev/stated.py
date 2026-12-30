@@ -90,9 +90,9 @@ CEILING = {
     # 231: its shoulders' lift turned back to front, a four-bar of its own behind the chest's drives, and the two flat plates over those a
     # domed cup a side (`[guards.cup]`): how a drive stands and what covers it are construction
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 231,
-    # 17: the robot's own build with a hand on each forearm: which unit and which board drive it, the torque it closes with, and
-    # what its parts weigh and where they sit - construction, held to the hand's own numbers and the library's (test_hands)
-    'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 17,
+    # 10: the robot's own build with a hand on each arm: the torque it closes with, and what its parts weigh and where they sit -
+    # construction, held to the hand's own numbers (test_hands)
+    'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 10,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,
@@ -105,6 +105,9 @@ CEILING = {
     # 47: low-SoC ohmic knee threshold (soc_low_knee) paired with r_soc_low
     'machine/library/cells.toml': 47,
     'machine/library/control.toml': 7,
+    # 13: a hand's spur gears as bought: a module, a face, a length, what steel bears at a tooth's root, four counts of teeth with
+    # their bores and bosses - a stock sheet's, no solver's
+    'machine/library/gears.toml': 13,
     # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
     # its mass and its momentary torque with them, stated where the wave boxes' are derived; 31: each's output's
@@ -137,8 +140,9 @@ CEILING = {
     'machine/library/propellers.toml': 24,
     # 77: seven bought model servos (HBL880, RAZOR_C1, RAZOR_T1, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
     # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
-    # band, mass and travel
-    'machine/library/servos.toml': 77,
+    # band, mass and travel; 104: a finger's micro servo, twelve such figures and fifteen of its drawing - its case, its lugs, their
+    # holes, its shaft
+    'machine/library/servos.toml': 104,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 93,
 }

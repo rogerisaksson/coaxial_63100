@@ -23,7 +23,7 @@ from tools.cores import HANDED, ROBOT_VAR  # noqa: E402
 os.environ[ROBOT_VAR] = HANDED
 #: The walk's speed, m/s; how long the robot stands before it is given the thing and till the hand has closed on it, s; lost once
 #: moved so far, m; how long it takes to bend its elbows, s, and how far, deg.
-WALK_M_S, STOOD_S, CLOSED_S, LOST_M, BENDS_S, BENT_DEG = 0.69, 0.5, 1.2, 0.05, 1.5, 90.0
+WALK_M_S, STOOD_S, CLOSED_S, LOST_M, BENDS_S, BENT_DEG = 0.69, 0.5, 2.7, 0.05, 1.5, 90.0
 
 
 def _passes(s, seconds):

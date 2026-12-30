@@ -1,0 +1,14 @@
+# Spur gears as bought, 20 degrees, full depth: a distributor's stock sheet of its steel ones of module 0.5, 12 to 60 teeth, a boss on one side.
+# Every one's face and its length with the boss, m; {teeth: [its bore, its boss across]}, m, those a hand is built of. The sheet says steel and no
+# more: `root_mpa` is what a normalised C45's tooth bears at its root for good - what a gear maker's tables allow it - and where it yields, till a
+# bought one is read.
+[steel_m05]
+module_m = 0.0005
+face_m = 0.004
+long_m = 0.008
+root_mpa = [186.0, 340.0]
+[steel_m05.wheels]
+12 = [0.002, 0.004]
+16 = [0.003, 0.006]
+24 = [0.003, 0.008]
+40 = [0.004, 0.012]

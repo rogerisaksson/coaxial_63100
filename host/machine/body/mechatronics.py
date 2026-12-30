@@ -51,7 +51,7 @@ ROBOT = os.environ.get('COAXIAL_ROBOT', STOCK)
 CRAFTS = os.environ.get('COAXIAL_CRAFTS', os.path.join(HERE, 'aircraft', 'crafts.toml'))
 #: Each part's file in a humanoid stack, and all parts files in `machine/library`.
 PARTS = ('motors', 'gearboxes', 'inverters')
-LIBRARY_PARTS = PARTS + ('propellers', 'cells', 'servos')
+LIBRARY_PARTS = PARTS + ('propellers', 'cells', 'servos', 'gears')
 #: Clothing's insulation over bare air (`[cloth]`, ISO 9920) on a joint a build dresses in nothing: the identity.
 BARE = 1.0
 #: Canonical whole-body latent mode names (`ortho.MODES`, `compile`, `modal`).
@@ -145,7 +145,7 @@ def craft_sources(spec: str | None = None):
 
 
 _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'guards',
-              'drives', 'build', 'carried', 'looped', 'hand')
+              'drives', 'build', 'carried', 'looped', 'hand', 'hand_form')
 
 
 def _laid_by(name, *at):

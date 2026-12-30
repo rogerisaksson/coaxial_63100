@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The robot's build with hands that grip: what it weighs, what it carries (machine/world/hands.py).
 
-Weighed as its parts are: the hand's own numbers, its drive and its board the library's; the robot's world, where the hands are
-there whole, as heavy as its law, which holds them as lumps. The stock has none, and its world's text no word of them. Who gives
-a thing bears its weight and no more from the first pass, before the world has stepped: read off the poses MuJoCo works out on a
+Weighed as its parts are, the hand's own numbers, and nothing of it on the forearm; the robot's world, where the hands are there
+whole, as heavy as its law, which holds them as lumps. The stock has none, and its world's text no word of them. Who gives a
+thing bears its weight and no more from the first pass, before the world has stepped: read off the poses MuJoCo works out on a
 thread beside the pass, the thing was some 20 m off where it had waited whenever that thread was late, and was thrown, 14 of 14
 on a crowded bench. Given a bar as it stands the robot walks off with it in its hand; given a mug and a full bottle on something
 smooth it carries them before it, its elbows bent (`carry`, its text's own), and neither moves a centimetre in the hand."""
@@ -30,7 +30,8 @@ WEIGHED = """
 import json
 from machine.body import build, figure, hand, mechatronics
 from machine.world import hands, physics
-lib, laid = mechatronics.library(), {k: sum(float(row[0]) for row in rows) for k, rows in mechatronics.robot()['holds'].items() if k in ('forearm', 'hand', 'fingers')}
+laid = {k: [sum(float(row[0]) for row in rows), *map(float, rows[0][2:])] for k, rows in mechatronics.robot()['holds'].items() if k in ('forearm', 'hand', 'fingers')}
+weighs = hand.WEIGHS
 world = physics.World()
 m = world.model
 bodies = [m.body(name).id for name in ('pelvis', *(side + '_palm' for side in hands.SIDES))]
@@ -41,8 +42,7 @@ for name, (body, _q, dof) in world.hands.things.items():
     world.hands.given('left', name)
     world.hands.borne()
     over[name] = max(abs(float(n) + float(m.body_mass[body]) * float(g)) for n, g in zip(world.data.qfrc_applied[dof:dof + 3], m.opt.gravity))
-print(json.dumps({'laid': laid, 'hand': hand.PALM_KG + hand.THUMB_KG, 'fingers': hand.FINGERS * sum(hand.PHALANX_KG),
-                  'drive': lib['motors']['G4310']['kg'] + lib['gearboxes']['P40_57']['mass_kg'] + lib['inverters']['coaxial_63050']['kg'],
+print(json.dumps({'laid': laid, 'hand': [weighs['palm'][0], *weighs['palm'][1]], 'fingers': hand.FINGERS * sum(kg for part, (kg, _at, _about) in weighs.items() if part != 'palm'),
                   'law': figure.mass(), 'world': sum(float(m.body_subtreemass[b]) for b in bodies) - loose, 'step': m.opt.timestep, 'asked': hand.STEP_S, 'over': over}))
 world.close()
 """
@@ -56,12 +56,13 @@ def _asked(*line):
 
 
 def test_the_build_weighs_its_hands(report):
-    """What the build's file holds against the hand's own numbers and the library's; the world against the law; the step; what
-    the giver's arm asks as a thing is given."""
+    """What the build's file holds against the hand's own numbers; the world against the law; the step; what the giver's arm asks
+    as a thing is given."""
     got = _asked('-c', WEIGHED)[0]
     laid = got.get('laid', {})
-    report.check('the forearm holds the drive and its board, the hand its palm and thumb, the fingers theirs',
-                 all(abs(laid.get(part, 0.0) - got.get(own, 1.0)) < SAME_KG for part, own in (('forearm', 'drive'), ('hand', 'hand'), ('fingers', 'fingers'))), got)
+    report.check('the palm holds its servos, its clutches and its thumb where they are, the fingers what they weigh, the forearm nothing of a hand',
+                 'forearm' not in laid and max(abs(a - b) for a, b in zip(laid.get('hand', [0.0]), got.get('hand', [1.0]))) < SAME_KG
+                 and abs(laid.get('fingers', [0.0])[0] - got.get('fingers', 1.0)) < SAME_KG, got)
     report.check("the robot's world weighs what its law does, the hands whole in the one and lumps in the other",
                  abs(got.get('world', 0.0) - got.get('law', 1.0)) < SAME_KG, got)
     report.check("the world steps as finely as a hand's pads ask", got.get('step', 1.0) <= got.get('asked', 0.0), got)

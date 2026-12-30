@@ -1,7 +1,7 @@
 """The robot's hands that grip, where its build has them: one on each forearm, closed by a torque.
 
     world.hands = hands.laid(world)             # on a build without, a pair of none: every call does nothing
-    world.hands.grip('left', 6.0)               # closed with N m; 0 lets its springs open it
+    world.hands.grip('left', 4.0)               # closed with N m; 0 has its servos turn it open
     world.hands.given('left', 'mug')            # someone holds a mug into the open hand till it has closed on it
     world.hands.moved('left')                   # how far that has moved in the hand since it was let go, m; None till then
 
@@ -36,14 +36,14 @@ THINGS = {'bar': (0.022, 2.0, 0.050), 'mug': (0.080, 0.65, 0.007), 'bottle': (0.
 #: is given meets by (type, affinity): the pads, the floor, the room and the robot.
 ASIDE_M, APART_M, MEETS, MET = 20.0, 0.5, 8, (8 | 3, 8 | 1)
 #: The giver's arm, N/m and N s/m; when it lets go of what it gives, from and to, s after the hand began to close.
-GIVES, GIVES_D, LETS_GO_S = 800.0, 40.0, (0.55, 0.70)
+GIVES, GIVES_D, LETS_GO_S = 800.0, 40.0, (2.2, 2.4)
 #: The weld's time constant, s, and impedance.
 WELDED = 'solref="0.002 1" solimp="0.98 0.999 0.0005"'
 
 
 def hung(friction=hand.SKIN):
     """The hands and what they may be given as MuJoCo's XML: (their bodies, their tendons, the pairs that never touch, their welds)."""
-    meets = ' contype="%d" conaffinity="%d" condim="4" friction="%g 0.005 0.0001"' % (MEETS, MEETS, friction)
+    meets = tuple(' contype="%d" conaffinity="%d" condim="4"' % (MEETS, MEETS) + rubs for rubs in (hand.rubs(friction), hand.smooth()))
     bodies, tendons, apart, welds = [], [], [], []
     for side in SIDES:
         s = side + '_'
@@ -55,8 +55,8 @@ def hung(friction=hand.SKIN):
         welds.append('<weld body1="%sforearm" body2="%spalm" relpose="0 %g 0 1 0 0 0" %s/>' % (s, s, -figure.FOREARM, WELDED))
     for k, (name, (across, kg, half)) in enumerate(THINGS.items()):
         bodies += ['<body name="%s" pos="%g 1 0" gravcomp="1"><freejoint name="%s"/><geom name="%s" type="capsule" size="%g %g" euler="0 90 0" mass="%g"'
-                   ' contype="%d" conaffinity="%d" condim="4" friction="%g 0.005 0.0001"/></body>' % (
-                       name, ASIDE_M + k * APART_M, name, name, 0.5 * across, half, kg, *MET, friction)] * WORN
+                   ' contype="%d" conaffinity="%d" condim="4"%s/></body>' % (
+                       name, ASIDE_M + k * APART_M, name, name, 0.5 * across, half, kg, *MET, hand.rubs(friction))] * WORN
     return bodies, tendons, apart, ['<equality>%s</equality>' % ''.join(welds)] * WORN
 
 
@@ -112,8 +112,8 @@ class Hands:
         return self.world.data.qpos[q:q + 3].tolist()
 
     def grip(self, side, nm=GRIP_NM):
-        """The hand of `side` closed with `nm`, N m, its fingers' all; 0 opens it."""
-        self.world.data.qfrc_applied[self.rotors[side]] = nm / hand.FINGERS
+        """The hand of `side` closed with `nm`, N m, its fingers' all; 0 has its servos turn it open as hard as it grips."""
+        self.world.data.qfrc_applied[self.rotors[side]] = (nm or -GRIP_NM) / hand.FINGERS
 
     def given(self, side, name, nm=GRIP_NM):
         """The thing `name` (THINGS) held into the open hand of `side`, which closes on it with `nm`: the state written, so a step's

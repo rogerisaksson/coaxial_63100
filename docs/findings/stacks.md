@@ -98,4 +98,4 @@ build's text and manifest. `gynoid_mesomorph_medium_r80`: the robot's figure on
 the R80 and the R60, the knee 1056 deg/s where 960; a walk of 51 s at 0.69 m/s,
 2.50 off a woman's band, 484 J/m where 408 on the U8 (KV 110 for 100: more amps
 a N m, the copper's). `gynoid_mesomorph_medium_hands`: the robot's own build with
-a hand that grips on each forearm, 1.53 kg more ([hand](hand.md)).
+a hand that grips on each arm, 1.02 kg more ([hand](hand.md)).
