@@ -3,6 +3,9 @@
     faces = bodied.faces('trunk yoke')           # (n, 3, 3) m, the drawing's frame: its one solid's, refused where they close none
     tris = bodied.welded(1e3 * cad.told(solid))  # a solid's triangles, mm, corners told twice a hair apart made one
 
+These faces are the empty print's, whose strength means nothing unless the drives sit clamped in it: whoever fills them for the elements mounts the
+drives in the bores as well (`topo.housed`, `fe_rooms.housings`).
+
 A print is drawn of shells laid in each other and goes to the printer as the one solid `softened.whole` fuses of them, its wells and holes
 cut. The elements read the pile once: where one shell of it lacked a face, what fills it from outside ran in and left a crust a voxel thick,
 passed on as sound. Now they read the solid, and only once its faces close one body (`mesh_checked.surface`); a honeycomb, which the kernel

@@ -2,6 +2,8 @@
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/prints.py [OUT.png] [--group back] [--stl FOLDER]
 
+A print's strength means nothing unless the drives sit clamped in it: a piece here is drawn, and laid on its bed, empty (`fe_prints` reads it).
+
 PIECES names each printed piece of one leg - its hip, its knee, its shank and foot -: the sketch's parts it is made
 of, the way it grows off its bed in that sketch's frame (None: the way its section is roundest about, its wider
 end down; a tube's foot or head up its tube, its flange down) and how many a leg takes; the seats between a clamp

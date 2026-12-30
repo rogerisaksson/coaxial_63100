@@ -160,8 +160,25 @@ def test_a_solid_is_filled_by_what_stands_inside(report):
                  told.get('print'))
 
 
+def test_a_print_is_read_with_its_drive_clamped_in(report):
+    """A print's strength means nothing unless the drives sit clamped in it: the collar round the roll drive is laid for the elements with that
+    drive's housing in its bore though the drive is what loads it, and with the housing gone it is refused, not read."""
+    told: Any = _told(
+        'import numpy as np; from machine.errors import MachineError; from tools.render import fe_prints as fp, fe_rooms as fr\n'
+        'c = fp.case("collar"); real = fr.housings\n'
+        'fr.housings = lambda *a: {k: np.zeros_like(v) for k, v in real(*a).items()}\n'
+        'try:\n'
+        '    bare = str(fp.case("collar")["kind"])\n'
+        'except MachineError as refused:\n'
+        '    bare = str(refused)\n'
+        'print(json.dumps({"drives": c["drives"], "mounted": int((c["case"][0]["mounted"] > 0.0).sum()), "own": int(c["case"][0]["room"].sum()), "bare": bare}))')
+    report.check('the drive that loads a clamp stands mounted in it', bool(told.get('drives')) and told.get('mounted', 0) > 100, told)
+    report.check('and a clamp with no drive in it is refused', 'no drive clamped in it' in str(told.get('bare')), told.get('bare'))
+
+
 ROSTER = (test_an_arc_drawn_as_chords_is_an_arc, test_a_print_is_one_solid_and_turns_softly, test_a_honeycomb_has_no_sharp_cell,
-          test_a_print_is_filled_as_its_loads_ask, test_a_broken_drawing_is_refused_where_it_arises, test_a_solid_is_filled_by_what_stands_inside)
+          test_a_print_is_filled_as_its_loads_ask, test_a_broken_drawing_is_refused_where_it_arises, test_a_solid_is_filled_by_what_stands_inside,
+          test_a_print_is_read_with_its_drive_clamped_in)
 
 
 def main(argv=None):

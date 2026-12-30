@@ -7,12 +7,16 @@
 What `fe_prints` reads a piece on: its faces filled to voxels, its layers up; the parts that stand against its skin; and the drives'
 housings its bands grip, mounted in it.
 """
+from typing import Any
+
 from tools.render import primitives
 
 #: The least voxel, mm; how near another part's face a voxel's middle bears on it, in voxels.
 LEAST_MM, CONTACT = 0.8, 1.0
 #: How many cells a voxel's side is parted in to tell how much of it is the piece's.
 FINE = 3
+#: How many times over the voxels are doubled till a print hangs together on them, and the share of them that may lie loose: a face's own noise.
+FINER, WHOLE = 4, 2e-3
 
 
 def bed(way):
@@ -63,17 +67,27 @@ def housings(others, parts, middles, room, h, knee_frame):
 def filled(tris, turn, cells):
     """(a voxel's side m, the box's (low, high) corner, the room [across, up, deep], its voxels' middles, which of it are
     its skin) of a piece's closed faces `tris` on its bed (`turn`), `cells` voxels to its box at the most: a voxel the piece's where half
-    its cells are, FINE to its side, inside those faces (`insided.within`)."""
+    its cells are, FINE to its side, inside those faces (`insided.within`). A honeycomb's struts, thinner than a voxel, fall apart that
+    were one in the solid: read again on twice the voxels, FINER times at the most, till all but WHOLE of them hang together."""
     import numpy as np
+    from scipy import ndimage
+    from machine.errors import MachineError
     from tools.render import insided, roomed
     pts = tris.reshape(-1, 3) @ turn.T
-    lo, hi = pts.min(axis=0), pts.max(axis=0)
-    h = max(LEAST_MM * 1e-3, (float(np.prod(hi - lo)) / cells) ** (1.0 / 3.0))
-    lo, hi = lo - 2.0 * h, hi + 2.0 * h
-    grid = roomed.Grid(lo, hi, h)
-    n = grid.shape
-    solid = insided.within(tris @ turn.T - lo, h / FINE, tuple(FINE * k for k in n))
-    room = solid.reshape(n[0], FINE, n[1], FINE, n[2], FINE).mean(axis=(1, 3, 5)) >= 0.5
+    low, high = pts.min(axis=0), pts.max(axis=0)
+    for finer in range(FINER + 1):
+        h = max(LEAST_MM * 1e-3 / 2.0 ** (finer / 3.0), (float(np.prod(high - low)) / (cells * 2.0 ** finer)) ** (1.0 / 3.0))
+        lo, hi = low - 2.0 * h, high + 2.0 * h
+        grid = roomed.Grid(lo, hi, h)
+        n = grid.shape
+        solid = insided.within(tris @ turn.T - lo, h / FINE, tuple(FINE * k for k in n))
+        labelled: Any = ndimage.label(solid.reshape(n[0], FINE, n[1], FINE, n[2], FINE).mean(axis=(1, 3, 5)) >= 0.5)
+        many = np.bincount(np.asarray(labelled[0]).ravel())[1:]
+        if len(many) and many.max() >= (1.0 - WHOLE) * many.sum():
+            break
+    else:
+        raise MachineError('refused: a solid that is one falls in %d parts on voxels of %.2f mm' % (len(many), 1e3 * h))
+    room = np.asarray(labelled[0]) == 1 + int(np.argmax(many))
     skin = room & ~np.all([np.roll(room, s, axis=a) for a in range(3) for s in (-1, 1)], axis=0)
     return h, (lo, hi), room, np.stack(grid.centres(), axis=-1), skin
 

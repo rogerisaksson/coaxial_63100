@@ -3,6 +3,11 @@
     COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/fe_prints.py [--net] [NAME ...]
     fe_prints.read(name)      # {'kind', 'drives', 'margin', 'grams', 'h', 'cells', 'held', 'loaded'}
 
+A PRINT'S STRENGTH MEANS NOTHING UNLESS THE DRIVES SIT CLAMPED IN IT. A clamp is stiff because of what fills it, as a fork's tube
+fills the thin clamps of its crown: read as an empty hole it goes oval, and the knee's large clamp bore x0.68 so, x0.94 with its drive's
+ring in it. So every drive a print grips is mounted in its bore, the one that loads it too (`fe_rooms.housings`), and a print whose drive
+is not there is refused, never read (`_clamped`).
+
 A piece is read in its sketch's frame amid the sketch's other parts (`scene`), voxelled on its bed - its layers
 up, as it prints - at the finest voxel that keeps it under CELLS (`fe_rooms`). The piece's voxels within its CONTACT voxels of
 another part bear on that part. A part named a drive (`fe_scenes.DRIVE`, its last word: a unit's still side, its output
@@ -91,22 +96,21 @@ def _loads(joint):
     return {'swing': got['swing'], 'across': max(got['lateral'], got['torsion']), 'axial': got['axial']}
 
 
-def _pathed(name, bears, others, drives, joints, gripped):
-    """(what bears, all else drawn, the drives, their joints, the drives it grips) of a piece whose load path PATHS names:
+def _pathed(name, bears, others, drives, joints):
+    """(what bears, all else drawn, the drives, their joints) of a piece whose load path PATHS names:
     the loading parts as one drive, 'load', held by the parts it names alone where it does; any other as it is."""
     import numpy as np
     if name not in PATHS:
-        return bears, others, drives, joints, gripped
+        return bears, others, drives, joints
     joint, loading, about, *holding = PATHS[name]
-    gripped = [p for p in gripped if p not in loading]
     if not any(p in bears for p in loading):
-        return bears, others, drives, joints, gripped
+        return bears, others, drives, joints
     bears['load'] = np.any([bears.pop(p) for p in loading if p in bears], axis=0)
     if holding:
         bears = {p: m for p, m in bears.items() if p == 'load' or p in holding[0]}
     others = dict(others, load=others[about] if about else np.concatenate([others[p] for p in loading]))
     drives, joints = ['load'], {'load': joint}
-    return bears, others, drives, joints, gripped
+    return bears, others, drives, joints
 
 
 def _wrenches(got, turn, axis):
@@ -120,10 +124,12 @@ def _wrenches(got, turn, axis):
             (got['axial'] * axis, none), (got['axial'] * across[0], none), (got['axial'] * across[1], none)]
 
 
-def _driven(drives, joints, others, bears, housings, at):
+def _driven(name, drives, joints, others, bears, housings, at):
     """[(held, loaded, loads, the housings mounted)]: a case a drive - held where all else bears, the drive's joint's loads
-    on its own patch about its middle (`at`: the bed's turn, its low corner)."""
+    on its own patch about its middle (`at`: the bed's turn, its low corner), every drive's housing in its bore: the one that loads the
+    piece stands clamped in it as well, and a bore read empty round it went oval - the knee's large clamp x0.68, its ring in it x0.94."""
     import numpy as np
+    _clamped(name, housings)
     cases, (turn, lo) = [], at
     for drive in drives:
         held = np.any([m for p, m in bears.items() if p != drive], axis=0) if len(bears) > 1 else None
@@ -134,8 +140,16 @@ def _driven(drives, joints, others, bears, housings, at):
         spot, patch = 1e3 * (np.asarray(middle, float) @ turn.T - lo), bears[drive]
         cases.append((held, patch, [[(patch, f, mo, spot)] for f, mo in _wrenches(got, turn, turn @ axis)
                                     if np.any(f) or np.any(mo)],
-                      sum((v for p, v in housings.items() if p != drive), np.zeros(patch.shape))))
+                      sum(housings.values(), np.zeros(patch.shape))))
     return cases
+
+
+def _clamped(name, housings):
+    """Raises where a print bears on a drive whose housing is not mounted in it: its strength would mean nothing."""
+    from machine.errors import MachineError
+    empty = [p for p, housing in housings.items() if not housing.any()]
+    if empty:
+        raise MachineError('refused: the %s is read with no drive clamped in it (%s): its strength means nothing so' % (name, ', '.join(empty)))
 
 
 def _pressed(room, skin, bears, housings, middles, lo):
@@ -184,16 +198,17 @@ def case(name, cells=CELLS) -> dict[str, Any]:
     turn = fr.bed(way)
     h, corners, room, middles, skin = fr.filled(tris, turn, cells)
     bears = fr.bearing(others, turn, h, corners, middles, skin)
-    gripped = [p for p in bears if p in fe_scenes.drive_parts(others, joints)]   # before a named path narrows them
+    gripped = [p for p in bears if p in fe_scenes.drive_parts(others, joints)]   # before a named path takes them for one
     drives = [] if name.split()[-1] in HAND else [p for p in bears if p in joints]
-    bears, others, drives, joints, gripped = _pathed(name, bears, others, drives, joints, gripped)
+    drawn = others
+    bears, others, drives, joints = _pathed(name, bears, others, drives, joints)
     models = {joints[d] for d in drives}
     out: dict[str, Any] = {'kind': 'unheld', 'drives': drives, 'bears': sorted(bears), 'h': round(1e3 * h, 2),
                            'held': 0, 'loaded': 0, 'case': None, 'loads': _rested(models)}
     if not bears or not all(map(_stated, models)):
         return _unread(out)
-    housings = fr.housings(others, gripped, middles @ turn, room, h, bool(models & set(DIRECTIONAL + tuple(LEFT))))
-    cases = (_driven(drives, joints, others, bears, housings, (turn, corners[0])) if drives
+    housings = fr.housings(drawn, gripped, middles @ turn, room, h, bool(models & set(DIRECTIONAL + tuple(LEFT))))
+    cases = (_driven(name, drives, joints, others, bears, housings, (turn, corners[0])) if drives
              else _pressed(room, skin, bears, housings, middles, corners[0]))
     out['kind'] = 'drive' if drives else 'hand' if cases else 'held all over'
     if not cases:

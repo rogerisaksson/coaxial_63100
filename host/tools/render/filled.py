@@ -5,6 +5,8 @@
     row = filled.chosen(got)         # {'lines', 'fill', 'margin', 'solid'}: the fewest lines that hold, else all solid
     rows = filled.stated()           # the build's own, `machine/body/fills/`, as `--write` left them
 
+A print's strength means nothing unless the drives sit clamped in it: each is read with them mounted, or not at all (`fe_prints`).
+
 A print is read through the elements as `fe_prints` reads it - its own case, or held where it bears and loaded where its drive or a
 hand bears - but walled: a voxel within the lines of a face is solid, one deeper is the gyroid core CORE, and that is counted as nothing
 (NOTHING of the solid's modulus, no more than keeps the walls' numbers apart). What coupons tell of a printed gyroid is its stiffness;
@@ -75,6 +77,16 @@ def held(c, lines=LINES):
     return out
 
 
+def breaks(margin):
+    """How many times the worst load measured a print of this `margin` breaks at: its stress against what the filament's bars part at,
+    conditioned (`materials.toml` [filament]), along the layers or across them, whichever is nearer - `margin` 1 is what the build allows,
+    a share of that under loads `structural.MARGIN` times those measured."""
+    from machine.body import mechatronics, structural
+    along, across, *_rest, lost = mechatronics.materials()['filament']['paht_cf']
+    allow = structural.PAHT_CF[2]
+    return margin * structural.MARGIN * (1.0 - lost) * min(along / allow, across / (kt.ACROSS_SHARE * allow))
+
+
 def cases(name):
     """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it, a trunk's yoke by its own sketch."""
     import importlib
@@ -98,9 +110,10 @@ def read(name, lines=LINES):
 
 def chosen(got, enough=ENOUGH):
     """{'lines', 'fill', 'margin', 'solid'}: of a print's walls (`read`'s) the fewest lines that carry its loads `enough` times over, else all
-    solid; and what it carries so, and solid."""
+    solid; what it carries so, at how many times the worst load measured it breaks, and what it carries solid."""
     lines = min((n for n in got if n != SOLID and got[n][0] >= enough), default=SOLID)
-    return {'lines': lines, 'fill': 1.0 if lines == SOLID else CORE, 'margin': round(got[lines][0], 2), 'solid': round(got[SOLID][0], 2)}
+    return {'lines': lines, 'fill': 1.0 if lines == SOLID else CORE, 'margin': round(got[lines][0], 2), 'breaks': round(breaks(got[lines][0]), 1),
+            'solid': round(got[SOLID][0], 2)}
 
 
 @functools.lru_cache(maxsize=None)
@@ -119,7 +132,7 @@ def told(rows):
     """The rows as the build's file holds them."""
     head = ('# How each print of the build is filled: written by host/tools/render/filled.py, not by hand.\n'
             '# Lines of %.2f mm round every face - none: all solid - and the gyroid core\'s fill; how many times over the safety factor the\n'
-            '# lines alone carry its loads, and all solid; what those loads rest on: a case of its own, its drive\'s measured axes (directional),\n'
+            '# lines alone carry its loads, at how many times the worst load measured they break, and the margin all solid; what those loads rest on: a case of its own, its drive\'s measured axes (directional),\n'
             '# each joint\'s largest laid every way (envelope), a drive\'s peak, which only bounds it, or a hand\'s press.\n' % LINE_MM)
     return head + ''.join('\n["%s"]\n%s\n' % (name, '\n'.join('%s = %s' % (k, json.dumps(v)) for k, v in row.items()))
                           for name, row in sorted(rows.items()))

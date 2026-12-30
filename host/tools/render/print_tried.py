@@ -58,6 +58,7 @@ def tried(name, lines):
 
 
 def main(argv=None):
+    from tools.render.filled import breaks
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('name', help="the print (`prints`')")
     parser.add_argument('lines', help='lines round every face, commas between; 0 all solid')
@@ -66,7 +67,9 @@ def main(argv=None):
     for where, was, now in set_(args.tried):
         print('%s: %s, was %s' % (where, now, was))
     for case_, lines, told in tried(args.name.replace('_', ' '), [int(n) for n in args.lines.split(',')]):
-        print('%s, case %d, %s: x%.2f' % (args.name, case_, '%d lines' % lines if lines else 'all solid', min(margin for margin, _spots in told)))
+        least = min(margin for margin, _spots in told)
+        print('%s, case %d, %s: x%.2f, breaks at %.1f times the worst load measured' % (
+            args.name, case_, '%d lines' % lines if lines else 'all solid', least, breaks(least)))
         for load, (margin, spots) in enumerate(told):
             print('    load %d x%.2f at %s' % (load, margin, ' and '.join('(%d, %d, %d)' % tuple(spot) for spot in spots)), flush=True)
     return 0

@@ -5,6 +5,9 @@
     soft, sharp = softened.soft('trunk yoke')    # ... its corners rounded ROUNDS, the most first, and how many none of them took
     files, sharp = softened.written('trunk yoke', folder)    # ... on its bed as a STEP and an STL file
 
+The solid is the print alone, as it leaves the printer, and the strength of that means nothing unless the drives sit clamped in it: a clamp's wall is
+thin because a drive fills it, so nothing is to be made thicker, or judged, by the empty solid (`fe_prints`).
+
 A piece is drawn of many solids - bands, blocks, ribs - laid into each other, told as triangles. A print is one: `solids` finds each
 again by its triangles (`primitives.remembered` keeps what they were told of), wherever the drawing turned or mirrored it, and `whole`
 fuses them. A corner in a layer is an edge up through the layers whose two faces' traces in one turn more than TURN: outward

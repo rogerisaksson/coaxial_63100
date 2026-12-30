@@ -7,6 +7,9 @@ enforce 45-deg self-support layer by layer (or `extruded` columns, each keeping 
 solve, and `shaped` caches under `.cache/topo` the first cut whose `stood` + `propped` solid (and `surfaced_margin`)
 holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an extruded cut as its CAD solid
 (`outlined`).
+
+A print's strength means nothing unless the drives sit clamped in it: what is mounted in a bore goes in the case as `mounted` (`housed`), for
+a clamp read empty is not the clamp that is put together.
 """
 import itertools
 import math
@@ -41,24 +44,21 @@ def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=Non
     moment N mm (3,), the point mm the force acts at and the moment is about)], summed -, the `share` of what is
     its to shape that it may keep, and, `extruded`, the shape a prism up its bed: each column of voxels one
     density, a slab with its pockets through (`outlined`); `thin`, a plate a voxel through (`topo_solve.moved`); `reach` voxels a
-    density is spread over, `knee_topo.REACH` where none is told: the wider, the broader its least rib. Of the room only what hangs together with what holds it
-    is the piece's: a part cut off carries nothing. `mounted` [across, up, deep] MPa is what is mounted in the
+    density is spread over, `knee_topo.REACH` where none is told: the wider, the broader its least rib. `mounted` [across, up, deep] MPa is what is mounted in the
     piece and moves with it (`housed`): its modulus where it lies, nought elsewhere - it carries with the piece,
-    as the piece put together does, and is never the piece's to shape, to weigh or to read; of it, too, only what
-    hangs together with the piece, face to face."""
+    as the piece put together does, and is never the piece's to shape, to weigh or to read, though the two may be held by it. Of both only
+    what hangs together with what holds them, face to face, is there: a part cut off carries nothing."""
     import numpy as np
     from scipy import ndimage
-    labelled: Any = ndimage.label(room)
+    stiff = np.zeros(room.shape) if mounted is None else np.where(room, 0.0, np.asarray(mounted, float))
+    every = room | (stiff > 0.0)
+    labelled: Any = ndimage.label(every)
     parts = np.asarray(labelled[0], dtype=np.int64)
-    room = np.isin(parts, np.unique(parts[held & room & (parts > 0)]))
-    out: dict[str, Any] = {'name': name, 'room': room, 'kept': kept & room, 'held': held & room, 'loads': loads, 'h': float(h),
-           'share': float(share), 'extruded': bool(extruded), 'thin': bool(thin), 'reach': float(reach or kt.REACH)}
-    if mounted is not None:
-        stiff = np.where(room, 0.0, np.asarray(mounted, float))
-        joined: Any = ndimage.label(room | (stiff > 0.0))
-        parts = np.asarray(joined[0], dtype=np.int64)
-        out['mounted'] = np.where(np.isin(parts, np.unique(parts[room])), stiff, 0.0)
-    return out
+    hangs = np.isin(parts, np.unique(parts[held & every]))
+    room, held = room & hangs, held & hangs & every
+    out: dict[str, Any] = {'name': name, 'room': room, 'kept': kept & room, 'held': held, 'loads': loads, 'h': float(h),
+                           'share': float(share), 'extruded': bool(extruded), 'thin': bool(thin), 'reach': float(reach or kt.REACH)}
+    return out if mounted is None else dict(out, mounted=np.where(hangs, stiff, 0.0))
 
 
 def housed(off, radius, along, room, h):
@@ -82,25 +82,31 @@ def own_voxels(c, cells):
     return c['room'][at], (c['mounted'][at] if 'mounted' in c else np.zeros(len(cells)))
 
 
-def filled(drawing, way, h, fine=3, place=PLACES[0]):
+def filled(drawing, way, h, fine=3, place=PLACES[0], around=()):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] - closed faces, each turned outward - filled to
     `h`-mm voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
     the least of its corners, `place` voxels lower (`PLACES`) -, and the voxels' middles in the drawing's frame, mm: a voxel solid where half
-    the cells `fine` to its side stand inside (`insided.within`)."""
+    the cells `fine` to its side stand inside (`insided.within`). The room takes in the drawings `around` it too, and holds none of them."""
     import numpy as np
-    from tools.render import insided, roomed
+    from tools.render import roomed
     up = np.asarray(way, float)
     across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
-    cell = h / fine
-    tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T
-    corner = tris.reshape(-1, 3).min(axis=0) - h * np.asarray(place, float)
-    roomed.cells(corner, tris.reshape(-1, 3).max(axis=0), cell)
-    n = np.ceil((tris.reshape(-1, 3).max(axis=0) - corner) / h).astype(int)
-    solid = insided.within(tris - corner, cell, tuple(fine * n))
-    room = solid.reshape(n[0], fine, n[1], fine, n[2], fine).mean(axis=(1, 3, 5)) >= 0.5
+    ends = 1e3 * np.concatenate([np.array([tri for tri, _c in some], float).reshape(-1, 3) for some in (drawing, *around)]) @ turn.T
+    corner = ends.min(axis=0) - h * np.asarray(place, float)
+    roomed.cells(corner, ends.max(axis=0), h / fine)
+    room = standing(drawing, turn, corner, h, tuple(np.ceil((ends.max(axis=0) - corner) / h).astype(int)), fine)
     middles = (corner + (np.indices(room.shape).transpose(1, 2, 3, 0) + 0.5) * h) @ turn
     return room, turn, corner, (middles[..., 0], middles[..., 1], middles[..., 2])
+
+
+def standing(drawing, turn, corner, h, shape, fine=3):
+    """[`shape`] bool: which `h`-mm voxels of a room (its `turn`, its low `corner` mm: `filled`'s) a `drawing`'s closed faces hold."""
+    import numpy as np
+    from tools.render import insided
+    a, b, c = shape
+    tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T - corner
+    return insided.within(tris, h / fine, (fine * a, fine * b, fine * c)).reshape(a, fine, b, fine, c, fine).mean(axis=(1, 3, 5)) >= 0.5
 
 
 def printed(x):
