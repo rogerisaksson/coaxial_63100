@@ -238,7 +238,7 @@ def test_the_robots_legs_levelled_to_its_arms(report):
 def test_the_truss_meets_the_robots_weight_and_squeezes_nothing(report):
     """`fours.truss` on the robot's levelled pronograde stance under its weight: the wrench met to 1e-9, every edge
     squeezed 0 N as told; its legs' share its centre's place alone, the same to 1e-9 N under its drives' held torques as
-    the metric (`heat.held`: arms 22.3 N m, legs 43.0); the scramble's 32 N wedge on all six edges, its hands a riser
+    the metric (`heat.held`: arms 22.8 N m, legs 45.0); the scramble's 32 N wedge on all six edges, its hands a riser
     up."""
     import numpy as np
     from machine.body import figure, heat, legged

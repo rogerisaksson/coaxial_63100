@@ -8,10 +8,10 @@ The candidate of record, laid in `machine/body/drives.py` and written by
 
 | type | drives | motor | gearbox | inverter | stack mm | kg | peak N m | holds N m | deg/s | rotor kg m2 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| U8 | 11 | 87 x 27 mm, KV 100 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 64 | 0.73 | 108 | 42 | 960 | 0.177 |
-| MN6007/B45/coaxial_63100 | 4 | 67 x 26 mm, KV 160 | 64 mm, 1:45 | 100 mm, 100 A | 100 x 63 | 0.63 | 77 | 33 | 1024 | 0.142 |
-| MN6007/B/coaxial_63100 | 6 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 63 | 0.63 | 51 | 22 | 1536 | 0.063 |
-| MN6007/B/coaxial_63050 | 2 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 70 mm, 50 A | 71 x 63 | 0.55 | 51 | 15 | 1536 | 0.063 |
+| U8 | 11 | 87 x 27 mm, KV 100 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 64 | 0.73 | 108 | 44 | 960 | 0.177 |
+| MN6007/B45/coaxial_63100 | 4 | 67 x 26 mm, KV 160 | 64 mm, 1:45 | 100 mm, 100 A | 100 x 63 | 0.63 | 77 | 35 | 1024 | 0.142 |
+| MN6007/B/coaxial_63100 | 6 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 63 | 0.63 | 51 | 23 | 1536 | 0.063 |
+| MN6007/B/coaxial_63050 | 2 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 70 mm, 50 A | 71 x 63 | 0.55 | 51 | 17 | 1536 | 0.063 |
 
 A stack its inverter's disc, its outrunner and its gearbox on one axis; kg
 with the inverter. Peak at the gearbox's output at the inverter's amps;

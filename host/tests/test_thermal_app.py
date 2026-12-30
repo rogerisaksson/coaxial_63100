@@ -168,6 +168,20 @@ def test_the_heat_dry_loss_scales_with_bus_voltage(report, _lib):
     report.check('Heat instance with 24 V sets switching_w to 2.4 W', abs(h24.switching_w - 2.4) < 1e-6)
 
 
+def test_a_joints_switches_shed_as_its_board_has_it(report, _lib):
+    """The robot's drives' heat (`machine.body.heat`) has a joint's switches' way out as the board's own observer has a leg's
+    there: the vias under them and the heatsink's block over them. In still air's a joint's switches bound all it held."""
+    from machine.body import drives, heat, mechatronics
+    leg = thermal_app.applied(thermal.CFG, 'joint')['edges'][0]
+    report.check("a joint's switches' way out is its board's own", abs(heat.LEGS * heat.INTO_K_W / leg - 1.0) < 0.02,
+                 '%.2f K/W a leg, the board %.2f' % (heat.LEGS * heat.INTO_K_W, leg))
+    small = mechatronics.library()['inverters']['coaxial_63050']
+    report.check("a smaller board's is a longer one", heat.into_joint(small) > 1.5 * heat.INTO_K_W, '%.2f K/W' % heat.into_joint(small))
+    held = {j: heat.held(j) for j in ('left_knee', 'left_elbow')}
+    report.check('a joint is bound by its laminate or its winding, not by switches a heatsink stands on',
+                 all(node != 'switch' for _nm, node in held.values()) and held['left_knee'][0] < drives.peak('left_knee'), held)
+
+
 def test_heterogeneous_inverter_and_gearbox_derivations(report, _lib):
     """Per-inverter mounting resistance, laminate heat capacity, housekeeping and per-gearbox mesh."""
     from machine.body import dclink, drives, heat, mechatronics, thermals
@@ -221,7 +235,7 @@ def test_board_thermal_row_matches_drive_sample(report, _lib):
 
 ROSTER = (test_the_mirror_lays_what_the_c_lays, test_the_air_is_the_cs,
           test_each_application_sheds_as_its_reasons_say, test_the_stand_in_is_mounted,
-          test_the_heat_dry_loss_scales_with_bus_voltage,
+          test_the_heat_dry_loss_scales_with_bus_voltage, test_a_joints_switches_shed_as_its_board_has_it,
           test_heterogeneous_inverter_and_gearbox_derivations,
           test_board_thermal_row_matches_drive_sample)
 

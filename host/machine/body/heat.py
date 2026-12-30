@@ -49,7 +49,23 @@ SWITCHING_W = dry_loss(drives.PACK_V)
 #: Heat capacities, J/K, and thermal resistances, K/W (`inverters.toml`, `thermals.stator`).
 NODES = ('switch', 'laminate', 'stator', 'winding')
 SWITCH_J_K = float(_inv['switch_j_k'])
-LAMINATE_J_K, INTO_K_W = mechatronics.laminate_j_k(_inv, _mat), mechatronics.into_k_w(_inv, _mat)
+#: A leg's switches straight down their vias into the holder a joint's board is pressed on, K/W (thermal_app.c, THERMAL_APP_JOINT), and the legs.
+VIAS_K_W, LEGS = 4.0, 3
+
+
+def into_joint(inv):
+    """The K/W from the switches of board `inv` on a joint into its laminate: each leg's vias beside the heatsink's block off
+    their tops, whose metal is lumped in that, the legs side by side; a smaller board's more, as its still air's way is."""
+    vias, blocks = VIAS_K_W / LEGS, float(inv['heatsink']['r_switches_to_sink'])
+    return mechatronics.into_k_w(inv, _mat) / mechatronics.into_k_w(_inv, _mat) * (vias * blocks / (vias + blocks))
+
+
+def laminate_joint(inv):
+    """The J/K of the laminate of board `inv` on a joint, its heatsink's metal lumped in it."""
+    return mechatronics.laminate_j_k(inv, _mat) + float(inv['heatsink']['sink_mass_kg']) * float(_mat['aluminium_housing_j_k_kg'])
+
+
+LAMINATE_J_K, INTO_K_W = laminate_joint(_inv), into_joint(_inv)
 STATOR_J_K_DEFAULT, MOUNT_K_W_DEFAULT, CLOTH_AIR_DEFAULT = thermals.stator('left_knee')
 
 #: Each node's ceiling, C, and the FETs' junction limit over the switches by RTH_JC K/W (`inverters.toml`).
@@ -188,7 +204,7 @@ class Heat:
             else:
                 inv = invs[drives.STACKS[drives.kind(j)][2]]
                 specs.append(thermals.heat(j) + thermals.stator(j)
-                             + (drives.ratio(j), mechatronics.laminate_j_k(inv, _mat),
+                             + (drives.ratio(j), laminate_joint(inv),
                                 float(inv['housekeeping_w']), float(inv['switch_j_k'])))
         inst = cls(specs, volts=volts)
         for k, j in enumerate(names):
@@ -261,7 +277,7 @@ def held(joint, volts=None):
     inv = mechatronics.library()['inverters'][drives.STACKS[drives.kind(joint)][2]]
     kt, r, scale, _wj, winding_k_w, laminate_k_w = thermals.heat(joint)
     _sj, mount_k_w, _ca = thermals.stator(joint)
-    sw_w, into_k_w = dry_loss(volts, inv), mechatronics.into_k_w(inv, _mat)
+    sw_w, into_k_w = dry_loss(volts, inv), into_joint(inv)
     rds_ohm, shunt_ohm, house_w = float(inv['rds_ohm']), float(inv['shunt_ohm']), float(inv['housekeeping_w'])
     ceiling_c = tuple(float(x) for x in inv['ceiling_c'])
     g_ls = 1.0 / mount_k_w

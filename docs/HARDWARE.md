@@ -200,7 +200,8 @@ layouts), taken up with later fields at defaults.
   joint's still air. In
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts
   coaxially on the aluminium stator housing (`~250 J/K` body sink, `2.0 K/W` leg
-  gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias beside the plate's blocks, forced gains per
+  gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias beside the plate's blocks - `2.8` a leg,
+  `heat.into_joint` the three's -, forced gains per
   `sqrt(krpm)` `0.3` on the laminate and `0.5` on the body), while local
   clothing insulation (`thermals.CLOTH_AIR`, the build's `[cloth]`: denim on
   the legs, a cotton tee on the trunk and arms, ventilated by limb speed)
