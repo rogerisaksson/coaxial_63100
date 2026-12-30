@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """How a hand holds a bar: pulled every way, and carried through the robot's own walk.
 
-    python tools/sim/grips.py                                # the three hands (`finger.HANDS`) on four bars
+    python tools/sim/grips.py                                # the four hands (`finger.HANDS`) on five bars
     python tools/sim/grips.py --friction 0.7 --torque 4      # on something smoother, more gently
     python tools/sim/grips.py --no-spring                    # the drive stiff on its chain
 
-The bars: a mug's ear, a door's lever, a rail and a mug (BARS). Each is laid before the palm at places apart by what a hand
-misses (MISSED_M), on what bears it as a door or a table does (ARM_N_M), and let go once the hand has closed. A hold is read
-twice. Pulled, its force growing, in fourteen ways round the hand and along the bar (WAYS): what it bore as it had moved
-MOVED_M, and the least of the ways is the hold's strength. Carried, 2 kg of it or a full mug, by what the robot's left hand
-feels in the robot's own world as it walks (`shaken`: up to 7 g at a foot's landing): how far it slipped, and the most its
-chain bore over the grip's own torque. One place is one sample: the places' median and worst are told. The contacts stick and
-slide as the robot's world's do (`machine.world.stiction`).
+The bars: a mug's ear, a door's lever, a rail, a mug and a bottle (BARS). Each is laid before the palm, clear of the thumb, at
+places apart by what a hand misses (MISSED_M), on what bears it as a door or a table does (ARM_N_M), and let go once the hand
+has closed. A hold is read twice. Pulled, its force growing, in nine ways out of the hand and along the bar (WAYS): what it
+bore as it had moved MOVED_M, and the least of the ways is the hold's strength. Carried, 2 kg of it, a full mug or bottle, by
+what the robot's left hand feels in the robot's own world as it walks (`shaken`: up to 7 g at a foot's landing): how far it
+slipped, the most its chain bore over the grip's own torque, and the most the thumb's root bore. One place is one sample: the
+places' median and worst are told. The contacts stick and slide as the robot's world's do (`machine.world.stiction`).
 """
 import argparse
 import math
@@ -23,19 +23,21 @@ sys.path.insert(0, HOST)
 
 from tools.sim import finger  # noqa: E402
 
-#: What is held: a mug's ear, a door's lever, a rail and a full mug, {name: (across, m, kg)}.
-BARS = {'ear': (0.012, 2.0), 'lever': (0.022, 2.0), 'rail': (0.032, 2.0), 'mug': (0.080, 0.65)}
-#: How far the hand misses the place it aimed at, m; the place: a share of the bar's width up the palm from the knuckles, the
-#: air left before it, m.
-MISSED_M, UP_THE_PALM, AIR_M = (-0.0127, -0.0067, -0.0007, 0.0053, 0.0113), 0.25, 0.004
+#: What is held: a mug's ear, a door's lever, a rail, a full mug and a full bottle of 1.5 l, {name: (across, m, kg)}.
+BARS = {'ear': (0.012, 2.0), 'lever': (0.022, 2.0), 'rail': (0.032, 2.0), 'mug': (0.080, 0.65), 'bottle': (0.088, 1.55)}
+#: How far the hand misses the place it aimed at, (up the palm, off it) m; the place: a share of the bar's width up the palm
+#: from the knuckles, the air left before it, m.
+MISSED_M = ((-0.0127, 0.0), (-0.0067, 0.004), (-0.0007, -0.002), (0.0053, 0.006), (0.0113, 0.002))
+UP_THE_PALM, AIR_M = 0.25, 0.004
 #: A hand closes: its torque laid on over the first, all of it in the second, what bears the bar let go over the third, s.
 RISES_S, CLOSED_S, FREED_S = 0.25, 0.9, (0.55, 0.70)
 #: What bears the bar till then, N/m and N s/m; what the air and the hand's skin take of it after, N s/m and N m s/rad.
 ARM_N_M, ARM_D, DRAG, SPIN_DRAG = 800.0, 40.0, 6.0, 0.004
 #: A pull grows so fast, N/s, to so much at the most, N; a hold has moved at this, m, and is lost at that.
 PULL_N_S, MOST_N, MOVED_M, LOST_M = 900.0, 600.0, 0.002, 0.05
-#: The ways pulled: twelve round the bar, two along it.
-WAYS = tuple((0.0, math.cos(k * math.pi / 6), math.sin(k * math.pi / 6)) for k in range(12)) + ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
+#: The ways pulled: seven from the wrist's way over straight out of the palm to the fingers', two along the bar. Into the palm a
+#: bar is only set down.
+WAYS = tuple((0.0, math.cos(k * math.pi / 6), math.sin(k * math.pi / 6)) for k in range(7)) + ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
 #: The robot's walk a hold is carried through: its speed, m/s, how long it stands first and then goes, s; the weight laid on, s.
 WALK_M_S, STOOD_S, WALKED_S, LAID_S = 0.69, 0.3, 8.0, 0.15
 #: The workers side by side.
@@ -59,6 +61,7 @@ class Grip:
         self.each = torque / self.m.nu
         joint = self.m.joint('held')
         self.v, self.q, self.force = int(joint.dofadr[0]), int(joint.qposadr[0]), np.zeros(6)
+        self.thumb = [i for i in range(self.m.njnt) if self.m.joint(i).name == 'thumb']
 
     def held_at(self):
         """Where the bar's middle is, m."""
@@ -94,7 +97,7 @@ class Grip:
         return other
 
     def pressed_by(self):
-        """{what bears the bar - the palm, the first, the middle or the last phalanges -: N square on it}."""
+        """{what bears the bar - the palm, the first, the middle or the last phalanges, the thumb -: N square on it}."""
         out, force, own = {}, self.force, self.m.geom('held').id
         for c in range(self.d.ncon):
             pair = [int(g) for g in self.d.contact.geom[c]]
@@ -104,6 +107,10 @@ class Grip:
             part = self.m.body(int(self.m.geom_bodyid[sum(pair) - own])).name.split('_')[0]
             out[part] = out.get(part, 0.0) + float(force[0])
         return out
+
+    def bent(self):
+        """The moment at the thumb's root, N m, by how far it is bent; 0 on a hand without."""
+        return float(abs(self.m.jnt_stiffness[self.thumb] * self.d.qpos[self.m.jnt_qposadr[self.thumb]]).sum())
 
     def pulled(self, way):
         """The force along `way`, N, the hold bore as the bar had moved MOVED_M; MOST_N where it never did."""
@@ -127,32 +134,32 @@ class Grip:
         return float(abs(pull).max()), now
 
     def shaken_by(self, times, weight):
-        """(how far the bar slipped, m - LOST_M where it was lost -, the most the chain bore over the grip's own torque) carried
-        through `weight`, m/s2 in the hand's frame at `times`: what it weighs as the hand is shaken."""
+        """(how far the bar slipped, m - LOST_M where it was lost -, the most the chain bore over the grip's own torque, the most at
+        the thumb's root, N m) carried through `weight`, m/s2 in the hand's frame at `times`: what it weighs as the hand is shaken."""
         np, hold = self.np, self.held_copy()
         if not hold.pressed_by():
-            return LOST_M, 0.0
+            return LOST_M, 0.0, 0.0
         for i in range(round(LAID_S / finger.STEP_S)):
             hold.m.opt.gravity[:] = weight[0] * min(1.0, i * finger.STEP_S / LAID_S)
             hold.step_on(drag=0.0)
-        x0, slipped, most, speed = hold.held_at(), 0.0, 0.0, hold.d.ten_velocity.copy()
+        x0, slipped, most, bent, speed = hold.held_at(), 0.0, 0.0, 0.0, hold.d.ten_velocity.copy()
         ticks = np.arange(0.0, times[-1], finger.STEP_S)
         for g in np.stack([np.interp(ticks, times, weight[:, k]) for k in range(3)], axis=1):
             hold.m.opt.gravity[:] = g
             hold.step_on(drag=0.0)
             slipped = max(slipped, math.dist(hold.held_at(), x0))
             pull, speed = hold.on_the_chain(speed)
-            most = max(most, pull / self.each)
+            most, bent = max(most, pull / self.each), max(bent, hold.bent())
             if slipped >= LOST_M:
                 break
         hold.m.opt.gravity[:] = 0.0
-        return min(slipped, LOST_M), most
+        return min(slipped, LOST_M), most, bent
 
 
-def laid(name, missed=0.0):
-    """The bar `name` (BARS) before the palm, `missed` m up it from where the hand aimed: `finger.Held`."""
-    across, kg = BARS[name]
-    return finger.Held(across, kg, (-finger.PALM_M + UP_THE_PALM * across + missed, finger.PALM_HALF_M + 0.5 * across + AIR_M))
+def laid(name, missed=(0.0, 0.0)):
+    """The bar `name` (BARS) before the palm, `missed` m up it and off it from where the hand aimed: `finger.Held`."""
+    (across, kg), (up, off) = BARS[name], missed
+    return finger.Held(across, kg, (-finger.PALM_M + UP_THE_PALM * across + up, finger.PALM_HALF_M + 0.5 * across + AIR_M + off))
 
 
 def shaken(seconds=WALKED_S):
@@ -187,15 +194,15 @@ def _told(times, weight):
 
 
 def _read(job):
-    """(the job, its hold's strength, N, its slip in the walk, m, its chain's most): a hand, a bar, a miss, a torque, a friction
-    and whether the spring is there."""
+    """(the job, its hold's strength, N, its slip in the walk, m, its chain's most, its thumb's, N m): a hand, a bar, a miss, a
+    torque, a friction and whether the spring is there."""
     hand, bar, missed, torque, friction, spring = job
     grip = Grip(hand, laid(bar, missed), torque, friction, spring).grasped()
     return (job, grip.strength(), *grip.shaken_by(*_FELT))
 
 
 def told(torque=finger.GRIP_NM, friction=finger.SKIN, spring=True):
-    """{(hand, bar): [(strength, N, slip, m, the chain's most)] a miss} over HANDS, BARS and MISSED_M, side by side."""
+    """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's, N m)] a miss} over HANDS, BARS and MISSED_M."""
     from tools.dev import background
     jobs = [(hand, bar, missed, torque, friction, spring) for hand in finger.HANDS for bar in BARS for missed in MISSED_M]
     out: dict = {}
@@ -214,13 +221,13 @@ def main(argv=None):
     args = p.parse_args(argv)
     got = told(args.torque, args.friction, not args.no_spring)
     print('%g N m, friction %g, %d places a bar%s' % (args.torque, args.friction, len(MISSED_M), ', no spring' * args.no_spring))
-    print('%-7s %-6s %28s   %s' % ('hand', 'bar', 'strength N, median and worst', 'the walk: kept, slip mm median and worst, the chain over the grip'))
+    print('%-7s %-6s %28s   %s' % ('hand', 'bar', 'strength N, median and worst', 'the walk: kept, slip mm median and worst, the chain over the grip, the thumb N m'))
     for (hand, bar), rows in got.items():
         strengths, slips = [row[0] for row in rows], [row[1] for row in rows]
         kept = [slip for slip in slips if slip < LOST_M]
-        print('%-7s %-6s %17.0f %10.0f   %d of %d %8s %8s     x%.1f' % (
+        print('%-7s %-6s %17.0f %10.0f   %d of %d %8s %8s     x%.1f %5.1f' % (
             hand, bar, median(strengths), min(strengths), len(kept), len(rows), *('%.1f' % (1e3 * f(kept)) if kept else '-' for f in (median, max)),
-            max(row[2] for row in rows)))
+            *(max(row[k] for row in rows) for k in (2, 3))))
     return 0
 
 

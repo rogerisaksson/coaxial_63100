@@ -2,9 +2,10 @@
 """The finger of three joints on one drive (tools/sim/finger.py) and how it holds (tools/sim/grips.py).
 
 The chain's wheels, rolled one on the next, turn as the joints' shares say; its idlers stand odd, no wheel is undercut or past
-the finger it lies in; its teeth and pins bear the grip and not the drive's all, so a hand's torque is held. Pulled the way it
-holds least, it bears more than the robot's capsule on something smooth, and takes a mug the capsule loses. A blow on what it
-holds reaches its teeth through the spring before the drive, and without the spring strikes them many times over."""
+the finger it lies in; its teeth, its pins and its print bear the grip and not the drive's all, so a hand's torque is held.
+Pulled the way it holds least, it bears more than the robot's capsule on something smooth, and takes a mug the capsule loses;
+with a thumb it keeps a smooth mug too. What a grip lays on the parts is what their strength was reckoned from. A blow on what
+it holds reaches its teeth through the spring before the drive, and without the spring strikes them many times over."""
 import math
 import os
 import sys
@@ -22,8 +23,10 @@ POSTURES, SAME_RAD = 50, 1e-12
 SMOOTH, FIRM_NM = 0.7, 10.0
 #: The bars held smooth, and how many times the capsule's strength the finger has on each at the least.
 STRONGER = {'ear': 2.0, 'lever': 3.0}
-#: How many times over the members bear the grip, and how many of its weights a mug held bears any way.
-TWICE, WEIGHTS = 2.0, 3.0
+#: How many times over the members bear the grip; how many of its weights a mug held bears any way, and a smooth one by a thumb.
+TWICE, WEIGHTS, BY_THUMB = 2.0, 3.0, 10.0
+#: What a grip lays on the parts comes this near what their strength was reckoned from (`finger.OUTER_N`, `THUMB_NM`), and no more.
+NEAR = 0.6
 #: A blow as the robot's walk gives its hand (`grips.shaken`): this much for so long, one each so long, all in s; its samples.
 BLOW_M_S2, BLOW_S, EVERY_S, SHAKEN_S, SAMPLES = 60.0, 0.010, 0.2, 1.2, 10
 #: The most the chain may bear of it over the grip's torque with the spring, and what it bears without at the least.
@@ -44,6 +47,16 @@ def _rolled(h, q1, q2):
     return _passed_on(middle - q2, (f.MIDDLE, *f.IDLERS[1], f.LAST))
 
 
+def _blows():
+    """(times, s; the weight in the hand's frame, m/s2): a blow along each of the hand's axes in turn, to and fro."""
+    times = np.arange(0.0, SHAKEN_S, BLOW_S / SAMPLES)
+    weight = np.tile([0.0, -9.81, 0.0], (len(times), 1))
+    for k in range(round(SHAKEN_S / EVERY_S)):
+        into = ((times - (k + 0.5) * EVERY_S) / BLOW_S).clip(0.0, 1.0)
+        weight[:, k % 3] += (-1.0) ** k * BLOW_M_S2 * np.sin(math.pi * into)
+    return times, weight
+
+
 def test_the_wheels_turn_as_the_joints_share(report):
     """The chain rolled wheel by wheel from random postures against `finger.shares`; its wheels' counts and sizes."""
     from machine import sown
@@ -52,18 +65,18 @@ def test_the_wheels_turn_as_the_joints_share(report):
     apart = max(abs(h - sum(share * q for share, q in zip(f.shares(), (q1, q2, _rolled(h, q1, q2))))) for h, q1, q2 in postures)
     report.check("rolled one on the next, the wheels turn the hub by the joints' shares", apart < SAME_RAD, apart)
     wheels = (*f.IDLERS[0], f.MIDDLE, *f.IDLERS[1], f.LAST)
-    report.check('odd idlers between two joints, no wheel undercut, each within its finger, the hub flush with the palm',
+    report.check('odd idlers between two joints, no wheel undercut, each within its finger with a wall on either side, the hub flush with the palm',
                  all(len(some) % 2 for some in f.IDLERS) and min(wheels) >= f.LEAST_TEETH
-                 and max(map(f.tips, wheels)) + f.COVER_M <= f.HALF_M
+                 and max(map(f.tips, wheels)) + f.COVER_M <= f.HALF_M and f.FACE_M + 2.0 * f.wall() <= 2.0 * f.HALF_M
                  and math.isclose(f.knuckle() + f.tips(f.HUB) + f.COVER_M, f.PALM_HALF_M), (wheels, f.knuckle()))
 
 
 def test_its_members_bear_the_grip_and_no_more(report):
-    """The weakest tooth's root and an idler's pin twice over at the grip's torque; the drive's peak is past them."""
+    """Every member, of steel and of print, twice over at the grip's torque; the drive's peak is past them."""
     from machine.body import drives
     from tools.sim import finger as f
     margins = {member: may / got for member, (got, may) in f.stressed(f.GRIP_NM).items()}
-    report.check("the teeth and the pins bear the grip's torque twice over", min(margins.values()) >= TWICE, margins)
+    report.check("the teeth, the pins and the print bear the grip's torque twice over", min(margins.values()) >= TWICE, margins)
     report.check("the drive's all is past what they bear: the hand's torque is to be held",
                  f.GRIP_NM < f.most_nm() < drives.peak('left_gripper'), (f.most_nm(), drives.peak('left_gripper')))
 
@@ -80,14 +93,18 @@ def test_it_holds_by_its_shape(report):
                  mug['geared'] >= WEIGHTS * weight and mug['mitten'] == 0.0, (mug, weight))
 
 
-def _blows():
-    """(times, s; the weight in the hand's frame, m/s2): a blow along each of the hand's axes in turn, to and fro."""
-    times = np.arange(0.0, SHAKEN_S, BLOW_S / SAMPLES)
-    weight = np.tile([0.0, -9.81, 0.0], (len(times), 1))
-    for k in range(round(SHAKEN_S / EVERY_S)):
-        into = ((times - (k + 0.5) * EVERY_S) / BLOW_S).clip(0.0, 1.0)
-        weight[:, k % 3] += (-1.0) ** k * BLOW_M_S2 * np.sin(math.pi * into)
-    return times, weight
+def test_a_thumb_keeps_a_smooth_mug(report):
+    """The grip's own torque on a smooth mug, with the thumb and without; what the grips lay on the parts by what was reckoned with."""
+    from tools.sim import finger as f, grips
+    smooth = {hand: grips.Grip(hand, grips.laid('mug'), friction=SMOOTH).grasped().strength() for hand in ('geared', 'thumbed')}
+    weight = grips.BARS['mug'][1] * 9.81
+    report.check('a smooth mug bears ten of its weights any way by the thumb, and is lost without',
+                 smooth['thumbed'] >= BY_THUMB * weight and smooth['geared'] < weight, (smooth, weight))
+    levers = [grips.Grip('geared', grips.laid('lever', missed)).grasped().pressed_by() for missed in grips.MISSED_M]
+    outer = max(by.get('f2', 0.0) + by.get('f3', 0.0) for by in levers) / f.FINGERS / f.GRIP_NM
+    _slipped, _chain, root = grips.Grip('thumbed', grips.laid('bottle')).grasped().shaken_by(*_blows())
+    report.check('what a grip lays on the outer phalanges, and a blow at the root of the thumb, is what their strength was reckoned from',
+                 NEAR * f.OUTER_N <= outer <= f.OUTER_N and NEAR * f.THUMB_NM <= root / f.GRIP_NM <= f.THUMB_NM, (outer, root))
 
 
 def test_the_spring_spares_the_teeth(report):
@@ -100,7 +117,7 @@ def test_the_spring_spares_the_teeth(report):
 
 
 ROSTER = (test_the_wheels_turn_as_the_joints_share, test_its_members_bear_the_grip_and_no_more, test_it_holds_by_its_shape,
-          test_the_spring_spares_the_teeth)
+          test_a_thumb_keeps_a_smooth_mug, test_the_spring_spares_the_teeth)
 
 
 def main(argv=None):

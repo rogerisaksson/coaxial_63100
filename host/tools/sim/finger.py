@@ -15,9 +15,13 @@ on. One force goes along the teeth of the whole chain, the hub's torque over its
 a spring (SERIES): the drive's rotor, 0.063 kg m2 at the knuckle, was stiff on the chain else, and a bar that rattled in the
 robot's walk struck the teeth with 17 times the grip's torque. A weak spring a joint opens the finger.
 
-Three hands are laid here on one palm (`model`): `mitten`, the robot's as it stands, one capsule on one joint, let turn;
-`stiff`, the new fingers with their curl fixed and no gear; `geared`. From the first to the second is the shape, from the
-second to the third the chain alone. How they hold: tools/sim/grips.py.
+The wheels and their pins are steel; the phalanges and the palm with its thumb are printed, PAHT-CF, each on its side, so that
+what bends it goes along its layers. A phalanx is a channel: a wall either side of the wheels, a floor to what is held. At the
+middle joint two phalanges' walls lap, half a wall each; the last wheel is one piece with its journals and a tang into the tip.
+
+Four hands are laid here on one palm (`model`): `mitten`, the robot's as it stands, one capsule on one joint, let turn;
+`stiff`, the new fingers with their curl fixed and no gear; `geared`; and `thumbed`, a post on the palm's heel besides. From one
+to the next is the shape, the chain and the thumb alone. How they hold: tools/sim/grips.py.
 """
 import math
 import os
@@ -29,12 +33,13 @@ sys.path.insert(0, HOST)
 
 #: The teeth's module and the wheels' face, m; the hub's teeth, the middle joint's wheel's and the last's; the idlers' in the
 #: first phalanx and in the second. A wheel under LEAST_TEETH, its profile shifted, is undercut to nothing.
-MODULE_M, FACE_M, HUB, MIDDLE, LAST, LEAST_TEETH = 0.4e-3, 10e-3, 50, 26, 13, 13
+MODULE_M, FACE_M, HUB, MIDDLE, LAST, LEAST_TEETH = 0.4e-3, 8.5e-3, 50, 26, 13, 13
 IDLERS = ((20, 20, 20), (13, 13, 13))
-#: The steel pins the wheels run on, across, m; what covers a wheel's tips, m.
-PIN_M, COVER_M = 2.5e-3, 0.5e-3
-#: The Lewis form factor of a tooth of 20 deg pressure on a wheel of LAST teeth, the chain's weakest (Shigley's table).
-LEWIS = 0.261
+#: The steel pins, across, m: the idlers' and the middle joint's; what covers a wheel's tips, m.
+PIN_M, LAP_PIN_M, COVER_M = 2.5e-3, 4e-3, 0.5e-3
+#: The teeth's pressure angle, deg, and the Lewis form factor of such a tooth on a wheel of LAST teeth, the chain's weakest
+#: (Shigley's table).
+PRESSURE_DEG, LEWIS = 20.0, 0.261
 #: The fingers, side by side; their half depth, m; the last phalanx from its joint to its tip, m (Buchholz' share of a hand of
 #: 0.16 m, as the robot's is); the phalanges' weights, kg.
 FINGERS, HALF_M, TIP_M, PHALANX_KG = 4, 7.5e-3, 15.5e-3, (0.012, 0.007, 0.004)
@@ -47,13 +52,20 @@ SERIES, SERIES_D = 8.6, 0.07
 CURL = (40.0, 25.0)
 #: The palm: from the wrist to the knuckles and its half thickness, m. One joint alone turns till it meets it, deg.
 PALM_M, PALM_HALF_M, ALONE_DEG = 0.086, 0.012, 150.0
+#: The thumb, a post that no drive turns: how far from the wrist it stands on the palm, how high and how thick by half, m, and
+#: how far it leans to the fingers, deg - of six the place and the lean a mug and a bottle were hardest to pull out by -; how
+#: soon its print stills as it bends, s: its damping over its stiffness.
+THUMB_AT_M, THUMB_M, THUMB_HALF_M, THUMB_LEAN_DEG, STILLED_S = 0.016, 0.065, 0.010, 10.0, 0.001
+#: What a N m of grip lays on the parts at the most, over what is held (`grips.BARS`): N on a finger's two outer phalanges as it
+#: is gripped, and N m at the thumb's root as it is carried through the robot's walk.
+OUTER_N, THUMB_NM = 11.0, 0.5
 #: The grip's torque, all fingers', N m, and the fastest a hand closes, rad/s.
 GRIP_NM, PACE = 6.0, 6.0
 #: The skin's friction at rest (the robot's hands' in `machine.body.mjcf`); the contacts' time constant, s, and impedance.
 SKIN, CONTACT_S, IMPEDANCE = 1.0, 0.002, '0.98 0.999 0.0005'
 #: A step, s: at a quarter of it every hold reads the same.
 STEP_S = 0.0005
-HANDS = ('mitten', 'stiff', 'geared')
+HANDS, CHAINED = ('mitten', 'stiff', 'geared', 'thumbed'), ('geared', 'thumbed')
 #: Half a bar's length, m.
 BAR_HALF_M = 0.06
 
@@ -93,13 +105,42 @@ def along(torque):
     return torque / FINGERS / (0.5 * MODULE_M * HUB)
 
 
+def wall():
+    """What a printed wall is thick at the least, m (`materials.toml`): a phalanx's two, a wheel's face between them."""
+    from machine.body import mechatronics
+    return float(mechatronics.materials()['print_wall_m'])
+
+
+def _channel():
+    """The section modulus of a phalanx, m3: two walls as deep as the finger and a floor between them, on one side."""
+    deep, thick = 2.0 * HALF_M, wall()
+    walls, floor, off = 2.0 * thick * deep, FACE_M * thick, HALF_M - 0.5 * thick
+    middle = floor * off / (walls + floor)                                              # known(the parts' middle by their areas)
+    inertia = walls * (deep ** 2 / 12.0 + middle ** 2) + floor * (thick ** 2 / 12.0 + (off - middle) ** 2)      # known(Steiner)
+    return inertia / (HALF_M + middle)
+
+
+def _round(across):
+    """The section modulus of a round bar, m3."""
+    return math.pi * across ** 3 / 32.0                                                 # known(a round section's)
+
+
 def stressed(torque):
-    """{member: (its stress, what it may bear), MPa} as the hand grips with `torque`: the weakest tooth's root and an idler's
-    pin, its two meshes' forces one way, borne at both ends."""
+    """{member: (its stress, what it may bear), MPa} as the hand grips with `torque`. Of steel the weakest tooth's root and an
+    idler's pin, its two meshes' forces one way, borne at both ends. Of the print the walls that pin bears on; the half walls at
+    the middle joint, which bear the teeth's force on its wheel and what presses the phalanges past it; a phalanx bent by all of
+    its finger's torque; and the thumb's root."""
+    from machine.body import structural
     from tools.render import hip_laid
-    root = along(torque) / (FACE_M * MODULE_M * LEWIS)
-    bent = (2.0 * along(torque) * FACE_M / 8.0) / (math.pi * PIN_M ** 3 / 32.0)        # known(a beam's moment under an even load, a round pin's modulus)
-    return {'tooth': (1e-6 * root, hip_laid.ROOT_MPA), 'pin': (1e-6 * bent, hip_laid.YIELD_MPA)}
+    force, printed = along(torque), structural.PAHT_CF[2]
+    lapped = force / math.cos(math.radians(PRESSURE_DEG)) + OUTER_N * torque
+    rows = {'tooth': (force / (FACE_M * MODULE_M * LEWIS), hip_laid.ROOT_MPA),
+            'pin': (2.0 * force * FACE_M / 8.0 / _round(PIN_M), hip_laid.YIELD_MPA),      # known(a beam's moment under an even load)
+            'wall': (force / (PIN_M * wall()), printed),
+            'lap': (lapped / (LAP_PIN_M * wall()), printed),
+            'phalanx': (torque / FINGERS / _channel(), printed),
+            'thumb': (THUMB_NM * torque / _round(2.0 * THUMB_HALF_M), printed)}
+    return {member: (1e-6 * got, may) for member, (got, may) in rows.items()}
 
 
 def most_nm():
@@ -148,12 +189,28 @@ def _mitten():
         -PALM_M, knuckle(), _joint('q1_0', ALONE_DEG, OPENS[0]), near[1], far[1], half, sum(PHALANX_KG))
 
 
+def _thumb(across):
+    """The post on the palm's heel, bent at its root as its print bends (`structural.PAHT_CF`) where a bar `across` m touches it."""
+    from machine.body import structural
+    lean, touched = math.radians(THUMB_LEAN_DEG), min(THUMB_M, 0.5 * across)
+    stiff = 3.0 * 1e9 * structural.PAHT_CF[0] * _round(2.0 * THUMB_HALF_M) * THUMB_HALF_M / touched     # known(a cantilever's)
+    return ('<body name="thumb" pos="0 %g %g"><joint name="thumb" type="hinge" axis="-1 0 0" stiffness="%g" damping="%g"/>'
+            '<geom type="capsule" fromto="0 0 0 0 %g %g" size="%g"/></body>' % (
+                -THUMB_AT_M, PALM_HALF_M, stiff, STILLED_S * stiff, -THUMB_M * math.sin(lean), THUMB_M * math.cos(lean), THUMB_HALF_M))
+
+
+def clear(across, high):
+    """How far up the palm, m, the middle of a bar `across` m lies clear of the thumb, `high` m over the palm's face."""
+    lean = math.radians(THUMB_LEAN_DEG)
+    return -THUMB_AT_M - (0.5 * across + THUMB_HALF_M + high * math.sin(lean)) / math.cos(lean)
+
+
 def _driven(hand, k, count, torque, spring):
     """(the `k`th finger's rotor, its chain's tendon, its motor) of `count`: the rotor on the chain through the spring, or on the
     chain itself where `spring` is not."""
     each = FINGERS / count
     drag, turning = torque / count / PACE, rotor() / count
-    coefs = ''.join('<joint joint="q%d_%d" coef="%g"/>' % (i + 1, k, share) for i, share in enumerate(shares() if hand == 'geared' else (1.0,)))
+    coefs = ''.join('<joint joint="q%d_%d" coef="%g"/>' % (i + 1, k, share) for i, share in enumerate(shares() if hand in CHAINED else (1.0,)))
     if not spring:
         return '', '<fixed name="chain%d" armature="%g" damping="%g">%s</fixed>' % (k, turning, drag, coefs), '<motor tendon="chain%d"/>' % k
     body = ('<body name="rotor%d" pos="0 0.1 -0.1"><joint name="h%d" type="hinge" axis="-1 0 0" damping="%g" armature="%g"/>'
@@ -165,10 +222,13 @@ def _driven(hand, k, count, torque, spring):
 
 def model(hand, held, torque=GRIP_NM, friction=SKIN, spring=True):
     """MuJoCo's model of the `hand` (HANDS) about what is `held` (`Held`), driven with `torque`, N m, its palm still: y along the
-    hand from the fingers to the wrist, z out of the palm; no gravity but what is laid on (`grips.Grip.shaken_by`)."""
+    hand from the fingers to the wrist, z out of the palm; no gravity but what is laid on (`grips.Grip.shaken_by`). Laid further up
+    the palm than the thumb lets it, a bar lies against the thumb."""
     from machine import libm_bound
     count = 1 if hand == 'mitten' else FINGERS
-    fingers = _mitten() if hand == 'mitten' else ''.join(_finger(k, hand == 'geared') for k in range(count))
+    thumbed, (up, high) = hand == 'thumbed', held.at
+    up = min(up, clear(held.across, high - PALM_HALF_M)) if thumbed else up
+    fingers = _mitten() if hand == 'mitten' else ''.join(_finger(k, hand in CHAINED) for k in range(count))
     rotors, tendons, motors = zip(*(_driven(hand, k, count, torque, spring) for k in range(count)))
     own = [body for body in ('palm', *('f%d_%d' % (i, k) for k in range(count) for i in (1, 2, 3) if count > 1 or i == 1))]
     apart = ''.join('<exclude body1="%s" body2="%s"/>' % (a, b) for n, a in enumerate(own) for b in own[n + 1:]
@@ -180,8 +240,8 @@ def model(hand, held, torque=GRIP_NM, friction=SKIN, spring=True):
         '%s</body><body name="held" pos="0 %g %g"><freejoint name="held"/><geom name="held" type="cylinder" size="%g %g" euler="0 90 0" mass="%g"/>'
         '</body>%s</worldbody><tendon>%s</tendon><actuator>%s</actuator><contact>%s</contact></mujoco>' % (
             STEP_S, CONTACT_S, IMPEDANCE, friction, CONTACT_S, IMPEDANCE, FINGERS * HALF_M, 0.5 * PALM_M, PALM_HALF_M, -0.5 * PALM_M,
-            tips(HUB) + COVER_M, FINGERS * HALF_M, -PALM_M, knuckle(), fingers, *held.at, 0.5 * held.across, BAR_HALF_M, held.kg,
-            ''.join(rotors), ''.join(tendons), ''.join(motors), apart))
+            tips(HUB) + COVER_M, FINGERS * HALF_M, -PALM_M, knuckle(), fingers, up, high, 0.5 * held.across, BAR_HALF_M, held.kg,
+            ''.join(rotors) + _thumb(held.across) * thumbed, ''.join(tendons), ''.join(motors), apart))
 
 
 def main():
@@ -190,7 +250,7 @@ def main():
     print('phalanges %.1f, %.1f, %.1f mm; the hub %.1f mm over its tips; torques 1 : %.2f : %.2f' % (
         1e3 * first, 1e3 * second, 1e3 * tip, 1e3 * 2.0 * tips(HUB), *shares()[1:]))
     for member, (got, may) in stressed(GRIP_NM).items():
-        print('%-6s %5.0f MPa of %3.0f at the grip\'s %g N m: x%.1f' % (member, got, may, GRIP_NM, may / got))
+        print('%-7s %5.0f MPa of %3.0f at the grip\'s %g N m: x%.1f' % (member, got, may, GRIP_NM, may / got))
     print('the hand bears %.0f N m at the most' % most_nm())
     return 0
 

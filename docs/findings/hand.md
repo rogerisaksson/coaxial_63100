@@ -1,4 +1,4 @@
-# The hand: a finger of three joints on one drive
+# The hand: fingers of three joints on one drive, and a thumb
 
 `tools/sim/finger.py` has the mechanism, its sizes and strength, `tools/sim/grips.py` how it holds;
 `tests/test_finger.py` keeps both. The thought is a film's (Mishima and Ozawa, a finger with gears in
@@ -23,33 +23,64 @@ The robot's hand is a ball of 30 mm and one capsule of 14 mm on one joint, and t
 - A spring of 8.6 N m/rad a finger stands between the drive and the chain. The drive's rotor is 0.063 kg m2
   at the knuckle; stiff on the chain, what rattled in the hand struck the teeth with up to 34 times the
   grip's torque, with the spring 1.5 at the most.
-- The teeth's roots bear 144 MPa of 500 at a grip of 6 N m, the idlers' pins 244 of 650. The hand bears
-  16 N m; its drive gives three times that, so its torque is to be held.
+
+## The thumb
+
+- A post on the palm's heel, turned by no drive: 16 mm from the wrist, 65 mm high, 20 thick, leaning 10
+  deg to the fingers. Without one nothing stands against the fingers, and what is wide goes.
+- Of six places and leans it is the one a mug and a bottle were hardest to pull out by, two neighbours
+  within 5 N. At 12 mm from the wrist the fingertips and the thumb alone pinch a mug, and 49 N takes it.
+- The thumb bends as its print does. Held rigid, the model wedged a mug between thumb and palm with 600 N
+  and more, from a mug that came to the palm at 0.08 m/s.
+
+## Steel and print
+
+The wheels and their pins are steel. The phalanges and the palm with its thumb are printed, PAHT-CF,
+lying on their sides, so that what bends them goes along their layers. The wheels' face is 8.5 mm, and
+with a printed wall of 3 mm on either side it fits a finger of 15. At the middle joint two phalanges'
+walls lap, half a wall each, on a pin of 4 mm; the last wheel, too small for that, is to be one piece
+with its journals and a tang into the tip. At a grip of 6 N m:
+
+| | bears, MPa | may bear |
+| --- | --- | --- |
+| a tooth's root, steel | 169 | 500 |
+| an idler's pin, steel | 208 | 650 |
+| the walls that pin lies in, printed | 20 | 50 |
+| the lapped walls, printed | 19 | 50 |
+| a phalanx, printed | 5 | 50 |
+| the thumb's root, printed, in the walk | 4 | 50 |
+
+The walls go first, at 15 N m, or 10 at the tree's margin of 1.5. The drive gives five times that, so
+its torque is to be held.
 
 ## How it holds
 
-6 N m, five places a bar 12 mm either way. Strength: the pull, N, of fourteen ways, that moves the bar
-2 mm the easiest; the median. The walk: the robot's own at 0.69 m/s laid on 2 kg, or a mug of 0.65 -
-its hand feels up to 7 g at a landing -: how many of five stayed.
+6 N m, five places a bar 12 mm either way and up to 10 off the palm. Strength: the pull, N, of nine ways
+out of the hand and along the bar, that moves the bar 2 mm the easiest; the median. The walk: the robot's
+own at 0.69 m/s laid on 2 kg, a full mug of 0.65 or a full bottle of 1.55 - its hand feels up to 7 g at a
+landing -: how many of five stayed.
 
-| | ear 12 mm | lever 22 | rail 32 | mug 80 |
-| --- | --- | --- | --- | --- |
-| today's capsule, let turn | 67 N, 5 | 65 N, 3 | 57 N, 0 | 0 N, 0 |
-| four stiff fingers, no gear | 90 N, 5 | 153 N, 5 | 125 N, 5 | 38 N, 0 |
-| four geared fingers | 130 N, 5 | 155 N, 5 | 133 N, 5 | 32 N, 4 |
-| capsule, friction 0.7 | 40 N, 2 | 30 N, 0 | 20 N, 0 | 0 N, 0 |
-| stiff, friction 0.7 | 50 N, 5 | 130 N, 5 | 96 N, 5 | 0 N, 0 |
-| geared, friction 0.7 | 125 N, 5 | 137 N, 5 | 87 N, 5 | 0 N, 0 |
+| | ear 12 mm | lever 22 | rail 32 | mug 80 | bottle 88 |
+| --- | --- | --- | --- | --- | --- |
+| today's capsule, let turn | 81 N, 5 | 68 N, 1 | 60 N, 0 | 0 N, 0 | 0 N, 0 |
+| four stiff fingers, no gear | 96 N, 5 | 153 N, 5 | 126 N, 5 | 30 N, 0 | 0 N, 0 |
+| four geared fingers | 126 N, 5 | 156 N, 5 | 131 N, 5 | 29 N, 2 | 0 N, 0 |
+| geared, and the thumb | 126 N, 5 | 156 N, 5 | 131 N, 5 | 130 N, 5 | 123 N, 5 |
+| capsule, friction 0.7 | 41 N, 4 | 33 N, 1 | 20 N, 0 | 0 N, 0 | 0 N, 0 |
+| stiff, friction 0.7 | 54 N, 5 | 130 N, 5 | 96 N, 5 | 0 N, 0 | 0 N, 0 |
+| geared, friction 0.7 | 122 N, 5 | 137 N, 5 | 83 N, 5 | 0 N, 0 | 0 N, 0 |
+| geared, the thumb, friction 0.7 | 122 N, 5 | 137 N, 5 | 83 N, 5 | 116 N, 5 | 112 N, 5 |
 
-- Much of the gain over the capsule is the shape: four fingers a hand wide. The chain's own is a thin bar,
-  held by the finger's shape where the stiff ones hold by friction: 125 N to 50 on something smooth.
+- Much of the gain over the capsule on a bar is the shape: four fingers a hand wide. The chain's own is a
+  thin bar, held by the finger's shape where the stiff ones hold by friction: 122 N to 54 on something smooth.
 - A stiff hand made for one size beats it there: curled 70 and 45 deg it bore 243 N at 22 mm - and lost
   every mug.
-- A mug wants 10 N m: then all five stay through the walk, for both. At friction 0.7 no hand here keeps
-  it: nothing stands against the fingers. A thumb would.
+- A mug and a bottle are the thumb's: it touches no bar, and without it a smooth one goes at any place.
+  Neither slipped more than 3.3 mm through the walk.
 
 ## Not shown yet
 
-The bar is round and straight, the hand's palm flat; the fingers share the drive's torque evenly, by
-whatever divides it; the hand's own turning in the walk is left out, its acceleration alone laid on. The
-robot's own model still has the capsule.
+Nothing here is ready to print. Not drawn: the bearings, the covers, the last wheel's tang in the tip,
+what divides the drive's torque evenly over four fingers. What is held is round and straight, the palm
+flat; the hand's own turning in the walk is left out, its acceleration alone laid on. The robot's own
+model still has the capsule.
