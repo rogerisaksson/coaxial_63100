@@ -265,8 +265,8 @@ def asked_first_and_waited_for_by_none(report, seeds):
     many = [dict(runs[0], id=100 + k) for k in range(2 * run_tidy.MOST)]
     report.check('a cancelled run is deleted half an hour after it ended, the oldest first, so many a call at most; a red, '
                  'a green, a young and a running one are kept',
-                 run_tidy.spent(runs, now) == [5, 1] and len(run_tidy.spent(many, now)) == run_tidy.MOST
-                 and run_tidy.KEEP_S == 1800.0, run_tidy.spent(runs, now))
+                 list(run_tidy.spent(runs, now)) == [5, 1] and len(list(run_tidy.spent(many, now))) == run_tidy.MOST
+                 and run_tidy.KEEP_S == 1800.0, list(run_tidy.spent(runs, now)))
     _wired(report)
 
 

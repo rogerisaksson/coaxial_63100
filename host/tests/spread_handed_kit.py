@@ -77,3 +77,27 @@ def test_a_red_job_stops_the_run(report):
     begun = 'run: python host/tools/dev/stopped.py ${{ strategy.job-index }} ${{ strategy.job-total }}'
     report.check('every job of suites and the firmware\'s looks', gate.count(begun) == 3 and gate.count(
         '      - if: ${{ !inputs.measure }}\n        ' + begun) == 3, gate.count(begun))
+
+
+def test_a_stopped_red_gate_is_kept(report):
+    """`tools.dev.run_tidy`: a gate stopped at its first red reads cancelled, as one superseded does; its red job tells it, and it
+    stays, its log the evidence - however many of them lie before the others."""
+    import datetime
+    import time
+    from unittest import mock
+    from tools.dev import github, run_tidy
+    red, plain, gone = run_tidy.MOST + 5, 2, []
+    runs = [{'id': k, 'status': 'completed', 'conclusion': 'cancelled', 'updated_at': datetime.datetime.fromtimestamp(
+        time.time() - 2 * run_tidy.KEEP_S + k, datetime.timezone.utc).isoformat()} for k in range(red + plain)]
+
+    def asked(method, path, _token, body=None):
+        """GitHub's list, a run's jobs - the first runs' with a red among them - or a run gone."""
+        parts = path.partition('?')[0].split('/')
+        if method == 'DELETE':
+            return gone.append(int(parts[-1]))
+        if parts[-1] == 'jobs':
+            return {'jobs': [{'name': 'a', 'conclusion': 'cancelled'}] + [{'name': 'b', 'conclusion': 'failure'}] * (int(parts[-2]) < red)}
+        return {'workflow_runs': runs}
+    with mock.patch.object(github, 'asked', asked), mock.patch.dict(os.environ, GITHUB_REPOSITORY='a/b', GITHUB_TOKEN='t'):
+        code = run_tidy.main()
+    report.check('a cancelled run with a red job stays, the others go', code == 0 and gone == [red, red + 1], gone)

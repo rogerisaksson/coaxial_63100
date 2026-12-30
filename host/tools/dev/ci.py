@@ -28,7 +28,7 @@ import subprocess
 import sys
 import textwrap
 
-from tools.dev import machine_detector, spread
+from tools.dev import machine_detector, spread, stopped
 from tools.dev.pythons import WORKFLOW
 from tools.dev.suites import ROOT
 
@@ -127,10 +127,12 @@ def measured(tail, machine=machine_detector.X86):
     return out
 
 
-def told(runs):
-    """Of finished runs, the newest first, the newest that ended green or red - a cancelled one tells
-    neither -; None where none did."""
-    return next((run for run in runs if run.get('conclusion') in ('success', 'failure')), None)
+def told(runs, jobs_of=lambda _run: ()):
+    """Of finished runs, the newest first, the newest that ended green or red: one stopped at its first red reads cancelled,
+    and is red by its jobs, asked of `jobs_of` (`stopped.red`); one cancelled with none red tells neither. None where none did."""
+    ended = ({**run, 'conclusion': stopped.RED} if run.get('conclusion') == 'cancelled' and stopped.red(jobs_of(run)) else run
+             for run in runs)
+    return next((run for run in ended if run.get('conclusion') in ('success', stopped.RED)), None)
 
 
 def last():
@@ -140,7 +142,8 @@ def last():
     run = None
     for workflow in (WORKFLOW, JOBS['host']):
         run = told(_gh('run', 'list', '--branch', BRANCH, '--workflow', workflow, '--status', 'completed',
-                       '--event', 'push', '--limit', '10', '--json', 'conclusion,headSha') or [])
+                       '--event', 'push', '--limit', '10', '--json', 'conclusion,headSha,databaseId') or [],
+                   lambda run: (_gh('run', 'view', str(run['databaseId']), '--json', 'jobs') or {}).get('jobs', ()))
         if run is not None:
             break
     if run is None:

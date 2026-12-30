@@ -71,6 +71,9 @@ def test_a_tail_tells_the_runner_s_work(report):
             {'conclusion': 'success', 'headSha': 'c'}]
     report.check('the newest run that ended green or red, a cancelled one passed over; none of none',
                  (ci.told(runs) or {}).get('headSha') == 'b' and ci.told(runs[:1]) is None, ci.told(runs))
+    stopped = ci.told(runs, lambda run: [{'name': 'linux', 'conclusion': 'failure'}] * (run['headSha'] == 'a'))
+    report.check('one stopped at its first red reads cancelled, and is told red by its job',
+                 stopped == {'conclusion': 'failure', 'headSha': 'a'}, stopped)
 
 
 #: A cut job's time, s; how long a job is run again while its cut came before it was up, s by hand - in a relay's job

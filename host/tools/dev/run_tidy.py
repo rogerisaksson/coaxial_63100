@@ -5,16 +5,18 @@
 
 A run cancelled - superseded by a newer push, stopped by hand - tells nothing a later run does not, and stands in
 the list as noise. One is spent KEEP_S after it ended. A red run is never deleted: its log is the evidence of what
-failed. Each run is judged by its own fields as listed and deleted alone, the oldest first, MOST a call at most,
-each said. GitHub not answering deletes nothing and never fails the gate. Standard library alone.
+failed; one stopped at its first red (stopped.py) reads cancelled too, and its red job tells it. Each run is judged by
+its own fields as listed and by its jobs, and deleted alone, the oldest first, MOST a call at most, each said. GitHub not
+answering deletes nothing and never fails the gate. Standard library alone.
 """
 import datetime
+import itertools
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import github  # noqa: E402
+from tools.dev import github, stopped  # noqa: E402
 
 #: How long a cancelled run is kept after it ended, s: half an hour, past the twenty minutes a whole run takes.
 KEEP_S = 1800.0
@@ -28,11 +30,12 @@ def ended_s(run):
     return datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00')).timestamp() if stamp else 0.0
 
 
-def spent(runs, now_s):
-    """The ids of `runs` to delete, the oldest first: completed, cancelled, ended KEEP_S ago or more; MOST at most."""
+def spent(runs, now_s, red=lambda _run_id: False):
+    """The ids of `runs` to delete, the oldest first: completed, cancelled, ended KEEP_S ago or more, none that `red` tells
+    stopped at a red job, each asked in its turn; MOST at most."""
     ended = sorted((ended_s(run), int(run['id'])) for run in runs
                    if run.get('status') == 'completed' and run.get('conclusion') == 'cancelled')
-    return [run_id for at, run_id in ended if 0.0 < at <= now_s - KEEP_S][:MOST]
+    return itertools.islice((run_id for at, run_id in ended if 0.0 < at <= now_s - KEEP_S and not red(run_id)), MOST)
 
 
 def main():
@@ -41,10 +44,15 @@ def main():
         print('run_tidy: GITHUB_REPOSITORY and GITHUB_TOKEN tell where and by whom', file=sys.stderr)
         return 2
     now_s = datetime.datetime.now(datetime.timezone.utc).timestamp()
+
+    def red(run_id):
+        """Whether a job of the run `run_id` ended red."""
+        jobs = '/repos/%s/actions/runs/%d/jobs?per_page=%d' % (repo, run_id, github.PER_PAGE)
+        return bool(stopped.red(github.asked('GET', jobs, token)['jobs']))
     try:
         runs = github.asked('GET', '/repos/%s/actions/runs?status=cancelled&per_page=%d' % (repo, github.PER_PAGE),
                             token)['workflow_runs']
-        for run_id in spent(runs, now_s):
+        for run_id in spent(runs, now_s, red):
             github.asked('DELETE', '/repos/%s/actions/runs/%d' % (repo, run_id), token)
             print('run_tidy: cancelled run %d deleted' % run_id, flush=True)
     except github.UNANSWERED as fault:
