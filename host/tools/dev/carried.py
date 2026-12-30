@@ -85,9 +85,9 @@ def _handed(folders):
     for folder in folders:
         for name in os.listdir(folder):
             path = os.path.join(folder, name)
-            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS, COMPILED)) or PROCESS_OWN.match(name):
+            library = LIBRARY.match(name)       # asked first: a digest may hold no letter, and read as a process's number
+            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS, COMPILED)) or (PROCESS_OWN.match(name) and not library):
                 continue
-            library = LIBRARY.match(name)
             if library or not name.endswith(SHARED):
                 yield name, path, os.path.getmtime(path), library.group(1) if library else name
 

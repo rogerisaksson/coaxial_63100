@@ -184,7 +184,8 @@ def test_a_run_carries_what_it_built(report):
                                     'libm_eeeeeeeeeeee.dll': 120, 'libm_10116_5236.dll': 1,
                                     'libm_10116_5236.dll-libm.gcda': 1, 'servo_111111111111.so': 7200,
                                     'servo.so': 5, 'compiled.log': 5, 'part_222222222222.so': 6 * 86400,
-                                    'part_333333333333.so': 60, 'part_444444444444.so': 86400})):
+                                    'part_333333333333.so': 60, 'part_444444444444.so': 86400,
+                                    'read_646520489954_498101501236.so': 3600})):     # its digests by chance no letter
             folder = os.path.join(top, 'job%d' % k, 'hosttest')
             os.makedirs(folder)
             for name, age in files.items():
@@ -212,7 +213,8 @@ def test_a_run_carries_what_it_built(report):
                  "left days ago for other code not -, none too old, nothing half-built, no process's own nor one with no digest, each "
                  "Python's own extension, the rest kept", laid == [
                      'isa_cccccccccccc.so', 'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'part_333333333333.so', 'part_444444444444.so',
-                     'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so', 'regressor_14b074ea8b67_865d70b9b63c.so',
+                     'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so', 'read_646520489954_498101501236.so',
+                     'regressor_14b074ea8b67_865d70b9b63c.so',
                      'servo_111111111111.so', 'wbc_aaaaaaaaaaaa.so', 'wbc_aaaaaaaaaaaa.so.warnings', 'wbc_bbbbbbbbbbbb.so',
                      'wbc_bbbbbbbbbbbb.so.warnings'], laid)
     report.check('past its room a set keeps the libraries last used, and every other file, in whatever order they are listed',
