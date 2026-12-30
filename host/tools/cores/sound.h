@@ -254,7 +254,8 @@ typedef struct
   float    noise[SD_STRETCH][SD_LANES];
   float    gusts[SD_STRETCH][SD_LANES];
   float    ring[SD_LANES][SD_RING];
-  float    hiss[SD_WAYS][SD_LANES]; /* a blade's hiss's envelope a half sample before a stretch */
+  float    hiss[SD_WAYS][SD_LANES]; /* a blade's hiss's envelope a half sample before a stretch, and how far off it was, m */
+  float    hiss_far[SD_WAYS][SD_LANES];
   /* a hub's stretch along a way */
   float       into[SD_STRETCH]; /* how far into a stretch each sample is */
   float       half[SD_HALF];    /* ... and every other one */
@@ -340,7 +341,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way);
 void sd_coloured(sd_engine_t *e, const double *body);
 void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32_t gusts);
 void sd_hissed(sd_engine_t *e);
-void sd_behind(sd_engine_t *e);
+void sd_behind(sd_engine_t *e, const float *restrict far);
 void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out);
 /* sound_tone.c */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole);

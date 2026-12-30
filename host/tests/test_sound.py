@@ -17,7 +17,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from sound_field_kit import TESTS as FIELD_TESTS
-from sound_noise_kit import (test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
+from sound_noise_kit import (test_a_wing_hisses_from_where_it_is, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
                              test_the_wings_beat_is_heard)
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
                               test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent,
@@ -154,13 +154,14 @@ def test_nasas_rotor_free_and_over_a_rod(r):
 
 def test_a_pitch_pulled_up_snaps(r):
     """The helicopter hung still, its collective pulled up and down in 40 ms: its roar comes up as a filmed 3D helicopter's does, and
-    is chopped at its blades' rate; as it stands nothing snaps, and as it flies on its comb falls as that one's."""
+    is chopped at its blades' rate; as it stands less, and as it flies on its comb falls as that one's."""
     hung = [bench.pitched(seed=seed)[:3] for seed in bench.SEEDS]
     rise, chopped = np.mean([bench.snapped(snap, hz) for _calm, snap, hz in hung], 0)
     r.check('its roar comes up in 60 ms, and is chopped', bench.ROAR_RISE_DB[0] <= rise <= bench.ROAR_RISE_DB[1] + 3.0
             and bench.CHOPPED[0] <= chopped <= bench.CHOPPED[1], '%.1f dB, %.2f' % (rise, chopped))
     still, held = np.mean([bench.snapped(calm, hz) for calm, _snap, hz in hung], 0)
-    r.check('... not as it stands', still < 5.0 and held < 0.25, '%.1f dB, %.2f' % (still, held))
+    r.check('... as it stands no more than a calm flight filmed', still < 5.0 and bench.CALM_CHOPPED[0] < held < min(bench.CALM_CHOPPED[1], chopped - 0.05),
+            '%.1f dB, %.2f' % (still, held))
     fall = [here - there for here, there in zip(bench.flown_comb(), bench.CALM_COMB)]
     r.check('its comb falls as a filmed one', max(abs(v) for v in fall[3:]) < 8.0 and max(abs(v) for v in fall) < 11.0, ' '.join('%+.0f' % v for v in fall))
 
@@ -312,7 +313,7 @@ def test_every_craft_is_heard_without_a_crack(r):
 
 TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_brake, test_a_propeller_on_the_bench,
          test_nasas_rotor_free_and_over_a_rod, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
-         test_the_wings_beat_is_heard, test_a_pitch_pulled_up_snaps,
+         test_the_wings_beat_is_heard, test_a_wing_hisses_from_where_it_is, test_a_pitch_pulled_up_snaps,
          test_a_wash_comes_late, test_the_doppler_and_the_floor,
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,

@@ -18,7 +18,7 @@ HALL_TAKES, GRASS_TAKES, HALL_HZ = 0.2, 0.4, 4000.0
 #: The kinds that fly their course on the airfield too.
 AT_HOME = ('aerobat',)
 #: Each craft's belly as drawn, m: the disc it is as wide as, half across, and how far under its middle.
-BELLY = {'quad': (0.10, 0.03), 'helicopter': (0.12, 0.06), 'heli700': (0.14, 0.06), 'ornithopter': (0.12, 0.05), 'aerobat': (0.12, 0.05)}
+BELLY = {'quad': (0.10, 0.03), 'helicopter': (0.12, 0.06), 'heli700': (0.14, 0.06), 'ornithopter': (0.07, 0.05), 'aerobat': (0.12, 0.05)}
 
 
 def _tree(x, z, high, crown):

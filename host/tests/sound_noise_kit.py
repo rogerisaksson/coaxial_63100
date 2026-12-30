@@ -61,6 +61,31 @@ def test_each_noise_has_its_sources_colour(r):
             r.check('... and it is as loud as it is told', abs(float(x.std()) * bench.MIC_M - 1.0) < 0.05, float(x.std()) * bench.MIC_M)
 
 
+def test_a_wing_hisses_from_where_it_is(r):
+    """Low over hard ground a noise comes twice, and what stands still is heard through a comb; a wing's own way up and down spreads that. Heard from its
+    hub it hissed through one that crept as it sank, as an early MP3 does."""
+    voice = voiced.voice('ornithopter')
+    def ripple(hub):
+        """How far the 200 Hz bands from 2 to 9 kHz lie off the line through them, dB rms."""
+        engine = voiced.engine([hub], voiced.air()._replace(floor=1.0, dull=2e4, bursts=0.0, strays=0.0, rise=0.0, fall=0.0, level=0.01))
+        assert engine is not None
+        ear, out, told = sound.alike([0.0, 1.7, 0.0, 1.0, *(0.0,) * 5]), [], 0
+        for k in range(400):
+            while told * bench.STATE_S < 0.01 * k + bench.AHEAD_S:
+                load = sound.Load(bench.BEAT_RAD_S / 6.0, 0.0, 0.0, 1.0, 3000.0)
+                engine.said(sound.alike(sound.state(told * bench.STATE_S, (0.0, 0.4, 3.0), (0.0,) * 3, bench.STILL, (0.0,) * 3, [load], ())))
+                told += 1
+            engine.block(0.01 * k, 0.01 * (k + 1), ear, ear)
+            out.append(np.array(engine.out, float))
+        f, p = bench.spectrum(np.concatenate(out).reshape(-1, 2)[round(0.5 * sound.RATE):, 0])
+        at = np.arange(2000.0, 9000.0, 200.0)
+        db = np.array([10.0 * math.log10(p[(f >= hz) & (f < hz + 200.0)].sum()) for hz in at])
+        return float((db - np.polyval(np.polyfit(at, db, 2), at)).std())
+    beats = ripple(voice.hubs[0])
+    stands = ripple(voice.hubs[0]._replace(beat=1e-3))
+    r.check('a wing that stands is heard through a comb, one that beats is not', stands > 2.5 and beats < 0.5 * stands, '%.1f and %.1f dB' % (stands, beats))
+
+
 def test_the_wings_beat_is_heard(r):
     """The ornithopter as it flies: what swings its wings' mass slows its motors through a stroke's middle and turns its gears' load
     over, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""

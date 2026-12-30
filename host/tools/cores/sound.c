@@ -88,7 +88,7 @@ static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
   const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
   const double  ways[4] = {at[0][SD_F_FAR], at[1][SD_F_FAR], at[2][SD_F_FAR], at[3][SD_F_FAR]};
   sd_smooth(e->into, ways, e->far, SD_STRETCH);
-  sd_behind(e);
+  sd_behind(e, e->far);
   for (uint32_t k = 0U; k < SD_BODY; k++)
   {
     const float first = (float)at[1][SD_F_NOISE + k];
@@ -139,7 +139,7 @@ static void sd_hub_heard(sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h, dou
   const double whole = sd_rowed(e, a, w, h, seconds);
   if (e->laid[h][SD_L_BLADES] > 0.0)
   {
-    sd_behind(e);
+    sd_behind(e, e->far);
     sd_blades(e, h, w);
   }
   sd_toned(e, a, w, h, whole);

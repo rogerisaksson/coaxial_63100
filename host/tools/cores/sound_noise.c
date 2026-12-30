@@ -321,13 +321,12 @@ void sd_hissed(sd_engine_t *e)
   }
 }
 
-/** Where in the rings a noise heard at each sample left, off how far its source is then (`e->far`), and how far between two there. */
-void sd_behind(sd_engine_t *e)
+/** Where in the rings a noise heard at each sample left, off how `far` its source is then, and how far between two there. */
+void sd_behind(sd_engine_t *e, const float *restrict far)
 {
   const double          each = e->air[SD_A_RATE] / e->air[SD_A_C];
   const float           metre = (float)each;
   const int32_t         at = (int32_t)(e->at % SD_RING) + (int32_t)SD_RING;
-  const float *restrict far = e->far;
   int32_t *restrict     back = e->back;
   float *restrict       part = e->part;
   for (size_t i = 0U; i < SD_STRETCH; i++)

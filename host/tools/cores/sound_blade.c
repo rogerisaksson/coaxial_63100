@@ -327,16 +327,18 @@ static void sd_summed(const sd_strip_t *k, const float *restrict near, const sd_
   }
 }
 
-/** A turning blade's hiss as its strip is heard: by the cube of how fast it goes and the square of its load where it passes something -
-    between an attached blade's root of it and a stalling one's fifth power -, most off its plane, `n3` of it, and ahead of its edge. */
-static void sd_hiss(const float *restrict hiss, const float *restrict n3, const sd_strips_t *restrict m, float *restrict out)
+/** A turning blade's hiss as its strip is heard, `near` one over how far off its hub is: by the cube of how fast it goes and the square of its load
+    where it passes something - between an attached blade's root of it and a stalling one's fifth power -, most off its plane, `n3` of it, and ahead of
+    its edge; louder as it comes and softer as it goes, by its doppler's square, as a force that moves is (Lowson, 1965). */
+static void sd_hiss(const float *restrict hiss, const float *restrict n3, const float *restrict near, const sd_strips_t *restrict m, float *restrict out)
 {
   for (size_t j = 0U; j < SD_HALF; j++)
   {
+    const float comes = m->reach[j] / (near[j] * m->ratio[j]);
     const float off = n3[j] * m->ratio[j];
     const float cube = ((m->share[j] * m->share[j]) * fabsf(m->share[j])) * (m->met[j] * m->met[j]);
     const float way = ((off * off) + SD_FLAT) * (1.0f + (m->going[j] * m->ratio[j]));
-    out[j] = ((hiss[j] * cube) * sqrtf(fabsf(way))) * m->reach[j];
+    out[j] = (((hiss[j] * cube) * sqrtf(fabsf(way))) * m->reach[j]) * comes;
   }
 }
 
@@ -367,6 +369,22 @@ static void sd_enveloped(const float *restrict half, float *was, bool first, flo
     env[(2U * j) + 1U] = half[j];
   }
   *was = half[SD_HALF - 1U];
+}
+
+/** How late a blade's hiss comes, from where its strip is and not its hub: heard as from there, a wing over hard ground hissed through one comb that
+    crept as it sank. */
+static void sd_strip_behind(sd_engine_t *e, float *was, bool first)
+{
+  const float *restrict near = e->rows[SD_R_NEAR];
+  const float *restrict ratio = e->strip.ratio;
+  float                 half[SD_HALF];
+  float                 far[SD_STRETCH];
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    half[j] = 1.0f / (near[j] * ratio[j]);
+  }
+  sd_enveloped(half, was, first, far);
+  sd_behind(e, far);
 }
 
 /** What the wing of `lane` meets as it turns over, at every other sample into `out`: how much of that there is, as its noise bursts; what tears it. */
@@ -416,9 +434,10 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
     }
     else
     {
-      sd_hiss(e->rows[SD_T_HISS], e->rows[SD_T_WAY + 2U], &e->strip, e->hissed);
+      sd_hiss(e->rows[SD_T_HISS], e->rows[SD_T_WAY + 2U], e->rows[SD_R_NEAR], &e->strip, e->hissed);
     }
     sd_enveloped(e->hissed, &e->hiss[way][lane], first, e->env);
+    sd_strip_behind(e, &e->hiss_far[way][lane], first);
     sd_lagged(e, e->ring[lane], e->env, &e->pressed[way][e->from]);
   }
 }

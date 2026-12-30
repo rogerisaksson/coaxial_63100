@@ -66,8 +66,9 @@ HELI_AMPS, PULLED_S, CALM_S, SNAP_S, FLIES_M_S, SEEDS = 40.0, 2.4, (0.3, 0.95), 
 #: How it is read: the roar's Hz, a look's time and what a rise is taken over, s; the comb's harmonics.
 ROAR_HZ, LOOK_S, RISE_S, HARMONICS = (800.0, 5000.0), 0.02, 0.06, 12
 #: A filmed 3D helicopter (youtu.be/QSiwyoQldfo): its blade tone's harmonics from the first over that one as it flies on, dB, in the
-#: mean of three calm stretches; its roar's rise as its pitch is pulled, dB in 60 ms; the share of it chopped at its blades' rate then.
-CALM_COMB, ROAR_RISE_DB, CHOPPED = (0.0, 0.0, 0.0, -10.0, -6.0, -10.0, -15.0, -16.0), (7.0, 12.0), (0.29, 0.57)
+#: mean of three calm stretches; its roar's rise as its pitch is pulled, dB in 60 ms; the share of it chopped at its blades' rate then, and in the calmest
+#: third of its flight and of another's (youtu.be/EwNmlqAcezw).
+CALM_COMB, ROAR_RISE_DB, CHOPPED, CALM_CHOPPED = (0.0, 0.0, 0.0, -10.0, -6.0, -10.0, -15.0, -16.0), (7.0, 12.0), (0.29, 0.57), (0.21, 0.47)
 #: Where among a hub's places its hiss and its load's unrest are told (sound_places.h's SD_H_HISS and SD_H_GUST).
 HISS, GUST = 3, 5
 #: The ornithopter flying past: its motors' speed, rad/s, what they take, A, how fast it goes, m/s, and how long, s; where it is heard,

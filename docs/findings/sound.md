@@ -17,9 +17,11 @@ to listen to, `soundstand.py --flac FOLDER`. Held by `test_sound.py`.
 - The air takes what ISO 9613-1 says, a table's worst 1.3 % off at 8 kHz; the
   ear hears it as one pole that slides with the way.
 - An ear weighs by the A curve and lets go what is under 60 Hz. Unweighed, the
-  ornithopter's beat - 75 dB at 17 and 34 Hz, 8.6 m off - set how loud all the
-  rest was put out: the motors' whine, 51 dB, was gone; let through, the beat
-  pressed the whine down under the soft bound 34 times a second.
+  ornithopter's beat, 75 dB at 17 and 34 Hz, set how loud all the rest was put
+  out.
+- A blade hisses from where it is. From its hub, over hard ground, it did through
+  one comb that crept as the craft sank: 4.0 dB of ripple, 0.3 now. As it comes
+  the hiss swells by the doppler's square.
 
 ## The inverter and the motor on a silent brake
 
@@ -51,8 +53,6 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   tones a measured quadcopter (zenodo.org/records/17457069) has its hump at
   6.3 kHz at 68 m/s, 15 dB down at 1 kHz and 4 at 13. By the one alone the
   hump was laid at 15 kHz there; the quad's own fell from 9.9 to 4.1.
-- What a noise is coloured by is the state its straight way left at. Taken off
-  the floor's, 200 m up on the bench, it was a second old.
 
 ## Gears
 
@@ -100,8 +100,8 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   49 in the second; the blade tone's harmonics, the first three alike and 10 dB
   under at the sixth as the helicopter flies on, stand level to the twentieth.
 - The helicopter hung still and pulled up, down, up in 40 ms (`soundbench.py
-  pull`): 9 dB in 60 ms, chopped 32 %, harmonics 8 to 16 dB under the first to
-  the twelfth; in a flown pull 0, -4, -4, -11, -7, 2, 12, 8, 9, 7. Flown on
+  pull`): 11 dB in 60 ms, chopped 42 %, and 29 as it is held, where the films'
+  calmest thirds have 21 to 47; harmonics 8 to 16 dB under the first; in a pull 0, -4, -4, -11, -7, 2, 12, 8, 9, 7. Flown on
   evenly at 8 m/s, as the filmed one is while it is calm: 0, -5, -8, -8, -13,
   -12, -16, -18 for its 0, 0, 0, -10, -6, -10, -15, -16.
 - A rotor's wash is a mass of air and comes late (NACA TN 3044), 13 to 30 ms on
@@ -110,8 +110,7 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   blade before, which nothing has carried off: c / 4 h more load a pass. Before,
   told a held wash, the harmonics fell 7, 21, 34 and 40 dB and the roar was
   chopped 1 to 11 %.
-- The roar stood 8 dB too dark at the full-scale helicopters' Strouhal number,
-  and swept like a flanger over a floor as hard at 4 kHz as at 100 Hz.
+- The roar stood 8 dB too dark at the full-scale helicopters' Strouhal number.
 - The tail rotor whined through the whole flight, 5 dB under all that was heard
   where the films' are 19 to 23 under: it was told its pitch's most torque at any
   pitch, 0.62 N m for a thrust of 2.3 N. By its pitch, with a figure of merit of
@@ -180,7 +179,8 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   runs back into the vortex it left. The root goes through a little of that,
   slowly, and hums; the tip, 23 degrees of the beat late on a spar that gives,
   whips through it all and tears it, no turn like the one before. Asked for no
-  lift it beats on, 15 dB under a full stroke.
+  lift it beats on, 15 dB under a full stroke. The thorax takes 8 dB of its
+  motors' whine, that warbles as the wings' mass slows them.
 - Beside filmed wings: 60 % of 50 to 500 Hz lies in the beat's own tones, a
   hummingbird's 34; one turn strays from the next by 0.6, theirs by 0.8 to 0.9.
   From 400 Hz to 4 kHz it swells by 0.5 and one flap is 0.5 like the next: a
