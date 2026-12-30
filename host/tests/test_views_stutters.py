@@ -1,5 +1,6 @@
 """Regression tests for the views' stutters. Helicopter inverted-hover clearance, humanoid render fast paths,
 and post-course / periodic aircraft micro-stutter guards."""
+import math
 import sys
 
 from tools.dev.focus import chosen
@@ -171,6 +172,10 @@ def test_humanoid_render_fast_paths_parity(report):
                  (pts_ok, len(batched), e1 == e2, e1 != e3, bal_empty == {}, after_gc == before_gc))
 
 
+#: How long a craft may take from its rotors at rest to past its second gate, s, beside what it runs them up softly in.
+LAUNCHES_S = 10.0
+
+
 def test_craft_course_startup_after_stunts(report):
     """Inertia-scaled sensorless spool launches helicopter, ornithopter, and aerobat onto the
     obstacle course from dead-parked rotors on a depleted pack without pole-slip or overcurrent."""
@@ -201,7 +206,7 @@ def test_craft_course_startup_after_stunts(report):
             tail_restarted = False
             tail_done = False
             max_h, max_gate, saw_lap = 0.0, 0, False
-            for _ in range(500):
+            for _ in range(round((LAUNCHES_S + craft.W_TOP / getattr(craft, 'RUNS_UP_RAD_S2', math.inf)) / qflown.STEP_S)):
                 fl.step()
                 spooling = fl.flight['stage'] == 'spool' and fl.rotors[0]['run'] != drives.DRIVEN and len(fl.rotors) > 1
                 tail = spooling and fl.rotors[1]['run'] == drives.DRIVEN
