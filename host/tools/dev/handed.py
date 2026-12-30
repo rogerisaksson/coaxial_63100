@@ -26,7 +26,7 @@ SET = 'set-'
 
 def newest(artifacts, sha):
     """Of GitHub's `artifacts` a run of this repository's own uploaded, still there, the commit `sha`'s newest, else the newest; None."""
-    ours = [a for a in artifacts if not a['expired']
+    ours = [a for a in artifacts if not a['expired'] and a['workflow_run']        # none: its run is being deleted
             and a['workflow_run']['head_repository_id'] == a['workflow_run']['repository_id']]
     return max(ours, key=lambda a: (a['workflow_run']['head_sha'] == sha, a['created_at']), default=None)
 
