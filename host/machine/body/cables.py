@@ -156,10 +156,11 @@ def _motor_loc(frames, joint):
         return where[0], _world_point(frames, where[0], where[1])
     for name, parent, joints, offset, *_ in figure.SEGMENTS:
         for k, (j, _ax, _s) in enumerate(joints):
-            if j == joint:
-                if k == 0 and parent is not None:
-                    return parent, _world_point(frames, parent, offset)
-                return name, frames[name][0]
+            if j != joint:
+                continue
+            if k == 0 and parent is not None:
+                return parent, _world_point(frames, parent, offset)
+            return name, frames[name][0]
     return 'torso', frames['torso'][0]
 
 

@@ -251,40 +251,47 @@ static const char *refused_with_fields(const board_daq_config_t *cfg,
   return why;
 }
 
+/** The task `cfg` asks for, in `task`: NULL, or the reason it is refused. The engine is told a task whole or not at all:
+    one refused once its fields were in left the old stride over the new fields, and a start tore every record. A
+    ladder's chain is no filter here: a new task forgets it. */
+static const char *task_of(const board_daq_config_t *cfg, const daq_t *d, daq_task_t *task)
+{
+  (void)memset(task, 0, sizeof(*task));
+  task->fields = select_fields(cfg->channels, task->order);
+
+  const char *refusal = refused_with_fields(cfg, task, d->filtering && (d->rungs_held == 0U));
+
+  if ((refusal == NULL) && !Board_AdcSetSampleTime(cfg->sample_time))
+  {
+    refusal = "sample_time is 0 to 7, shortest window first";
+  }
+  task->accumulate = cfg->accumulate;
+  task->decimate = cfg->decimate;
+  task->interval_cycles = interval_cycles(cfg->interval_us);
+  task->pins = (cfg->digital != 0U) ? Board_DigitalSampledCount() : 0U;
+  task->sensors = cfg->sensors;
+  task->records = cfg->records;
+  task->adapt = (cfg->adapt != 0U);
+  return refusal;
+}
+
 const char *Board_DaqConfigure(const board_daq_config_t *cfg)
 {
+  daq_task_t  task = { 0 };
   const char *refusal = refused_before_fields(cfg);
 
   if (refusal == NULL)
   {
-    daq_t *d = engine();
-    daq_task_t task;
+    refusal = task_of(cfg, engine(), &task);
+  }
+  if (refusal == NULL)
+  {
+    daq_begin(engine(), &task);
 
-    (void)memset(&task, 0, sizeof(task));
-    task.fields = select_fields(cfg->channels, task.order);
-    /* The engine is told a task whole or not at all: one refused once its fields were in left the old stride over
-       the new fields, and a start tore every record. A ladder's chain is no filter here: a new task forgets it. */
-    refusal = refused_with_fields(cfg, &task, d->filtering && (d->rungs_held == 0U));
-    if (refusal == NULL)
-    {
-      refusal = Board_AdcSetSampleTime(cfg->sample_time) ? NULL : "sample_time is 0 to 7, shortest window first";
-    }
-    if (refusal == NULL)
-    {
-      task.accumulate = cfg->accumulate;
-      task.decimate = cfg->decimate;
-      task.interval_cycles = interval_cycles(cfg->interval_us);
-      task.pins = (cfg->digital != 0U) ? Board_DigitalSampledCount() : 0U;
-      task.sensors = cfg->sensors;
-      task.records = cfg->records;
-      task.adapt = (cfg->adapt != 0U);
-      daq_begin(d, &task);
-
-      s.cfg = *cfg;
-      /* Remembered here, where the ASK is still visible. */
-      s.rate_auto = (cfg->interval_us == 0U) && (cfg->records == 0U);
-      s.lost_power = false;
-    }
+    s.cfg = *cfg;
+    /* Remembered here, where the ASK is still visible. */
+    s.rate_auto = (cfg->interval_us == 0U) && (cfg->records == 0U);
+    s.lost_power = false;
   }
   return refusal;
 }
@@ -452,40 +459,49 @@ static bool powered(daq_t *d)
   return on;
 }
 
+/** The sweep's next field read, not throttled: a meter busy is tried again next turn, a sweep with more fields read
+    on. */
+static void meter_polled(daq_t *d)
+{
+  int32_t raw = 0;
+  int32_t uv = 0;
+  int32_t scaled = 0;
+
+  if (d->next_field == 0U)
+  {
+    daq_sweep_begin(d, Board_Cycles(), digital_now());
+  }
+
+  const bool read = Board_AdcRead(d->task.order[d->next_field], &raw, &uv, &scaled);
+
+  if (read)
+  {
+    daq_live_insert(d, d->next_field, raw, d->pending_at, d->pending_digital);
+  }
+  if (read && daq_sweep_put(d, raw))
+  {
+    daq_sweep_close(d, Board_Cycles());
+  }
+}
+
 void Board_DaqPoll(void)
 {
   daq_t *d = engine();
-  int32_t raw;
-  int32_t uv;
-  int32_t scaled;
 
-  if (d->running && (s.cfg.clock == BOARD_DAQ_CLOCK_SOFTWARE) && powered(d))
+  if (!d->running || (s.cfg.clock != BOARD_DAQ_CLOCK_SOFTWARE) || !powered(d))
+  {
+    /* Not this clock's to run, or no power. */
+  }
+  else if (d->tone.on)
   {
     /* The generator is a SOURCE, in the converter's place: with a tone on, the
-       meter is not read at all, so what the ring holds is arithmetic with a
-       known answer and nothing of the board's analog front end. */
-    if (d->tone.on)
-    {
-      Board_DaqTonePoll();
-    }
-    else
-    {
-      if (d->next_field == 0U)
-      {
-        daq_sweep_begin(d, Board_Cycles(), digital_now());
-      }
-
-      /* Not throttled; a meter busy is tried again next turn, a sweep with more fields
-         read on. */
-      if (Board_AdcRead(d->task.order[d->next_field], &raw, &uv, &scaled))
-      {
-        daq_live_insert(d, d->next_field, raw, d->pending_at, d->pending_digital);
-        if (daq_sweep_put(d, raw))
-        {
-          daq_sweep_close(d, Board_Cycles());
-        }
-      }
-    }
+     meter is not read at all, so what the ring holds is arithmetic with a
+     known answer and nothing of the board's analog front end. */
+    Board_DaqTonePoll();
+  }
+  else
+  {
+    meter_polled(d);
   }
 }
 

@@ -214,6 +214,14 @@ def _scenery(m, fine, centre, gate, line_, field, flir_on):
     return [(d, exposed(c, 4)) for d, c in stood]
 
 
+def _warmest(peak_c, rotors):
+    """The heat a craft's thermal picture is graded to, C: what its inset tells, its rotors' own where that is no more than
+    the room's."""
+    if peak_c > avionics_retro.ROOM_C or not rotors:
+        return peak_c
+    return max((float(v) for r in rotors for v in r[2:5] if v is not None), default=avionics_retro.ROOM_C)
+
+
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
                  posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0):
@@ -237,9 +245,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
     if flir_on:
-        if peak_c <= avionics_retro.ROOM_C and rotors:
-            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=avionics_retro.ROOM_C)
-        _graded(depth, rgb, peak_c)
+        _graded(depth, rgb, _warmest(peak_c, rotors))
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
                        props=own, world=False)

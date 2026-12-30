@@ -84,10 +84,10 @@ def solid(foot, way, tall, size):
     body = cq.Solid.makeCylinder(0.5 * root, sunk, cq.Vector(*(foot - sunk * way)), axis)
     if root > wide:
         body = body.fuse(cq.Solid.makeCone(0.5 * root, 0.5 * wide, tall, cq.Vector(*foot), axis))
-    else:
-        body = body.fuse(cq.Solid.makeCylinder(0.5 * wide, tall, cq.Vector(*foot), axis))
-        if tall > FLARE_MM:
-            body = body.fuse(cq.Solid.makeCone(0.5 * wide + FLARE_MM, 0.5 * wide, FLARE_MM, cq.Vector(*foot), axis))
+        return body.cut(cq.Solid.makeCylinder(0.5 * bore, deep, cq.Vector(*(foot + (tall - deep) * way)), axis))
+    body = body.fuse(cq.Solid.makeCylinder(0.5 * wide, tall, cq.Vector(*foot), axis))
+    if tall > FLARE_MM:
+        body = body.fuse(cq.Solid.makeCone(0.5 * wide + FLARE_MM, 0.5 * wide, FLARE_MM, cq.Vector(*foot), axis))
     return body.cut(cq.Solid.makeCylinder(0.5 * bore, deep, cq.Vector(*(foot + (tall - deep) * way)), axis))
 
 

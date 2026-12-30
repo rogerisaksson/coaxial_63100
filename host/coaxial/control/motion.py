@@ -288,11 +288,12 @@ class Velocity(_Mode):
         self.loop.parts['speed/measure'].reset()
         self.loop.parts['speed/measure'].y = self.rpm_now * RAD_S_PER_RPM
         ramp = self.loop.parts.get('speed/prefilter')
-        if ramp is not None:
-            ramp.y = self.rpm_now * RAD_S_PER_RPM
-            reg = self.loop.parts.get('speed/regulator')
-            if reg is not None and hasattr(reg, 'was'):
-                reg.was = ramp.y
+        if ramp is None:
+            return
+        ramp.y = self.rpm_now * RAD_S_PER_RPM
+        reg = self.loop.parts.get('speed/regulator')
+        if reg is not None and hasattr(reg, 'was'):
+            reg.was = ramp.y
 
     @property
     def rpm_now(self):

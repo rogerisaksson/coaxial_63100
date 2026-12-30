@@ -1,7 +1,8 @@
 """The lower face: the mouth display's law and outline, its bezel, the chin cap and the jaw frames."""
 import functools
 
-from tools.render import csg, face_amber as fam, face_contours as fcon, face_cranium as fc, face_hull as fhull, face_outline as fo, face_ray as fr
+from tools.render import (csg, csg_flat, face_amber as fam, face_contours as fcon, face_cranium as fc,
+                          face_hull as fhull, face_outline as fo, face_ray as fr)
 from tools.render.face_honeycomb import AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, CHASSIS_CF, FRAME_VOID, MOUTH_SCREEN, mirror_x, np_mod
 
 
@@ -155,7 +156,7 @@ def lower_jaw_and_oled_panels():
     bzh = ((18, 730), (66, 736), (138, 748), (124, 800), (60, 842))
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
-    subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
+    subm = fr.canon_tris_to_head(csg.extrude(csg_flat.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = chin_z()
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
     #                                                sampled every mm, so wherever the cap's outline cuts them it cuts a short step

@@ -41,27 +41,24 @@ static double stuck_prior(const mjContact *c, const wbc_stuck_t *k, int *from_io
     j = ((j + 1) < k->n) ? (j + 1) : 0;
     seen++;
   }
-  if (seen < k->n)
+  *from_io = (seen < k->n) ? j : *from_io;
+  while ((seen < k->n) && (j < k->n) && (k->pair[2 * j] == c->geom[0]) && (k->pair[(2 * j) + 1] == c->geom[1]))
   {
-    *from_io = j;
-    while ((j < k->n) && (k->pair[2 * j] == c->geom[0]) && (k->pair[(2 * j) + 1] == c->geom[1]))
-    {
-      const double x = c->pos[0] - k->at[3 * j];
-      const double y = c->pos[1] - k->at[(3 * j) + 1];
-      const double z = c->pos[2] - k->at[(3 * j) + 2];
-      const double far = ((x * x) + (y * y)) + (z * z);
+    const double x = c->pos[0] - k->at[3 * j];
+    const double y = c->pos[1] - k->at[(3 * j) + 1];
+    const double z = c->pos[2] - k->at[(3 * j) + 2];
+    const double far = ((x * x) + (y * y)) + (z * z);
 
-      if (far < least)
+    if (far < least)
+    {
+      least = far;
+      bore = k->borne[j];
+      for (int v = 0; v < 6; v++)
       {
-        least = far;
-        bore = k->borne[j];
-        for (int v = 0; v < 6; v++)
-        {
-          was[v] = k->slip[(6 * j) + v];
-        }
+        was[v] = k->slip[(6 * j) + v];
       }
-      j++;
     }
+    j++;
   }
   return bore;
 }
@@ -202,6 +199,22 @@ int wbc_world_paired(const wbc_steps_t *s, const unsigned char *a, const unsigne
   return found;
 }
 
+/** Where MuJoCo's contact holds what the robot's reads, off its place, once: wbc_pass_contacts knows no mjContact. */
+static void contact_offsets(wbc_contacts_t *c)
+{
+  const int pos_off = (int)offsetof(mjContact, pos);
+
+  if (c->stride == 0)
+  {
+    c->stride = (int)sizeof(mjContact);
+    c->off_geom = (int)offsetof(mjContact, geom) - pos_off;
+    c->off_frame = (int)offsetof(mjContact, frame) - pos_off;
+    c->off_dim = (int)offsetof(mjContact, dim) - pos_off;
+    c->off_efc = (int)offsetof(mjContact, efc_address) - pos_off;
+    c->off_friction = (int)offsetof(mjContact, friction) - pos_off;
+  }
+}
+
 int wbc_world_contacted(const mjData *d, wbc_contacts_t *c)
 {
   const mjContact *con = d->contact;
@@ -212,17 +225,7 @@ int wbc_world_contacted(const mjData *d, wbc_contacts_t *c)
   {
     const char *pos = (const char *)con[0].pos;
 
-    if (c->stride == 0)
-    {
-      const int pos_off = (int)offsetof(mjContact, pos);
-
-      c->stride = (int)sizeof(mjContact);
-      c->off_geom = (int)offsetof(mjContact, geom) - pos_off;
-      c->off_frame = (int)offsetof(mjContact, frame) - pos_off;
-      c->off_dim = (int)offsetof(mjContact, dim) - pos_off;
-      c->off_efc = (int)offsetof(mjContact, efc_address) - pos_off;
-      c->off_friction = (int)offsetof(mjContact, friction) - pos_off;
-    }
+    contact_offsets(c);
     wbc_pass_contacts(c, d->ncon, pos, d->efc_force, d->efc_R);
   }
   else
@@ -247,22 +250,19 @@ int wbc_world_held(mjData *d, const wbc_held_t *h)
   }
   for (int i = 0; i < d->ncon; i++)
   {
-    const int g0 = con[i].geom[0];
-    const int g1 = con[i].geom[1];
+    const int  g0 = con[i].geom[0];
+    const int  g1 = con[i].geom[1];
+    const bool there = (g0 >= 0) && (g1 >= 0);     /* a geom of the model's on both sides */
+    const int  k0 = there ? h->by_geom[g0] : -1;
+    const int  k1 = there ? h->by_geom[g1] : -1;
 
-    if ((g0 >= 0) && (g1 >= 0))
+    if ((k0 >= 0) && (k1 < 0) && (h->live[g1] != 0U))
     {
-      const int k0 = h->by_geom[g0];
-      const int k1 = h->by_geom[g1];
-
-      if ((k0 >= 0) && (k1 < 0) && (h->live[g1] != 0U))
-      {
-        h->woken[k0] = 1U;
-      }
-      if ((k1 >= 0) && (k0 < 0) && (h->live[g0] != 0U))
-      {
-        h->woken[k1] = 1U;
-      }
+      h->woken[k0] = 1U;
+    }
+    if ((k1 >= 0) && (k0 < 0) && (h->live[g0] != 0U))
+    {
+      h->woken[k1] = 1U;
     }
   }
   for (int i = 0; i < h->nvel; i++)

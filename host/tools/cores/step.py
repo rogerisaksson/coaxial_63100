@@ -120,11 +120,12 @@ def _laid(b, sensed, blas):
 
 def reset_chain(solve):
     """Clear warm active-set and let-go state on a `chain_laid` solver across `sprung.relaid`."""
-    if isinstance(solve, functools.partial) and solve.args:
-        k = solve.args[0]
-        if hasattr(k, 'chain_nheld'):
-            k.chain_nheld[0] = k.chain_nheld[1] = 0
-            k.chain_nlet = 0
+    if not isinstance(solve, functools.partial) or not solve.args:
+        return
+    k = solve.args[0]
+    if hasattr(k, 'chain_nheld'):
+        k.chain_nheld[0] = k.chain_nheld[1] = 0
+        k.chain_nlet = 0
 
 
 def wrench_laid(b, sensed=None):
@@ -210,17 +211,22 @@ def _spread(a, n):
     return a if a.shape == (n,) else np.broadcast_to(a, (n,))
 
 
+def _sensed_again(k, last, v, at, s):
+    """The same sensing as last time but its floats: its arrays' places as they were."""
+    c = k.sensed.c
+    if k.placed is None or k.placed[0] is not c:
+        k.placed = (c, np.array([8 * c.place(path) for _f, _i, path in POINTED], dtype=np.uint64))
+    np.add(k.placed[1], last[1], out=v['words'][k.pointed])
+    k.M = at(s['M'])
+    return
+
+
 def _sensed_in(k, v, s, at):
     """What `s` senses pointed at in the laid `k`, `at` an array's address held: the robot's compiled sensing's last in
     one write where `s` is it - its M as `s` has it -, else each of its arrays."""
     last = getattr(k.sensed, 'last', None)
     if last is not None and all(map(operator.is_, map(s.get, SENSED), map(last[0].get, SENSED))):
-        c = k.sensed.c
-        if k.placed is None or k.placed[0] is not c:
-            k.placed = (c, np.array([8 * c.place(path) for _f, _i, path in POINTED], dtype=np.uint64))
-        np.add(k.placed[1], last[1], out=v['words'][k.pointed])
-        k.M = at(s['M'])
-        return
+        return _sensed_again(k, last, v, at, s)
     k.M, k.h, k.v, k.q, k.com, k.k = (at(s[name]) for name in ('M', 'h', 'v', 'q', 'com', 'k'))
     for side, f in enumerate(s['feet']):
         k.R[side], k.quat[side], k.J6[side], k.dJv[side], k.sole[side] = (at(f[name]) for name in
@@ -301,8 +307,8 @@ def stepped(k, step, v, b, s, ask):
     q = k.quick
     if q is not None:
         got = q[0](q[1], k, b, s, ask)
-        if got is not q[2]:
-            return got
+    if q is not None and got is not q[2]:
+        return got
     kept = []
 
     def at(a):

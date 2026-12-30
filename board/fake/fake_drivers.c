@@ -88,22 +88,24 @@ bool Board_AdcBurst(uint16_t mask, uint16_t samples, uint32_t interval_us, board
     *locked = 0U;
   }
 
-  if ((out != NULL) && (count != NULL) && (elapsed_us != NULL) && (samples != 0U))
-  {
-    for (uint8_t index = 0U; index < Board_AdcCount(); index++)
-    {
-      if ((mask & ((uint32_t)1U << index)) != 0U)
-      {
-        const int32_t code = fake_code();
+  const bool asked = (out != NULL) && (count != NULL) && (elapsed_us != NULL) && (samples != 0U);
 
-        out[n].index         = index;
-        out[n].mean_milliraw = code * 1000;
-        out[n].min_raw       = code;
-        out[n].max_raw       = code;
-        out[n].sd_milliraw   = 0U;
-        n++;
-      }
+  for (uint8_t index = 0U; asked && (index < Board_AdcCount()); index++)
+  {
+    if ((mask & ((uint32_t)1U << index)) != 0U)
+    {
+      const int32_t code = fake_code();
+
+      out[n].index         = index;
+      out[n].mean_milliraw = code * 1000;
+      out[n].min_raw       = code;
+      out[n].max_raw       = code;
+      out[n].sd_milliraw   = 0U;
+      n++;
     }
+  }
+  if (asked)
+  {
     *count = n;
     *elapsed_us = (uint32_t)samples * ((interval_us != 0U) ? interval_us : FAKE_PASS_US);
   }

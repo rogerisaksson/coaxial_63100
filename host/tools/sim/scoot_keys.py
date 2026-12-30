@@ -151,11 +151,12 @@ class _Scoot:
         state = (g.get('played') or {}).get('state')
         if state is not None and len(state) > 1:
             self.note_phase(state)
-        if g['t'] >= self.due:
-            self.due += ROW_S
-            self.rows.append([math.degrees(float(d.qpos[self.world.qadr[i]])) for i in range(len(JOINTS))])
-            if self.trace and len(self.rows) % int(round(TRACE_S / ROW_S)) == 0 and state is not None:
-                self.tell_row(g, state)
+        if not g['t'] >= self.due:
+            return
+        self.due += ROW_S
+        self.rows.append([math.degrees(float(d.qpos[self.world.qadr[i]])) for i in range(len(JOINTS))])
+        if self.trace and len(self.rows) % int(round(TRACE_S / ROW_S)) == 0 and state is not None:
+            self.tell_row(g, state)
 
     def tell_row(self, g, state):
         """The robot's phase, its way, its turn, its pitch and what bears it, said."""

@@ -285,13 +285,14 @@ def _laid(atlas, args):
     """Whether the page or the columns were asked for, laid then."""
     if args.html:
         print(page(atlas, args.html))
-    if args.json:
-        blob = json.dumps(data(atlas), separators=(',', ':'))
-        if args.json == '-':
-            print(blob)
-        else:
-            with open(args.json, 'w', encoding='utf-8', newline='') as f:
-                f.write(blob)
+    if not args.json:
+        return bool(args.html or args.json)
+    blob = json.dumps(data(atlas), separators=(',', ':'))
+    if args.json == '-':
+        print(blob)
+    else:
+        with open(args.json, 'w', encoding='utf-8', newline='') as f:
+            f.write(blob)
     return bool(args.html or args.json)
 
 

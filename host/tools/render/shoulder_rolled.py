@@ -13,10 +13,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import (  # noqa: E402
-    clamped as cl, csg, elbow_mount as em, hip_frame as hf,
-    knee_mount as km, leaves, shoulder_kinematics as _sk, sized, tees,
-)
+from tools.render import (clamped as cl, csg_flat, elbow_mount as em, hip_frame as hf, knee_mount as km, leaves,
+                          shoulder_kinematics as _sk, sized, tees)
 
 KIND, TRAVEL, X_ABD, PEC_AT, BACK_M, APART = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.PEC_AT, _sk.BACK_M, _sk.APART
 CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = _sk.CRANK_R, _sk.Z_CRANK, _sk.HORN_R, _sk.Z_HORN, _sk.ROD_R, _sk.PIN_R
@@ -49,7 +47,7 @@ LEVER_AIR_M, HOSE_CLEAR_M = 0.0025, 0.005
 def _ann(r_in, r_out, z0, z1, col, at=(0.0, 0.0)):
     """Annular cylinder from `z0` to `z1` along z around `at`, a CAD solid (`primitives`)."""
     from tools.render import primitives
-    outer, inner = csg.circle2d(r_out, 24, at), csg.circle2d(r_in, 24, at)
+    outer, inner = csg_flat.circle2d(r_out, 24, at), csg_flat.circle2d(r_in, 24, at)
     return [(t, col) for t in primitives.shaped(outer, (inner,), z0, z1, 2)]
 
 
@@ -232,8 +230,8 @@ def _parts_cached(robot):
     _ = robot
     lay = laid()
     (c0, c1), (f0, f1), (bx0, _bx1), root = lay['cheek'], lay['fork'], lay['bridge'], lay['root']
-    bore_f = csg.circle2d(lay['pin'] + BUSH_M + FIT_M, fn=24, at=(X_ABD, 0.0))
-    bore_c = csg.circle2d(lay['pin'] + FIT_M, fn=24, at=(X_ABD, 0.0))
+    bore_f = csg_flat.circle2d(lay['pin'] + BUSH_M + FIT_M, fn=24, at=(X_ABD, 0.0))
+    bore_c = csg_flat.circle2d(lay['pin'] + FIT_M, fn=24, at=(X_ABD, 0.0))
     fork_tris = (_plate(cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R) + _rect(0.094, 0.098, -0.017, 0.017))),
                         bore_f, f0, f1)
                  + _plate(cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R) + _rect(root, root + 0.003, -0.017, 0.017))),

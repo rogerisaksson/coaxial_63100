@@ -193,21 +193,22 @@ def restarted(exe, say):
     names = {n + ('.exe' if WINDOWS else '') for n in NAMES} | set(NAMES)
     tray = None
     for process in psutil.process_iter(['name', 'exe']):
-        if process.info['name'] in names:
-            if process.info['name'].startswith('ollama app'):
-                tray = process.info['exe']
-            try:
-                process.kill()
-            except psutil.Error as e:
-                say('warn', 'daemon', 'could not stop %s: %s' % (process.info['name'], e))
+        if process.info['name'] not in names:
+            continue
+        if process.info['name'].startswith('ollama app'):
+            tray = process.info['exe']
+        try:
+            process.kill()
+        except psutil.Error as e:
+            say('warn', 'daemon', 'could not stop %s: %s' % (process.info['name'], e))
     time.sleep(SETTLE_S)
-    if tray and os.path.isfile(tray):
-        if sys.platform == 'win32':                     # started apart from this process, as `started` starts ollama
-            subprocess.Popen([tray], creationflags=subprocess.DETACHED_PROCESS)
-        else:
-            subprocess.Popen([tray], start_new_session=True)
-    else:
+    if not tray or not os.path.isfile(tray):
         started(exe)
+        return tags(tries=10)
+    if sys.platform == 'win32':                     # started apart from this process, as `started` starts ollama
+        subprocess.Popen([tray], creationflags=subprocess.DETACHED_PROCESS)
+    else:
+        subprocess.Popen([tray], start_new_session=True)
     return tags(tries=10)
 
 

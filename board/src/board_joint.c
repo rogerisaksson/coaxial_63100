@@ -126,17 +126,19 @@ static void set_target(int32_t urad)
 /* A word of bank `b` for this board, high first: the low one lands the pair. */
 static void bank_word(uint8_t b, uint16_t off, uint16_t value)
 {
-  if ((off & 1U) == 0U)
+  const bool lands = (off & 1U) != 0U;
+
+  if (lands)
   {
-    s.hi[b] = value;
+    s.bank[b] = joined(s.hi[b], value);
   }
   else
   {
-    s.bank[b] = joined(s.hi[b], value);
-    if (b == JOINT_BANK_SETPOINT)
-    {
-      set_target(s.bank[JOINT_BANK_SETPOINT]);
-    }
+    s.hi[b] = value;
+  }
+  if (lands && (b == JOINT_BANK_SETPOINT))
+  {
+    set_target(s.bank[JOINT_BANK_SETPOINT]);
   }
 }
 
@@ -220,6 +222,49 @@ static uint8_t gate_to(uint8_t value)
   return ex;
 }
 
+/* Word `at` of what the board drives, told: the joint seen afresh - its turns, its rate, its last setpoint none. */
+static void config_laid(uint16_t at, int32_t value)
+{
+  s.config[at] = value;
+  if ((at == JOINT_IMU) && (value > 0))
+  {
+    /* The robot's attitude: the 9-axis rotation vector, its heading the magnetometer's, not the game one's. */
+    (void)Board_ImuSetFeature(JOINT_SH2_RV, (uint32_t)value);
+    (void)Board_ImuSetFeature(JOINT_SH2_GYRO, (uint32_t)value);
+    (void)Board_ImuSetFeature(JOINT_SH2_ACCEL, (uint32_t)value);
+  }
+  ask_no_more();
+  s.turns = 0;
+  s.updates = 0U;
+  s.landed = false;
+  s.fresh = false;
+}
+
+/* A word of the config, high first: the low one lands the pair. */
+static void config_word(uint16_t off, uint16_t value)
+{
+  const uint16_t at = (uint16_t)(off / 2U);
+
+  if ((off & 1U) == 0U)
+  {
+    s.config_hi[at] = value;
+  }
+  else
+  {
+    config_laid(at, joined(s.config_hi[at], value));
+  }
+}
+
+/* A bank's word at `off` of its base, taken where the slice is this board's and not another unit's. */
+static void slice_word(uint8_t unit, uint8_t b, uint16_t off, uint16_t value)
+{
+  if ((uint16_t)((off / 2U) + 1U) == (uint16_t)unit)
+  {
+    bank_word(b, off, value);
+    Board_PwmRenew();
+  }
+}
+
 uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
 {
   const int8_t b = bank_of(addr);
@@ -234,39 +279,11 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
   }
   else if (b >= 0)
   {
-    const uint16_t off = (uint16_t)(addr - BANK_BASE[(uint8_t)b]);
-
-    if ((uint16_t)((off / 2U) + 1U) == (uint16_t)unit)   /* not another unit's slice */
-    {
-      bank_word((uint8_t)b, off, value);
-      Board_PwmRenew();
-    }
+    slice_word(unit, (uint8_t)b, (uint16_t)(addr - BANK_BASE[(uint8_t)b]), value);
   }
   else if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))
   {
-    const uint16_t off = (uint16_t)(addr - BOARD_JOINT_CONFIG);
-
-    if ((off & 1U) == 0U)
-    {
-      s.config_hi[off / 2U] = value;
-    }
-    else
-    {
-      /* Told what it drives: the joint seen afresh - its turns, its rate, its last setpoint none. */
-      s.config[off / 2U] = joined(s.config_hi[off / 2U], value);
-      if (((off / 2U) == JOINT_IMU) && (s.config[JOINT_IMU] > 0))
-      {
-        /* The robot's attitude: the 9-axis rotation vector, its heading the magnetometer's, not the game one's. */
-        (void)Board_ImuSetFeature(JOINT_SH2_RV, (uint32_t)s.config[JOINT_IMU]);
-        (void)Board_ImuSetFeature(JOINT_SH2_GYRO, (uint32_t)s.config[JOINT_IMU]);
-        (void)Board_ImuSetFeature(JOINT_SH2_ACCEL, (uint32_t)s.config[JOINT_IMU]);
-      }
-      ask_no_more();
-      s.turns = 0;
-      s.updates = 0U;
-      s.landed = false;
-      s.fresh = false;
-    }
+    config_word((uint16_t)(addr - BOARD_JOINT_CONFIG), value);
   }
   else if (value > BOARD_JOINT_GATE_SHORT)
   {
@@ -388,45 +405,66 @@ static bool seen_fresh(void)
   return (s.updates != 0U) && ((s.now - s.seen_at) < (double)ANGLE_STALE_S);
 }
 
+/* The law once a setpoint, on the joint as it stands then: its ask held to the next, as the onboard computer's cadence
+   has it. */
+static void law_asked(double kt)
+{
+  const double limit = (double)s.bank[JOINT_BANK_LIMIT] * JOINT_MILLI;
+  const double t = board_joint_law((double)s.bank[JOINT_BANK_KP] * JOINT_MILLI,
+                                   (double)s.config[JOINT_KD] * JOINT_MICRO, s.target, s.seen,
+                                   s.rate, s.seen_d, (double)s.bank[JOINT_BANK_FEED] * JOINT_MILLI);
+  const double held = (t > limit) ? limit : ((t < -limit) ? -limit : t);
+  const double iq = held / kt;
+
+  s.iq = (float)iq;
+  s.fresh = false;
+}
+
+/* A geared joint's current: the law's ask held to the next setpoint while the joint is seen; blind, no torque: an ask
+   held on a shaft no longer seen would run it away. */
+static void law_told(double kt, float *iq_amps)
+{
+  if (s.fresh)
+  {
+    law_asked(kt);
+  }
+  *iq_amps = seen_fresh() ? s.iq : 0.0f;
+}
+
+/* A geared joint's tick: false where no setpoint has landed, or the drive's torque an amp is none. */
+static bool geared_tick(double ratio, float *iq_amps)
+{
+  const double kt = (double)s.config[JOINT_KT] * JOINT_MICRO;
+
+  see(ratio);
+
+  const bool driven = s.landed && (kt > 0.0);
+
+  if (driven)
+  {
+    law_told(kt, iq_amps);
+  }
+  return driven;
+}
+
 bool Board_JointTick(float ts, float *iq_amps)
 {
   const double ratio = (double)s.config[JOINT_RATIO] * JOINT_MICRO;
-  const double kt = (double)s.config[JOINT_KT] * JOINT_MICRO;
   bool         driven = false;
 
   s.now += (double)ts;
-  if ((s.gate == BOARD_JOINT_GATE_ON) && (iq_amps != NULL))
+  if ((s.gate != BOARD_JOINT_GATE_ON) || (iq_amps == NULL))
   {
-    if (ratio <= 0.0)
-    {
-      *iq_amps = (float)((double)s.bank[JOINT_BANK_CURRENT] * JOINT_MILLI);   /* a pair's board: told */
-      driven = true;
-    }
-    else
-    {
-      see(ratio);
-      if (s.landed && (kt > 0.0))
-      {
-        if (s.fresh)
-        {
-          /* The law once a setpoint, on the joint as it stands then: its ask held to the next, as the
-             onboard computer's cadence has it. */
-          const double limit = (double)s.bank[JOINT_BANK_LIMIT] * JOINT_MILLI;
-          const double t = board_joint_law((double)s.bank[JOINT_BANK_KP] * JOINT_MILLI,
-                                           (double)s.config[JOINT_KD] * JOINT_MICRO, s.target, s.seen,
-                                           s.rate, s.seen_d, (double)s.bank[JOINT_BANK_FEED] * JOINT_MILLI);
-          const double held = (t > limit) ? limit : ((t < -limit) ? -limit : t);
-          const double iq = held / kt;
-
-          s.iq = (float)iq;
-          s.fresh = false;
-        }
-        /* The law's ask held to the next setpoint while the joint is seen; blind, no torque: an ask held on a
-           shaft no longer seen would run it away. */
-        *iq_amps = seen_fresh() ? s.iq : 0.0f;
-        driven = true;
-      }
-    }
+    /* The gate shut: no current asked. */
+  }
+  else if (ratio <= 0.0)
+  {
+    *iq_amps = (float)((double)s.bank[JOINT_BANK_CURRENT] * JOINT_MILLI);   /* a pair's board: told */
+    driven = true;
+  }
+  else
+  {
+    driven = geared_tick(ratio, iq_amps);
   }
   s.asks = driven;
   return driven;

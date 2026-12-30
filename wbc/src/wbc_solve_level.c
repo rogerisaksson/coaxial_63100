@@ -1,6 +1,8 @@
-/** wbc_solve_level.c - dual active-set level solve and null-space cut (wbc_solve.c). */
-#include "wbc_solve.h"
+/** wbc_solve_level.c - a level of the stack solved (wbc_solve.h): its rows and their curvature in the null space of the
+    levels above, its dual active set (wbc_solve_dual.c), and the null space cut for the levels below. */
+#include "wbc_solve_dual.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -14,22 +16,6 @@
     at 1e-7 a 38 N shove from behind felled the robot, at 1e-1 the walk fell; 1e-3 and 1e-2 hold
     both, 80 N too. */
 #define HOLD  1e-2
-/** The active set: at most MAXIT steps a level a tick; a bound over by more than TOL is broken,
-    a dual under TOL is spent. */
-#define MAXIT 160
-#define TOL   1e-7
-
-/** g . u over the first m coordinates. */
-static double dot(const double *restrict g, const double *restrict u, int m)
-{
-  double d = 0.0;
-
-  for (int c = 0; c < m; c++)
-  {
-    d += g[c] * u[c];
-  }
-  return d;
-}
 
 /** Project row `i` of `s->la` into `m` reduced coordinates `out`, and return `lr[i] - la[i] . sum`. */
 static double project_la(const wbc_stack_t *restrict s, int i, int m, const double *restrict sum,
@@ -57,159 +43,6 @@ static double project_la(const wbc_stack_t *restrict s, int i, int m, const doub
     got += s->la[i][w] * sum[w];
   }
   return s->lr[i] - got;
-}
-
-/** Bound i in the reduced coordinates, g y <= h with h what the variables so far (`sum`)
-    leave; 0 where this level cannot move it (its reduced row all but zero). */
-static int reduced(const wbc_stack_t *restrict s, int i, int m, const double *restrict sum, double *restrict g,
-                   double *restrict h)
-{
-  double got = 0.0;
-  double nrm = 0.0;
-
-  (void)memset(g, 0, (size_t)m * sizeof(double));
-  for (int w = 0; w < (WBC_V); w++)
-  {
-    const double gw = s->ga[i][w];
-
-    if (gw != 0.0)
-    {
-      const double *restrict zw = s->zb[w];
-
-      for (int c = 0; c < m; c++)
-      {
-        g[c] += gw * zw[c];
-      }
-    }
-  }
-  for (int c = 0; c < m; c++)
-  {
-    nrm += g[c] * g[c];
-  }
-  for (int w = 0; w < (WBC_V); w++)
-  {
-    got += s->ga[i][w] * sum[w];
-  }
-  *h = s->gh[i] - got;
-  return (nrm >= 1e-12) ? 1 : 0;
-}
-
-/** The pending bound (gp, hp) into the set with v = K^-1 g and its dual; S grown by it. */
-static void set_add(wbc_stack_t *s, int level, int i, int m, const double *vi, double dual)
-{
-  const int k = s->wn[level];
-
-  s->gfixed[i] |= 1;
-  s->wset[level][k] = i;
-  (void)memcpy(s->vw[k], vi, sizeof(s->vw[k]));
-  (void)memcpy(s->gs[k], s->gp, sizeof(s->gs[k]));
-  s->hs[k] = s->hp;
-  s->ud[k] = dual;
-  for (int j = 0; j <= k; j++)
-  {
-    const double v = dot(s->gs[j], vi, m);
-
-    s->sm[k][j] = v;
-    s->sm[j][k] = v;
-  }
-  s->wn[level]++;
-}
-
-/** The bound at place drop_idx out of the set: the last takes its place. */
-static void set_drop(wbc_stack_t *restrict s, int level, int drop_idx, int *restrict sfac_n)
-{
-  const int k = s->wn[level] - 1;
-
-  s->gfixed[s->wset[level][drop_idx]] &= ~1;
-  if (drop_idx != k)
-  {
-    s->wset[level][drop_idx] = s->wset[level][k];
-    (void)memcpy(s->vw[drop_idx], s->vw[k], sizeof(s->vw[drop_idx]));
-    (void)memcpy(s->gs[drop_idx], s->gs[k], sizeof(s->gs[drop_idx]));
-    s->hs[drop_idx] = s->hs[k];
-    s->ud[drop_idx] = s->ud[k];
-    for (int j = 0; j <= k; j++)
-    {
-      s->sm[drop_idx][j] = s->sm[k][j];
-    }
-    for (int j = 0; j <= k; j++)
-    {
-      s->sm[j][drop_idx] = s->sm[j][k];
-    }
-    s->sm[drop_idx][drop_idx] = s->sm[k][k];
-  }
-  s->wn[level] = k;
-  if (drop_idx < *sfac_n)
-  {
-    *sfac_n = drop_idx;
-  }
-}
-
-/** r = S^-1 b over the k held, factoring rows from `*sfac_n` on; 0 where S is not positive. */
-static int schur_solve(wbc_stack_t *s, int k, int *sfac_n, const double *b, double *r)
-{
-  int ok = 1;
-
-  for (int i = *sfac_n; i < k; i++)
-  {
-    double *restrict row = s->sfac[i];
-    double           d = s->sm[i][i] + (1e-12 * (1.0 + s->sm[i][i]));
-
-    for (int j = 0; j < i; j++)
-    {
-      const double *restrict rj = s->sfac[j];
-      double                 v = s->sm[i][j];
-
-      for (int p = 0; p < j; p++)
-      {
-        v -= row[p] * rj[p];
-      }
-      row[j] = v / rj[j];
-      d -= row[j] * row[j];
-    }
-    if (d <= 0.0)
-    {
-      *sfac_n = i;
-      ok = 0;
-      break;
-    }
-    row[i] = sqrt(d);
-  }
-  if (ok != 0)
-  {
-    *sfac_n = k;
-    wbc_chol_solve(k, WBC_SMALL, &s->sfac[0][0], b, r);
-  }
-  return ok;
-}
-
-/** The set warm from the last tick where the bounds are as many (`ineq`): v_j and S again at this pose, the point
-    and the duals on it; a dual turned negative frees its bound. */
-static void warmed(wbc_stack_t *restrict s, int level, int ineq, int m, const double *sum, double *vp)
-{
-  if (s->wsized[level] != ineq)
-  {
-    s->wn[level] = 0;
-    s->wsized[level] = ineq;
-  }
-  const int k0 = s->wn[level];
-  int       warm[(WBC_V)];
-
-  (void)memcpy(warm, s->wset[level], (size_t)k0 * sizeof(int));
-  s->wn[level] = 0;
-  for (int j = 0; j < k0; j++)
-  {
-    if (reduced(s, warm[j], m, sum, s->gp, &s->hp) == 0)
-    {
-      s->gfixed[warm[j]] |= 2;
-      continue;
-    }
-    if (s->wn[level] < WBC_SMALL)
-    {
-      wbc_chol_solve(m, (WBC_V), &s->kk[0][0], s->gp, vp);
-      set_add(s, level, warm[j], m, vp, 0.0);
-    }
-  }
 }
 
 /** Project the current level's rows into reduced coordinates, normalizing bounds levels to unit norm. */
@@ -359,246 +192,6 @@ static void level_tiebreak(wbc_stack_t *restrict s, int level, int m, const doub
   }
 }
 
-/** Replay the warm working set, dropping negative duals until primal and dual feasibility hold. */
-static void solve_warm(wbc_stack_t *restrict s, int level, int ineq, int m, const double *restrict sum,
-                       const double *restrict y0, double *restrict y, double *restrict nv, double *restrict r,
-                       double *restrict vp, int *restrict sfac_n)
-{
-  warmed(s, level, ineq, m, sum, vp);
-  for (int it = 0; it < MAXIT; it++)
-  {
-    const int k = s->wn[level];
-    int       worst = -1;
-
-    for (int j = 0; j < k; j++)
-    {
-      nv[j] = dot(s->gs[j], y0, m) - s->hs[j];
-    }
-    if (k > 0)
-    {
-      if (schur_solve(s, k, sfac_n, nv, r) == 0)
-      {
-        set_drop(s, level, k - 1, sfac_n);
-        continue;
-      }
-      for (int c = 0; c < m; c++)
-      {
-        double val = y0[c];
-
-        for (int j = 0; j < k; j++)
-        {
-          val -= r[j] * s->vw[j][c];
-        }
-        y[c] = val;
-      }
-      for (int j = 0; j < k; j++)
-      {
-        s->ud[j] = r[j];
-        if ((r[j] < -TOL) && ((worst < 0) || (r[j] < r[worst])))
-        {
-          worst = j;
-        }
-      }
-      if (worst >= 0)
-      {
-        set_drop(s, level, worst, sfac_n);
-        continue;
-      }
-    }
-    break;
-  }
-}
-
-/** Find the most violated inactive inequality in `gp = sum + Z y`, or `-1` when none exceeds TOL. */
-static int next_broken(const wbc_stack_t *restrict s, int ineq, int m, const double *restrict sum,
-                       const double *restrict y, double *restrict gp)
-{
-  double most = TOL;
-  int    best = -1;
-
-  /* The most broken bound, each checked where it is: x = sum + Z y. */
-  for (int ix = 0; ix < (WBC_V); ix++)
-  {
-    double x = sum[ix];
-
-    for (int c = 0; c < m; c++)
-    {
-      x += s->zb[ix][c] * y[c];
-    }
-    gp[ix] = x;
-  }
-  for (int i = 0; i < ineq; i++)
-  {
-    double val;
-
-    if (s->gfixed[i] != 0)
-    {
-      continue;
-    }
-    val = -s->gh[i];
-    for (int w = 0; w < (WBC_V); w++)
-    {
-      val += s->ga[i][w] * gp[w];
-    }
-    if (val > most)
-    {
-      most = val;
-      best = i;
-    }
-  }
-  return best;
-}
-
-/** Compute primal step `z = v_p - sum r_j v_j`, dual direction `r`, and dual blocking step `t1`. */
-static int dual_dir(wbc_stack_t *restrict s, int level, int k, int m, const double *restrict vp,
-                    double *restrict nv, double *restrict r, double *restrict z, int *restrict sfac_n,
-                    int *restrict drop_l, double *restrict t1_out)
-{
-  int    ok = 1;
-  double t1 = 1e300;
-  int    dl = -1;
-
-  if (k > 0)
-  {
-    for (int j = 0; j < k; j++)
-    {
-      nv[j] = dot(s->gs[j], vp, m);
-    }
-    if (schur_solve(s, k, sfac_n, nv, r) == 0)
-    {
-      set_drop(s, level, k - 1, sfac_n);
-      ok = 0;
-    }
-  }
-  if (ok != 0)
-  {
-    for (int c = 0; c < m; c++)
-    {
-      double val = vp[c];
-
-      for (int j = 0; j < k; j++)
-      {
-        val -= r[j] * s->vw[j][c];
-      }
-      z[c] = val;
-    }
-    for (int j = 0; j < k; j++)
-    {
-      if ((r[j] > 1e-12) && ((s->ud[j] / r[j]) < t1))
-      {
-        t1 = s->ud[j] / r[j];
-        dl = j;
-      }
-    }
-    *drop_l = dl;
-    *t1_out = t1;
-  }
-  return ok;
-}
-
-/** Take one primal-dual Goldfarb-Idnani step along `z` and `r`, adding or dropping a constraint. */
-static void dual_step(wbc_stack_t *restrict s, int level, int k, int m, int *restrict pending, double t1,
-                      int drop_l, const double *restrict r, const double *restrict z, const double *restrict vp,
-                      double *restrict y, int *restrict sfac_n, int *restrict open)
-{
-  const double nz = dot(s->gp, z, m);
-  const double viol = dot(s->gp, y, m) - s->hp;
-
-  if (nz <= (1e-12 * dot(s->gp, s->gp, m)))
-  {
-    /* In the span of those held: the duals alone. */
-    if (drop_l < 0)
-    {
-      *open = 0;
-    }
-    else
-    {
-      for (int j = 0; j < k; j++)
-      {
-        s->ud[j] -= t1 * r[j];
-      }
-      s->upend += t1;
-      set_drop(s, level, drop_l, sfac_n);
-    }
-  }
-  else
-  {
-    const double t2 = viol / nz;
-    const double t = (t1 < t2) ? t1 : t2;
-
-    for (int c = 0; c < m; c++)
-    {
-      y[c] -= t * z[c];
-    }
-    for (int j = 0; j < k; j++)
-    {
-      s->ud[j] -= t * r[j];
-    }
-    s->upend += t;
-    if (t2 <= t1)
-    {
-      if ((k < m) && (k < WBC_SMALL))
-      {
-        set_add(s, level, *pending, m, vp, s->upend);
-      }
-      *pending = -1;
-    }
-    else
-    {
-      set_drop(s, level, drop_l, sfac_n);
-    }
-  }
-}
-
-/** Run the dual active-set loop until all bounds hold or MAXIT iterations complete. */
-static void active_loop(wbc_stack_t *restrict s, int level, int ineq, int m, const double *restrict sum,
-                        double *restrict y, double *restrict gp, double *restrict vp, double *restrict nv,
-                        double *restrict r, double *restrict z, int *restrict sfac_n)
-{
-  int pending = -1;
-  int open = 1;
-
-  /* Goldfarb and Idnani: the most broken bound in, by the largest step keeping every dual
-     non-negative; a dual that would turn negative frees its bound and the step goes on; a
-     bound in the span of those held moves the duals alone, and with no dual to spend it
-     cannot be met at all (infeasible: the point stays). */
-  for (int it = 0; (it < MAXIT) && (open != 0); it++)
-  {
-    const int k = s->wn[level];
-    double    t1 = 1e300;
-    int       drop_l = -1;
-
-    s->iterations++;
-    if (pending < 0)
-    {
-      pending = next_broken(s, ineq, m, sum, y, gp);
-      if (pending < 0)
-      {
-        /* nothing broken: the level is solved */
-        open = 0;
-        continue;
-      }
-      if (reduced(s, pending, m, sum, s->gp, &s->hp) == 0)
-      {
-        s->gfixed[pending] |= 2;
-        pending = -1;
-        continue;
-      }
-      wbc_chol_solve(m, (WBC_V), &s->kk[0][0], s->gp, vp);
-      s->upend = 0.0;
-    }
-    if (dual_dir(s, level, k, m, vp, nv, r, z, sfac_n, &drop_l, &t1) == 0)
-    {
-      continue;
-    }
-    dual_step(s, level, k, m, &pending, t1, drop_l, r, z, vp, y, sfac_n, &open);
-    if ((open != 0) && (it == (MAXIT - 1)))
-    {
-      s->stuck++;
-    }
-  }
-}
-
 /** Orthonormalize level rows plus held pressing bounds (`ud > HOLD`) into `s->qq[0..kept-1]`. */
 static int cut_span(wbc_stack_t *restrict s, int level, int rows, int m)
 {
@@ -622,7 +215,7 @@ static int cut_span(wbc_stack_t *restrict s, int level, int rows, int m)
     {
       for (int j = 0; j < kept; j++)
       {
-        const double d = dot(s->qq[kept], s->qq[j], m);
+        const double d = wbc_level_dot(s->qq[kept], s->qq[j], m);
 
         for (int c = 0; c < m; c++)
         {
@@ -630,7 +223,7 @@ static int cut_span(wbc_stack_t *restrict s, int level, int rows, int m)
         }
       }
     }
-    nrm = sqrt(dot(s->qq[kept], s->qq[kept], m));
+    nrm = sqrt(wbc_level_dot(s->qq[kept], s->qq[kept], m));
     if (nrm > 1e-9)
     {
       for (int c = 0; c < m; c++)
@@ -660,7 +253,7 @@ static int cut_null(wbc_stack_t *restrict s, int m, int kept, double (*restrict 
     {
       for (int j = 0; j < kept; j++)
       {
-        const double d = dot(col, s->qq[j], m);
+        const double d = wbc_level_dot(col, s->qq[j], m);
 
         for (int e = 0; e < m; e++)
         {
@@ -669,7 +262,7 @@ static int cut_null(wbc_stack_t *restrict s, int m, int kept, double (*restrict 
       }
       for (int j = 0; j < found; j++)
       {
-        const double d = dot(col, zn[j], m);
+        const double d = wbc_level_dot(col, zn[j], m);
 
         for (int e = 0; e < m; e++)
         {
@@ -677,7 +270,7 @@ static int cut_null(wbc_stack_t *restrict s, int m, int kept, double (*restrict 
         }
       }
     }
-    const double nrm = sqrt(dot(col, col, m));
+    const double nrm = sqrt(wbc_level_dot(col, col, m));
 
     if (nrm > 1e-6)
     {
@@ -708,7 +301,7 @@ static void cut_basis(wbc_stack_t *restrict s, int level, int rows, int m)
 
     for (int j = 0; j < found; j++)
     {
-      row[j] = dot(s->zb[ix], zn[j], m);
+      row[j] = wbc_level_dot(s->zb[ix], zn[j], m);
     }
     for (int j = 0; j < found; j++)
     {
@@ -760,12 +353,14 @@ static void solve_level(wbc_stack_t *restrict s, int level, int last, int rows, 
     s->kk[c][c] += mu;
     rhs[c] = -q[c];
   }
-  if (wbc_cholesky(m, (WBC_V), &s->kk[0][0]) != 0)
+  const bool factored = wbc_cholesky(m, (WBC_V), &s->kk[0][0]) != 0;
+
+  if (factored)
   {
     wbc_chol_solve(m, (WBC_V), &s->kk[0][0], rhs, y0);
     (void)memcpy(y, y0, (size_t)m * sizeof(double));
-    solve_warm(s, level, s->ineq, m, sum, y0, y, nv, r, vp, &sfac_n);
-    active_loop(s, level, s->ineq, m, sum, y, gp, vp, nv, r, z, &sfac_n);
+    wbc_dual_warm(s, level, s->ineq, m, sum, y0, y, nv, r, vp, &sfac_n);
+    wbc_dual_loop(s, level, s->ineq, m, sum, y, gp, vp, nv, r, z, &sfac_n);
     /* The variables, x = Z y. */
     for (int ix = 0; ix < (WBC_V); ix++)
     {
@@ -777,10 +372,10 @@ static void solve_level(wbc_stack_t *restrict s, int level, int last, int rows, 
       }
       s->tau[level][ix] = x;
     }
-    if (last == 0)
-    {
-      cut_basis(s, level, rows, m);
-    }
+  }
+  if (factored && (last == 0))
+  {
+    cut_basis(s, level, rows, m);
   }
 }
 

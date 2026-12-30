@@ -283,13 +283,16 @@ int wbc_fx_lstsq(wbc_view_t a, wbc_view_t b, int m, int n, int p, double rcond, 
       }
     }
     fx_factor(l, m, rank, perm2, tau, t, norms);
-    for (int k = 0; k < rank; k++)
+  }
+  for (int k = 0; k < rank; k++)
+  {
+    if (tau[k] != 0.0)
     {
-      if (tau[k] != 0.0)
-      {
-        fx_reflect(l, m, rank, k, tau[k], rhs, p, 0, t);
-      }
+      fx_reflect(l, m, rank, k, tau[k], rhs, p, 0, t);
     }
+  }
+  if (rank > 0)
+  {
     fx_back(l, rank, rank, rhs, p, xs);
     for (int i = 0; i < rank; i++)
     {

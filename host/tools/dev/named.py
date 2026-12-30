@@ -127,8 +127,7 @@ def _strings(tokens):
             depth += 1
         elif t.type in closing:
             depth -= 1
-            if depth == 0:
-                pieces.append([begun[0], i, begun[1], t.end])
+            pieces += [[begun[0], i, begun[1], t.end]] if depth == 0 else []
         elif depth == 0 and t.type == tokenize.STRING:
             pieces.append([i, i, t.start, t.end])
     return pieces
@@ -199,28 +198,36 @@ def _hashed(text):
     return found
 
 
+def _line_of(line, fence):
+    """What a line of Markdown is, inside a `fence` (its mark) or None: the fence's own, code, blank, a heading, a table's
+    row, a list's item, or text."""
+    stripped, fenced = line.strip(), re.match(r'\s*(```|~~~)', line)
+    if fence:
+        return 'shuts' if stripped.startswith(fence) else 'code'
+    if fenced:
+        return 'opens'
+    if not stripped or _LINK.match(line):
+        return 'blank'
+    return {'#': 'heading', '|': 'cells'}.get(stripped[0], 'item' if _ITEM.match(line) else 'text')
+
+
 def _markdown(text):
     """Markdown's prose: paragraphs and list items flowing, headings and table cells not."""
-    found, at, fence, open_ = [], rows(text), None, None
-    for i, line in enumerate(text.split('\n')):
-        start, stripped = at[i], line.strip()
-        fenced = re.match(r'\s*(```|~~~)', line)
-        if fence:
-            fence = None if stripped.startswith(fence) else fence
-        elif fenced:
-            fence, open_ = fenced.group(1), None
-        elif not stripped or _LINK.match(line):
-            open_ = None
-        elif stripped[0] in '#|':
-            found += [['heading', start, start + len(line), False, None]] if stripped[0] == '#' \
-                else [['cell', start + c.start(), start + c.end(), False, None]
-                      for c in re.finditer(r'[^|]+', line)]
-            open_ = None
-        elif _ITEM.match(line) or open_ is None:
-            open_ = ['item' if _ITEM.match(line) else 'para', start, start + len(line), True, None]
-            found.append(open_)
-        else:
-            open_[2] = start + len(line)
+    found, at, fence, was = [], rows(text), None, 'blank'
+    for start, line in zip(at, text.split('\n')):
+        kind, end = _line_of(line, fence), start + len(line)
+        if kind == 'opens':
+            fence = line.lstrip()[:3]
+        elif kind == 'heading':
+            found.append(['heading', start, end, False, None])
+        elif kind == 'cells':
+            found += [['cell', start + c.start(), start + c.end(), False, None] for c in re.finditer(r'[^|]+', line)]
+        elif kind == 'text' and was in ('text', 'item'):
+            found[-1][2] = end
+        elif kind in ('text', 'item'):
+            found.append(['item' if kind == 'item' else 'para', start, end, True, None])
+        fence = None if kind == 'shuts' else fence
+        was = kind
     return found
 
 

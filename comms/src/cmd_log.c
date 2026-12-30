@@ -54,10 +54,7 @@ static cmd_status_t h_log_take(rd_t *in, wr_t *out)
 
   if (!given || rd_ok(in))
   {
-    if ((want == 0U) || (want > LOG_MAX_BURST))
-    {
-      want = LOG_MAX_BURST;
-    }
+    want = ((want == 0U) || (want > LOG_MAX_BURST)) ? LOG_MAX_BURST : want;
 
     const uint16_t got = Board_LogTake(batch, want);
 

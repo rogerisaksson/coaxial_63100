@@ -223,16 +223,21 @@ def url_transport(port, baud):
     return held if held is not None and held.is_open else None
 
 
+def _url_reached(port, baud):
+    """The transport the URL `port` is reached through, one a URL and a rate, opened anew where it was closed."""
+    key = (str(port), int(baud))
+    held = _URL_TRANSPORTS.get(key)
+    if held is None or not held.is_open:
+        held = Transport(port, baud)
+        _URL_TRANSPORTS[key] = held
+    return held
+
+
 def _reach(port, baud, spawn_broker=True):
     """The broker for this port, started if there is not one yet; a URL - fakeboard://,
     emulator://, native:// - is this process's own, shared across boards on it."""
     if '://' in str(port):
-        key = (str(port), int(baud))
-        held = _URL_TRANSPORTS.get(key)
-        if held is None or not held.is_open:
-            held = Transport(port, baud)
-            _URL_TRANSPORTS[key] = held
-        return held
+        return _url_reached(port, baud)
     reached = _attach(port)
     if reached is None and spawn_broker and broker.spawn(port, baud):
         reached = _attach(port)

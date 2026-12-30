@@ -73,6 +73,15 @@ def _swept(x, d, r):
 WAY_DRAW, TURN_DRAW, DEPTH_DRAW, HOLD_DRAW = 21, 22, 23, 24
 
 
+def _after_leg():
+    """Where the last leg ends, how it heads there and which way it turned."""
+    start, d, peak, heading, way = _LEGS[-1]
+    if peak:
+        heading += TURN * peak / CURVE * _swept(d, d, min(ROLL_IN, d / 3.0))
+    start += d
+    return start, heading, way
+
+
 def leg(t):
     """The leg under way at `t`: (start, seconds, peak, heading at start, way)."""
     if not math.isfinite(t) or t < 0.0:
@@ -83,10 +92,7 @@ def leg(t):
         while not _LEGS or _LEGS[-1][0] + _LEGS[-1][1] <= t:
             i = len(_LEGS)
             if _LEGS:
-                start, d, peak, heading, way = _LEGS[-1]
-                if peak:
-                    heading += TURN * peak / CURVE * _swept(d, d, min(ROLL_IN, d / 3.0))
-                start += d
+                start, heading, way = _after_leg()
             else:
                 start, heading, way = 0.0, HEADING, -1.0
             if i % 2:
@@ -304,6 +310,13 @@ def roller(fl, width, height, static):
     return roll
 
 
+def _put_glyph(g, ink, grid, row, c, tone, wide):
+    """A glyph in its cell, and none in the one beside it where it is `wide`."""
+    grid[row][c], tone[row][c] = g, ink
+    if wide:
+        grid[row][c + 1], tone[row][c + 1] = '', ink
+
+
 def put(grid, tone, row, col, text, ink, clear=False, *, buf=None):
     """`text` into the grid at (row, col), clipped to it and, given `buf`, kept off the
     board's cells; `clear`: its blanks too."""
@@ -315,9 +328,7 @@ def put(grid, tone, row, col, text, ink, clear=False, *, buf=None):
         c = col + off
         if (0 <= c and c + cw <= width and (g != ' ' or clear)
                 and not (buf is not None and len(buf) > 0 and any(buf[row * width + c + k] for k in range(cw)))):
-            grid[row][c], tone[row][c] = g, ink
-            if cw == 2:
-                grid[row][c + 1], tone[row][c + 1] = '', ink
+            _put_glyph(g, ink, grid, row, c, tone, cw == hud_locale.WIDE_CELLS)
         off += cw
 
 
@@ -384,11 +395,12 @@ def _heading_tape(heading, span):
     for c in range(span):
         deg = heading + (c - span // 2)
         near5 = round(deg / TICK_DEG) * TICK_DEG
-        if abs(deg - near5) < 0.5:
-            whole = int(near5) % 360
-            ticks[c] = '|' if whole % 10 == 0 else "'"
-            if whole % 10 == 0 and 1 <= c < span - 2:
-                labels[c - 1:c + 2] = list('%03d' % whole)
+        if not abs(deg - near5) < 0.5:
+            continue
+        whole = int(near5) % 360
+        ticks[c] = '|' if whole % 10 == 0 else "'"
+        if whole % 10 == 0 and 1 <= c < span - 2:
+            labels[c - 1:c + 2] = list('%03d' % whole)
     return ''.join(labels), ''.join(ticks)
 
 

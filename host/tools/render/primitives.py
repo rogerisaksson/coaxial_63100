@@ -219,15 +219,16 @@ def wire(points):
     pts = pts[keep]
     if np.allclose(pts[0], pts[-1]):
         pts = pts[:-1]
-    if len(pts) >= CIRCLE:
-        middle = pts.mean(axis=0)
-        reach = np.linalg.norm(pts - middle, axis=1)
-        normal = np.cross(pts[0] - middle, pts[len(pts) // 4] - middle)
-        flat = abs(float(np.max(np.abs((pts - middle) @ normal)))) <= 1e-9 * max(float(np.linalg.norm(normal)), TINY) + 1e-12
-        sides = np.linalg.norm(np.diff(np.r_[pts, pts[:1]], axis=0), axis=1)
-        if flat and np.ptp(reach) <= 1e-6 * reach.mean() and np.ptp(sides) <= 1e-6 * sides.mean():
-            return cq.Wire.makeCircle(1e3 * float(reach.mean()), cq.Vector(*(1e3 * middle)),
-                                      cq.Vector(*(normal / np.linalg.norm(normal))))
+    if len(pts) < CIRCLE:
+        return cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True)
+    middle = pts.mean(axis=0)
+    reach = np.linalg.norm(pts - middle, axis=1)
+    normal = np.cross(pts[0] - middle, pts[len(pts) // 4] - middle)
+    flat = abs(float(np.max(np.abs((pts - middle) @ normal)))) <= 1e-9 * max(float(np.linalg.norm(normal)), TINY) + 1e-12
+    sides = np.linalg.norm(np.diff(np.r_[pts, pts[:1]], axis=0), axis=1)
+    if flat and np.ptp(reach) <= 1e-6 * reach.mean() and np.ptp(sides) <= 1e-6 * sides.mean():
+        return cq.Wire.makeCircle(1e3 * float(reach.mean()), cq.Vector(*(1e3 * middle)),
+                                  cq.Vector(*(normal / np.linalg.norm(normal))))
     return cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True)
 
 
@@ -251,7 +252,7 @@ def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0
     """(n, 3, 3) m: the solid `csg.extrude` stands in for - `outer` less `holes` from `a` to `b` along `axis`, each
     end's chamfer `chamfer_lo`/`chamfer_hi` in from its outline over `slope` times as much of its length, the two
     no more than seven tenths of it -: lofted through those rings where it is chamfered, extruded where not."""
-    from tools.render import csg
+    from tools.render import csg_flat
     lo, hi = min(a, b), max(a, b)
     c_lo, c_hi = max(float(chamfer_lo), 0.0), max(float(chamfer_hi), 0.0)
     whole = slope * (c_lo + c_hi)
@@ -261,14 +262,14 @@ def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0
     if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
         stops.append((hi - slope * c_hi, 0.0))
     stops.append((hi, c_hi))
-    out_, holes_ = csg.oriented(outer, ccw=True), [csg.oriented(h, ccw=False) for h in holes]
-    return lofted([csg.lay2d(csg.inset2d(out_, c, True), z, axis) for z, c in stops],
-                  [[csg.lay2d(csg.inset2d(h, c, False), z, axis) for z, c in stops] for h in holes_])
+    out_, holes_ = csg_flat.oriented(outer, ccw=True), [csg_flat.oriented(h, ccw=False) for h in holes]
+    return lofted([csg_flat.lay2d(csg_flat.inset2d(out_, c, True), z, axis) for z, c in stops],
+                  [[csg_flat.lay2d(csg_flat.inset2d(h, c, False), z, axis) for z, c in stops] for h in holes_])
 
 
 def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), chamfer=0.0, rounded=0.0):
     """(n, 3, 3) m: the closed outline `profile_rz` [(r, z)] m turned round the line along `axis` through `at` (its
-    two other coordinates, as `csg.lay2d` lays them) from `start` through `angle` rad - the way from the first of
+    two other coordinates, as `csg_flat.lay2d` lays them) from `start` through `angle` rad - the way from the first of
     those coordinates toward the second -, the outline's corners rounded `rounded` (true arcs) and the edges of its
     end faces chamfered `chamfer`."""
     import numpy as np
@@ -295,9 +296,9 @@ def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), 
                 pass
         return body
     tris = kept('revolved', make, repr(rz), round(start, 9), round(angle, 9), round(chamfer, 9), rounded)
-    from tools.render import csg                         # the turn about z laid as `csg.lay2d` lays `axis`: a turn
+    from tools.render import csg_flat                         # the turn about z laid as `csg_flat.lay2d` lays `axis`: a turn
     order = [(2, 0, 1), (1, 2, 0), (0, 1, 2)][axis]
-    return tris[:, :, order] + csg.lay2d(np.array([[at[0], at[1]]]), 0.0, axis)[0]
+    return tris[:, :, order] + csg_flat.lay2d(np.array([[at[0], at[1]]]), 0.0, axis)[0]
 
 
 def ball(centre, r):

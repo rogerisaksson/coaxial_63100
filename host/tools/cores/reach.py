@@ -75,9 +75,9 @@ def render(laid):
     ])
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     done = rows()
     written(PATH, render(done))
     print('%d rows written, U0=%g..%g m' % (

@@ -81,10 +81,11 @@ class Script:
             for line in printable(text).split('\n'):
                 self.rows.append((style, line))
             excess = len(self.rows) - self.MAX_ROWS
-            if excess > 0:
-                del self.rows[:excess]
-                if self.pin is not None:
-                    self.pin = max(0, self.pin - excess)
+            if not excess > 0:
+                return
+            del self.rows[:excess]
+            if self.pin is not None:
+                self.pin = max(0, self.pin - excess)
 
     def window(self, room):
         with self.lock:

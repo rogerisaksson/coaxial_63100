@@ -168,7 +168,6 @@ static int int_done(const wbc_blas_t *l, const double *restrict H, const double 
                     const double *restrict x, qp_int_ws_t *ws, int *restrict act, int *restrict nact,
                     double *restrict u, double *mu_out)
 {
-  int    done = 0;
   double mu;
 
   wbc_matmul(l, VIEW(H, n, 1), VIEW(x, 1, 0), ws->rd, 1, 0, n, n, 1);
@@ -186,18 +185,19 @@ static int int_done(const wbc_blas_t *l, const double *restrict H, const double 
   }
   mu = wbc_dot(l, ws->s, 1, ws->lam, 1, m) / (double)m;
   *mu_out = mu;
-  if ((most_of(ws->t, n) < (1e-8 * scale)) && (most_of(ws->w1, m) < (1e-8 * scale)) && (mu < (1e-10 * scale)))
+  const int done = ((most_of(ws->t, n) < (1e-8 * scale)) && (most_of(ws->w1, m) < (1e-8 * scale)) && (mu < (1e-10 * scale)))
+                     ? 1
+                     : 0;
+  const int rows = (done != 0) ? m : 0;
+
+  for (int i = 0; i < rows; i++)
   {
-    for (int i = 0; i < m; i++)
+    if (ws->s[i] < (1e-6 * scale))
     {
-      if (ws->s[i] < (1e-6 * scale))
-      {
-        act[*nact] = i;
-        u[*nact] = ws->lam[i];
-        *nact = *nact + 1;
-      }
+      act[*nact] = i;
+      u[*nact] = ws->lam[i];
+      *nact = *nact + 1;
     }
-    done = 1;
   }
   return done;
 }
@@ -245,53 +245,48 @@ static int int_kkt_chol(const wbc_blas_t *l, const double *restrict H, const dou
 
 static int int_step(const newton_t *k, int n, int m, double mu, qp_int_ws_t *ws, double *restrict x)
 {
-  int    err = 0;
-  double a;
-  double a2;
-  double sigma;
+  int err;
 
   for (int i = 0; i < m; i++)
   {
     ws->rc[i] = ws->s[i] * ws->lam[i];
   }
-  /* a solve through C numpy refuses: none, as where Cholesky refuses K (machine.stack.qp.interior) */
-  if (newton(k, ws->rc, ws->dx, ws->dl, ws->ds) != 0)
+  /* the predictor, then the corrector, then the step: a solve through C numpy refuses, none, as where Cholesky refuses K
+     (machine.stack.qp.interior) */
+  err = (newton(k, ws->rc, ws->dx, ws->dl, ws->ds) != 0) ? 1 : 0;
+  if (err == 0)
   {
-    err = 1;
-  }
-  else
-  {
-    a = reach(ws->s, ws->ds, m);
-    a2 = reach(ws->lam, ws->dl, m);
-    a = (a2 < a) ? a2 : a;
+    const double as = reach(ws->s, ws->ds, m);
+    const double al = reach(ws->lam, ws->dl, m);
+    const double a = (al < as) ? al : as;
+
     for (int i = 0; i < m; i++)
     {
       ws->w1[i] = ws->s[i] + (a * ws->ds[i]);
       ws->la[i] = ws->lam[i] + (a * ws->dl[i]);
     }
-    sigma = wbc_cube((wbc_dot(k->l, ws->w1, 1, ws->la, 1, m) / (double)m) / mu);
+    const double sigma = wbc_cube((wbc_dot(k->l, ws->w1, 1, ws->la, 1, m) / (double)m) / mu);
+
     for (int i = 0; i < m; i++)
     {
       ws->rc[i] = ((ws->s[i] * ws->lam[i]) + (ws->ds[i] * ws->dl[i])) - (sigma * mu);
     }
-    if (newton(k, ws->rc, ws->dx, ws->dl, ws->ds) != 0)
+    err = (newton(k, ws->rc, ws->dx, ws->dl, ws->ds) != 0) ? 1 : 0;
+  }
+  if (err == 0)
+  {
+    const double as = reach(ws->s, ws->ds, m);
+    const double al = reach(ws->lam, ws->dl, m);
+    const double a = WBC_QP_STEP_BACK * ((al < as) ? al : as);
+
+    for (int i = 0; i < n; i++)
     {
-      err = 1;
+      x[i] = x[i] + (a * ws->dx[i]);
     }
-    else
+    for (int i = 0; i < m; i++)
     {
-      a = reach(ws->s, ws->ds, m);
-      a2 = reach(ws->lam, ws->dl, m);
-      a = WBC_QP_STEP_BACK * ((a2 < a) ? a2 : a);
-      for (int i = 0; i < n; i++)
-      {
-        x[i] = x[i] + (a * ws->dx[i]);
-      }
-      for (int i = 0; i < m; i++)
-      {
-        ws->lam[i] = ws->lam[i] + (a * ws->dl[i]);
-        ws->s[i] = ws->s[i] + (a * ws->ds[i]);
-      }
+      ws->lam[i] = ws->lam[i] + (a * ws->dl[i]);
+      ws->s[i] = ws->s[i] + (a * ws->ds[i]);
     }
   }
   return err;
@@ -325,7 +320,9 @@ int wbc_qp_interior(const wbc_blas_t *given, const double *restrict H, const dou
   const wbc_blas_t *l = &wbc_blas_own;
   double           *w = work;
   qp_int_ws_t       ws;
-  int               ret = 1;
+  const int         steps = (m == 0) ? 0 : STEPS;
+  int               ret = WBC_QP_UNMET;
+  int               done = 0;
 
   (void)given;
   int_carve(n, m, work, &w, &ws);
@@ -341,32 +338,27 @@ int wbc_qp_interior(const wbc_blas_t *given, const double *restrict H, const dou
     {
       ws.t[i] = -g[i];
     }
-    ret = (wbc_solve(l, VIEW(H, n, 1), VIEW(ws.t, 1, 0), n, 1, x, ws.gw) != 0) ? 2 : 0;
+    ret = (wbc_solve(l, VIEW(H, n, 1), VIEW(ws.t, 1, 0), n, 1, x, ws.gw) != 0) ? WBC_QP_FAILED : WBC_QP_MET;
   }
-  else
+  const newton_t k = {l, n, m, A, ws.rd, ws.rp, ws.s, ws.lam, ws.D, ws.C, ws.w1, ws.w2, ws.t, ws.gw};
+  const double   scale = (m == 0) ? 0.0 : int_init(l, A, b, n, m, x, &ws);
+
+  for (int it = 0; (it < steps) && (done == 0); it++)
   {
-    const newton_t k = {l, n, m, A, ws.rd, ws.rp, ws.s, ws.lam, ws.D, ws.C, ws.w1, ws.w2, ws.t, ws.gw};
-    const double   scale = int_init(l, A, b, n, m, x, &ws);
-    int            done = 0;
+    double mu = 0.0;
 
-    for (int it = 0; (it < STEPS) && (done == 0); it++)
+    if (int_done(l, H, g, A, b, n, m, scale, x, &ws, act, nact, u, &mu) != 0)
     {
-      double mu = 0.0;
-
-      if (int_done(l, H, g, A, b, n, m, scale, x, &ws, act, nact, u, &mu) != 0)
-      {
-        ret = 0;
-        done = 1;
-      }
-      else if ((int_kkt_chol(l, H, A, n, m, &ws) == 0) || (int_step(&k, n, m, mu, &ws, x) != 0))
-      {
-        ret = 1;
-        done = 1;
-      }
-      else
-      {
-        /* continue predictor-corrector loop */
-      }
+      ret = WBC_QP_MET;
+      done = 1;
+    }
+    else if ((int_kkt_chol(l, H, A, n, m, &ws) == 0) || (int_step(&k, n, m, mu, &ws, x) != 0))
+    {
+      done = 1;
+    }
+    else
+    {
+      /* continue predictor-corrector loop */
     }
   }
   return ret;

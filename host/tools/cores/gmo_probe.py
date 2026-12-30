@@ -32,7 +32,7 @@ OBSERVER = tuple(os.path.join(REPO, 'wbc', 'src', name) for name in ('wbc_gmo.c'
 UNTIMED = ('turned', 'dot', 'clip01', 'passed', 'along', 'pushed', 'closest', 'own', 'added', 'lessened',
            'wbc_gmo_turned', 'wbc_gmo_dot', 'wbc_gmo_cross3', 'wbc_gmo_clip01', 'wbc_gmo_added',
            'wbc_gmo_lessened', 'capsule_bounds', 'touch_pairs', 'touch_apply', 'point_jac', 'point_edges',
-           'pushes_rows', 'pushes_grad', 'pushes_inner', 'split_round', 'columns', 'shared')
+           'steepest', 'pushes_rows', 'pushes_grad', 'pushes_inner', 'split_round', 'columns', 'shared')
 #: The rows probe_gmo_read lays: each slot's calls, ticks with its callees, ticks alone, calls it made, calls beneath.
 ROWS = 5
 #: The empty calls the hooks are measured on.

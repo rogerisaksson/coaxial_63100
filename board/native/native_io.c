@@ -112,6 +112,32 @@ void HAL_GPIO_DeInit(GPIO_TypeDef *port, uint32_t pins)
   }
 }
 
+/* The part that listens on `pin` of port `k` told its `level`: the A1335's select, the BNO085's three lines, the STO
+   chain's keepalive. */
+static void io_told(uint8_t k, uint16_t pin, bool level)
+{
+  if ((k == PORT_E) && (pin == GPIO_PIN_4))
+  {
+    a1335_select(level);
+  }
+  if ((k == PORT_B) && (pin == GPIO_PIN_12))
+  {
+    bno085_pin(0U, level);
+  }
+  if ((k == PORT_D) && (pin == GPIO_PIN_9))
+  {
+    bno085_pin(1U, level);
+  }
+  if ((k == PORT_D) && (pin == GPIO_PIN_10))
+  {
+    bno085_pin(2U, level);
+  }
+  if ((k == PORT_A) && (pin == GPIO_PIN_10))
+  {
+    native_keepalive(level);
+  }
+}
+
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
 {
   const uint8_t k = io_port(port);
@@ -120,26 +146,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
   if (k < PORTS)
   {
     port->ODR = level ? (port->ODR | pin) : (port->ODR & ~(uint32_t)pin);
-    if ((k == PORT_E) && (pin == GPIO_PIN_4))
-    {
-      a1335_select(level);
-    }
-    if ((k == PORT_B) && (pin == GPIO_PIN_12))
-    {
-      bno085_pin(0U, level);
-    }
-    if ((k == PORT_D) && (pin == GPIO_PIN_9))
-    {
-      bno085_pin(1U, level);
-    }
-    if ((k == PORT_D) && (pin == GPIO_PIN_10))
-    {
-      bno085_pin(2U, level);
-    }
-    if ((k == PORT_A) && (pin == GPIO_PIN_10))
-    {
-      native_keepalive(level);
-    }
+    io_told(k, pin, level);
     port->IDR = io_levels(k);
   }
 }
@@ -212,33 +219,40 @@ static uint8_t *io_address(uint32_t low)
   return (uint8_t *)(uintptr_t)at;
 }
 
+/* A packet of SPI4 with the A1335 by DMA1: what `tx` holds out, the answer into `rx`; both streams and the packet done. */
+static void io_packet(DMA_Stream_TypeDef *rx, DMA_Stream_TypeDef *tx)
+{
+  uint8_t       *in = io_address(rx->M0AR);
+  const uint8_t *out = io_address(tx->M0AR);
+  const uint32_t n = (tx->NDTR < rx->NDTR) ? tx->NDTR : rx->NDTR;
+
+  for (uint32_t i = 0U; i < n; i++)
+  {
+    in[i] = a1335_transmit(out[i]);
+  }
+  rx->NDTR = 0U;
+  tx->NDTR = 0U;
+  rx->CR &= ~DMA_SxCR_EN;
+  tx->CR &= ~DMA_SxCR_EN;
+  SPI4->CR1 &= ~SPI_CR1_CSTART;
+  SPI4->SR |= SPI_SR_EOT;
+  DMA1->LISR |= DMA_LISR_TCIF0 | DMA_LISR_TCIF1;
+}
+
 /* SPI4's packet by DMA1, once started: stream 1 out, stream 0 in, the receiver's end. */
 void native_io_poll(void)
 {
   DMA_Stream_TypeDef *const rx = DMA1_Stream0;
   DMA_Stream_TypeDef *const tx = DMA1_Stream1;
+  const bool started = ((SPI4->CR1 & SPI_CR1_CSTART) != 0U) && ((rx->CR & DMA_SxCR_EN) != 0U)
+                       && ((tx->CR & DMA_SxCR_EN) != 0U);
 
-  if (((SPI4->CR1 & SPI_CR1_CSTART) != 0U) && ((rx->CR & DMA_SxCR_EN) != 0U)
-      && ((tx->CR & DMA_SxCR_EN) != 0U))
+  if (started)
   {
-    uint8_t *in = io_address(rx->M0AR);
-    const uint8_t *out = io_address(tx->M0AR);
-    const uint32_t n = (tx->NDTR < rx->NDTR) ? tx->NDTR : rx->NDTR;
-
-    for (uint32_t i = 0U; i < n; i++)
-    {
-      in[i] = a1335_transmit(out[i]);
-    }
-    rx->NDTR = 0U;
-    tx->NDTR = 0U;
-    rx->CR &= ~DMA_SxCR_EN;
-    tx->CR &= ~DMA_SxCR_EN;
-    SPI4->CR1 &= ~SPI_CR1_CSTART;
-    SPI4->SR |= SPI_SR_EOT;
-    DMA1->LISR |= DMA_LISR_TCIF0 | DMA_LISR_TCIF1;
-    if ((rx->CR & DMA_SxCR_TCIE) != 0U)
-    {
-      native_irq(DMA1_Stream0_IRQn, DMA1_Stream0_IRQHandler);
-    }
+    io_packet(rx, tx);
+  }
+  if (started && ((rx->CR & DMA_SxCR_TCIE) != 0U))
+  {
+    native_irq(DMA1_Stream0_IRQn, DMA1_Stream0_IRQHandler);
   }
 }

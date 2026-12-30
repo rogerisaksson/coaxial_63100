@@ -7,7 +7,7 @@
     texts = tune.spliced(texts, lits, values, digits)  # values written at the literals' spans
     d = tune.step(J, r, scales)                      # the damped least-squares step, in their scales
 
-The robot's texts are the suite's and its gym's, its includes (`ortho.sources`). A literal is a
+The robot's texts are the suite's and its gym's, its includes (`ortho_read.sources`). A literal is a
 keyword's number in the suite's dialect (`:compliance 0.80`) or an op's said of the keyword before its form
 (`:stride-length-mm (:scale 0.82)`); in the robot's gym's, a clause's number (`(stiffness MODE 3000)`), the
 suite's name it is the one voicing reads into that clause's slot of the robot's row (`ortho.SLOTS`,
@@ -24,7 +24,7 @@ import re
 from typing import Any
 
 from machine import blas
-from machine.texts import dsp, maneuver, ortho, patch, voicing
+from machine.texts import dsp, maneuver, ortho, ortho_read, patch, voicing
 from machine.errors import MachineError
 
 #: The autotuner's text.
@@ -69,7 +69,7 @@ def _numeral(tok):
 
 def texts():
     """{key: text} of every text the robot's loop reads, as on disk: the suite's and its gym's."""
-    return dict(ortho.sources(), **{path: ortho.source(path) for path in dsp.SUITE})
+    return dict(ortho_read.sources(), **{path: ortho_read.source(path) for path in dsp.SUITE})
 
 
 def _named(form):
@@ -115,6 +115,16 @@ def _tops(text):
     return [(form, toks) for form, toks in out if isinstance(form, list) and form]
 
 
+def _suite_word(frames, tok, out, path, start, end, name):
+    """A word in a form of a suite: a number told by the word before it, its place kept to be turned."""
+    owner, head, n, last = frames[-1]
+    if _NUMBER.match(tok) and _keyword(last):
+        key, op = (owner[1:], last[1:]) if last[1:] in dsp.OPS and n == 1 and owner else (last[1:], None)
+        out.append(Literal(path, start, end, name, (owner or head or '').lstrip(':'),
+                           dsp.ALIASES.get(key, key), op, float(tok)))
+    frames[-1] = [owner, head if n else tok, n + 1, tok]
+
+
 def _suite_literals(path, name, toks):
     out, said = [], None
     frames: list[list[Any]] = []
@@ -124,13 +134,23 @@ def _suite_literals(path, name, toks):
         elif tok in (')', ']'):
             frames.pop()
         elif frames:
-            owner, head, n, last = frames[-1]
-            if _NUMBER.match(tok) and _keyword(last):
-                key, op = (owner[1:], last[1:]) if last[1:] in dsp.OPS and n == 1 and owner else (last[1:], None)
-                out.append(Literal(path, start, end, name, (owner or head or '').lstrip(':'),
-                                   dsp.ALIASES.get(key, key), op, float(tok)))
-            frames[-1] = [owner, head if n else tok, n + 1, tok]
+            _suite_word(frames, tok, out, path, start, end, name)
         said = tok
+    return out
+
+
+def _gym_word(frames, tok, out, path, start, name):
+    """A word in a form of a gym's text: a number, its clause and its bounds kept to be turned."""
+    frames[-1].append(tok)
+    num = _numeral(tok)
+    if num is None:
+        return out
+    heads = tuple(f[0] for f in frames)
+    under = heads[max(i for i, h in enumerate(heads) if h in PAYLOADS) + 1:-1]
+    clause = ''.join('(%s ' % h for h in under) + '(%s)' % ' '.join(frames[-1][:-1] + ['1' + tok[len(num):]]) + ')' * len(under)
+    bound = _bound(_laid(clause))
+    node = ' '.join(under + (heads[-1],) + tuple(t for t in frames[-1][1:-1] if t in MODES))
+    out += [Literal(path, start, start + len(num), name, node, bound[1], None, float(num), bound[0])] if bound else []
     return out
 
 
@@ -142,16 +162,7 @@ def _gym_literals(path, name, toks):
         elif tok in (')', ']'):
             frames.pop()
         elif frames:
-            frames[-1].append(tok)
-            num = _numeral(tok)
-            if num is None:
-                continue
-            heads = tuple(f[0] for f in frames)
-            under = heads[max(i for i, h in enumerate(heads) if h in PAYLOADS) + 1:-1]
-            clause = ''.join('(%s ' % h for h in under) + '(%s)' % ' '.join(frames[-1][:-1] + ['1' + tok[len(num):]]) + ')' * len(under)
-            bound = _bound(_laid(clause))
-            node = ' '.join(under + (heads[-1],) + tuple(t for t in frames[-1][1:-1] if t in MODES))
-            out += [Literal(path, start, start + len(num), name, node, bound[1], None, float(num), bound[0])] if bound else []
+            out = _gym_word(frames, tok, out, path, start, name)
     return out
 
 
@@ -168,7 +179,7 @@ def literals(path, text):
 def grammar(path=TEXT):
     """{class: Residual} of the text's define-residual-grammar in its order; a key two classes name
     refused."""
-    form = next(f for f in patch.forms(ortho.source(path)) if f[0] == 'define-residual-grammar')
+    form = next(f for f in patch.forms(ortho_read.source(path)) if f[0] == 'define-residual-grammar')
     out, seen = {}, {}
     for clause in form[2:]:
         said = dict(zip(clause[::2], clause[1::2]))
@@ -187,12 +198,12 @@ def grammar(path=TEXT):
 def knobs(path=TEXT):
     """{(definition, key): number} of the text's own numbers: its step's damping and trust region,
     its tolerance, its precision, its table's size."""
-    return {(lit.symbol, lit.key): lit.value for lit in literals(path, ortho.source(path))}
+    return {(lit.symbol, lit.key): lit.value for lit in literals(path, ortho_read.source(path))}
 
 
 def primitives(path=TEXT):
     """The names the text's defprimitive and defdaemon forms define, in its order."""
-    return [f[1] for f in patch.forms(ortho.source(path)) if f[0] in ('defprimitive', 'defdaemon')]
+    return [f[1] for f in patch.forms(ortho_read.source(path)) if f[0] in ('defprimitive', 'defdaemon')]
 
 
 def _atoms(x):
@@ -434,7 +445,7 @@ def step(J, r, scales, held=(), shrink=1.0, slack=None):
 
 def written(texts):
     """[path] of each file of `texts` unlike its disk's, written whole and swapped in at once."""
-    changed = [path for path, text in texts.items() if text != ortho.source(path)]
+    changed = [path for path, text in texts.items() if text != ortho_read.source(path)]
     for path in changed:
         with open(path + '.tmp', 'w', encoding='utf-8', newline='') as f:
             f.write(texts[path])

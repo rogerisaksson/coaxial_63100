@@ -59,11 +59,12 @@ def _functions(toks, mate):
     out, i, start = [], 0, 0
     while i < len(toks):
         t = toks[i][1]
-        if t == '{' and i in mate:
-            if i and toks[i - 1][1] == ')' and mate.get(i - 1, 0) > 0:
-                o = mate[i - 1]
-                typed = [x[1] for x in toks[start:o - 1]]
-                out.append((toks[o - 1][1], 'PyObject' in typed and typed[-1:] == ['*'], i + 1, mate[i]))
+        opens = t == '{' and i in mate
+        if opens and i and toks[i - 1][1] == ')' and mate.get(i - 1, 0) > 0:
+            o = mate[i - 1]
+            typed = [x[1] for x in toks[start:o - 1]]
+            out.append((toks[o - 1][1], 'PyObject' in typed and typed[-1:] == ['*'], i + 1, mate[i]))
+        if opens:
             i = mate[i] + 1
             start = i
             continue
@@ -210,10 +211,9 @@ def _skip_else(toks, mate, k, b):
     while k < b and toks[k][1] == 'else':
         k += 1
         is_if = k < b and toks[k][1] == 'if'
-        if is_if:
-            k += 1
-            if k < b and toks[k][1] == '(' and k in mate:
-                k = mate[k] + 1
+        k += is_if
+        if is_if and k < b and toks[k][1] == '(' and k in mate:
+            k = mate[k] + 1
         if k < b and toks[k][1] == '{' and k in mate:
             k = mate[k] + 1
         elif k < b:
@@ -236,6 +236,11 @@ def _copied(toks, k, n):
     return ((toks[k - 2][1],),) if copied else ()
 
 
+def _calls(toks, k, b, calls):
+    """Whether token `k`, inside `b`, opens a call of one of `calls`."""
+    return toks[k][0] == 'name' and k + 1 < b and toks[k + 1][1] == '(' and toks[k][1] in calls
+
+
 def _first_call(toks, s, b, target, calls, mate):
     """The index of the first C-API call after s, inside b, before `target` - or a name it is copied to (`y = x;`) -
     is tested; None where a test comes first, skipping mutually exclusive `else` chains of enclosing `if` blocks."""
@@ -246,14 +251,14 @@ def _first_call(toks, s, b, target, calls, mate):
             continue
         seen = next((w for w in watched if tuple(x[1] for x in toks[k:k + len(w)]) == w
                      and toks[k - 1][1] not in ('->', '.')), None)
+        n = len(seen or ())
+        if seen is not None and (_tested(toks, k, n) or (k + n < b and toks[k + n][1] == '=')):
+            return None
         if seen is not None:
-            n = len(seen)
-            if _tested(toks, k, n) or (k + n < b and toks[k + n][1] == '='):
-                return None
             watched.extend(_copied(toks, k, n))
             k += n
             continue
-        if toks[k][0] == 'name' and k + 1 < b and toks[k + 1][1] == '(' and toks[k][1] in calls:
+        if _calls(toks, k, b, calls):
             return k
         k += 1
     return None

@@ -185,11 +185,12 @@ def shaped(found, count, processors=PROCESSORS, held=0, cores=0):
     for core in ordered:
         mask |= core
         taken += 1
-        if (taken >= cores) if cores > 0 else (bin(mask).count('1') >= processors):
-            sets.append(mask)
-            if len(sets) == count:
-                break
-            mask, taken = 0, 0
+        if not ((taken >= cores) if cores > 0 else (bin(mask).count('1') >= processors)):
+            continue
+        sets.append(mask)
+        if len(sets) == count:
+            break
+        mask, taken = 0, 0
     return sets
 
 
@@ -225,7 +226,7 @@ def _refused(args, words):
 def main(argv=None):
     """The gate on Linux: `--relay` feeds jobs through warm `Pool` batons via `run_tests.py --container`, else a
     container per Python/part of `gate.yml`'s matrix; `--build` and `--kept` manage the images alone."""
-    from tools.dev.linux_pool import PRESETS, resolved
+    from tools.dev.linux_targets import PRESETS, resolved
     raw = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--python', action='append', help="a Python of gate.yml's matrix, it alone (repeatable)")

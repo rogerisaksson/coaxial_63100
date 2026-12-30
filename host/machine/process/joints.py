@@ -170,10 +170,8 @@ def scooted(g, twist):
     latch's reach (`observer.REACH_M`) in 6 of 50 starts, its walk was told the rise its legs are too short for. On its
     back it sits up first (`floor_sit`, LEADS): from there the scoot lifted its pelvis 0.2 m and went 3 cm in 5 s."""
     p = g.get('played')
-    if p is None:
-        if g.get('sat', 0.0) <= 0.5 and doing(g) not in LIMP:
-            return False
-    elif p.get('name') not in ('scoot', *LEADS):
+    refused = (g.get('sat', 0.0) <= 0.5 and doing(g) not in LIMP) if p is None else p.get('name') not in ('scoot', *LEADS)
+    if refused:
         return False
     g['asked'] = (0.0, 0.0, 0.0) if twist is None else tuple(float(v) for v in twist)
     vx, _vy, wz = g['twist'] = _touch().against(g, g['asked'])
@@ -347,6 +345,16 @@ def _pulled(g):
         g['labels'] = [(w - pull * (w > g['t']), n) for w, n in g['labels']]
 
 
+def _move_ended(p, g):
+    """A move done: its joints let go, and the one it leads to said."""
+    if p['holds'] and len(g['tab']):
+        _pulled(g)
+    ended(g)
+    if p['name'] in LEADS:
+        said(g, {'joints': LEADS[p['name']]})
+    return
+
+
 def _move_played(g, world, p):
     """A pass of `p`'s move: what it reads of the robot told it, its command to the robot's boards; ended where it says it is
     done."""
@@ -366,12 +374,7 @@ def _move_played(g, world, p):
         done = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
     p['last'] = g['t']
     if done:
-        if p['holds'] and len(g['tab']):
-            _pulled(g)
-        ended(g)
-        if p['name'] in LEADS:
-            said(g, {'joints': LEADS[p['name']]})
-        return
+        return _move_ended(p, g)
     if p['holds']:
         _waits().played_back(g, dt)
     if q is None:
@@ -383,20 +386,19 @@ def played(g, world):
     `tools.cores.beat`): its pose to the robot's boards (`edge.drive`) over the law's; none, the one the robot's
     text binds to the phase it is doing (`g['programs']`) begun from this pass."""
     p = g.get('played')
-    if p is None and g.get('programs'):
-        command = g['programs'].get(doing(g))
-        if command is not None:
-            said(g, command)
-            p = g['played']
+    command = g['programs'].get(doing(g)) if p is None and g.get('programs') else None
+    if command is not None:
+        said(g, command)
+        p = g['played']
     if p is None:
         return
-    if p['at'] is None:
-        if p['when'] is not None and doing(g) != p['when']:
-            return
-        if p.get('warm'):
-            _bank().begin_move(g, world, p)
-        else:
-            _begun(g, world, p)
+    waits = p['at'] is None
+    if waits and p['when'] is not None and doing(g) != p['when']:
+        return
+    if waits and p.get('warm'):
+        _bank().begin_move(g, world, p)
+    elif waits:
+        _begun(g, world, p)
     if 'move' in p:
         _move_played(g, world, p)
         return

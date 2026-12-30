@@ -239,18 +239,16 @@ def step(state, now, count, lines):
     state['last'] = now
     if state['page'] >= count:
         state.update(page=0, typed=0.0, phase='type', since=now)
-    if state['phase'] == 'type':
+    phase = state['phase']
+    if phase == 'type':
         state['typed'] += CPS * dt
-        if state['typed'] >= _length(lines):
-            state.update(phase='hold', since=now)
-    elif state['phase'] == 'hold':
-        if now - state['since'] >= HOLD_S:
-            state.update(phase='decay', since=now)
-    elif state['phase'] == 'decay':
-        gone = int((now - state['since']) / DECAY_ROW_S)
-        if gone > len(lines):
-            state.update(page=(state['page'] + 1) % max(1, count),
-                         typed=0.0, phase='type', since=now)
+    if phase == 'type' and state['typed'] >= _length(lines):
+        state.update(phase='hold', since=now)
+    elif phase == 'hold' and now - state['since'] >= HOLD_S:
+        state.update(phase='decay', since=now)
+    elif phase == 'decay' and int((now - state['since']) / DECAY_ROW_S) > len(lines):
+        state.update(page=(state['page'] + 1) % max(1, count),
+                     typed=0.0, phase='type', since=now)
 
 
 def _typed(lines, budget):
@@ -301,10 +299,11 @@ def _cached_cut(identity, width, box_rows, note=None, preload=None):
     from coaxial.devices import versions
     key = (repr(identity), width, box_rows, note, repr(preload), measured, tuple(versions.nodes()))
     got = _CUT_CACHE.get(key)
-    if got is None:
-        if len(_CUT_CACHE) >= 8:
-            _CUT_CACHE.pop(next(iter(_CUT_CACHE)), None)
-        got = _CUT_CACHE[key] = inquiries(pages(identity, width, note, preload), box_rows)
+    if got is not None:
+        return got
+    if len(_CUT_CACHE) >= 8:
+        _CUT_CACHE.pop(next(iter(_CUT_CACHE)), None)
+    got = _CUT_CACHE[key] = inquiries(pages(identity, width, note, preload), box_rows)
     return got
 
 

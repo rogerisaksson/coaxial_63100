@@ -115,23 +115,22 @@ static uint16_t put_be16(uint8_t *dst, uint16_t at, uint16_t v)
 
 uint16_t daq_take(daq_t *d, uint8_t *out, uint16_t max_records)
 {
+  const uint16_t most = ((out != NULL) && (d->stride != 0U)) ? max_records : 0U;
   uint16_t taken = 0U;
+  bool more = true;
 
-  if ((out != NULL) && (d->stride != 0U))
+  while (more && (taken < most))
   {
-    while (taken < max_records)
+    const uint32_t masked = held(d);
+
+    more = daq_available(d) != 0U;
+    if (more)
     {
-      const uint32_t masked = held(d);
-      if (daq_available(d) == 0U)
-      {
-        released(d, masked);
-        break;
-      }
       get(d, d->tail, &out[(uint32_t)taken * d->stride], d->stride);
       d->tail = (d->tail + d->stride) % d->bytes;
-      released(d, masked);
-      taken++;
     }
+    released(d, masked);
+    taken = (uint16_t)(taken + (more ? 1U : 0U));
   }
   return taken;
 }
@@ -189,6 +188,37 @@ static void take_rung(daq_t *d, uint8_t n)
   }
 }
 
+/** The ring's pressure judged against its `capacity` records: up a rung at the climb's mark, down one once it has stood
+    at the fall's or under for the ladder's own count of records. */
+static void ladder_judged(daq_t *d, uint32_t capacity)
+{
+  const uint32_t held_records = daq_available(d);
+  /* The lower of the two: a fraction of a small ring, a fixed backlog of a
+     large one. */
+  const uint32_t climb_part = (capacity * d->ladder.climb_at) / d->ladder.eighths;
+  const uint32_t fall_part = (capacity * d->ladder.fall_at) / d->ladder.eighths;
+  const uint32_t fall_max = d->ladder.climb_max / d->ladder.eighths;
+  const uint32_t climb = (climb_part > d->ladder.climb_max) ? d->ladder.climb_max : climb_part;
+  const uint32_t fall = (fall_part > fall_max) ? fall_max : fall_part;
+  const bool up = held_records >= climb;
+  const bool low = !up && (held_records <= fall);
+  const uint32_t lows = d->low_for + 1U;
+  const bool down = low && (lows >= d->ladder.fall_after);
+
+  if (up)
+  {
+    take_rung(d, (uint8_t)(d->rung + 1U));
+  }
+  else
+  {
+    d->low_for = (low && !down) ? lows : 0U;
+  }
+  if (down && (d->rung > 0U))
+  {
+    take_rung(d, (uint8_t)(d->rung - 1U));
+  }
+}
+
 /** One record's worth of pressure on the ring, and what it costs. */
 static void ladder_step(daq_t *d)
 {
@@ -197,41 +227,7 @@ static void ladder_step(daq_t *d)
 
   if (capacity != 0U)
   {
-    const uint32_t held_records = daq_available(d);
-    /* The lower of the two: a fraction of a small ring, a fixed backlog of a
-       large one. */
-    uint32_t climb = (capacity * d->ladder.climb_at) / d->ladder.eighths;
-    uint32_t fall = (capacity * d->ladder.fall_at) / d->ladder.eighths;
-
-    if (climb > d->ladder.climb_max)
-    {
-      climb = d->ladder.climb_max;
-    }
-    if (fall > (d->ladder.climb_max / d->ladder.eighths))
-    {
-      fall = d->ladder.climb_max / d->ladder.eighths;
-    }
-
-    if (held_records >= climb)
-    {
-      take_rung(d, (uint8_t)(d->rung + 1U));
-    }
-    else if (held_records > fall)
-    {
-      d->low_for = 0U;
-    }
-    else
-    {
-      d->low_for++;
-      if (d->low_for >= d->ladder.fall_after)
-      {
-        d->low_for = 0U;
-        if (d->rung > 0U)
-        {
-          take_rung(d, (uint8_t)(d->rung - 1U));
-        }
-      }
-    }
+    ladder_judged(d, capacity);
   }
 }
 
@@ -248,15 +244,36 @@ static void put_record(daq_t *d, const uint8_t *rec)
 
     const uint32_t waiting = daq_available(d);
 
-    if (waiting > d->worst)
-    {
-      d->worst = waiting;
-    }
+    d->worst = (waiting > d->worst) ? waiting : d->worst;
   }
   else
   {
     d->dropped++;
   }
+}
+
+/** The sensors asked for, one snapshot of them all, into `rec` from `at`: where they end. */
+static uint16_t put_sensors(daq_t *d, uint8_t *rec, uint16_t from)
+{
+  int16_t words[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS] = {0};
+  uint16_t at = from;
+
+  if (d->snapshot != NULL)
+  {
+    d->snapshot(d->ctx, d->task.sensors, words);
+  }
+  for (uint8_t b = 0U; b < DAQ_MAX_SENSORS; b++)
+  {
+    if ((d->task.sensors & (1U << b)) == 0U)
+    {
+      continue;
+    }
+    for (uint8_t w = 0U; w < DAQ_SENSOR_WORDS; w++)
+    {
+      at = put_be16(rec, at, (uint16_t)words[b][w]);
+    }
+  }
+  return at;
 }
 
 static void push_record(daq_t *d)
@@ -284,23 +301,7 @@ static void push_record(daq_t *d)
      are one instant. */
   if (d->task.sensors != 0U)
   {
-    int16_t words[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS] = {0};
-
-    if (d->snapshot != NULL)
-    {
-      d->snapshot(d->ctx, d->task.sensors, words);
-    }
-    for (uint8_t b = 0U; b < DAQ_MAX_SENSORS; b++)
-    {
-      if ((d->task.sensors & (1U << b)) == 0U)
-      {
-        continue;
-      }
-      for (uint8_t w = 0U; w < DAQ_SENSOR_WORDS; w++)
-      {
-        at = put_be16(rec, at, (uint16_t)words[b][w]);
-      }
-    }
+    at = put_sensors(d, rec, at);
   }
 
   /* The divisor travels with the sum. */
@@ -328,29 +329,16 @@ static bool filtered(daq_t *d, uint8_t field, int32_t sum, uint16_t count,
                      int32_t *out)
 {
   float y = 0.0f;
-  bool got = false;
 
   /* The mean, not the sum: the task's accumulate is the chain's first stage
      and has already run, so what goes into the biquads is what came out of
      it. */
-  if (filter_push_value(&d->chain, &d->filter[field],
-                        (float)sum / (float)count, &y))
+  const bool got = filter_push_value(&d->chain, &d->filter[field],
+                                     (float)sum / (float)count, &y);
+
+  if (got)
   {
-    const float scaled = y * (float)count;
-
-    if (isfinite(scaled) != 0)
-    {
-      const float clamped = (scaled < DAQ_SUM_MIN_F)
-                            ? DAQ_SUM_MIN_F
-                            : ((scaled > DAQ_SUM_MAX_F) ? DAQ_SUM_MAX_F : scaled);
-
-      *out = (int32_t)nearbyintf(clamped);
-    }
-    else
-    {
-      *out = 0;
-    }
-    got = true;
+    *out = daq_sum_of(y * (float)count);
   }
   return got;
 }
@@ -389,55 +377,73 @@ static bool shaped_ready(daq_t *d)
   return ready;
 }
 
+/** Whether the window is over with the sweep at `at`: by the clock, or by its count. */
+static bool window_over(const daq_t *d, uint32_t at)
+{
+  return (d->task.accumulate == 0U) ? ((uint32_t)(at - d->first_at) >= d->task.interval_cycles)
+                                    : (d->acc_n >= d->task.accumulate);
+}
+
+/** Whether a window over is a record: as it stands by the clock or unfiltered, else as the chain's decimation has it. */
+static bool window_kept(daq_t *d)
+{
+  return (d->task.accumulate == 0U) || !d->filtering || shaped_ready(d);
+}
+
+/** A window over: a record of it, or none where the decimation swallows it - the accumulator starts the next one. */
+static void daq_window_closed(daq_t *d)
+{
+  if (window_kept(d))
+  {
+    push_record(d);
+  }
+  else
+  {
+    clear_window(d);
+  }
+}
+
+/** A sweep the task takes into its window: one begun with it stands at `at` with the pins as they stood then - not
+    summed, not OR-ed across the window. */
+static void window_fed(daq_t *d, const int32_t *values, uint32_t at, uint32_t digital)
+{
+  const bool begun = (d->acc_n == 0U);
+
+  d->skip = (uint16_t)(d->task.decimate - 1U);
+  d->triggers++;
+  d->first_at = begun ? at : d->first_at;
+  d->first_digital = begun ? digital : d->first_digital;
+
+  /* Saturate, do not wrap. */
+  if (d->acc_n < DAQ_MAX_ADDITIONS)
+  {
+    accumulate(d, values, digital);
+  }
+}
+
 void daq_feed(daq_t *d, const int32_t *values, uint32_t at, uint32_t digital)
 {
-  /* A finite task done, or stopped: nothing. */
-  if (d->running)
+  /* A finite task done, or stopped: nothing; a sweep decimated away: counted down. */
+  const bool taken = d->running && (d->skip == 0U);
+  bool       over = false;
+
+  if (taken)
   {
-    if (d->skip == 0U)
-    {
-      d->skip = (uint16_t)(d->task.decimate - 1U);
-      d->triggers++;
+    window_fed(d, values, at, digital);
+    over = window_over(d, at);
+  }
+  else if (d->running)
+  {
+    d->skip--;
+  }
+  else
+  {
+    /* Not running. */
+  }
 
-      if (d->acc_n == 0U)
-      {
-        d->first_at = at;
-
-        /* The pins as they stood at `at`, not summed and not OR-ed across the
-           window. */
-        d->first_digital = digital;
-      }
-
-      /* Saturate, do not wrap. */
-      if (d->acc_n < DAQ_MAX_ADDITIONS)
-      {
-        accumulate(d, values, digital);
-      }
-
-      /* Closed by the clock. */
-      if ((d->task.accumulate == 0U)
-          && ((uint32_t)(at - d->first_at) >= d->task.interval_cycles))
-      {
-        push_record(d);
-      }
-      if ((d->task.accumulate != 0U) && (d->acc_n >= d->task.accumulate))
-      {
-        if (!d->filtering || shaped_ready(d))
-        {
-          push_record(d);
-        }
-        else
-        {
-          /* Swallowed by the decimation: the window is over, so the accumulator
-             starts the next one. */
-          clear_window(d);
-        }
-      }
-    }
-    else
-    {
-      d->skip--;                     /* decimated away */
-    }
+  if (over)
+  {
+    daq_window_closed(d);
   }
 }
 
@@ -454,21 +460,13 @@ void daq_window(daq_t *d, const int32_t *sums, uint16_t count, uint32_t at,
       d->acc[f] = sums[f];
       d->pending[f] = sums[f] / (int32_t)count;
     }
-    if (duties != NULL)
+    const uint8_t pins = (duties != NULL) ? d->task.pins : 0U;
+
+    for (uint8_t p = 0U; (p < pins) && (p < DAQ_MAX_PINS); p++)
     {
-      for (uint8_t p = 0U; (p < d->task.pins) && (p < DAQ_MAX_PINS); p++)
-      {
-        d->dacc[p] = (uint16_t)((((uint32_t)duties[p] * count) + (DUTY_FULL / 2U)) / DUTY_FULL);
-      }
+      d->dacc[p] = (uint16_t)((((uint32_t)duties[p] * count) + (DUTY_FULL / 2U)) / DUTY_FULL);
     }
-    if ((d->task.accumulate == 0U) || !d->filtering || shaped_ready(d))
-    {
-      push_record(d);
-    }
-    else
-    {
-      clear_window(d);
-    }
+    daq_window_closed(d);
   }
 }
 
@@ -476,16 +474,17 @@ bool daq_trigger_due(daq_t *d, uint32_t now)
 {
   bool due = true;
 
-  if (d->task.interval_cycles != 0U)
+  if (d->task.interval_cycles == 0U)
   {
-    if ((uint32_t)(now - d->last_trigger) < d->task.interval_cycles)
-    {
-      due = false;
-    }
-    else
-    {
-      d->last_trigger = now;
-    }
+    /* No interval. */
+  }
+  else if ((uint32_t)(now - d->last_trigger) < d->task.interval_cycles)
+  {
+    due = false;
+  }
+  else
+  {
+    d->last_trigger = now;
   }
   return due;
 }
@@ -597,6 +596,18 @@ void daq_lose_power(daq_t *d)
 
 /* ---- the chain, the ladder and the generator, as the host sets them ----- */
 
+/** `count` biquads and what they thin by, into `chain` laid anew: the sections untouched where there are none. */
+static void chain_laid(filter_design_t *chain, const filter_biquad_t *sections, uint8_t count, uint16_t decimate)
+{
+  filter_pass_through(chain);
+  chain->decimate = decimate;
+  chain->sections = count;
+  if (count > 0U)
+  {
+    (void)memcpy(chain->biquad, sections, (size_t)count * sizeof(chain->biquad[0]));
+  }
+}
+
 const char *daq_set_filter(daq_t *d, const filter_biquad_t *sections,
                            uint8_t count, uint16_t decimate)
 {
@@ -620,14 +631,7 @@ const char *daq_set_filter(daq_t *d, const filter_biquad_t *sections,
   }
   else
   {
-    filter_pass_through(&d->chain);
-    d->chain.decimate = decimate;
-    d->chain.sections = count;
-    if (count > 0U)
-    {
-      (void)memcpy(d->chain.biquad, sections,
-                   (size_t)count * sizeof(d->chain.biquad[0]));
-    }
+    chain_laid(&d->chain, sections, count, decimate);
     /* The task's accumulate is the boxcar. One first stage. */
     d->chain.boxcar = 1U;
     drop_ladder(d);              /* one chain, a filter's or a ladder's: no stale rung to climb into */
@@ -673,27 +677,20 @@ const char *daq_set_rung(daq_t *d, uint8_t rung, uint16_t boxcar,
   }
   else
   {
-    filter_pass_through(&d->rungs[rung]);
-    d->rungs[rung].decimate = decimate;
-    d->rungs[rung].sections = count;
-    if (count > 0U)
-    {
-      (void)memcpy(d->rungs[rung].biquad, sections,
-                   (size_t)count * sizeof(d->rungs[rung].biquad[0]));
-    }
+    chain_laid(&d->rungs[rung], sections, count, decimate);
     d->rung_boxcar[rung] = boxcar;
 
     /* Rung 0 forgets what was above it, so a host that rebuilds the ladder
        cannot leave a stale rung for the board to climb into. */
     d->rungs_held = (rung == 0U) ? 1U : (uint8_t)(rung + 1U);
-    if (rung == 0U)
-    {
-      d->rung = 0U;
-      d->chain = d->rungs[0];
-      d->task.accumulate = boxcar;
-      d->filtering = (count > 0U) || (decimate > 1U);
-      (void)memset(d->filter, 0, sizeof(d->filter));
-    }
+  }
+  if ((why == NULL) && (rung == 0U))
+  {
+    d->rung = 0U;
+    d->chain = d->rungs[0];
+    d->task.accumulate = boxcar;
+    d->filtering = (count > 0U) || (decimate > 1U);
+    (void)memset(d->filter, 0, sizeof(d->filter));
   }
   return why;
 }
@@ -711,43 +708,30 @@ uint32_t daq_triggers_per_record(const daq_t *d)
 
 /* ---- the live accumulator ----------------------------------------------- */
 
+/** One sample into a field's slot: its extremes, and its sum until it saturates. */
+static void slot_insert(daq_slot_t *slot, int32_t value)
+{
+  const bool first = slot->additions == 0U;
+
+  slot->lowest = (first || (value < slot->lowest)) ? value : slot->lowest;
+  slot->highest = (first || (value > slot->highest)) ? value : slot->highest;
+  if (slot->additions < DAQ_MAX_ADDITIONS)
+  {
+    slot->sum += value;
+    slot->additions++;
+  }
+}
+
 /** One sample into the live accumulator, for one field. */
 void daq_live_insert(daq_t *d, uint8_t field, int32_t value, uint32_t at,
                      uint32_t digital)
 {
   if (field < DAQ_MAX_CHANNELS)
   {
-    daq_slot_t *slot = &d->live[field];
     const uint32_t masked = held(d);
 
-    if (d->live_any == 0U)
-    {
-      d->live_first = at;
-    }
-    if (slot->additions == 0U)
-    {
-      slot->lowest = value;
-      slot->highest = value;
-    }
-    else if (value < slot->lowest)
-    {
-      slot->lowest = value;
-    }
-    else if (value > slot->highest)
-    {
-      slot->highest = value;
-    }
-    else
-    {
-      /* Inside the two already seen. */
-    }
-
-    /* Saturate. */
-    if (slot->additions < DAQ_MAX_ADDITIONS)
-    {
-      slot->sum += value;
-      slot->additions++;
-    }
+    d->live_first = (d->live_any == 0U) ? at : d->live_first;
+    slot_insert(&d->live[field], value);
     d->live_any = 1U;
     d->live_last = at;
     d->live_digital = digital;

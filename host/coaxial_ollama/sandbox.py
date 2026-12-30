@@ -46,6 +46,23 @@ def clip_ends(text, limit=LIMIT, head_share=HEAD_SHARE):
         text[:head], cut, text[len(text) - tail:] if tail else '')
 
 
+def _killed(proc):
+    """A process and those it started ended, by the system's own means first."""
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        try:
+            import signal
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 def run_captured(argv, timeout, cwd=None):
     """Run `argv` up to `timeout` s, killing its full process tree and closing pipes on timeout."""
     kw = {'start_new_session': True} if os.name != 'nt' else {}
@@ -56,19 +73,7 @@ def run_captured(argv, timeout, cwd=None):
         return subprocess.CompletedProcess(argv, proc.returncode, out or '', err or '')
     except BaseException:
         if proc.poll() is None:
-            if os.name == 'nt':
-                subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            else:
-                try:
-                    import signal
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            try:
-                proc.kill()
-            except OSError:
-                pass
+            _killed(proc)
         for pipe in (proc.stdout, proc.stderr):
             if pipe is not None:
                 try:

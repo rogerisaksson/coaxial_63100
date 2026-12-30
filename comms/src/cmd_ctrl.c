@@ -103,27 +103,25 @@ static cmd_status_t h_ctrl_slot(rd_t *in, wr_t *out)
   const uint8_t slot = rd_u8(in);
   const uint8_t kind = rd_u8(in);
   const uint8_t n = rd_u8(in);
+  const uint8_t taken = (n <= CTRL_PARAMS) ? n : 0U;
   float params[CTRL_PARAMS];
   cmd_status_t st = CMD_OK;
 
+  for (uint8_t i = 0U; i < taken; i++)
+  {
+    params[i] = rd_dec(in);
+  }
   if (n > CTRL_PARAMS)
   {
     wr_took(out, "at most seven parameters a part");
   }
+  else if (rd_ok(in))
+  {
+    wr_took(out, Board_CtrlSlot(slot, kind, params, n));
+  }
   else
   {
-    for (uint8_t i = 0U; i < n; i++)
-    {
-      params[i] = rd_dec(in);
-    }
-    if (rd_ok(in))
-    {
-      wr_took(out, Board_CtrlSlot(slot, kind, params, n));
-    }
-    else
-    {
-      st = CMD_ERR_LENGTH;
-    }
+    st = CMD_ERR_LENGTH;
   }
   return st;
 }
@@ -148,29 +146,27 @@ static cmd_status_t h_ctrl_wire(rd_t *in, wr_t *out)
 static cmd_status_t h_ctrl_rows(rd_t *in, wr_t *out)
 {
   const uint8_t n = rd_u8(in);
+  const uint8_t taken = (n <= CTRL_ROWS_PER_OP) ? n : 0U;
   uint16_t ms[CTRL_ROWS_PER_OP];
   float setpoint[CTRL_ROWS_PER_OP];
   cmd_status_t st = CMD_OK;
 
+  for (uint8_t i = 0U; i < taken; i++)
+  {
+    ms[i] = rd_u16(in);
+    setpoint[i] = (float)rd_i32(in) / MILLI_PER_UNIT;
+  }
   if (n > CTRL_ROWS_PER_OP)
   {
     wr_took(out, "at most forty rows an op");
   }
+  else if (rd_ok(in))
+  {
+    cmd_took_motion(out, Board_CtrlRows(ms, setpoint, n));
+  }
   else
   {
-    for (uint8_t i = 0U; i < n; i++)
-    {
-      ms[i] = rd_u16(in);
-      setpoint[i] = (float)rd_i32(in) / MILLI_PER_UNIT;
-    }
-    if (rd_ok(in))
-    {
-      cmd_took_motion(out, Board_CtrlRows(ms, setpoint, n));
-    }
-    else
-    {
-      st = CMD_ERR_LENGTH;
-    }
+    st = CMD_ERR_LENGTH;
   }
   return st;
 }

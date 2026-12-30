@@ -148,18 +148,20 @@ def notebooks(report, _args):
     code, behind = ran.host('-m', 'tools.notebooks.current', '--behind')
     if code == 0 and not behind:
         report.row(said.OK, 'notebooks', "each paper its sources', each run")
-    elif code:
+        return
+    if code:
         report.row(said.FAILED, 'notebooks', behind)
         report.left('python -m tools.notebooks.current --behind failed - run it in host/')
-    elif report.check:
+        return
+    if report.check:
         report.row(said.MISSING, 'notebooks', 'behind their sources: ' + behind)
         report.left('python -m tools.notebooks.current   (in host/)')
-    else:
-        report.row(said.DOING, 'notebooks', 'behind their sources: ' + behind)
-        code, word = ran.host('-m', 'tools.notebooks.current')
-        report.row(said.FAILED if code else said.DONE, 'notebooks', word if code else 'laid')
-        if code:
-            report.left('python -m tools.notebooks.current failed - run it in host/ and read which paper')
+        return
+    report.row(said.DOING, 'notebooks', 'behind their sources: ' + behind)
+    code, word = ran.host('-m', 'tools.notebooks.current')
+    report.row(said.FAILED if code else said.DONE, 'notebooks', word if code else 'laid')
+    if code:
+        report.left('python -m tools.notebooks.current failed - run it in host/ and read which paper')
 
 
 def suite(report, _args):

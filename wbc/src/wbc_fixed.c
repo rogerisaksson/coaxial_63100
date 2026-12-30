@@ -7,7 +7,9 @@
     in their index's order: the tiles are speed alone. Portable C11, no allocation. */
 #include "wbc_fixed.h"
 
+#include <stdbool.h>
 #include <math.h>
+#include <string.h>
 
 #if defined(__GNUC__)
 #define FX_ROWS _Pragma("GCC unroll 4")
@@ -81,13 +83,35 @@ static void column(wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff
     zero. */
 static void packed(wbc_view_t b, double *restrict panel, int k0, int kn, int j0, int cols)
 {
-  for (int k = 0; k < kn; k++)
-  {
-    const double *bk = &b.at[(((ptrdiff_t)k0 + k) * b.s0) + ((ptrdiff_t)j0 * b.s1)];
+  const double *from = &b.at[((ptrdiff_t)k0 * b.s0) + ((ptrdiff_t)j0 * b.s1)];
 
-    for (int c = 0; c < NR; c++)
+  if (cols < NR)
+  {
+    (void)memset(panel, 0, (size_t)kn * (size_t)NR * sizeof(double));
+    for (int k = 0; k < kn; k++)
     {
-      panel[(k * NR) + c] = (c < cols) ? bk[(ptrdiff_t)c * b.s1] : 0.0;
+      for (int c = 0; c < cols; c++)
+      {
+        panel[(k * NR) + c] = from[((ptrdiff_t)k * b.s0) + ((ptrdiff_t)c * b.s1)];
+      }
+    }
+  }
+  else if (b.s1 == 1)
+  {
+    for (int k = 0; k < kn; k++)
+    {
+      (void)memcpy(&panel[k * NR], &from[(ptrdiff_t)k * b.s0], (size_t)NR * sizeof(double));
+    }
+  }
+  else
+  {
+    for (int k = 0; k < kn; k++)
+    {
+      FX_COLS
+      for (int c = 0; c < NR; c++)
+      {
+        panel[(k * NR) + c] = from[((ptrdiff_t)k * b.s0) + ((ptrdiff_t)c * b.s1)];
+      }
     }
   }
 }
@@ -202,7 +226,6 @@ static int eliminated(double *restrict lu, double *restrict x, int n, int nrhs, 
 {
   int    q = k;
   double big = fabs(lu[((ptrdiff_t)k * n) + k]);
-  int    bad = 0;
 
   for (int i = k + 1; i < n; i++)
   {
@@ -211,37 +234,32 @@ static int eliminated(double *restrict lu, double *restrict x, int n, int nrhs, 
     q = (v > big) ? i : q;
     big = (v > big) ? v : big;
   }
-  if (big == 0.0)
+  const bool    pivots = big != 0.0;
+  const int     rows = pivots ? n : 0;
+  const double *lk = &lu[(ptrdiff_t)k * n];
+  const double *xk = &x[(ptrdiff_t)k * nrhs];
+
+  if (pivots && (q != k))
   {
-    bad = 1;
+    swapped(lu, n, k, q);
+    swapped(x, nrhs, k, q);
   }
-  else
+  for (int i = k + 1; i < rows; i++)
   {
-    if (q != k)
+    double      *li = &lu[(ptrdiff_t)i * n];
+    double      *xi = &x[(ptrdiff_t)i * nrhs];
+    const double f = li[k] / lk[k];
+
+    for (int j = k + 1; j < n; j++)
     {
-      swapped(lu, n, k, q);
-      swapped(x, nrhs, k, q);
+      li[j] = li[j] - (f * lk[j]);
     }
-    const double *lk = &lu[(ptrdiff_t)k * n];
-    const double *xk = &x[(ptrdiff_t)k * nrhs];
-
-    for (int i = k + 1; i < n; i++)
+    for (int c = 0; c < nrhs; c++)
     {
-      double      *li = &lu[(ptrdiff_t)i * n];
-      double      *xi = &x[(ptrdiff_t)i * nrhs];
-      const double f = li[k] / lk[k];
-
-      for (int j = k + 1; j < n; j++)
-      {
-        li[j] = li[j] - (f * lk[j]);
-      }
-      for (int c = 0; c < nrhs; c++)
-      {
-        xi[c] = xi[c] - (f * xk[c]);
-      }
+      xi[c] = xi[c] - (f * xk[c]);
     }
   }
-  return bad;
+  return pivots ? 0 : 1;
 }
 
 /** x (n, nrhs) through the upper factor in `lu`, the last row first: a row divided by its pivot, then taken from
@@ -270,6 +288,29 @@ static void substituted(const double *restrict lu, double *restrict x, int n, in
   }
 }
 
+/** b (n, nrhs) into x C-ordered, the identity where b is none. */
+static void sided(wbc_view_t b, int n, int nrhs, double *x)
+{
+  if (b.at == NULL)
+  {
+    (void)memset(x, 0, (size_t)n * (size_t)nrhs * sizeof(double));
+    for (int i = 0; (i < n) && (i < nrhs); i++)
+    {
+      x[((ptrdiff_t)i * nrhs) + i] = 1.0;
+    }
+  }
+  else
+  {
+    for (int i = 0; i < n; i++)
+    {
+      for (int c = 0; c < nrhs; c++)
+      {
+        x[((ptrdiff_t)i * nrhs) + c] = b.at[((ptrdiff_t)i * b.s0) + ((ptrdiff_t)c * b.s1)];
+      }
+    }
+  }
+}
+
 /** `count` doubles of x nan: what a solve numpy would raise at leaves. */
 static void unsolved(double *x, int64_t count)
 {
@@ -281,36 +322,37 @@ static void unsolved(double *x, int64_t count)
 
 int wbc_fx_solve(wbc_view_t a, wbc_view_t b, int n, int nrhs, double *x, double *work)
 {
-  int bad = ((n < 0) || (nrhs < 0)) ? 1 : 0;
+  double *restrict lu = work;
+  int              bad = ((n < 0) || (nrhs < 0)) ? 1 : 0;
+  const bool       asked = (bad == 0) && (n > 0);
+  const int        rows = asked ? n : 0;
 
-  if ((bad == 0) && (n > 0))
+  for (int i = 0; i < rows; i++)
   {
-    double *restrict lu = work;
-
-    for (int i = 0; i < n; i++)
+    for (int j = 0; j < n; j++)
     {
-      for (int j = 0; j < n; j++)
-      {
-        lu[((ptrdiff_t)i * n) + j] = a.at[((ptrdiff_t)i * a.s0) + ((ptrdiff_t)j * a.s1)];
-      }
-      for (int c = 0; c < nrhs; c++)
-      {
-        x[((ptrdiff_t)i * nrhs) + c] = (b.at == NULL) ? ((i == c) ? 1.0 : 0.0)
-                                                      : b.at[((ptrdiff_t)i * b.s0) + ((ptrdiff_t)c * b.s1)];
-      }
+      lu[((ptrdiff_t)i * n) + j] = a.at[((ptrdiff_t)i * a.s0) + ((ptrdiff_t)j * a.s1)];
     }
-    for (int k = 0; (k < n) && (bad == 0); k++)
-    {
-      bad = eliminated(lu, x, n, nrhs, k);
-    }
-    if (bad == 0)
-    {
-      substituted(lu, x, n, nrhs);
-    }
-    else
-    {
-      unsolved(x, (int64_t)n * nrhs);
-    }
+  }
+  if (asked)
+  {
+    sided(b, n, nrhs, x);
+  }
+  for (int k = 0; (k < rows) && (bad == 0); k++)
+  {
+    bad = eliminated(lu, x, n, nrhs, k);
+  }
+  if (!asked)
+  {
+    /* nothing to solve, or a size that is none */
+  }
+  else if (bad == 0)
+  {
+    substituted(lu, x, n, nrhs);
+  }
+  else
+  {
+    unsolved(x, (int64_t)n * nrhs);
   }
   return bad;
 }
@@ -321,9 +363,13 @@ int wbc_fx_potrf(wbc_view_t a, int n, double *x, double *work)
 
   for (int i = 0; i < n; i++)
   {
-    for (int j = 0; j < n; j++)
+    for (int j = 0; j <= i; j++)
     {
-      x[((ptrdiff_t)i * n) + j] = (j > i) ? 0.0 : a.at[((ptrdiff_t)i * a.s0) + ((ptrdiff_t)j * a.s1)];
+      x[((ptrdiff_t)i * n) + j] = a.at[((ptrdiff_t)i * a.s0) + ((ptrdiff_t)j * a.s1)];
+    }
+    for (int j = i + 1; j < n; j++)
+    {
+      x[((ptrdiff_t)i * n) + j] = 0.0;
     }
   }
   for (int k = 0; (k < n) && (bad == 0); k++)

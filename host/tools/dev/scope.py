@@ -168,22 +168,20 @@ def _touched(path, wanted, suites, live, why):
     why.append('%s -> %s' % (path, ', '.join([*wanted, *sorted(read - set(wanted))]) or 'nothing reads it'))
 
 
+#: What a word of the command line runs in place of the rest, and whether live; the first of them named goes before the
+#: others: the named tests of one file, one live row, the structures.
+WORDS = (('only', OLLAMA, False), ('match', (LIVE_MODEL,), True), ('structure', STRUCTURES, False))
+
+
 def plan(args):
     """Which suites, which subjects, which live sections."""
 
-    live_sections = 'all'
-    tags = args.tags
-    if args.structure:
-        args.file, args.smart, args.live = list(STRUCTURES), False, False
-    if args.match:
-        # One live row and nothing else.
-        args.file, args.smart, args.live = [LIVE_MODEL], False, True
-        live_sections = args.sections or 'all'
-    if args.coverage:
-        args.smart = True
-    if args.only:
-        # One file, the named tests, nothing else.
-        args.file, args.smart, args.live = list(OLLAMA), False, False
+    tags, live_sections = args.tags, (args.sections or 'all') if args.match else 'all'
+    named = next((word for word in WORDS if getattr(args, word[0])), None)
+    if named is not None:
+        args.file, args.live = list(named[1]), named[2]
+    # by the changes: asked for, or coverage's, and by no word that names its own
+    args.smart = bool(args.coverage) and not args.only or args.smart and named is None
     planned = (_smart(args, tags, live_sections)
                if args.smart and not args.file else (tags, live_sections))
     if planned is None:

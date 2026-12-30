@@ -126,18 +126,20 @@ def beside(report, asked):
         name, lacks = file.rsplit('.', 1)[0], _lacks(file)
         if not lacks:
             report.row(said.OK, name, 'all present')
-        elif word not in asked:
+            continue
+        if word not in asked:
             report.row(said.MISSING, name, 'optional - %s: %s' % (what, lacks))
             report.left('%s   (%s)' % (_pip(file), what), later=True)
-        elif report.check:
+            continue
+        if report.check:
             report.row(said.MISSING, name, lacks)
             report.left(_pip(file))
-        else:
-            report.row(said.MISSING, name, lacks)
-            code = ran.shown(LAID, 'install', os.path.join(HOST, file))
-            report.row(said.FAILED if code else said.DONE, name, 'pip exit %d' % code if code else 'installed')
-            if code:
-                report.left('%s failed - read the output above' % _pip(file))
+            continue
+        report.row(said.MISSING, name, lacks)
+        code = ran.shown(LAID, 'install', os.path.join(HOST, file))
+        report.row(said.FAILED if code else said.DONE, name, 'pip exit %d' % code if code else 'installed')
+        if code:
+            report.left('%s failed - read the output above' % _pip(file))
 
 
 def stale():

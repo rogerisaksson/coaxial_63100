@@ -193,8 +193,8 @@ def test_a_looks_rows_patched_as_laid_whole(report, c):
 
 def test_c11_vision_and_way_bit_exact_parity(report, _c):
     """C11 `vision.c` epipolar warp, stereo SGM disparity, 3D voxel raycast/scatter, and `way.c` 8-way A* match twins."""
-    from machine.eyes import epipolar, gimbal, grids, stereo, voxels
-    from tools.cores import vision as vision_core, way as way_core
+    from machine.eyes import epipolar, gimbal, grids, stereo, voxels, voxels_twin
+    from tools.cores import vision as vision_core, vision_regions as vision_core_regions, way as way_core
     rng = np.random.default_rng(77)
     fine_l = rng.integers(0, 256, (epipolar.FINE * stereo.H, epipolar.FINE * stereo.W, 3), dtype=np.uint8)
     fine_r = np.roll(fine_l, -28, axis=1)
@@ -213,7 +213,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
         xyz = sown.uniform(rng, np.array([-2.5, 0.05, -1.5]), np.array([2.5, 2.2, 4.0]), (6000, 3))
         rgb = rng.integers(0, 256, (6000, 3), dtype=np.uint8)
         eye = sown.uniform(rng, np.array([-0.5, 1.3, -0.5]), np.array([0.5, 1.6, 0.5]), 3)
-        f_c, f_py = m_c.add(xyz, rgb, eye), m_py.add_twin(xyz, rgb, eye)
+        f_c, f_py = m_c.add(xyz, rgb, eye), voxels_twin.add_twin(m_py, xyz, rgb, eye)
         vox_same = (vox_same and np.array_equal(f_c, f_py)
                     and np.array_equal(m_c.hits, m_py.hits)
                     and np.array_equal(m_c.told, m_py.told)
@@ -293,7 +293,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     h_gen = grids.convex((i, i * i) for i in range(10))
     big_x = (1 << 55) + 1
     h_big = grids.convex([(0.0, 0.0), (big_x, 0), (big_x, 1), (0, 10), (1, 1), (2, 2), (3, 3), (4, 4)])
-    bad_shape = vision_core.convex_f64(np.zeros((5, 3)))
+    bad_shape = vision_core_regions.convex_f64(np.zeros((5, 3)))
     report.check('grids.convex handles iterables, mixed int/float, large ints, and invalid shapes safely',
                  h_mixed == [(0, 0), (2.5, 0.0), (2.5, 2.5), (0.0, 2.5)] and h_set == h_gen and len(h_set) == 10
                  and (big_x, 0) in h_big and bad_shape is None,

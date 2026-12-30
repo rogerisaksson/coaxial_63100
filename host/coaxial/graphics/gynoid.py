@@ -200,21 +200,29 @@ def _band(depth, width):
 _BODY = {}
 
 
+def _body_kept(key, dressed, see, like, plates, own_head, built):
+    """A body of plates off the disk where it was kept, else built, its clothes hung, and kept."""
+    from coaxial.graphics import gynoid_cache
+    got = gynoid_cache.load_body(Body, key)
+    if got is not None:
+        return got
+    got = Body(dressed, see, like, plates, own_head=own_head, built=built)
+    if dressed and not see and got.sewn is None:
+        swung.held(got, lambda: body(False, None, like, True, own_head=own_head, built=built))
+    gynoid_cache.save_body(got, key)
+    return got
+
+
 def body(dressed=True, see=None, like=None, plates=False, own_head=False, built=False):
     key = (mechatronics.ROBOT, dressed, see, like, plates, own_head, built)
     got = _BODY.get(key)
-    if got is None:
-        if built or like:
-            from coaxial.graphics import gynoid_cache
-            got = gynoid_cache.load_body(Body, key)
-            if got is None:
-                got = Body(dressed, see, like, plates, own_head=own_head, built=built)
-                if dressed and not see and got.sewn is None:
-                    swung.held(got, lambda: body(False, None, like, True, own_head=own_head, built=built))
-                gynoid_cache.save_body(got, key)
-        else:
-            got = Body(dressed, see, like, plates, own_head=own_head, built=built)
-        _BODY[key] = got
+    if got is not None:
+        return got
+    if built or like:
+        got = _body_kept(key, dressed, see, like, plates, own_head, built)
+    else:
+        got = Body(dressed, see, like, plates, own_head=own_head, built=built)
+    _BODY[key] = got
     return got
 
 
@@ -273,7 +281,9 @@ def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0
 
 def _called(who, stood, labels, v, size, room, band):
     """(overlay, leaders): the callouts of `labels` {joint: rows} of the robot `who`, `stood` (its angles, its root, its
-    frames), seen by `v` in `size` (width, height): the first `room` rows, beside the `band`."""
+    frames), seen by `v` in `size` (width, height): the first `room` rows, beside the `band`; (None, None) of no labels."""
+    if not labels:
+        return None, None
     (angles, root, frames), (width, height) = stood, size
     pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots
     names = [j for j in labels if j in pivots]
@@ -332,24 +342,24 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     sheer = sheer and who.sewn is not None
     m, fine, centre = v = looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
-    frames, wired, laid = who.frames_at(angles, root), [], None
+    frames, wired = who.frames_at(angles, root), []
     hosing, within, inner = who, frames, None         # whose hoses are drawn, where its parts are, the depth that hides them: the frame's own
+
+    def bare():
+        return body(False, None, like, True, own_head=own_head, built=built)
+
+    def draw(mesh, t=None):
+        places, facings, uv, inks, triangles = mesh
+        return raster_mesh(places, facings, uv, inks, triangles, m, fine, centre=centre, reach=REACH * DEEP_OF, card=lit, clock=t)
+    laid = () if see == 'actuators' else _clad(who, (angles, root, frames), clock if dressed else None, travel, bare)
     if see == 'actuators':
         depth, rgb, wired = _wired(who, frames, root, *v)
+    elif sheer:
+        depth, rgb, (hosing, within, inner) = _through(who, (angles, root), laid, heat, bare(), draw)
     else:
-        def bare():
-            return body(False, None, like, True, own_head=own_head, built=built)
-
-        def draw(mesh, t=None):
-            places, facings, uv, inks, triangles = mesh
-            return raster_mesh(places, facings, uv, inks, triangles, m, fine, centre=centre, reach=REACH * DEEP_OF, card=lit, clock=t)
-        laid = _clad(who, (angles, root, frames), clock if dressed else None, travel, bare)
-        if sheer:
-            depth, rgb, (hosing, within, inner) = _through(who, (angles, root), laid, heat, bare(), draw)
-        else:
-            depth, rgb = draw((*laid, who.uv, mats, who.index), t=clock)
+        depth, rgb = draw((*laid, who.uv, mats, who.index), t=clock)
     overlay, leaders = _called(who, (angles, root, frames), labels, v, (width, height), height - bool(legend),
-                               _band(depth, width) if around else None) if labels else (None, None)
+                               _band(depth, width) if around else None)
     overlay = _stamped(overlay, (width, height), v, travel, legend=legend, mark=mark, inset=inset)
     fl = grid(*v, travel)
     mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators' and not sheer) else []

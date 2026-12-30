@@ -13,7 +13,7 @@ import functools
 import math
 from typing import Any
 
-from machine.way import affordance, furniture
+from machine.way import affordance, furniture, furniture_boxes
 
 
 @functools.cache
@@ -30,13 +30,13 @@ _PEEK_STILL_M, _MERGE_M = 0.05, 0.45
 
 
 def _goes(g):
-    """[(verb, box)] each thing among the robot's own a walked verb goes to (`furniture.GOES`), nearest the
+    """[(verb, box)] each thing among the robot's own a walked verb goes to (`furniture_boxes.GOES`), nearest the
     robot's first: what affords each as its errand keeps it told of the robot's things
-    (`furniture.afforded_boxes`) - told here anew each round, every thing against every other, it was 3.9 ms of the
+    (`furniture_boxes.afforded_boxes`) - told here anew each round, every thing against every other, it was 3.9 ms of the
     robot's loop nine times a second in its door's errand."""
     q = furniture.where(g)
     at = (float(q[0]), float(q[2]))
-    goes = {verb: [p for p, _own in furniture.afforded_boxes(g, verb)[1]] for verb in VERBS}
+    goes = {verb: [p for p, _own in furniture_boxes.afforded_boxes(g, verb)[1]] for verb in VERBS}
     lain = set(map(id, goes['lie_bed']))
     got = [(affordance.distance(p, at), verb, p) for verb in VERBS for p in goes[verb]
            if (verb != 'lie_bed' or p[0] == 'bed') and (verb != 'sit_chair' or (id(p) not in lain and p[0] not in NO_SEAT))]
@@ -140,20 +140,23 @@ def _begun(s, st) -> dict[str, Any]:
     return st
 
 
+def _polled(s):
+    """Whether this pass of session `s` is one of its peeks': the first of an epoch, and each tenth after."""
+    st = s.get('peek')
+    if st is None or st['epoch'] != s['epoch']:
+        return True
+    st['poll'] += 1
+    return (st['poll'] - 1) % 10 == 0
+
+
 def peeked(s):
     """A pass of the robot's peeks (`s['peeker']`, a planner of their own): its answer taken where ready - a
     thing the robot reaches none of dropped -, the next thing asked; a round over, things gone dropped; a new
     epoch all of them."""
     planner = s.get('peeker')
-    if planner is None:
+    if planner is None or not _polled(s):
         return
-    st = s.get('peek')
-    if st is not None and st['epoch'] == s['epoch']:
-        poll = st['poll']
-        st['poll'] = poll + 1
-        if poll % 10 != 0:
-            return
-    g, st = s['g'], _begun(s, st)
+    g, st = s['g'], _begun(s, s.get('peek'))
     s['peek'] = st
     told = planner.ready()
     if told is not None and st['asked'] is not None and st['asked'][0] == st['epoch']:
@@ -163,9 +166,10 @@ def peeked(s):
     # a round over, the robot's things told anew - but those that told none are not told again: what a verb goes
     # to is its things' alone, and told each pass with none (its door's errand, 3 387 times) it
     # was 31 us of each
-    if not st['todo'] and st.get('none') is not g['things']:
-        if _still(st, g):
-            return
+    fresh = not st['todo'] and st.get('none') is not g['things']
+    if fresh and _still(st, g):
+        return
+    if fresh:
         _round(st, g)
     if not st['todo']:
         return

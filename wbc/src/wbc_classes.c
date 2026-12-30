@@ -517,128 +517,6 @@ static int32_t housed(int32_t cls, int32_t flags)
   return out;
 }
 
-/** Whether shell thing `a` reaches `b` across a gap or within one wall plane. */
-static unsigned char houses_edge(const wbc_classes_t *k, int a, int b, const double *mid, const double *hlf)
-{
-  unsigned char near_ = 1U;
-  unsigned char plane = 0U;
-
-  for (int j = 0; j < 3; j += 2)
-  {
-    const double ma = mid[(3 * a) + j];
-    const double mb = mid[(3 * b) + j];
-    const double ha = hlf[(3 * a) + j];
-    const double hb = hlf[(3 * b) + j];
-
-    if (!(((fabs(ma - mb) - ha) - hb) <= k->far_eps))
-    {
-      near_ = 0U;
-    }
-    if ((ha <= k->half_thin_eps) && (hb <= k->half_thin_eps) && (fabs(ma - mb) <= k->cell_eps))
-    {
-      plane = 1U;
-    }
-  }
-  return ((near_ != 0U) || (plane != 0U)) ? 1U : 0U;
-}
-
-/** The least label of component `a`'s neighbours, by its row `link` of them, and its own. */
-static inline int32_t houses_least(const unsigned char *link, const int32_t *label, int n, int a)
-{
-  int32_t least = label[a];
-
-  for (int b = 0; b < n; b++)
-  {
-    if ((link[b] != 0U) && (label[b] < least))
-    {
-      least = label[b];
-    }
-  }
-  return least;
-}
-
-/** Link shell components across small gaps or shared wall planes into connected labels. */
-static void houses_link(const wbc_classes_t *k, int n, const double *mid, const double *hlf, const int32_t *part,
-                        int32_t *label, int32_t *low, unsigned char *link)
-{
-  int changed = 1;
-
-  for (int a = 0; a < n; a++)
-  {
-    label[a] = ((part[a] & WBC_CLASSES_SHELL) != 0) ? a : n;
-    for (int b = 0; b < n; b++)
-    {
-      const unsigned char reach = houses_edge(k, a, b, mid, hlf);
-
-      link[((size_t)a * (size_t)n) + (size_t)b] = ((reach != 0U) && ((part[b] & WBC_CLASSES_SHELL) != 0)) ? 1U : 0U;
-    }
-  }
-  while (changed != 0)
-  {
-    changed = 0;
-    for (int a = 0; a < n; a++)
-    {
-      low[a] = ((part[a] & WBC_CLASSES_SHELL) != 0) ? houses_least(&link[(size_t)a * (size_t)n], label, n, a) : n;
-    }
-    for (int a = 0; a < n; a++)
-    {
-      if (low[a] != label[a])
-      {
-        changed = 1;
-      }
-      label[a] = low[a];
-    }
-  }
-}
-
-/** A box (`bl` to `bh`) grown to hold another (`lo` to `hi`), or laid as it where it is the `first`. */
-static inline void houses_grown(int first, const double *lo, const double *hi, double *bl, double *bh)
-{
-  for (int j = 0; j < 3; j++)
-  {
-    bl[j] = (first != 0) ? lo[j] : npminimum(bl[j], lo[j]);
-    bh[j] = (first != 0) ? hi[j] : npmaximum(bh[j], hi[j]);
-  }
-}
-
-int wbc_classes_houses(const wbc_classes_t *k, int n, const double *lo, const double *hi, const double *mid,
-                       const double *hlf, const int32_t *part, int32_t *label, int32_t *low, unsigned char *link,
-                       double *blo, double *bhi, int32_t *of)
-{
-  int nb = 0;
-
-  houses_link(k, n, mid, hlf, part, label, low, link);
-  for (int32_t g = 0; g < n; g++)
-  {
-    int     opened = 0;
-    int     count = 0;
-    double *bl = &blo[3 * nb];
-    double *bh = &bhi[3 * nb];
-
-    for (int a = 0; (a < n) && (opened == 0); a++)
-    {
-      opened = ((label[a] == g) && ((part[a] & WBC_CLASSES_OPEN) != 0)) ? 1 : 0;
-    }
-    if (opened != 0)
-    {
-      for (int a = 0; a < n; a++)
-      {
-        if (label[a] == g)
-        {
-          houses_grown((count == 0) ? 1 : 0, &lo[3 * a], &hi[3 * a], bl, bh);
-          count++;
-        }
-      }
-      if ((count >= 2) && ((bh[0] - bl[0]) > k->thin_eps) && ((bh[2] - bl[2]) > k->thin_eps))
-      {
-        of[nb] = g;
-        nb++;
-      }
-    }
-  }
-  return nb;
-}
-
 /** Whether a thing centred `ca` of half extents `ea` stands in one of the `nb` buildings' footprints, and whether
     it reaches within a cell of one. */
 static void built_by(const wbc_classes_t *k, int nb, const work_t *w, const double *ca, const double *ea,
@@ -735,27 +613,22 @@ int wbc_classes_of(const wbc_classes_t *k, int n, const double *c, const double 
                    const double *clear, const int32_t *code, const int32_t *flags, int32_t *cls, int32_t *of,
                    int32_t *whole, unsigned char *w_)
 {
-  int rc = 0;
+  const bool held = (n > 0) && (n <= WBC_CLASSES_BOXES);
+  work_t     w;
+  int        nb = 0;
 
-  if ((n <= 0) || (n > WBC_CLASSES_BOXES))
+  if (held)
   {
-    rc = (n == 0) ? 0 : -1;
-  }
-  else
-  {
-    work_t w;
-    int    nb;
-
     carve(&w, n, w_);
     laid(k, n, c, h, R, clear, code, flags, &w);
     paired(k, n, c, &w);
     featured(k, n, &w);
     classify_things(k, n, &w, cls, of, whole);
     nb = wbc_classes_houses(k, n, w.lo, w.hi, w.mid, w.hlf, w.part, w.label, w.low, w.link, w.blo, w.bhi, w.of);
-    if (nb > 0)
-    {
-      beside_built(k, n, nb, c, &w, cls);
-    }
   }
-  return rc;
+  if (nb > 0)
+  {
+    beside_built(k, n, nb, c, &w, cls);
+  }
+  return (held || (n == 0)) ? 0 : -1;
 }

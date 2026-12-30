@@ -38,11 +38,12 @@ def ahead(g, looked=()):
         here = (x - ax) * wx + (z - az) * wz
         feet = [(along - here, (ax + along * wx, min(low, high), az + along * wz), False)
                 for along, low, high in risers if here < along <= here + FOOT_M]
-    if veil is not None:
-        vx, vy, vz = veil
-        off = math.hypot(vx - x, vz - z)
-        if off <= FOOT_M and all(math.hypot(vx - px, vz - pz) > FOOT_SAME_M for px, _py, pz in looked):
-            feet.append((off, (vx, vy, vz), True))
+    if veil is None:
+        return min(feet)[1:] if feet else None
+    vx, vy, vz = veil
+    off = math.hypot(vx - x, vz - z)
+    if off <= FOOT_M and all(math.hypot(vx - px, vz - pz) > FOOT_SAME_M for px, _py, pz in looked):
+        feet.append((off, (vx, vy, vz), True))
     return min(feet)[1:] if feet else None
 
 

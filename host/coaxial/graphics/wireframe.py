@@ -7,8 +7,8 @@ from coaxial.graphics import creases, engine, paint, preload, solids, stereotype
 from coaxial.graphics.creases import OUTLINE_EXACT
 from coaxial.graphics import approach as _approach
 from coaxial.graphics import craft as _craft
-from coaxial.graphics.ground import (BACKDROP_STATIC as _geometries, GROUND_SPEED,
-                                     RUNG_SPACING, ground)
+from coaxial.graphics.ground import BACKDROP_STATIC as _geometries, GROUND_SPEED, ground
+from coaxial.graphics.ground_fan import RUNG_SPACING
 from coaxial.graphics.lines import edge, outline
 from coaxial.graphics.wireframe_wire import edges, fast_packed_ansi, rows, wire
 from machine.rig import ansi
@@ -35,11 +35,10 @@ def lods(progress=None):
     path = orientation.MODEL
     stamp = stamped.signed(path)
     missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
-    if missing:
-        bundle = preload.load(path)
-        if bundle is not None:
-            adopt(path, bundle)
-            missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
+    bundle = preload.load(path) if missing else None
+    if bundle is not None:
+        adopt(path, bundle)
+        missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
     if len(missing) > 1:
         decimate_missing(path, stamp, missing, progress)
     return [decimated(path, divisions) for _z, divisions in LODS]
@@ -110,10 +109,9 @@ def model(zoom=1.0, least=0):
     path = orientation.MODEL
     try:
         stamp = stamped.signed(path)
-        if (path, divisions, stamp) not in solids.MESHES:
-            bundle = preload.load(path)
-            if bundle is not None:
-                adopt(path, bundle)
+        bundle = preload.load(path) if (path, divisions, stamp) not in solids.MESHES else None
+        if bundle is not None:
+            adopt(path, bundle)
         solid = decimated(path, divisions)
     except (OSError, ValueError):
         solid = parametric()
@@ -174,10 +172,9 @@ def cell_stages(solid, m, cam, crew, face, foreign):
         shading = (PIVOT, SLOPE, FLOOR, None if foreign else shadowmap(m),
                    SHADOW_DIM, BIAS, not foreign, planes)
         return crew.frame(solid, m, cam, LIGHT, SUN_MIN, shading)
-    if crew is None or not crew.holds(solid):
-        got = _at_once(solid, m, cam, face, foreign, planes)
-        if got is not None:
-            return got
+    got = _at_once(solid, m, cam, face, foreign, planes) if crew is None or not crew.holds(solid) else None
+    if got is not None:
+        return got
     buf, topf, sun, coverage, reached = raster(solid, m, cam, crew)
     if not face:
         return buf, coverage, reached, None, None, None, None
@@ -248,15 +245,17 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, *, key):
 POSE = 10
 
 
+def _of_solid(kept, solid_ref):
+    """What is `kept` of a face where that is `solid_ref`'s, None where it is another's or there is none."""
+    return kept if kept is not None and kept.get('solid') is solid_ref else None
+
+
 def _face_ahead(solid, m, cam, crew, colour, persist, foreign, *, key):
     """`(key, m, buf, layer)` of the pose to PAINT - one pose behind the one
     asked for while the board moves.
     """
     solid_ref = solid if foreign else None
-    held = persist.get('face')
-    if held is not None and held.get('solid') is not solid_ref:
-        held = None
-    flight = persist.get('flight')
+    held, flight = _of_solid(persist.get('face'), solid_ref), persist.get('flight')
     framing = key[:POSE] + key[POSE + 1:]
 
     def same_framing(other):
@@ -278,22 +277,17 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, *, key):
         _hold(persist, pose_key, pose_m, cells, buf, layer, settles, solid_ref=solid_ref)
         return pose_key, pose_m, buf, layer
 
+    cells = crew.collect() if flight is not None else None      # what flew has landed, painted here or not
+    persist['flight'] = None
     if held is not None and held['key'] == key:
-        if flight is not None:                # came and went unpainted
-            crew.collect()
-            persist['flight'] = None
-        if held['settles'] >= FACE_SETTLE:
-            return key, held['m'], held['buf'], held['cells']
-        return paint(key, held['m'], held['raw'], held['settles'] + 1)
-    if flight is not None:
-        cells = crew.collect()
-        persist['flight'] = None
-        if flight['key'] == key and flight.get('solid') is solid_ref:
-            return paint(key, m, cells, 0)
-        if flight.get('solid') is solid_ref and same_framing(flight['key']):
-            send(key, m)
-            return paint(flight['key'], flight['m'], cells, 0)
+        return ((key, held['m'], held['buf'], held['cells']) if held['settles'] >= FACE_SETTLE else
+                paint(key, held['m'], held['raw'], held['settles'] + 1))
+    ours = _of_solid(flight, solid_ref)
+    if ours is not None and ours['key'] == key:
+        return paint(key, m, cells, 0)
     send(key, m)
+    if ours is not None and same_framing(ours['key']):
+        return paint(ours['key'], ours['m'], cells, 0)
     if held is not None and same_framing(held['key']):
         return held['key'], held['m'], held['buf'], held['cells']
     cells = crew.collect()
@@ -332,13 +326,14 @@ def _reach(solid):
     """The solid's bounding radius about its origin, once a solid: a frame's walk over the
     vertices was 1.5 ms at 108x44."""
     got = _REACH.get(id(solid))
-    if got is None or got[0] is not solid:
-        if len(_REACH) >= MESHES_KEPT:
-            _REACH.clear()
-        pts = solid[0]
-        got = _REACH[id(solid)] = (solid, max(
-            math.sqrt(pts[3 * i] ** 2 + pts[3 * i + 1] ** 2 + pts[3 * i + 2] ** 2)
-            for i in range(len(pts) // 3)))
+    if got is not None and got[0] is solid:
+        return got[1]
+    if len(_REACH) >= MESHES_KEPT:
+        _REACH.clear()
+    pts = solid[0]
+    got = _REACH[id(solid)] = (solid, max(
+        math.sqrt(pts[3 * i] ** 2 + pts[3 * i + 1] ** 2 + pts[3 * i + 2] ** 2)
+        for i in range(len(pts) // 3)))
     return got[1]
 
 

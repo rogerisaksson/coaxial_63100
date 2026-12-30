@@ -2,7 +2,7 @@
 import functools
 import math
 
-from tools.render import csg, face_honeycomb as fh, face_laid as fl
+from tools.render import csg, csg_flat, face_honeycomb as fh, face_laid as fl
 from tools.render.face_honeycomb import (
     BAFFLE_DARK, CHASSIS_CF, CRANIUM_DARK, FRAME_VOID, OPTIC_DARK, PANEL_RIM, TITANIUM, np_mod, rev, shell_patch,
 )
@@ -17,7 +17,7 @@ def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
     ln = float(np.linalg.norm(b - a))
     if ln < 0.003:
         return []
-    u, c2, c3 = (b - a) / ln, csg.circle2d(r, fn=14), csg.circle2d(1.45 * r, fn=14)
+    u, c2, c3 = (b - a) / ln, csg_flat.circle2d(r, fn=14), csg_flat.circle2d(1.45 * r, fn=14)
     return (csg.sweep(c2, [a + u * s for s in (0.0, 0.0016, 0.5 * ln, ln - 0.0016, ln)], chamfer_ends=0.35 * r, colour=col).tris()
             + [t for s0, s1 in ((a, a + 0.0014 * u), (b - 0.0014 * u, b)) for t in csg.sweep(c3, [s0, s1], chamfer_ends=0.3 * r, colour=fh.PANEL_RIM).tris()])
 
@@ -30,21 +30,21 @@ def micro_servo(at, axis, ang, hlen=0.0054, hdir=(0.0, 0.0, 1.0), dual=False, sg
     ur, vr = (((-hy, hy), (-hz, hz)), ((-hz, hz), (-hx, hx)), ((-hx, hx), (-hy, hy)))[ai]
     lo, hi, off = (cx - hx, cy - hy, cz - hz)[ai], (cx + hx, cy + hy, cz + hz)[ai], ((0.0, cy, cz), (cx, 0.0, cz), (cx, cy, 0.0))[ai]
     mid = 0.5 * (lo + hi)
-    body = (csg.extrude(csg.filleted2d(csg.box2d(ur, vr), r=0.0008, n=4), a=lo, b=hi, axis=ai, colour=fh.SERVO_CASE, chamfer=0.0004).translate(*off).tris()
-            + csg.extrude(csg.filleted2d(csg.box2d((ur[0] - 0.0014, ur[1] + 0.0014), (vr[0] * 0.45, vr[1] * 0.45)), r=0.0004),
+    body = (csg.extrude(csg_flat.filleted2d(csg_flat.box2d(ur, vr), r=0.0008, n=4), a=lo, b=hi, axis=ai, colour=fh.SERVO_CASE, chamfer=0.0004).translate(*off).tris()
+            + csg.extrude(csg_flat.filleted2d(csg_flat.box2d((ur[0] - 0.0014, ur[1] + 0.0014), (vr[0] * 0.45, vr[1] * 0.45)), r=0.0004),
                           a=mid - 0.0007, b=mid + 0.0007, axis=ai, colour=fh.PANEL_RIM, chamfer=0.00025).translate(*off).tris())
     sp, hd = np.array([cx, cy, cz], float), np.asarray(hdir, float)
     sp[ai], hd[ai] = (hi + 0.0012) if sgn >= 0.0 else (lo - 0.0012), 0.0
     hd = fh.rot(axis, ang) @ (hd / max(float(np.linalg.norm(hd)), 1e-12))
     t1, t0 = sp + float(hlen) * hd, sp - (float(hlen) if dual else 0.0012) * hd
-    return body, csg.sweep(csg.filleted2d(csg.box2d((-0.0012, 0.0012), (-0.0006, 0.0006)), r=0.0003), [t0, sp, t1], chamfer_ends=0.0002, colour=fh.TITANIUM).tris(), t1, t0
+    return body, csg.sweep(csg_flat.filleted2d(csg_flat.box2d((-0.0012, 0.0012), (-0.0006, 0.0006)), r=0.0003), [t0, sp, t1], chamfer_ends=0.0002, colour=fh.TITANIUM).tris(), t1, t0
 
 
 def oled_driver_module():
     """The mouth display's driver board; known(form: the display driver's board, chip and ribbon, m)."""
-    return (csg.extrude(csg.filleted2d(csg.box2d((-0.0085, 0.0085), (0.022, 0.040)), r=0.002), a=0.048, b=0.051, axis=2, colour=(18, 22, 26), chamfer=0.0004).tris()
-            + csg.extrude(csg.filleted2d(csg.box2d((-0.0050, 0.0050), (0.026, 0.036)), r=0.0008), a=0.0465, b=0.048, axis=2, colour=fh.BAFFLE_DARK, chamfer=0.0002).tris()
-            + csg.sweep(csg.box2d((-0.0045, 0.0045), (-0.0004, 0.0004)), [(0.0, 0.022, 0.050), (0.0, 0.018, 0.062), (0.0, 0.020, 0.072)], chamfer_ends=0.0001, colour=fh.MIC_GOLD).tris())
+    return (csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-0.0085, 0.0085), (0.022, 0.040)), r=0.002), a=0.048, b=0.051, axis=2, colour=(18, 22, 26), chamfer=0.0004).tris()
+            + csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-0.0050, 0.0050), (0.026, 0.036)), r=0.0008), a=0.0465, b=0.048, axis=2, colour=fh.BAFFLE_DARK, chamfer=0.0002).tris()
+            + csg.sweep(csg_flat.box2d((-0.0045, 0.0045), (-0.0004, 0.0004)), [(0.0, 0.022, 0.050), (0.0, 0.018, 0.062), (0.0, 0.020, 0.072)], chamfer_ends=0.0001, colour=fh.MIC_GOLD).tris())
 
 
 def eye_oled_local():
@@ -75,9 +75,9 @@ def camera_and_gimbal_local():
                 (0.00255, -0.0058), (0.00255, -0.00735), (0.00215, -0.00745), (0.00215, -0.00685), (0.0, -0.00685)], fn=40, col=CHASSIS_CF)
            + rev([(0.0, -0.00680), (0.00214, -0.00680), (0.00214, -0.00738), (0.00135, -0.00762), (0.0, -0.00770)], fn=36, col=OPTIC_DARK)
            + rev([(0.0, -0.00725), (0.00062, -0.00725), (0.00062, -0.00768), (0.0, -0.00776)], at=(0.00095, 0.00075), fn=16, col=fh.GLINT)
-           + csg.extrude(csg.filleted2d(csg.box2d((-0.001, 0.001), (0.005, 0.0067)), r=0.00032), a=0.0006, b=0.0022, axis=2, colour=TITANIUM, chamfer=0.00025).tris())
-    ring = rev(csg.filleted2d([(0.0064, -0.001), (0.0074, -0.001), (0.0074, 0.0011), (0.0064, 0.0011)], r=0.0003, n=3), fn=36, col=PANEL_RIM)
-    pins = [t for a, b in ((-0.0086, -0.0073), (0.0073, 0.0086)) for t in csg.extrude(csg.circle2d(0.00075, fn=12), a=a, b=b, axis=1, colour=TITANIUM).tris()]
+           + csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-0.001, 0.001), (0.005, 0.0067)), r=0.00032), a=0.0006, b=0.0022, axis=2, colour=TITANIUM, chamfer=0.00025).tris())
+    ring = rev(csg_flat.filleted2d([(0.0064, -0.001), (0.0074, -0.001), (0.0074, 0.0011), (0.0064, 0.0011)], r=0.0003, n=3), fn=36, col=PANEL_RIM)
+    pins = [t for a, b in ((-0.0086, -0.0073), (0.0073, 0.0086)) for t in csg.extrude(csg_flat.circle2d(0.00075, fn=12), a=a, b=b, axis=1, colour=TITANIUM).tris()]
     return cam, ring, pins
 
 
@@ -109,7 +109,7 @@ def eyes_posed(gaze):
     sy_b, sy_h, py_l, py_r = micro_servo((0.0, 0.094, 0.046), 'y', gz[0], 0.0195, (1.0, 0.0, 0.0), True)
     sp_b, sp_h, pp_h, _ = micro_servo((0.0, 0.114, 0.044), 'x', gz[1], 0.0052)
     ry, rz = 0.111, 0.054
-    rock = csg.sweep(csg.circle2d(0.0010, fn=12), [(-0.026, ry, rz), (0.026, ry, rz)],
+    rock = csg.sweep(csg_flat.circle2d(0.0010, fn=12), [(-0.026, ry, rz), (0.026, ry, rz)],
                      chamfer_ends=0.0003, colour=fh.TITANIUM).tris()
     links = sy_h + sp_h + rock + rod(pp_h, (0.0060, ry + 0.0040 * math.cos(gz[1]), rz + 0.0040 * math.sin(gz[1])), 0.00072)
     out = {'gaze_servos': sy_b + sp_b}
@@ -120,7 +120,7 @@ def eyes_posed(gaze):
         ang = gimbal.angles(side, gz)
         rc, rr = gimbal.eye(side, ang), gimbal.turned((ang[0], 0.0)) @ rm
         lx = sgn * 0.0086
-        lbox = csg.filleted2d(csg.box2d((min(lx, sgn * 0.0068), max(lx, sgn * 0.0068)), (-0.0010, 0.0010)), r=0.0003)
+        lbox = csg_flat.filleted2d(csg_flat.box2d((min(lx, sgn * 0.0068), max(lx, sgn * 0.0068)), (-0.0010, 0.0010)), r=0.0003)
         ylug = csg.extrude(lbox, a=-0.0007, b=0.0007, axis=2, colour=fh.TITANIUM, chamfer=0.00025).tris()
         out[side + '_camera'] = fh.turn_tris(cam_l, rc, (0.0, 0.0, 0.0), piv)
         out[side + '_eye_oled'] = [(t + at0, c) for t, c in (oled_l if sgn > 0 else fl.mirror_x(oled_l))]

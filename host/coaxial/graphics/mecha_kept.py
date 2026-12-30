@@ -196,6 +196,12 @@ def _made(marker, stamp):
         _unmarked(tmp)
 
 
+def _active(marker):
+    """Whether this process holds `marker` as its own."""
+    with ACTIVE_LOCK:
+        return marker in ACTIVE_MARKERS
+
+
 def _nobodys(marker):
     """Whether `marker`'s creator process is gone or stale, clearing abandoned locks after crashes."""
     from tools.dev.census import alive_since
@@ -206,10 +212,8 @@ def _nobodys(marker):
     except OSError:
         return False
     here = host == socket.gethostname() and pid.isdigit()
-    if here and int(pid) == os.getpid():
-        with ACTIVE_LOCK:
-            if marker not in ACTIVE_MARKERS:
-                return True
+    if here and int(pid) == os.getpid() and not _active(marker):
+        return True
     if not pid and written > 0.0 and (time.time() - written) < UNWRITTEN_S:
         return False
     return not here or not alive_since(int(pid), written)
@@ -225,11 +229,12 @@ def _claimed(marker):
         if not _entered(marker):
             time.sleep(THREAD_POLL_S)
             continue
-        if _made(marker, stamp):
-            if os.path.isfile(whole_at()):
-                _unmarked(marker)
-                _left(marker)
-                return False
+        made = _made(marker, stamp)
+        if made and os.path.isfile(whole_at()):
+            _unmarked(marker)
+            _left(marker)
+            return False
+        if made:
             return True
         _left(marker)
         if os.path.isfile(whole_at()):

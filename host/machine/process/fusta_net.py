@@ -86,8 +86,7 @@ class FuStaServer:
         self.fault: str | None = None
         self.udp_tx = 0
         self.udp_bad_crc = 0
-        if self.fusa is not None:
-            self.fusa.heartbeat()
+        self._beat()
         self._accept_thr = threading.Thread(target=self._accept_loop, daemon=True)
         self._udp_thr = threading.Thread(target=self._udp_loop, daemon=True)
         self._pump_thr = threading.Thread(target=self._pump, daemon=True)
@@ -112,8 +111,7 @@ class FuStaServer:
             with suppress(OSError):
                 conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self._ever_connected = True
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._beat()
             sid = self._next_session()
             entry: dict[str, Any] = {'sock': conn, 'lock': threading.Lock(), 'sid': sid, 'udp': None}
             hello = encode_frame({'op': 'hello', 'endpoint': format_endpoint(*self.address),
@@ -135,21 +133,22 @@ class FuStaServer:
         with suppress(OSError):
             entry['sock'].close()
 
+    def _beat(self):
+        """The guard told that a client was heard, where there is one."""
+        if self.fusa is not None:
+            self.fusa.heartbeat()
+
     def _handle_tcp_msg(self, entry: dict[str, Any], msg: dict) -> None:
         op = msg.get('op')
-        if op == 'send':
-            cmd = msg.get('cmd')
-            if isinstance(cmd, dict):
-                self.world.send(**cmd)
-                if self.fusa is not None:
-                    self.fusa.heartbeat()
+        cmd = msg.get('cmd')
+        if op == 'send' and isinstance(cmd, dict):
+            self.world.send(**cmd)
+            self._beat()
         elif op == 'shown':
             self.world.shown(float(msg.get('t', 0.0)))
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._beat()
         elif op == 'ping':
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._beat()
             fusta_wire.send_frame(entry['sock'], entry['lock'], encode_frame({'op': 'pong', 't': msg.get('t', 0.0)}))
 
     def _client_loop(self, entry: dict[str, Any]) -> None:
@@ -168,6 +167,14 @@ class FuStaServer:
         finally:
             self._drop_client(entry)
 
+    def _bound_to(self, sid, addr):
+        """The client `sid` told where its datagrams go."""
+        with self._clients_lock:
+            for entry in self._clients:
+                if entry['sid'] == sid:
+                    entry['udp'] = addr
+        self._beat()
+
     def _handle_udp_pkt(self, raw: bytes, addr: tuple[str, int]) -> None:
         got = fusa.unpack_chunk(raw)
         if got is None:
@@ -175,19 +182,12 @@ class FuStaServer:
             return
         kind, _flags, seq, sid, _idx, _cnt, body = got
         if kind == fusa.KIND_BIND:
-            with self._clients_lock:
-                for entry in self._clients:
-                    if entry['sid'] == sid:
-                        entry['udp'] = addr
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._bound_to(sid, addr)
         elif kind == fusa.KIND_SHOWN and len(body) >= 8:
             self.world.shown(struct.unpack_from('>d', body, 0)[0])
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._beat()
         elif kind == fusa.KIND_PING:
-            if self.fusa is not None:
-                self.fusa.heartbeat()
+            self._beat()
             with suppress(OSError):
                 self._udp.sendto(fusa.pack_chunk(fusa.KIND_PONG, seq, sid, 0, 1, body), addr)
 
@@ -227,23 +227,37 @@ class FuStaServer:
             extra['mj'] = tuple(wmj[:3])
         supervised = latest
         sto_active = bool(latest.get('estop'))
+        if self.fusa is not None and not self._ever_connected:
+            self.fusa.heartbeat()
         if self.fusa is not None:
-            if not self._ever_connected:
-                self.fusa.heartbeat()
             fusa_snap, supervised = self.fusa.supervise_state(latest, dt)
             extra['fusa'] = fusa_snap
             sto_active = bool(fusa_snap.get('sto')) or bool(supervised.get('fusa_sto'))
         with self._emu_lock:
             emu = self.emu
-        if emu is not None:
-            if sto_active:
-                if not self._emu_disarmed and hasattr(emu, 'disarm'):
-                    self._emu_disarmed = True
-                    emu.disarm()
-            else:
-                self._emu_disarmed = False
-            emu.sync(supervised)
+        if emu is None:
+            return dict(latest, **extra) if extra else latest
+        disarms = sto_active and not self._emu_disarmed and hasattr(emu, 'disarm')
+        self._emu_disarmed = sto_active and (self._emu_disarmed or disarms)
+        if disarms:
+            emu.disarm()
+        emu.sync(supervised)
         return dict(latest, **extra) if extra else latest
+
+    def _pumped(self, last_t, said, heard):
+        """What the world said and heard sent to each client, the last state supervised."""
+        now_t = time.perf_counter()
+        dt = (self.fusa.wall_dt(now_t) if self.fusa is not None
+              else max(_fusa_bridge.MIN_STEP_DT_S, now_t - last_t))
+        out_states = list(said[-2:])
+        if out_states and isinstance(out_states[-1], dict):
+            out_states[-1] = self._supervise_state(out_states[-1], dt)
+        last_t = time.perf_counter()
+        if out_states:
+            with self._clients_lock:
+                self._last_state = out_states[-1]
+        self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
+        return last_t
 
     def _pump_loop(self) -> None:
         last_t = time.perf_counter()
@@ -252,17 +266,7 @@ class FuStaServer:
             self.world.latest(into=said)
             heard = list(self.world.heard() or ())
             if said or heard:
-                now_t = time.perf_counter()
-                dt = (self.fusa.wall_dt(now_t) if self.fusa is not None
-                      else max(_fusa_bridge.MIN_STEP_DT_S, now_t - last_t))
-                out_states = list(said[-2:])
-                if out_states and isinstance(out_states[-1], dict):
-                    out_states[-1] = self._supervise_state(out_states[-1], dt)
-                last_t = time.perf_counter()
-                if out_states:
-                    with self._clients_lock:
-                        self._last_state = out_states[-1]
-                self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
+                last_t = self._pumped(last_t, said, heard)
             elif self.fusa is not None:
                 self._supervise_silence()
             time.sleep(_PUMP_S)

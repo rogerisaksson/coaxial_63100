@@ -51,6 +51,15 @@ def air_rpm(app, speed_rpm, airspeed_m_s):
     return math.hypot(speed_rpm, 1000.0 * airspeed_m_s / wash)
 
 
+def _leg_patches_cooled(out, k):
+    """The legs' patches with application `k`'s air over them and what it adds to their capacity, by their areas."""
+    leg_share = sum(out['area_share'][p] for p in PATCHES[:3])
+    for p in PATCHES[:3]:
+        out['to_ambient'][p] *= LEG_PATCH_AIR[k]
+        if LEG_PATCH_CAP[k] > 0.0 and leg_share > 0.0:
+            out['capacity'][p] += LEG_PATCH_CAP[k] * (out['area_share'][p] / leg_share)
+
+
 def applied(cfg, app):
     """`cfg`, the still air's network, as `app` has it: a copy - `thermal_application`."""
     k = APPLICATIONS.index(app)
@@ -68,11 +77,7 @@ def applied(cfg, app):
         out['edges'][EDGE_MOUNT_FIRST + leg] = LEG_MOUNT[k]
         out['edges'][EDGE_MOUNT_FIRST + 3 + leg] = RIM_MOUNT[k]
     if LEG_PATCH_AIR[k] != 1.0 or LEG_PATCH_CAP[k] > 0.0:
-        leg_share = sum(out['area_share'][p] for p in PATCHES[:3])
-        for p in PATCHES[:3]:
-            out['to_ambient'][p] *= LEG_PATCH_AIR[k]
-            if LEG_PATCH_CAP[k] > 0.0 and leg_share > 0.0:
-                out['capacity'][p] += LEG_PATCH_CAP[k] * (out['area_share'][p] / leg_share)
+        _leg_patches_cooled(out, k)
     if LEG_BRIDGE[k] > 0.0:
         out['edges'][EDGE_LEG_BRIDGE_FIRST] = LEG_BRIDGE[k]
         out['edges'][EDGE_LEG_BRIDGE_FIRST + 1] = LEG_BRIDGE[k]

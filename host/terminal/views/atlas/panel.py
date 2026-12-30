@@ -100,6 +100,15 @@ def listed(state, base, mid, keyed, names=None):
     return out
 
 
+def _ties_kept(state, focus, tree):
+    """What the node in focus reaches and what reaches it, read once a node."""
+    memo = state['memo']
+    if ('ties', focus) not in memo:   # read once a node: setdefault read them every frame to throw away
+        memo[('ties', focus)] = atlas.ties_of(tree, focus, state['own'])
+    reach, reached = memo[('ties', focus)]
+    return (('REACHES', reach), ('REACHED BY', reached))
+
+
 def ties(state):
     """REACHES, REACHED BY: the open node's ties, the other end at its level (atlas.ties_of); in the mirror
     FLOWS OUT, FLOWS IN: its flows, the other end the node shown (`state['flowing']`, mirror.mirrored's)."""
@@ -111,11 +120,7 @@ def ties(state):
         boxes = (('FLOWS OUT', {(n, 0): k for n, k in flowing[0].items()}),
                  ('FLOWS IN', {(n, 0): k for n, k in flowing[1].items()}))
     else:
-        memo = state['memo']
-        if ('ties', focus) not in memo:   # read once a node: setdefault read them every frame to throw away
-            memo[('ties', focus)] = atlas.ties_of(tree, focus, state['own'])
-        reach, reached = memo[('ties', focus)]
-        boxes = (('REACHES', reach), ('REACHED BY', reached))
+        boxes = _ties_kept(state, focus, tree)
     out = []
     for title, said in boxes:
         total = {}
@@ -141,10 +146,11 @@ def boxes(state, base, mid, keyed, hits, names=None):
 def typed(state, key, _now):
     """The page's mode while a word is typed (its FOUND box here): a character into it, BKSP one back, ENTER it
     kept, ESC it let go - and a kept word before it leaves the page. The rest to their rows."""
-    if not state['typing']:
-        if key == '\x1b' and state['find'] is not None:
-            state['find'] = None
-            return None
+    idle = not state['typing']
+    if idle and key == '\x1b' and state['find'] is not None:
+        state['find'] = None
+        return None
+    if idle:
         return bindings.PASS
     if key in ENTER_KEYS:
         state['typing'] = False

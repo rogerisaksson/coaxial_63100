@@ -62,6 +62,23 @@ class Alarms:
         for channel, lv in levels.items():
             self.levels.setdefault(channel, {}).update(lv)
 
+    def _past(self, level, channel, value, bound, key, trips):
+        """A bound passed: said once, and a trip where the level is one."""
+        said = '%s %s %.4g past %.4g' % (level, channel, value, bound)
+        if key not in self.active:
+            self.active[key] = value
+            self._say(said)
+        if trips and len(level) == 2:
+            raise Tripped(said)
+
+    def _back(self, bound, level, value, key, channel):
+        """A bound passed before let go once its channel is back by more than the deadband."""
+        band = max(DEADBAND_FLOOR, DEADBAND * abs(bound))
+        back = bound - band if level in ('H', 'HH') else bound + band
+        if not crossed(value, level, back):
+            del self.active[key]
+            self._say('ok %s %s %.4g' % (level, channel, value))
+
     def check(self, bus, trips=True):
         """Every level against `bus`: an alarm logged as it comes and as it goes; LL, HH
         and a stop raise Tripped when `trips` (cleanup logs them, never trips)."""
@@ -74,18 +91,9 @@ class Alarms:
             for level, bound in lv.items():
                 key = (channel, level)
                 if crossed(value, level, bound):
-                    said = '%s %s %.4g past %.4g' % (level, channel, value, bound)
-                    if key not in self.active:
-                        self.active[key] = value
-                        self._say(said)
-                    if trips and len(level) == 2:
-                        raise Tripped(said)
+                    self._past(level, channel, value, bound, key, trips)
                 elif key in self.active:
-                    band = max(DEADBAND_FLOOR, DEADBAND * abs(bound))
-                    back = bound - band if level in ('H', 'HH') else bound + band
-                    if not crossed(value, level, back):
-                        del self.active[key]
-                        self._say('ok %s %s %.4g' % (level, channel, value))
+                    self._back(bound, level, value, key, channel)
 
     def timeout(self, what):
         """A step waited out its time: logged; the sequencer goes on."""

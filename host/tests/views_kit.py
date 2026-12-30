@@ -134,7 +134,7 @@ def front_cut(sizes):
     from unittest import mock
 
     from rich.console import Console
-    from terminal import menu, stand
+    from terminal import menu, menu_roster, stand
     from terminal.ui import taskbar
     from terminal.ui.theme import THEME
 
@@ -147,6 +147,6 @@ def front_cut(sizes):
         return out.getvalue()
 
     # the picked row's name is decoded letter by letter, so the others' are read
-    words = [entry[1] for at, entry in enumerate(menu.ENTRIES) if at != FRONT_PICK] + ['LEAVE THE TERMINAL']
+    words = [entry[1] for at, entry in enumerate(menu_roster.ENTRIES) if at != FRONT_PICK] + ['LEAVE THE TERMINAL']
     return [(width, height, up, word) for width, height in sizes for up in (False, True)
             for text in (said(width, height, up),) for word in words if word not in text]

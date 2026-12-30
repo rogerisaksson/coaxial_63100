@@ -208,13 +208,12 @@ def _stamped(at, out, dirty):
         return
     is_cores = os.path.basename(at) == 'cores' and os.path.basename(os.path.dirname(at)) == 'tools'
     for e in found:
-        if e.is_dir(follow_symlinks=False):
-            if e.name != '__pycache__':
-                _stamped(e.path, out, dirty)
-        elif e.name.endswith(('.py', '.lisp', '.c', '.h', '.toml')):
-            # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
-            if is_cores and (e.name == RASTER_C or e.name == RASTER_PY or e.name.startswith('raster_')):
-                continue
+        folder = e.is_dir(follow_symlinks=False)
+        # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
+        drawn = is_cores and (e.name == RASTER_C or e.name == RASTER_PY or e.name.startswith('raster_'))
+        if folder and e.name != '__pycache__':
+            _stamped(e.path, out, dirty)
+        elif not folder and not drawn and e.name.endswith(('.py', '.lisp', '.c', '.h', '.toml')):
             out.update(('%s %d %s\n' % ((e.path[len(REPO):],) + _digested(e, dirty))).encode())
 
 

@@ -44,10 +44,10 @@ def test_l_tier_parity_across_nat_sim_and_standin(report):
                 and any(s.style == 'chip.sim' for s in bz_sim.spans)
                 and any(s.style == 'chip.stand' for s in bz_stand.spans)
                 and 'STAND-IN' in sub_stand.plain)
-    from terminal import compiling, menu
+    from terminal import compiling, menu_roster
     compiling.note('board', 'X')
     try:
-        comp_rows, _cp, _cn = menu.roster_rows(0, 'emulator://', now=0.0)
+        comp_rows, _cp, _cn = menu_roster.roster_rows(0, 'emulator://', now=0.0)
     finally:
         compiling.done('board')
     comp_ok = menu_nodes.METER_ONE in comp_rows[1].plain.split('COMPILING')[0]

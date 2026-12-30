@@ -151,6 +151,21 @@ def read(world, y):
     return contacted(world, y)
 
 
+def _pushed(kept, world, d):
+    """What pushes on the robot's skin outside its contacts, felt on each body as they are."""
+    touch, felt_n, felt_at = kept['touch'], kept['felt_n'], kept['felt_at']
+    sb = world.skin_bodies
+    hands = d.xfrc_applied[sb, :3]
+    for k, body in enumerate(sb):
+        hand = hands[k]
+        if hand[0] != 0.0 or hand[1] != 0.0 or hand[2] != 0.0:
+            hn = float(blas.norm(hand))
+            rm_t = d.xmat[body].reshape(3, 3).T
+            touch[k] += blas.mm(rm_t, hand)
+            felt_n[k] += hn
+            felt_at[k] += blas.mm(hn * rm_t, d.xipos[body] - d.xpos[body])
+
+
 def contacted(world, y):
     """`y`'s soles' loads, the robot's segments' touch and where on each it is, as the world stands now."""
     d = world.data
@@ -165,17 +180,7 @@ def contacted(world, y):
     # 38 us. A shove is a hand on the robot: what the world applies to its bodies, its skin feels -
     # at their centres of mass, where the world applies it
     if contacts(d._address, c_ref) and d.xfrc_applied.any():
-        touch, felt_n, felt_at = kept['touch'], kept['felt_n'], kept['felt_at']
-        sb = world.skin_bodies
-        hands = d.xfrc_applied[sb, :3]
-        for k, body in enumerate(sb):
-            hand = hands[k]
-            if hand[0] != 0.0 or hand[1] != 0.0 or hand[2] != 0.0:
-                hn = float(blas.norm(hand))
-                rm_t = d.xmat[body].reshape(3, 3).T
-                touch[k] += blas.mm(rm_t, hand)
-                felt_n[k] += hn
-                felt_at[k] += blas.mm(hn * rm_t, d.xipos[body] - d.xpos[body])
+        _pushed(kept, world, d)
     sensed(c_ref, addr(y), LOAD.start, TOUCH.start, PRESS.start, COP.start, CELLS.start, AT.start,
            GIVE.start, NORMAL.start)
     return y
@@ -338,6 +343,15 @@ def _c_arr(arr):
     return a, _cores().address(a)
 
 
+def _drives_kept(cache, joints, is_arr, key):
+    """The drives `joints` names as C reads them, laid once and kept."""
+    if len(cache) >= 64:
+        cache.clear()
+    idx = np.ascontiguousarray(joints, dtype=np.int32)
+    hit = cache[key] = (joints if is_arr else None, idx, len(idx), _cores().address(idx))
+    return hit
+
+
 def drive(world, joints, target=None, feed=None, kp=None, limit=None):
     """The robot's SIL boards told for the next pass over each extremity's 10 Mbit/s RS485 Modbus RTU bus
     (`LIMBS`), each at `joints` (indices of JOINTS): their setpoints (rad), torques fed forward
@@ -348,10 +362,7 @@ def drive(world, joints, target=None, feed=None, kp=None, limit=None):
     key = id(joints) if is_arr else tuple(joints)
     hit = cache.get(key)
     if hit is None or (is_arr and hit[0] is not joints):
-        if len(cache) >= 64:
-            cache.clear()
-        idx = np.ascontiguousarray(joints, dtype=np.int32)
-        hit = cache[key] = (joints if is_arr else None, idx, len(idx), _cores().address(idx))
+        hit = _drives_kept(cache, joints, is_arr, key)
     _ref, _idx, n_idx, idx_addr = hit
     _t_a, t_p = _c_arr(target)
     _f_a, f_p = _c_arr(feed)
@@ -422,11 +433,11 @@ def held(world, passes):
     st = _stalest_held
     if st is None:
         st = _stalest_held = _stalest()
+    hit = st[2](st[3], passes) if st[2] is not None else None
+    if hit is not None:
+        from machine.errors import BusFault
+        raise BusFault('%s: %d setpoints refused in a row, past the robot\'s horizon: drives off' % (LIMBS[hit[1]][0], hit[0]))
     if st[2] is not None:
-        hit = st[2](st[3], passes)
-        if hit is not None:
-            from machine.errors import BusFault
-            raise BusFault('%s: %d setpoints refused in a row, past the robot\'s horizon: drives off' % (LIMBS[hit[1]][0], hit[0]))
         return
     run = st[0]()
     if run > passes:

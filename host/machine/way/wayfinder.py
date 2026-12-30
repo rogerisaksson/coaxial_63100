@@ -169,14 +169,16 @@ def _lifted_over(g, at_x: float, at_z: float, floor: float, modal):
         if len(t) < 4 or t[0] in ('rug', 'deck', 'floor', 'ground', 'slope', 'door'):
             continue
         bot, top = float(t[1][1]) - float(t[2][1]), float(t[1][1]) + float(t[2][1])
-        if bot <= floor + _STEP_MIN_M and floor + _STEP_MIN_M < top <= floor + _STEP_MAX_M:
-            dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
-            rad = math.hypot(float(t[2][0]), float(t[2][2]))
-            along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
-            if -rad <= along_d <= reach_x + rad and aside_d <= _STEP_HALF_W_M + rad:
-                want = min(_STEP_MAX_M, (top - floor) + _STEP_CLEAR_M)
-                if want > float(g['a'][modal.RAISE]):
-                    g['a'][modal.RAISE] = want
+        if not (bot <= floor + _STEP_MIN_M and floor + _STEP_MIN_M < top <= floor + _STEP_MAX_M):
+            continue
+        dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
+        rad = math.hypot(float(t[2][0]), float(t[2][2]))
+        along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
+        if not (-rad <= along_d <= reach_x + rad and aside_d <= _STEP_HALF_W_M + rad):
+            continue
+        want = min(_STEP_MAX_M, (top - floor) + _STEP_CLEAR_M)
+        if want > float(g['a'][modal.RAISE]):
+            g['a'][modal.RAISE] = want
 
 
 def _bumped(g, er, at_x: float, at_z: float, edge, upper):
@@ -295,6 +297,28 @@ def poised(g, s, dt):
     return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]
 
 
+def _low_ahead(g, s, u_duck, unborne):
+    """How far down the robot is to bend for what hangs low on its way."""
+    p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+    at_x, at_z = float(p[0]), float(p[2])
+    floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
+    hd = float(g['heading'])
+    sh, ch = libm.sin(hd), libm.cos(hd)
+    spd = max(0.0, float(g.get('twist', (0.0,))[0]))
+    reach_x = max(_STEP_LOOK_M, spd * AHEAD_S + _STEP_HALF_W_M)
+    for t in g.get('things') or ():
+        if len(t) < 4 or t[0] == 'door':
+            continue
+        bot = float(t[1][1]) - float(t[2][1]) - floor
+        if not DUCK_MIN_M <= bot < _DUCK_CLEAR_M:
+            continue
+        dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
+        rad = math.hypot(float(t[2][0]), float(t[2][2]))
+        if -rad <= dx * sh + dz * ch <= reach_x + rad and abs(dx * ch - dz * sh) <= _STEP_HALF_W_M + rad:
+            u_duck = max(u_duck, min(1.0, (_DUCK_CLEAR_M - bot) / (_DUCK_CLEAR_M - DUCK_MIN_M)) * unborne)
+    return u_duck
+
+
 @composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0))
 def ducked(g, s, dt):
     """`(duck_bend, duck_pitch)` rad crouching smoothly under low overhead obstacles (`DUCK_MIN_M.._DUCK_CLEAR_M`)."""
@@ -309,22 +333,7 @@ def ducked(g, s, dt):
     unborne = 1.0 - float(g['a'][modal.BORNE])
     u_duck = 0.0
     if er.get('phase') in ('walk', 'door') and unborne > 0.5:
-        p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
-        at_x, at_z = float(p[0]), float(p[2])
-        floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
-        hd = float(g['heading'])
-        sh, ch = libm.sin(hd), libm.cos(hd)
-        spd = max(0.0, float(g.get('twist', (0.0,))[0]))
-        reach_x = max(_STEP_LOOK_M, spd * AHEAD_S + _STEP_HALF_W_M)
-        for t in g.get('things') or ():
-            if len(t) < 4 or t[0] == 'door':
-                continue
-            bot = float(t[1][1]) - float(t[2][1]) - floor
-            if DUCK_MIN_M <= bot < _DUCK_CLEAR_M:
-                dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
-                rad = math.hypot(float(t[2][0]), float(t[2][2]))
-                if -rad <= dx * sh + dz * ch <= reach_x + rad and abs(dx * ch - dz * sh) <= _STEP_HALF_W_M + rad:
-                    u_duck = max(u_duck, min(1.0, (_DUCK_CLEAR_M - bot) / (_DUCK_CLEAR_M - DUCK_MIN_M)) * unborne)
+        u_duck = _low_ahead(g, s, u_duck, unborne)
     k_d = min(1.0, dt / _DUCK_TAU_S)
     st_d[0] += k_d * (u_duck * _DUCK_BEND_RAD - st_d[0])
     st_d[1] += k_d * (u_duck * _DUCK_PITCH_RAD - st_d[1])

@@ -138,13 +138,13 @@ def saddled(xs, over, top, zs, on, wide):
     `zs`[1]: `wide` round as far as `on` - a cover under it -, then eased down onto the band, C1 smooth, 37.6-deg
     chamfers at its ends. known(form: its outline's corners (y, z), its rings' places and its ends' chamfer, m)"""
     import numpy as np
-    from tools.render import csg, primitives
+    from tools.render import csg_flat, primitives
     angs = np.radians(np.linspace(90.0, -SADDLE_DEG, 37))
 
     def ring_2d(r):
         arc = [(r * math.cos(a), r * math.sin(a)) for a in angs]
         pts = [(top, -wide * math.sin(math.radians(SADDLE_DEG))), (top, zs[1] + 0.004), (0.0, wide + 0.008)] + arc
-        return csg.filleted2d(pts, r=0.003)
+        return csg_flat.filleted2d(pts, r=0.003)
 
     step = on + EASE * max(0.0, wide - over)
     stations = sorted({xs[0], xs[0] + 0.00156, min(on, xs[1] - 0.002),
@@ -155,7 +155,7 @@ def saddled(xs, over, top, zs, on, wide):
         t = 0.0 if x <= on or step <= on + 1e-9 else float(np.clip((x - on) / (step - on), 0.0, 1.0))
         p2 = ring_2d(wide - (wide - over) * 0.5 * (1.0 - math.cos(math.pi * t)))
         if k in (0, len(stations) - 1):
-            p2 = csg.inset2d(p2, 0.0012, outer=True)
+            p2 = csg_flat.inset2d(p2, 0.0012, outer=True)
         rings.append(np.c_[np.full(len(p2), x), p2])
     return [(t, em.FRAME) for t in primitives.lofted(rings)]   # a CAD loft through the rings
 

@@ -55,6 +55,20 @@ def _on_rim(t, count):
     return bnd
 
 
+def _domed(v, t, on_d, n_sharp, rw, cr):
+    """The corners' normals `n_sharp` with the dome's own laid under those of the triangles on it (`on_d` its vertices), its
+    seam to the smooth part closed."""
+    np, n_base = fh.np_mod(), n_sharp.copy()
+    td, tp = on_d[t].all(1), (~on_d)[t].all(1)
+    ts = ~(td | tp)
+    has_vd, vd_nrm = _dome_normals(v, t[td | ts], rw)
+    dst_d, tv = (np.nonzero(td)[0][:, None] * 3 + np.arange(3)[None, :]).ravel(), t[td].ravel()
+    n_base[dst_d] = np.where(has_vd[tv, None], vd_nrm[tv], n_sharp[dst_d])
+    if bool(tp.any()) and bool(ts.any()):
+        _seamed(n_base, v, t, (tp, ts), (on_d & has_vd, vd_nrm), rw._smooth_normals(v, t[tp], cr)[2].reshape(-1, 3, 3))
+    return n_base
+
+
 def _split_wh_smooth(r, c, cr, rw):
     """A white plate's normals by corner: its planes split at crease `cr` (deg), what lies on the eye's dome round, the rim
     rounder."""
@@ -68,14 +82,7 @@ def _split_wh_smooth(r, c, cr, rw):
     vc = fr.head_to_canon(v)
     ef = np.array([fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR) for x, y, _z in vc])
     on_d = np.isfinite(ef) & (vc[:, 2] <= ef + ON_DOME_MM)
-    td, tp = on_d[t].all(1), (~on_d)[t].all(1)
-    ts, n_base = ~(td | tp), n_sharp.copy()
-    if bool(on_d.any()):
-        has_vd, vd_nrm = _dome_normals(v, t[td | ts], rw)
-        dst_d, tv = (np.nonzero(td)[0][:, None] * 3 + np.arange(3)[None, :]).ravel(), t[td].ravel()
-        n_base[dst_d] = np.where(has_vd[tv, None], vd_nrm[tv], n_sharp[dst_d])
-        if bool(tp.any()) and bool(ts.any()):
-            _seamed(n_base, v, t, (tp, ts), (on_d & has_vd, vd_nrm), rw._smooth_normals(v, t[tp], cr)[2].reshape(-1, 3, 3))
+    n_base = _domed(v, t, on_d, n_sharp, rw, cr) if bool(on_d.any()) else n_sharp
     wt = _on_rim(t, len(v))[t.ravel()][:, None]
     blended = wt * n_round + (1.0 - wt) * n_base
     n_len = np.linalg.norm(blended, axis=1, keepdims=True)

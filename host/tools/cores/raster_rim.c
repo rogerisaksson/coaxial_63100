@@ -93,6 +93,50 @@ static int32_t rr_scan_runs(int width, int height, const int64_t *restrict key_b
   return total;
 }
 
+/* Each cell's key of its ink's whole bytes, -1 where it is blank. */
+static void rr_pack_plain(size_t n, const double *restrict ink, int64_t *restrict key_buf,
+                          const uint8_t *restrict cells)
+{
+  for (size_t i = 0u; i < n; i++)
+  {
+    const size_t   o = i * 3u;
+    const double   dr = (ink[o] > 0.0) ? ((ink[o] < 255.0) ? ink[o] : 255.0) : 0.0;
+    const double   dg = (ink[o + 1u] > 0.0) ? ((ink[o + 1u] < 255.0) ? ink[o + 1u] : 255.0) : 0.0;
+    const double   db = (ink[o + 2u] > 0.0) ? ((ink[o + 2u] < 255.0) ? ink[o + 2u] : 255.0) : 0.0;
+    const uint32_t pk_u = (((uint32_t)(int32_t)dr) << 16u) | (((uint32_t)(int32_t)dg) << 8u) |
+                          ((uint32_t)(int32_t)db);
+    key_buf[i] = (cells[i] > 0u) ? (int64_t)pk_u : -1;
+  }
+}
+
+/* The picture's cells keyed, the overlay's over them, and its rows' runs told: how many. */
+static int64_t rr_runs_told(int width, int height, int ink_step, const double *restrict ink, int64_t *restrict key_buf,
+                            const uint8_t *restrict cells, int n_ov, const int32_t *restrict ov_r,
+                            const int32_t *restrict ov_c, const int64_t *restrict ov_k, int32_t *restrict row_off,
+                            int32_t *restrict run_at, int32_t *restrict run_end, int64_t *restrict run_key)
+{
+  const size_t  n = (size_t)width * (size_t)height;
+  const int64_t step = (ink_step > 1) ? (int64_t)ink_step : 1;
+  if (step == 1)
+  {
+    rr_pack_plain(n, ink, key_buf, cells);
+  }
+  else
+  {
+    rr_pack_step(cells, ink, n, step, key_buf);
+  }
+  for (int j = 0; j < n_ov; j++)
+  {
+    const int32_t rr = ov_r[j];
+    const int32_t cc = ov_c[j];
+    if ((rr >= 0) && (rr < height) && (cc >= 0) && (cc < width))
+    {
+      key_buf[((size_t)rr * (size_t)width) + (size_t)cc] = ov_k[j];
+    }
+  }
+  return (int64_t)rr_scan_runs(width, height, key_buf, row_off, run_at, run_end, run_key);
+}
+
 /** Fused DOD Braille colour-key pack, carry-across-blanks, and flat SoA run-length encoder. */
 int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict ink, int ink_step,
                         int width, int height, int n_ov, const int32_t *restrict ov_r,
@@ -102,44 +146,18 @@ int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict in
                         int64_t *restrict run_key)
 {
   int64_t total = 0;
-  if ((width <= 0) || (height <= 0))
+  if ((width > 0) && (height > 0))
   {
-    if (height == 0)
-    {
-      row_off[0] = 0;
-    }
+    total = rr_runs_told(width, height, ink_step, ink, key_buf, cells, n_ov, ov_r, ov_c, ov_k, row_off, run_at, run_end,
+                         run_key);
+  }
+  else if (height == 0)
+  {
+    row_off[0] = 0;
   }
   else
   {
-    const size_t  n = (size_t)width * (size_t)height;
-    const int64_t step = (ink_step > 1) ? (int64_t)ink_step : 1;
-    if (step == 1)
-    {
-      for (size_t i = 0u; i < n; i++)
-      {
-        const size_t   o = i * 3u;
-        const double   dr = (ink[o] > 0.0) ? ((ink[o] < 255.0) ? ink[o] : 255.0) : 0.0;
-        const double   dg = (ink[o + 1u] > 0.0) ? ((ink[o + 1u] < 255.0) ? ink[o + 1u] : 255.0) : 0.0;
-        const double   db = (ink[o + 2u] > 0.0) ? ((ink[o + 2u] < 255.0) ? ink[o + 2u] : 255.0) : 0.0;
-        const uint32_t pk_u = (((uint32_t)(int32_t)dr) << 16u) | (((uint32_t)(int32_t)dg) << 8u) |
-                              ((uint32_t)(int32_t)db);
-        key_buf[i] = (cells[i] > 0u) ? (int64_t)pk_u : -1;
-      }
-    }
-    else
-    {
-      rr_pack_step(cells, ink, n, step, key_buf);
-    }
-    for (int j = 0; j < n_ov; j++)
-    {
-      const int32_t rr = ov_r[j];
-      const int32_t cc = ov_c[j];
-      if ((rr >= 0) && (rr < height) && (cc >= 0) && (cc < width))
-      {
-        key_buf[((size_t)rr * (size_t)width) + (size_t)cc] = ov_k[j];
-      }
-    }
-    total = (int64_t)rr_scan_runs(width, height, key_buf, row_off, run_at, run_end, run_key);
+    /* Rows of no width. */
   }
   return total;
 }
@@ -156,17 +174,15 @@ static inline bool rr_rim_free(const uint8_t *restrict rim, int x, int y, int wi
 void rs_rim_dots(const int32_t *restrict px, const int32_t *restrict py, int n,
                  int width, int height, uint8_t *restrict rim)
 {
-  if ((n > 0) && (width > 0) && (height > 0))
+  const int    dots = ((width > 0) && (height > 0)) ? n : 0;
+  const size_t sw = (size_t)width;
+  for (int i = 0; i < dots; i++)
   {
-    const size_t sw = (size_t)width;
-    for (int i = 0; i < n; i++)
+    const int x = px[i];
+    const int y = py[i];
+    if ((x >= 0) && (x < width) && (y >= 0) && (y < height) && rr_rim_free(rim, x, y, width, height))
     {
-      const int x = px[i];
-      const int y = py[i];
-      if ((x >= 0) && (x < width) && (y >= 0) && (y < height) && rr_rim_free(rim, x, y, width, height))
-      {
-        rim[((size_t)y * sw) + (size_t)x] = 1u;
-      }
+      rim[((size_t)y * sw) + (size_t)x] = 1u;
     }
   }
 }
@@ -178,46 +194,54 @@ static inline bool rr_off_picture(double fx, double fy, int width, int height)
          (fy >= (double)height);
 }
 
+/* A ring's dots laid along it, evenly and as near `rim_every` apart as makes them whole. */
+static void rr_ring_dots(int width, int height, double total, double rim_every, int n_pts, const double *knots,
+                         const uint8_t *seg, const double *ds, const double *sx, const double *sy,
+                         uint8_t *restrict rim)
+{
+  const size_t sw_row = (size_t)width;
+  const int    max_dots = (width > (INT_MAX / height)) ? INT_MAX : (width * height);
+  const double raw_n = rint(total / rim_every);
+  const int    n_dot = ((isfinite(raw_n) == 0) || (raw_n >= (double)max_dots))
+                         ? max_dots
+                         : ((raw_n < 1.0) ? 1 : (int)raw_n);
+  const double step = total / (double)n_dot;
+  int          k = 0;
+  for (int i = 0; i < n_dot; i++)
+  {
+    const double ask = (double)i * step;
+    while (((k + 1) < n_pts) && (knots[k + 1] <= ask))
+    {
+      k++;
+    }
+    if ((seg[k] == 0u) || (ds[k] <= 1e-9))
+    {
+      continue;
+    }
+    const int    j = ((k + 1) < n_pts) ? (k + 1) : 0;
+    const double t = (ask - knots[k]) / ds[k];
+    const double fx = sx[k] + ((sx[j] - sx[k]) * t);
+    const double fy = sy[k] + ((sy[j] - sy[k]) * t);
+    if (rr_off_picture(fx, fy, width, height))
+    {
+      continue;
+    }
+    const int px = (int)rint(fx);
+    const int py = (int)rint(fy);
+    if ((px >= 0) && (px < width) && (py >= 0) && (py < height) && rr_rim_free(rim, px, py, width, height))
+    {
+      rim[((size_t)py * sw_row) + (size_t)px] = 1u;
+    }
+  }
+}
+
 static void rr_emit_ring(int n_pts, const double *sx, const double *sy, const double *ds, const double *knots,
                          const uint8_t *seg, double rim_every, int width, int height, uint8_t *restrict rim)
 {
   const double total = knots[n_pts];
   if ((isfinite(total) != 0) && (total >= 1.0))
   {
-    const size_t sw_row = (size_t)width;
-    const int    max_dots = (width > (INT_MAX / height)) ? INT_MAX : (width * height);
-    const double raw_n = rint(total / rim_every);
-    const int    n_dot = ((isfinite(raw_n) == 0) || (raw_n >= (double)max_dots))
-                           ? max_dots
-                           : ((raw_n < 1.0) ? 1 : (int)raw_n);
-    const double step = total / (double)n_dot;
-    int          k = 0;
-    for (int i = 0; i < n_dot; i++)
-    {
-      const double ask = (double)i * step;
-      while (((k + 1) < n_pts) && (knots[k + 1] <= ask))
-      {
-        k++;
-      }
-      if ((seg[k] == 0u) || (ds[k] <= 1e-9))
-      {
-        continue;
-      }
-      const int    j = ((k + 1) < n_pts) ? (k + 1) : 0;
-      const double t = (ask - knots[k]) / ds[k];
-      const double fx = sx[k] + ((sx[j] - sx[k]) * t);
-      const double fy = sy[k] + ((sy[j] - sy[k]) * t);
-      if (rr_off_picture(fx, fy, width, height))
-      {
-        continue;
-      }
-      const int px = (int)rint(fx);
-      const int py = (int)rint(fy);
-      if ((px >= 0) && (px < width) && (py >= 0) && (py < height) && rr_rim_free(rim, px, py, width, height))
-      {
-        rim[((size_t)py * sw_row) + (size_t)px] = 1u;
-      }
-    }
+    rr_ring_dots(width, height, total, rim_every, n_pts, knots, seg, ds, sx, sy, rim);
   }
 }
 

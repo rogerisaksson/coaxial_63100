@@ -16,6 +16,9 @@ import math
 from machine import blas
 from machine.senses.borne import CARPAL, LET
 
+#: How many unknowns a contact has whose friction's way is none known: along its normal and both its tangents.
+SPATIAL = 3
+
 #: Level 1's affine maps in u = (x, zeta): the dofs no drive holds qdd_P = p0 + Px x + Pz zeta, the contacts'
 #: accelerations in their frames a0 + Ax x + Az zeta, the robot's tasks Rx x + Rz zeta = rr, its torques t0 + Tx x +
 #: Tz zeta.
@@ -130,7 +133,7 @@ def unknowns(patch, body, felt, Q, slide, free, regime, *, Jv):
         sleds.append(sled)
         m, col = _sledding(Q[i], slide[i], Jv[3 * i:3 * i + 3], mu[i], regime, st[i]) if sled else (0, None)
         mode.append(m)
-        width.append(1 if col is not None else 3)
+        width.append(1 if col is not None else SPATIAL)
         cols.append(col)
     S, at = np.zeros((3 * k, sum(width))), 0
     for i in range(k):
@@ -157,7 +160,7 @@ def zrows(holds, width, mode):
     out, at = [], 0
     for h, w, m in zip(holds, width, mode):
         out.append(at)
-        at += (2 if h else 3) + (8 if w == 3 else 0) + (2 if m == 1 else 0)
+        at += (2 if h else 3) + (8 if w == SPATIAL else 0) + (2 if m == 1 else 0)
     return out
 
 def letting(keys, holds, let, held1, zrow, al):

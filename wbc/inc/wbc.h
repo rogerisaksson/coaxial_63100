@@ -73,6 +73,10 @@ void wbc_body_momentum(const wbc_body_t *b, const double com[3], double k[3]);
 #define WBC_LEVEL_WORK 10
 /** The levels - the dynamics' undriven rows, the held joints and the standing soles (exact);
     the centre of mass; the turns and a swing; nothing; the form - and the most rows one lays. */
+#define WBC_LEVEL_EXACT 0
+#define WBC_LEVEL_COM   1
+#define WBC_LEVEL_TURNS 2
+#define WBC_LEVEL_FORM  4
 #define WBC_LEVELS 5
 #define WBC_ROWS 96
 /** A level of this many rows or fewer cuts the null space under it. */
@@ -238,6 +242,11 @@ void wbc_stack_step(wbc_body_t *b, wbc_stack_t *s, const wbc_frame_t *base,
 #define WBC_COM_GIVE 1e-3
 #define WBC_PASSIVE (WBC_N - 6 - WBC_DRIVEN - WBC_HELD)
 
+/** Where a step's striding metric stands (kin_ready): not laid yet, laid and factored, or without a factor. */
+#define WBC_KIN_FAILED (-1)
+#define WBC_KIN_NONE   0
+#define WBC_KIN_READY  1
+
 /** The wrench step's memory, laid once. */
 typedef struct
 {
@@ -266,7 +275,7 @@ typedef struct
   double k[WBC_U][WBC_U];
   double h_fac[WBC_U][WBC_U];     /**< h's Cholesky factor, shared by the ask's round 0 and nothing's */
   double kin_fac[WBC_U][WBC_U];   /**< the striding metric's factor, shared the same way */
-  int    kin_ready;
+  int    kin_ready;               /**< where that metric stands this step (WBC_KIN_...) */
   int    spare_kin;
   double gk[WBC_U];
   double mt[WBC_N][6];            /**< striding: M t and M e, t^T M e, (t^T M t) p + t^T M e */
@@ -329,6 +338,9 @@ int wbc_cone_taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, c
 /** Largest convex ray step in `[0, 1]` from `u1` toward `u2` keeping standing soles' forces inside round cones. */
 double wbc_cone_alpha(const wbc_ask_t *ask, const double stance[2], const double u1[WBC_U],
                       const double u2[WBC_U]);
+
+/** Each standing sole's force of `at` drawn back to the step `alpha` from `u1`, where that is short of the whole. */
+void wbc_cone_drawn(const double stance[2], double alpha, const double u1[WBC_U], double at[WBC_U]);
 
 /** Clip each standing sole's moment into its room at its push, leaving forces untouched. */
 void wbc_cone_moments(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,

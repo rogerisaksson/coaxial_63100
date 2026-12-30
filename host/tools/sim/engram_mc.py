@@ -175,27 +175,29 @@ def _parse_engram_groups(engrams_arg):
     return [(x.strip(),) for x in engrams_arg.split(',') if x.strip()]
 
 
+def _varied(scene_name, slot_names, lists, explore, seed):
+    """`explore` more combinations of a scene's slots, each of engrams varied off their own (`engrams.variant`): (the
+    engrams, each combination's names)."""
+    from machine.process import engrams
+    rng, extras, combos = random.Random(seed + sum(ord(c) for c in scene_name)), [], []
+    for k in range(explore):
+        varied = [engrams.variant(rng.choice(vals), '%s_var%d_%s' % (scene_name, k, sname), rng)
+                  for sname, vals in zip(slot_names, lists)]
+        engrams.register(varied)
+        extras += varied
+        combos.append(tuple(eng.name for eng in varied))
+    return extras, combos
+
+
 def combinations_for(scene_name, quick=False, explicit=None, explore=0, seed=7):
     """Build combinatorial candidate engram tuples and optional parametric mutations for `scene_name`."""
     if explicit is not None:
         return explicit, []
     from machine.process import engrams
     if scene_name in SCENES:
-        task = SCENES[scene_name]['task']
-        slots = engrams.suites()[task]
+        slots = engrams.suites()[SCENES[scene_name]['task']]
         lists = [list(vals[:2] if quick else vals) for vals in slots.values()]
-        extras, extras_combos = [], []
-        if explore > 0:
-            rng = random.Random(seed + sum(ord(c) for c in scene_name))
-            slot_names = list(slots)
-            for k in range(explore):
-                combo_var = []
-                for sname, vals in zip(slot_names, lists):
-                    eng = engrams.variant(rng.choice(vals), '%s_var%d_%s' % (scene_name, k, sname), rng)
-                    extras.append(eng)
-                    combo_var.append(eng.name)
-                engrams.register(extras[-len(slot_names):])
-                extras_combos.append(tuple(combo_var))
+        extras, extras_combos = _varied(scene_name, list(slots), lists, explore, seed)
         return list(itertools.product(*lists)) + extras_combos, extras
     matched = [(eng.name,) for eng in engrams.catalog().values() if eng.stunt_ref == scene_name]
     bundle = engrams.stunt_bundle(scene_name)

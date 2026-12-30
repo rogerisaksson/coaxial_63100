@@ -102,14 +102,11 @@ def numeric_columns(path, names=None, defaults=None, gpu=None):
 
 def read_rows(path, gpu=None):
     """List of `{col: str}` row dicts parsed by the C/GPU CSV engine (`cudf` or `pandas`)."""
-    lib = df_lib(gpu)
-    if lib is not None:
-        frame = read_frame(path, dtype=str, keep_default_na=False, gpu=gpu)
-        if hasattr(frame, 'to_pandas'):
-            frame = frame.to_pandas()
-        return frame.to_dict('records')
-    with open(path, encoding='utf-8') as f:
-        return list(csv.DictReader(f))
+    if df_lib(gpu) is None:
+        with open(path, encoding='utf-8') as f:
+            return list(csv.DictReader(f))
+    frame = read_frame(path, dtype=str, keep_default_na=False, gpu=gpu)
+    return (frame.to_pandas() if hasattr(frame, 'to_pandas') else frame).to_dict('records')
 
 
 def fit_line(t, a, gpu=None):

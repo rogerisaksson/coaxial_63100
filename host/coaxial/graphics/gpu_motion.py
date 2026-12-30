@@ -418,6 +418,19 @@ def mesh_blur_for(lit):
     return mb
 
 
+def _world_blur_made(lit):
+    """The picture's blur by the world's motion laid on `lit`, the mesh's own let go where it had one."""
+    old_mb = getattr(lit, '_mesh_blur', None)
+    wb = lit.attach(WorldBlur(lit.device))
+    lit._world_blur = wb
+    if old_mb is not None and hasattr(lit, 'detach'):
+        lit.detach(old_mb)
+    if old_mb is not None:
+        lit._mesh_blur = None
+        old_mb.close()
+    return wb
+
+
 def world_blur_for(lit):
     """Lazily attach a shared `WorldBlur` pipeline to `lit` (`gpu.LitRaster`), or return None on CPU."""
     if lit is None or not hasattr(lit, 'device'):
@@ -427,14 +440,7 @@ def world_blur_for(lit):
             return None
         wb = getattr(lit, '_world_blur', None)
         if wb is None:
-            old_mb = getattr(lit, '_mesh_blur', None)
-            wb = lit.attach(WorldBlur(lit.device))
-            lit._world_blur = wb
-            if old_mb is not None:
-                if hasattr(lit, 'detach'):
-                    lit.detach(old_mb)
-                lit._mesh_blur = None
-                old_mb.close()
+            wb = _world_blur_made(lit)
     track_raster(lit)
     return wb
 

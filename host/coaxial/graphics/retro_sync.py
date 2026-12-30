@@ -51,11 +51,12 @@ def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
     mid, amp = (h_px - 1) * 0.5, (h_px - 2) * SYNC_SWING
 
     def plot(ix, iy, k):
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
-            bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if k >= kind[idx]:
-                kind[idx] = k
+        if not (0 <= ix < w_px and 0 <= iy < h_px):
+            return
+        idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
+        bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+        if k >= kind[idx]:
+            kind[idx] = k
 
     mid_i = int(math.floor(mid + 0.5))
     for x in range(0, w_px, 2):

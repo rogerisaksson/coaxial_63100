@@ -164,6 +164,8 @@ takes one further past a limit; a pull's are told.
 | --- | --- | --- |
 | `FN_PATHS` | 15 paths, Python's: cyclomatic complexity, the decisions and one (C's are `p10.cc`) | NASA NPR 7150.2D, SWE-220 |
 | `FN_DEPTH` | 4 control statements inside one another | HIS source code metrics, `LEVEL` |
+| `FN_NESTED` | 0 `if`s in a branch of another, whatever loops stand between; an `else if` or an `elif` is on its `if`'s own level | the tree's own: a branch in one line of sight, a machine's moves reckoned in one place |
+| `FN_MOVES` | 1 move of a state kept from call to call, or from turn to turn of a loop, laid by a constant in a branch of a function that asks it | the tree's own: a state machine is written down, never spelt by flags (`tools/dev/moves.py`) |
 | `FN_PARAMS` | 7 parameters given by their place | JSF AV C++, rule 110 |
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
@@ -173,7 +175,16 @@ takes one further past a limit; a pull's are told.
   `FN_PATHS` and `FN_DEPTH` alike: its `if`, `when`, `unless`, `and`, `or`,
   loops, and each clause of a `cond` or a `case`. A form's lines are not
   counted: a text is a table as often as a law.
-- The tree stands at none past the first four (`measured.py`). What a file
+- The way out of an `if` inside an `if`: return or `continue` at once, join the
+  two conditions, pick the value (`?:`, a mask), or lay the states and their
+  moves in a machine (a `switch`, a table). A `switch`'s cases hold an `if` each
+  as they like: a machine's state asks once.
+- The way out of a machine hidden in branches: reckon the next state in one
+  place (`leased = begins || runs`), tell it as a machine (a `switch`, a
+  `match`, a table of its moves), or keep no state where what is there says it.
+  One move in a branch is a latch; to let go of what a condition found held is
+  none, nor is a count.
+- The tree stands at none past the first six (`measured.py`). What a file
   holds past a limit in all is compared with `HEAD`'s, so a function split or
   moved is no growth.
 - No rule costs the cores speed. A kernel's parameters are not counted: its

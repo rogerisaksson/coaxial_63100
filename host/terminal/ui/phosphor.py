@@ -287,18 +287,23 @@ def _bg_rgb_style(rq: int, gq: int, bq: int, brq: int, bgq: int, bbq: int, prof:
     return Style(color=Color.from_rgb(nr, ng, nb), bgcolor=Color.from_rgb(br, bg_, bb))
 
 
+def _grade_spinner(bg, fg, style, band, odd):
+    """A spinner's style graded: its colour bloomed toward the middle of its band."""
+    if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
+        return style
+    trip = fg.triplet
+    nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner', odd)
+    if (nr, ng, nb) == (trip.red, trip.green, trip.blue):
+        return style
+    return style + Style(color=Color.from_rgb(nr, ng, nb))
+
+
 @functools.lru_cache(maxsize=1024)
 def _grade_styled(style, band: int, prof: str, odd: bool = False):
     """Cached CRT phosphor grading for styled (bold/dim/background/indexed) Rich `Style` objects."""
     fg, bg = style.color, style.bgcolor
     if prof == 'spinner':
-        if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
-            return style
-        trip = fg.triplet
-        nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner', odd)
-        if (nr, ng, nb) == (trip.red, trip.green, trip.blue):
-            return style
-        return style + Style(color=Color.from_rgb(nr, ng, nb))
+        return _grade_spinner(bg, fg, style, band, odd)
     new_fg = fg
     eff_odd = odd and bg is None
     if fg is None or fg.type == ColorType.DEFAULT:
@@ -317,6 +322,13 @@ def _grade_styled(style, band: int, prof: str, odd: bool = False):
     return style + Style(color=new_fg, bgcolor=new_bg)
 
 
+def _plain(style, fg, bg):
+    """Whether a style is its 24-bit colours alone: a foreground `fg`, a ground `bg` or none, no attribute, no link."""
+    return (fg is not None and fg.type == _TRUECOLOR and fg.triplet is not None
+            and not style._attributes and style._link is None
+            and (bg is None or (bg.type == _TRUECOLOR and bg.triplet is not None)))
+
+
 def grade_style(style, band: int, prof: str, odd: bool = False):
     """Apply CRT phosphor profile, vignette `band` (`0..2`), interlace parity `odd`, and bloom."""
     if style is None:
@@ -324,20 +336,18 @@ def grade_style(style, band: int, prof: str, odd: bool = False):
     fg, bg = style._color, style._bgcolor
     # Fast path for plain foreground-only truecolor styles (99% of 3D Braille/graphics segments):
     # routes directly to quantized 5-bit `_plain_rgb_style` without retaining unquantized 24-bit Styles.
-    if (fg is not None and fg.type == _TRUECOLOR and fg.triplet is not None
-            and not style._attributes and style._link is None):
-        trip = fg.triplet
-        r, g, b = trip.red, trip.green, trip.blue
-        if bg is None:
-            if prof == 'spinner' and band == 0 and not odd and max(r, g, b) < PLAIN_LEAST:
-                return style
-            return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
-        if bg.type == _TRUECOLOR and bg.triplet is not None:
-            if prof == 'spinner':
-                return style
-            bt = bg.triplet
-            return _bg_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, bt.red & 0xF8, bt.green & 0xF8, bt.blue & 0xF8, prof)
-    return _grade_styled(style, band, prof, odd)
+    if not _plain(style, fg, bg):
+        return _grade_styled(style, band, prof, odd)
+    trip = fg.triplet
+    r, g, b = trip.red, trip.green, trip.blue
+    if bg is None and prof == 'spinner' and band == 0 and not odd and max(r, g, b) < PLAIN_LEAST:
+        return style
+    if bg is None:
+        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
+    if prof == 'spinner':
+        return style
+    bt = bg.triplet
+    return _bg_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, bt.red & 0xF8, bt.green & 0xF8, bt.blue & 0xF8, prof)
 
 
 #: Bounded persistent per-profile style-grade tables across frames (`grade_lines`).
@@ -356,6 +366,13 @@ def _grade_tables(prof: str):
     return got
 
 
+def _graded(kept, sid, style, band, prof, odd):
+    """`style` graded for `band`, kept under its id with the style itself: an id is another's once that one is gone."""
+    got = grade_style(style, band, prof, odd)
+    kept[sid] = (style, got)
+    return got
+
+
 # measured(FN_PATHS): split by the row and the cut run, a 220 x 60 frame is graded in 2.80 ms for 2.54 (least of 120, in turns); measured(FN_LINES): the same
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
     """Apply active phosphor profile, CRT corner vignette, interlace shading, and bloom to `lines`."""
@@ -363,7 +380,7 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
     spans_all = crt_retro.vignette_spans(bands)
     is_spinner, default_style, has_wide = prof == 'spinner', Style(), HAS_WIDE
     sc_even, sc_odd = _grade_tables(prof)
-    seg_ctor, len_, id_, grade_s = Segment, len, id, grade_style
+    seg_ctor, len_, id_, graded = Segment, len, id, _graded
     fallback_v, fallback_sp = b'\x00' * width, ((0, width, 0),)
     out = []
     out_append = out.append
@@ -373,7 +390,6 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
         vsp = spans_all[r] if r < height else fallback_sp
         row_s, row_odd = bool(singles and singles[r]), bool(r & 1)
         row_sc = sc_odd if row_odd else sc_even
-        sc0, sc1, sc2 = row_sc
         c0_lo = vsp[0][1] if len_(vsp) > 2 else 0
         c0_hi = vsp[-1][0] if len_(vsp) > 2 else width
         new_segs, at = [], 0
@@ -389,37 +405,19 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
             else:
                 single = hud_locale.is_single_cell(text)
                 w = n if single else hud_locale.display_width(text)
-            if style is None:
-                if is_spinner or text.isspace():
-                    append(seg)
-                    at += w
-                    continue
-                style = default_style
-            end = at + w
-            if end > width:
-                end = width
-            sid = id_(style)
-            if not single or w <= 1 or at >= width:
-                b = vrow[at] if at < width else (vrow[width - 1] if width else 0)
-                tbl = sc0 if b == 0 else (sc1 if b == 1 else sc2)
-                hit = tbl.get(sid)
-                if hit is not None and hit[0] is style:
-                    gs = hit[1]
-                else:
-                    gs = grade_s(style, b, prof, row_odd)
-                    tbl[sid] = (style, gs)
-                append(seg if gs is style else seg_ctor(text, gs))
+            if style is None and (is_spinner or text.isspace()):
+                append(seg)
                 at += w
                 continue
-            b0, b1 = vrow[at], vrow[end - 1]
-            if b0 == b1 and (b0 == 0 or (at >= c0_lo and end <= c0_hi)):
-                tbl = sc0 if b0 == 0 else (sc1 if b0 == 1 else sc2)
-                hit = tbl.get(sid)
-                if hit is not None and hit[0] is style:
-                    gs = hit[1]
-                else:
-                    gs = grade_s(style, b0, prof, row_odd)
-                    tbl[sid] = (style, gs)
+            style = default_style if style is None else style
+            end = at + w if at + w < width else width
+            sid = id_(style)
+            b0 = vrow[at] if at < width else (vrow[width - 1] if width else 0)
+            # one band all over, or cut where the vignette's bands meet
+            if (not single or w <= 1 or at >= width
+                    or (b0 == vrow[end - 1] and (b0 == 0 or (at >= c0_lo and end <= c0_hi)))):
+                hit = row_sc[b0].get(sid)
+                gs = hit[1] if hit is not None and hit[0] is style else graded(row_sc[b0], sid, style, b0, prof, row_odd)
                 append(seg if gs is style else seg_ctor(text, gs))
                 at += w
                 continue
@@ -428,15 +426,9 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
                     continue
                 if s0 >= end:
                     break
-                lo, hi = (at if at > s0 else s0), (end if end < s1 else s1)
-                tbl = sc0 if b == 0 else (sc1 if b == 1 else sc2)
-                hit = tbl.get(sid)
-                if hit is not None and hit[0] is style:
-                    gs = hit[1]
-                else:
-                    gs = grade_s(style, b, prof, row_odd)
-                    tbl[sid] = (style, gs)
-                append(seg_ctor(text[lo - at:hi - at], gs))
+                hit = row_sc[b].get(sid)
+                gs = hit[1] if hit is not None and hit[0] is style else graded(row_sc[b], sid, style, b, prof, row_odd)
+                append(seg_ctor(text[(at if at > s0 else s0) - at:(end if end < s1 else s1) - at], gs))
             at += w
         out_append(new_segs)
     return out

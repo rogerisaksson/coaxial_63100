@@ -208,21 +208,26 @@ _WALK = _walk()
 _ENGINE = b'vmmem'
 
 
+def _parents_read():
+    """Each process's parent as this system keeps them, where there is no snapshot to walk."""
+    if not os.path.isdir(PROC):         # macOS keeps no /proc: the system's own table, as psutil reads it, or ps
+        try:
+            import psutil
+        except ImportError:             # setup's own python, before its packages
+            rows = subprocess.run(['ps', '-Ao', 'pid=,ppid='], capture_output=True, text=True, timeout=30).stdout.splitlines()
+            return {int(pid): int(parent) for pid, parent in map(str.split, rows)}, []
+        return {process.pid: process.info['ppid'] or 0 for process in psutil.process_iter(['ppid'])}, []
+    out = {}
+    for name in filter(str.isdigit, os.listdir(PROC)):
+        with suppress(OSError, ValueError, IndexError), open(STAT % name, encoding='utf-8') as f:
+            out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
+    return out, []
+
+
 def _parents():
     """({pid: its parent's} of every process on the machine, the pids of a container engine's own machine)."""
     if _WALK is None:
-        if not os.path.isdir(PROC):         # macOS keeps no /proc: the system's own table, as psutil reads it, or ps
-            try:
-                import psutil
-            except ImportError:             # setup's own python, before its packages
-                rows = subprocess.run(['ps', '-Ao', 'pid=,ppid='], capture_output=True, text=True, timeout=30).stdout.splitlines()
-                return {int(pid): int(parent) for pid, parent in map(str.split, rows)}, []
-            return {process.pid: process.info['ppid'] or 0 for process in psutil.process_iter(['ppid'])}, []
-        out = {}
-        for name in filter(str.isdigit, os.listdir(PROC)):
-            with suppress(OSError, ValueError, IndexError), open(STAT % name, encoding='utf-8') as f:
-                out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
-        return out, []
+        return _parents_read()
     k = _WALK
     raw = k.CreateToolhelp32Snapshot(2, 0)
     if not raw or raw == ctypes.c_void_p(-1).value:

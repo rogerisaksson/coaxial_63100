@@ -234,10 +234,10 @@ def main(argv=None):
     parser.add_argument('--rows', action='store_true', help="with --ensemble/--params: print each individual run row before the summary")
     parser.add_argument('--record', default=None, help="with --spec: the robot's loop recorded over the window, recordings/NAME.jsonl (`watch.recorded`)")
     args = parser.parse_args(argv)
-    if args.params is not None:
-        cfg = parse_spec(args.params)
-        if any(k in cfg for k in ('variants', 'grid', 'plays', 'wobbles')) or args.ensemble:
-            return run_sweep(cfg, args, os.path.abspath(__file__))
+    cfg = parse_spec(args.params) if args.params is not None else None
+    if cfg is not None and (any(k in cfg for k in ('variants', 'grid', 'plays', 'wobbles')) or args.ensemble):
+        return run_sweep(cfg, args, os.path.abspath(__file__))
+    if cfg is not None:
         args.spec = json.dumps(merged(cfg, parse_spec(args.spec)))
     if args.specs is None:
         row = ran(parsed(args.spec or ''), args.trace, args.play, args.entries, tuple(float(x) for x in args.window.split(',')), args.trace_at, args.trace_right,

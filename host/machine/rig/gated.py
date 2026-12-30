@@ -148,6 +148,17 @@ def _reaped(writer):
             writer.wait(timeout=1.0)
 
 
+def _writer_closed(writer):
+    """The writer waited for and its pipes closed."""
+    _reaped(writer)
+    for pipe in (writer.stdin, writer.stdout):
+        if pipe is not None:
+            try:
+                pipe.close()
+            except OSError:
+                pass
+
+
 def close_writer(writer, jobs, threads, pending):
     """Drain queued gates briefly, terminate/reap `writer`, close pipes, join reader/writer threads, clear `pending`."""
     if jobs is not None:
@@ -156,13 +167,7 @@ def close_writer(writer, jobs, threads, pending):
         if thr is not threading.current_thread():
             thr.join(timeout=2.0)
     if writer is not None:
-        _reaped(writer)
-        for pipe in (writer.stdin, writer.stdout):
-            if pipe is not None:
-                try:
-                    pipe.close()
-                except OSError:
-                    pass
+        _writer_closed(writer)
     for thr in threads:
         if thr is not threading.current_thread() and thr.is_alive():
             thr.join(timeout=0.5)

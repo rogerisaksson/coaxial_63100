@@ -107,23 +107,22 @@ static void contacts_zero(wbc_contacts_t *c)
 static void contacts_insole(wbc_contacts_t *c, int mine, const double *r, const double *rel, double f0)
 {
   const int k = c->insole[mine];
+  const int f_id = c->foot[mine];
 
   if (k >= 0)
   {
-    const int f_id = c->foot[mine];
-
     c->pressed[k] += f0;
     for (int j = 0; j < 3; j++)
     {
       c->at[(3 * k) + j] += (((f0 * r[j]) * rel[0]) + ((f0 * r[3 + j]) * rel[1])) + ((f0 * r[6 + j]) * rel[2]);
     }
-    if (f_id >= 0)
-    {
-      const double along = ((r[2] * rel[0]) + (r[5] * rel[1])) + (r[8] * rel[2]);
-      const int    cell = (2 * f_id) + ((along >= c->middle_m) ? 1 : 0);
+  }
+  if ((k >= 0) && (f_id >= 0))
+  {
+    const double along = ((r[2] * rel[0]) + (r[5] * rel[1])) + (r[8] * rel[2]);
+    const int    cell = (2 * f_id) + ((along >= c->middle_m) ? 1 : 0);
 
-      c->cells[cell] += f0;
-    }
+    c->cells[cell] += f0;
   }
 }
 
@@ -176,31 +175,32 @@ void wbc_pass_contacts(wbc_contacts_t *c, int ncon, const char *pos, const doubl
     b1 = c->gb[geom[1]];
     h0 = c->robot_own[b0];
     h1 = c->robot_own[b1];
-    if (h0 != h1)
+    if (h0 == h1)
     {
-      const int     mine = (h0 != 0) ? b0 : b1;
-      const double  sign = (h0 != 0) ? -1.0 : 1.0;
-      const double *r = &c->xmat[9 * mine];
-      const double *xp = &c->xpos[3 * mine];
-      double        cpos[3];
-      double        frame[9];
-      double        force[3];
-      double        rel[3];
-
-      rd_doubles(row, 0, cpos, 3U);
-      rd_doubles(row, c->off_frame, frame, 9U);
-      for (int k = 0; k < 3; k++)
-      {
-        force[k] = ((adr >= 0) && (dim > k)) ? efc_force[adr + k] : 0.0;
-        rel[k] = cpos[k] - xp[k];
-      }
-      if (c->sole_side[mine] >= 0)
-      {
-        c->loads[c->sole_side[mine]] += force[0];
-      }
-      contacts_insole(c, mine, r, rel, force[0]);
-      contacts_skin(c, mine, r, rel, frame, force, sign, adr, efc_R);
+      continue; /* the robot on itself, or two things: none of its own */
     }
+    const int     mine = (h0 != 0) ? b0 : b1;
+    const double  sign = (h0 != 0) ? -1.0 : 1.0;
+    const double *r = &c->xmat[9 * mine];
+    const double *xp = &c->xpos[3 * mine];
+    double        cpos[3];
+    double        frame[9];
+    double        force[3];
+    double        rel[3];
+
+    rd_doubles(row, 0, cpos, 3U);
+    rd_doubles(row, c->off_frame, frame, 9U);
+    for (int k = 0; k < 3; k++)
+    {
+      force[k] = ((adr >= 0) && (dim > k)) ? efc_force[adr + k] : 0.0;
+      rel[k] = cpos[k] - xp[k];
+    }
+    if (c->sole_side[mine] >= 0)
+    {
+      c->loads[c->sole_side[mine]] += force[0];
+    }
+    contacts_insole(c, mine, r, rel, force[0]);
+    contacts_skin(c, mine, r, rel, frame, force, sign, adr, efc_R);
   }
 }
 
@@ -223,30 +223,31 @@ int wbc_pass_tapped(const wbc_contacts_t *c, int ncon, const char *pos, const do
     adr = rd_int(row, c->off_efc);
     h0 = c->robot_own[c->gb[geom[0]]];
     h1 = c->robot_own[c->gb[geom[1]]];
-    if ((h0 != h1) && (adr >= 0))
+    if ((h0 == h1) || (adr < 0))
     {
-      if (n < cap)
-      {
-        /* a row's place formed only within `out`: past its last row a pointer is undefined, even unread */
-        double *x = &out[(size_t)n * (size_t)width];
-        double  fric = 0.0;
-
-        x[at[0]] = (h0 != 0) ? 1.0 : 0.0;
-        wr_doubles(&x[at[1]], row, 3U);
-        wr_doubles(&x[at[2]], &row[c->off_frame], 9U);
-        for (int k = 0; k < 3; k++)
-        {
-          x[at[3] + k] = (dim > k) ? efc_force[adr + k] : 0.0;
-        }
-        rd_doubles(row, c->off_friction, &fric, 1U);
-        x[at[4]] = fric;
-        for (int k = 0; k < 2; k++)
-        {
-          x[at[5] + k] = (dim > (k + 1)) ? efc_vel[(adr + 1) + k] : 0.0;
-        }
-      }
-      n++;
+      continue; /* none of the robot's own, or none the solver holds */
     }
+    if (n < cap)
+    {
+      /* a row's place formed only within `out`: past its last row a pointer is undefined, even unread */
+      double *x = &out[(size_t)n * (size_t)width];
+      double  fric = 0.0;
+
+      x[at[0]] = (h0 != 0) ? 1.0 : 0.0;
+      wr_doubles(&x[at[1]], row, 3U);
+      wr_doubles(&x[at[2]], &row[c->off_frame], 9U);
+      for (int k = 0; k < 3; k++)
+      {
+        x[at[3] + k] = (dim > k) ? efc_force[adr + k] : 0.0;
+      }
+      rd_doubles(row, c->off_friction, &fric, 1U);
+      x[at[4]] = fric;
+      for (int k = 0; k < 2; k++)
+      {
+        x[at[5] + k] = (dim > (k + 1)) ? efc_vel[(adr + 1) + k] : 0.0;
+      }
+    }
+    n++;
   }
   return n;
 }

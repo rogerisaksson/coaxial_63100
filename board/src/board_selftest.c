@@ -3,6 +3,12 @@
 #include "board_hw.h"
 #include "modbus_crc.h"
 
+/* The ADCs whose channel preselection holds no more than it should, a bit each; and all three of them. */
+#define ADC1_CLEAN 1
+#define ADC2_CLEAN 2
+#define ADC3_CLEAN 4
+#define ADCS_CLEAN 7
+
 /* The image where it runs: the startup's first word, the linker script's end of code. */
 extern const uint32_t g_pfnVectors[];   /* misra-deviation(8.11): the startup's vector table, sized there */
 extern uint32_t _etext;
@@ -88,10 +94,10 @@ uint8_t Board_SelfTest(board_check_t *out, uint8_t capacity)
 
   /* This one IS provable: more than two bits in PCSEL means the accumulation
      bug is back, and no reference is needed to say so. */
-  const int32_t clean = (pcsel_clean(ADC1) ? 1 : 0) |
-                        (pcsel_clean(ADC2) ? 2 : 0) |
-                        (pcsel_clean(ADC3) ? 4 : 0);
-  add(out, &n, capacity, "adc_pcsel", verdict(clean == 7), clean);
+  const int32_t clean = (pcsel_clean(ADC1) ? ADC1_CLEAN : 0) |
+                        (pcsel_clean(ADC2) ? ADC2_CLEAN : 0) |
+                        (pcsel_clean(ADC3) ? ADC3_CLEAN : 0);
+  add(out, &n, capacity, "adc_pcsel", verdict(clean == ADCS_CLEAN), clean);
 
   /* ---- firmware integrity ---- */
   const uint8_t  *image = (const uint8_t *)g_pfnVectors;

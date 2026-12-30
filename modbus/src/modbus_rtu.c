@@ -4,6 +4,9 @@
 
 #include <string.h>
 
+/** The bit of an answer's function code that says it is an exception. */
+#define EXCEPTION_BIT 0x80U
+
 /* Wrap-safe elapsed ticks. */
 static uint32_t elapsed(uint32_t now, uint32_t then)
 {
@@ -99,65 +102,35 @@ static bool frame_proven(const mb_rtu_t *rtu)
   return proven;
 }
 
+/** `len` bytes, one or more, onto the frame coming in, or the first of a new one: bad past a gap within it, or past what
+    it can hold. */
+static void bytes_taken(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks)
+{
+  const bool     gap = rtu->receiving && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks);
+  const uint16_t had = rtu->receiving ? rtu->rx_len : 0U;
+  const size_t   avail = (size_t)MB_RTU_ADU_MAX - (size_t)had;
+  const size_t   copy  = (len <= avail) ? len : avail;
+
+  rtu->frame_bad = (rtu->receiving && rtu->frame_bad) || gap || (len > avail);
+  rtu->receiving = true;
+  if (copy > 0U)
+  {
+    (void)memcpy(&rtu->rx[had], bytes, copy);
+  }
+  rtu->rx_len = (uint16_t)(had + (uint16_t)copy);
+  rtu->last_event_ticks = now_ticks;
+}
+
 void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks)
 {
-  /* A gap longer than t1.5 inside a frame means the frame is not a frame. */
-  if (rtu->receiving
-      && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks))
-  {
-    rtu->frame_bad = true;
-  }
-  if (!rtu->receiving)
-  {
-    rtu->receiving = true;
-    rtu->rx_len    = 0U;
-    rtu->frame_bad = false;
-  }
-
-  if (rtu->rx_len < MB_RTU_ADU_MAX)
-  {
-    rtu->rx[rtu->rx_len] = byte;
-    rtu->rx_len++;
-  }
-  else
-  {
-    /* Longer than any legal ADU. */
-    rtu->frame_bad = true;
-  }
-
-  rtu->last_event_ticks = now_ticks;
+  bytes_taken(rtu, &byte, 1U, now_ticks);
 }
 
 void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks)
 {
   if (len > 0U)
   {
-    if (rtu->receiving
-        && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks))
-    {
-      rtu->frame_bad = true;
-    }
-    if (!rtu->receiving)
-    {
-      rtu->receiving = true;
-      rtu->rx_len    = 0U;
-      rtu->frame_bad = false;
-    }
-
-    const size_t avail = (size_t)MB_RTU_ADU_MAX - (size_t)rtu->rx_len;
-    const size_t copy  = (len <= avail) ? len : avail;
-
-    if (copy > 0U)
-    {
-      (void)memcpy(&rtu->rx[rtu->rx_len], bytes, copy);
-      rtu->rx_len = (uint16_t)(rtu->rx_len + (uint16_t)copy);
-    }
-    if (len > avail)
-    {
-      rtu->frame_bad = true;
-    }
-
-    rtu->last_event_ticks = now_ticks;
+    bytes_taken(rtu, bytes, len, now_ticks);
   }
 }
 
@@ -207,28 +180,33 @@ static bool addressed(const mb_rtu_t *rtu, uint16_t len)
    server. */
 static bool frame_ours(mb_rtu_t *rtu, uint16_t len, bool bad, bool overrun)
 {
+  const bool came = len != 0U;
   bool ours = false;
 
-  if (len != 0U)
+  if (came)
   {
     rtu->counters.bus_message++;
-
-    if (overrun)
-    {
-      rtu->counters.char_overrun++;
-    }
-    if (!bad && (len >= MB_RTU_ADU_MIN) && (modbus_crc_check(rtu->rx, len) != 0))
-    {
-      if (addressed(rtu, len))
-      {
-        rtu->counters.server_message++;
-        ours = true;
-      }
-    }
-    else
-    {
-      rtu->counters.bus_comm_error++;
-    }
+  }
+  if (came && overrun)
+  {
+    rtu->counters.char_overrun++;
+  }
+  if (!came)
+  {
+    /* No frame. */
+  }
+  else if (bad || (len < MB_RTU_ADU_MIN) || (modbus_crc_check(rtu->rx, len) == 0))
+  {
+    rtu->counters.bus_comm_error++;
+  }
+  else if (addressed(rtu, len))
+  {
+    rtu->counters.server_message++;
+    ours = true;
+  }
+  else
+  {
+    /* Another station's. */
   }
   return ours;
 }
@@ -243,29 +221,24 @@ static size_t answer(mb_rtu_t *rtu, uint16_t len, const uint8_t **out)
 
   const size_t rsp_len = mb_slave_execute(rtu->slave, pdu, pdu_len,
                                           &rtu->tx[1], MB_RTU_ADU_MAX - 3U);
+  const bool said = rsp_len != 0U;
   size_t sent = 0U;
 
-  if (rsp_len != 0U)
+  if (said && ((rtu->tx[1] & EXCEPTION_BIT) != 0U))
   {
-    if ((rtu->tx[1] & 0x80U) != 0U)
-    {
-      rtu->counters.server_exception++;
-    }
-    if (addr != MB_RTU_BROADCAST)
-    {
-      rtu->tx[0] = rtu->unit_id;
-      rtu->tx_len = (uint16_t)modbus_crc_append(rtu->tx, rsp_len + 1U);
+    rtu->counters.server_exception++;
+  }
+  if (said && (addr != MB_RTU_BROADCAST))
+  {
+    rtu->tx[0] = rtu->unit_id;
+    rtu->tx_len = (uint16_t)modbus_crc_append(rtu->tx, rsp_len + 1U);
 
-      *out = rtu->tx;
-      sent = rtu->tx_len;
-    }
-    else
-    {
-      rtu->counters.server_no_response++;
-    }
+    *out = rtu->tx;
+    sent = rtu->tx_len;
   }
   else
   {
+    /* Nothing to say, or a broadcast's answer: no unit talks. */
     rtu->counters.server_no_response++;
   }
   return sent;
@@ -274,6 +247,8 @@ static size_t answer(mb_rtu_t *rtu, uint16_t len, const uint8_t **out)
 size_t mb_rtu_service(mb_rtu_t *rtu, uint32_t now_ticks, const uint8_t **out)
 {
   size_t sent = 0U;
+  bool bad = false;
+  bool overrun = false;
 
   *out = NULL;
 
@@ -281,17 +256,13 @@ size_t mb_rtu_service(mb_rtu_t *rtu, uint32_t now_ticks, const uint8_t **out)
      oracle proves it whole, which is where the spec's fixed silence stops
      being paid on a frame whose own bytes already say everything the silence
      would. */
-  if (rtu->receiving
-      && ((elapsed(now_ticks, rtu->last_event_ticks) >= rtu->t35_ticks) || frame_proven(rtu)))
-  {
-    bool bad;
-    bool overrun;
-    const uint16_t len = take_frame(rtu, &bad, &overrun);
+  const bool ended = rtu->receiving
+                     && ((elapsed(now_ticks, rtu->last_event_ticks) >= rtu->t35_ticks) || frame_proven(rtu));
+  const uint16_t len = ended ? take_frame(rtu, &bad, &overrun) : 0U;
 
-    if (frame_ours(rtu, len, bad, overrun))
-    {
-      sent = answer(rtu, len, out);
-    }
+  if (ended && frame_ours(rtu, len, bad, overrun))
+  {
+    sent = answer(rtu, len, out);
   }
   return sent;
 }

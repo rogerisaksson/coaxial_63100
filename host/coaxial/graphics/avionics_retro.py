@@ -49,14 +49,15 @@ def gate_lock_info(gate: int, at, vel, gx: float, gy: float, gz: float) -> tuple
     ax, ay, az = float(at[0]), float(at[1]), float(at[2])
     dx, dy, dz = gx - ax, gy - ay, gz - az
     dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-    if vel is not None and dist > 0.25:
-        vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
-        spd = math.sqrt(vx * vx + vy * vy + vz * vz)
-        v_close = (vx * dx + vy * dy + vz * dz) / dist
-        if v_close > 1.5 and dist < ETA_FAR_M:
-            eta = min(ETA_MOST_S, dist / v_close)
-            locked = spd > 1.5 and (v_close / spd) >= LOCK_ALIGN_COS and dist <= LOCK_MAX_M
-            return ('G%02d %.0fM %.1fS' % (gate, dist, eta)), locked
+    if vel is None or not dist > 0.25:
+        return ('G%02d %.0fM' % (gate, dist)), False
+    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
+    spd = math.sqrt(vx * vx + vy * vy + vz * vz)
+    v_close = (vx * dx + vy * dy + vz * dz) / dist
+    if v_close > 1.5 and dist < ETA_FAR_M:
+        eta = min(ETA_MOST_S, dist / v_close)
+        locked = spd > 1.5 and (v_close / spd) >= LOCK_ALIGN_COS and dist <= LOCK_MAX_M
+        return ('G%02d %.0fM %.1fS' % (gate, dist, eta)), locked
     return ('G%02d %.0fM' % (gate, dist)), False
 
 

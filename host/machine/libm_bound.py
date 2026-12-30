@@ -63,6 +63,15 @@ def bind(mj):
     raise RuntimeError("MuJoCo's libm is bound on Windows, Linux, FreeBSD and macOS alone, not on %s" % sys.platform)
 
 
+def _slot_written(k32, slot, at):
+    """The import slot at `slot` written with the address `at`, its page's protection put back after."""
+    was = ctypes.c_uint32()
+    if not k32.VirtualProtect(slot, 8, 0x04, ctypes.byref(was)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    ctypes.c_uint64.from_address(slot).value = at
+    k32.VirtualProtect(slot, 8, was.value, ctypes.byref(was))
+
+
 def _pe(path, ours):
     """The import table of the loaded DLL at `path`: each of its math imports named in `ours` written with ours."""
     k32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -83,11 +92,7 @@ def _pe(path, ours):
             entry = u64(names)
             name = '' if entry >> 63 else ctypes.string_at(base + (entry & 0x7FFFFFFF) + 2).decode()
             if name in ours:
-                was = ctypes.c_uint32()
-                if not k32.VirtualProtect(slots, 8, 0x04, ctypes.byref(was)):
-                    raise ctypes.WinError(ctypes.get_last_error())
-                ctypes.c_uint64.from_address(slots).value = ours[name]
-                k32.VirtualProtect(slots, 8, was.value, ctypes.byref(was))
+                _slot_written(k32, slots, ours[name])
                 bound.append(name)
             names, slots = names + 8, slots + 8
         imports += 20                                                       # known(PE/COFF: an import descriptor's bytes)
@@ -106,15 +111,16 @@ def _elf(path, ours):
     symbols = next(s for s in sections if s[1] == 11)                           # known(ELF: SHT_DYNSYM)
     strings = sections[symbols[6]][4]
     base, bound = _base(path, data), []
-    for sec in (s for s in sections if s[1] == 4):
+    for sec in (s for s in sections if s[1] == 4):                              # known(ELF: SHT_RELA)
         for k in range(sec[5] // 24):
             offset, info, _addend = struct.unpack_from('<QQq', data, sec[4] + 24 * k)
-            if info & 0xFFFFFFFF in kinds:
-                at = strings + struct.unpack_from('<I', data, symbols[4] + 24 * (info >> 32))[0]
-                name = data[at:data.index(b'\0', at)].decode()
-                if name in ours:
-                    _poke(base + offset, ours[name])
-                    bound.append(name)
+            if info & 0xFFFFFFFF not in kinds:
+                continue
+            at = strings + struct.unpack_from('<I', data, symbols[4] + 24 * (info >> 32))[0]
+            name = data[at:data.index(b'\0', at)].decode()
+            if name in ours:
+                _poke(base + offset, ours[name])
+                bound.append(name)
     return bound
 
 

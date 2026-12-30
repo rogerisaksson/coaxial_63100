@@ -6,7 +6,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_mesh as fm  # noqa: E402
+from tools.render import csg, csg_flat, face_mesh as fm  # noqa: E402
 
 SHELL_CF, PANEL_RIM, SEAM_SILVER, CHASSIS_CF, TITANIUM = (243, 241, 233), (26, 28, 32), (186, 188, 192), (20, 22, 26), (132, 136, 144)
 CRANIUM_DARK, CRANIUM_RIM, AMBER_GOLD, AMBER_DARK = (102, 102, 105), (28, 30, 34), (201, 135, 66), (125, 74, 25)
@@ -193,10 +193,10 @@ def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0
     """Build a skew-free watertight curved beveled polygonal armor plate on `surf_fn(u, v, off)`; known(form: the
     cap's inset, its chamfer and step, shares of the plate and m, the chamfer's tones)."""
     np, _ = np_mod(), n_rings
-    p0 = csg.oriented(np.asarray(poly_uv, float), ccw=True, clean=True)
-    p1 = csg.oriented(csg.filleted2d(p0, r=float(corner_r), n=5), ccw=True, clean=True) if corner_r > 1e-4 else p0
+    p0 = csg_flat.oriented(np.asarray(poly_uv, float), ccw=True, clean=True)
+    p1 = csg_flat.oriented(csg_flat.filleted2d(p0, r=float(corner_r), n=5), ccw=True, clean=True) if corner_r > 1e-4 else p0
     span = min(float(p1[:, 0].max() - p1[:, 0].min()), float(p1[:, 1].max() - p1[:, 1].min()))
-    p_ch = csg.inset2d(p1, min(1.02 if span > 1.0 else 0.00102, 0.11 * span), outer=True)
+    p_ch = csg_flat.inset2d(p1, min(1.02 if span > 1.0 else 0.00102, 0.11 * span), outer=True)
     if len(p_ch) != len(p1):
         p_ch = p1.mean(0) + 0.90 * (p1 - p1.mean(0))
     v_uv, cap_t, b_chain, b_out = fm.subdiv_cap_and_rim(p1, p_ch, max(step, 0.0042))
@@ -248,8 +248,8 @@ def _smooth_inset_pair(p_out, rim_w, step):
     ctr0 = p_out.mean(0)
     span = max(1e-4, min(float(p_out[:, 0].max() - p_out[:, 0].min()), float(p_out[:, 1].max() - p_out[:, 1].min())))
     p_back = ctr0 + max(0.38, 1.0 - 1.9 * rim_w / span) * (p_out - ctr0)
-    for cand in (csg.inset2d(p_out, rim_w, outer=True), p_in, 0.5 * p_in + 0.5 * p_back, p_back):
-        cl = csg.oriented(csg.clean2d(cand, eps=max(1e-4, 0.05 * step)), ccw=True, clean=True)
+    for cand in (csg_flat.inset2d(p_out, rim_w, outer=True), p_in, 0.5 * p_in + 0.5 * p_back, p_back):
+        cl = csg_flat.oriented(csg_flat.clean2d(cand, eps=max(1e-4, 0.05 * step)), ccw=True, clean=True)
         if len(cl) >= 3 and len(foot.ears(np.asarray(cl, float))) == len(cl) - 2:
             p_back = cl
             break
@@ -292,8 +292,8 @@ def curved_honeycomb_bay(
     """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb; known(form: the bay's back plate
     and cells, shares of its rim and wall, m)."""
     np, ml = np_mod(), (min(4.6, max(0.26 * rim_w, 0.55 * corner_r)) if rim_w > 1.0 else max(0.45 * rim_w, 0.75 * corner_r))
-    p0 = csg.oriented(np.asarray(_thinned(poly_uv, ml), float), ccw=True, clean=True)
-    p_out = csg.oriented(csg.filleted2d(p0, r=corner_r, n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
+    p0 = csg_flat.oriented(np.asarray(_thinned(poly_uv, ml), float), ccw=True, clean=True)
+    p_out = csg_flat.oriented(csg_flat.filleted2d(p0, r=corner_r, n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
     p_in, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)

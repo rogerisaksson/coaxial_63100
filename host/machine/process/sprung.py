@@ -358,11 +358,11 @@ def law_pass(g, dt, world, y, ev, laws, beat):
     (_modal, motion, schema), (felt, step, _both, _b, _kept) = laws, beat
     felt(dt)
     edge.contacted(world, y)
-    if g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S:
-        if g['vision'].apart:
-            vision.look(g)
-        else:
-            looked(g)
+    due = g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S
+    if due and g['vision'].apart:
+        vision.look(g)
+    elif due:
+        looked(g)
     steps.ahead(world)
     try:
         motion.control(g, dt)

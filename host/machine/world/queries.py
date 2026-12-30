@@ -88,6 +88,14 @@ def pull(self):
     return harness.pull(self.data, self._np, self.hung, self.pelvis)
 
 
+def _soa_glitched(self, soa_rds, i, seconds):
+    """A drive's bridge told weaker for a while, the one before it well again."""
+    if self.glitch_at is not None:
+        self.block.rds[self.glitch_at] = 1.0
+    self.block.rds[i], self.glitch_at = soa_rds, i
+    self.glitch_until = self.data.time + seconds
+
+
 def glitch(self, joint, kind, seconds, celsius, soa_rds):
     """Drive `joint`'s board glitched: 'soa' its switches SOA_RDS times their on-resistance
     for `seconds`, 'hot' its nodes at `celsius` at once. What it does of it, and says of it,
@@ -96,10 +104,7 @@ def glitch(self, joint, kind, seconds, celsius, soa_rds):
         raise MachineError('a glitch is a board\'s: this world has no buses')
     i = JOINTS.index(joint)
     if kind == 'soa':
-        if self.glitch_at is not None:
-            self.block.rds[self.glitch_at] = 1.0
-        self.block.rds[i], self.glitch_at = soa_rds, i
-        self.glitch_until = self.data.time + seconds
+        _soa_glitched(self, soa_rds, i, seconds)
     elif kind == 'hot':
         self.block.warm[i] = celsius
     else:

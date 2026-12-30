@@ -307,13 +307,10 @@ def _acts_warmed(claim):
     from coaxial.graphics import card, gpu, head_coax
     if not head_coax.robot_meshes_current():
         return
-    found, lit = card.adapter(), None
-    if found is not None:
-        if _over(claim):
-            return
-        lit = gpu.LitRaster(found=found)
-        if not _acts_on(lit, claim):
-            return
+    found = card.adapter()
+    lit = None if found is None or _over(claim) else gpu.LitRaster(found=found)
+    if found is not None and (lit is None or not _acts_on(lit, claim)):
+        return
     _put_up('lit', lit, claim, 'acts_ready')
 
 

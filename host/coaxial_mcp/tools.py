@@ -352,12 +352,13 @@ def _built(session, held, machine):
     """The machine of the type `machine` on the session's nodes, found once and built once (`held`, the session's)."""
     from machine import Machine, Nodes
     machines = held.setdefault('machines', {})
-    if machine not in machines:
-        if 'nodes' not in held:
-            port = (NATIVE_BODY_URL if session.port == links.NATIVE_URL
-                    else '' if session.port == links.EMULATOR_URL else session.port)
-            held['nodes'] = Nodes.discover(port=port, execution_mode=mode(session))
-        machines[machine] = Machine(held['nodes'], type=machine)
+    if machine in machines:
+        return machines[machine]
+    if 'nodes' not in held:
+        port = (NATIVE_BODY_URL if session.port == links.NATIVE_URL
+                else '' if session.port == links.EMULATOR_URL else session.port)
+        held['nodes'] = Nodes.discover(port=port, execution_mode=mode(session))
+    machines[machine] = Machine(held['nodes'], type=machine)
     return machines[machine]
 
 
@@ -391,6 +392,15 @@ def _stopped(live, built, told=None):
                           built.status(changed=True))
 
 
+def _program_started(live, held, machine, built, lives):
+    """A machine started, or found live already: what it says."""
+    if live is None or live.status in ('stopped', 'tripped', 'fault'):
+        lives[machine] = live = _started(held, machine, built)
+    status = built.status(changed=True)
+    live.touch()
+    return 'started, failsafe %s | %s' % (built.failsafe, status)
+
+
 def program(session, op='card', text='', machine='humanoid', **_):
     """The machine the session's buses make - found once, each type built once: its card, a
     whole run, or live - start, send (a line plays once checked), wait (one line), now, stop."""
@@ -403,14 +413,10 @@ def program(session, op='card', text='', machine='humanoid', **_):
     if op == 'now':
         return built.status()
     if op == 'start':
-        if live is None or live.status in ('stopped', 'tripped', 'fault'):
-            lives[machine] = live = _started(held, machine, built)
-        status = built.status(changed=True)
-        live.touch()
-        return 'started, failsafe %s | %s' % (built.failsafe, status)
+        return _program_started(live, held, machine, built, lives)
+    if op in ('send', 'wait', 'stop') and live is None:
+        raise MachineError('%s is not live - op=start first' % machine)
     if op in ('send', 'wait', 'stop'):
-        if live is None:
-            raise MachineError('%s is not live - op=start first' % machine)
         return (_live(op, text, live) if op != 'stop'
                 else _stopped(lives.pop(machine), built, held.get('told', {}).pop(machine, None)))
     if live is not None:

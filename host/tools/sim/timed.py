@@ -23,7 +23,7 @@ HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 #: coverage's, a profiler's nor `tools.sim.split`'s.
 TIMED, TOOL = 'COAXIAL_TIMED', 3
 #: The camera's look, part by part: what the table tells where no function is named.
-CAMERA = ('machine.eyes.sight:Eyes.stereo', 'machine.eyes.sight:Eyes.see', 'machine.eyes.epipolar:matched',
+CAMERA = ('machine.eyes.sight_eyes:Eyes.stereo', 'machine.eyes.sight_eyes:Eyes.see', 'machine.eyes.epipolar:matched',
           'machine.eyes.epipolar:Laid.__init__', 'machine.eyes.squint:Squint.told', 'machine.eyes.stereo:array_disparity',
           'machine.eyes.sight:Keep.took', 'machine.eyes.voxels:Map.things', 'machine.eyes.sight:Keep.view')
 #: The share of a function's calls its table's high figure stands over.

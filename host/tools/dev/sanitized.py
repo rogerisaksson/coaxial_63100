@@ -108,8 +108,8 @@ def inside(kind, jobs, suites):
     with open(SUPPRESSED, 'w', encoding='utf-8') as f:
         f.write('called_from_lib:libgallium\ncalled_from_lib:libLLVM\n')
     marks, slow = KINDS[kind][2], KINDS[kind][3]
-    subprocess.run([sys.executable, '-X', 'utf8', '-c', 'from tools.cores import native, quick, wbc; '
-                    'native.ensure(); quick.module(); wbc.library()'], env=_env(kind, 'build'), check=False)
+    subprocess.run([sys.executable, '-X', 'utf8', '-c', 'from tools.cores import native_library, quick, wbc; '
+                    'native_library.ensure(); quick.module(); wbc.library()'], env=_env(kind, 'build'), check=False)
 
     def one(suite):
         limit = slow * took[suite]
@@ -140,7 +140,7 @@ def inside(kind, jobs, suites):
     return 1 if bad else 0
 
 
+if __name__ == '__main__' and sys.argv[1:2] != ['--inside']:
+    raise SystemExit('sanitized: run by tools/dev/leak_audit.py c-asan and tools/dev/hang_audit.py c-tsan')
 if __name__ == '__main__':
-    if sys.argv[1:2] != ['--inside']:
-        raise SystemExit('sanitized: run by tools/dev/leak_audit.py c-asan and tools/dev/hang_audit.py c-tsan')
     sys.exit(inside(sys.argv[2], int(sys.argv[3]), sys.argv[4:]))

@@ -235,10 +235,9 @@ def settled_on(g):
     took 50 us a read, read each pass walking (19-22 us of the robot's errand's 84-97) and seated or lying
     (5-10); cached across intermediate passes while `t_law` is unchanged."""
     t_law = g.get('t_law')
-    if t_law is not None and g.get('n', 0) > 0:
-        cached = g.get('_settled_c')
-        if cached is not None and cached[0] == t_law:
-            return cached[1]
+    cached = g.get('_settled_c') if t_law is not None and g.get('n', 0) > 0 else None
+    if cached is not None and cached[0] == t_law:
+        return cached[1]
     latent = _parts()[3]
     if g.get('settled') is None:
         from tools.cores import bodied

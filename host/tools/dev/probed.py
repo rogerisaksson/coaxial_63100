@@ -148,11 +148,12 @@ def say(each):
                                             ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p)
     kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
     handle = kernel32.OpenProcess(ASKED, False, each.pid)
-    if handle:
-        thread = kernel32.CreateRemoteThread(handle, None, 0, None, None, 0, None)
-        if thread:
-            kernel32.CloseHandle(thread)
-        kernel32.CloseHandle(handle)
+    if not handle:
+        return
+    thread = kernel32.CreateRemoteThread(handle, None, 0, None, None, 0, None)
+    if thread:
+        kernel32.CloseHandle(thread)
+    kernel32.CloseHandle(handle)
 
 
 def ended(proc):
@@ -248,11 +249,12 @@ def one(argv, bound_s, names, suite):
 def traced(path, red):
     """The native transport's slow moments a run wrote to `path` (tools/cores/native_trace.py), told under a red run;
     gone before the next."""
-    if path and os.path.isfile(path):
-        if red:
-            with open(path, encoding='utf-8', errors='replace') as f:
-                print("--- its transport's slow moments\n" + f.read(), flush=True)
-        os.remove(path)
+    if not path or not os.path.isfile(path):
+        return
+    if red:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            print("--- its transport's slow moments\n" + f.read(), flush=True)
+    os.remove(path)
 
 
 def relay(file):

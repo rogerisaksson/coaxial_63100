@@ -165,18 +165,18 @@ def reach(asked, turning, dt, slew, least, top, most=None):
     way, up no faster than `most` where its board's current gives less, inside `least` and
     `top`; `turning` its speed as it is."""
     k = quad.K_THRUST
-    if not isinstance(slew, (list, tuple)):
-        sd = slew * dt
-        if most is None:
-            return _reach_free(asked, turning, sd, least, top)
+    if isinstance(slew, (list, tuple)):
+        up = slew if most is None else [min(s, each) for s, each in zip(slew, most)]
         return ([k * w * w for w in turning],
-                [k * (least if w - sd < least else w - sd) ** 2 for w in asked],
-                [k * max(least, min(top, w + (slew if slew < m else m) * dt)) ** 2
-                 for w, m in zip(asked, most)])
-    up = slew if most is None else [min(s, each) for s, each in zip(slew, most)]
+                [k * max(least, w - s * dt) ** 2 for w, s in zip(asked, slew)],
+                [k * max(least, min(top, w + rise * dt)) ** 2 for w, rise in zip(asked, up)])
+    sd = slew * dt
+    if most is None:
+        return _reach_free(asked, turning, sd, least, top)
     return ([k * w * w for w in turning],
-            [k * max(least, w - s * dt) ** 2 for w, s in zip(asked, slew)],
-            [k * max(least, min(top, w + rise * dt)) ** 2 for w, rise in zip(asked, up)])
+            [k * (least if w - sd < least else w - sd) ** 2 for w in asked],
+            [k * max(least, min(top, w + (slew if slew < m else m) * dt)) ** 2
+             for w, m in zip(asked, most)])
 
 
 def speeds(thrusts):

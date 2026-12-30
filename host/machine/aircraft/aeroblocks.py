@@ -131,17 +131,22 @@ def dyn_impedance(rows, c, base=None, blocks=None):
     return out
 
 
+def _apply_used(b, blocks, sec, amap, c, out):
+    """A section's named block (`use NAME`) laid into `out`."""
+    if len(b) != 2 or not isinstance(b[1], str) or b[1] not in blocks:
+        raise SyntaxError(f'unknown {sec} block {b!r}')
+    k, val = blocks[b[1]]
+    if k not in amap and (sec, k) != ('dynamics', 'impedance'):
+        raise SyntaxError(f'unknown {sec} block {b[1]!r}')
+    out[k] = (dyn_impedance([b], c, out.get('impedance'), blocks)
+              if k == 'impedance' else {**(out.get(k) or {}), **val})
+    return
+
+
 def _apply_sec_block(b, out, amap, c, blocks, sec):
     h = b[0] if isinstance(b, list) and b else None
     if h == 'use':
-        if len(b) != 2 or not isinstance(b[1], str) or b[1] not in blocks:
-            raise SyntaxError(f'unknown {sec} block {b!r}')
-        k, val = blocks[b[1]]
-        if k not in amap and (sec, k) != ('dynamics', 'impedance'):
-            raise SyntaxError(f'unknown {sec} block {b[1]!r}')
-        out[k] = (dyn_impedance([b], c, out.get('impedance'), blocks)
-                  if k == 'impedance' else {**(out.get(k) or {}), **val})
-        return
+        return _apply_used(b, blocks, sec, amap, c, out)
     if not isinstance(h, str) or (h not in amap and (sec, h) != ('dynamics', 'impedance')):
         raise SyntaxError(f'no {sec} block {h!r}')
     out[h] = (dyn_impedance(b[1:], c, out.get('impedance'), blocks) if h == 'impedance'
@@ -154,10 +159,11 @@ _ROTOR_MAX_NM = aircraft_compile.ROTOR_MAX_NM
 def _whole(out, amap, rmap):
     """`out`'s blocks refused where one lacks a field `rmap` requires of it, or of all `amap` has where it names none."""
     for k, v in out.items():
-        if k in amap:
-            miss = [f for f in rmap.get(k, amap[k]) if f not in v]
-            if miss:
-                raise SyntaxError('missing fields: ' + ', '.join(miss))
+        if k not in amap:
+            continue
+        miss = [f for f in rmap.get(k, amap[k]) if f not in v]
+        if miss:
+            raise SyntaxError('missing fields: ' + ', '.join(miss))
 
 
 def _aerodynamics(out, c):

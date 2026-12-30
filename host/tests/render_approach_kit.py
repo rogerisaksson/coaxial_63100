@@ -2,7 +2,7 @@
 import math
 
 from coaxial.draw import braille
-from coaxial.graphics import engine, ground, raster, shading, wireframe
+from coaxial.graphics import engine, ground, ground_fan, raster, shading, wireframe
 
 
 def test_scroll(report):
@@ -10,7 +10,7 @@ def test_scroll(report):
     the camera - lower on the screen - and the backdrop differs."""
     cam = engine.camera(60, 20, 1.5, distance=3.2, zoom=1.0,
                         tip=wireframe.CAMERA_TIP)
-    static = ground.ground_static(60, 20, 3.2, cam['view'])
+    static = ground_fan.ground_static(60, 20, 3.2, cam['view'])
     before = ground.rungs_at(static, 0.0)
     after = ground.rungs_at(static, 0.25)
     report.check('scroll: a quarter spacing on, every rung is nearer',
@@ -37,7 +37,7 @@ def test_approach(report):
     the bank; the HUD reading the flight - its heading, its clock."""
     from coaxial.graphics import approach, craft
     cam = engine.camera(60, 20, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static = ground.ground_static(60, 20, 3.2, cam['view'])
+    static = ground_fan.ground_static(60, 20, 3.2, cam['view'])
     gates = [approach.corridor(static, 60, 20, travel, 0.03, None, ground.segment)
              for travel in (0.0, 0.5)]
     inks = {rgb for _mask, rgb in gates[0].values()}

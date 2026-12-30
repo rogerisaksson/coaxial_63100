@@ -373,13 +373,14 @@ class Sequencer:
         if branch:
             return self.jump(branch)
         self.at = here + 1
-        if step.goto:
-            taken = self.taken.get(here, 0)
-            if taken < step.times:
-                self.taken[here] = taken + 1
-                self.jump(step.goto)
-            else:
-                self.taken[here] = 0
+        if not step.goto:
+            return self.at
+        taken = self.taken.get(here, 0)
+        if taken < step.times:
+            self.taken[here] = taken + 1
+            self.jump(step.goto)
+        else:
+            self.taken[here] = 0
         return self.at
 
     def band(self, target, value):

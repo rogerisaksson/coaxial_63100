@@ -46,10 +46,8 @@ def _quick(name, held):
     if fn is not None:
         return fn or None
     from tools.cores import quick
-    if not quick.current():
-        with raster.DEFER_LOCK:
-            if raster.DEFER[0] > 0:
-                return None
+    if not quick.current() and raster.deferring():
+        return None
     mod = quick.module()
     fn = getattr(mod, name, None) if mod is not None else None
     held[0] = fn if fn is not None else False

@@ -173,14 +173,18 @@ class SimulatedBoot(BootControl):
         if self._state == SEALED:
             self._enter(VERIFIED)           # a record told after the seal is owed one more
 
+    def _record_kept(self):
+        """The record in its sector, padded to whole words, the sector erased only where it holds another."""
+        padded = bytes(self.record_bytes).ljust(-(-len(self.record_bytes) // WORD) * WORD, b'\xff')
+        if bytes(self.record_sector[:len(padded)]) != padded:
+            self.record_sector[:] = b'\xff' * RECORD_MAX
+            self.record_sector[:len(padded)] = padded
+
     def seal(self, persist=False):
         if not self.verified:
             _refused('the image is not verified - verify first, and it must say ok')
         if self.record_bytes:
-            padded = bytes(self.record_bytes).ljust(-(-len(self.record_bytes) // WORD) * WORD, b'\xff')
-            if bytes(self.record_sector[:len(padded)]) != padded:
-                self.record_sector[:] = b'\xff' * RECORD_MAX
-                self.record_sector[:len(padded)] = padded
+            self._record_kept()
         if self.first is not None:
             self.ram[:WORD] = self.first
             self.first = None

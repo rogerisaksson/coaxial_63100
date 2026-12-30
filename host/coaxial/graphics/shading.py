@@ -9,6 +9,9 @@ from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, NOISE, NOISE_N, RUNGS
 from coaxial.graphics.solids import casters
 from machine.rig.ansi import rgb as _rgb
 
+#: A cell the board covers whole, each of its eight dots.
+WHOLE_CELL = 0xFF
+
 
 #: The light in view space, over the viewer's shoulder: the key light's and
 #: the cast shadows'. The face's base shading is depth, not Lambert: the
@@ -382,7 +385,7 @@ def dots(grid, heat, classes, coverage, width, height, window,
             if not classes[at]:
                 continue
             reach = (reached[at] if reached is not None and reached[at]
-                     else 0xFF)
+                     else WHOLE_CELL)
             gx, gy = _slopes(heat, classes, px, py, width, height)
             base = (heat[at] - lo) * gain
             mask = 0
@@ -445,8 +448,8 @@ def rim(grid, tone, classes, reached, heat, width, height, *, colour):
             if not classes[at]:
                 continue
             reach = (reached[at] if reached is not None and reached[at]
-                     else 0xFF)
-            if reach == 0xFF:
+                     else WHOLE_CELL)
+            if reach == WHOLE_CELL:
                 continue
             # The line over the face's dots, not instead of them: replaced,
             # the face stepped a cell short of the silhouette.

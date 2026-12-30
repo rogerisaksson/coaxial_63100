@@ -185,8 +185,9 @@ def checked():
 
 if __name__ == '__main__':
     from tools.cores import written
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
+if __name__ == '__main__':
     page = text()
     os.makedirs(os.path.dirname(path()), exist_ok=True)
     written(path(), page)

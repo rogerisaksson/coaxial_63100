@@ -98,28 +98,39 @@ def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     return out, past, share, dirs
 
 
+def _first_met(u, way, both, mu, out, F, to):
+    """The first tangent on its limit: the pyramid's edge turned toward the push, or straight along it."""
+    nx, nz = way
+    fx, fy, fz = float(u[3]), max(float(u[4]), 0.0), float(u[5])
+    fh = float(np.sqrt(fx * fx + fz * fz))
+    if both and out[5] == 0.0 and fh * _C8 > mu * fy:
+        F[3, 3], F[3, 5] = nx * _C8 - nz * _S8, nx * _S8 + nz * _C8
+        F[5, 3], F[5, 5] = nx * _C8 + nz * _S8, -nx * _S8 + nz * _C8
+        out[5], to[5] = 1.0, to[3]
+    else:
+        F[3, 3], F[3, 5] = nx, nz
+
+
+def _second_met(way, other_new, out, F, to):
+    """The second tangent after a first that was met before: along the push where that turned."""
+    nx, nz = way
+    if other_new:
+        F[3, 3], F[3, 5] = nx, nz
+    elif abs(F[3, 3] * nz - F[3, 5] * nx) > 1e-4:
+        F[5, 3], F[5, 5] = nx, nz
+        out[5], to[5] = 1.0, to[3]
+
+
 def _coned(F, out, to, met, way, u, told):
     """A sole's friction cone's faces (rows 3 and 5 of its part `F` of the faces) turned to the `way` its force lies past
     them: the two nearest, 22.5 deg either side, where it is first past one by more than they part - the robot on both
     soles -, else the one; a second, across the first, where that one stands `met` and nothing new is `out` elsewhere.
     `told` (whether both soles bear, whether another face is new, its friction)."""
     (nx, nz), (both, other_new, mu) = way, told
-    if out[3] > 0.0:
-        if met[3] == 0.0:
-            fx, fy, fz = float(u[3]), max(float(u[4]), 0.0), float(u[5])
-            fh = float(np.sqrt(fx * fx + fz * fz))
-            if both and out[5] == 0.0 and fh * _C8 > mu * fy:
-                F[3, 3], F[3, 5] = nx * _C8 - nz * _S8, nx * _S8 + nz * _C8
-                F[5, 3], F[5, 5] = nx * _C8 + nz * _S8, -nx * _S8 + nz * _C8
-                out[5], to[5] = 1.0, to[3]
-            else:
-                F[3, 3], F[3, 5] = nx, nz
-        elif met[5] == 0.0 and out[5] == 0.0:
-            if other_new:
-                F[3, 3], F[3, 5] = nx, nz
-            elif abs(F[3, 3] * nz - F[3, 5] * nx) > 1e-4:
-                F[5, 3], F[5, 5] = nx, nz
-                out[5], to[5] = 1.0, to[3]
+    if out[3] > 0.0 and met[3] == 0.0:
+        _first_met(u, way, both, mu, out, F, to)
+    elif out[3] > 0.0 and met[5] == 0.0 and out[5] == 0.0:
+        _second_met(way, other_new, out, F, to)
     if out[5] > 0.0 and met[5] == 0.0 and to[5] == 0.0:
         F[5, 3], F[5, 5] = -nz, nx
 
@@ -161,6 +172,20 @@ def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
     return at
 
 
+def _cone_met(f1, df, muk, out):
+    """The step along `f1 + a * df`, no longer than `out`, where it meets `muk`'s round cone."""
+    dx0, dz0, dy0 = float(df[0]), float(df[2]), muk * float(df[1])
+    fx0, fz0, fy0 = float(f1[0]), float(f1[2]), muk * float(f1[1])
+    qa = dx0 * dx0 + dz0 * dz0 - dy0 * dy0
+    qb = 2.0 * (fx0 * dx0 + fz0 * dz0 - (muk * muk) * float(f1[1]) * float(df[1]))
+    qc = max(0.0, fx0 * fx0 + fz0 * fz0 - fy0 * fy0)
+    if abs(qa) <= 1e-15:
+        return min(out, max(0.0, qc / qb)) if qb > 1e-15 else out
+    root = float(np.sqrt(max(0.0, qb * qb + 4.0 * qa * qc)))
+    r = (-qb + root) / (2.0 * qa) if qa > 0.0 else (-qb - root) / (2.0 * qa)
+    return min(out, max(0.0, r))
+
+
 def _sole_alpha(f1, df, muk, alpha):
     """Largest ray step `<= alpha` keeping `f1 + a * df` pressing and inside `muk`'s round cone."""
     out = alpha
@@ -169,17 +194,7 @@ def _sole_alpha(f1, df, muk, alpha):
     fe = f1 + out * df
     fy_e = max(float(fe[1]), 0.0)
     if float(fe[0]) * float(fe[0]) + float(fe[2]) * float(fe[2]) > (muk * fy_e) * (muk * fy_e) + 1e-12:
-        dx0, dz0, dy0 = float(df[0]), float(df[2]), muk * float(df[1])
-        fx0, fz0, fy0 = float(f1[0]), float(f1[2]), muk * float(f1[1])
-        qa = dx0 * dx0 + dz0 * dz0 - dy0 * dy0
-        qb = 2.0 * (fx0 * dx0 + fz0 * dz0 - (muk * muk) * float(f1[1]) * float(df[1]))
-        qc = max(0.0, fx0 * fx0 + fz0 * fz0 - fy0 * fy0)
-        if abs(qa) <= 1e-15:
-            out = min(out, max(0.0, qc / qb)) if qb > 1e-15 else out
-        else:
-            root = float(np.sqrt(max(0.0, qb * qb + 4.0 * qa * qc)))
-            r = (-qb + root) / (2.0 * qa) if qa > 0.0 else (-qb - root) / (2.0 * qa)
-            out = min(out, max(0.0, r))
+        out = _cone_met(f1, df, muk, out)
     return max(0.0, min(1.0, out))
 
 
@@ -196,13 +211,11 @@ def cone_alpha(u1, u2, stance, mu):
 def scale_forces(u1, u, stance, k3, alpha):
     """`u` with standing soles' and contacts' forces drawn back to `alpha` from `u1` (`sumf` invariant)."""
     out = u.copy()
-    if alpha < 1.0:
-        for k in range(2):
-            if stance[k] > 0.0:
-                s = slice(6 * k + 3, 6 * k + 6)
-                out[s] = u1[s] + alpha * (out[s] - u1[s])
-        if k3:
-            out[NU:NU + k3] = u1[NU:NU + k3] + alpha * (out[NU:NU + k3] - u1[NU:NU + k3])
+    if not alpha < 1.0:
+        return out
+    drawn = [slice(6 * k + 3, 6 * k + 6) for k in range(2) if stance[k] > 0.0] + [slice(NU, NU + k3)] * bool(k3)
+    for s in drawn:
+        out[s] = u1[s] + alpha * (out[s] - u1[s])
     return out
 
 
@@ -210,18 +223,19 @@ def clip_moments(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     """`u` with each standing sole's moment clipped into its room at its push, forces untouched."""
     out = u.copy()
     for k, R in enumerate(frames):
-        if stance[k] > 0.0:
-            uk = out[6 * k:6 * k + 6]
-            fy, ek, muk = max(float(uk[4]), 0.0), float(edge[k]), float(mu[k])
-            c0, c1, c2 = ROOM[1] * fy, muk * YAW_M * fy, ROOM[0] * fy
-            lo0 = -c0 * (1.0 - 2.0 * max(-ek, 0.0))
-            hi0 = c0 * (1.0 - 2.0 * max(ek, 0.0))
-            ml = blas.mm(R.T, uk[:3])
-            mc = np.array([min(max(float(ml[0]), lo0), hi0),
-                           min(max(float(ml[1]), -c1), c1),
-                           min(max(float(ml[2]), -c2), c2)])
-            if (np.abs(mc - ml) > 1e-12).any():
-                out[6 * k:6 * k + 3] = blas.mm(R, mc)
+        if not stance[k] > 0.0:
+            continue
+        uk = out[6 * k:6 * k + 6]
+        fy, ek, muk = max(float(uk[4]), 0.0), float(edge[k]), float(mu[k])
+        c0, c1, c2 = ROOM[1] * fy, muk * YAW_M * fy, ROOM[0] * fy
+        lo0 = -c0 * (1.0 - 2.0 * max(-ek, 0.0))
+        hi0 = c0 * (1.0 - 2.0 * max(ek, 0.0))
+        ml = blas.mm(R.T, uk[:3])
+        mc = np.array([min(max(float(ml[0]), lo0), hi0),
+                       min(max(float(ml[1]), -c1), c1),
+                       min(max(float(ml[2]), -c2), c2)])
+        if (np.abs(mc - ml) > 1e-12).any():
+            out[6 * k:6 * k + 3] = blas.mm(R, mc)
     return out
 
 

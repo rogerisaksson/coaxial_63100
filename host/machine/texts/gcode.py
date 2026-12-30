@@ -141,11 +141,10 @@ def _held(values):
         out = np.empty_like(v)
         out[:first] = last
         for i in range(first, len(v)):
-            if readable[i]:
-                if wrap and i > first and readable[i - 1]:
-                    last = last + float(((v[i] - last + 180.0) % 360.0) - 180.0)
-                else:
-                    last = float(((v[i] + 180.0) % 360.0) - 180.0)
+            if readable[i] and wrap and i > first and readable[i - 1]:
+                last = last + float(((v[i] - last + 180.0) % 360.0) - 180.0)
+            elif readable[i]:
+                last = float(((v[i] + 180.0) % 360.0) - 180.0)
             out[i] = last
         return out
 
@@ -254,12 +253,13 @@ def _within(deg, joints, ranges):
     clamped = {}
     for k, j in enumerate(joints):
         rng = ranges.get(j)
-        if rng:
-            lo, hi = rng
-            over = max(float(np.max(lo - deg[:, k])), float(np.max(deg[:, k] - hi)), 0.0)
-            if over > 0.0:
-                clamped[j] = over
-            deg[:, k] = np.clip(deg[:, k], lo, hi)
+        if not rng:
+            continue
+        lo, hi = rng
+        over = max(float(np.max(lo - deg[:, k])), float(np.max(deg[:, k] - hi)), 0.0)
+        if over > 0.0:
+            clamped[j] = over
+        deg[:, k] = np.clip(deg[:, k], lo, hi)
     return clamped
 
 

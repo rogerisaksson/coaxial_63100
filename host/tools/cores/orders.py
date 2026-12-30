@@ -23,6 +23,8 @@ ORDERS = ('seq', 'lanes2', 'lanes4', 'seqfma', 'lanes2fma')
 #: an order is numpy's algorithm, terms alike or zero leave it untold (the robot's capsules' ends, most 0
 #: across, summed 'seq' where numpy's AVX2 sums in lanes).
 DRAWS, SEED = 3, 5
+#: The lanes of SSE and of NEON, a pair of doubles.
+PAIR = 2
 
 
 def same(a, b):
@@ -76,7 +78,7 @@ def summed(A, B, order):
         for k in range(v):
             lanes[k] = add(A[..., t + k], B[..., t + k], lanes[k]) if t + k < J else lanes[k] + 0.0
         t += v
-    across = lanes[0] + lanes[1] if v == 2 else (lanes[0] + lanes[2]) + (lanes[1] + lanes[3])
+    across = lanes[0] + lanes[1] if v == PAIR else (lanes[0] + lanes[2]) + (lanes[1] + lanes[3])
     return 0.0 + across
 
 

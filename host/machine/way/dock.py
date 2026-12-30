@@ -76,8 +76,8 @@ def standoff(sc, top=None, got=None):
     the seat's support (`seated.landed`); on one no higher further off."""
     if got is None:
         from machine.body import mechatronics
-        from machine.texts import ortho
-        return standoff_at(mechatronics.ROBOT, ortho.FILE, sc, top)
+        from machine.texts import ortho_read
+        return standoff_at(mechatronics.ROBOT, ortho_read.FILE, sc, top)
     return _standoff_of(sc, top, got)
 
 
@@ -97,16 +97,18 @@ def shown(er, g=None):
     off = [abs(math.remainder(h - hn, math.tau)) for h, _x, _z in er['docks']]
     out = {'at': [(x, er['top'], z) for _h, x, z in er['docks']], 'chosen': min(range(len(off)), key=off.__getitem__),
            'kind': er['kind'], 'slot': er.get('slot')}
-    if g is not None and er.get('phase') == 'walk':
-        from machine.way import corridor, furniture
-        q, fy = furniture.where(g), _floor(g)
-        pts = corridor.trail((float(q[0]), float(q[2])), er)
-        if len(pts) >= 2:
-            step = max(1, (len(pts) - 1) // (_TRAIL_PTS - 1))
-            sampled = pts[::step]
-            if sampled[-1] != pts[-1]:
-                sampled.append(pts[-1])
-            out['way'] = [(float(x), fy, float(z)) for x, z in sampled[:_TRAIL_PTS]]
+    if g is None or er.get('phase') != 'walk':
+        return out
+    from machine.way import corridor, furniture
+    q, fy = furniture.where(g), _floor(g)
+    pts = corridor.trail((float(q[0]), float(q[2])), er)
+    if len(pts) < 2:
+        return out
+    step = max(1, (len(pts) - 1) // (_TRAIL_PTS - 1))
+    sampled = pts[::step]
+    if sampled[-1] != pts[-1]:
+        sampled.append(pts[-1])
+    out['way'] = [(float(x), fy, float(z)) for x, z in sampled[:_TRAIL_PTS]]
     return out
 
 
@@ -303,9 +305,9 @@ def _places(sc, box, things, across: float):
     land, whether it is docked at first)] of every face of `box` errand `sc` docks at, `across` the robot's half that lands
     within it, m."""
     import numpy as np
-    from machine.way import affordance, furniture
+    from machine.way import affordance, furniture, furniture_boxes
     rows = []
-    for hn in furniture.GOES[sc][2](box, things):
+    for hn in furniture_boxes.GOES[sc][2](box, things):
         n, tan = np.array([libm.sin(hn), libm.cos(hn)]), np.array([libm.cos(hn), -libm.sin(hn)])
         span = affordance.support(box, hn + 0.5 * math.pi)
         edge, lat = affordance.support(box, hn), span - (min(across, span) if span >= figure.HIP_HALF else across)

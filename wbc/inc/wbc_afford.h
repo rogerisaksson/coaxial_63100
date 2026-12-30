@@ -10,7 +10,7 @@
 
 #include "wbc_blas.h"
 
-/** furniture._near past its rows' identities: whether each of `n` rows is told anew as the rows `now` (centre, half,
+/** furniture_boxes._near past its rows' identities: whether each of `n` rows is told anew as the rows `now` (centre, half,
     R) follow `was` - a row moved (any of its numbers changed, or `told`, its word changed), or a moved row's circle
     and its own within `cell` m (`root2` the rectangle's reach over its circle) either way -, into `near`: the rows
     moved. */

@@ -41,10 +41,12 @@ LINK_VOLTS = DCBUS_V
 SHARED = 'world_shared'
 
 SOURCES = [os.path.join(REPO, 'world', 'src', name)
-           for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_parts.c',
+           for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_sto_circuit.c',
+                        'world_parts.c',
                         'world_bno085.c')] + [
     os.path.join(REPO, 'drive', 'src', name)
-    for name in ('drive.c', 'drive_set.c', 'drive_math.c', 'drive_model.c', 'drive_observer.c',
+    for name in ('drive.c', 'drive_mode.c', 'drive_rotor.c', 'drive_set.c', 'drive_math.c', 'drive_model.c',
+                 'drive_observer.c',
                  'drive_thermal.c')] + [
     os.path.join(REPO, 'thermal', 'src', name)
     for name in ('thermal.c', 'thermal_power.c', 'thermal_ident.c',
@@ -180,19 +182,24 @@ def sweep():
                 pass                     # held by its Renode, still running
 
 
+def _running_windows(pid):
+    """Whether process `pid` runs, as Windows tells it."""
+    import ctypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    handle = kernel.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5             # known(Windows: ERROR_ACCESS_DENIED): another's
+    code = ctypes.c_ulong()
+    known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+    kernel.CloseHandle(handle)
+    return not known or code.value == STILL_ACTIVE
+
+
 def _running(pid):
     """Whether process `pid` still runs: on Windows by its handle's exit code - os.kill there
     ends it - elsewhere by signal 0."""
     if sys.platform == 'win32':
-        import ctypes
-        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-        handle = kernel.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
-        if not handle:
-            return ctypes.get_last_error() == 5             # ERROR_ACCESS_DENIED: another's
-        code = ctypes.c_ulong()
-        known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
-        kernel.CloseHandle(handle)
-        return not known or code.value == STILL_ACTIVE
+        return _running_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

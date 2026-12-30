@@ -66,30 +66,23 @@ bool thermal_ident_online(thermal_ident_param_t which)
 #define IDENT_RATIO_UNCERTAIN  3.0f
 #define IDENT_STABLE_RUNS      5U
 
+/** `x` within `lo` and `hi`, no number at `lo`. */
+static float within(float x, float lo, float hi)
+{
+  const float low = (x >= lo) ? x : lo;
+
+  return (low > hi) ? hi : low;
+}
+
 static void clamp_scales(thermal_ident_t *id)
 {
   for (int k = 0; k < THERMAL_IDENT_RECORD; k++)
   {
-    if (!(id->scale[k] >= THERMAL_IDENT_SCALE_MIN))
-    {
-      id->scale[k] = THERMAL_IDENT_SCALE_MIN;
-    }
-    if (id->scale[k] > THERMAL_IDENT_SCALE_MAX)
-    {
-      id->scale[k] = THERMAL_IDENT_SCALE_MAX;
-    }
+    id->scale[k] = within(id->scale[k], THERMAL_IDENT_SCALE_MIN, THERMAL_IDENT_SCALE_MAX);
   }
   /* The room is degrees, not a scale, and its own range. */
-  float *room = &id->scale[THERMAL_IDENT_AMBIENT];
-
-  if (!(*room >= THERMAL_IDENT_AMBIENT_MIN_C))
-  {
-    *room = THERMAL_IDENT_AMBIENT_MIN_C;
-  }
-  if (*room > THERMAL_IDENT_AMBIENT_MAX_C)
-  {
-    *room = THERMAL_IDENT_AMBIENT_MAX_C;
-  }
+  id->scale[THERMAL_IDENT_AMBIENT] = within(id->scale[THERMAL_IDENT_AMBIENT], THERMAL_IDENT_AMBIENT_MIN_C,
+                                            THERMAL_IDENT_AMBIENT_MAX_C);
 }
 
 static void set_covariance(thermal_ident_t *id, float sigma)
@@ -187,13 +180,11 @@ static bool update(thermal_ident_t *id, const float *h_all, float innovation)
     /* The gate: an innovation further out than IDENT_GATE_SIGMAS of what the
        covariance and the noise predict has the noise inflated until it sits
        exactly there. */
-    float denom = hph + (r * r);
-    const float far = IDENT_GATE_SIGMAS * IDENT_GATE_SIGMAS * denom;
+    const float expected = hph + (r * r);
+    const float far = IDENT_GATE_SIGMAS * IDENT_GATE_SIGMAS * expected;
+    const float denom = ((innovation * innovation) > far)
+                        ? (innovation * innovation / (IDENT_GATE_SIGMAS * IDENT_GATE_SIGMAS)) : expected;
 
-    if ((innovation * innovation) > far)
-    {
-      denom = innovation * innovation / (IDENT_GATE_SIGMAS * IDENT_GATE_SIGMAS);
-    }
     /* The gain, the move, then the covariance: one Kalman measurement update
        on the scales. */
     for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
@@ -307,22 +298,19 @@ static void judge(thermal_ident_t *id)
       break;
 
     case THERMAL_IDENT_CONVERGING:
+      id->stable_runs = (known(id, SIGMA_STABLE) && (ratio < IDENT_RATIO_STABLE)) ? (id->stable_runs + 1U) : 0U;
       if (ratio > IDENT_RATIO_UNCERTAIN)
       {
         id->state = THERMAL_IDENT_UNCERTAIN;
-        id->stable_runs = 0U;
         room_reset(id);
       }
-      else if (known(id, SIGMA_STABLE) && (ratio < IDENT_RATIO_STABLE))
+      else if (id->stable_runs >= IDENT_STABLE_RUNS)
       {
-        if (++id->stable_runs >= IDENT_STABLE_RUNS)
-        {
-          id->state = THERMAL_IDENT_STABLE;
-        }
+        id->state = THERMAL_IDENT_STABLE;
       }
       else
       {
-        id->stable_runs = 0U;
+        /* Not stable for long enough yet. */
       }
       break;
 
@@ -489,42 +477,48 @@ static bool ident_sample_route(thermal_ident_t *id, const thermal_t *th,
   return moved;
 }
 
+/** A primed filter's step: its shadow `dt_s` on, then what the thermometers read taken in; whether a scale moved. */
+static bool ident_stepped(thermal_ident_t *id, const thermal_t *th,
+                          const thermal_cfg_t *base, const thermal_power_t *p,
+                          const thermal_sense_t *seen, float speed, float dt_s)
+{
+  thermal_ident_advance(id, base, p, speed, dt_s);
+  id->horizon_s += dt_s;
+  id->since_sample_s += dt_s;
+
+  const bool any = !isnan(seen->ntc_c) || !isnan(seen->mcu_c)
+                   || !isnan(seen->afe_c);
+  /* Blind is measured from the last reading, not the last seat: the shadow
+     is re-seated at THERMAL_IDENT_MAX_HORIZON_S whether or not anything was
+     read, and a ten-minute run ends exactly there. */
+  const bool blind = any && (id->since_sample_s > THERMAL_IDENT_BLIND_S);
+
+  id->since_sample_s = any ? 0.0f : id->since_sample_s;
+  return ident_sample_route(id, th, base, p, seen, speed, any, blind);
+}
+
 bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
                         const thermal_cfg_t *base, const thermal_power_t *p,
                         const thermal_load_t *load,
                         const thermal_sense_t *seen, float dt_s)
 {
+  const bool given = (id != NULL) && (th != NULL) && (base != NULL) && (p != NULL)
+                     && (seen != NULL) && (dt_s > 0.0f);
+  const float speed = (given && (load != NULL)) ? thermal_air_rpm(base, load) : 0.0f;
   bool moved = false;
 
-  if ((id != NULL) && (th != NULL) && (base != NULL) && (p != NULL)
-      && (seen != NULL) && (dt_s > 0.0f))
+  if (!given)
   {
-    const float speed = (load != NULL) ? thermal_air_rpm(base, load) : 0.0f;
-
-    if (id->primed)
-    {
-      thermal_ident_advance(id, base, p, speed, dt_s);
-      id->horizon_s += dt_s;
-      id->since_sample_s += dt_s;
-
-      const bool any = !isnan(seen->ntc_c) || !isnan(seen->mcu_c)
-                       || !isnan(seen->afe_c);
-      /* Blind is measured from the last reading, not the last seat: the shadow
-         is re-seated at THERMAL_IDENT_MAX_HORIZON_S whether or not anything was
-         read, and a ten-minute run ends exactly there. */
-      const bool blind = any && (id->since_sample_s > THERMAL_IDENT_BLIND_S);
-
-      if (any)
-      {
-        id->since_sample_s = 0.0f;
-      }
-      moved = ident_sample_route(id, th, base, p, seen, speed, any, blind);
-    }
-    else
-    {
-      thermal_ident_reseat(id, th, base, p, speed, seen);
-      id->primed = true;
-    }
+    /* Nothing to learn from. */
+  }
+  else if (id->primed)
+  {
+    moved = ident_stepped(id, th, base, p, seen, speed, dt_s);
+  }
+  else
+  {
+    thermal_ident_reseat(id, th, base, p, speed, seen);
+    id->primed = true;
   }
   return moved;
 }
@@ -550,28 +544,24 @@ static float unit(float x)
 
 float thermal_ident_doubt(const thermal_ident_t *id)
 {
-  float doubt = 1.0f;
+  /* The innovation, normalised: none at the thermometers' floor, all of it
+     at the ratio that says UNCERTAIN - the same three floors the state is
+     judged on, so the two agree about what "not predicting" means. */
+  const float ratio = (id != NULL) ? (id->innovation_k / id->noise_k) : IDENT_RATIO_UNCERTAIN;
+  const int params = (id != NULL) ? (int)THERMAL_IDENT_PARAMS : 0;
+  float doubt = (id != NULL) ? unit((ratio - 1.0f) / (IDENT_RATIO_UNCERTAIN - 1.0f)) : 1.0f;
 
-  if (id != NULL)
+  /* The covariance, the same way: each online quantity's sigma from
+     where STABLE calls it known (none) up to its prior (all). */
+  for (int k = 0; k < params; k++)
   {
-    /* The innovation, normalised: none at the thermometers' floor, all of it
-       at the ratio that says UNCERTAIN - the same three floors the state is
-       judged on, so the two agree about what "not predicting" means. */
-    const float ratio = id->innovation_k / id->noise_k;
-
-    doubt = unit((ratio - 1.0f) / (IDENT_RATIO_UNCERTAIN - 1.0f));
-    /* The covariance, the same way: each online quantity's sigma from
-       where STABLE calls it known (none) up to its prior (all). */
-    for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
+    if (ONLINE[k])
     {
-      if (ONLINE[k])
-      {
-        const float sigma = thermal_ident_sigma(id, (thermal_ident_param_t)k);
-        const float span = PRIOR_SIGMA[k] - SIGMA_STABLE[k];
-        const float u = unit((sigma - SIGMA_STABLE[k]) / span);
+      const float sigma = thermal_ident_sigma(id, (thermal_ident_param_t)k);
+      const float span = PRIOR_SIGMA[k] - SIGMA_STABLE[k];
+      const float u = unit((sigma - SIGMA_STABLE[k]) / span);
 
-        doubt = (u > doubt) ? u : doubt;
-      }
+      doubt = (u > doubt) ? u : doubt;
     }
   }
   return doubt;

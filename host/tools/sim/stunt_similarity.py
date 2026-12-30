@@ -62,36 +62,34 @@ def score_stunt(far_sig, far_all, stood, head_hit, scale_min, jerk_99, refused):
     return round(sig_pts + body_pts + limit_pts + smooth_pts, 2)
 
 
+def _gap(name, unit, side, a, b):
+    """(how far past its tolerance a measure `a` misses the take's `b`, its label); a `side` misses one way alone; None where
+    it does not."""
+    from tools.sim import stunts
+    if math.isnan(a):
+        return NEVER, name + ':nan'
+    tol = stunts.WITHIN[unit]
+    err = (b - a) / tol if side > 0 else (a - b) / tol
+    over = (max(0.0, b - a) / tol - 1.0) if side > 0 else (abs(a - b) / tol - 1.0)
+    return (over, '%s(%+.1fw)' % (name, err)) if over > 0.0 else None
+
+
 def diagnose(moved, ref, signature, stood, head_hit, scale_min, jerk_99, *, refused):
     """Identify sorted anatomical and control bottlenecks explaining gaps to the mocap take."""
     from tools.sim import scenarios, stunts
     tags = []
     if refused:
         return ['no_text:' + str(refused)]
-    if not stood:
-        if head_hit is not None and float(head_hit) >= scenarios.FALL_M_S:
-            tags.append('fell(%.1fm/s)' % float(head_hit))
-        else:
-            tags.append('fell')
+    if not stood and head_hit is not None and float(head_hit) >= scenarios.FALL_M_S:
+        tags.append('fell(%.1fm/s)' % float(head_hit))
+    elif not stood:
+        tags.append('fell')
     if float(scale_min) < 0.75:
         tags.append('torque_clip(%.2f)' % float(scale_min))
     if not math.isnan(jerk_99) and float(jerk_99) > 10000.0:
         tags.append('high_jerk(%.0f)' % float(jerk_99))
-    gaps = []
-    for name, unit, side in stunts.MOVES:
-        if name not in signature + stunts.SAFE:
-            continue
-        a = moved.get(name, math.nan)
-        b = ref[name]
-        tol = stunts.WITHIN[unit]
-        if math.isnan(a):
-            gaps.append((NEVER, name + ':nan'))
-            continue
-        err = (b - a) / tol if side > 0 else (a - b) / tol
-        over = (max(0.0, b - a) / tol - 1.0) if side > 0 else (abs(a - b) / tol - 1.0)
-        if over > 0.0:
-            gaps.append((over, '%s(%+.1fw)' % (name, err)))
-    gaps.sort(reverse=True)
+    gaps = sorted(filter(None, (_gap(name, unit, side, moved.get(name, math.nan), ref[name])
+                                for name, unit, side in stunts.MOVES if name in signature + stunts.SAFE)), reverse=True)
     return tags + [label for _ov, label in gaps[:3]]
 
 
@@ -104,15 +102,15 @@ def patched_command(cmd, engram_names, g):
         eng = engrams.get(ename)
         by_slot[eng.slot] = eng
     take_key = cmd.get('take')
-    if take_key and take_key in by_slot:
-        entry = next((e for e in g['gym'] if e[0] == take_key), None)
-        if entry is not None:
-            return {'entries': [entry]}
+    entry = next((e for e in g['gym'] if e[0] == take_key), None) if take_key and take_key in by_slot else None
+    if entry is not None:
+        return {'entries': [entry]}
     pat_key = cmd.get('pattern')
-    if pat_key and pat_key in by_slot:
-        entry = next((e for e in g['gym'] if e[0] == pat_key), None)
-        if entry is not None:
-            return {'entries': [entry]}
+    if not pat_key or pat_key not in by_slot:
+        return stunts.told(cmd)
+    entry = next((e for e in g['gym'] if e[0] == pat_key), None)
+    if entry is not None:
+        return {'entries': [entry]}
     return stunts.told(cmd)
 
 

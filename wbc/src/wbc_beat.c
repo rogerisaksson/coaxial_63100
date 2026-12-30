@@ -3,6 +3,8 @@
     arithmetic operation for operation. Portable C11. */
 #include "wbc_beat.h"
 
+#include <stdbool.h>
+
 void wbc_beat_felt(wbc_beat_t *b, double dt)
 {
   const int              nj = b->nj;
@@ -47,26 +49,26 @@ void wbc_beat_felt(wbc_beat_t *b, double dt)
 
 void wbc_beat_drive(wbc_beat_t *b, double dt, double now, double wo, double limp)
 {
+  const int     n = b->n;
   const double *feed = b->feed;
   double        probed[WBC_PASS_MAX];
 
   wbc_pass_tick(b->tick, dt, now, wo, limp);
-  if ((b->probe_at != NULL) && (b->probe != NULL) && (feed != NULL))
-  {
-    const int at = *b->probe_at;
-    const int n = b->n;
 
-    if ((at >= 0) && (at < n) && (n <= WBC_PASS_MAX))
+  /* the probe on its drive's feed, where one is asked */
+  const bool probing = (b->probe_at != NULL) && (b->probe != NULL) && (feed != NULL);
+  const int  at = probing ? *b->probe_at : -1;
+
+  if ((at >= 0) && (at < n) && (n <= WBC_PASS_MAX))
+  {
+    for (int i = 0; i < n; i++)
     {
-      for (int i = 0; i < n; i++)
-      {
-        probed[i] = feed[i];
-      }
-      probed[at] += *b->probe;
-      feed = probed;
+      probed[i] = feed[i];
     }
+    probed[at] += *b->probe;
+    feed = probed;
   }
-  wbc_sil_drive(b->world, b->n, b->idx, b->target, feed, b->kp, b->limit);
+  wbc_sil_drive(b->world, n, b->idx, b->target, feed, b->kp, b->limit);
 }
 
 void wbc_beat_passed(wbc_beat_t *b, double dt, double now, double wo, double limp)

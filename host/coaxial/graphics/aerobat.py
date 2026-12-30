@@ -316,6 +316,30 @@ SPAR_Y = _wing_edges(0.0)[0] - 0.25 * (_wing_edges(0.0)[0] - _wing_edges(0.0)[1]
 WING_Z, TAIL_END = _wing_place(0.0, 0.0, 0.0)[2], K * form.RUDDER_X
 
 
+#: The bare frame's sizes and places, m: its four longerons' radius, how far out and up each lies; its firewall's radius and
+#: thickness; how many ribs a half wing has past the middle's, a rib's half width and half height; its pack's half sizes
+#: and how far up that lies.
+LONGERON_R, LONGERON_X, LONGERON_Z = 0.005, 0.03, 0.035
+FIREWALL_R, FIREWALL_L = 0.046, 0.006
+RIBS_A_SIDE, RIB_HALF_X, RIB_HALF_Z = 5, 0.002, 0.011
+PACK_HALF, PACK_Z = (0.022, 0.07, 0.02), 0.03
+
+
+def _frame_parts(out, aft, see):
+    """The bare frame's parts: its longerons, its firewall, its ribs, and the pack where that is what is looked at."""
+    out += [('longeron%d' % k, mesh_at(shapes.drum(LONGERON_R, aft - TAIL_END, 'y', PLATE), None,
+                                   (sx * LONGERON_X, 0.5 * (aft + TAIL_END), sz * LONGERON_Z)))
+            for k, (sx, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1)))]
+    out += [('firewall', mesh_at(shapes.drum(FIREWALL_R, FIREWALL_L, 'y', PLATE), None, (0.0, aft - 0.5 * FIREWALL_L, 0.0)))]
+    for k, x in enumerate(HALF_SPAN * (j / RIBS_A_SIDE) for j in range(-RIBS_A_SIDE, RIBS_A_SIDE + 1)):
+        le, te = _wing_edges(x)
+        out.append(('rib%d' % k, shapes.box((x, 0.5 * (le + te), _wing_place(x, 0.0, 0.0)[2]),
+                                            (RIB_HALF_X, 0.5 * (le - te), RIB_HALF_Z), PLATE)))
+    if see == 'pack':
+        out.append(('pack', shapes.box((0.0, 0.0, PACK_Z), PACK_HALF, paint(CELLS))))
+    return out
+
+
 def _aero_parts(see='shell'):
     """[(name, mesh)]: the aerobat airframe in its body axes; `see` a layer: the airframe its
     longerons, firewall, spars and ribs, the pack under the canopy, bare the shafts, the spars
@@ -335,16 +359,7 @@ def _aero_parts(see='shell'):
     if shell:
         out += [('fuselage', _fuselage()), ('wing', _wing()), ('hstab', _stab()), ('vfin', _fin())]
     elif frame:
-        out += [('longeron%d' % k, mesh_at(shapes.drum(0.005, aft - TAIL_END, 'y', PLATE), None,
-                                       (sx * 0.03, 0.5 * (aft + TAIL_END), sz * 0.035)))
-                for k, (sx, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1)))]
-        out += [('firewall', mesh_at(shapes.drum(0.046, 0.006, 'y', PLATE), None, (0.0, aft - 0.003, 0.0)))]
-        for k, x in enumerate(HALF_SPAN * (j / 5.0) for j in range(-5, 6)):
-            le, te = _wing_edges(x)
-            out.append(('rib%d' % k, shapes.box((x, 0.5 * (le + te), _wing_place(x, 0.0, 0.0)[2]),
-                                                (0.002, 0.5 * (le - te), 0.011), PLATE)))
-        if see == 'pack':
-            out.append(('pack', shapes.box((0.0, 0.0, 0.03), (0.022, 0.07, 0.02), paint(CELLS))))
+        out = _frame_parts(out, aft, see)
     else:
         out.append(('keel', mesh_at(shapes.drum(0.003, aft - TAIL_END, 'y', PLATE), None,
                                 (0.0, 0.5 * (aft + TAIL_END), 0.0))))
@@ -394,9 +409,9 @@ def posed(pose, rotors, dense, see='shell'):
     ]
     if rotors:
         angle, w = float(rotors[0][0]), float(rotors[0][1])
-        if abs(w) < BLADES_RAD_S or see == 'bare':
-            parts.append(('prop', shapes.turn_about('y', math.degrees(angle)),
-                          (0.0, PROP_Y, 0.0)))
+    if rotors and (abs(w) < BLADES_RAD_S or see == 'bare'):
+        parts.append(('prop', shapes.turn_about('y', math.degrees(angle)),
+                      (0.0, PROP_Y, 0.0)))
     moving = [(aero_mesh(kind), rot_local, spot) for kind, rot_local, spot in parts]
     return pose_meshes(pose, rotors, dense, aero_mesh('frame', see), moving)
 

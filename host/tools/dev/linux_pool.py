@@ -7,25 +7,19 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross, spread, warned
+from tools.dev import bookings, engine_cache, ledger, linux, linux_cross, warned
 from tools.dev.job_limit import LIMIT
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
                                     ORTHO_TEXTS, PLATFORM, PROTOCOL_DOC, SAYS, SE3_CORE, SE3_GRIP, SMART, VERIFIED,
                                     WIRE_REQUESTS, WIRE_SHAPES, WORKFLOW)
 from tools.dev.suites_views import DRAWING, WARM_DRAWN
+from tools.dev.linux_targets import ARM_CPUS, environment, resolved
 
 #: The suites that read the se3 core, the planner's, and those beside them that need no chain library.
 SE3, MPPI = {SE3_CORE, SE3_GRIP}, {MPPI_CORE}
 APART, FLOWN = {AERO_CORE, LIBM}, {AEROBAT, HELICOPTER}
 
-#: Default QEMU processor flags for arm64 vector and streaming targets when `--cpu` is omitted.
-ARM_CPUS = {'sve2': 'max,sve-default-vector-length=64',
-            'sme2': 'max,sve-default-vector-length=64,sme-default-vector-length=64'}
-#: Target presets `(arch, isa)` for `--container TARGET` and `linux.py --target TARGET`.
-PRESETS = {'linux': ('amd64', None), 'amd64': ('amd64', None), 'x64': ('amd64', None),
-           'avx': ('amd64', 'avx'), 'avx2': ('amd64', 'avx2'), 'avx512': ('amd64', 'avx512'),
-           'arm64': ('arm64', None), 'sve2': ('arm64', 'sve2'), 'sme2': ('arm64', 'sme2')}
 #: Pure-Python suites that build no shared C library in `build/hosttest`.
 PURE_SUITES = frozenset({PLATFORM, WORKFLOW, CI, CI_LEDGER, VERIFIED, SMART,
                          DEPENDS,
@@ -50,42 +44,6 @@ def wanted(cap, suites, told=None):
     from tools.dev.suites import SHARDED
     demand = sum(4 if s in SHARDED else 1 for s in suites) if suites else cap
     return max(1, min(cap, told or min(demand, BATONS)))
-
-
-def resolved(target=None, arch=None, isa=None, cpu=None):
-    """`(arch, isa, cpu)` resolved from preset `target` (`PRESETS`) and explicit overrides."""
-    if target is not None:
-        if target not in PRESETS:
-            raise SystemExit('linux: unknown target %s (choose from %s)' % (target, ', '.join(PRESETS)))
-        preset_arch, preset_isa = PRESETS[target]
-        arch = arch or preset_arch
-        isa = isa or preset_isa
-    elif arch is None and isa in ARM_CPUS:
-        arch = 'arm64'
-    arch = arch or next(iter(linux.ARCHS))
-    if arch not in linux.ARCHS:
-        raise SystemExit('linux: unknown arch %s (choose from %s)' % (arch, ', '.join(linux.ARCHS)))
-    if cpu and arch == next(iter(linux.ARCHS)):
-        raise SystemExit('linux: --cpu is the emulated processor of an --arch arm64 image')
-    if arch == 'arm64' and cpu is None and isa in ARM_CPUS:
-        cpu = ARM_CPUS[isa]
-    return arch, isa, cpu
-
-
-def environment(info, arch, isa, cpu, links='', float_cpus=False):
-    """Warm container job environment: relay defaults, x86-64 OpenBLAS Nehalem pinning, and the relay's word that the
-    eyes draw few frames where it holds one (`spread.FRAMES`)."""
-    env = dict(linux.environment(info, arch, isa, cpu), CI='true',
-               EDITABLE=info['editable'], DIRECTORY=info['directory'], GITLINKS=links,
-               PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1', PYTHONFAULTHANDLER='1',
-               OPENBLAS_NUM_THREADS='1', COAXIAL_FALLBACK='simulated',
-               **{name: os.environ[name] for name in (spread.FRAMES,) if name in os.environ})
-    if arch == next(iter(linux.ARCHS)):
-        env.setdefault('OPENBLAS_CORETYPE', arithmetic.CORE)
-    if float_cpus:
-        from machine.process.placed import FLOAT
-        env[FLOAT] = '1'
-    return env
 
 
 def _decoded(out):
@@ -240,15 +198,19 @@ class Pool:
         self._free.put(slot[0])
         self._spare()
 
+    def _container_gone(self, container):
+        """A container removed and off the list of those alive."""
+        with suppress(Exception):
+            container.remove(force=True)
+        with self._lock:
+            if container in linux.LIVE:
+                linux.LIVE.remove(container)
+
     def _dropped(self, slot):
         """A baton's container removed, its processors' file and its booking let go."""
         container, online, booking = slot[:3]
         if container is not None:
-            with suppress(Exception):
-                container.remove(force=True)
-            with self._lock:
-                if container in linux.LIVE:
-                    linux.LIVE.remove(container)
+            self._container_gone(container)
         if online is not None:
             with suppress(OSError):
                 os.unlink(online)
@@ -434,8 +396,9 @@ class Pool:
             self._dropped(slot)
         self._slots = []
         client, self.client = self.client, None
-        if client is not None:
-            if self._made:
-                engine_cache.dropped(client, self._laid[1])
-            with suppress(Exception):
-                client.close()
+        if client is None:
+            return
+        if self._made:
+            engine_cache.dropped(client, self._laid[1])
+        with suppress(Exception):
+            client.close()

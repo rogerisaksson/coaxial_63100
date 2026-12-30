@@ -110,10 +110,11 @@ def graphed(texts):
     frames, calls, dynamic = {}, collections.defaultdict(set), set()
     for text in texts:
         for title, _name, size, kind in NODE.findall(text):
-            if size:
-                frames[title] = max(frames.get(title, 0), int(size))
-                if kind.split(',')[0] not in ('static', 'bounded'):
-                    dynamic.add(title)
+            if not size:
+                continue
+            frames[title] = max(frames.get(title, 0), int(size))
+            if kind.split(',')[0] not in ('static', 'bounded'):
+                dynamic.add(title)
         for source, target in EDGE.findall(text):
             calls[source].add(target)
     return Graph(frames, dict(calls), dynamic)

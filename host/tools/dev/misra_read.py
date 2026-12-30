@@ -103,10 +103,11 @@ def one(exe, addon, b, top, source, args):
             lines[(rel(m.group(1), top), int(m.group(2)), m.group(3))] += 1
     for line in (said.stdout + said.stderr).splitlines():
         m = FOUND.match(line.strip())
-        if m:
-            key = (rel(m.group(1), top), int(m.group(2)), m.group(3))
-            if held_elsewhere(key, texts, top):
-                held[key] += 1
-            else:
-                lines[marked(key, texts, top)] += 1
+        if not m:
+            continue
+        key = (rel(m.group(1), top), int(m.group(2)), m.group(3))
+        if held_elsewhere(key, texts, top):
+            held[key] += 1
+        else:
+            lines[marked(key, texts, top)] += 1
     return source, unread, lines, held

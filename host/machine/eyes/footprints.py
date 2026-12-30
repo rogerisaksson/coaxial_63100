@@ -54,9 +54,24 @@ def surface_pieces(at, free, told):
     no side to lie down from."""
     if len(at[0]) <= _SURFACE_SPLIT_MIN:
         return [at]
-    from tools.cores import vision
-    got = vision.surface_pieces(at, free, told, fitted, (_SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN))
+    from tools.cores import vision_regions
+    got = vision_regions.surface_pieces(at, free, told, fitted, (_SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN))
     return surface_pieces_twin(at, free, told) if got is None else got
+
+
+def _carving(ii, kk, seen_free):
+    """Which side of a piece's middle each of its cells (`ii`, `kk`) lies along it, and the cells between them seen free."""
+    lo_i, hi_i, lo_k, hi_k, pad = int(ii.min()), int(ii.max()), int(kk.min()), int(kk.max()), _PAD_CELLS
+    pts = np.column_stack([ii, kk]).astype(float)
+    a, off, hull = fitted(pts, 1.0)[0], pts - pts.mean(axis=0), convex_xy(pts)
+    along, edge = off[:, 0] * a[0] + off[:, 1] * a[1], np.roll(hull, -1, axis=0) - hull
+    gi, gk = np.meshgrid(np.arange(lo_i, hi_i + 1), np.arange(lo_k, hi_k + 1), indexing='ij')
+    between = np.logical_and.reduce([ex * (gk - y) - ey * (gi - x) >= 0.0 for (x, y), (ex, ey) in zip(hull, edge)])
+    occ_sub = np.zeros((hi_i - lo_i + 2 * pad + 1, hi_k - lo_k + 2 * pad + 1), bool)
+    occ_sub[ii - lo_i + pad, kk - lo_k + pad] = True
+    near_sub = grown(occ_sub, pad)[pad:-pad, pad:-pad]
+    carved = seen_free[lo_i:hi_i + 1, lo_k:hi_k + 1] & between & ~near_sub
+    return along, carved
 
 
 def surface_pieces_twin(at, free, told):
@@ -64,24 +79,14 @@ def surface_pieces_twin(at, free, told):
     i0, j0, k0 = at
     j_med = int(np.median(j0))
     seen_free = free[:, j_med, :] > told[:, j_med, :]
-    pad = _PAD_CELLS
     out, todo = [], [np.arange(len(i0))]
     while todo:
         n = todo.pop()
         ii, kk = i0[n], k0[n]
-        lo_i, hi_i, lo_k, hi_k = int(ii.min()), int(ii.max()), int(kk.min()), int(kk.max())
-        if hi_i - lo_i >= _SURFACE_SPAN_MIN and hi_k - lo_k >= _SURFACE_SPAN_MIN:
-            pts = np.column_stack([ii, kk]).astype(float)
-            a, off, hull = fitted(pts, 1.0)[0], pts - pts.mean(axis=0), convex_xy(pts)
-            along, edge = off[:, 0] * a[0] + off[:, 1] * a[1], np.roll(hull, -1, axis=0) - hull
-            gi, gk = np.meshgrid(np.arange(lo_i, hi_i + 1), np.arange(lo_k, hi_k + 1), indexing='ij')
-            between = np.logical_and.reduce([ex * (gk - y) - ey * (gi - x) >= 0.0 for (x, y), (ex, ey) in zip(hull, edge)])
-            occ_sub = np.zeros((hi_i - lo_i + 2 * pad + 1, hi_k - lo_k + 2 * pad + 1), bool)
-            occ_sub[ii - lo_i + pad, kk - lo_k + pad] = True
-            near_sub = grown(occ_sub, pad)[pad:-pad, pad:-pad]
-            carved = seen_free[lo_i:hi_i + 1, lo_k:hi_k + 1] & between & ~near_sub
-            if int(carved.sum()) >= _SURFACE_CARVED_MIN and (along >= 0.0).any() and (along < 0.0).any():
-                todo += [n[along >= 0.0], n[along < 0.0]]
-                continue
+        wide = min(int(np.ptp(ii)), int(np.ptp(kk))) >= _SURFACE_SPAN_MIN
+        along, carved = _carving(ii, kk, seen_free) if wide else (np.zeros(0), np.zeros(0, bool))
+        if int(carved.sum()) >= _SURFACE_CARVED_MIN and (along >= 0.0).any() and (along < 0.0).any():
+            todo += [n[along >= 0.0], n[along < 0.0]]
+            continue
         out.append((i0[n], j0[n], k0[n]))
     return out

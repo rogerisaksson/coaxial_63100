@@ -252,12 +252,13 @@ def based(args, row, images):
     if os.path.isdir(base) and row.days and time.time() - os.path.getmtime(base) > row.days * DAY_S:
         print('guest: the machine kept at %s is past its %d days - laid anew' % (base, row.days), flush=True)
         shutil.rmtree(base)
-    if not os.path.isdir(base):
-        began = time.monotonic()
-        if lay(args, row, base + guest_kept.HALF, images):
-            return None
-        guest_kept.laid(base + guest_kept.HALF, folder, args.guest, digest, (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS))
-        print('guest: %s laid by its installer in %d s, kept at %s' % (args.guest, time.monotonic() - began, base), flush=True)
+    if os.path.isdir(base):
+        return base
+    began = time.monotonic()
+    if lay(args, row, base + guest_kept.HALF, images):
+        return None
+    guest_kept.laid(base + guest_kept.HALF, folder, args.guest, digest, (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS))
+    print('guest: %s laid by its installer in %d s, kept at %s' % (args.guest, time.monotonic() - began, base), flush=True)
     return base
 
 

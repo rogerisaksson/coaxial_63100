@@ -135,6 +135,14 @@ def parse_args(argv, description=''):
     return p.parse_args(argv)
 
 
+def _demo_set(rig, args, drive_params, d):
+    """The demo's drive as its commissioning wrote it, its own injection volts taken up."""
+    written = Commissioning(rig).gains()['written']
+    args.v_inj = written.get('drv_inj_volts', args.v_inj)
+    if drive_params:
+        d.configure(**drive_params)
+
+
 def preflight(rig, args, demo=False):
     """Profile, parameters, source - every one checked, then written. A demo board's gains are
     commissioning's arithmetic on its record's motor: the record's placeholders (l1 0.1, l2 100)
@@ -150,10 +158,7 @@ def preflight(rig, args, demo=False):
     if model_params:
         d.model.configure(**model_params)
     if demo:
-        written = Commissioning(rig).gains()['written']
-        args.v_inj = written.get('drv_inj_volts', args.v_inj)
-        if drive_params:
-            d.configure(**drive_params)
+        _demo_set(rig, args, drive_params, d)
     else:
         # Injection on from the start: at standstill it is the only innovation
         # (without it the estimate ran 71 degrees from the model's rotor).
@@ -212,12 +217,9 @@ BOARD_STEP = 0.1
 def _model_defaults(args):
     """The demo's motor on the model: the damping, the inertia and the torque current
     above, where the caller left them."""
-    if args.b is None:
-        args.b = DEMO_B
-    if args.j is None:
-        args.j = DEMO_J
-    if not args.iq:
-        args.iq = DEMO_IQ
+    args.b = DEMO_B if args.b is None else args.b
+    args.j = DEMO_J if args.j is None else args.j
+    args.iq = args.iq or DEMO_IQ
 
 
 def demo_defaults(args, origin):
@@ -226,10 +228,8 @@ def demo_defaults(args, origin):
     if not _screen.demo(origin):
         return BOARD_STEP
     args.start = True
-    if args.i_max is None:
-        args.i_max = DEMO_I_MAX
-    if args.i_trip is None:
-        args.i_trip = DEMO_I_TRIP
+    args.i_max = DEMO_I_MAX if args.i_max is None else args.i_max
+    args.i_trip = DEMO_I_TRIP if args.i_trip is None else args.i_trip
     if args.source != 'model':
         return BOARD_STEP
     _model_defaults(args)

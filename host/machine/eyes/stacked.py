@@ -37,12 +37,13 @@ def stack(looks):
     (quick_looks.c) -, the twin's own where one is not: the same arrays to the bit. Stacked by numpy, the lodge's 70
     things were 325 us of a look's 1247 in its process."""
     in_c = _in_c()
-    if in_c is not None and type(looks) is list:
-        n = len(looks)
-        arrays = (np.empty((n, 3)), np.empty((n, 3)), np.empty((n, 3, 3)), np.empty(n, np.int64), np.empty(n))
-        names = in_c(looks, *arrays)
-        if names is not None:
-            return (names, *arrays)
+    if in_c is None or type(looks) is not list:
+        return stack_twin(looks)
+    n = len(looks)
+    arrays = (np.empty((n, 3)), np.empty((n, 3)), np.empty((n, 3, 3)), np.empty(n, np.int64), np.empty(n))
+    names = in_c(looks, *arrays)
+    if names is not None:
+        return (names, *arrays)
     return stack_twin(looks)
 
 

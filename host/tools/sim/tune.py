@@ -92,12 +92,12 @@ def runs(items):
 def walk_report(root, table, cols, refused):
     """The binding table's lines: * a live literal and how many voices it moves, ! one refused and
     why, the rest inert."""
-    from machine.texts import ortho
+    from machine.texts import ortho_read
     lines = ['%s: %d literals walked, %d live, %d refused, %d inert' % (
         root, len(table), len(cols), len(refused), len(table) - len(cols) - len(refused))]
     for i, (lit, cls) in enumerate(table):
         mark = '*' if i in cols else '!' if i in refused else ' '
-        where = '%s:%d' % (os.path.basename(lit.path), ortho.source(lit.path).count('\n', 0, lit.start) + 1)
+        where = '%s:%d' % (os.path.basename(lit.path), ortho_read.source(lit.path).count('\n', 0, lit.start) + 1)
         said = '%d voices' % len(cols[i]) if i in cols else refused.get(i, '')
         lines.append(' %s %-34s %-28s %-24s %-26s %-9s %9g  %-26s %s' % (
             mark, where, lit.symbol[:28], lit.node[:24], lit.key, lit.op or '', lit.value, cls, said[:60]))

@@ -228,15 +228,20 @@ def _blocked(path, found, root=REPO, paths=os.path):
     return {'decision': 'block', 'reason': 'lint, %s:\n%s' % (within.named(path, root, paths), '\n'.join(found[:40]))}
 
 
+def _after_edit(payload):
+    """What an edit left in the file it wrote, said as what stops the model."""
+    given = payload.get('tool_input') or {}
+    path = given.get('file_path') or given.get('notebook_path') or ''
+    found = lint([path])
+    if found:
+        print(json.dumps(_blocked(path, found)))
+
+
 def hook(event):
     """A Claude Code hook: findings go back to the model as the reason to go on."""
     payload = json.load(sys.stdin)
     if event == 'post':
-        given = payload.get('tool_input') or {}
-        path = given.get('file_path') or given.get('notebook_path') or ''
-        found = lint([path])
-        if found:
-            print(json.dumps(_blocked(path, found)))
+        _after_edit(payload)
         return 0
     found = lint(changed())
     if not found:

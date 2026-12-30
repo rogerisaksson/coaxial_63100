@@ -95,7 +95,7 @@ def test_the_interpreters_cores_are_laid_side_by_side(report):
     """`first.laid`: the three at once, named to whoever asks while a compiler is still at them; none of their modules
     imports the robot's, whose own load two of them as they are imported; and the terminal lays them before it imports
     anything else."""
-    from tools.cores import build, first
+    from tools.cores import build_claimed, first
     names, told, laid = ('first_one', 'first_two', 'first_three'), [], []
 
     def standing(name):
@@ -106,13 +106,13 @@ def test_the_interpreters_cores_are_laid_side_by_side(report):
     kept, marker = first.NAMES, 'first.building'
     sys.modules.update({'tools.cores.' + name: standing(name) for name in names})
     try:
-        first.NAMES, build.ACTIVE_MARKERS[marker] = names, threading.get_ident()
+        first.NAMES, build_claimed.ACTIVE_MARKERS[marker] = names, threading.get_ident()
         began = time.monotonic()
         first.laid(told.append)
         took = time.monotonic() - began
     finally:
         first.NAMES = kept
-        build.ACTIVE_MARKERS.pop(marker, None)
+        build_claimed.ACTIVE_MARKERS.pop(marker, None)
         for name in names:
             del sys.modules['tools.cores.' + name]
     report.check('three cores laid side by side, those a compiler is still at named once',
@@ -123,6 +123,6 @@ def test_the_interpreters_cores_are_laid_side_by_side(report):
                          cwd=HOST, env=dict(os.environ, PYTHONPATH=HOST), capture_output=True, text=True, timeout=bounded(LOADED_S))
     report.check("their modules import none of the robot's", ran.stdout.strip() == '[]', (ran.stdout, ran.stderr[-300:]))
     with open(os.path.join(HOST, 'terminal', '__main__.py'), encoding='utf-8') as f:
-        entry = f.read().split("if __name__ == '__main__':")[1]
+        entry = f.read().split('def _begun():')[1]
     at = [entry.find(words) for words in ('first.laid(', 'from machine.process', '_drawing_first(', 'from .loader import main')]
     report.check('the terminal lays them before it imports what loads them', at[0] >= 0 and at == sorted(at), at)

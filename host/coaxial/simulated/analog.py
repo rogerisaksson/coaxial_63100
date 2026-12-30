@@ -100,6 +100,16 @@ class SimulatedAnalog(Input):
         raise KeyError('no channel carries signal %r; the board reports %r'
                        % (signal, named))
 
+    def _powered_mean(self, index, thermal, meta, amps, theta, trimmed):
+        """A powered input's mean code: its quiet one, its phase's, its drift, trimmed where a record is asked for."""
+        mean = (quiet_code(index, thermal, self.sto)
+                + phase_codes(meta['signal'], amps, theta)
+                + sown.uniform(self._random, -DRIFT[index], DRIFT[index]))
+        record = self.calibration
+        if trimmed and record is not None:
+            mean = record.apply(index, mean)
+        return mean
+
     def burst(self, mask, samples, rate=None, trimmed=True) -> dict[str, Any]:
         """The firmware's burst: each channel through the record (Board_CalApply), `trimmed`
         False the uncorrected read a zero takes."""
@@ -117,12 +127,7 @@ class SimulatedAnalog(Input):
             if not (mask >> index & 1):
                 continue
             if self._afe.powered:
-                mean = (quiet_code(index, thermal, self.sto)
-                        + phase_codes(meta['signal'], amps, theta)
-                        + sown.uniform(self._random, -DRIFT[index], DRIFT[index]))
-                record = self.calibration
-                if trimmed and record is not None:
-                    mean = record.apply(index, mean)
+                mean = self._powered_mean(index, thermal, meta, amps, theta, trimmed)
             else:
                 # Invariant 9: with the reference unpowered, a differential
                 # input sits at 0 and a single-ended one at mid-scale, as

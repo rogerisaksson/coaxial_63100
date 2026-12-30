@@ -150,10 +150,10 @@ def rows(limits=None) -> dict[str, Any]:
         found_terms[(part, name)] = term
         if opposite:
             found_terms[(part, opposite)] = (j_kind, -sign, _against(high), _against(low))
-        else:
-            toward.append((part, name))
-            if low is not None and high is not None and low != -high:
-                raise ValueError('%s %s: a movement toward a side stopped unlike either way' % (part, name))
+            continue
+        toward.append((part, name))
+        if low is not None and high is not None and low != -high:
+            raise ValueError('%s %s: a movement toward a side stopped unlike either way' % (part, name))
     return {'TERMS': found_terms, 'TOWARD': tuple(toward), 'ABSENT': tuple(absent), 'LIMBS': joints}
 
 

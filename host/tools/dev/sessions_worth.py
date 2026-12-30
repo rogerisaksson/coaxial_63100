@@ -110,10 +110,11 @@ def _answer(got, message):
         got["the state's line", 'ended a turn'] += 1
         got["the state's line", 'opened on a state'] += bool(state_header.OPENS.match(words))
     for part in parts:
-        if part.get('type') == 'tool_use':
-            got['found by its words', 'searched by a pattern'] += part.get('name') == GREP
-            if part.get('name') in SHELLS:
-                _command(got, str((part.get('input') or {}).get('command') or ''))
+        if part.get('type') != 'tool_use':
+            continue
+        got['found by its words', 'searched by a pattern'] += part.get('name') == GREP
+        if part.get('name') in SHELLS:
+            _command(got, str((part.get('input') or {}).get('command') or ''))
 
 
 def _row(got, row):

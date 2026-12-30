@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from machine.eyes import gaze, sight
+from machine.eyes import gaze, sight_eyes
 from machine.process import worker_heard
 from walked_kit import Replayed, walked
 
@@ -90,7 +90,7 @@ class Gazed(Replayed):
         while g['t'] < until:
             gz = gaze.moved(g)
             g['t'] += DT
-            if g['t'] - self.last >= sight.LOOK_S and gaze.settled(g):
+            if g['t'] - self.last >= sight_eyes.LOOK_S and gaze.settled(g):
                 self.last = g['t']
                 gaze.asked(g, gz)
                 return None

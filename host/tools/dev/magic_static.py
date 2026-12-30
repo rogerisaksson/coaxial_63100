@@ -19,6 +19,7 @@ follows from them, a named constant the rest, its unit and reason said. Own Pyth
 - MAGIC_UNSAID: a named number nothing tells of: no comment on its line or over its block, no docstring under it, its
   name in no docstring of its module or class - and no meaning its value itself tells: one of mathematics' (MATHS),
   the next of an enumeration, a colour of three bytes, a character's code;
+- MAGIC_CODE: a whole number past one that `==`, `!=` or a `case` tells a code by, no count's (tools/dev/bare_codes.py);
 - MAGIC_UNREAD: a text that is no Python or no TOML, which none of these could read.
 
 The meta-compiler's own files (SOLVERS) are definitions: their numbers stand where the numbers belong.
@@ -37,7 +38,7 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs, known_numbers, magic_audit, misra, power10, token_budget
+from tools.dev import bare_codes, blobs, known_numbers, magic_audit, misra, power10, token_budget
 
 ENDS = ('.py', '.c', '.h', '.toml')
 #: A string that is a file's name, an absolute path, an address, a port or an environment's variable of ours, whole; an
@@ -208,6 +209,7 @@ def _python(path, text):
     arguments = _arguments(tree)
     stated = {id(n) for call in arguments for n in ast.walk(call)}
     hits, named = _numbers(path, text, arguments) + _in_functions(tree, stated) + _in_scripts(tree, stated), []
+    hits += [['MAGIC_CODE', line, what] for line, what in bare_codes.of_python(tree, lines)]
     for level in [tree] + [n for n in magic_audit.level(tree.body) if isinstance(n, ast.ClassDef)]:
         told, laid = _constants(level, _words_of(tree, level), lines)
         hits, named = hits + told, named + laid
@@ -242,7 +244,7 @@ def _macro_unsaid(lines, at):
 
 def _c(path, text):
     hits = [['MAGIC_NUMBER', line, '%r' % value] for _p, line, _scope, value in magic_audit.scan_c(path, text)
-            if not _maths(abs(value))]
+            if not _maths(abs(value))] + [['MAGIC_CODE', line, what] for line, what in bare_codes.of_c(text)]
     lines, named, last = text.splitlines(), [], math.nan
     for at, line in enumerate(lines, 1):
         got = DEFINED.match(line)
@@ -325,7 +327,8 @@ def grown(now, before):
 
 def _judged(refs):
     trees = [{p: b for p, b in blobs.listed(ref, ENDS, '.').items() if owned(p)} for ref in refs]
-    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__, known_numbers.__file__, power10.__file__], read, trees)]
+    rules = [m.__file__ for m in (bare_codes, magic_audit, known_numbers, power10)]
+    return [judged(reads) for reads in blobs.read('magic_static', [__file__] + rules, read, trees)]
 
 
 def staged_hits():

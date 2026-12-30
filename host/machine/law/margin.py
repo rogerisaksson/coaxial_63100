@@ -244,17 +244,22 @@ def before_drive(g):
     return slot, turn, tau_in, d, sign, phase_t, s_in
 
 
+def _turn_taken(m, prev_slot, prev_turn, g):
+    """A turn's window taken, and with the last of them the loop's margin read and its gains rolled back by it."""
+    m['taken'][prev_slot][prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
+    taken = m['taken'][prev_slot]
+    if all(x is not None for x in taken):
+        got = read({'taken': taken})
+        m['got'][m['names'][prev_slot]] = got
+        m['taken'][prev_slot] = [None] * len(HZ)
+        kd_n, gam_n = derated(got)
+        roll_back(g, min(m['kd'], kd_n), min(m['gamma'], gam_n))
+
+
 def _commit_turn(m, g, prev_slot, prev_turn):
     """Record finished turn phasors and monotonically roll back `K_d`, `wo`, and `gamma` once a sweep completes."""
     if prev_slot >= 0 and prev_turn >= 0 and m['window'] == 'filling':
-        m['taken'][prev_slot][prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
-        taken = m['taken'][prev_slot]
-        if all(x is not None for x in taken):
-            got = read({'taken': taken})
-            m['got'][m['names'][prev_slot]] = got
-            m['taken'][prev_slot] = [None] * len(HZ)
-            kd_n, gam_n = derated(got)
-            roll_back(g, min(m['kd'], kd_n), min(m['gamma'], gam_n))
+        _turn_taken(m, prev_slot, prev_turn, g)
     m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'empty'
 
 
@@ -300,32 +305,38 @@ def _record_ring(m, g, active_slot, active_turn, d):
     m['count'] += 1
 
 
+def _turn_summed(g, m, fed, dt):
+    """The answer and what was put in (`fed`) summed over the turn's Hann window."""
+    slot, turn, _tau_in, d, sign, phase_t, s_in = fed
+    u = float(g['world'].motor[m['j'][slot]])
+    du, dc = _differenced(m, slot, turn, u, u - d)
+    wf = HANN_WINS_S[turn]
+    if SETTLE_HALF_S <= s_in < SETTLE_HALF_S + wf:
+        s = s_in - SETTLE_HALF_S
+        w_h = sign * (0.5 - 0.5 * libm.cos(math.tau * s / wf)) * (0.5 * dt / wf)
+        ang = math.tau * HZ[turn] * phase_t
+        co, si = libm.cos(ang) * w_h, -libm.sin(ang) * w_h
+        m['u'][0] += du * co
+        m['u'][1] += du * si
+        m['c'][0] += dc * co
+        m['c'][1] += dc * si
+        m['window'] = 'filling'
+
+
 def after_advance(g, dt, fed):
     """Update the live phase-margin monitor on `g` right after `world.advance()`, `fed` what `before_drive`
     gave this pass. A turn's Hann windows are empty, filling, or spoilt by a pass nothing was fed in."""
     m = g.get('margin')
     if m is None or not m['names']:
         return
+    if fed is None and m['window'] == 'filling':
+        m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'spoilt'
     if fed is None:
-        if m['window'] == 'filling':
-            m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'spoilt'
         _record_ring(m, g, -1, -1, 0.0)
         return
-    slot, turn, tau_in, d, sign, phase_t, s_in = fed
+    slot, turn, tau_in, d = fed[:4]
     if slot != m['slot'] or turn != m['turn']:
         _enter_turn(m, g, slot, turn, tau_in, dt)
     if m['window'] != 'spoilt':
-        u = float(g['world'].motor[m['j'][slot]])
-        du, dc = _differenced(m, slot, turn, u, u - d)
-        wf = HANN_WINS_S[turn]
-        if SETTLE_HALF_S <= s_in < SETTLE_HALF_S + wf:
-            s = s_in - SETTLE_HALF_S
-            w_h = sign * (0.5 - 0.5 * libm.cos(math.tau * s / wf)) * (0.5 * dt / wf)
-            ang = math.tau * HZ[turn] * phase_t
-            co, si = libm.cos(ang) * w_h, -libm.sin(ang) * w_h
-            m['u'][0] += du * co
-            m['u'][1] += du * si
-            m['c'][0] += dc * co
-            m['c'][1] += dc * si
-            m['window'] = 'filling'
+        _turn_summed(g, m, fed, dt)
     _record_ring(m, g, slot, turn, d)

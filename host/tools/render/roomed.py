@@ -156,7 +156,7 @@ def outline(mask, origin, h, seed, tol=None):
     not free out; None where no free region holds `seed`."""
     import numpy as np
     import contourpy
-    from tools.render import csg
+    from tools.render import csg_flat
     tol = h if tol is None else tol
     pad = np.pad(np.asarray(mask, float), 1)
     us = origin[0] + (np.arange(pad.shape[0]) - 0.5) * h
@@ -177,8 +177,8 @@ def outline(mask, origin, h, seed, tol=None):
     outer = min(held, key=area)
     holes = [lp for lp in loops if lp is not outer and not inside(lp, seed) and inside(outer, lp[0])
              and len(simple(lp)) >= 3]
-    return (csg.inset2d(csg.oriented(simple(outer), ccw=True), tol),
-            [csg.inset2d(csg.oriented(simple(lp), ccw=False), tol, outer=False) for lp in holes])
+    return (csg_flat.inset2d(csg_flat.oriented(simple(outer), ccw=True), tol),
+            [csg_flat.inset2d(csg_flat.oriented(simple(lp), ccw=False), tol, outer=False) for lp in holes])
 
 
 def _held(loop, shape, origin, h):

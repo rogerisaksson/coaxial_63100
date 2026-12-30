@@ -4,7 +4,7 @@
     python -m machine.texts.says         # the catalog served as JSON
 
 A row's kind and its source: 'errand' walks to a thing (`dock.docks`, what affords it
-`furniture.GOES`); 'stunt' plays a suite patch where the robot stands (`maneuver.PLAYED`, the furniture
+`furniture_boxes.GOES`); 'stunt' plays a suite patch where the robot stands (`maneuver.PLAYED`, the furniture
 its eyes see its seat); 'gait' a stream of the robot's texts; 'behavior' any other text of the robot's
 gym (`sprung.entries`, its phases); 'take' a mocap take said at its beats (`machine.texts.takes`); 'word' the
 loop's own command vocabulary (`sprung.HEARD`); 'program' the page's own (`tour.HouseTour`). A row's `said` is
@@ -43,10 +43,10 @@ def _comments():
 
 def _errands(docks):
     """The rows of the errands the robot walks to a dock."""
-    from machine.way import furniture
+    from machine.way import furniture_boxes
     rows = []
     for sc in docks:
-        affords, _itself, faces = furniture.GOES.get(sc, furniture.NONE)
+        affords, _itself, faces = furniture_boxes.GOES.get(sc, furniture_boxes.NONE)
         doc = (affords.__doc__ or '').strip().split('\n')[0]
         rows.append({'op': sc, 'kind': 'errand', 'command': {'say': sc}, 'optional': {'at': 'the (x, z) of the thing meant'},
                      'affords': affords.__name__, 'faces': faces.__name__, 'source': 'dock.docks',

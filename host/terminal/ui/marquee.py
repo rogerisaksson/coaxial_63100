@@ -89,10 +89,11 @@ def style_of(fg, bg):
     if fg is None and bg is None:
         return None
     got = STYLES.get((fg, bg))
-    if got is None:
-        if len(STYLES) >= SGR_KEPT:
-            _evict_one(STYLES)
-        got = STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
+    if got is not None:
+        return got
+    if len(STYLES) >= SGR_KEPT:
+        _evict_one(STYLES)
+    got = STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
     return got
 
 
@@ -119,19 +120,23 @@ def _sgr_effect(params):
     codes = [int(c) for c in params.split(';') if c] or [0]
     j = 0
     while j < len(codes):
-        if codes[j] == 0:
-            fg, bg, took = None, None, 1
-        else:
-            got = _sgr_colour(codes, j)
-            if got is None:
-                return False
-            colour, background, took = got
-            if background:
-                bg = colour
-            else:
-                fg = colour
+        reset = codes[j] == 0
+        got = (None, False, 1) if reset else _sgr_colour(codes, j)
+        if got is None:
+            return False
+        colour, background, took = got
+        bg = colour if reset or background else bg
+        fg = colour if reset or not background else fg
         j += took
     return fg, bg
+
+
+def _sgr_kept(params):
+    """What these parameters set, read once and kept, SGR_KEPT of them at the most."""
+    if len(_SGR_DONE) >= SGR_KEPT:
+        _evict_one(_SGR_DONE)
+    effect = _SGR_DONE[params] = _sgr_effect(params)
+    return effect
 
 
 def _runs_of(line):
@@ -143,18 +148,16 @@ def _runs_of(line):
     style = None
     for i in range(0, len(pieces), 2):
         text = pieces[i]
+        if text and '\x1b' in text:
+            return None
         if text:
-            if '\x1b' in text:
-                return None
             runs.append((text, style))
         if i + 1 == len(pieces):
             break
         params = pieces[i + 1]
         effect = _SGR_DONE.get(params)
         if effect is None:
-            if len(_SGR_DONE) >= SGR_KEPT:
-                _evict_one(_SGR_DONE)
-            effect = _SGR_DONE[params] = _sgr_effect(params)
+            effect = _sgr_kept(params)
         if effect is False:
             return None
         new_fg, new_bg = effect
@@ -259,14 +262,15 @@ def laid_fast(art):
 def _packed_pair(k):
     """The (foreground, background) the packed key `k` holds, kept."""
     pair = _PACKED_COLOR.get(k)
-    if pair is None:
-        fg, bg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255), None
-        if k >= 1 << 24:
-            b = (k >> 24) - 1
-            bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
-        if len(_PACKED_COLOR) >= SGR_KEPT:
-            _evict_one(_PACKED_COLOR)
-        pair = _PACKED_COLOR[k] = (fg, bg)
+    if pair is not None:
+        return pair
+    fg, bg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255), None
+    if k >= 1 << 24:
+        b = (k >> 24) - 1
+        bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
+    if len(_PACKED_COLOR) >= SGR_KEPT:
+        _evict_one(_PACKED_COLOR)
+    pair = _PACKED_COLOR[k] = (fg, bg)
     return pair
 
 
@@ -395,10 +399,11 @@ class Marquee:
         at = slide(extra) if extra > 0 else 0
         newline = Segment.line()
         for line, wide in zip(self.lines, self.widths):
-            if isinstance(line, Text):
-                if at or wide > width:
-                    line = line[at:at + width]
-                    line.no_wrap, line.overflow = True, 'crop'
+            told = isinstance(line, Text)
+            if told and (at or wide > width):
+                line = line[at:at + width]
+                line.no_wrap, line.overflow = True, 'crop'
+            if told:
                 yield line
                 continue
             if at or wide > width:

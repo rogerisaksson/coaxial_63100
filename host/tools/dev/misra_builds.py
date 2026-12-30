@@ -135,7 +135,7 @@ def hosts():
     their harnesses - in the folders' order (sources None: those no build before it names); the variants the
     robot's loop runs, se3's in single and wbc_libm's far only. Python's, numpy's and MuJoCo's headers read."""
     import numpy
-    from tools.cores import fakeboard, held, native, se3
+    from tools.cores import fakeboard, held, native_library, se3
     fast = list(build.FAST)
     first = ['--include=' + rel(fast.pop(fast.index('-include') + 1), REPO)] if '-include' in fast else []
     flags, mj = ['-std=c11'] + [f for f in fast if f != '-include'], mujoco_built.headers()
@@ -149,7 +149,7 @@ def hosts():
     cores = [rel(p, REPO) for p in leak_audit.C_INCLUDES]
     return [made(name, [], frozenset(rel(p, REPO) for p in m.SOURCES), [rel(p, REPO) for p in m.INCLUDES],
                  getattr(m, 'EXTRA', ()))
-            for name, m in (('native', native), ('fake', fakeboard))] + [
+            for name, m in (('native', native_library), ('fake', fakeboard))] + [
         made('cores', [], None, cores),
         made('se3-single', [f[2:] for f in se3.built(single=True) if f.startswith('-D')],
              frozenset(rel(p, REPO) for p in se3.SOURCES), cores),
@@ -196,10 +196,9 @@ def predefine():
         f.write('\n'.join(lines + ['}', '']))
 
 
-if __name__ == '__main__':
-    if sys.argv[1:] == ['--predefine']:
-        predefine()
-        print('misra_builds: %s laid' % rel(PREDEFINED, REPO))
+if __name__ == '__main__' and sys.argv[1:] == ['--predefine']:
+    predefine()
+    print('misra_builds: %s laid' % rel(PREDEFINED, REPO))
 
 
 def reads(bs, mine):

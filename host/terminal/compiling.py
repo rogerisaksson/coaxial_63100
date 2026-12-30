@@ -190,20 +190,21 @@ def stop():
         RUN[0], ITS[0] = None, ()
         for m in its:
             STATE.pop(m, None)
-    if run is not None:
-        if run.poll() is None:
-            from tools.dev import focus
-            focus.kill_tree(run.pid)
-            try:
-                run.kill()
-            except OSError:
-                pass
-        if run.stdout is not None:
-            try:
-                run.stdout.close()
-            except OSError:
-                pass
+    if run is None:
+        return
+    if run.poll() is None:
+        from tools.dev import focus
+        focus.kill_tree(run.pid)
         try:
-            run.wait(timeout=_STOP_WAIT_S)
-        except (OSError, subprocess.TimeoutExpired):
+            run.kill()
+        except OSError:
             pass
+    if run.stdout is not None:
+        try:
+            run.stdout.close()
+        except OSError:
+            pass
+    try:
+        run.wait(timeout=_STOP_WAIT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        pass

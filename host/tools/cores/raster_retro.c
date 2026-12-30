@@ -118,10 +118,7 @@ static void rr_trail_put(int cap, const int32_t *px_buf, const int32_t *py_buf, 
       const size_t   cc = (size_t)ux;
       const size_t idx = (rr * (size_t)w_cells) + cc;
       bits[idx] |= BBIT[(uint32_t)ix & 1u][(uint32_t)iy & 3u];
-      if (lv > decay_lvl[idx])
-      {
-        decay_lvl[idx] = lv;
-      }
+      decay_lvl[idx] = (lv > decay_lvl[idx]) ? lv : decay_lvl[idx];
     }
   }
 }
@@ -205,57 +202,54 @@ static inline void rr_flir_out(int base, int n, const double *restrict depth, co
 void rs_flir_grade(const double *restrict depth, uint8_t *restrict rgba, int n_px,
                    double peak_c, double ambient_c)
 {
-  if (n_px > 0)
+  const double span_d = ((peak_c - ambient_c) > 1.0) ? (peak_c - ambient_c) : 1.0;
+  const float  hot_boost = rr_clamp01f((float)span_d * (1.0f / RR_FLIR_SPAN_C));
+  const float  warm_k = RR_HEAT_WARM + (RR_HEAT_WARM_HOT * hot_boost);
+  const float  lum_k = RR_HEAT_LIGHT + (RR_HEAT_LIGHT_HOT * hot_boost);
+  float        r_in[64];
+  float        g_in[64];
+  float        b_in[64];
+  float        r_out[64];
+  float        g_out[64];
+  float        b_out[64];
+  for (int base = 0; base < n_px; base += 64)
   {
-    const double span_d = ((peak_c - ambient_c) > 1.0) ? (peak_c - ambient_c) : 1.0;
-    const float  hot_boost = rr_clamp01f((float)span_d * (1.0f / RR_FLIR_SPAN_C));
-    const float  warm_k = RR_HEAT_WARM + (RR_HEAT_WARM_HOT * hot_boost);
-    const float  lum_k = RR_HEAT_LIGHT + (RR_HEAT_LIGHT_HOT * hot_boost);
-    float        r_in[64];
-    float        g_in[64];
-    float        b_in[64];
-    float        r_out[64];
-    float        g_out[64];
-    float        b_out[64];
-    for (int base = 0; base < n_px; base += 64)
+    const int n = ((n_px - base) < 64) ? (n_px - base) : 64;
+    int       any = 0;
+    for (int j = 0; j < n; j++)
     {
-      const int n = ((n_px - base) < 64) ? (n_px - base) : 64;
-      int       any = 0;
-      for (int j = 0; j < n; j++)
-      {
-        any |= (depth[base + j] > 0.0) ? 1 : 0;
-      }
-      if (any == 0)
-      {
-        continue;
-      }
-      for (int j = 0; j < n; j++)
-      {
-        const size_t o = ((size_t)base + (size_t)j) * 4u;
-        r_in[j] = (float)rgba[o] * (1.0f / 255.0f);
-        g_in[j] = (float)rgba[o + 1u] * (1.0f / 255.0f);
-        b_in[j] = (float)rgba[o + 2u] * (1.0f / 255.0f);
-      }
-      for (int j = 0; j < n; j++)
-      {
-        const float lum = ((0.299f * r_in[j]) + (0.587f * g_in[j])) + (0.114f * b_in[j]);
-        const float warm_raw = ((r_in[j] - b_in[j]) * RR_WARM_RB) + ((r_in[j] - g_in[j]) * RR_WARM_RG);
-        const float warm = (warm_raw > 0.0f) ? warm_raw : 0.0f;
-        const float heat = rr_clamp01f((RR_HEAT + (lum_k * lum)) + (warm * warm_k));
-        const float t0 = rr_clamp01f(heat * (1.0f / RR_FLIR_LONG));
-        const float t1 = rr_clamp01f((heat - RR_FLIR_AT1) * (1.0f / RR_FLIR_LONG));
-        const float t2 = rr_clamp01f((heat - RR_FLIR_AT2) * (1.0f / RR_FLIR_LONG2));
-        const float t3 = rr_clamp01f((heat - RR_FLIR_AT3) * (1.0f / RR_FLIR_LONG3));
-        const float fr = (((RR_RED_COLD + (RR_RED0 * t0)) + (RR_RED1 * t1)) + (RR_RED2 * t2)) + (RR_RED3 * t3);
-        const float fg = (((RR_GREEN_COLD + (RR_GREEN0 * t0)) + (RR_GREEN1 * t1)) + (RR_GREEN2 * t2))
-                         + (RR_GREEN3 * t3);
-        const float fb = (((RR_BLUE_COLD + (RR_BLUE0 * t0)) - (RR_BLUE1 * t1)) - (RR_BLUE2 * t2)) + (RR_BLUE3 * t3);
-        r_out[j] = (fr < 0.0f) ? 0.0f : ((fr > 255.0f) ? 255.0f : fr);
-        g_out[j] = (fg < 0.0f) ? 0.0f : ((fg > 255.0f) ? 255.0f : fg);
-        b_out[j] = (fb < 0.0f) ? 0.0f : ((fb > 255.0f) ? 255.0f : fb);
-      }
-      rr_flir_out(base, n, depth, r_out, g_out, b_out, rgba);
+      any |= (depth[base + j] > 0.0) ? 1 : 0;
     }
+    if (any == 0)
+    {
+      continue;
+    }
+    for (int j = 0; j < n; j++)
+    {
+      const size_t o = ((size_t)base + (size_t)j) * 4u;
+      r_in[j] = (float)rgba[o] * (1.0f / 255.0f);
+      g_in[j] = (float)rgba[o + 1u] * (1.0f / 255.0f);
+      b_in[j] = (float)rgba[o + 2u] * (1.0f / 255.0f);
+    }
+    for (int j = 0; j < n; j++)
+    {
+      const float lum = ((0.299f * r_in[j]) + (0.587f * g_in[j])) + (0.114f * b_in[j]);
+      const float warm_raw = ((r_in[j] - b_in[j]) * RR_WARM_RB) + ((r_in[j] - g_in[j]) * RR_WARM_RG);
+      const float warm = (warm_raw > 0.0f) ? warm_raw : 0.0f;
+      const float heat = rr_clamp01f((RR_HEAT + (lum_k * lum)) + (warm * warm_k));
+      const float t0 = rr_clamp01f(heat * (1.0f / RR_FLIR_LONG));
+      const float t1 = rr_clamp01f((heat - RR_FLIR_AT1) * (1.0f / RR_FLIR_LONG));
+      const float t2 = rr_clamp01f((heat - RR_FLIR_AT2) * (1.0f / RR_FLIR_LONG2));
+      const float t3 = rr_clamp01f((heat - RR_FLIR_AT3) * (1.0f / RR_FLIR_LONG3));
+      const float fr = (((RR_RED_COLD + (RR_RED0 * t0)) + (RR_RED1 * t1)) + (RR_RED2 * t2)) + (RR_RED3 * t3);
+      const float fg = (((RR_GREEN_COLD + (RR_GREEN0 * t0)) + (RR_GREEN1 * t1)) + (RR_GREEN2 * t2))
+                       + (RR_GREEN3 * t3);
+      const float fb = (((RR_BLUE_COLD + (RR_BLUE0 * t0)) - (RR_BLUE1 * t1)) - (RR_BLUE2 * t2)) + (RR_BLUE3 * t3);
+      r_out[j] = (fr < 0.0f) ? 0.0f : ((fr > 255.0f) ? 255.0f : fr);
+      g_out[j] = (fg < 0.0f) ? 0.0f : ((fg > 255.0f) ? 255.0f : fg);
+      b_out[j] = (fb < 0.0f) ? 0.0f : ((fb > 255.0f) ? 255.0f : fb);
+    }
+    rr_flir_out(base, n, depth, r_out, g_out, b_out, rgba);
   }
 }
 

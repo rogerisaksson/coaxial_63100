@@ -9,6 +9,7 @@
  * and raster_win.c draw the same surface. First a material word's flags, over its 24 bits of colour: lit.PAINTED,
  * WOVEN, TWILL, HARD, GLOW and WORN. */
 #define RL_PAINTED ((uint32_t)1u << 24u)
+#define RL_CORE 3u                  /* lit.CORE: a light's own face, no lamp on it */
 #define RL_WOVEN ((uint32_t)1u << 25u)
 #define RL_TWILL ((uint32_t)1u << 27u)
 #define RL_HARD ((uint32_t)1u << 28u)

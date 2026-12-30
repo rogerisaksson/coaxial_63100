@@ -183,8 +183,9 @@ def facets(path, divisions=GRID):
     """(positions, indices, normals) for the model at `path`."""
     stamp = (path, divisions, stamped.signed(path))
     got = _FACETS.get(stamp)
-    if got is None:
-        if len(_FACETS) >= 16:
-            _FACETS.clear()
-        got = _FACETS[stamp] = clustered(loaded(path), divisions)
+    if got is not None:
+        return got
+    if len(_FACETS) >= 16:
+        _FACETS.clear()
+    got = _FACETS[stamp] = clustered(loaded(path), divisions)
     return got

@@ -66,6 +66,8 @@ DEV = (
     ('host/tools/dev/stacked',                 (DEPENDS, MIRRORS, STRUCTURE)),
     ('host/tools/dev/power10.py',              (DEPENDS, STRUCTURE)),
     ('host/tools/dev/measured.py',             (DEPENDS, STRUCTURE)),
+    ('host/tools/dev/moves.py',                (DEPENDS, STRUCTURE)),
+    ('host/tools/dev/bare_codes.py',           (DEPENDS, STRUCTURE)),
     ('host/tools/dev/known_numbers.py',        (DEPENDS, STRUCTURE)),
     ('host/tools/dev/magic_',                  (DEPENDS, MIRRORS, STRUCTURE)),
     ('host/tools/dev/once.py',                 (DEPENDS, MIRRORS, STRUCTURE)),

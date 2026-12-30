@@ -158,8 +158,9 @@ static int32_t ru_nearest(const double *restrict box, const int32_t *restrict st
   for (int z = low[2]; z <= high[2]; z++)
   {
     const double up = ru_aside(box, 2, z, at[2]);
+    const int    last = (up < nearest) ? high[1] : (low[1] - 1);   /* a layer as far off as the nearest has none nearer */
 
-    for (int y = low[1]; (up < nearest) && (y <= high[1]); y++)
+    for (int y = low[1]; y <= last; y++)
     {
       if ((up + ru_aside(box, 1, y, at[1])) < nearest)
       {
@@ -182,6 +183,45 @@ static inline double ru_kept(double square, double most)
   return (near > 0.0) ? ((near < 1.0) ? near : 1.0) : 0.0;
 }
 
+/* Corner `i` moved on by what it lacks of its gap over the corner `found`, that kept as the one asked last. */
+static int32_t ru_held(const double *restrict over, int32_t found, const double *restrict way, const double at[3],
+                       const double *p, const double *restrict let_go, const double *restrict gap, int i, double *d,
+                       int32_t *restrict near)
+{
+  const double *o = &over[(size_t)found * 3u];
+  const double *w = &way[(size_t)found * 3u];
+  const double  from[3] = {at[0] - o[0], at[1] - o[1], at[2] - o[2]};
+  const double  before[3] = {p[0] - o[0], p[1] - o[1], p[2] - o[2]};
+  const double  out = ru_dot(from, w);
+  const double  lay = ru_dot(before, w);
+  const double  held = ru_kept(ru_dot(from, from) - (out * out), let_go[0]) * ((lay > 0.0) ? ru_kept(lay * lay, let_go[1]) : 1.0);
+  const double  in = ((out + gap[i]) > 0.0) ? (held * (out + gap[i])) : 0.0;
+
+  d[0] -= in * w[0];
+  d[1] -= in * w[1];
+  d[2] -= in * w[2];
+  int32_t last = found;
+
+  near[i] = found;
+  return last;
+}
+
+/* Corner `i` moved on over the nearest corner under it, where one is. */
+static int32_t ru_held_near(const double *p, double *d, const double *restrict let_go, const double *restrict over,
+                            int32_t *restrict near, int i, const double *restrict box, const int32_t *restrict starts,
+                            const int32_t *restrict order, const double *restrict laid, const double *restrict way,
+                            const double *restrict gap, int32_t last)
+{
+  const double at[3] = {p[0] + d[0], p[1] + d[1], p[2] + d[2]};
+  double       least = let_go[1] * let_go[1];
+  int32_t      found = -1;
+
+  found = (ru_among(1, &over[(size_t)last * 3u], at, &least) >= 0) ? last : found;
+  found = (ru_among(1, &over[(size_t)near[i] * 3u], at, &least) >= 0) ? near[i] : found;
+  found = ru_nearest(box, starts, order, laid, at, least, found);
+  return (found >= 0) ? ru_held(over, found, way, at, p, let_go, gap, i, d, near) : last;
+}
+
 /** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it lies its `gap` within the corner of `over` nearest
  * it, along the way that one faces (`way`). Let go (`let_go`) as it lies so far past that corner along the cloth, beyond its hem, and as it
  * lay so far out of it before it was moved. After the `first` round one that has not moved lies as it lay, and is not asked again. The
@@ -200,30 +240,7 @@ void rs_under_held(int n, int first, const int32_t *restrict corner, const doubl
 
     if ((first != 0) || (ru_dot(d, d) > 0.0))
     {
-      const double at[3] = {p[0] + d[0], p[1] + d[1], p[2] + d[2]};
-      double       least = let_go[1] * let_go[1];
-      int32_t      found = -1;
-
-      found = (ru_among(1, &over[(size_t)last * 3u], at, &least) >= 0) ? last : found;
-      found = (ru_among(1, &over[(size_t)near[i] * 3u], at, &least) >= 0) ? near[i] : found;
-      found = ru_nearest(box, starts, order, laid, at, least, found);
-      if (found >= 0)
-      {
-        const double *o = &over[(size_t)found * 3u];
-        const double *w = &way[(size_t)found * 3u];
-        const double  from[3] = {at[0] - o[0], at[1] - o[1], at[2] - o[2]};
-        const double  before[3] = {p[0] - o[0], p[1] - o[1], p[2] - o[2]};
-        const double  out = ru_dot(from, w);
-        const double  lay = ru_dot(before, w);
-        const double  held = ru_kept(ru_dot(from, from) - (out * out), let_go[0]) * ((lay > 0.0) ? ru_kept(lay * lay, let_go[1]) : 1.0);
-        const double  in = ((out + gap[i]) > 0.0) ? (held * (out + gap[i])) : 0.0;
-
-        d[0] -= in * w[0];
-        d[1] -= in * w[1];
-        d[2] -= in * w[2];
-        last = found;
-        near[i] = found;
-      }
+      last = ru_held_near(p, d, let_go, over, near, i, box, starts, order, laid, way, gap, last);
     }
   }
 }
@@ -311,6 +328,34 @@ static inline int ru_through(int n, const double *restrict faces, const double *
   return found;
 }
 
+/* A corner `in` short of clear moved out: along the cloth's own way where that is not much farther, else through the
+   face. */
+static void ru_cleared(double by, double lift, double in, double *d, const double *u, const double *w)
+{
+  const bool lifted = by < (lift * in);
+
+  d[0] += lifted ? (by * u[0]) : (in * w[0]);
+  d[1] += lifted ? (by * u[1]) : (in * w[1]);
+  d[2] += lifted ? (by * u[2]) : (in * w[2]);
+}
+
+/* Corner `i` found inside the shell taken out of it, the face it goes by kept. */
+static void ru_cleared_through(const int32_t *starts, const int32_t *shell, int i, const double *own,
+                               const double at[3], const double *u, const double *restrict clear,
+                               int32_t *restrict face, double lift, double *d)
+{
+  double        by = 0.0;
+  const int     found = ru_through(starts[shell[i] + 1] - starts[shell[i]], own, at, u, clear[i], &by);
+  const double *w = &own[(size_t)found * 4u];
+  const double  in = clear[i] - ru_off(w, at);
+
+  face[i] = found;
+  if (in > 0.0)
+  {
+    ru_cleared(by, lift, in, d, u, w);
+  }
+}
+
 /** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it stands `clear` of a `shell` it hangs on: `n` pairs of the
  * two, in turn. A shell is convex, its `faces` from its `starts` on: the way each faces and how far in it lies. A corner goes out along the
  * way the cloth faces there (`way`), as cloth is lifted: each through the face it lay nearest, those either side of an edge parted and the
@@ -332,20 +377,7 @@ void rs_under_cleared(int n, int first, double lift, const int32_t *restrict cor
 
     if (asked && (ru_off(&own[(size_t)face[i] * 4u], at) < clear[i]))
     {
-      double        by = 0.0;
-      const int     found = ru_through(starts[shell[i] + 1] - starts[shell[i]], own, at, u, clear[i], &by);
-      const double *w = &own[(size_t)found * 4u];
-      const double  in = clear[i] - ru_off(w, at);
-
-      face[i] = found;
-      if (in > 0.0)
-      {
-        const bool lifted = by < (lift * in);
-
-        d[0] += lifted ? (by * u[0]) : (in * w[0]);
-        d[1] += lifted ? (by * u[1]) : (in * w[1]);
-        d[2] += lifted ? (by * u[2]) : (in * w[2]);
-      }
+      ru_cleared_through(starts, shell, i, own, at, u, clear, face, lift, d);
     }
   }
 }

@@ -125,6 +125,28 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
   }
 }
 
+/* Stretch `a` of the block heard into `out`, the ear used to it as it goes: how loud the block is with it. */
+static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double seconds, float *out, double heard)
+{
+  const bool   first = (e->begun == 0U) && (a == 0U);
+  const double part = (double)(a + 1U) / (double)SD_STRETCHES;
+  const double least = e->air[SD_A_LEAST] * e->air[SD_A_LEAST];
+  const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
+  const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
+  e->from = SD_STRETCH * a;
+  sd_hissed(e);
+  sd_stretch(e, a + 1U, seconds, first);
+  e->at += SD_STRETCH;
+  if (first)
+  {
+    sd_settled(e);
+  }
+  const double square = sd_headphones(e, a + 1U, e->ear.gain, next, &out[2U * SD_STRETCH * a]);
+  e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->ear.level);
+  e->ear.gain = next;
+  return heard + (square / (double)SD_STRETCHES);
+}
+
 /** A block heard between the craft's times `t0` and `t1` by an ear that goes from `ears` to `ears + 9` (its place, its right
     hand's way, its speed), faded to `fade` by its end, into `out` (left and right a sample): how loud it was there, dB(A).
     The ear gets used to a louder sound soon and to a quieter one slowly, by half of either in dB. */
@@ -137,23 +159,7 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
     sd_ended(e, t0, t1, ears);
     for (uint32_t a = 0U; a < SD_STRETCHES; a++)
     {
-      const bool   first = (e->begun == 0U) && (a == 0U);
-      const double part = (double)(a + 1U) / (double)SD_STRETCHES;
-      const double least = e->air[SD_A_LEAST] * e->air[SD_A_LEAST];
-      const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
-      const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
-      e->from = SD_STRETCH * a;
-      sd_hissed(e);
-      sd_stretch(e, a + 1U, seconds, first);
-      e->at += SD_STRETCH;
-      if (first)
-      {
-        sd_settled(e);
-      }
-      const double square = sd_headphones(e, a + 1U, e->ear.gain, next, &out[2U * SD_STRETCH * a]);
-      heard += square / (double)SD_STRETCHES;
-      e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->ear.level);
-      e->ear.gain = next;
+      heard = sd_block_stretch(e, a, fade, seconds, out, heard);
     }
     e->begun = 1U;
     e->ear.fade = fade;

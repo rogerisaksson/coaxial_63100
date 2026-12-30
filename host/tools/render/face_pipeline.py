@@ -111,6 +111,19 @@ def apply_profile(profile):
 HEADS_W, PANELS_W, SIDE_W = 0.55, 0.25, 0.20
 
 
+def _panels_scored(rd, pnames, pidx, panel_ious, p_mean):
+    """How well each panel's cells lie on those of the reference, their mean."""
+    p_vals = []
+    for pk, mr in rd['seg'].items():
+        ti = pnames.index(pk) + 1
+        mc = fr.fill_interior_holes(pidx == ti, fd.CELLS_PX) if pk in fd.HONEYCOMB_PARTS else (pidx == ti)
+        p_vals.append(float((mr & mc).sum() / max(1, (mr | mc).sum())))
+    if p_vals:
+        p_mean = float(sum(p_vals) / len(p_vals))
+        panel_ious.append(p_mean)
+    return p_mean
+
+
 def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
     """Fast GPU/CPU multi-view head silhouette IoU + optional panel IoU objective."""
     pos_id, mat_id = fcv.stack_groups(grps)
@@ -135,14 +148,7 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
         head_ious.append(h_iou)
         p_mean = h_iou
         if need_p and pidx is not None:
-            p_vals = []
-            for pk, mr in rd['seg'].items():
-                ti = pnames.index(pk) + 1
-                mc = fr.fill_interior_holes(pidx == ti, fd.CELLS_PX) if pk in fd.HONEYCOMB_PARTS else (pidx == ti)
-                p_vals.append(float((mr & mc).sum() / max(1, (mr | mc).sum())))
-            if p_vals:
-                p_mean = float(sum(p_vals) / len(p_vals))
-                panel_ious.append(p_mean)
+            p_mean = _panels_scored(rd, pnames, pidx, panel_ious, p_mean)
         view_out[vn] = {'head_sil_iou': round(h_iou, 5), 'sil_xor_px': sil_xor, 'panel_iou': round(p_mean, 5)}
     mean_h = float(sum(head_ious) / max(1, len(head_ious)))
     mean_p = float(sum(panel_ious) / len(panel_ious)) if panel_ious else mean_h
@@ -150,6 +156,19 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
     score = HEADS_W * mean_h + PANELS_W * mean_p + SIDE_W * side_h
     return round(score, 6), {'score': round(score, 6), 'mean_head_sil_iou': round(mean_h, 5),
                              'mean_panel_iou': round(mean_p, 5), 'views': view_out}
+
+
+def _occiput_rebuilt(occ, pid, ht_v, delta):
+    """The plates of the back of the head, their panels reckoned once."""
+    if occ is None:
+        occ = fc.occipital_panels()
+    if pid == 'crown-occipital-plates':
+        mp = fc.mastoid_armor_plates()
+        ts = occ['occipital_upper_L'] + occ['occipital_upper_R'] + occ['occipital_lower_L'] + occ['occipital_lower_R'] + mp + fl.mirror_x(mp)
+        delta[pid] = fd.pack_id_group(pid, ts, ht_v)
+    else:
+        delta[pid] = fd.pack_id_group(pid, occ['occipital_nape_yoke'], ht_v)
+    return occ
 
 
 def _rebuild_dirty_pids(pids, fast_proxy=True):
@@ -161,14 +180,7 @@ def _rebuild_dirty_pids(pids, fast_proxy=True):
         if pid == 'crown-top-plates':
             delta[pid] = fd.pack_id_group(pid, fc.cranium_dome_plates(), ht_v)
         elif pid in ('crown-occipital-plates', 'crown-nape-yoke'):
-            if occ is None:
-                occ = fc.occipital_panels()
-            if pid == 'crown-occipital-plates':
-                mp = fc.mastoid_armor_plates()
-                ts = occ['occipital_upper_L'] + occ['occipital_upper_R'] + occ['occipital_lower_L'] + occ['occipital_lower_R'] + mp + fl.mirror_x(mp)
-                delta[pid] = fd.pack_id_group(pid, ts, ht_v)
-            else:
-                delta[pid] = fd.pack_id_group(pid, occ['occipital_nape_yoke'], ht_v)
+            occ = _occiput_rebuilt(occ, pid, ht_v, delta)
         else:
             fgrp.rebuild_single_group(delta, pid, fast_proxy=fast_proxy)
     return delta
@@ -195,8 +207,8 @@ def _cand_delta_worker(pack):
     ht_y = float(fl.anchors()[2][1])
     if 'crown-top-plates' in delta:
         cm = 1e3 * float(delta['crown-top-plates'][0][:, 1].max() - ht_y)
-        if not (CROWN_MIN <= cm <= CROWN_MAX):
-            return tag, cand, None
+    if 'crown-top-plates' in delta and not (CROWN_MIN <= cm <= CROWN_MAX):
+        return tag, cand, None
     if 'temple-hex-bezels' in delta and not (CRANIUM_MIN <= 1e3 * float(delta['temple-hex-bezels'][0][:, 0].max()) <= CRANIUM_MAX):
         return tag, cand, None
     if 'face-outer-cheeks' in delta and not (FACE_MIN <= 1e3 * float(delta['face-outer-cheeks'][0][:, 0].max()) <= FACE_MAX):
@@ -214,13 +226,14 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
         _r, cfg, _, _ = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
         ry, rx = np.nonzero(rfg[:h_cut])
         cy, cx = np.nonzero(cfg[:h_cut])
-        if len(rx) >= 100 and len(cx) >= 100:
-            dx, dy = float(rx.mean() - cx.mean()), float(ry.mean() - cy.mean())
-            if abs(dx) > 12.0 or abs(dy) > 12.0:
-                cd = list(out[pid])
-                cd[4] = round(float(cd[4]) + 0.75 * dx, 4)
-                cd[5] = round(float(cd[5]) + 0.75 * dy, 4)
-                out[pid] = cd
+        if len(rx) < 100 or len(cx) < 100:
+            continue
+        dx, dy = float(rx.mean() - cx.mean()), float(ry.mean() - cy.mean())
+        if abs(dx) > 12.0 or abs(dy) > 12.0:
+            cd = list(out[pid])
+            cd[4] = round(float(cd[4]) + 0.75 * dx, 4)
+            cd[5] = round(float(cd[5]) + 0.75 * dy, 4)
+            out[pid] = cd
     return {k: tuple(v) for k, v in out.items()}
 
 
@@ -343,13 +356,13 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='corexy_256',
     best_sc, best_info = score(base_grps)
     history: list[dict[str, Any]] = [{'stage': 'init', 'elapsed_s': since(), **best_info}]
 
-    if carve_rounds > 0 and all(v in refs for v in ('FRONT', 'SIDE', 'PERSP', 'BACK')):
-        carved = _hull_carved(refs, best, hull_data, loops, carve_rounds, score, best_sc + tol)
-        if carved is not None:
-            hull_data, hull_json, base_grps, best_sc, best_info = carved
-            history.append({'stage': 'hull_carve', 'elapsed_s': since(), **best_info})
-        else:
-            _activate(hull_json=hull_json)
+    carves = carve_rounds > 0 and all(v in refs for v in ('FRONT', 'SIDE', 'PERSP', 'BACK'))
+    carved = _hull_carved(refs, best, hull_data, loops, carve_rounds, score, best_sc + tol) if carves else None
+    if carved is not None:
+        hull_data, hull_json, base_grps, best_sc, best_info = carved
+        history.append({'stage': 'hull_carve', 'elapsed_s': since(), **best_info})
+    elif carves:
+        _activate(hull_json=hull_json)
 
     safe = dict(best), best_sc, best_info
     best, base_grps, best_sc, best_info = _run_stage2(

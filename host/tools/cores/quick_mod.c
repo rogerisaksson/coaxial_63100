@@ -5,6 +5,16 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* An array's first element's address where it is one of type number `num` in C's order, native; else None. */
+static PyObject *pointed_of(PyObject *o, long num)
+{
+  PyArrayObject *a = quick_as_arr(o);
+  const bool     laid = (PyArray_Check(o) != 0) && PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISNOTSWAPPED(a)
+                    && (PyArray_DESCR(a)->type_num == num);
+
+  return laid ? PyLong_FromVoidPtr(PyArray_DATA(a)) : Py_None;
+}
+
 /* pointed(a, type_num): `a`'s first element's address where it is an ndarray in C's order, native, of that type
  * number - a laid struct's pointer, `tools.cores.wbc.pointer`'s check and read at once -; else None. */
 static PyObject *pointed(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -15,18 +25,8 @@ static PyObject *pointed(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (n == 2)
   {
     const long num = PyLong_AsLong(args[1]);
-    if ((num != -1) || (PyErr_Occurred() == NULL))
-    {
-      out = Py_None;
-      if (PyArray_Check(args[0]) != 0)
-      {
-        PyArrayObject *a = quick_as_arr(args[0]);
-        if (PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISNOTSWAPPED(a) && (PyArray_DESCR(a)->type_num == num))
-        {
-          out = PyLong_FromVoidPtr(PyArray_DATA(a));
-        }
-      }
-    }
+
+    out = ((num != -1) || (PyErr_Occurred() == NULL)) ? pointed_of(args[0], num) : NULL;
   }
   else
   {
@@ -50,6 +50,50 @@ static bool row_fits(const PyArrayObject_fields *r, const PyArrayObject_fields *
          && (y->nd == 1) && (y->dimensions[0] == ny) && (t->nd == 1) && (t->dimensions[0] == ntau);
 }
 
+/* `y` and `t` copied side by side into row `idx` of `r`. */
+static PyObject *row_copied(const PyArrayObject_fields *r, Py_ssize_t idx, Py_ssize_t ny, const PyArrayObject_fields *y,
+                            Py_ssize_t ntau, const PyArrayObject_fields *t)
+{
+  char *dst = &r->data[(size_t)idx * (size_t)r->dimensions[1] * sizeof(double)];
+  if (ny > 0)
+  {
+    (void)memmove(dst, y->data, (size_t)ny * sizeof(double));
+  }
+  if (ntau > 0)
+  {
+    (void)memmove(&dst[(size_t)ny * sizeof(double)], t->data, (size_t)ntau * sizeof(double));
+  }
+  return Py_True;
+}
+
+/* Row args[1] laid from its two arrays: True, False where one is not as told - Python's. */
+static PyObject *row_laid(PyObject *const *args)
+{
+  PyObject                    *out = Py_False;
+  const Py_ssize_t            idx = PyLong_AsSsize_t(args[1]);
+  const Py_ssize_t            ny = PyLong_AsSsize_t(args[4]);
+  const Py_ssize_t            ntau = PyLong_AsSsize_t(args[5]);
+  const PyArrayObject_fields *r = quick_arr_fields(args[0]);
+  const PyArrayObject_fields *y = quick_arr_fields(args[2]);
+  const PyArrayObject_fields *t = quick_arr_fields(args[3]);
+  if ((PyErr_Occurred() != NULL) || (idx < 0) || (ny < 0) || (ntau < 0))
+  {
+    PyErr_Clear();
+  }
+  else if ((Py_TYPE(args[0]) == quick_ndarray) && (Py_TYPE(args[2]) == quick_ndarray)
+           && (Py_TYPE(args[3]) == quick_ndarray)
+           && plain_f64(r) && ((r->flags & NPY_ARRAY_WRITEABLE) != 0) && plain_f64(y) && plain_f64(t)
+           && row_fits(r, y, t, idx, ny, ntau))
+  {
+    out = row_copied(r, idx, ny, y, ntau, t);
+  }
+  else
+  {
+    /* not three such arrays: Python's */
+  }
+  return out;
+}
+
 /* row_put(rows, idx, y, tau, ny, ntau): copy contiguous float64 `y` and `tau` into `rows[idx]`. */
 static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
@@ -58,36 +102,7 @@ static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 6) && (quick_ndarray != NULL))
   {
-    const Py_ssize_t            idx = PyLong_AsSsize_t(args[1]);
-    const Py_ssize_t            ny = PyLong_AsSsize_t(args[4]);
-    const Py_ssize_t            ntau = PyLong_AsSsize_t(args[5]);
-    const PyArrayObject_fields *r = quick_arr_fields(args[0]);
-    const PyArrayObject_fields *y = quick_arr_fields(args[2]);
-    const PyArrayObject_fields *t = quick_arr_fields(args[3]);
-    if ((PyErr_Occurred() != NULL) || (idx < 0) || (ny < 0) || (ntau < 0))
-    {
-      PyErr_Clear();
-    }
-    else if ((Py_TYPE(args[0]) == quick_ndarray) && (Py_TYPE(args[2]) == quick_ndarray)
-             && (Py_TYPE(args[3]) == quick_ndarray)
-             && plain_f64(r) && ((r->flags & NPY_ARRAY_WRITEABLE) != 0) && plain_f64(y) && plain_f64(t)
-             && row_fits(r, y, t, idx, ny, ntau))
-    {
-      char *dst = &r->data[(size_t)idx * (size_t)r->dimensions[1] * sizeof(double)];
-      if (ny > 0)
-      {
-        (void)memmove(dst, y->data, (size_t)ny * sizeof(double));
-      }
-      if (ntau > 0)
-      {
-        (void)memmove(&dst[(size_t)ny * sizeof(double)], t->data, (size_t)ntau * sizeof(double));
-      }
-      out = Py_True;
-    }
-    else
-    {
-      /* not three such arrays: Python's */
-    }
+    out = row_laid(args);
   }
   return out;
 }

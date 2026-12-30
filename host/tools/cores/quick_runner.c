@@ -172,6 +172,38 @@ static bool past_block(const run_t *r, const leaf_t *l, npy_intp span)
   return (l->kind != GIVEN) && ((l->a < 0) || (span < 0) || (span > (r->total - l->a)));
 }
 
+/* Leaf `k` laid from its spec, held within its output block: 1, 0 with an error set. */
+static int leaf_laid(PyObject *leaves, Py_ssize_t k, run_t *r)
+{
+  int       laid = 1;
+  PyObject *spec = PyTuple_GET_ITEM(leaves, k);
+  PyObject *dims = PyTuple_GET_ITEM(spec, 3);
+  leaf_t   *l = &r->leaves[k];
+  npy_intp  span = 1; /* the leaf's doubles on the block, -1 where a length is negative */
+
+  l->kind = (int)PyLong_AsLong(PyTuple_GET_ITEM(spec, 0));
+  l->a = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 1));
+  l->k = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 2));
+  l->nd = (int)PyTuple_GET_SIZE(dims);
+  l->path = Py_NewRef(PyTuple_GET_ITEM(spec, 4));
+  if (l->nd > MAXD)
+  {
+    PyErr_SetString(PyExc_ValueError, "runner: a leaf of more dimensions than MAXD");
+    laid = 0;
+  }
+  for (int d = 0; (laid == 1) && (d < l->nd); d++)
+  {
+    l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
+    span = ((span < 0) || (l->dims[d] < 0)) ? -1 : (span * l->dims[d]);
+  }
+  if ((laid == 1) && past_block(r, l, span))
+  {
+    PyErr_SetString(PyExc_ValueError, "runner: a leaf past its output block");
+    laid = 0;
+  }
+  return laid;
+}
+
 /* The runner's leaves laid from their specs: 1, 0 with an error set, -1 out of memory (told once it is let go). */
 static int leaved(run_t *r, PyObject *leaves)
 {
@@ -189,31 +221,7 @@ static int leaved(run_t *r, PyObject *leaves)
     laid = 1;
     for (Py_ssize_t k = 0; (laid == 1) && (k < r->nleaves); k++)
     {
-      PyObject *spec = PyTuple_GET_ITEM(leaves, k);
-      PyObject *dims = PyTuple_GET_ITEM(spec, 3);
-      leaf_t   *l = &r->leaves[k];
-      npy_intp  span = 1; /* the leaf's doubles on the block, -1 where a length is negative */
-
-      l->kind = (int)PyLong_AsLong(PyTuple_GET_ITEM(spec, 0));
-      l->a = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 1));
-      l->k = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 2));
-      l->nd = (int)PyTuple_GET_SIZE(dims);
-      l->path = Py_NewRef(PyTuple_GET_ITEM(spec, 4));
-      if (l->nd > MAXD)
-      {
-        PyErr_SetString(PyExc_ValueError, "runner: a leaf of more dimensions than MAXD");
-        laid = 0;
-      }
-      for (int d = 0; (laid == 1) && (d < l->nd); d++)
-      {
-        l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
-        span = ((span < 0) || (l->dims[d] < 0)) ? -1 : (span * l->dims[d]);
-      }
-      if ((laid == 1) && past_block(r, l, span))
-      {
-        PyErr_SetString(PyExc_ValueError, "runner: a leaf past its output block");
-        laid = 0;
-      }
+      laid = leaf_laid(leaves, k, r);
     }
     laid = ((laid == 1) && (PyErr_Occurred() == NULL)) ? 1 : 0;
   }
@@ -254,6 +262,59 @@ static void runner_laid(run_t *r, PyObject *const *args, PyArrayObject *turns)
   r->last_name = PyUnicode_InternFromString("last");
 }
 
+/* The runner `laid`, tracked, on its run `r` as the arguments lay it: NULL, all of it let go, with an error. */
+static PyObject *runner_filled(runner_t *laid, run_t *r, PyObject *const *args, PyArrayObject *turns)
+{
+  int whole;
+
+  laid->r = r;
+  PyObject *runner = quick_as_obj(laid);
+
+  PyObject_GC_Track(runner);
+  runner_laid(r, args, turns);
+  whole = ((r->last_name != NULL) && blocked(r, args[BLOCKS])) ? leaved(r, args[LEAVES]) : 0;
+  if (whole != 1)
+  {
+    Py_DECREF(runner);
+    runner = (whole < 0) ? PyErr_NoMemory() : NULL;
+  }
+  return runner;
+}
+
+/* A runner of the run `r`: NULL, `r` let go, with an error. */
+static PyObject *runner_made(run_t *r, PyObject *const *args, PyArrayObject *turns)
+{
+  PyObject *runner = NULL;
+  runner_t *laid = PyObject_GC_New(runner_t, &runner_type);
+
+  if (laid != NULL)
+  {
+    runner = runner_filled(laid, r, args, turns);
+  }
+  else
+  {
+    PyMem_Free(r);
+  }
+  return runner;
+}
+
+/* A runner of the arguments: NULL with an error. */
+static PyObject *runner_new(PyObject *const *args, PyArrayObject *turns)
+{
+  PyObject *runner = NULL;
+  run_t *r = quick_calloc_run(sizeof(*r));
+
+  if (r == NULL)
+  {
+    runner = PyErr_NoMemory();
+  }
+  else
+  {
+    runner = runner_made(r, args, turns);
+  }
+  return runner;
+}
+
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyArrayObject *turns = (n == ARGS) ? quick_as_arr(args[TURNS]) : NULL;
@@ -264,36 +325,7 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
       && PyTuple_Check(args[LEAVES]) && PyArray_Check(args[TURNS]) && (PyArray_TYPE(turns) == (int)NPY_INT64)
       && PyArray_IS_C_CONTIGUOUS(turns) && PyArray_ISWRITEABLE(turns) && (PyArray_SIZE(turns) >= 1))
   {
-    run_t *r = quick_calloc_run(sizeof(*r));
-
-    if (r == NULL)
-    {
-      runner = PyErr_NoMemory();
-    }
-    else
-    {
-      runner_t *laid = PyObject_GC_New(runner_t, &runner_type);
-
-      if (laid != NULL)
-      {
-        int whole;
-
-        laid->r = r;
-        runner = quick_as_obj(laid);
-        PyObject_GC_Track(runner);
-        runner_laid(r, args, turns);
-        whole = ((r->last_name != NULL) && blocked(r, args[BLOCKS])) ? leaved(r, args[LEAVES]) : 0;
-        if (whole != 1)
-        {
-          Py_DECREF(runner);
-          runner = (whole < 0) ? PyErr_NoMemory() : NULL;
-        }
-      }
-      else
-      {
-        PyMem_Free(r);
-      }
-    }
+    runner = runner_new(args, turns);
   }
   else
   {

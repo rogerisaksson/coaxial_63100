@@ -249,10 +249,11 @@ def _la_run_cppcheck(jobs):
 def _la_gcc_one(cc, tmp, idx, rel, py_inc, np_inc, mj_flags):
     """Compile one C source with `gcc -c -O1 -fanalyzer` and return `(rel, warnings)`."""
     extra = []
-    if rel.startswith('host/tools/cores/'):
+    cored = rel.startswith('host/tools/cores/')
+    if cored:
         extra += ['-I', py_inc]
-        if np_inc:
-            extra += ['-I', np_inc]
+    if cored and np_inc:
+        extra += ['-I', np_inc]
     if any(tag in rel for tag in ('wbc_world', 'harness_world', 'quick')):
         extra += list(mj_flags)
     cmd = [cc, '-std=c11', '-O1', '-fanalyzer', '-Wall', '-Wextra', '-Wno-pointer-to-int-cast',
@@ -305,24 +306,29 @@ def _carried(script, root=REPO, paths=os.path):
     return None if paths.isabs(name) else name
 
 
+def _memray_here(script):
+    """memray's run of a script or of the sweep on this host: its exit code and what it tells."""
+    if importlib.util.find_spec('memray') is None:
+        return 1, 'memray not installed: pip install -r host/requirements-leaks.txt'
+    with tempfile.TemporaryDirectory(prefix='coaxial_memray_') as tmp:
+        prof = os.path.join(tmp, PROFILE)
+        target = script or os.path.join(HOST, 'tools', 'sim', SWEEP)
+        extra = [] if script else ['relays', '--relays', '4', '--passes', '40']
+        done = subprocess.run(
+            [sys.executable, '-X', 'utf8', '-m', 'memray', 'run', '--native', '-f', '-o', prof, target] + extra,
+            cwd=HOST, capture_output=True, text=True, encoding='utf-8', errors='replace', check=False,
+        )
+        stats = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'memray', 'stats', prof],
+                               capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
+        summary = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'memray', 'summary', prof],
+                                 capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
+        return done.returncode, '\n'.join((done.stdout, stats.stdout, summary.stdout))
+
+
 def run_memray(script=None, container=False, image=RUNNER_IMAGE):
     """Profile Python + native C allocations with `memray run --native` locally or in Linux Docker."""
     if not container and sys.platform != 'win32':
-        if importlib.util.find_spec('memray') is None:
-            return 1, 'memray not installed: pip install -r host/requirements-leaks.txt'
-        with tempfile.TemporaryDirectory(prefix='coaxial_memray_') as tmp:
-            prof = os.path.join(tmp, PROFILE)
-            target = script or os.path.join(HOST, 'tools', 'sim', SWEEP)
-            extra = [] if script else ['relays', '--relays', '4', '--passes', '40']
-            done = subprocess.run(
-                [sys.executable, '-X', 'utf8', '-m', 'memray', 'run', '--native', '-f', '-o', prof, target] + extra,
-                cwd=HOST, capture_output=True, text=True, encoding='utf-8', errors='replace', check=False,
-            )
-            stats = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'memray', 'stats', prof],
-                                   capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
-            summary = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'memray', 'summary', prof],
-                                     capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
-            return done.returncode, '\n'.join((done.stdout, stats.stdout, summary.stdout))
+        return _memray_here(script)
     docker = shutil.which('docker')
     if docker is None:
         return 1, 'docker not on PATH: memray requires Linux/macOS or the coaxial-runner container'

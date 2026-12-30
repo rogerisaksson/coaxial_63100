@@ -99,13 +99,14 @@ def _ground(rgb):
         out[:-1] |= out[1:] & down
         out[:, 1:] |= out[:, :-1] & across
         out[:, :-1] |= out[:, 1:] & across
-        if (out == was).all():
-            middle = np.median(rgb[out], axis=0)
-            out |= np.abs(rgb - middle).max(axis=2) < SEED / 2.0
-            if _sat(middle) >= SAT:
-                off = np.abs((_hue(rgb) - _hue(middle) + 180.0) % 360.0 - 180.0)
-                out |= (off < NEAR) & (_sat(rgb) >= SAT)
-            return out
+        if not (out == was).all():
+            continue
+        middle = np.median(rgb[out], axis=0)
+        out |= np.abs(rgb - middle).max(axis=2) < SEED / 2.0
+        if _sat(middle) >= SAT:
+            off = np.abs((_hue(rgb) - _hue(middle) + 180.0) % 360.0 - 180.0)
+            out |= (off < NEAR) & (_sat(rgb) >= SAT)
+        return out
 
 
 def cut_out(path):

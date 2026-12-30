@@ -121,49 +121,51 @@ void emu_world_drag(int i, float k_drag, float torque)
 {
   if ((i >= 0) && (i < (int)WORLD_MOTORS))
   {
-    if (k_drag == 0.0f)
-    {
-      s.world.load[i].mass = 0.0f;
-    }
+    s.world.load[i].mass = (k_drag == 0.0f) ? 0.0f : s.world.load[i].mass;
     s.world.load[i].k_drag = k_drag;
     s.world.load[i].torque = torque;
   }
 }
 
-/** Board `i`'s model parameters laid live: J, b, and load torque. */
+/** Board `i`'s motor and its load as they were built. */
+static void model_as_built(int i)
+{
+  s.world.load[i] = s.load0[i];
+  s.plant[i].j_motor = s.j0[i];
+  s.plant[i].motor.p.j = s.j0[i];
+  s.plant[i].motor.p.b = s.b0[i];
+  s.plant[i].motor.p.load = 0.0f;
+}
+
+/** Board `i`'s model parameters laid live: J, b, and load torque - the ones told, or as built where none is or J is
+    none a motor has. */
 void emu_world_model(int i, float j, float b, float load)
 {
-  if ((i >= 0) && (i < (int)WORLD_MOTORS))
+  const bool here = (i >= 0) && (i < (int)WORLD_MOTORS);
+  const bool built = (isnan(j) && isnan(b) && isnan(load)) || (!isnan(j) && (j <= 0.0f));
+  const bool laid = here && !built;
+
+  if (here && built)
   {
-    if ((isnan(j) && isnan(b) && isnan(load)) || (!isnan(j) && (j <= 0.0f)))
-    {
-      s.world.load[i] = s.load0[i];
-      s.plant[i].j_motor = s.j0[i];
-      s.plant[i].motor.p.j = s.j0[i];
-      s.plant[i].motor.p.b = s.b0[i];
-      s.plant[i].motor.p.load = 0.0f;
-    }
-    else
-    {
-      if (!isnan(j) && (j > 0.0f))
-      {
-        s.plant[i].j_motor = j;
-        s.plant[i].motor.p.j = j;
-        s.world.load[i].inertia = 0.0f;
-      }
-      if (!isnan(b) && (b >= 0.0f))
-      {
-        s.plant[i].motor.p.b = b;
-        s.world.load[i].damping = 0.0f;
-      }
-      if (!isnan(load))
-      {
-        s.world.load[i].mass = 0.0f;
-        s.world.load[i].k_drag = 0.0f;
-        s.world.load[i].torque = load;
-        s.plant[i].motor.p.load = load;
-      }
-    }
+    model_as_built(i);
+  }
+  if (laid && !isnan(j) && (j > 0.0f))
+  {
+    s.plant[i].j_motor = j;
+    s.plant[i].motor.p.j = j;
+    s.world.load[i].inertia = 0.0f;
+  }
+  if (laid && !isnan(b) && (b >= 0.0f))
+  {
+    s.plant[i].motor.p.b = b;
+    s.world.load[i].damping = 0.0f;
+  }
+  if (laid && !isnan(load))
+  {
+    s.world.load[i].mass = 0.0f;
+    s.world.load[i].k_drag = 0.0f;
+    s.world.load[i].torque = load;
+    s.plant[i].motor.p.load = load;
   }
 }
 
@@ -395,6 +397,40 @@ void emu_afe_draw(int i, uint32_t seed)
   }
 }
 
+/* The front end's fields by number, in the order board/emu/Coaxial63100_AFE.cs sets them. */
+enum
+{
+  AFE_POWERED = 0,
+  AFE_AMPS_U,
+  AFE_AMPS_V,
+  AFE_AMPS_W,
+  AFE_DC,
+  AFE_NTC_C,
+  AFE_DIE_C,
+  AFE_RAIL5,
+  AFE_GATE,
+  AFE_CLEVEL,
+  AFE_CINJ,
+  AFE_REF,
+  AFE_V_PER_A,
+  AFE_ZERO_V,
+  AFE_GAIN_SIGMA,
+  AFE_ZERO_SIGMA,
+  AFE_BUS_SIGMA,
+  AFE_BUS_TOP,
+  AFE_BUS_BOTTOM,
+  AFE_NTC_R25,
+  AFE_NTC_BETA,
+  AFE_NTC_FIXED,
+  AFE_R5_TOP,
+  AFE_R5_BOTTOM,
+  AFE_GATE_TOP,
+  AFE_GATE_BOTTOM,
+  AFE_DIE_AT30,
+  AFE_DIE_PER_K,
+  AFE_NOISE
+};
+
 void emu_afe_set(int i, int field, double value)
 {
   if ((i >= 0) && (i < (int)WORLD_MOTORS))
@@ -403,35 +439,35 @@ void emu_afe_set(int i, int field, double value)
 
     switch (field)
     {
-      case 0:  a->powered = (value != 0.0); break;
-      case 1:  a->amps[0] = value; break;
-      case 2:  a->amps[1] = value; break;
-      case 3:  a->amps[2] = value; break;
-      case 4:  a->dc = value; break;
-      case 5:  a->ntc_c = value; break;
-      case 6:  a->die_c = value; break;
-      case 7:  a->rail5 = value; break;
-      case 8:  a->gate = value; break;
-      case 9:  a->clevel = value; break;
-      case 10: a->cinj = value; break;
-      case 11: a->ref = value; break;
-      case 12: a->v_per_a = value; break;
-      case 13: a->zero_v = value; break;
-      case 14: a->gain_sigma = value; world_afe_draw(a, a->seed); break;
-      case 15: a->zero_sigma = value; world_afe_draw(a, a->seed); break;
-      case 16: a->bus_sigma = value; world_afe_draw(a, a->seed); break;
-      case 17: a->bus_top = value; break;
-      case 18: a->bus_bottom = value; break;
-      case 19: a->ntc_r25 = value; break;
-      case 20: a->ntc_beta = value; break;
-      case 21: a->ntc_fixed = value; break;
-      case 22: a->r5_top = value; break;
-      case 23: a->r5_bottom = value; break;
-      case 24: a->gate_top = value; break;
-      case 25: a->gate_bottom = value; break;
-      case 26: a->die_at30 = value; break;
-      case 27: a->die_per_k = value; break;
-      case 28: a->noise = value; break;
+      case AFE_POWERED: a->powered = (value != 0.0); break;
+      case AFE_AMPS_U: a->amps[0] = value; break;
+      case AFE_AMPS_V: a->amps[1] = value; break;
+      case AFE_AMPS_W: a->amps[2] = value; break;
+      case AFE_DC: a->dc = value; break;
+      case AFE_NTC_C: a->ntc_c = value; break;
+      case AFE_DIE_C: a->die_c = value; break;
+      case AFE_RAIL5: a->rail5 = value; break;
+      case AFE_GATE: a->gate = value; break;
+      case AFE_CLEVEL: a->clevel = value; break;
+      case AFE_CINJ: a->cinj = value; break;
+      case AFE_REF: a->ref = value; break;
+      case AFE_V_PER_A: a->v_per_a = value; break;
+      case AFE_ZERO_V: a->zero_v = value; break;
+      case AFE_GAIN_SIGMA: a->gain_sigma = value; world_afe_draw(a, a->seed); break;
+      case AFE_ZERO_SIGMA: a->zero_sigma = value; world_afe_draw(a, a->seed); break;
+      case AFE_BUS_SIGMA: a->bus_sigma = value; world_afe_draw(a, a->seed); break;
+      case AFE_BUS_TOP: a->bus_top = value; break;
+      case AFE_BUS_BOTTOM: a->bus_bottom = value; break;
+      case AFE_NTC_R25: a->ntc_r25 = value; break;
+      case AFE_NTC_BETA: a->ntc_beta = value; break;
+      case AFE_NTC_FIXED: a->ntc_fixed = value; break;
+      case AFE_R5_TOP: a->r5_top = value; break;
+      case AFE_R5_BOTTOM: a->r5_bottom = value; break;
+      case AFE_GATE_TOP: a->gate_top = value; break;
+      case AFE_GATE_BOTTOM: a->gate_bottom = value; break;
+      case AFE_DIE_AT30: a->die_at30 = value; break;
+      case AFE_DIE_PER_K: a->die_per_k = value; break;
+      case AFE_NOISE: a->noise = value; break;
       default: break;
     }
   }

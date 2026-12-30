@@ -7,7 +7,9 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_cranium as fc, face_cut as fcut, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render import (csg, csg_flat, face_contours as fcon, face_cranium as fc, face_cut as fcut,
+                          face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid,
+                          face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl)  # noqa: E402
 from tools.render.face_calibration import MID_PX  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_RIM, EAR_POD, FRAME_VOID, HEX_DARK, SHELL_CF, mirror_x,
@@ -42,13 +44,13 @@ from tools.render.face_jaw import eval_mouth_z, lower_jaw_and_oled_panels  # noq
 def chassis_static():
     """The head's chassis over the neck's hub; known(form: the chassis's flange, block, frame, deck and ear tubes, m)."""
     yc, rb = anchors()[3], 1e-3 * float(kl.HUB[1])
-    yt, ex, fl = yc + 0.0052, csg.extrude, csg.filleted2d
-    flng = ex(csg.circle2d(0.036, fn=40), [csg.circle2d(rb + 0.0055, fn=36)], yc + 0.0006, yt, 1, CHASSIS_CF)
-    pks = [fl(csg.box2d(u, v), 0.002) for u, v in (((-0.010, 0.010), (0.082, 0.090)), ((-0.034, -0.016), (0.086, 0.112)), ((0.016, 0.034), (0.086, 0.112)))]
+    yt, ex, fl = yc + 0.0052, csg.extrude, csg_flat.filleted2d
+    flng = ex(csg_flat.circle2d(0.036, fn=40), [csg_flat.circle2d(rb + 0.0055, fn=36)], yc + 0.0006, yt, 1, CHASSIS_CF)
+    pks = [fl(csg_flat.box2d(u, v), 0.002) for u, v in (((-0.010, 0.010), (0.082, 0.090)), ((-0.034, -0.016), (0.086, 0.112)), ((0.016, 0.034), (0.086, 0.112)))]
     blk = ex(fl([(-0.035, yt), (0.035, yt), (0.036, 0.136), (-0.036, 0.136)], 0.003), pks, 0.022, 0.030, 2, CHASSIS_CF)
-    fr_ = ex(fl(csg.box2d((0.030, 0.048), (-0.034, 0.034)), 0.0028), (), 0.131, 0.136, 1, CHASSIS_CF, 0.0005)
-    dck = ex(fl(csg.box2d((0.036, 0.048), (-0.032, 0.032)), 0.0026), (), 0.076, 0.081, 1, CHASSIS_CF, 0.0005)
-    ear = csg.sweep(csg.circle2d(0.0032, fn=16), [(0.034, 0.088, 0.018), (0.052, 0.088, 0.002), (0.064, 0.088, 0.004)], chamfer_ends=0.0005, colour=CHASSIS_CF).tris()
+    fr_ = ex(fl(csg_flat.box2d((0.030, 0.048), (-0.034, 0.034)), 0.0028), (), 0.131, 0.136, 1, CHASSIS_CF, 0.0005)
+    dck = ex(fl(csg_flat.box2d((0.036, 0.048), (-0.032, 0.032)), 0.0026), (), 0.076, 0.081, 1, CHASSIS_CF, 0.0005)
+    ear = csg.sweep(csg_flat.circle2d(0.0032, fn=16), [(0.034, 0.088, 0.018), (0.052, 0.088, 0.002), (0.064, 0.088, 0.004)], chamfer_ends=0.0005, colour=CHASSIS_CF).tris()
     return csg.union(flng, blk, fr_, dck).tris() + ear + mirror_x(ear)
 
 
@@ -56,7 +58,7 @@ def eye_socket_cups():
     """The eyes' socket cups, left and right; known(form: the dark cups behind the eyes' openings and the septum
     beside the nose, canonical mm and front px)."""
     fc_ = fr.CANONICAL_CAMERAS['front']
-    sp = fr.canon_tris_to_head(csg.extrude(csg.box2d((132.0, 152.0), (19.0, 44.0)), a=13.5, b=14.5, axis=0, colour=BAFFLE_DARK, chamfer=0.2).tris())
+    sp = fr.canon_tris_to_head(csg.extrude(csg_flat.box2d((132.0, 152.0), (19.0, 44.0)), a=13.5, b=14.5, axis=0, colour=BAFFLE_DARK, chamfer=0.2).tris())
     mk = lambda lp: fr.camera_ray_planar_panel(fcon.active_loop(lp), fc_, lambda _x, _y: 26.5, (), 0.0, 0.3, 1.4, col=BAFFLE_DARK, rim_col=FRAME_VOID, corner_r_px=0.0)
     return mk('EYE_CUP_L_LOOP') + sp, mk('EYE_CUP_R_LOOP') + mirror_x(sp)
 
@@ -117,10 +119,11 @@ def _half_widths(wy, pz):
 
 def _off_drive(hm):
     """Head point `hm` (m) moved out, in place, clear of the neck's drive; known(form: the drive's height and radii, m)."""
-    if hm[1] < 0.078:
-        rm, req = math.hypot(float(hm[0]), float(hm[2])), (0.0472 if hm[1] < 0.055 else 0.0378)
-        if 1e-6 < rm < req:
-            hm[0], hm[2] = hm[0] * (req / rm), hm[2] * (req / rm)
+    if not hm[1] < 0.078:
+        return hm
+    rm, req = math.hypot(float(hm[0]), float(hm[2])), (0.0472 if hm[1] < 0.055 else 0.0378)
+    if 1e-6 < rm < req:
+        hm[0], hm[2] = hm[0] * (req / rm), hm[2] * (req / rm)
     return hm
 
 
@@ -180,11 +183,11 @@ def cranial_liner_shells():
                         for cr in crs] for sr in np.linspace(-1.92, 0.96, 22)])
         return hl + shell_patch(gc, 0.0016, 0.0003, FRAME_VOID, (0.0, 0.125, 0.005), CHASSIS_CF)
 
-    rb = fr.canon_tris_to_head(csg.extrude(csg.box2d((168.0, 190.0), (-75.5, -70.5)), a=0.05, b=4.5, axis=0, colour=FRAME_VOID, chamfer=0.2).tris())
+    rb = fr.canon_tris_to_head(csg.extrude(csg_flat.box2d((168.0, 190.0), (-75.5, -70.5)), a=0.05, b=4.5, axis=0, colour=FRAME_VOID, chamfer=0.2).tris())
     ys_m = (64.0, 67.2, 70.0, 72.0, 99.5, 101.5, 108.2, 110.5, 120.0, 132.0, 144.0, 160.5, 163.5, 168.5)
     dz_m = (-5.2, -5.2, -5.2, -5.2, -5.8, -6.8, -9.8, -12.0, -17.5, -13.5, -13.5, -17.5, -16.5, -16.5)
     mp = [(y, 33.4) for y in ys_m] + [(y, fhull.eval_side_midline_z(y) + d) for y, d in reversed(list(zip(ys_m, dz_m)))]
-    mb = fr.canon_tris_to_head(csg.extrude(csg.oriented(mp, ccw=True, clean=True), a=0.10, b=0.80, axis=0, colour=FRAME_VOID, chamfer=0.15).tris())
+    mb = fr.canon_tris_to_head(csg.extrude(csg_flat.oriented(mp, ccw=True, clean=True), a=0.10, b=0.80, axis=0, colour=FRAME_VOID, chamfer=0.15).tris())
     return _side(1.0) + rb + mb, _side(-1.0) + mirror_x(rb + mb)
 
 
@@ -244,7 +247,7 @@ SLOPE_MM = 0.05
 
 def cheek_lug():
     """The left outer cheek's lug on the chassis; known(form: its box, canonical mm)."""
-    return fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
+    return fr.canon_tris_to_head(csg.extrude(csg_flat.filleted2d(csg_flat.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
 
 
 @fc.cached_panel
@@ -271,9 +274,9 @@ def cheek_and_nose_panels():
 
     ic_cut = icheek_planes()                # the septum stands under the inner cheek's facets, not its roll into the eye
     mfr = [(y, icheek_plane(11.0, y, ic_cut) - 3.9) for y in (150.5, 147.0, 143.5, 140.0, 136.5, 133.0, 129.0)]
-    msep = fr.canon_tris_to_head(csg.extrude(csg.oriented([(129, 34.5), (150.5, 34.5)] + mfr, True, True), (), 10.4, 11.6, 0, (38, 42, 48), 0.2).tris())
-    lbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
-    sbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())
+    msep = fr.canon_tris_to_head(csg.extrude(csg_flat.oriented([(129, 34.5), (150.5, 34.5)] + mfr, True, True), (), 10.4, 11.6, 0, (38, 42, 48), 0.2).tris())
+    lbaf = fr.canon_tris_to_head(csg.extrude(csg_flat.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
+    sbaf = fr.canon_tris_to_head(csg.extrude(csg_flat.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())
     glp = ((712, 328), (654, 356), (618, 368), (618, 444), (668, 444), (712, 370))
     opil = fr.profile_ray_honeycomb(glp, 1, eval_gx, 8.5, 12.5, 0.72, 1.6, chamfer_mm=0.35, frame_col=HEX_DARK, rim_col=FRAME_VOID, bolts_px=((646, 418, 0.68),)) + msep + lbaf + sbaf
     return {'cheek_inner_L': fp('ICHEEK_L_LOOP', e_ic, SHELL_CF, CRANIUM_RIM, 0.38, 1.80, 3.6, bev=0.85, creases=icheek_crease_px(1.0)),

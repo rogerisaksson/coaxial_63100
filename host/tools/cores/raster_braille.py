@@ -6,6 +6,10 @@ import numpy as np
 
 from tools.cores import raster
 
+#: How a prop's dots are laid (`coaxial.graphics.lit`'s): owning their cells, tinting them by how much they cover, mixed
+#: under the mesh by their share of a cell.
+ALONE, TINT, BLEND = 2, 3, 4
+
 _tls = threading.local()
 _BRAILLE_LOCK = threading.Lock()
 _BRAILLE_LIB: list = [None]
@@ -49,34 +53,51 @@ def library():
         return lib
 
 
+def _prop_over(dots, height, width, mode, no_hit, p, ink):
+    """A prop's dots over the ink, or where nothing else is hit."""
+    u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, 4, width)
+    on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
+    if not mode:
+        on &= no_hit
+    if on.any():
+        ink[on] = p[on] if p.ndim == 3 else p
+
+
+def _prop_blended(dots, mode, no_hit, cells, ink, p):
+    """A prop's dots blended into the ink by how many of them the cell shows."""
+    height, width = no_hit.shape
+    u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, 4, width, 2)
+    pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
+    nz = (pn > 0) & no_hit if mode == BLEND else pn > 0
+    if not nz.any():
+        return
+    pop = getattr(_tls, 'pop', None)
+    if pop is None:
+        pop = _tls.pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
+    sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
+    w = (np.where(ink[nz].max(-1) > 1, np.clip(OVER_LEAST + OVER_SHARE * sh, 0, OVER_MOST), 1)
+         if mode == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * TINT_GAIN)))
+    ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+
+
+def _prop_tinted(dots, height, width, no_hit, ink, p):
+    """A prop's share of a cell's dots tinting the ink where nothing is hit."""
+    sh = dots.reshape(height, 4, width, 2).sum((1, 3)) / 8.0
+    nz = (sh > 0) & ~no_hit
+    if nz.any():
+        ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+
+
 def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, height: int):
-    """Pure-NumPy fallback for `braille_prop` (and `TINT`=3 float blend)."""
+    """Pure-NumPy fallback for `braille_prop` (and TINT's float blend)."""
     p = np.asarray(prop_ink, float)
     no_hit = hits == 0
-    if mode == 3:
-        sh = dots.reshape(height, 4, width, 2).sum((1, 3)) / 8.0
-        nz = (sh > 0) & ~no_hit
-        if nz.any():
-            ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-    elif mode and mode != 2:
-        u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, 4, width, 2)
-        pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
-        nz = (pn > 0) & no_hit if mode == 4 else pn > 0
-        if nz.any():
-            pop = getattr(_tls, 'pop', None)
-            if pop is None:
-                pop = _tls.pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
-            sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
-            w = (np.where(ink[nz].max(-1) > 1, np.clip(OVER_LEAST + OVER_SHARE * sh, 0, OVER_MOST), 1)
-                 if mode == 4 else np.where(no_hit[nz], 1, np.minimum(1, sh * TINT_GAIN)))
-            ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+    if mode == TINT:
+        _prop_tinted(dots, height, width, no_hit, ink, p)
+    elif mode and mode != ALONE:
+        _prop_blended(dots, mode, no_hit, cells, ink, p)
     else:
-        u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, 4, width)
-        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
-        if not mode:
-            on &= no_hit
-        if on.any():
-            ink[on] = p[on] if p.ndim == 3 else p
+        _prop_over(dots, height, width, mode, no_hit, p, ink)
 
 
 def runs_fallback(cells, ink, ink_step: int, width: int, height: int, overlay):
@@ -116,8 +137,8 @@ def _prop_arrays(dots, prop_ink, cells, hits, n: int):
 
 
 def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, height: int) -> bool:
-    """Composite one bool `lit.braille` prop layer into `ink` in C (`TINT`=3 uses float NumPy)."""
-    if mode == 3 or width <= 0 or height <= 0:
+    """Composite one bool `lit.braille` prop layer into `ink` in C (TINT uses float NumPy)."""
+    if mode == TINT or width <= 0 or height <= 0:
         return False
     if not (isinstance(ink, np.ndarray) and ink.dtype == np.float64 and ink.flags.c_contiguous
             and ink.size >= width * height * 3):
@@ -155,10 +176,8 @@ def _quick_unpack():
     if fn is not None:
         return fn or None
     from tools.cores import quick
-    if not quick.current():
-        with raster.DEFER_LOCK:
-            if raster.DEFER[0] > 0:
-                return None
+    if not quick.current() and raster.deferring():
+        return None
     mod = quick.module()
     fn = getattr(mod, 'unpack_overlay', None) if mod is not None else None
     _QUICK_OV[0] = fn if fn is not None else False
@@ -182,8 +201,8 @@ def unpack_overlay(overlay):
     c_fn = _quick_unpack()
     if c_fn is not None:
         got = c_fn(overlay, ov_r, ov_c, ov_ch, ov_k)
-        if got == n:
-            return n, ov_r, ov_c, ov_ch, ov_k
+    if c_fn is not None and got == n:
+        return n, ov_r, ov_c, ov_ch, ov_k
     rs, cs, chs, ks = [], [], [], []
     for (r, c), (ch, pk) in overlay.items():
         rs.append(r)
@@ -264,12 +283,13 @@ def _put_marked(free, rows, width: int):
     """Each cell put over `rows` marked in `free`: free where it is a blank on no background."""
     for r, row in enumerate(rows):
         put = row.put
-        if put:
-            base = (r + 1) * (width + 2) + 1
-            for c, cell in put.items():
-                if 0 <= c < width:
-                    is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
-                    free[base + c] = 1 if is_blank else 0
+        if not put:
+            continue
+        base = (r + 1) * (width + 2) + 1
+        for c, cell in put.items():
+            if 0 <= c < width:
+                is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
+                free[base + c] = 1 if is_blank else 0
 
 
 def crt_mark_free(rows, width: int, height: int):

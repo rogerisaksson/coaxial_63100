@@ -445,9 +445,9 @@ def served(server, scope, snap):
         clients = list(server.clients)
     line = None
     for c in clients:
+        if c['watch'] is None and c['stalled']:
+            continue
         if c['watch'] is None:
-            if c['stalled']:
-                continue
             line = line or json.dumps(snap.whole()).encode('utf-8')
             put(c['q'], line)
             continue

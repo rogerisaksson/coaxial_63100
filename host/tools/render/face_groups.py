@@ -15,21 +15,31 @@ def _fast_profile_cap(loop_name, eval_abs_x, bezel_mm=2.5, chamfer_mm=0.65):
     return cap + fh.mirror_x(cap)
 
 
+#: How far inside the front jaw's edge the rear jaw's cap stands, mm.
+JAW_REAR_IN_MM = 0.12
+
+
+def _proxy_rebuilt(pid, p, ht_v, grps):
+    """A hexagon part's group by its profile's cap alone, for a quick score."""
+    if pid == 'temple-hex-bezels':
+        tris = _fast_profile_cap('PROF_TEMPLE_LOOP', fc.eval_temple_abs_x, bezel_mm=1.42, chamfer_mm=0.52)
+    elif pid == 'jaw-front-hex':
+        tris = _fast_profile_cap('PROF_JAW_FRONT_LOOP', fcon.eval_jaw_front_x, bezel_mm=1.95, chamfer_mm=0.52)
+    else:
+        tris = _fast_profile_cap('PROF_JAW_REAR_LOOP', lambda y, z: min(
+            fhull.front_jaw_max_x(y, z) - JAW_REAR_IN_MM,
+            p['jaw_r_x0'] + p['jaw_r_sy'] * float(y) - p['jaw_r_sz'] * float(z) + fhull.panel_offset('jaw-rear-hex', y, z)),
+                                 bezel_mm=2.10, chamfer_mm=0.52)
+    grps[pid] = face_delta.pack_id_group(pid, tris, ht_v)
+    return
+
+
 def rebuild_single_group(grps, pid, fast_proxy=False):
     """Rebuild ONLY `pid`'s `.stl`-quantized triangles; known(form: the parts' bevels, walls and lugs, mm, as the
     fitter lays them)."""
     ht_v, p = np.asarray(fl.anchors()[2], float), fc.cfg()
     if fast_proxy and pid in ('jaw-front-hex', 'jaw-rear-hex', 'temple-hex-bezels'):
-        if pid == 'temple-hex-bezels':
-            tris = _fast_profile_cap('PROF_TEMPLE_LOOP', fc.eval_temple_abs_x, bezel_mm=1.42, chamfer_mm=0.52)
-        elif pid == 'jaw-front-hex':
-            tris = _fast_profile_cap('PROF_JAW_FRONT_LOOP', fcon.eval_jaw_front_x, bezel_mm=1.95, chamfer_mm=0.52)
-        else:
-            tris = _fast_profile_cap('PROF_JAW_REAR_LOOP', lambda y, z: min(
-                fhull.front_jaw_max_x(y, z) - 0.12,
-                p['jaw_r_x0'] + p['jaw_r_sy'] * float(y) - p['jaw_r_sz'] * float(z) + fhull.panel_offset('jaw-rear-hex', y, z)), bezel_mm=2.10, chamfer_mm=0.52)
-        grps[pid] = face_delta.pack_id_group(pid, tris, ht_v)
-        return
+        return _proxy_rebuilt(pid, p, ht_v, grps)
     if pid == 'temple-hex-bezels':
         tl, tr = fc.temporal_amber_vents()
         grps[pid] = face_delta.pack_id_group(pid, tl + tr, ht_v)

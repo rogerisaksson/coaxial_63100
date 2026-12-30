@@ -50,10 +50,11 @@ def _length(node):
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         left, right = _length(node.left), _length(node.right)
         return None if left is None or right is None else left + right
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-        for seq, times in ((node.left, node.right), (node.right, node.left)):
-            if isinstance(times, ast.Constant) and isinstance(times.value, int) and _length(seq) is not None:
-                return _length(seq) * times.value
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Mult):
+        return None
+    for seq, times in ((node.left, node.right), (node.right, node.left)):
+        if isinstance(times, ast.Constant) and isinstance(times.value, int) and _length(seq) is not None:
+            return _length(seq) * times.value
     return None
 
 
@@ -70,10 +71,12 @@ def declared(path, text):
         pairs = list(zip(node.targets[0].elts, node.value.elts)) if (
             isinstance(node.targets[0], ast.Tuple) and isinstance(node.value, ast.Tuple)) else [(node.targets[0], node.value)]
         for target, value in pairs:
-            if isinstance(target, ast.Attribute) and target.attr == 'argtypes' and isinstance(target.value, ast.Attribute):
-                count = _length(value)
-                if count is not None:
-                    found.append((path, node.lineno, target.value.attr, count))
+            if (not isinstance(target, ast.Attribute) or target.attr != 'argtypes'
+                    or not isinstance(target.value, ast.Attribute)):
+                continue
+            count = _length(value)
+            if count is not None:
+                found.append((path, node.lineno, target.value.attr, count))
     return found
 
 
@@ -107,12 +110,13 @@ def every():
     for folder, folders, files in os.walk(HOST):
         folders[:] = [f for f in folders if f not in NOT_OWN]
         for name in files:
-            if name.endswith('.py'):
-                path = os.path.join(folder, name)
-                with open(path, encoding='utf-8') as f:
-                    text = f.read()
-                if '.argtypes' in text:
-                    items.append((os.path.relpath(path, REPO).replace(os.sep, '/'), text))
+            if not name.endswith('.py'):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+            if '.argtypes' in text:
+                items.append((os.path.relpath(path, REPO).replace(os.sep, '/'), text))
     return items
 
 

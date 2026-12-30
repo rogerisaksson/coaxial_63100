@@ -5,6 +5,9 @@
 #include <math.h>
 #include <string.h>
 
+/** A row with this little of its time left is over, s: the float's dust of the steps taken off it. */
+#define ROW_END_S 1e-6f
+
 const char *const ctrl_kind_names[CTRL_KINDS] = {
   "", "Gain", "Slew", "Wrap", "LowPass", "SpeedKalman", "PI", "AngleHold", "Direct", "SpeedPI",
   "Eso", "Rate"
@@ -19,18 +22,20 @@ static float clamp(float v, float limit)
 
 bool ctrl_part_set(ctrl_part_t *part, uint8_t kind, const float *params)
 {
-  bool known = false;
+  const bool known = kind < (uint8_t)CTRL_KINDS;
 
-  if (kind < (uint8_t)CTRL_KINDS)
+  if (known)
   {
     (void)memset(part, 0, sizeof(*part));
     part->kind = kind;
-    if (params != NULL)
-    {
-      (void)memcpy(part->p, params, (size_t)ctrl_kind_params[kind] * sizeof(float));
-    }
+  }
+  if (known && (params != NULL))
+  {
+    (void)memcpy(part->p, params, (size_t)ctrl_kind_params[kind] * sizeof(float));
+  }
+  if (known)
+  {
     ctrl_part_reset(part);
-    known = true;
   }
   return known;
 }
@@ -87,20 +92,24 @@ static float rate(ctrl_part_t *part, float dt, float x)
   return part->y;
 }
 
+/** The speed filter's parameters: the shaft's N m an amp, inertia and drag, the filter's process and reading noise. */
+enum
+{
+  SPEED_KT, SPEED_J, SPEED_B, SPEED_Q, SPEED_R
+};
+
 static float speed_kalman(ctrl_part_t *part, float dt, float measured, float command)
 {
-  const float *p = part->p;     /* kt j b q r */
-  float gain_k;
+  const float *p = part->p;
 
   if (part->primed)
   {
-    if (fabsf(p[1]) > 0.0f)
-    {
-      part->y += (dt * ((p[0] * command) - (p[2] * part->y))) / p[1];
-    }
-    part->was += p[3] * dt;
-    const float den = part->was + p[4];
-    gain_k = (den > 0.0f) ? (part->was / den) : 0.0f;
+    const float led = (dt * ((p[SPEED_KT] * command) - (p[SPEED_B] * part->y))) / p[SPEED_J];
+
+    part->y = (fabsf(p[SPEED_J]) > 0.0f) ? (part->y + led) : part->y;
+    part->was += p[SPEED_Q] * dt;
+    const float den = part->was + p[SPEED_R];
+    const float gain_k = (den > 0.0f) ? (part->was / den) : 0.0f;
     part->y += gain_k * (measured - part->y);
     part->was *= 1.0f - gain_k;
   }
@@ -328,26 +337,27 @@ void ctrl_rows_clear(ctrl_runner_t *r)
   r->playing = false;
 }
 
+/** A row played out: the next one's setpoint and time, what the last ran over taken off it; none, and the last stands. */
+static void runner_next(ctrl_runner_t *r)
+{
+  const bool  more = r->tail != r->head;
+  const float over = (r->left_s < -ROW_END_S) ? r->left_s : 0.0f;
+
+  r->played += r->playing ? 1U : 0U;
+  r->playing = more;
+  r->left_s = more ? (over + ((float)r->row_ms[r->tail] * 0.001f)) : 0.0f;
+  if (more)
+  {
+    r->setpoint = r->row_setpoint[r->tail];
+    r->tail = (uint16_t)((r->tail + 1U) % CTRL_ROWS);
+  }
+}
+
 float ctrl_runner_step(ctrl_runner_t *r, float dt, float measured, float most)
 {
-  if (r->left_s <= 1e-6f)
+  if (r->left_s <= ROW_END_S)
   {
-    if (r->playing)
-    {
-      r->played++;
-      r->playing = false;
-    }
-    if (r->tail != r->head)
-    {
-      r->setpoint = r->row_setpoint[r->tail];
-      r->left_s = ((r->left_s < -1e-6f) ? r->left_s : 0.0f) + ((float)r->row_ms[r->tail] * 0.001f);
-      r->playing = true;
-      r->tail = (uint16_t)((r->tail + 1U) % CTRL_ROWS);
-    }
-    else
-    {
-      r->left_s = 0.0f;
-    }
+    runner_next(r);
   }
   if (r->playing)
   {

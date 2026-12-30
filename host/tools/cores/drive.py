@@ -14,6 +14,8 @@ from tools.cores import defaults
 DRIVE = os.path.join(REPO, 'drive')
 SOURCES = [os.path.join(DRIVE, 'test', 'harness.c'),
            os.path.join(DRIVE, 'src', 'drive.c'),
+           os.path.join(DRIVE, 'src', 'drive_mode.c'),
+           os.path.join(DRIVE, 'src', 'drive_rotor.c'),
            os.path.join(DRIVE, 'src', 'drive_set.c'),
            os.path.join(DRIVE, 'src', 'drive_math.c'),
            os.path.join(DRIVE, 'src', 'drive_model.c'),

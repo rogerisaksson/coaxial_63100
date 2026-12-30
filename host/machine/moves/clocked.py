@@ -16,7 +16,7 @@ in High-Z - is refused by name.
 import math
 
 from machine import libm
-from machine.texts import acts, dsp, kernel, maneuver, ortho
+from machine.texts import acts, dsp, kernel, maneuver, ortho_read
 from machine.body import figure, mechatronics
 from machine.moves import seated
 from machine.errors import MachineError
@@ -61,7 +61,7 @@ SAT = seated.sat(0.0)
 
 def _sat(name='scoot_floor', phase='sit', mode='mode_pitch_attitude'):
     """The robot's own text's `mode` target in `phase` of `name` (lisp/humanoid/motion.lisp)."""
-    forms = ortho.read(ortho.source(mechatronics.MOTION))
+    forms = ortho_read.read(ortho_read.source(mechatronics.MOTION))
     body = next(f for f in forms if isinstance(f, list) and f[:2] == ['defbehavior', name])
     said = next(c for p in body if isinstance(p, list) and p[:2] == ['phase', phase] for c in p if c and c[0] == 'latent_targets')
     return float(next(t[1] for t in said[1:] if t[0] == mode))

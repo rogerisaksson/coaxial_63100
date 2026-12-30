@@ -113,14 +113,12 @@ static void wy_tile_box(int32_t nb, const double *restrict px, const double *res
     need[b] = n_b;
     any_need = (uint8_t)(any_need | n_b);
   }
-  if (any_need != 0U)
+  const int32_t corners = (any_need != 0U) ? nb : 0;
+
+  for (int32_t b = 0; b < corners; b++)
   {
-    for (int32_t b = 0; b < nb; b++)
+    if (need[b] != 0U)
     {
-      if (need[b] == 0U)
-      {
-        continue;
-      }
       wy_corner(r0_a[b], r1_a[b], mj, &min_m[b], &blk[b]);
     }
   }
@@ -165,14 +163,12 @@ static void wy_tile_box_ap(int32_t nb, const double *restrict px, const double *
     need[b] = n_b;
     any_need = (uint8_t)(any_need | n_b);
   }
-  if (any_need != 0U)
+  const int32_t corners = (any_need != 0U) ? nb : 0;
+
+  for (int32_t b = 0; b < corners; b++)
   {
-    for (int32_t b = 0; b < nb; b++)
+    if (need[b] != 0U)
     {
-      if (need[b] == 0U)
-      {
-        continue;
-      }
       wy_corner(r0_a[b], r1_a[b], mj_a[b], &min_m[b], &blk[b]);
     }
   }
@@ -303,20 +299,20 @@ void wy_costed(int32_t n_pts, const double *restrict pts, int32_t m_things, cons
                   axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
                   half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], min_m, blk);
     }
-    if ((aperture_on != 0) && wy_tile_cone(nb, px, pz, blk, tx, tz, fx, fz, cone_exp, s_arr, om_s))
+    const bool    cone = (aperture_on != 0) && wy_tile_cone(nb, px, pz, blk, tx, tz, fx, fz, cone_exp, s_arr, om_s);
+    const int32_t apertures = cone ? m_things : 0;
+
+    for (int32_t j = 0; j < apertures; j++)
     {
-      for (int32_t j = 0; j < m_things; j++)
+      if (hit[j] == 0U)
       {
-        if (hit[j] == 0U)
-        {
-          continue;
-        }
-        const size_t jj = (size_t)j;
-        wy_tile_box_ap(nb, px, pz, centres[(jj * 2U) + 0U], centres[(jj * 2U) + 1U],
-                       axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
-                       half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], ahead_h[jj],
-                       om_s, s_arr, min_m, blk);
+        continue;
       }
+      const size_t jj = (size_t)j;
+      wy_tile_box_ap(nb, px, pz, centres[(jj * 2U) + 0U], centres[(jj * 2U) + 1U],
+                     axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
+                     half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], ahead_h[jj],
+                     om_s, s_arr, min_m, blk);
     }
     wy_tile_out(nb, min_m, blk, has_clear, w_clear, decay_m, has_unk, w_unk, seen, base, clear_first,
                 &out_cost[(size_t)base]);
@@ -413,16 +409,17 @@ static double wy_gap_theirs(const wy_box_t *box, const wy_pose_t *pose, const do
       theirs = ang;
       break;
     }
-    if (ang != 0.0)
+    if (ang == 0.0)
     {
-      if (ang < 0.0)
-      {
-        ang += two_pi;
-      }
+      ang = 0.0;
+    }
+    else if (ang < 0.0)
+    {
+      ang += two_pi;
     }
     else
     {
-      ang = 0.0;
+      /* Positive already. */
     }
     const int32_t bin0 = wy_bin(ang, step_rad, k_dirs);
     const int32_t bin1 = (bin0 + 1) % k_dirs;
@@ -449,42 +446,39 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
   double nd1[WY_MAX_K];
   double at_dot_d[WY_MAX_K];
 
-  int32_t done = -1;
+  const bool    fits = (k_dirs > 0) && (k_dirs <= WY_MAX_K);
+  const int32_t posed = fits ? n_poses : 0;
 
-  if ((k_dirs > 0) && (k_dirs <= WY_MAX_K))
+  for (int32_t n = 0; n < posed; n++)
   {
-    for (int32_t n = 0; n < n_poses; n++)
-    {
-      const wy_pose_t pose = {poses[((size_t)n * 3U) + 0U], poses[((size_t)n * 3U) + 1U], sy[n], cy[n], cy[n],
-                              -sy[n]};
-      double         *orow = &out[(size_t)n * (size_t)m_things];
+    const wy_pose_t pose = {poses[((size_t)n * 3U) + 0U], poses[((size_t)n * 3U) + 1U], sy[n], cy[n], cy[n],
+                            -sy[n]};
+    double         *orow = &out[(size_t)n * (size_t)m_things];
 
-      for (int32_t k = 0; k < k_dirs; k++)
-      {
-        const double d0 = (cos_phi[k] * pose.ah0) + (sin_phi[k] * pose.lf0);
-        const double d1 = (cos_phi[k] * pose.ah1) + (sin_phi[k] * pose.lf1);
-        nd0[k] = d0;
-        nd1[k] = d1;
-        at_dot_d[k] = (0.0 + (pose.at0 * d0)) + (pose.at1 * d1);
-      }
-      for (int32_t m = 0; m < m_things; m++)
-      {
-        if (meets[m] == 0U)
-        {
-          orow[m] = INFINITY;
-          continue;
-        }
-        const size_t    ao = (size_t)m * 4U;
-        const wy_box_t  box = {centres[((size_t)m * 2U) + 0U], centres[((size_t)m * 2U) + 1U],
-                               axes[ao + 0U], axes[ao + 1U], axes[ao + 2U], axes[ao + 3U],
-                               half[((size_t)m * 2U) + 0U], half[((size_t)m * 2U) + 1U]};
-        const double   *tw = &toward[(size_t)m * (size_t)k_dirs];
-        const double    mine = wy_gap_mine(&box, nd0, nd1, at_dot_d, tw, k_dirs);
-        const double    theirs = wy_gap_theirs(&box, &pose, tw, k_dirs, two_pi, step_rad, cos_pi_k);
-        orow[m] = lm_nan(mine) ? mine : (lm_nan(theirs) ? theirs : ((mine >= theirs) ? mine : theirs));
-      }
+    for (int32_t k = 0; k < k_dirs; k++)
+    {
+      const double d0 = (cos_phi[k] * pose.ah0) + (sin_phi[k] * pose.lf0);
+      const double d1 = (cos_phi[k] * pose.ah1) + (sin_phi[k] * pose.lf1);
+      nd0[k] = d0;
+      nd1[k] = d1;
+      at_dot_d[k] = (0.0 + (pose.at0 * d0)) + (pose.at1 * d1);
     }
-    done = 0;
+    for (int32_t m = 0; m < m_things; m++)
+    {
+      if (meets[m] == 0U)
+      {
+        orow[m] = INFINITY;
+        continue;
+      }
+      const size_t    ao = (size_t)m * 4U;
+      const wy_box_t  box = {centres[((size_t)m * 2U) + 0U], centres[((size_t)m * 2U) + 1U],
+                             axes[ao + 0U], axes[ao + 1U], axes[ao + 2U], axes[ao + 3U],
+                             half[((size_t)m * 2U) + 0U], half[((size_t)m * 2U) + 1U]};
+      const double   *tw = &toward[(size_t)m * (size_t)k_dirs];
+      const double    mine = wy_gap_mine(&box, nd0, nd1, at_dot_d, tw, k_dirs);
+      const double    theirs = wy_gap_theirs(&box, &pose, tw, k_dirs, two_pi, step_rad, cos_pi_k);
+      orow[m] = lm_nan(mine) ? mine : (lm_nan(theirs) ? theirs : ((mine >= theirs) ? mine : theirs));
+    }
   }
-  return done;
+  return fits ? 0 : -1;
 }

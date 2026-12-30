@@ -14,7 +14,7 @@ import struct
 from typing import Any
 
 from machine import libm
-from machine.texts import dsp_types as _dsp_types, kept, kernel as _kernel, ortho, patch
+from machine.texts import dsp_types as _dsp_types, kept, kernel as _kernel, ortho, ortho_read, patch
 from machine.texts.dsp_types import (ALIASES, CLIP, Defun, FILTERS, LAMBDA, Law, Morph, OPS, Op,
                                      Pipeline, SPLIT, Stage, applied as _applied, keyed as _keyed,
                                      modulated as _modulated, node, pairs as _pairs)
@@ -288,11 +288,18 @@ def value(x, env) -> Any:
     """`x` evaluated in `env`: a vector's items (a ramp `[a -> b]` its ends), a symbol's binding, a form."""
     if isinstance(x, tuple):
         return tuple(value(e, env) for e in x if e != '->')
-    if isinstance(x, str) and not x.startswith(':'):
-        if x not in env:
-            raise MachineError('%s: not defined' % x)
-        return env[x]
-    return _form(x, env) if isinstance(x, list) and x else x
+    if not isinstance(x, str) or x.startswith(':'):
+        return _form(x, env) if isinstance(x, list) and x else x
+    if x not in env:
+        raise MachineError('%s: not defined' % x)
+    return env[x]
+
+
+def _worded(head, x, env):
+    """A form that opens on a word: an op, a list of pairs, or a law."""
+    if head[1:] in OPS:
+        return Op(head[1:], value(x[1], env))
+    return _plist(x, env) if _pairs_of(x) else Law(head[1:], _law_args(x[1:], env))
 
 
 def _form(x, env) -> Any:
@@ -303,9 +310,7 @@ def _form(x, env) -> Any:
     if head in SPECIAL:
         return SPECIAL[head](x[1:], env)
     if head.startswith(':'):
-        if head[1:] in OPS:
-            return Op(head[1:], value(x[1], env))
-        return _plist(x, env) if _pairs_of(x) else Law(head[1:], _law_args(x[1:], env))
+        return _worded(head, x, env)
     if head in FUNCS:
         return FUNCS[head](*(value(a, env) for a in x[1:]))
     if isinstance(env.get(head), Defun):
@@ -403,15 +408,15 @@ _READ: dict = {}
 
 def read(paths, texts=None):
     """{name: what it defines} of lisp files `paths` in order, each `texts`' ({key: text}) where given
-    (`ortho.source`): constants as {param: value}, states and patches as gaits, stages, transitions,
+    (`ortho_read.source`): constants as {param: value}, states and patches as gaits, stages, transitions,
     a schedule as compile-to-soa's keys, functions as Defuns. Each call its own copy, the same texts
     evaluated once a process per build."""
     from machine.body import figure, gait, mechatronics
     try:
         sources = (mechatronics.ROBOT, figure.SCALE, gait.SIMILAR) + tuple(
-            (path, ortho.source(path, texts)) for path in paths)
+            (path, ortho_read.source(path, texts)) for path in paths)
     except (SyntaxError, OSError):  # a text missing: refused where the reading meets it, uncached
-        return _evaluated((path, ortho.source(path, texts)) for path in paths)
+        return _evaluated((path, ortho_read.source(path, texts)) for path in paths)
     if texts is None:
         files = tuple(paths) + mechatronics.body_sources(mechatronics.ROBOT) + (
             __file__, _kernel.__file__, patch.__file__, ortho.__file__)

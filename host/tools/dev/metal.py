@@ -49,21 +49,28 @@ NATIVE = {0x8664: 'amd64', 0xAA64: 'arm64'}
 SILICON, ASKED_S = ('/usr/sbin/sysctl', '-n', 'hw.optional.arm64'), 10.0
 
 
+def _windows_machine():
+    """The processor's machine as Windows tells it, an emulated process's too; None where it does not."""
+    import ctypes
+    kernel, native = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.c_ushort(0)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.IsWow64Process2.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(ctypes.c_ushort))
+    told = kernel.IsWow64Process2(kernel.GetCurrentProcess(), ctypes.byref(ctypes.c_ushort(0)), ctypes.byref(native))
+    return NATIVE.get(native.value, arithmetic.machine()) if told else None
+
+
 def beneath():
     """The processor underneath this process, named as `arithmetic.machine` names one: another than the process's
     where the system runs its code translated - an x86-64 process on an arm64 Windows (IsWow64Process2), or on Apple
     silicon under Rosetta."""
-    if sys.platform == 'win32':
-        import ctypes
-        kernel, native = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.c_ushort(0)
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel.IsWow64Process2.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(ctypes.c_ushort))
-        if kernel.IsWow64Process2(kernel.GetCurrentProcess(), ctypes.byref(ctypes.c_ushort(0)), ctypes.byref(native)):
-            return NATIVE.get(native.value, arithmetic.machine())
-    if sys.platform == 'darwin':
-        with suppress(OSError, subprocess.SubprocessError):
-            if subprocess.run(SILICON, capture_output=True, text=True, timeout=ASKED_S).stdout.strip() == '1':
-                return 'arm64'
+    told = _windows_machine() if sys.platform == 'win32' else None
+    if told is not None:
+        return told
+    if sys.platform != 'darwin':
+        return arithmetic.machine()
+    with suppress(OSError, subprocess.SubprocessError):
+        if subprocess.run(SILICON, capture_output=True, text=True, timeout=ASKED_S).stdout.strip() == '1':
+            return 'arm64'
     return arithmetic.machine()
 
 
@@ -117,13 +124,12 @@ def resolved(asked, machine, metal, held, builds=lambda target: ''):
         raise ValueError("the process is %s code, the processor %s: run translated, and the gate holds a machine's "
                          'own code' % (machine, metal))
     rungs = LADDERS.get(kind(machine), ())
-    if asked:
-        named = next((ladder for ladder in LADDERS.values() if asked in ladder), None)
-        if named is None:
-            raise ValueError("%s is none of the robot's targets: %s" % (asked, ', '.join(sum(LADDERS.values(), ()))))
-        if named is not rungs:
-            raise ValueError('%s is another processor\'s target; this process is %s code' % (asked, machine))
-        rungs = rungs[:rungs.index(asked) + 1]
+    named = next((ladder for ladder in LADDERS.values() if asked in ladder), None) if asked else rungs
+    if named is None:
+        raise ValueError("%s is none of the robot's targets: %s" % (asked, ', '.join(sum(LADDERS.values(), ()))))
+    if named is not rungs:
+        raise ValueError('%s is another processor\'s target; this process is %s code' % (asked, machine))
+    rungs = rungs[:rungs.index(asked) + 1] if asked else rungs
     kept = []
     for target in reversed(rungs):
         if not held(target):

@@ -387,10 +387,11 @@ def _ran(stream, dirs, words, measure):
             seconds[job.name] = round(took_s, 1)
         if suite in SHARDED:
             tested.setdefault(suite, {}).update((test, float(s)) for s, test in TOOK_RE.findall(out or ''))
-        if _red(parsed):
-            counts.record('failed', {suite: int(time.time())})
-            if not measure:
-                return got, seconds, tested, suite
+        if not _red(parsed):
+            continue
+        counts.record('failed', {suite: int(time.time())})
+        if not measure:
+            return got, seconds, tested, suite
     return got, seconds, tested, ''
 
 

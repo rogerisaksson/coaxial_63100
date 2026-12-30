@@ -20,7 +20,7 @@ import itertools
 import math
 from typing import Any
 
-from machine.texts import curves, dsp, ortho
+from machine.texts import curves, dsp, ortho, ortho_read
 from machine.body import defrobot, figure
 from machine.law import supervisor
 from machine.moves import seated
@@ -89,7 +89,7 @@ def _manifest_for(_robot, _path):
 def manifest():
     """({mode: (unit, stiffness, damping, mass)}, the robot's body's numbers) of its manifest
     (`defrobot.read`)."""
-    return _manifest_for(defrobot.mechatronics.ROBOT, ortho.FILE)
+    return _manifest_for(defrobot.mechatronics.ROBOT, ortho_read.FILE)
 
 
 def side(seen):

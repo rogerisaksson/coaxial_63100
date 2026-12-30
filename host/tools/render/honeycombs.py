@@ -37,7 +37,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     key = tuple(round(float(v), 9) for v in (inner, outer, tall, cell, side, strut, edge, keep[0], keep[1]))
 
     def make():
-        from tools.render import csg
+        from tools.render import csg_flat
         wall: Any = _turned_solid([(0.0, inner, outer), (tall, inner, outer)], keep[0], keep[1])
         tools = []
         margin = (0.5 * a + strut) / mid                 # a cell keeps a strut's width off the window's edges
@@ -51,7 +51,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
                     continue
                 hexagon = np.array([(-0.5 * a * slope, xa), (0.0, xa - roof), (0.5 * a * slope, xa),
                                     (0.5 * a * slope, xb), (0.0, xb + roof), (-0.5 * a * slope, xb)])
-                hole = csg.inset2d(csg.oriented(hexagon, ccw=True), 0.5 * strut, True)
+                hole = csg_flat.inset2d(csg_flat.oriented(hexagon, ccw=True), 0.5 * strut, True)
                 radial = np.array((0.0, math.cos(turn), math.sin(turn)))
                 along = np.array((0.0, -math.sin(turn), math.cos(turn)))
                 rings = [np.array([(x, 0.0, 0.0) + r * radial + t * (r / outer) * along for t, x in hole])
@@ -92,12 +92,12 @@ def netted(x0, x1, within, cell, strut, pads=(), void=None):
            None if void is None else (tuple(round(float(v), 9) for v in void[0]), round(float(void[1]), 9)))
 
     def make():
-        from tools.render import csg
-        disc: Any = primitives.prism_solid(csg.circle2d(within + 0.5 * strut, ROUND_N), 0.0, tall, 0)
+        from tools.render import csg_flat
+        disc: Any = primitives.prism_solid(csg_flat.circle2d(within + 0.5 * strut, ROUND_N), 0.0, tall, 0)
         holes = []
         # known(form: a hexagon's six corners, 30 to 390 deg)
         shape = np.array([(corner * math.cos(t), corner * math.sin(t)) for t in np.radians(np.arange(30.0, 390.0, 60.0))])
-        hole = csg.inset2d(csg.oriented(shape, ccw=True), 0.5 * strut, True)
+        hole = csg_flat.inset2d(csg_flat.oriented(shape, ccw=True), 0.5 * strut, True)
         for j in range(-rows, rows + 1):
             for i in range(-rows, rows + 1):
                 mid = np.array([(i + 0.5 * (j % 2)) * cell, j * 0.5 * math.sqrt(3.0) * cell])
@@ -105,9 +105,9 @@ def netted(x0, x1, within, cell, strut, pads=(), void=None):
                     continue
                 holes.append(primitives.prism_solid(hole + mid, -0.001, tall + 0.001, 0))
         if void is not None:
-            holes.append(primitives.prism_solid(csg.circle2d(void[1], ROUND_N, tuple(void[0])), -0.001, tall + 0.001, 0))
+            holes.append(primitives.prism_solid(csg_flat.circle2d(void[1], ROUND_N, tuple(void[0])), -0.001, tall + 0.001, 0))
         body = disc.cut(*holes) if holes else disc
-        solids = [primitives.prism_solid(csg.circle2d(r, ROUND_N, tuple(at)), 0.0, tall, 0) for at, r in pads]
+        solids = [primitives.prism_solid(csg_flat.circle2d(r, ROUND_N, tuple(at)), 0.0, tall, 0) for at, r in pads]
         return body.fuse(*solids) if solids else body
     tris = primitives.kept('netted', make, ROUND_N, *key)
     return tris + np.array((lo, 0.0, 0.0))

@@ -31,13 +31,11 @@ def pass_at(n, width, height, step=0.05, within=3600.0):
     seen, t, during = 0, 0.0, []
     while t < within:
         on = craft.under_way(t) is not None
-        if on:
-            during.append(t)
-        elif during:
-            seen += 1
-            if seen == n:
-                return during[len(during) // 2]
-            during = []
+        passed = not on and bool(during)
+        seen += passed
+        if passed and seen == n:
+            return during[len(during) // 2]
+        during = during + [t] if on else []
         t += step
     return None
 
@@ -64,12 +62,10 @@ def main(argv=None):
     parser.add_argument('--png', help='also the picture as a PNG here')
     args = parser.parse_args(argv)
     width, height = args.size
-    at = args.at
-    if args.craft:
-        at = pass_at(args.craft, width, height)
-        if at is None:
-            print('no pass %d within the hour' % args.craft, file=sys.stderr)
-            return 1
+    at = pass_at(args.craft, width, height) if args.craft else args.at
+    if at is None:
+        print('no pass %d within the hour' % args.craft, file=sys.stderr)
+        return 1
     art = frame(*args.rpy, at=at, width=width, height=height, zoom=args.zoom,
                 hud=not args.bare)
     print(art)

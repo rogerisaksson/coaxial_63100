@@ -346,18 +346,19 @@ class Scope:
         """The writer's queue, its process started where none runs (`python -m machine.rig.gate --writes`):
         a thread pickles each gate into its pipe, another hears each written. Asked before a gate is laid
         pending: a dead writer's restart (`close`) empties `pending`, and a gate laid there first was never told."""
-        if self.writer is None or self.writer.poll() is not None:
-            if self.writer is not None or self.jobs is not None:
-                self.close()
-            self.writer = subprocess.Popen(writer_argv(),
-                                           cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            self.jobs = queue.Queue()
-            p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self._closing), daemon=True)
-            t_thr = threading.Thread(target=self._told, args=(self.writer, self.pending), daemon=True)
-            self._threads = (p_thr, t_thr)
-            p_thr.start()
-            t_thr.start()
+        if self.writer is not None and self.writer.poll() is None:
+            return self.jobs
+        if self.writer is not None or self.jobs is not None:
+            self.close()
+        self.writer = subprocess.Popen(writer_argv(),
+                                       cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.jobs = queue.Queue()
+        p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self._closing), daemon=True)
+        t_thr = threading.Thread(target=self._told, args=(self.writer, self.pending), daemon=True)
+        self._threads = (p_thr, t_thr)
+        p_thr.start()
+        t_thr.start()
         return self.jobs
 
     def _told(self, writer, pending):

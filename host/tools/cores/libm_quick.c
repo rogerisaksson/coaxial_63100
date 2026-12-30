@@ -108,6 +108,19 @@ static PyObject *elsewhere(const char *name, PyObject *x, PyObject *y)
   return out;
 }
 
+/* The run over the array `a`, let go here, into a new one of its shape: NULL with an error. */
+static PyObject *run_ordered(PyArrayObject *a, run1_t run)
+{
+  PyArrayObject *made = shaped(a);
+
+  if (made != NULL)
+  {
+    run(quick_arr_cf64(a), quick_arr_f64(made), (int32_t)PyArray_SIZE(a));
+  }
+  Py_DECREF(a);
+  return quick_arr_as_obj(made);
+}
+
 /* A run of one over `x` (`ordered`), its error, or Python's way's where C takes it not. */
 static PyObject *run_one(run1_t run, const char *name, PyObject *x)
 {
@@ -116,14 +129,7 @@ static PyObject *run_one(run1_t run, const char *name, PyObject *x)
 
   if (a != NULL)
   {
-    PyArrayObject *made = shaped(a);
-
-    if (made != NULL)
-    {
-      run(quick_arr_cf64(a), quick_arr_f64(made), (int32_t)PyArray_SIZE(a));
-    }
-    Py_DECREF(a);
-    out = quick_arr_as_obj(made);
+    out = run_ordered(a, run);
   }
   else
   {
@@ -211,6 +217,46 @@ static PyObject *lq_tanh(PyObject *self, PyObject *x)
   return one(wbc_tanh, wbc_libm_tanh, "tanh", x);
 }
 
+/* (sines, cosines) of the array `a`, let go here: NULL with an error. */
+static PyObject *sincos_ordered(PyArrayObject *a)
+{
+  PyObject *out = NULL;
+  PyArrayObject *sines = shaped(a);
+  PyArrayObject *cosines = shaped(a);
+
+  if ((sines != NULL) && (cosines != NULL))
+  {
+    wbc_libm_sincos(quick_arr_cf64(a), quick_arr_f64(sines),
+                    quick_arr_f64(cosines), (int32_t)PyArray_SIZE(a));
+    Py_DECREF(a);
+    out = Py_BuildValue("(NN)", sines, cosines);
+  }
+  else
+  {
+    Py_DECREF(a);
+    Py_XDECREF(sines);
+    Py_XDECREF(cosines);
+  }
+  return out;
+}
+
+/* An array's sines and cosines, Python's way where C takes it not: NULL with an error. */
+static PyObject *sincos_run(PyObject *x)
+{
+  PyObject *out = NULL;
+  PyArrayObject *a = ordered(x);
+
+  if (a != NULL)
+  {
+    out = sincos_ordered(a);
+  }
+  else
+  {
+    out = (PyErr_Occurred() != NULL) ? NULL : elsewhere("sincos", x, NULL);
+  }
+  return out;
+}
+
 static PyObject *lq_sincos(PyObject *self, PyObject *x)
 {
   double    v;
@@ -228,31 +274,7 @@ static PyObject *lq_sincos(PyObject *self, PyObject *x)
   }
   else if (is == 0)
   {
-    PyArrayObject *a = ordered(x);
-
-    if (a != NULL)
-    {
-      PyArrayObject *sines = shaped(a);
-      PyArrayObject *cosines = shaped(a);
-
-      if ((sines != NULL) && (cosines != NULL))
-      {
-        wbc_libm_sincos(quick_arr_cf64(a), quick_arr_f64(sines),
-                        quick_arr_f64(cosines), (int32_t)PyArray_SIZE(a));
-        Py_DECREF(a);
-        out = Py_BuildValue("(NN)", sines, cosines);
-      }
-      else
-      {
-        Py_DECREF(a);
-        Py_XDECREF(sines);
-        Py_XDECREF(cosines);
-      }
-    }
-    else
-    {
-      out = (PyErr_Occurred() != NULL) ? NULL : elsewhere("sincos", x, NULL);
-    }
+    out = sincos_run(x);
   }
   else
   {
@@ -267,6 +289,24 @@ static int alike(PyArrayObject *a, PyArrayObject *b)
   return quick_arr_same_shape(a, b);
 }
 
+/* An array of `like`'s shape, `v` everywhere: NULL with an error. */
+static PyArrayObject *spread_number(PyArrayObject *like, double v)
+{
+  PyArrayObject *out = shaped(like);
+
+  if (out != NULL)
+  {
+    double        *to = quick_arr_f64(out);
+    const npy_intp n = PyArray_SIZE(out);
+
+    for (npy_intp i = 0; i < n; i++)
+    {
+      to[i] = v;
+    }
+  }
+  return out;
+}
+
 /* `x` as C runs it (`ordered`), a number spread to `like`'s shape (each a new reference); NULL where it is neither -
  * no error set - or its error. */
 static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
@@ -274,23 +314,39 @@ static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
   double         v;
   PyArrayObject *out = ordered(x);
 
-  if ((out == NULL) && (PyErr_Occurred() == NULL))
+  if ((out == NULL) && (PyErr_Occurred() == NULL) && (number(x, &v) > 0))
   {
-    if (number(x, &v) > 0)
-    {
-      out = shaped(like);
-      if (out != NULL)
-      {
-        double        *to = quick_arr_f64(out);
-        const npy_intp n = PyArray_SIZE(out);
-
-        for (npy_intp i = 0; i < n; i++)
-        {
-          to[i] = v;
-        }
-      }
-    }
+    out = spread_number(like, v);
   }
+  return out;
+}
+
+/* The run over two arrays of one shape into a new one: NULL with an error. */
+static PyArrayObject *ran_alike(PyArrayObject *like, run2_t run, PyArrayObject *a, PyArrayObject *b)
+{
+  PyArrayObject *out = shaped(like);
+
+  if (out != NULL)
+  {
+    run(quick_arr_cf64(a), quick_arr_cf64(b), quick_arr_f64(out),
+        (int32_t)PyArray_SIZE(like));
+  }
+  return out;
+}
+
+/* The run over `x` and `y`, each spread to `like`'s shape: NULL where one is not to be, or with an error. */
+static PyArrayObject *run_spread(PyObject *x, PyArrayObject *like, PyObject *y, run2_t run)
+{
+  PyArrayObject *out = NULL;
+  PyArrayObject *a = spread(x, like);
+  PyArrayObject *b = (a != NULL) ? spread(y, like) : NULL;
+
+  if ((a != NULL) && (b != NULL) && (alike(a, b) != 0))
+  {
+    out = ran_alike(like, run, a, b);
+  }
+  Py_XDECREF(a);
+  Py_XDECREF(b);
   return out;
 }
 
@@ -303,22 +359,31 @@ static PyObject *run_two(run2_t run, PyObject *x, PyObject *y)
 
   if (like != NULL)
   {
-    PyArrayObject *a = spread(x, like);
-    PyArrayObject *b = (a != NULL) ? spread(y, like) : NULL;
-
-    if ((a != NULL) && (b != NULL) && (alike(a, b) != 0))
-    {
-      out = shaped(like);
-      if (out != NULL)
-      {
-        run(quick_arr_cf64(a), quick_arr_cf64(b), quick_arr_f64(out),
-            (int32_t)PyArray_SIZE(like));
-      }
-    }
-    Py_XDECREF(a);
-    Py_XDECREF(b);
+    out = run_spread(x, like, y, run);
   }
   return quick_arr_as_obj(out);
+}
+
+/* Two numbers' own call, else a run of two, else Python's way: NULL with an error. */
+static inline PyObject *two_given(PyObject *const *args, double (*own)(double, double), run2_t run, const char *name)
+{
+  PyObject *out = NULL;
+  double v = 0.0;
+  double w = 0.0;
+  int    is = number(args[0], &v);
+
+  is = (is > 0) ? number(args[1], &w) : is;
+  if (is != 0)
+  {
+    out = (is < 0) ? NULL : PyFloat_FromDouble(own(v, w));
+  }
+  else
+  {
+    PyObject *got = run_two(run, args[0], args[1]);
+
+    out = ((got != NULL) || (PyErr_Occurred() != NULL)) ? got : elsewhere(name, args[0], args[1]);
+  }
+  return out;
 }
 
 /* Two numbers' own call (`own`, inlined), else a run of two (`run_two`), else Python's way; NULL, its error set,
@@ -330,21 +395,7 @@ static inline PyObject *two(double (*own)(double, double), run2_t run, const cha
 
   if (n == 2)
   {
-    double v = 0.0;
-    double w = 0.0;
-    int    is = number(args[0], &v);
-
-    is = (is > 0) ? number(args[1], &w) : is;
-    if (is != 0)
-    {
-      out = (is < 0) ? NULL : PyFloat_FromDouble(own(v, w));
-    }
-    else
-    {
-      PyObject *got = run_two(run, args[0], args[1]);
-
-      out = ((got != NULL) || (PyErr_Occurred() != NULL)) ? got : elsewhere(name, args[0], args[1]);
-    }
+    out = two_given(args, own, run, name);
   }
   else
   {

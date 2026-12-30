@@ -3,6 +3,7 @@
 #include "wbc_borne.h"
 #include "wbc_np.h"
 
+#include <stdbool.h>
 #include <math.h>
 
 /** Append sole corners and populate sole support weights in `soles`; each leg's own the rows past the `n`. */
@@ -57,7 +58,6 @@ int wbc_borne_supports(const wbc_borne_t *b, int np_, const unsigned char *said,
   const int     ncs[2] = {nc0, nc1};
   int           felt = 0;
   int           kept = 0;
-  int           n;
   int           at = 0;
 
   for (int c = 0; c < b->nc; c++)
@@ -68,38 +68,38 @@ int wbc_borne_supports(const wbc_borne_t *b, int np_, const unsigned char *said,
   {
     kept += (said[p] != 0U) ? 1 : 0;
   }
-  n = ((felt + kept) + nc0) + nc1;
-  if (n > cap)
+  const int  n = ((felt + kept) + nc0) + nc1;
+  const bool fits = n <= cap;
+  const int  contacts = fits ? b->nc : 0;
+  const int  told = fits ? np_ : 0;
+
+  /* the robot's skin's contacts, its observer's points told, its soles' corners: numpy's concatenation's
+   * order */
+  for (int c = 0; c < contacts; c++)
   {
-    n = -1;
+    if (b->patch[c] < b->let)
+    {
+      pts[2 * at] = b->p[c][0];
+      pts[(2 * at) + 1] = b->p[c][2];
+      room[at] = b->room[c];
+      at++;
+    }
   }
-  else
+  for (int p = 0; p < told; p++)
   {
-    /* the robot's skin's contacts, its observer's points told, its soles' corners: numpy's concatenation's
-     * order */
-    for (int c = 0; c < b->nc; c++)
+    if (said[p] != 0U)
     {
-      if (b->patch[c] < b->let)
-      {
-        pts[2 * at] = b->p[c][0];
-        pts[(2 * at) + 1] = b->p[c][2];
-        room[at] = b->room[c];
-        at++;
-      }
+      pts[2 * at] = points[3 * p];
+      pts[(2 * at) + 1] = points[(3 * p) + 2];
+      room[at] = rooms[p];
+      at++;
     }
-    for (int p = 0; p < np_; p++)
-    {
-      if (said[p] != 0U)
-      {
-        pts[2 * at] = points[3 * p];
-        pts[(2 * at) + 1] = points[(3 * p) + 2];
-        room[at] = rooms[p];
-        at++;
-      }
-    }
+  }
+  if (fits)
+  {
     support_soles(corners, ncs, loads, legs, touch_n, n, cap, at, pts, room, soles);
   }
-  return n;
+  return fits ? n : -1;
 }
 
 /* `p` (3) onto `sum`: numpy's add.reduce down its rows - from its identity, a row at a time. */
@@ -191,18 +191,16 @@ int wbc_borne_leaned(const wbc_borne_t *b, const double way[3], const double sol
   out[1] = 0.0;
   if (nh > 0)
   {
-    double mid[3] = {0.0, 0.0, 0.0};
+    double feet[3] = {0.0, 0.0, 0.0};
+    double mid[3];
     double hand[3];
     double xi[3];
 
-    if (ns == 0)
-    {
-      summed(mid, sole0);
-      summed(mid, sole1);
-    }
+    summed(feet, sole0);
+    summed(feet, sole1);
     for (int j = 0; j < 3; j++)
     {
-      mid[j] = (ns > 0) ? (seat[j] / (double)ns) : (mid[j] / 2.0);
+      mid[j] = (ns > 0) ? (seat[j] / (double)ns) : (feet[j] / 2.0);
       hand[j] = palm[j] / (double)nh;
     }
     const double at = wbc_dot(l, way, 1, mid, 1, 3) - ((ns > 0) ? 0.0 : behind);

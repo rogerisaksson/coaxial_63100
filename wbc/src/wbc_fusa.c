@@ -1,6 +1,7 @@
 /** wbc_fusa.c - Hard-RT FuSa branchless SoA supervisor and IEEE 802.3 CRC-32 wire framing. */
 #include "wbc_fusa.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #define FUSA_SIGN_SHIFT_F64 63U
@@ -8,6 +9,15 @@
 #define FUSA_EXP_LAST_F64   0x7FEFFFFFFFFFFFFFULL
 #define FUSA_CRC_INIT       0xFFFFFFFFU
 #define FUSA_SEQ_HALF       0x80000000U
+/** Where a header's fields start, big-endian: the magic (4 bytes), the version, the kind, the flags (2), the sequence (4),
+    the session (4), and the sum of what stands before it and the payload after (4). */
+#define FUSA_AT_MAGIC       0U
+#define FUSA_AT_VER         4U
+#define FUSA_AT_KIND        5U
+#define FUSA_AT_FLAGS       6U
+#define FUSA_AT_SEQ         8U
+#define FUSA_AT_SESSION     12U
+#define FUSA_AT_CRC         16U
 #define FUSA_ZERO_D         0.0
 #define FUSA_HALF_D         0.5
 #define FUSA_MIN_DT_D       0.0
@@ -129,56 +139,45 @@ int32_t wbc_fusa_pack_hdr(const wbc_fusa_hdr_t *hdr, const uint8_t *payload, siz
   if ((hdr != NULL) && (out != NULL) && (out_cap >= WBC_FUSA_HDR_B)
       && ((plen == 0U) || (payload != NULL)))
   {
-    uint32_t crc = FUSA_CRC_INIT;
-
-    fusa_put_u32_be(out, 0U, WBC_FUSA_MAGIC);
-    out[4U] = WBC_FUSA_VER;
-    out[5U] = hdr->kind;
-    out[6U] = (uint8_t)((hdr->flags >> 8U) & 0xFFU);
-    out[7U] = (uint8_t)(hdr->flags & 0xFFU);
-    fusa_put_u32_be(out, 8U, hdr->seq);
-    fusa_put_u32_be(out, 12U, hdr->session_id);
-    crc = fusa_crc_step(crc, out, 16U);
-    if (plen > 0U)
-    {
-      crc = fusa_crc_step(crc, payload, plen);
-    }
-    crc = ~crc;
-    fusa_put_u32_be(out, 16U, crc);
+    fusa_put_u32_be(out, FUSA_AT_MAGIC, WBC_FUSA_MAGIC);
+    out[FUSA_AT_VER] = WBC_FUSA_VER;
+    out[FUSA_AT_KIND] = hdr->kind;
+    out[FUSA_AT_FLAGS] = (uint8_t)((hdr->flags >> 8U) & 0xFFU);
+    out[FUSA_AT_FLAGS + 1U] = (uint8_t)(hdr->flags & 0xFFU);
+    fusa_put_u32_be(out, FUSA_AT_SEQ, hdr->seq);
+    fusa_put_u32_be(out, FUSA_AT_SESSION, hdr->session_id);
+    fusa_put_u32_be(out, FUSA_AT_CRC, ~fusa_crc_step(fusa_crc_step(FUSA_CRC_INIT, out, FUSA_AT_CRC), payload, plen));
     ok = 1;
   }
   return ok;
 }
 
+/** Whether `frame`, a header long at least, is this link's: its magic, its version and its sum. */
+static bool fusa_sealed(const uint8_t *frame, size_t flen)
+{
+  const uint32_t head = fusa_crc_step(FUSA_CRC_INIT, frame, FUSA_AT_CRC);
+  const uint32_t crc = ~fusa_crc_step(head, &frame[WBC_FUSA_HDR_B], flen - WBC_FUSA_HDR_B);
+
+  return (fusa_get_u32_be(frame, FUSA_AT_MAGIC) == WBC_FUSA_MAGIC) && (frame[FUSA_AT_VER] == WBC_FUSA_VER)
+         && (fusa_get_u32_be(frame, FUSA_AT_CRC) == crc);
+}
+
 int32_t wbc_fusa_unpack_hdr(const uint8_t *frame, size_t flen, wbc_fusa_hdr_t *out)
 {
-  int32_t ok = 0;
+  const bool whole = (frame != NULL) && (out != NULL) && (flen >= WBC_FUSA_HDR_B);
+  const bool ok = whole && fusa_sealed(frame, flen);
 
-  if ((frame != NULL) && (out != NULL) && (flen >= WBC_FUSA_HDR_B))
+  if (ok)
   {
-    const uint32_t magic = fusa_get_u32_be(frame, 0U);
-    const uint8_t  ver = frame[4U];
-    const uint32_t got_crc = fusa_get_u32_be(frame, 16U);
-    uint32_t       crc = fusa_crc_step(FUSA_CRC_INIT, frame, 16U);
-
-    if (flen > WBC_FUSA_HDR_B)
-    {
-      crc = fusa_crc_step(crc, &frame[WBC_FUSA_HDR_B], flen - WBC_FUSA_HDR_B);
-    }
-    crc = ~crc;
-    if ((magic == WBC_FUSA_MAGIC) && (ver == WBC_FUSA_VER) && (crc == got_crc))
-    {
-      out->magic = magic;
-      out->ver = ver;
-      out->kind = frame[5U];
-      out->flags = (uint16_t)((((uint16_t)frame[6U]) << 8U) | ((uint16_t)frame[7U]));
-      out->seq = fusa_get_u32_be(frame, 8U);
-      out->session_id = fusa_get_u32_be(frame, 12U);
-      out->crc32 = got_crc;
-      ok = 1;
-    }
+    out->magic = WBC_FUSA_MAGIC;
+    out->ver = WBC_FUSA_VER;
+    out->kind = frame[FUSA_AT_KIND];
+    out->flags = (uint16_t)((((uint16_t)frame[FUSA_AT_FLAGS]) << 8U) | ((uint16_t)frame[FUSA_AT_FLAGS + 1U]));
+    out->seq = fusa_get_u32_be(frame, FUSA_AT_SEQ);
+    out->session_id = fusa_get_u32_be(frame, FUSA_AT_SESSION);
+    out->crc32 = fusa_get_u32_be(frame, FUSA_AT_CRC);
   }
-  return ok;
+  return ok ? 1 : 0;
 }
 
 void wbc_fusa_init(wbc_fusa_t *f, uint32_t n_nodes, double watchdog_s, uint32_t max_stale)
@@ -187,10 +186,7 @@ void wbc_fusa_init(wbc_fusa_t *f, uint32_t n_nodes, double watchdog_s, uint32_t 
   {
     uint32_t count = n_nodes;
 
-    if (count > WBC_FUSA_NODES)
-    {
-      count = WBC_FUSA_NODES;
-    }
+    count = (count > WBC_FUSA_NODES) ? WBC_FUSA_NODES : count;
     (void)memset(f, 0, sizeof(*f));
     f->n_nodes = count;
     f->watchdog_s = fusa_pick_d(fusa_lt_d(FUSA_ZERO_D, watchdog_s), FUSA_ZERO_D, watchdog_s);
@@ -210,21 +206,22 @@ int32_t wbc_fusa_ingest_seq(wbc_fusa_t *f, uint32_t seq)
 {
   int32_t accepted = 0;
 
-  if (f != NULL)
-  {
-    const uint32_t delta = seq - f->last_seq;
+  const uint32_t delta = (f != NULL) ? (seq - f->last_seq) : 0U;
 
-    if ((f->seq_primed == 0U) || ((delta > 0U) && (delta < FUSA_SEQ_HALF)))
-    {
-      f->last_seq = seq;
-      f->seq_primed = 1U;
-      f->rx_ok += 1U;
-      accepted = 1;
-    }
-    else
-    {
-      f->rx_stale += 1U;
-    }
+  if (f == NULL)
+  {
+    /* no link */
+  }
+  else if ((f->seq_primed == 0U) || ((delta > 0U) && (delta < FUSA_SEQ_HALF)))
+  {
+    f->last_seq = seq;
+    f->seq_primed = 1U;
+    f->rx_ok += 1U;
+    accepted = 1;
+  }
+  else
+  {
+    f->rx_stale += 1U;
   }
   return accepted;
 }

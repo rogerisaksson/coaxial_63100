@@ -376,11 +376,11 @@ def wires(parts_, frames):
         if name.startswith(('drive_', 'gear_', 'inv_')):
             ink, strokes = _drive_strokes(np, name, turn, spot)
             drives_.setdefault(ink, []).extend(strokes)
-        else:
-            told = _link_strokes(np, name, turn, spot)
-            if told is not None:
-                ink, strokes = told
-                linked[ink].extend(strokes)
+            continue
+        told = _link_strokes(np, name, turn, spot)
+        if told is not None:
+            ink, strokes = told
+            linked[ink].extend(strokes)
     linked[ROD_INK] += belts(np, {p[0]: f for p, f in zip(segments, frames)})
     layers = [(_bone_strokes(np, segments, at), BONE_INK)] + [
         (lines, ink) for laid in (drives_, linked) for ink, lines in laid.items()]

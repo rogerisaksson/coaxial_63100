@@ -45,12 +45,13 @@ def flat(reading, prefix=''):
         name = prefix + str(key)
         if value.__class__ is float:
             out[name] = value
-        elif isinstance(value, (dict, list, tuple)):
+            continue
+        if isinstance(value, (dict, list, tuple)):
             out.update(flat(value, name + '.'))
-        else:
-            f = _float(value)
-            if f is not None:
-                out[name] = f
+            continue
+        f = _float(value)
+        if f is not None:
+            out[name] = f
     return out
 
 

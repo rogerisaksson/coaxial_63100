@@ -232,20 +232,21 @@ def main(argv=None):
         print('relays: %d worlds laid anew, %d passes each: %+.2f MB a relay on the loop\'s own collector, %+.2f MB '
               'collected through; of the %d worlds before, %d models and %d bodies held; a relay %.0f ms'
               % (args.relays, args.passes, r['own'], r['through'], args.relays, r['held'][0], r['held'][1], r['lay_ms']))
-    elif args.what == 'recordings':
+        return 0
+    if args.what == 'recordings':
         r = recordings()
         print('recordings: 3 begun and ended: %d hooks left on the robot\'s passes, %d writer processes left, '
               'written %s bytes' % (r['hooks'], r['writers'], r['sizes']))
-    else:
-        from tools.render import page
-        names = args.names or sorted(page.PAGES)
-        print('%-18s %10s %11s %9s  %s' % ('page', 'kB/frame', 'objs/frame', 'MB', 'grown most'))
-        for name, row in pages(names, args.frames[0], args.frames[1], args.host).items():
-            if 'why' in row:
-                print('%-18s %s' % (name, row['why'][:100]))
-            else:
-                print('%-18s %+10.1f %+11.2f %9.0f  %s' % (name, row['kb'], row['objs'], row['mb'],
-                                                           ', '.join('%s +%d' % kd for kd in row['grown'])))
+        return 0
+    from tools.render import page
+    names = args.names or sorted(page.PAGES)
+    print('%-18s %10s %11s %9s  %s' % ('page', 'kB/frame', 'objs/frame', 'MB', 'grown most'))
+    for name, row in pages(names, args.frames[0], args.frames[1], args.host).items():
+        if 'why' in row:
+            print('%-18s %s' % (name, row['why'][:100]))
+        else:
+            print('%-18s %+10.1f %+11.2f %9.0f  %s' % (name, row['kb'], row['objs'], row['mb'],
+                                                       ', '.join('%s +%d' % kd for kd in row['grown'])))
     return 0
 
 

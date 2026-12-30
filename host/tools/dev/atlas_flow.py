@@ -37,16 +37,17 @@ def streams(path=STREAMS):
         top = ast.parse(f.read())
     out = []
     for node in top.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, 'id', '') == 'STREAMS' for t in node.targets):
-            for row in getattr(node.value, 'elts', []):
-                args = row.args if isinstance(row, ast.Call) else []
-                name, by = (getattr(a, 'value', None) for a in (args + [None, None])[:2])
-                clock, laid = (args + [None, None, None, None])[2:4]
-                end = isinstance(clock, ast.Call) and any(k.arg == 'end' and getattr(k.value, 'value', None) is True
-                                                          for k in clock.keywords)
-                edge = isinstance(laid, ast.Call) and getattr(laid.func, 'id', '') == '_edge'
-                if isinstance(name, str) and isinstance(by, str) and ':' in by:
-                    out.append((name, by, end, edge))
+        if not isinstance(node, ast.Assign) or not any(getattr(t, 'id', '') == 'STREAMS' for t in node.targets):
+            continue
+        for row in getattr(node.value, 'elts', []):
+            args = row.args if isinstance(row, ast.Call) else []
+            name, by = (getattr(a, 'value', None) for a in (args + [None, None])[:2])
+            clock, laid = (args + [None, None, None, None])[2:4]
+            end = isinstance(clock, ast.Call) and any(k.arg == 'end' and getattr(k.value, 'value', None) is True
+                                                      for k in clock.keywords)
+            edge = isinstance(laid, ast.Call) and getattr(laid.func, 'id', '') == '_edge'
+            if isinstance(name, str) and isinstance(by, str) and ':' in by:
+                out.append((name, by, end, edge))
     return out
 
 
@@ -114,12 +115,13 @@ def called(atlas, files):
     call, out = KINDS.index('call'), set()
     for key, callees in atlas.calls.items():
         a = atlas.at.get(key.partition('::')[0], -1)
-        if a in files:
-            for k in callees:
-                path, _, name = k.partition('::')
-                b = atlas.at.get(path, -1)
-                if b in files and b != a:
-                    out.add((a, b, call, name or path.rpartition('/')[2]))
+        if a not in files:
+            continue
+        for k in callees:
+            path, _, name = k.partition('::')
+            b = atlas.at.get(path, -1)
+            if b in files and b != a:
+                out.add((a, b, call, name or path.rpartition('/')[2]))
     return sorted(out)
 
 
@@ -135,6 +137,17 @@ def _source(node, package):
     return package.rsplit('.', node.level - 1)[0] + '.' + module if node.level else module
 
 
+def _imported_from(node, package, modules, symbols):
+    """The modules and the names an import takes out of another module."""
+    source = _source(node, package)
+    for a in node.names:
+        inner, outer = _module(source + '.' + a.name), _module(source)
+        if inner:
+            modules[a.asname or a.name] = inner
+        elif outer:
+            symbols[a.asname or a.name] = (outer, a.name)
+
+
 @functools.lru_cache(maxsize=None)
 def _named(path):
     """({name: the path of the module it names}, {name: (the path of the module it comes from, its name there)},
@@ -146,13 +159,7 @@ def _named(path):
         if isinstance(node, ast.Import):
             modules.update((a.asname, _module(a.name)) for a in node.names if a.asname and _module(a.name))
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            source = _source(node, package)
-            for a in node.names:
-                inner, outer = _module(source + '.' + a.name), _module(source)
-                if inner:
-                    modules[a.asname or a.name] = inner
-                elif outer:
-                    symbols[a.asname or a.name] = (outer, a.name)
+            _imported_from(node, package, modules, symbols)
     return modules, symbols, {n.name: path for n in body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
 
 

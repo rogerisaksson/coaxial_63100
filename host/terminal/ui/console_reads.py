@@ -109,19 +109,24 @@ class Reads:
                 pass
         return None
 
+    def _hardware_down(self, user32):
+        """The movement keys the hardware tells down."""
+        return {c for vk, c in self.VK_MAP.items() if user32.GetAsyncKeyState(vk) & 0x8000}
+
     def _hardware_held(self, user32, now):
         """The movement keys the hardware tells held at `now`; None where it has told none yet."""
         self._async_keys = True
-        if self._latched_wasd or self._keys_down:
-            hw = {c for vk, c in self.VK_MAP.items() if user32.GetAsyncKeyState(vk) & 0x8000}
-            if hw & set(MOVING):
-                self._hw_seen = self._latched_wasd = True
-                self._keys_down, self._last_key_at = set(hw), now
-                return set(hw)
-            if self._hw_seen or now - self._last_key_at > HOLD_WINDOW_S:
-                self._latched_wasd = False
-                self._keys_down.clear()
-        return set() if self._hw_seen else None
+        if not self._latched_wasd and not self._keys_down:
+            return set() if self._hw_seen else None
+        hw = self._hardware_down(user32)
+        moving = bool(hw & set(MOVING))
+        # none down: what the terminal told is let go where the hardware has told one before, or once its time is past
+        stands = not moving and not self._hw_seen and now - self._last_key_at <= HOLD_WINDOW_S
+        self._keys_down = set(hw) if moving else self._keys_down if stands else set()
+        self._latched_wasd = moving or stands and self._latched_wasd
+        self._last_key_at = now if moving else self._last_key_at
+        self._hw_seen = self._hw_seen or moving
+        return set(self._keys_down) if moving else set() if self._hw_seen else None
 
     def _drain(self):
         """Every key waiting right now, and none of the ones that are not."""
@@ -185,15 +190,18 @@ class Reads:
                 keys.extend(self._mouse_of(record.event.mouse))
         return keys
 
-    def _key_told(self, key, user32, fg, now):
-        """A key's record at `now`, in the window `fg`: [the characters it types], the movement keys down by it."""
+    def _movement_of(self, key, user32):
+        """(the movement key a record is of, None for any other, whether the hardware tells it down)."""
         ch_low = (key.ch or '').lower()
         tok = self.VK_MAP.get(key.vk) or (ch_low if ch_low in MOVING else None)
-        vk = key.vk or self._TOK_VK.get(tok or '', 0)
-        down = bool(tok) and _down(user32, vk)
+        return tok, bool(tok) and _down(user32, key.vk or self._TOK_VK.get(tok, 0))
+
+    def _key_told(self, key, user32, fg, now):
+        """A key's record at `now`, in the window `fg`: [the characters it types], the movement keys down by it."""
+        tok, down = self._movement_of(key, user32)
+        if not key.down and not down:
+            self._keys_down.discard(tok)
         if not key.down:
-            if tok and not down:
-                self._keys_down.discard(tok)
             return []
         self._term_hwnd = fg or self._term_hwnd
         self._last_key_at = now
@@ -221,11 +229,12 @@ class Reads:
                 continue
             if fg:
                 self._term_hwnd = fg
-            if got.lower() in MOVING:
+            moving = got.lower() in MOVING
+            if moving:
                 self._last_key_at, self._latched_wasd = now, True
                 self._keys_down.add(got.lower())
-                if got in SHIFTED:
-                    self._keys_down.add('shift')
+            if moving and got in SHIFTED:
+                self._keys_down.add('shift')
             keys.append(got)
         return keys
 

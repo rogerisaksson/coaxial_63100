@@ -41,6 +41,20 @@ bool Board_CalZero(uint8_t index, int32_t *measured)
   return zeroed;
 }
 
+#define CAL_GAIN_MOST 1000.0f   /* a trim's factor at the most */
+
+/** The trim that takes a reading of `now` to the `reference`, in `ppm`: false where no finite factor does - none turns
+    nothing into something - or one past CAL_GAIN_MOST would. Board_CalSetChannel refuses <= -1e6 for the sign flip;
+    this catches the other end, where a reference off by orders of magnitude would store a factor nobody could later
+    recognise as a mistake. */
+static bool trim_of(float now, int32_t reference, float *ppm)
+{
+  const bool something = !((now > -1.0f) && (now < 1.0f));
+
+  *ppm = something ? ((((float)reference / now) - 1.0f) * PPM_PER_UNIT) : 0.0f;
+  return something && !((*ppm <= -PPM_PER_UNIT) || (*ppm >= (CAL_GAIN_MOST * PPM_PER_UNIT)));
+}
+
 bool Board_CalSpan(uint8_t index, int32_t reference, int32_t *measured)
 {
   int32_t offset = 0;
@@ -66,25 +80,9 @@ bool Board_CalSpan(uint8_t index, int32_t reference, int32_t *measured)
                       ? (board_adc_phase_amps(volts) * MILLI_PER_UNIT)
                       : (board_adc_dcbus_volts(volts) * MILLI_PER_UNIT);
 
-    if ((now > -1.0f) && (now < 1.0f))
-    {
-      /* No finite factor turns nothing into something. */
-    }
-    else
-    {
-      const float ppm = (((float)reference / now) - 1.0f) * PPM_PER_UNIT;
+    float ppm = 0.0f;
 
-      if ((ppm <= -PPM_PER_UNIT) || (ppm >= (1000.0f * PPM_PER_UNIT)))
-      {
-        /* Board_CalSetChannel refuses <= -1e6 for the sign flip; this catches the
-           other end, where a reference off by orders of magnitude would store a
-           factor nobody could later recognise as a mistake. */
-      }
-      else
-      {
-        spanned = Board_CalSetChannel(index, offset, (int32_t)ppm);
-      }
-    }
+    spanned = trim_of(now, reference, &ppm) && Board_CalSetChannel(index, offset, (int32_t)ppm);
   }
   return spanned;
 }
@@ -121,57 +119,52 @@ static double welford_sd(const welford_t *w)
   return (w->n > 1U) ? sqrt(w->m2 / (double)dof) : 0.0;
 }
 
+/** `samples` blocking reads of row `index` into `w`: false where one failed - statistics over a set with a failed
+    conversion in it are not statistics. */
+static bool noise_read(uint8_t index, uint16_t samples, welford_t *w)
+{
+  bool read = true;
+
+  for (uint16_t i = 0U; read && (i < samples); i++)
+  {
+    int32_t raw;
+    float   v;
+
+    read = board_adc_read_index(index, &raw, &v);
+    if (read)
+    {
+      welford_add(w, raw);
+    }
+  }
+  return read;
+}
+
 bool Board_AdcNoise(uint8_t adc_index, uint16_t samples,
                     int32_t *mean_uv, int32_t *min_raw, int32_t *max_raw,
                     uint32_t *span_raw, uint32_t *stddev_uv)
 {
-  uint8_t index = 0U;
-  bool    read = true;
-
   /* Which ADC carries which phase is the pinout's answer, and the table
      already holds it - these are its rows, not a second mapping. */
-  if (adc_index == 1U) { index = CH_PHASE_V; }
-  else if (adc_index == 2U) { index = CH_PHASE_W; }
-  else if (adc_index == 3U) { index = CH_PHASE_U; }
-  else { read = false; }
+  static const uint8_t PHASE_ROW[] = { 0U, CH_PHASE_V, CH_PHASE_W, CH_PHASE_U };
+  const bool asked = (adc_index >= 1U) && (adc_index < (uint8_t)sizeof(PHASE_ROW))
+                     && (samples >= 1U) && (samples <= BOARD_ADC_BURST_MAX);
+  welford_t  w = WELFORD_EMPTY;
+  const bool read = asked && noise_read(PHASE_ROW[adc_index], samples, &w);
 
-  if (read && (samples >= 1U) && (samples <= BOARD_ADC_BURST_MAX))
+  if (read)
   {
-    welford_t w = WELFORD_EMPTY;
+    /* One LSB of a differential reading is VREF/32768. */
+    const double  lsb_uv = ((double)board_adc_cal_vref() / (double)ADC_HALF_CODES)
+                           * (double)MICRO_PER_UNIT;
+    const double  mean = w.mean * lsb_uv;
+    const double  sd = welford_sd(&w) * lsb_uv;
+    const int32_t span = w.hi - w.lo;
 
-    for (uint16_t i = 0U; read && (i < samples); i++)
-    {
-      int32_t raw;
-      float   v;
-
-      /* Statistics over a set with a failed conversion in it are not
-         statistics. */
-      read = board_adc_read_index(index, &raw, &v);
-      if (read)
-      {
-        welford_add(&w, raw);
-      }
-    }
-
-    if (read)
-    {
-      /* One LSB of a differential reading is VREF/32768. */
-      const double  lsb_uv = ((double)board_adc_cal_vref() / (double)ADC_HALF_CODES)
-                             * (double)MICRO_PER_UNIT;
-      const double  mean = w.mean * lsb_uv;
-      const double  sd = welford_sd(&w) * lsb_uv;
-      const int32_t span = w.hi - w.lo;
-
-      *mean_uv   = (int32_t)mean;
-      *min_raw   = w.lo;
-      *max_raw   = w.hi;
-      *span_raw  = (uint32_t)span;
-      *stddev_uv = (uint32_t)sd;
-    }
-  }
-  else
-  {
-    read = false;
+    *mean_uv   = (int32_t)mean;
+    *min_raw   = w.lo;
+    *max_raw   = w.hi;
+    *span_raw  = (uint32_t)span;
+    *stddev_uv = (uint32_t)sd;
   }
   return read;
 }
@@ -240,57 +233,51 @@ static bool burst_sample(board_burst_t *out, uint8_t n, uint16_t samples, uint32
   return read;
 }
 
+/** The rows of `mask` a burst can read, into `out`: how many; the others of it, those the drive latches, named in
+    `locked` - refused whole, a burst said only 04. */
+static uint8_t burst_rows(uint16_t mask, board_burst_t *out, uint16_t *locked)
+{
+  const uint8_t total = Board_AdcCount();
+  uint8_t       n = 0U;
+
+  *locked = 0U;
+  for (uint8_t i = 0U; i < total; i++)
+  {
+    if ((mask & ((uint32_t)1U << i)) == 0U)
+    {
+      continue;
+    }
+    /* read_index's test: under the drive, what the injected group latches. */
+    if (Board_SyncArmed() && !Board_AdcInjected(i))
+    {
+      *locked |= (uint16_t)((uint32_t)1U << i);
+      continue;
+    }
+
+    out[n].index = i;
+    n++;
+  }
+  return n;
+}
+
 bool Board_AdcBurst(uint16_t mask, uint16_t samples, uint32_t interval_us,
                     board_burst_t *out, uint8_t *count, uint32_t *elapsed_us,
                     uint16_t *locked)
 {
-  const uint8_t  total   = Board_AdcCount();
-  const uint32_t per_us  = SystemCoreClock / US_PER_S;
-  bool           done = false;
-
+  const uint32_t per_us = SystemCoreClock / US_PER_S;
+  uint32_t       elapsed_cycles = 0U;
   /* Refuse a burst that would outlive the master's timeout rather than
      starting one and leaving the link silent for a minute. */
-  if ((samples >= 1U) && (samples <= BOARD_BURST_MAX_SAMPLES) && (mask != 0U)
-      && (((uint64_t)samples * (uint64_t)interval_us) <= (uint64_t)BOARD_BURST_MAX_US))
+  const bool     asked = (samples >= 1U) && (samples <= BOARD_BURST_MAX_SAMPLES) && (mask != 0U)
+                         && (((uint64_t)samples * (uint64_t)interval_us) <= (uint64_t)BOARD_BURST_MAX_US);
+  const uint8_t  n = asked ? burst_rows(mask, out, locked) : 0U;
+  const bool     none = asked && (n == 0U);
+  const bool     sampled = (n != 0U) && burst_sample(out, n, samples, interval_us * per_us, &elapsed_cycles);
+
+  if (none || sampled)
   {
-    uint8_t n = 0U;
-
-    *locked = 0U;
-    for (uint8_t i = 0U; i < total; i++)
-    {
-      if ((mask & ((uint32_t)1U << i)) == 0U)
-      {
-        continue;
-      }
-      /* read_index's test: under the drive, what the injected group latches; the rest
-         named locked - refused whole, a burst said only 04. */
-      if (Board_SyncArmed() && !Board_AdcInjected(i))
-      {
-        *locked |= (uint16_t)((uint32_t)1U << i);
-        continue;
-      }
-
-      out[n].index = i;
-      n++;
-    }
-
-    if (n == 0U)
-    {
-      *count = 0U;
-      *elapsed_us = 0U;
-      done = (*locked != 0U);
-    }
-    else
-    {
-      uint32_t elapsed_cycles = 0U;
-
-      done = burst_sample(out, n, samples, interval_us * per_us, &elapsed_cycles);
-      if (done)
-      {
-        *count      = n;
-        *elapsed_us = elapsed_cycles / per_us;
-      }
-    }
+    *count      = n;
+    *elapsed_us = elapsed_cycles / per_us;
   }
-  return done;
+  return sampled || (none && (*locked != 0U));
 }

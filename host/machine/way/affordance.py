@@ -92,10 +92,11 @@ def footprint(box):
            np.array([h[0], h[2]], float))
     for a in got:
         a.flags.writeable = False
-    if _frozen(box):
-        if len(_PRINTS) >= PRINTS:
-            _PRINTS.clear()
-        _PRINTS[id(box)] = (box, got)
+    if not _frozen(box):
+        return got
+    if len(_PRINTS) >= PRINTS:
+        _PRINTS.clear()
+    _PRINTS[id(box)] = (box, got)
     return got
 
 
@@ -136,27 +137,27 @@ def clear(box, things, slab):
     """The area of `box`'s top clear of `things` whose bottoms lie in `slab` (lo, hi) over it, m^2: one whose
     footprint's circle misses `box`'s covers none of it - `covered` reads the rectangle round it in `box`'s frame,
     within ROOT2 of its circle -, 0.0 its sum's same bits unread: 87 of 108 over the robot's lodge's beds, their every
-    thing's `covered` 5.1 ms a look as a thing moved renews them (`furniture.afforded_boxes`), its seats' 10.2 ms.
+    thing's `covered` 5.1 ms a look as a thing moved renews them (`furniture_boxes.afforded_boxes`), its seats' 10.2 ms.
     Boxes with their arrays (`Boxes`) all at once (`covers`), the same bits: a bed awake under the robot's renewed it
     each look, 14 % of the robot's lying."""
     fb = footprint(box)
     c, _axes, h = fb
     lo, hi, reach = top(box) + slab[0], top(box) + slab[1], math.hypot(h[0], h[1])
-    if getattr(things, 'arrays', None) is not None:
-        core = cored()
-        if core is not None:
-            other = np.fromiter(map(operator.is_not, things, itertools.repeat(box)), bool, len(things))
-            return core.clear(things.arrays, other, fb, lo, hi, reach, ROOT2)
-        return float(4.0 * h[0] * h[1]) - sum(covers(box, things, fb, (lo, hi), reach).tolist())
-    over = [t for t in things if t is not box and lo <= bottom(t) <= hi and math.hypot(
-        float(t[1][0]) - c[0], float(t[1][2]) - c[1]) <= reach + ROOT2 * math.hypot(t[2][0], t[2][2]) + 1e-9]
-    return float(4.0 * h[0] * h[1]) - sum(covered(box, t, fb) for t in over)
+    if getattr(things, 'arrays', None) is None:
+        over = [t for t in things if t is not box and lo <= bottom(t) <= hi and math.hypot(
+            float(t[1][0]) - c[0], float(t[1][2]) - c[1]) <= reach + ROOT2 * math.hypot(t[2][0], t[2][2]) + 1e-9]
+        return float(4.0 * h[0] * h[1]) - sum(covered(box, t, fb) for t in over)
+    core = cored()
+    if core is not None:
+        other = np.fromiter(map(operator.is_not, things, itertools.repeat(box)), bool, len(things))
+        return core.clear(things.arrays, other, fb, lo, hi, reach, ROOT2)
+    return float(4.0 * h[0] * h[1]) - sum(covers(box, things, fb, (lo, hi), reach).tolist())
 
 
 @functools.cache
 def cored():
-    """A look's telling in C (`tools.cores.afford`: `clear` on its arrays, `furniture._near`), None where no host
-    compiler builds it - `covers` and `furniture.near_twin` then, the same bits: a bed creeping under the robot
+    """A look's telling in C (`tools.cores.afford`: `clear` on its arrays, `furniture_boxes._near`), None where no host
+    compiler builds it - `covers` and `furniture_boxes.near_twin` then, the same bits: a bed creeping under the robot
     re-told each look in numpy, the robot's lying's 6-7 %."""
     from tools.cores.build import find_cc
     if find_cc() is None:

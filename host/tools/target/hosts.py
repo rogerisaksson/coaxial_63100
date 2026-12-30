@@ -156,6 +156,31 @@ def _python(tree, told):
     return str(python), 'its own python at %s, laid by its environment.py' % venv
 
 
+def _image_built(tree, full, told, name, image):
+    """The host's own image built, its size and its checksum told."""
+    from tools.target.baselines import built_in
+    elf, why = built_in(tree, full)
+    if elf is not None:
+        built = boot.image_of(elf)
+        image = [len(built), zlib.crc32(built)]
+        told('coaxial: host from git %s builds %d B, crc %08x' % (name, image[0], image[1]))
+    else:
+        told('coaxial: host from git %s: its image did not build - %s' % (name, why))
+    return image
+
+
+def _tree_laid(tree, full, name, told):
+    """Whether a worktree of commit `full` could be laid at `tree`."""
+    tree.parent.mkdir(parents=True, exist_ok=True)
+    done = _git('worktree', 'add', '--detach', str(tree), full)
+    if done.returncode:
+        why = (done.stderr.strip().splitlines() or ['git said nothing'])[-1]
+        told('coaxial: no worktree of %s: %s' % (name, why))
+        return False
+    told('coaxial: host from git %s laid at %s' % (name, tree))
+    return True
+
+
 def lay(commit, told=print, build=True):
     """`commit`'s host laid (the module's words): its record's row, None with why told."""
     full = lineage.resolved(commit)
@@ -164,14 +189,8 @@ def lay(commit, told=print, build=True):
         return None
     name, record = lineage.short(full), kept()
     tree, row = where() / name, record.get(lineage.short(full), {})
-    if not (tree / '.git').exists():
-        tree.parent.mkdir(parents=True, exist_ok=True)
-        done = _git('worktree', 'add', '--detach', str(tree), full)
-        if done.returncode:
-            why = (done.stderr.strip().splitlines() or ['git said nothing'])[-1]
-            told('coaxial: no worktree of %s: %s' % (name, why))
-            return None
-        told('coaxial: host from git %s laid at %s' % (name, tree))
+    if not (tree / '.git').exists() and not _tree_laid(tree, full, name, told):
+        return None
     python, how = _python(tree, told)
     if python is None:
         told('coaxial: host from git %s: %s' % (name, how))
@@ -179,14 +198,7 @@ def lay(commit, told=print, build=True):
     told('coaxial: host from git %s runs on %s' % (name, how))
     image = row.get('image')
     if build and not image:
-        from tools.target.baselines import built_in
-        elf, why = built_in(tree, full)
-        if elf is not None:
-            built = boot.image_of(elf)
-            image = [len(built), zlib.crc32(built)]
-            told('coaxial: host from git %s builds %d B, crc %08x' % (name, image[0], image[1]))
-        else:
-            told('coaxial: host from git %s: its image did not build - %s' % (name, why))
+        image = _image_built(tree, full, told, name, image)
     own = lineage.versions(full)
     row: dict[str, Any] = {'commit': full, 'host': own.host if own else images.UNKNOWN, 'python': python,
                            'image': image, 'bytes': size_of(tree)}

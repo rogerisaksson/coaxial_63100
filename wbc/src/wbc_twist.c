@@ -20,16 +20,17 @@ static double pymod(double x, double w)
 {
   double mod = fmod(x, w);
 
-  if (mod != 0.0)
+  if (mod == 0.0)
   {
-    if ((w < 0.0) != (mod < 0.0))
-    {
-      mod += w;
-    }
+    mod = copysign(0.0, w);
+  }
+  else if ((w < 0.0) != (mod < 0.0))
+  {
+    mod += w;
   }
   else
   {
-    mod = copysign(0.0, w);
+    /* The modulus's sign already. */
   }
   return mod;
 }

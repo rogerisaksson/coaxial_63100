@@ -6,6 +6,7 @@
 #include "wbc_np.h"
 #include "wbc_qp.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -129,7 +130,7 @@ static int factor(dual_t *s)
 {
   const int n = s->n;
   const int q = s->q;
-  int       err = 0;
+  int       err = WBC_QP_MET;
 
   if (q == 0)
   {
@@ -142,15 +143,12 @@ static int factor(dual_t *s)
       (void)memcpy(&s->Nq[j * n], &s->NA[s->act[j] * n], (size_t)n * sizeof(double));
     }
     wbc_matmul(s->l, VIEW(s->Li, n, 1), VIEW(s->Nq, 1, n), s->X, q, 1, n, n, q);
-    if (wbc_qr(s->l, VIEW(s->X, q, 1), n, q, s->Qb, s->Rf, s->qw, s->nwork) != 0)
-    {
-      err = 2;
-    }
-    else
-    {
-      wbc_matmul(s->l, VIEW(s->Li, 1, n), VIEW(s->Qb, n, 1), s->Jb, n, 1, n, n, n);
-      s->J = VIEW(s->Jb, n, 1);
-    }
+    err = (wbc_qr(s->l, VIEW(s->X, q, 1), n, q, s->Qb, s->Rf, s->qw, s->nwork) != 0) ? WBC_QP_FAILED : WBC_QP_MET;
+  }
+  if ((q != 0) && (err == WBC_QP_MET))
+  {
+    wbc_matmul(s->l, VIEW(s->Li, 1, n), VIEW(s->Qb, n, 1), s->Jb, n, 1, n, n, n);
+    s->J = VIEW(s->Jb, n, 1);
   }
   return err;
 }
@@ -165,42 +163,81 @@ static void drop(dual_t *s, int k)
   s->q = s->q - 1;
 }
 
+/** Which of the rows held hangs on those before it, by their factor's diagonal (`dg` scratch): -1 none. */
+static int dependent(const dual_t *s, double *restrict dg)
+{
+  const int q = s->q;
+  int       loose = -1;
+
+  for (int i = 0; i < q; i++)
+  {
+    dg[i] = fabs(s->Rf[(i * q) + i]);
+  }
+  if (q > 0)
+  {
+    const double hi = most_of(dg, q);
+
+    loose = (least(dg, q) > (1e-9 * ((hi > 1.0) ? hi : 1.0))) ? -1 : argmin(dg, q);
+  }
+  return loose;
+}
+
+/** The rows held factored, each that hangs on those before it let go in turn, until none does. */
 static int pair_drop_dep(dual_t *s, double *restrict dg)
 {
-  int err = 0;
-  int done = 0;
+  int err = WBC_QP_MET;
+  int loose = 0;
 
-  while (done == 0)
+  while ((err == WBC_QP_MET) && (loose >= 0))
   {
-    if (factor(s) != 0)
+    err = factor(s);
+    loose = (err == WBC_QP_MET) ? dependent(s, dg) : -1;
+    if (loose >= 0)
     {
-      err = 2;
-      done = 1;
-    }
-    else if (s->q == 0)
-    {
-      done = 1;
-    }
-    else
-    {
-      double hi;
-
-      for (int i = 0; i < s->q; i++)
-      {
-        dg[i] = fabs(s->Rf[(i * s->q) + i]);
-      }
-      hi = most_of(dg, s->q);
-      if (least(dg, s->q) > (1e-9 * ((hi > 1.0) ? hi : 1.0)))
-      {
-        done = 1;
-      }
-      else
-      {
-        drop(s, argmin(dg, s->q));
-      }
+      drop(s, loose);
     }
   }
   return err;
+}
+
+/** What a solve goes on at, none of the ends of wbc_qp.h (WBC_QP_MET, WBC_QP_UNMET, WBC_QP_FAILED). */
+#define GOES_ON (-1)
+
+/** A try of the rows held as equalities: WBC_QP_MET with x and u the minimiser on them, no multiplier negative; GOES_ON
+    with the row of the most negative let go; WBC_QP_FAILED where numpy raises. w, t scratch (n). */
+static int pair_tried(dual_t *s, const double *restrict x0, double *restrict x, double *restrict u, double *restrict w,
+                      double *restrict t, double *restrict gw)
+{
+  const wbc_blas_t *l = s->l;
+  const int         n = s->n;
+  const int         q = s->q;
+  int               got = GOES_ON;
+
+  wbc_matmul(l, VIEW(s->Nq, n, 1), VIEW(x0, 1, 0), t, 1, 0, q, n, 1);
+  for (int j = 0; j < q; j++)
+  {
+    t[j] = s->d[s->act[j]] - t[j];
+  }
+  if ((wbc_solve(l, VIEW(s->Rf, 1, q), VIEW(t, 1, 0), q, 1, w, gw) != 0)
+      || (wbc_solve(l, VIEW(s->Rf, q, 1), VIEW(w, 1, 0), q, 1, u, gw) != 0))
+  {
+    got = WBC_QP_FAILED;
+  }
+  else if (least(u, q) >= 0.0)
+  {
+    wbc_matmul(l, VIEW(s->Jb, n, 1), VIEW(w, 1, 0), t, 1, 0, n, q, 1);
+    for (int i = 0; i < n; i++)
+    {
+      x[i] = x0[i] + t[i];
+    }
+    got = WBC_QP_MET;
+  }
+  else
+  {
+    drop(s, argmin(u, q));
+    got = (factor(s) == WBC_QP_MET) ? GOES_ON : WBC_QP_FAILED;
+  }
+  return got;
 }
 
 /** machine.stack.qp._pair: x and u the minimiser on the rows held as equalities, rows dependent on those before
@@ -208,50 +245,21 @@ static int pair_drop_dep(dual_t *s, double *restrict dg)
 static int pair(dual_t *s, const double *restrict x0, double *restrict x, double *restrict u, double *restrict w,
                 double *restrict t, double *restrict dg, double *restrict gw)
 {
-  const wbc_blas_t *l = s->l;
-  const int         n = s->n;
-  int               err;
-  int               done = 0;
+  const int n = s->n;
+  int       got;
 
   s->q = (s->q > n) ? n : s->q;
-  err = pair_drop_dep(s, dg);
-  while ((err == 0) && (s->q != 0) && (done == 0))
+  got = (pair_drop_dep(s, dg) == WBC_QP_MET) ? GOES_ON : WBC_QP_FAILED;
+  while ((got == GOES_ON) && (s->q != 0))
   {
-    const int q = s->q;
-
-    wbc_matmul(l, VIEW(s->Nq, n, 1), VIEW(x0, 1, 0), t, 1, 0, q, n, 1);
-    for (int j = 0; j < q; j++)
-    {
-      t[j] = s->d[s->act[j]] - t[j];
-    }
-    if ((wbc_solve(l, VIEW(s->Rf, 1, q), VIEW(t, 1, 0), q, 1, w, gw) != 0)
-        || (wbc_solve(l, VIEW(s->Rf, q, 1), VIEW(w, 1, 0), q, 1, u, gw) != 0))
-    {
-      err = 2;
-    }
-    else if (least(u, q) >= 0.0)
-    {
-      wbc_matmul(l, VIEW(s->Jb, n, 1), VIEW(w, 1, 0), t, 1, 0, n, q, 1);
-      for (int i = 0; i < n; i++)
-      {
-        x[i] = x0[i] + t[i];
-      }
-      done = 1;
-    }
-    else
-    {
-      drop(s, argmin(u, q));
-      if (factor(s) != 0)
-      {
-        err = 2;
-      }
-    }
+    got = pair_tried(s, x0, x, u, w, t, gw);
   }
-  if ((err == 0) && (done == 0))
+  if (got == GOES_ON)
   {
-    (void)memcpy(x, x0, (size_t)n * sizeof(double));
+    (void)memcpy(x, x0, (size_t)n * sizeof(double));     /* no row is held */
+    got = WBC_QP_MET;
   }
-  return err;
+  return got;
 }
 
 static int dual_pick(const dual_t *s, const double *restrict x, double *restrict sv, const double *restrict met)
@@ -282,91 +290,91 @@ static int dual_dir(dual_t *s, int p, const double *restrict x, const double *re
   const wbc_blas_t *l = s->l;
   const int         n = s->n;
   const int         q = s->q;
-  int               err = 0;
+  int               err;
   int               any = 0;
-  double            t1 = INFINITY;
-  double            zn;
-  double            dd;
 
   wbc_matmul(l, VIEW(s->J.at, s->J.s1, s->J.s0), VIEW(nv, 1, 0), dv, 1, 0, n, n, 1);
   wbc_matmul(l, VIEW(&s->J.at[q * s->J.s1], s->J.s0, s->J.s1), VIEW(&dv[q], 1, 0), z, 1, 0, n, n - q, 1);
-  if ((q != 0) && (wbc_solve(l, VIEW(s->Rf, q, 1), VIEW(dv, 1, 0), q, 1, r, gw) != 0))
+  err = ((q != 0) && (wbc_solve(l, VIEW(s->Rf, q, 1), VIEW(dv, 1, 0), q, 1, r, gw) != 0)) ? WBC_QP_FAILED : WBC_QP_MET;
+  if (err == WBC_QP_MET)
   {
-    err = 2;
-  }
-  else
-  {
-    zn = wbc_dot(l, z, 1, nv, 1, n);
+    const double zn = wbc_dot(l, z, 1, nv, 1, n);
+
     *nx_out = wbc_dot(l, nv, 1, x, 1, n);
-    dd = wbc_dot(l, dv, 1, dv, 1, n);
+
+    const double dd = wbc_dot(l, dv, 1, dv, 1, n);
+
     *t2_out = (zn > (TINY * ((dd > 1.0) ? dd : 1.0))) ? -((*nx_out - s->d[p]) / zn) : INFINITY;
     for (int j = 0; j < q; j++)
     {
       any = ((any != 0) || (r[j] > TINY)) ? 1 : 0;
     }
     *k_out = -1;
-    if (any != 0)
+    *t1_out = INFINITY;
+  }
+  if (any != 0)
+  {
+    for (int j = 0; j < q; j++)
     {
-      for (int j = 0; j < q; j++)
-      {
-        ratio[j] = (r[j] > TINY) ? (u[j] / r[j]) : INFINITY;
-      }
-      *k_out = argmin(ratio, q);
-      t1 = ratio[*k_out];
+      ratio[j] = (r[j] > TINY) ? (u[j] / r[j]) : INFINITY;
     }
-    *t1_out = t1;
+    *k_out = argmin(ratio, q);
+    *t1_out = ratio[*k_out];
   }
   return err;
 }
 
+/** The step to row `p` taken: WBC_QP_MET with it held, GOES_ON with row `k` let go on the way, WBC_QP_UNMET where none is
+    long enough, WBC_QP_FAILED where numpy raises. */
 static int dual_take_step(dual_t *s, int p, double t1, double t2, int k, double *up, double *restrict x,
-                          double *restrict u, const double *restrict z, const double *restrict r,
-                          int *inner_done)
+                          double *restrict u, const double *restrict z, const double *restrict r)
 {
   const int    n = s->n;
   const int    q = s->q;
   const double tt = (t2 < t1) ? t2 : t1;
-  int          res = 0;
+  const bool   ends = tt != INFINITY;
+  int          res = WBC_QP_MET;
 
-  if (tt == INFINITY)
+  if (ends && (t2 < INFINITY))
   {
-    res = 1;
-  }
-  else
-  {
-    if (t2 < INFINITY)
+    for (int i = 0; i < n; i++)
     {
-      for (int i = 0; i < n; i++)
-      {
-        x[i] = x[i] + (tt * z[i]);
-      }
+      x[i] = x[i] + (tt * z[i]);
     }
+  }
+  if (ends)
+  {
     for (int j = 0; j < q; j++)
     {
       u[j] = u[j] - (tt * r[j]);
     }
     *up = *up + tt;
-    if (t2 <= t1)
+  }
+  if (!ends)
+  {
+    res = WBC_QP_UNMET;
+  }
+  else if (t2 <= t1)
+  {
+    s->act[q] = p;
+    s->q = q + 1;
+    u[q] = *up;
+    res = factor(s);
+  }
+  else
+  {
+    drop(s, k);
+    for (int j = k; j < (q - 1); j++)
     {
-      s->act[q] = p;
-      s->q = q + 1;
-      u[q] = *up;
-      res = (factor(s) != 0) ? 2 : 0;
-      *inner_done = 1;
+      u[j] = u[j + 1];
     }
-    else
-    {
-      drop(s, k);
-      for (int j = k; j < (q - 1); j++)
-      {
-        u[j] = u[j + 1];
-      }
-      res = (factor(s) != 0) ? 2 : 0;
-    }
+    res = (factor(s) == WBC_QP_MET) ? GOES_ON : WBC_QP_FAILED;
   }
   return res;
 }
 
+/** Row `p` brought in, step after step, `limit` of them in all (`steps`): WBC_QP_MET with it held or, no way there, let be
+    (`met`); WBC_QP_UNMET past them or where it cannot be; WBC_QP_FAILED where numpy raises. */
 static int dual_advance(dual_t *s, const double *restrict x0, int limit, int *steps, int p,
                         double *restrict x, double *restrict u, double *restrict dv, double *restrict z,
                         double *restrict r, double *restrict t, double *restrict ratio, double *restrict dg,
@@ -374,10 +382,9 @@ static int dual_advance(dual_t *s, const double *restrict x0, int limit, int *st
 {
   const double *nv = &s->NA[p * s->n];
   double        up = 0.0;
-  int           res = 0;
-  int           inner_done = 0;
+  int           res = GOES_ON;
 
-  while ((inner_done == 0) && (res == 0))
+  while (res == GOES_ON)
   {
     double t1 = INFINITY;
     double t2 = INFINITY;
@@ -385,26 +392,19 @@ static int dual_advance(dual_t *s, const double *restrict x0, int limit, int *st
     int    k = -1;
 
     *steps = *steps + 1;
-    if (*steps > limit)
+    res = (*steps > limit) ? WBC_QP_UNMET : dual_dir(s, p, x, u, nv, dv, z, r, ratio, gw, &t1, &t2, &k, &nx);
+    if (res != WBC_QP_MET)
     {
-      res = 1;
+      /* Ended already. */
+    }
+    else if ((t2 == INFINITY) && (-(nx - s->d[p]) < LOOSE))
+    {
+      met[p] = 1.0;
+      res = pair(s, x0, x, u, ratio, t, dg, gw);
     }
     else
     {
-      res = dual_dir(s, p, x, u, nv, dv, z, r, ratio, gw, &t1, &t2, &k, &nx);
-    }
-    if (res == 0)
-    {
-      if ((t2 == INFINITY) && (-(nx - s->d[p]) < LOOSE))
-      {
-        met[p] = 1.0;
-        res = pair(s, x0, x, u, ratio, t, dg, gw);
-        inner_done = 1;
-      }
-      else
-      {
-        res = dual_take_step(s, p, t1, t2, k, &up, x, u, z, r, &inner_done);
-      }
+      res = dual_take_step(s, p, t1, t2, k, &up, x, u, z, r);
     }
   }
   return res;
@@ -476,10 +476,10 @@ static void qp_carve(int n, int m, double *work, double **w_out, qp_ws_t *ws)
 
 static int qp_scale_rows(const double *restrict A, const double *restrict b, int n, int m, qp_ws_t *ws, int *mk_out)
 {
-  int err = 0;
+  int err = WBC_QP_MET;
   int mk = 0;
 
-  for (int i = 0; (i < m) && (err == 0); i++)
+  for (int i = 0; (i < m) && (err == WBC_QP_MET); i++)
   {
     for (int j = 0; j < n; j++)
     {
@@ -488,24 +488,23 @@ static int qp_scale_rows(const double *restrict A, const double *restrict b, int
     ws->norm[i] = sqrt(npsum(ws->dv, n));
     if ((ws->norm[i] < TINY) && (b[i] < -TOL))
     {
-      err = 1;
+      err = WBC_QP_UNMET; /* no row, and asked past nothing */
     }
   }
-  if (err == 0)
+  const int rows = (err == WBC_QP_MET) ? m : 0;
+
+  for (int i = 0; i < rows; i++)
   {
-    for (int i = 0; i < m; i++)
+    if (ws->norm[i] >= TINY)
     {
-      if (ws->norm[i] >= TINY)
+      for (int j = 0; j < n; j++)
       {
-        for (int j = 0; j < n; j++)
-        {
-          ws->As[(mk * n) + j] = A[(i * n) + j] / ws->norm[i];
-          ws->NA[(mk * n) + j] = -ws->As[(mk * n) + j];
-        }
-        ws->bs[mk] = b[i] / ws->norm[i];
-        ws->d[mk] = -ws->bs[mk];
-        mk++;
+        ws->As[(mk * n) + j] = A[(i * n) + j] / ws->norm[i];
+        ws->NA[(mk * n) + j] = -ws->As[(mk * n) + j];
       }
+      ws->bs[mk] = b[i] / ws->norm[i];
+      ws->d[mk] = -ws->bs[mk];
+      mk++;
     }
   }
   *mk_out = mk;
@@ -519,25 +518,25 @@ static void qp_warm_start(int n, int m, const int *restrict warm, int nwarm, con
   for (int k = 0; k < nwarm; k++)
   {
     const int wi = warm[k];
+    int       fi = 0;
+    int       seen = 0;
 
-    if ((wi >= 0) && (wi < m) && (norm[wi] >= TINY))
+    if ((wi < 0) || (wi >= m) || !(norm[wi] >= TINY))
     {
-      int fi = 0;
-      int seen = 0;
-
-      for (int i = 0; i < wi; i++)
-      {
-        fi += (norm[i] >= TINY) ? 1 : 0;
-      }
-      for (int j = 0; j < s->q; j++)
-      {
-        seen = ((seen != 0) || (act[j] == fi)) ? 1 : 0;
-      }
-      if ((seen == 0) && (s->q < n))
-      {
-        act[s->q] = fi;
-        s->q++;
-      }
+      continue; /* no row of these */
+    }
+    for (int i = 0; i < wi; i++)
+    {
+      fi += (norm[i] >= TINY) ? 1 : 0;
+    }
+    for (int j = 0; j < s->q; j++)
+    {
+      seen = ((seen != 0) || (act[j] == fi)) ? 1 : 0;
+    }
+    if ((seen == 0) && (s->q < n))
+    {
+      act[s->q] = fi;
+      s->q++;
     }
   }
 }
@@ -584,8 +583,9 @@ static int qp_run(const wbc_blas_t *l, const double *restrict H, const double *r
                   int mk, const int *restrict warm, int nwarm, int most, qp_ws_t *ws, double *w,
                   double *restrict x, int *restrict act, int *restrict nact, double *restrict u)
 {
-  dual_t s;
-  int    ret = 0;
+  const bool rows = mk != 0;
+  dual_t     s;
+  int        got = WBC_QP_MET;
 
   qp_warm_start(n, m, warm, nwarm, ws->norm, &s, act);
   wbc_matmul(l, VIEW(ws->Li, n, 1), VIEW(g, 1, 0), ws->t, 1, 0, n, n, 1);
@@ -594,48 +594,43 @@ static int qp_run(const wbc_blas_t *l, const double *restrict H, const double *r
   {
     ws->x0[i] = -ws->x0[i];
   }
-  if (mk == 0)
+  if (rows)
   {
-    (void)memcpy(x, ws->x0, (size_t)n * sizeof(double));
+    qp_init_dual(&s, l, n, mk, ws, act);
+    got = dual(&s, ws->x0, most, x, u, ws->sv, ws->dv, ws->z, ws->r, ws->t, ws->ratio, ws->dg, ws->met, ws->gw);
   }
   else
   {
-    int got;
-
-    qp_init_dual(&s, l, n, mk, ws, act);
-    got = dual(&s, ws->x0, most, x, u, ws->sv, ws->dv, ws->z, ws->r, ws->t, ws->ratio, ws->dg, ws->met, ws->gw);
-    if (got == 0)
-    {
-      wbc_matmul(l, VIEW(ws->As, n, 1), VIEW(x, 1, 0), ws->sv, 1, 0, mk, n, 1);
-      for (int i = 0; i < mk; i++)
-      {
-        ws->sv[i] = ws->sv[i] - ws->bs[i];
-      }
-      got = (most_of(ws->sv, mk) > LOOSE) ? 1 : 0;
-    }
-    if ((got != 0) && (got != 2))
-    {
-      got = wbc_qp_interior(l, H, g, ws->As, ws->bs, n, mk, x, act, nact, u, w);
-    }
-    else if (got == 0)
-    {
-      *nact = s.q;
-    }
-    else
-    {
-      /* got == 2 */
-    }
-    ret = got;
-    if (ret == 0)
-    {
-      qp_unscale(m, *nact, ws->norm, act, u);
-    }
-    else
-    {
-      *nact = 0;
-    }
+    (void)memcpy(x, ws->x0, (size_t)n * sizeof(double));
   }
-  return ret;
+  /* the dual's answer held to every row; where it gives up or leaves one, the interior point's */
+  if (rows && (got == WBC_QP_MET))
+  {
+    wbc_matmul(l, VIEW(ws->As, n, 1), VIEW(x, 1, 0), ws->sv, 1, 0, mk, n, 1);
+    for (int i = 0; i < mk; i++)
+    {
+      ws->sv[i] = ws->sv[i] - ws->bs[i];
+    }
+    got = (most_of(ws->sv, mk) > LOOSE) ? WBC_QP_UNMET : WBC_QP_MET;
+    *nact = s.q;
+  }
+  if ((got != WBC_QP_MET) && (got != WBC_QP_FAILED))
+  {
+    got = wbc_qp_interior(l, H, g, ws->As, ws->bs, n, mk, x, act, nact, u, w);
+  }
+  if (!rows)
+  {
+    /* none to hold */
+  }
+  else if (got == WBC_QP_MET)
+  {
+    qp_unscale(m, *nact, ws->norm, act, u);
+  }
+  else
+  {
+    *nact = 0;
+  }
+  return got;
 }
 
 int wbc_qp_solve(const wbc_blas_t *given, const double *restrict H, const double *restrict g,
@@ -644,42 +639,42 @@ int wbc_qp_solve(const wbc_blas_t *given, const double *restrict H, const double
 {
   /* the robot's own kernels on every caller's step, as its twin machine.stack.qp computes */
   const wbc_blas_t *l = &wbc_blas_own;
+  const bool        laid = (n >= 1) && (n <= WBC_QP_N) && (m >= 0) && (m <= WBC_QP_M);
+  double           *w = work;
+  qp_ws_t           ws;
+  int               mk = 0;
   int               ret;
 
   (void)given;
 
   *nact = 0;
-  if ((n < 1) || (n > WBC_QP_N) || (m < 0) || (m > WBC_QP_M))
+  if (laid)
   {
-    ret = 2;
+    qp_carve(n, m, work, &w, &ws);
+  }
+  if (!laid)
+  {
+    ret = WBC_QP_FAILED;
+  }
+  else if (m == 0)
+  {
+    for (int i = 0; i < n; i++)
+    {
+      ws.t[i] = -g[i];
+    }
+    ret = (wbc_solve(l, VIEW(H, n, 1), VIEW(ws.t, 1, 0), n, 1, x, ws.gw) != 0) ? WBC_QP_FAILED : WBC_QP_MET;
+  }
+  else if (qp_scale_rows(A, b, n, m, &ws, &mk) != WBC_QP_MET)
+  {
+    ret = WBC_QP_UNMET;
+  }
+  else if ((wbc_potrf(l, VIEW(H, n, 1), n, ws.Lc, ws.gw) != 0) || (wbc_inv(l, VIEW(ws.Lc, n, 1), n, ws.Li, ws.gw) != 0))
+  {
+    ret = WBC_QP_FAILED;
   }
   else
   {
-    double *w = work;
-    qp_ws_t ws;
-    int     mk = 0;
-
-    qp_carve(n, m, work, &w, &ws);
-    if (m == 0)
-    {
-      for (int i = 0; i < n; i++)
-      {
-        ws.t[i] = -g[i];
-      }
-      ret = (wbc_solve(l, VIEW(H, n, 1), VIEW(ws.t, 1, 0), n, 1, x, ws.gw) != 0) ? 2 : 0;
-    }
-    else if (qp_scale_rows(A, b, n, m, &ws, &mk) != 0)
-    {
-      ret = 1;
-    }
-    else if ((wbc_potrf(l, VIEW(H, n, 1), n, ws.Lc, ws.gw) != 0) || (wbc_inv(l, VIEW(ws.Lc, n, 1), n, ws.Li, ws.gw) != 0))
-    {
-      ret = 2;
-    }
-    else
-    {
-      ret = qp_run(l, H, g, n, m, mk, warm, nwarm, most, &ws, w, x, act, nact, u);
-    }
+    ret = qp_run(l, H, g, n, m, mk, warm, nwarm, most, &ws, w, x, act, nact, u);
   }
   return ret;
 }

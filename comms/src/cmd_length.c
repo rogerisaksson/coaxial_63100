@@ -33,29 +33,23 @@ typedef struct
 
 static uint16_t shape_lookup(const mb_shape_t *table, uint16_t count, const uint8_t *pdu, uint16_t have)
 {
-  uint16_t i;
-  uint16_t len = 0U;
+  const mb_shape_t *row = NULL;
 
-  for (i = 0U; i < count; i++)
+  for (uint16_t i = 0U; (row == NULL) && (i < count); i++)
   {
-    if (table[i].fc == pdu[0])
-    {
-      if (table[i].count_idx == 0U)
-      {
-        len = table[i].base_len;
-      }
-      else if (have >= table[i].base_len)
-      {
-        len = (uint16_t)((uint16_t)table[i].base_len + (uint16_t)pdu[table[i].count_idx]);
-      }
-      else
-      {
-        len = 0U;
-      }
-      break;
-    }
+    row = (table[i].fc == pdu[0]) ? &table[i] : NULL;
   }
-  return len;
+  const bool fixed = (row != NULL) && (row->count_idx == 0U);
+  const bool counted = (row != NULL) && !fixed && (have >= row->base_len);
+  const uint16_t more = counted ? (uint16_t)pdu[row->count_idx] : 0U;
+
+  return (fixed || counted) ? (uint16_t)((uint16_t)row->base_len + more) : 0U;
+}
+
+/* A custom command's length, its code and its request, as its row states it: 0 where that is not told. */
+static uint16_t desc_length(const cmd_desc_t *d)
+{
+  return (d->req_len == CMD_LEN_VARIABLE) ? 0U : (uint16_t)(1U + d->req_len);
 }
 
 uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
@@ -73,16 +67,17 @@ uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
   };
   uint16_t len = 0U;
 
-  if ((pdu != NULL) && (have != 0U))
+  if ((pdu == NULL) || (have == 0U))
   {
-    if ((pdu[0] & MB_FC_EXCEPTION) != 0U)
-    {
-      len = MB_ANS_EXCEPTION;
-    }
-    else
-    {
-      len = shape_lookup(k_std_ans, (uint16_t)(sizeof(k_std_ans) / sizeof(k_std_ans[0])), pdu, have);
-    }
+    /* Nothing received yet. */
+  }
+  else if ((pdu[0] & MB_FC_EXCEPTION) != 0U)
+  {
+    len = MB_ANS_EXCEPTION;
+  }
+  else
+  {
+    len = shape_lookup(k_std_ans, (uint16_t)(sizeof(k_std_ans) / sizeof(k_std_ans[0])), pdu, have);
   }
   return len;
 }
@@ -160,32 +155,26 @@ uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have)
   };
   uint16_t len = 0U;
 
-  if ((pdu != NULL) && (have != 0U))
+  if ((pdu == NULL) || (have == 0U))
   {
-    if (pdu[0] == CMD_DEVICE)
-    {
-      /* 0x6E's ops carry no req_len column anywhere - the table above is the
-         one hand-maintained answer, and the suite's prefix sweep is what keeps
-         it honest. */
-      len = (have >= DEVICE_HEAD) ? device_length(pdu, have) : 0U;
-    }
-    else
-    {
-      /* Every other custom command states its own request length in the dispatch
-         table - the same row the handler is found by, so this cannot drift from
-         what dispatch enforces. */
-      const cmd_desc_t *d = cmd_find(pdu[0]);
+    /* Nothing received yet. */
+  }
+  else if (pdu[0] == CMD_DEVICE)
+  {
+    /* 0x6E's ops carry no req_len column anywhere - the table above is the
+       one hand-maintained answer, and the suite's prefix sweep is what keeps
+       it honest. */
+    len = (have >= DEVICE_HEAD) ? device_length(pdu, have) : 0U;
+  }
+  else
+  {
+    /* Every other custom command states its own request length in the dispatch
+       table - the same row the handler is found by, so this cannot drift from
+       what dispatch enforces. */
+    const cmd_desc_t *d = cmd_find(pdu[0]);
 
-      if (d != NULL)
-      {
-        len = (d->req_len == CMD_LEN_VARIABLE) ? 0U
-                                               : (uint16_t)(1U + d->req_len);
-      }
-      else
-      {
-        len = shape_lookup(k_std_req, (uint16_t)(sizeof(k_std_req) / sizeof(k_std_req[0])), pdu, have);
-      }
-    }
+    len = (d != NULL) ? desc_length(d)
+                      : shape_lookup(k_std_req, (uint16_t)(sizeof(k_std_req) / sizeof(k_std_req[0])), pdu, have);
   }
   return len;
 }

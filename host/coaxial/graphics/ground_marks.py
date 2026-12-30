@@ -219,19 +219,20 @@ def ground_effect(at, m, cam, centre, clock=0.0):
         ink = tuple(max(12, min(255, int(c * gain))) for c in SHADOW_INK)
         out.append((dots, ink, BLEND))
     # Smoothly expanding diagonal downwash arcs while hovering/skimming low over the pad.
-    if WASH_LO_M <= y <= WASH_TOP_M:
-        g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** WASH_POW
-        t = float(clock)
-        for ring_i in (0, 1):
-            phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
-            fade = round(g_prox * _smooth(phase / WASH_IN) * ((1.0 - phase) ** WASH_OUT_POW) * 16.0) / 16.0
-            if fade <= WASH_LEAST:
-                continue
-            rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
-            wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(_quad_arc_segs(x, z, rad), float), m, cam, centre)
-            if len(wys):
-                wdots = np.zeros((cam['height'], cam['width']), bool)
-                wdots[wys, wxs] = True
-                wink = tuple(max(INK_LEAST, min(255, int(c * fade))) for c in WASH_INK)
-                out.append((wdots, wink, BLEND))
+    if not WASH_LO_M <= y <= WASH_TOP_M:
+        return out
+    g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** WASH_POW
+    t = float(clock)
+    for ring_i in (0, 1):
+        phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
+        fade = round(g_prox * _smooth(phase / WASH_IN) * ((1.0 - phase) ** WASH_OUT_POW) * 16.0) / 16.0
+        if fade <= WASH_LEAST:
+            continue
+        rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
+        wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(_quad_arc_segs(x, z, rad), float), m, cam, centre)
+        if len(wys):
+            wdots = np.zeros((cam['height'], cam['width']), bool)
+            wdots[wys, wxs] = True
+            wink = tuple(max(INK_LEAST, min(255, int(c * fade))) for c in WASH_INK)
+            out.append((wdots, wink, BLEND))
     return out

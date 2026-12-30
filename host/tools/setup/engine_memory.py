@@ -114,9 +114,9 @@ def laid(report, engine):
     from coaxial import memory
     total = memory.physical()[0]
     wanted = wanted_gb()
+    if os.name == 'nt' and total:
+        _wsl(report, total / GIB, wanted)
     if os.name == 'nt':
-        if total:
-            _wsl(report, total / GIB, wanted)
         return
     code, words = ran.asked([engine, 'info', '--format', '{{.MemTotal}} {{.OperatingSystem}}'])
     has, _, system = ran.last(words).partition(' ')

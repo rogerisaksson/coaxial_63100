@@ -55,13 +55,14 @@ def fast_panel_err(grps, refs, pid_focus=None, sil_only=False):
         se = int((rf[:int(face_delta.HEAD_ROWS * rf.shape[0])] ^ cf[:int(face_delta.HEAD_ROWS * rf.shape[0])]).sum())
         tot_s += se
         pv[vn] = {'_sil': se}
-        if not sil_only:
-            for k, mr in seg.items():
-                if pid_focus is None or k == pid_focus:
-                    ti = pnames.index(k) + 1
-                    pe = int((mr ^ (fr.fill_interior_holes(pidx == ti, face_delta.CELLS_PX) if k in face_delta.HONEYCOMB_PARTS else (pidx == ti))).sum())
-                    tot_p += pe
-                    pv[vn][k] = pe
+        if sil_only:
+            continue
+        for k, mr in seg.items():
+            if pid_focus is None or k == pid_focus:
+                ti = pnames.index(k) + 1
+                pe = int((mr ^ (fr.fill_interior_holes(pidx == ti, face_delta.CELLS_PX) if k in face_delta.HONEYCOMB_PARTS else (pidx == ti))).sum())
+                tot_p += pe
+                pv[vn][k] = pe
     return tot_s, tot_p, pv
 
 

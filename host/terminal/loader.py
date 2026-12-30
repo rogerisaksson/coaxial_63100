@@ -123,37 +123,40 @@ def common(args, *, fusta=False):
     return argv
 
 
+def _resident_windows():
+    """The process's resident set by Windows' own count."""
+    class Counters(ctypes.Structure):
+        _fields_ = [('cb', ctypes.c_ulong),
+                    ('PageFaultCount', ctypes.c_ulong),
+                    ('PeakWorkingSetSize', ctypes.c_size_t),
+                    ('WorkingSetSize', ctypes.c_size_t),
+                    ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
+                    ('PagefileUsage', ctypes.c_size_t),
+                    ('PeakPagefileUsage', ctypes.c_size_t)]
+    counters = Counters()
+    counters.cb = ctypes.sizeof(Counters)
+    # The pseudo-handle is -1 in a HANDLE's width; typed as ctypes'
+    # default int the pseudo-handle goes out truncated and the call answers
+    # ERROR_INVALID_HANDLE - measured, 6.
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    info = ctypes.windll.psapi.GetProcessMemoryInfo
+    info.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong)
+    told = info(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
+    return '%.0f mb' % (counters.WorkingSetSize / MIB) if told else 'unmeasured'
+
+
 def resident():
     """This process's resident set in words - what the preload holds."""
     try:
         if sys.platform == 'win32':
-            class Counters(ctypes.Structure):
-                _fields_ = [('cb', ctypes.c_ulong),
-                            ('PageFaultCount', ctypes.c_ulong),
-                            ('PeakWorkingSetSize', ctypes.c_size_t),
-                            ('WorkingSetSize', ctypes.c_size_t),
-                            ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
-                            ('PagefileUsage', ctypes.c_size_t),
-                            ('PeakPagefileUsage', ctypes.c_size_t)]
-            counters = Counters()
-            counters.cb = ctypes.sizeof(Counters)
-            # The pseudo-handle is -1 in a HANDLE's width; typed as ctypes'
-            # default int the pseudo-handle goes out truncated and the call answers
-            # ERROR_INVALID_HANDLE - measured, 6.
-            kernel32 = ctypes.windll.kernel32
-            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
-            info = ctypes.windll.psapi.GetProcessMemoryInfo
-            info.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong)
-            if info(kernel32.GetCurrentProcess(), ctypes.byref(counters),
-                    counters.cb):
-                return '%.0f mb' % (counters.WorkingSetSize / MIB)
-        else:
-            with open(STATM, encoding='ascii') as statm:
-                pages_ = int(statm.read().split()[1])
-                return '%.0f mb' % (pages_ * os.sysconf('SC_PAGE_SIZE') / MIB)
+            return _resident_windows()
+        with open(STATM, encoding='ascii') as statm:
+            pages_ = int(statm.read().split()[1])
+            return '%.0f mb' % (pages_ * os.sysconf('SC_PAGE_SIZE') / MIB)
     except (OSError, AttributeError, ValueError):
         pass
     return 'unmeasured'
@@ -210,12 +213,12 @@ def preload(state, model=None, interactive=False, on_step=None):
 
     began = time.perf_counter()
     try:
-        if not pickled.whole(pickled.load(path)):
-            why = pickled.refusal()
-            if why is None:
-                say('written: %.1f mb' % (pickled.build(path, progress=say) / MIB))
-            else:
-                say(why)
+        whole = pickled.whole(pickled.load(path))
+        why = None if whole else pickled.refusal()
+        if why is not None:
+            say(why)
+        elif not whole:
+            say('written: %.1f mb' % (pickled.build(path, progress=say) / MIB))
         say('decimates: %d in memory' % len(wireframe.lods()))
         say('outline: %d loops' % len(creases.outline_source()[1]))
         say('primitives: %d' % len(stereotype.stereotypes()))
@@ -283,12 +286,12 @@ def kept(args, listed, direct=False):
     from terminal.ui import ahead
     for page in listed:
         drawing = getattr(page, 'AHEAD', None)
+        hovers = direct and drawing is None and not args.frames
+        spec = HOVER_AHEAD.get(getattr(page, 'NAME', '')) if hovers else None
         if drawing is not None and not args.frames:
             ahead.keep(*drawing)
-        elif direct and not args.frames:
-            spec = HOVER_AHEAD.get(getattr(page, 'NAME', ''))
-            if spec is not None:
-                ahead.keep(spec[0], spec[1], laid=spec[2])
+        elif spec is not None:
+            ahead.keep(spec[0], spec[1], laid=spec[2])
 
 
 def run_page(page, name, args):
@@ -470,33 +473,32 @@ def _opened(args, state, view, interactive, tubed):
     if args.name not in OWN_MODEL and not preloading:
         _preloading(state, interactive and not tasks)
         preloading = True
-    if view is not None and tasks:
-        from terminal import warmup
-        if not warmup.ensure(args.port, tasks):
-            return None
-        tasks = []
-        kept(args, [view[0]], direct=True)
+    if view is None or not tasks:
+        return tasks, preloading
+    from terminal import warmup
+    if not warmup.ensure(args.port, tasks):
+        return None
+    tasks = []
+    kept(args, [view[0]], direct=True)
     return tasks, preloading
 
 
 def _run(args, state, interactive, tubed):
     """Pages one after another, the front page between them, till one leaves: that one's answer."""
-    view, opened, code = by_name(args.name) if args.name else None, None, 0
+    view, opened = by_name(args.name) if args.name else None, None
     begun = _opened(args, state, view, interactive, tubed)
     if begun is None:
         return 0
     tasks, preloading = begun
     while True:
-        if view is None:
-            if not preloading:
-                _preloading(state, interactive)
-                preloading = True
-            picked, tasks = _picked(args, opened, state, tasks), []
-            if picked < FIRST:
-                return picked
-            view = listing()[3][picked]
-        page, name = view
-        code = _visited(args, page, name, tubed)
+        if view is None and not preloading:
+            _preloading(state, interactive)
+            preloading = True
+        picked = _picked(args, opened, state, tasks) if view is None else FIRST
+        if picked < FIRST:
+            return picked
+        page, name = listing()[3][picked] if view is None else view
+        code, tasks = _visited(args, page, name, tubed), []
         opened = name if name in listing()[2] else None
         view = listing()[3].get(code)
         if view is None and code != TO_MENU:

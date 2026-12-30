@@ -6,7 +6,6 @@
 #include <string.h>
 
 /** Constraint group ID bases for active-set diagnostics. */
-#define SWING_LEVEL 2
 #define GID_HEIGHT  1200
 #define GID_CONE    2000
 #define GID_ZMP     3000
@@ -60,24 +59,21 @@ static void bound(wbc_stack_t *s, int kind, int id, const double a[WBC_V], doubl
 {
   double nrm = 0.0;
 
-  if (s->ineq < WBC_INEQ)
+  for (int v = 0; v < WBC_V; v++)
+  {
+    nrm += a[v] * a[v];
+  }
+  nrm = sqrt(nrm);
+  if ((s->ineq < WBC_INEQ) && (nrm >= 1e-12))
   {
     for (int v = 0; v < WBC_V; v++)
     {
-      nrm += a[v] * a[v];
+      s->ga[s->ineq][v] = a[v] / nrm;
     }
-    nrm = sqrt(nrm);
-    if (nrm >= 1e-12)
-    {
-      for (int v = 0; v < WBC_V; v++)
-      {
-        s->ga[s->ineq][v] = a[v] / nrm;
-      }
-      s->gh[s->ineq] = h / nrm;
-      s->gkind[s->ineq] = kind;
-      s->gid[s->ineq] = id;
-      s->ineq++;
-    }
+    s->gh[s->ineq] = h / nrm;
+    s->gkind[s->ineq] = kind;
+    s->gid[s->ineq] = id;
+    s->ineq++;
   }
 }
 
@@ -243,7 +239,7 @@ static void lay_level_0(const wbc_body_t *b, wbc_stack_t *s, const double u[WBC_
         }
       }
     }
-    lay(s, 0, a, -b->h[d], 1.0);
+    lay(s, WBC_LEVEL_EXACT, a, -b->h[d], 1.0);
   }
   for (int k = 0; k < WBC_HELD; k++)
   {
@@ -251,7 +247,7 @@ static void lay_level_0(const wbc_body_t *b, wbc_stack_t *s, const double u[WBC_
 
     (void)memset(coef, 0, sizeof(coef));
     coef[d] = 1.0;
-    lay_udot(s, 0, coef, -wbc_loop[WBC_LOOP_HELD_K] * u[d], 1.0);
+    lay_udot(s, WBC_LEVEL_EXACT, coef, -wbc_loop[WBC_LOOP_HELD_K] * u[d], 1.0);
   }
   for (int k = 0; k < 2; k++)
   {
@@ -265,7 +261,7 @@ static void lay_level_0(const wbc_body_t *b, wbc_stack_t *s, const double u[WBC_
         {
           twist += s->jsole[k][i][n] * u[n];
         }
-        lay_udot(s, 0, s->jsole[k][i], -s->dsole[k][i] - (wbc_loop[WBC_LOOP_CONTACT_K] * twist), 1.0);
+        lay_udot(s, WBC_LEVEL_EXACT, s->jsole[k][i], -s->dsole[k][i] - (wbc_loop[WBC_LOOP_CONTACT_K] * twist), 1.0);
       }
     }
   }
@@ -287,7 +283,7 @@ static void lay_level_1(wbc_stack_t *s, const wbc_ask_t *ask)
           a[fvar(k, c, axis)] = s->fs / wbc_total_mass;
         }
       }
-      lay(s, 1, a, ask->com_acc[axis], 1.0);
+      lay(s, WBC_LEVEL_COM, a, ask->com_acc[axis], 1.0);
     }
   }
   for (int i = 0; i < WBC_S; i++)
@@ -297,7 +293,7 @@ static void lay_level_1(wbc_stack_t *s, const wbc_ask_t *ask)
     {
       (void)memset(a, 0, sizeof(a));
       a[(WBC_N + (2 * WBC_F)) + i] = 1.0;
-      lay(s, 2, a, 0.0, sqrt(wbc_loop[WBC_LOOP_SLACK]));
+      lay(s, WBC_LEVEL_TURNS, a, 0.0, sqrt(wbc_loop[WBC_LOOP_SLACK]));
     }
   }
 }
@@ -335,7 +331,7 @@ static void lay_turns(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], cons
       }
       for (int i = 0; i < 3; i++)
       {
-        lay_udot(s, 2, s->jac[i], wdot[i] - drift[i], wbc_loop[WBC_LOOP_TURN_W]);
+        lay_udot(s, WBC_LEVEL_TURNS, s->jac[i], wdot[i] - drift[i], wbc_loop[WBC_LOOP_TURN_W]);
       }
     }
   }
@@ -375,7 +371,7 @@ static void lay_swings(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], con
       }
       for (int i = 0; i < 6; i++)
       {
-        lay_udot(s, SWING_LEVEL, s->jac[i], a6[i] - drift[i], 1.0);
+        lay_udot(s, WBC_LEVEL_TURNS, s->jac[i], a6[i] - drift[i], 1.0);
       }
     }
     if (ask->fold[k] != 0)
@@ -384,7 +380,7 @@ static void lay_swings(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], con
 
       (void)memset(coef, 0, sizeof(coef));
       coef[d] = 1.0;
-      lay_udot(s, SWING_LEVEL, coef,
+      lay_udot(s, WBC_LEVEL_TURNS, coef,
                (ask->fold_acc[k] + (wbc_loop[WBC_LOOP_SWING_KP] * (ask->fold_knee[k] - b->q[d - 6])))
                + (wbc_loop[WBC_LOOP_SWING_KD] * (ask->fold_rate[k] - u[d])), wbc_loop[WBC_LOOP_FOLD_W]);
     }
@@ -405,7 +401,7 @@ static void lay_level_4_stance(wbc_body_t *b, wbc_stack_t *s, const wbc_ask_t *a
       a[fvar(k, c, 1)] = s->fs / wbc_total_mass;
     }
   }
-  lay(s, 4, a, ask->com_acc[1] + WBC_GRAVITY, wbc_loop[WBC_LOOP_HEIGHT_W]);
+  lay(s, WBC_LEVEL_FORM, a, ask->com_acc[1] + WBC_GRAVITY, wbc_loop[WBC_LOOP_HEIGHT_W]);
   wbc_body_momentum(b, s->com, k3);
   for (int i = 0; i < 3; i++)
   {
@@ -426,7 +422,7 @@ static void lay_level_4_stance(wbc_body_t *b, wbc_stack_t *s, const wbc_ask_t *a
         a[fvar(k, c, (i + 2) % 3)] = s->fs * d[(i + 1) % 3];
       }
     }
-    lay(s, 4, a, kdot[i], wbc_loop[WBC_LOOP_MOMENTUM_W]);
+    lay(s, WBC_LEVEL_FORM, a, kdot[i], wbc_loop[WBC_LOOP_MOMENTUM_W]);
   }
 }
 
@@ -445,12 +441,12 @@ static void lay_level_4(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], co
 
     (void)memset(coef, 0, sizeof(coef));
     coef[d] = 1.0;
-    lay_udot(s, 4, coef, (wbc_loop[WBC_LOOP_POSTURE_KP] * (ask->posture[j] - b->q[d - 6]))
+    lay_udot(s, WBC_LEVEL_FORM, coef, (wbc_loop[WBC_LOOP_POSTURE_KP] * (ask->posture[j] - b->q[d - 6]))
              - (wbc_loop[WBC_LOOP_POSTURE_KD] * u[d]), wbc_loop[WBC_LOOP_POSTURE_W]);
   }
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    lay(s, 4, s->tc[j], -s->toff[j],
+    lay(s, WBC_LEVEL_FORM, s->tc[j], -s->toff[j],
         wbc_loop[WBC_LOOP_TORQUE_W] / (wbc_loop[WBC_LOOP_CLAMP_SHARE] * wbc_clamp[wbc_driven[j]]));
   }
   for (int k = 0; k < 2; k++)
@@ -461,7 +457,7 @@ static void lay_level_4(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], co
       {
         (void)memset(a, 0, sizeof(a));
         a[fvar(k, c, axis)] = 1.0;
-        lay(s, 4, a, 0.0, wbc_loop[WBC_LOOP_FORCE_W]);
+        lay(s, WBC_LEVEL_FORM, a, 0.0, wbc_loop[WBC_LOOP_FORCE_W]);
       }
     }
   }
@@ -477,13 +473,13 @@ void wbc_stack_lay_level(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
   /* Level 1: the centre of mass along the floor, by Newton on the corners' forces. */
   lay_level_1(s, ask);
   /* Level 2: the pelvis's and the trunk's turns, a swinging sole and its knee's fold beside. */
-  if (level == 2)
+  if (level == WBC_LEVEL_TURNS)
   {
     lay_turns(b, s, u, ask);
     lay_swings(b, s, u, ask);
   }
   /* Level 4, the robot's form: its height, the angular momentum, the posture, the torques, the forces. */
-  if (level == 4)
+  if (level == WBC_LEVEL_FORM)
   {
     lay_level_4(b, s, u, ask);
   }

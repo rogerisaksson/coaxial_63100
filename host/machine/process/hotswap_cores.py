@@ -65,6 +65,20 @@ def _tables_from_defmove(name: str, lisp_text: str):
     return defmove.built(move_name, told)
 
 
+def _wire_rows(ortho, spec, name, slot):
+    """A wire move's rows off its Lisp source, scaled as its spec asks."""
+    tables, phases = ortho.compiled(str(spec['lisp']), texts=spec.get('texts'))
+    beh = spec.get('behavior')
+    if beh is None:
+        beh = next(iter(phases)) if phases else ''
+    if beh not in tables or not tables[beh]:
+        raise MachineError('wire engram %s: Lisp source produced no rows for %r' % (name, beh))
+    names = tuple(spec.get('names', (phases[beh] + ('rest',)) if beh in phases else (slot,)))
+    wire = engrams.scale_wire(tables[beh], spec.get('tempo_scale', 1.0),
+                               spec.get('voice_scales'), spec.get('voice_offsets'))
+    return {'wire': wire, 'names': names}
+
+
 def _engram_from_row(row: dict[str, Any]) -> Engram:
     """Normalize an LLM engram dict (supporting raw Lisp `defmove` or `ortho` text) into `Engram`."""
     from machine.texts import ortho
@@ -74,16 +88,7 @@ def _engram_from_row(row: dict[str, Any]) -> Engram:
     if kind == 'sensed' and 'lisp' in spec:
         spec = dict(spec, tables=_tables_from_defmove(name, str(spec['lisp'])))
     elif kind == 'wire' and 'lisp' in spec:
-        tables, phases = ortho.compiled(str(spec['lisp']), texts=spec.get('texts'))
-        beh = spec.get('behavior')
-        if beh is None:
-            beh = next(iter(phases)) if phases else ''
-        if beh not in tables or not tables[beh]:
-            raise MachineError('wire engram %s: Lisp source produced no rows for %r' % (name, beh))
-        names = tuple(spec.get('names', (phases[beh] + ('rest',)) if beh in phases else (slot,)))
-        wire = engrams.scale_wire(tables[beh], spec.get('tempo_scale', 1.0),
-                                   spec.get('voice_scales'), spec.get('voice_offsets'))
-        spec = {'wire': wire, 'names': names}
+        spec = _wire_rows(ortho, spec, name, slot)
     return Engram(name, slot, kind, task, row.get('stunt_ref'), row.get('description', ''), spec)
 
 
@@ -188,23 +193,40 @@ def _hook_probe_args(g, hook: str):
     return _clone_args(fn()) if fn is not None else None
 
 
+def _bound_told(row, bodied, fn, cname):
+    """A core bound on the inputs its row names: their shapes, a body's, or the arguments alone."""
+    inputs = tuple(int(i) for i in row['inputs'])
+    if row.get('shapes', False):
+        return bodied.on_shapes(fn, cname, inputs, body=row.get('body'))
+    if row.get('body') is not None:
+        return bodied.on_body(fn, cname, inputs, body=int(row['body']))
+    return bodied.on_args(fn, cname, inputs)
+
+
 def _bound_like(row: dict[str, Any], fn, cname: str, orig) -> Any:
     """`fn` to be compiled as `cname`: on the inputs its `row` names, else as the hook `orig` it takes the place of is; None
     where neither says."""
     from tools.cores import bodied
     if 'inputs' in row:
-        inputs = tuple(int(i) for i in row['inputs'])
-        if row.get('shapes', False):
-            return bodied.on_shapes(fn, cname, inputs, body=row.get('body'))
-        if row.get('body') is not None:
-            return bodied.on_body(fn, cname, inputs, body=int(row['body']))
-        return bodied.on_args(fn, cname, inputs)
+        return _bound_told(row, bodied, fn, cname)
     if isinstance(orig, bodied.Compiled):
         return bodied.Compiled(fn, cname, orig.inputs, orig.body, orig.fresh, orig.seed, orig.sources)
     if isinstance(orig, bodied.Shaped):
         _fn, _nm, inputs, body, fresh, seed, sources = orig.at
         return bodied.on_shapes(fn, cname, inputs, fresh, seed, sources, body)
     return None
+
+
+def _held_in_c(row, part, probe_args, record):
+    """The core compiled and held against its Python on `probe_args`: kept in Python where it need not be C."""
+    require_c = bool(row.get('require_c', True))
+    try:
+        part.wait(*_clone_args(probe_args))
+        record['compiled_c'] = True
+    except Exception as exc:
+        if require_c:
+            raise MachineError('Python core %s failed C trace/parity hold: %s' % (record['name'], exc)) from exc
+        record['compiled_c'] = False
 
 
 def _bind_python_core(record: dict[str, Any], g=None, probe_args=None):
@@ -220,20 +242,13 @@ def _bind_python_core(record: dict[str, Any], g=None, probe_args=None):
     bk = (g or {}).get('bank') or {}
     orig = bk.get('stock_cores', {}).get(hook, (g or {}).get(hook)) if hook else None
     part = _bound_like(row, fn, cname, orig)
+    if part is None and row.get('require_c', False):
+        raise MachineError('Python core %s requires `inputs` or a `bodied` hook to compile to C' % record['name'])
     if part is None:
-        if row.get('require_c', False):
-            raise MachineError('Python core %s requires `inputs` or a `bodied` hook to compile to C' % record['name'])
         record['callable'], record['compiled_c'] = fn, False
         return record
     if probe_args is not None:
-        require_c = bool(row.get('require_c', True))
-        try:
-            part.wait(*_clone_args(probe_args))
-            record['compiled_c'] = True
-        except Exception as exc:
-            if require_c:
-                raise MachineError('Python core %s failed C trace/parity hold: %s' % (record['name'], exc)) from exc
-            record['compiled_c'] = False
+        _held_in_c(row, part, probe_args, record)
     record['callable'] = part
     return record
 
@@ -270,15 +285,21 @@ def _units_of(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _specs_read(source):
+    """Specs off JSON told as text, or off the file it names."""
+    stripped = source.strip()
+    if stripped.startswith(('{', '[')):
+        raw = json.loads(stripped)
+    else:
+        with open(source, encoding='utf-8') as f:
+            raw = json.load(f)
+    return raw
+
+
 def normalize_specs(source: Any) -> list[dict[str, Any]]:
     """Normalize a JSON file path, JSON string, dict, or list into ordered unit spec dicts."""
     if isinstance(source, str):
-        stripped = source.strip()
-        if stripped.startswith(('{', '[')):
-            raw = json.loads(stripped)
-        else:
-            with open(source, encoding='utf-8') as f:
-                raw = json.load(f)
+        raw = _specs_read(source)
     else:
         raw = source
     if isinstance(raw, Engram):
@@ -349,28 +370,34 @@ def _check_array(want, got, label: str):
         raise MachineError('%s: output array contains %d non-finite entries' % (label, int(np.sum(bad))))
 
 
+def _check_tuple(got, want, label):
+    """Each part of a tuple answered held against the one wanted."""
+    if not isinstance(got, tuple) or len(got) != len(want):
+        raise MachineError('%s: expected %d-tuple return' % (label, len(want)))
+    for idx, (w_i, g_i) in enumerate(zip(want, got)):
+        _check_finite_match(w_i, g_i, '%s[%d]' % (label, idx))
+    return
+
+
 def _check_finite_match(want, got, label: str):
     """Verify `got` matches `want` in type/shape and contains no newly introduced NaN/Inf values."""
     import numpy as np
+    if want is None and got is not None:
+        raise MachineError('%s: expected None return, got %s' % (label, type(got).__name__))
     if want is None:
-        if got is not None:
-            raise MachineError('%s: expected None return, got %s' % (label, type(got).__name__))
         return
     if isinstance(want, (float, int, np.floating, np.integer)):
         return _check_scalar(want, got, label)
     if isinstance(want, np.ndarray):
         return _check_array(want, got, label)
     if isinstance(want, tuple):
-        if not isinstance(got, tuple) or len(got) != len(want):
-            raise MachineError('%s: expected %d-tuple return' % (label, len(want)))
-        for idx, (w_i, g_i) in enumerate(zip(want, got)):
-            _check_finite_match(w_i, g_i, '%s[%d]' % (label, idx))
-        return
-    if isinstance(want, dict):
-        if not isinstance(got, dict) or set(want) != set(got):
-            raise MachineError('%s: dict keys mismatch' % label)
-        for key in want:
-            _check_finite_match(want[key], got[key], '%s.%s' % (label, key))
+        return _check_tuple(got, want, label)
+    if not isinstance(want, dict):
+        return None
+    if not isinstance(got, dict) or set(want) != set(got):
+        raise MachineError('%s: dict keys mismatch' % label)
+    for key in want:
+        _check_finite_match(want[key], got[key], '%s.%s' % (label, key))
 
 
 def ensure_core_bank(g):
@@ -379,6 +406,20 @@ def ensure_core_bank(g):
     bk.setdefault('stock_cores', {})
     bk.setdefault('active_cores', {})
     return bk
+
+
+def _dry_run(probe, stock_fn, cand, rec, hook, np):
+    """The core run beside the stock one on the same arguments: its answer and what it wrote in them."""
+    ref_args, cand_args = _clone_args(probe), _clone_args(probe)
+    want = stock_fn(*ref_args)
+    try:
+        got = cand(*cand_args)
+    except Exception as exc:
+        raise MachineError('core %s dry-run failed on %s: %s' % (rec['name'], hook, exc)) from exc
+    _check_finite_match(want, got, '%s(%s)' % (rec['name'], hook))
+    for idx, (r_a, c_a) in enumerate(zip(ref_args, cand_args)):
+        if isinstance(r_a, np.ndarray) and isinstance(c_a, np.ndarray):
+            _check_finite_match(r_a, c_a, '%s(%s).arg[%d]' % (rec['name'], hook, idx))
 
 
 def validate_and_swap_core(g, rec: dict[str, Any]) -> dict[str, Any]:
@@ -398,16 +439,7 @@ def validate_and_swap_core(g, rec: dict[str, Any]) -> dict[str, Any]:
         _bind_python_core(rec, g=g, probe_args=probe)
     cand = rec['callable']
     if probe is not None:
-        ref_args, cand_args = _clone_args(probe), _clone_args(probe)
-        want = stock_fn(*ref_args)
-        try:
-            got = cand(*cand_args)
-        except Exception as exc:
-            raise MachineError('core %s dry-run failed on %s: %s' % (rec['name'], hook, exc)) from exc
-        _check_finite_match(want, got, '%s(%s)' % (rec['name'], hook))
-        for idx, (r_a, c_a) in enumerate(zip(ref_args, cand_args)):
-            if isinstance(r_a, np.ndarray) and isinstance(c_a, np.ndarray):
-                _check_finite_match(r_a, c_a, '%s(%s).arg[%d]' % (rec['name'], hook, idx))
+        _dry_run(probe, stock_fn, cand, rec, hook, np)
     if hook not in bk['stock_cores']:
         bk['stock_cores'][hook] = g[hook]
     g[hook] = cand

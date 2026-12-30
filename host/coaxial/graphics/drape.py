@@ -167,11 +167,12 @@ _HELD_AT: dict = {}
 def _held_slots(held, idx):
     key = (id(held), id(idx))
     hit = _HELD_AT.get(key)
-    if hit is None or hit[0] is not held or hit[1] is not idx:
-        if len(_HELD_AT) > 64:
-            _HELD_AT.clear()
-        from coaxial.model.blocks import numpy as np
-        hit = _HELD_AT[key] = (held, idx, np.searchsorted(held, idx))
+    if hit is not None and hit[0] is held and hit[1] is idx:
+        return hit[2]
+    if len(_HELD_AT) > 64:
+        _HELD_AT.clear()
+    from coaxial.model.blocks import numpy as np
+    hit = _HELD_AT[key] = (held, idx, np.searchsorted(held, idx))
     return hit[2]
 
 

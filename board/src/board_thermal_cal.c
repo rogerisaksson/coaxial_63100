@@ -184,97 +184,84 @@ bool Board_ThermalSetWinding(float limit_c, float k_per_w, float j_per_k)
 {
   bool set = false;
 
-  if (board_thermal_s.ready && signed_cal(limit_c) && nonneg_cal(k_per_w)
-      && nonneg_cal(j_per_k))
+  if (board_thermal_s.ready && signed_cal(limit_c) && nonneg_cal(k_per_w) && nonneg_cal(j_per_k) &&
+      Board_CalSetWinding((int32_t)(limit_c * CENTI_PER_UNIT), (uint32_t)(k_per_w * MILLI_PER_UNIT),
+                          (uint32_t)(j_per_k * MILLI_PER_UNIT)))
   {
-    if (Board_CalSetWinding((int32_t)(limit_c * CENTI_PER_UNIT),
-                            (uint32_t)(k_per_w * MILLI_PER_UNIT),
-                            (uint32_t)(j_per_k * MILLI_PER_UNIT)))
-    {
-      /* The estimate carries on: a ceiling or a constant moves the judge, not the winding. */
-      board_thermal_network_refresh();
-      board_thermal_soa_from_cal();
-      set = true;
-    }
+    /* The estimate carries on: a ceiling or a constant moves the judge, not the winding. */
+    board_thermal_network_refresh();
+    board_thermal_soa_from_cal();
+    set = true;
   }
   return set;
+}
+
+/** A node's ceiling into the record, so a save persists it and one place holds the envelope. */
+static bool limit_kept(uint8_t node, int32_t centi)
+{
+  const board_cal_t *cal = Board_Cal();
+
+  return (node == (uint8_t)THERMAL_WINDING)
+         ? Board_CalSetWinding(centi, cal->winding_k_per_w_milli, cal->winding_j_per_k_milli)
+         : Board_CalSetLimit(node, centi);
 }
 
 bool Board_ThermalSetLimit(uint8_t node, float limit_c, float throttle_at)
 {
-  bool set = false;
+  const bool set = board_thermal_s.ready && (node < (uint8_t)THERMAL_NODES) && signed_cal(limit_c)
+                   && (isfinite(throttle_at) != 0) && limit_kept(node, (int32_t)(limit_c * CENTI_PER_UNIT));
 
-  if (board_thermal_s.ready && (node < (uint8_t)THERMAL_NODES) && signed_cal(limit_c)
-      && (isfinite(throttle_at) != 0))
+  if (set && (throttle_at > 0.0f) && (throttle_at < 1.0f))
   {
-    /* Through the record, so a save persists it and one place holds the
-       envelope. */
-    const board_cal_t *cal = Board_Cal();
-    const int32_t centi = (int32_t)(limit_c * CENTI_PER_UNIT);
-    const bool kept = (node == (uint8_t)THERMAL_WINDING)
-                      ? Board_CalSetWinding(centi, cal->winding_k_per_w_milli,
-                                            cal->winding_j_per_k_milli)
-                      : Board_CalSetLimit(node, centi);
-
-    if (kept)
-    {
-      if ((throttle_at > 0.0f) && (throttle_at < 1.0f))
-      {
-        (void)Board_CalSetThrottle((uint32_t)(throttle_at * PPM_PER_UNIT));
-      }
-      board_thermal_soa_from_cal();
-      set = true;
-    }
+    (void)Board_CalSetThrottle((uint32_t)(throttle_at * PPM_PER_UNIT));
+  }
+  if (set)
+  {
+    board_thermal_soa_from_cal();
   }
   return set;
 }
 
+/** A node's figures into the record, what runs being what a save keeps: its resistance its sink edge's where it has one,
+    else its own path to the air. */
+static void node_kept(uint8_t node, uint32_t k_per_w_milli, uint32_t capacity_milli)
+{
+  const int  edge = thermal_sink_edge((thermal_node_t)node);
+  const bool edged = edge >= 0;
+
+  if (edged)
+  {
+    (void)Board_CalSetThermalEdge((uint8_t)edge, k_per_w_milli);
+  }
+  (void)Board_CalSetThermalNode(node, capacity_milli,
+                                edged ? Board_Cal()->thermal_node[node].to_ambient_milli : k_per_w_milli);
+}
+
 bool Board_ThermalSetNode(uint8_t node, float k_per_w, float capacity)
 {
-  bool set = false;
+  const bool set = board_thermal_s.ready && nonneg_cal(k_per_w) && nonneg_cal(capacity)
+                   && thermal_set_node(&board_thermal_s.run.th, (thermal_node_t)node, k_per_w, capacity);
 
-  if (board_thermal_s.ready && nonneg_cal(k_per_w) && nonneg_cal(capacity))
+  if (set)
   {
-    if (thermal_set_node(&board_thermal_s.run.th, (thermal_node_t)node, k_per_w, capacity))
-    {
-      /* And into the record: what runs is what a save keeps. */
-      const int edge = thermal_sink_edge((thermal_node_t)node);
-
-      if (edge >= 0)
-      {
-        (void)Board_CalSetThermalEdge((uint8_t)edge,
-                                      (uint32_t)(k_per_w * MILLI_PER_UNIT));
-        (void)Board_CalSetThermalNode(node, (uint32_t)(capacity * MILLI_PER_UNIT),
-                                      Board_Cal()->thermal_node[node]
-                                          .to_ambient_milli);
-      }
-      else
-      {
-        (void)Board_CalSetThermalNode(node, (uint32_t)(capacity * MILLI_PER_UNIT),
-                                      (uint32_t)(k_per_w * MILLI_PER_UNIT));
-      }
-      board_thermal_network_refresh();     /* the record is the base; the scales stay */
-      set = true;
-    }
+    node_kept(node, (uint32_t)(k_per_w * MILLI_PER_UNIT), (uint32_t)(capacity * MILLI_PER_UNIT));
+    board_thermal_network_refresh();     /* the record is the base; the scales stay */
   }
   return set;
 }
 
 bool Board_ThermalSetEdge(uint8_t edge, float k_per_w)
 {
+  const float r = (k_per_w < 0.0f) ? 0.0f : k_per_w;
   bool ok = false;
 
-  if (board_thermal_s.ready && (edge < (uint8_t)THERMAL_EDGES) && signed_cal(k_per_w))
+  if (board_thermal_s.ready && (edge < (uint8_t)THERMAL_EDGES) && signed_cal(k_per_w)
+      && thermal_set_edge(&board_thermal_s.run.th, (int)edge, r))
   {
-    const float r = (k_per_w < 0.0f) ? 0.0f : k_per_w;
-
-    if (thermal_set_edge(&board_thermal_s.run.th, (int)edge, r))
-    {
-      ok = Board_CalSetThermalEdge(edge, (k_per_w < 0.0f)
-                                   ? BOARD_CAL_EDGE_OPEN
-                                   : (uint32_t)(k_per_w * MILLI_PER_UNIT));
-      board_thermal_network_refresh();
-    }
+    ok = Board_CalSetThermalEdge(edge, (k_per_w < 0.0f)
+                                 ? BOARD_CAL_EDGE_OPEN
+                                 : (uint32_t)(k_per_w * MILLI_PER_UNIT));
+    board_thermal_network_refresh();
   }
   return ok;
 }
@@ -315,14 +302,12 @@ bool Board_ThermalSetBoard(float to_ambient, float capacity)
 {
   bool ok = false;
 
-  if (board_thermal_s.ready && nonneg_cal(to_ambient) && nonneg_cal(capacity))
+  if (board_thermal_s.ready && nonneg_cal(to_ambient) && nonneg_cal(capacity) &&
+      thermal_set_board(&board_thermal_s.run.th, to_ambient, capacity))
   {
-    if (thermal_set_board(&board_thermal_s.run.th, to_ambient, capacity))
-    {
-      ok = Board_CalSetThermalBulk((uint32_t)(to_ambient * MILLI_PER_UNIT),
-                                   (uint32_t)(capacity * MILLI_PER_UNIT));
-      board_thermal_network_refresh();
-    }
+    ok = Board_CalSetThermalBulk((uint32_t)(to_ambient * MILLI_PER_UNIT),
+                                 (uint32_t)(capacity * MILLI_PER_UNIT));
+    board_thermal_network_refresh();
   }
   return ok;
 }
@@ -339,10 +324,7 @@ bool Board_ThermalIdent(board_thermal_ident_t *out)
     out->online_mask = 0U;
     for (int k = 0; k < THERMAL_IDENT_RECORD; k++)
     {
-      if (thermal_ident_online((thermal_ident_param_t)k))
-      {
-        out->online_mask |= (uint8_t)(1U << (uint32_t)k);
-      }
+      out->online_mask |= thermal_ident_online((thermal_ident_param_t)k) ? (uint8_t)(1U << (uint32_t)k) : 0U;
       out->scale[k] = ident->scale[k];
       out->sigma[k] = thermal_ident_sigma(ident, (thermal_ident_param_t)k);
     }
@@ -382,19 +364,15 @@ bool Board_ThermalSetApplication(uint8_t app)
 
 bool Board_ThermalSetMarginFloor(float floor)
 {
-  bool set = false;
+  const float ppm = (floor * PPM_PER_UNIT) + 0.5f;
+  /* Through the record, so a save persists it and one place holds the
+     envelope - the floor is a limit beside the ceilings. */
+  const bool set = board_thermal_s.ready && (floor > 0.0f) && (floor <= 1.0f)
+                   && Board_CalSetMarginFloor((uint32_t)ppm);
 
-  if (board_thermal_s.ready && (floor > 0.0f) && (floor <= 1.0f))
+  if (set)
   {
-    /* Through the record, so a save persists it and one place holds the
-       envelope - the floor is a limit beside the ceilings. */
-    const float ppm = (floor * PPM_PER_UNIT) + 0.5f;
-
-    if (Board_CalSetMarginFloor((uint32_t)ppm))
-    {
-      board_thermal_soa_from_cal();
-      set = true;
-    }
+    board_thermal_soa_from_cal();
   }
   return set;
 }

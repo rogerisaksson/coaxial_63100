@@ -235,6 +235,15 @@ def scripted(state, keys):
         bindings.act_on(PAD, [keys[k]], state)
 
 
+def _chase_dt(state, now):
+    """The seconds of the robot's clock since the chase camera's last frame; None where it has none, or they are no frame's."""
+    if now is None:
+        return None
+    sim_t, prev_t = float(now['t']), state.get('chase_t')
+    state['chase_t'] = sim_t
+    return sim_t - prev_t if prev_t is not None and 0.0 <= sim_t - prev_t <= 0.25 else None
+
+
 def _step_frame(state, dt):
     """A frame's commands: the tour's due, what the robot's keys hold (`humanoid_keys.frame`); the chase
     camera eased behind the current blended state on the playback clock."""
@@ -244,14 +253,7 @@ def _step_frame(state, dt):
     heading = float(now.get('heading') or 0.0) if now else 0.0
     frame(state, t_mono, heading)
     going = bool(now) and (math.hypot(*now['velocity']) > GOING_M_S or now.get('stage') == 'walk')
-    cam_dt = None
-    if now is not None:
-        sim_t = float(now['t'])
-        prev_t = state.get('chase_t')
-        state['chase_t'] = sim_t
-        if prev_t is not None and 0.0 <= sim_t - prev_t <= 0.25:
-            cam_dt = sim_t - prev_t
-    viewpoint.chased(state, heading, going, t_mono, dt=cam_dt)
+    viewpoint.chased(state, heading, going, t_mono, dt=_chase_dt(state, now))
     return t_mono
 
 

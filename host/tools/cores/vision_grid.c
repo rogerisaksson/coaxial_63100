@@ -1,160 +1,8 @@
-/** vision_grid.c - C11 2D convex hull and 1D/2D/3D grid connected-components union-find kernels. */
+/** vision_grid.c - C11 1D/2D/3D grid connected-components union-find kernels. */
 #include "vision.h"
 
 #include <math.h>
 #include <stdbool.h>
-
-static inline bool vs_xy_less(double ax, double ay, double bx, double by)
-{
-  return (ax < bx) || ((ax == bx) && (ay < by));
-}
-
-static void vs_sift_xy(double *xy, int32_t root, int32_t end)
-{
-  int32_t at = root;
-
-  while (((2 * at) + 1) < end)
-  {
-    int32_t child = (2 * at) + 1;
-    if (((child + 1) < end)
-        && vs_xy_less(xy[2 * child], xy[(2 * child) + 1], xy[2 * (child + 1)], xy[(2 * (child + 1)) + 1]))
-    {
-      child++;
-    }
-    if (!vs_xy_less(xy[2 * at], xy[(2 * at) + 1], xy[2 * child], xy[(2 * child) + 1]))
-    {
-      break;
-    }
-    const double tx = xy[2 * at];
-    const double ty = xy[(2 * at) + 1];
-    xy[2 * at] = xy[2 * child];
-    xy[(2 * at) + 1] = xy[(2 * child) + 1];
-    xy[2 * child] = tx;
-    xy[(2 * child) + 1] = ty;
-    at = child;
-  }
-}
-
-static inline double vs_cross_xy(const double *o, const double *a, const double *b)
-{
-  return ((a[0] - o[0]) * (b[1] - o[1])) - ((a[1] - o[1]) * (b[0] - o[0]));
-}
-
-/* `n_pts` points sorted in place by the heap, their repeats dropped: how many are left. */
-static int32_t vs_sorted_xy(int32_t n_pts, double *work_xy)
-{
-  for (int32_t start = (n_pts - 2) / 2; start >= 0; start--)
-  {
-    vs_sift_xy(work_xy, start, n_pts);
-  }
-  for (int32_t end = n_pts - 1; end > 0; end--)
-  {
-    const double tx = work_xy[0];
-    const double ty = work_xy[1];
-    work_xy[0] = work_xy[2 * end];
-    work_xy[1] = work_xy[(2 * end) + 1];
-    work_xy[2 * end] = tx;
-    work_xy[(2 * end) + 1] = ty;
-    vs_sift_xy(work_xy, 0, end);
-  }
-  int32_t u = 1;
-  for (int32_t i = 1; i < n_pts; i++)
-  {
-    if ((work_xy[2 * i] != work_xy[2 * (u - 1)]) || (work_xy[(2 * i) + 1] != work_xy[(2 * (u - 1)) + 1]))
-    {
-      work_xy[2 * u] = work_xy[2 * i];
-      work_xy[(2 * u) + 1] = work_xy[(2 * i) + 1];
-      u++;
-    }
-  }
-  return u;
-}
-
-/* The hull of `n_pts` finite points laid in `work_xy`: sorted there, its repeats dropped, its corners counter-clockwise
-   into `out_xy`; how many (all of them where under three are left). */
-static int32_t vs_hull_xy(int32_t n_pts, double *restrict work_xy, double *restrict out_xy)
-{
-  int32_t       kept;
-  const int32_t u = vs_sorted_xy(n_pts, work_xy);
-
-  if (u < 3)
-  {
-    for (int32_t i = 0; i < (2 * u); i++)
-    {
-      out_xy[i] = work_xy[i];
-    }
-    kept = u;
-  }
-  else
-  {
-    int32_t k = 0;
-    for (int32_t i = 0; i < u; i++)
-    {
-      const double *p = &work_xy[2 * i];
-      while ((k >= 2) && (vs_cross_xy(&out_xy[2 * (k - 2)], &out_xy[2 * (k - 1)], p) <= 0.0))
-      {
-        k--;
-      }
-      out_xy[2 * k] = p[0];
-      out_xy[(2 * k) + 1] = p[1];
-      k++;
-    }
-    const int32_t lower_top = k;
-    for (int32_t i = u - 1; i >= 0; i--)
-    {
-      const double *p = &work_xy[2 * i];
-      while ((k >= (lower_top + 2)) && (vs_cross_xy(&out_xy[2 * (k - 2)], &out_xy[2 * (k - 1)], p) <= 0.0))
-      {
-        k--;
-      }
-      out_xy[2 * k] = p[0];
-      out_xy[(2 * k) + 1] = p[1];
-      k++;
-    }
-    const int32_t lower_keep = lower_top - 1;
-    const int32_t upper_keep = k - lower_top - 1;
-    for (int32_t i = 0; i < upper_keep; i++)
-    {
-      out_xy[2 * (lower_keep + i)] = out_xy[2 * (lower_top + i)];
-      out_xy[(2 * (lower_keep + i)) + 1] = out_xy[(2 * (lower_top + i)) + 1];
-    }
-    kept = lower_keep + upper_keep;
-  }
-  return kept;
-}
-
-int32_t vs_convex_f64(const double *restrict pts_in, int32_t n_pts, double *restrict work_xy, double *restrict out_xy)
-{
-  int32_t kept = 0;
-
-  if (n_pts > 0x3FFFFFFF)
-  {
-    kept = -1;
-  }
-  else if ((n_pts > 0) && (pts_in != NULL) && (work_xy != NULL) && (out_xy != NULL))
-  {
-    bool finite = true;
-
-    for (int32_t i = 0; i < n_pts; i++)
-    {
-      const double x = pts_in[2 * i];
-      const double y = pts_in[(2 * i) + 1];
-      if ((isfinite(x) == 0) || (isfinite(y) == 0))
-      {
-        finite = false;
-        break;
-      }
-      work_xy[2 * i] = (x == 0.0) ? 0.0 : x;
-      work_xy[(2 * i) + 1] = (y == 0.0) ? 0.0 : y;
-    }
-    kept = finite ? vs_hull_xy(n_pts, work_xy, out_xy) : -1;
-  }
-  else
-  {
-    /* no points, or nowhere to lay them: none kept */
-  }
-  return kept;
-}
 
 static inline void vs_write_coord(int64_t *coords_out, int32_t ndim, int32_t stride, int32_t dst, int32_t i0,
                                   int32_t i1, int32_t i2)
@@ -235,50 +83,98 @@ static bool vs_offs_sym(const int32_t *offs3, int32_t n_off)
   return sym;
 }
 
+/* The offsets a cell's neighbours are told by, at the most. */
+#define VS_OFFS_MOST 32
+
+/* Whether the offset (`a0`, `a1`, `a2`) joins cells no other does: not the cell itself, nor, where each has its opposite
+   among them (`sym`), the later of the two. */
+static bool vs_off_joins(bool sym, int32_t a0, int32_t a1, int32_t a2)
+{
+  const bool itself = (a0 == 0) && (a1 == 0) && (a2 == 0);
+  const bool former = (a0 < 0) || ((a0 == 0) && (a1 < 0)) || ((a0 == 0) && (a1 == 0) && (a2 < 0));
+
+  return !itself && (!sym || former);
+}
+
+/* Whether the first `k` packed offsets hold (`a0`, `a1`, `a2`). */
+static bool vs_off_packed(const int32_t *restrict ko0, const int32_t *restrict ko1, const int32_t *restrict ko2, int32_t k,
+                          int32_t a0, int32_t a1, int32_t a2)
+{
+  bool held = false;
+
+  for (int32_t j = 0; !held && (j < k); j++)
+  {
+    held = (ko0[j] == a0) && (ko1[j] == a1) && (ko2[j] == a2);
+  }
+  return held;
+}
+
 static int32_t vs_pack_offs(const int32_t *restrict offs3, int32_t n_off, int32_t d1, int32_t d2,
                             int32_t *restrict ko0, int32_t *restrict ko1, int32_t *restrict ko2,
                             ptrdiff_t *restrict kdf)
 {
-  int32_t packed = -1;
+  const bool fits = (n_off > 0) && (n_off <= VS_OFFS_MOST);
+  const bool sym = fits && vs_offs_sym(offs3, n_off);
+  int32_t    k = 0;
 
-  if ((n_off > 0) && (n_off <= 32))
+  for (int32_t o = 0; fits && (o < n_off); o++)
   {
-    const bool sym = vs_offs_sym(offs3, n_off);
-    int32_t k = 0;
-    for (int32_t o = 0; o < n_off; o++)
+    const int32_t a0 = offs3[3 * o];
+    const int32_t a1 = offs3[(3 * o) + 1];
+    const int32_t a2 = offs3[(3 * o) + 2];
+
+    if (vs_off_joins(sym, a0, a1, a2) && !vs_off_packed(ko0, ko1, ko2, k, a0, a1, a2))
     {
-      const int32_t a0 = offs3[3 * o];
-      const int32_t a1 = offs3[(3 * o) + 1];
-      const int32_t a2 = offs3[(3 * o) + 2];
-      if ((a0 == 0) && (a1 == 0) && (a2 == 0))
-      {
-        continue;
-      }
-      if (sym && !((a0 < 0) || ((a0 == 0) && (a1 < 0)) || ((a0 == 0) && (a1 == 0) && (a2 < 0))))
-      {
-        continue;
-      }
-      bool dup = false;
-      for (int32_t j = 0; j < k; j++)
-      {
-        if ((ko0[j] == a0) && (ko1[j] == a1) && (ko2[j] == a2))
-        {
-          dup = true;
-          break;
-        }
-      }
-      if (!dup)
-      {
-        ko0[k] = a0;
-        ko1[k] = a1;
-        ko2[k] = a2;
-        kdf[k] = ((((ptrdiff_t)a0 * (ptrdiff_t)d1) + (ptrdiff_t)a1) * (ptrdiff_t)d2) + (ptrdiff_t)a2;
-        k++;
-      }
+      ko0[k] = a0;
+      ko1[k] = a1;
+      ko2[k] = a2;
+      kdf[k] = ((((ptrdiff_t)a0 * (ptrdiff_t)d1) + (ptrdiff_t)a1) * (ptrdiff_t)d2) + (ptrdiff_t)a2;
+      k++;
     }
-    packed = k;
   }
-  return packed;
+  return fits ? k : -1;
+}
+
+/* Each active cell's place into `pos_buf`, -1 where none: how many are active. */
+static int32_t vs_pos_on(size_t n_tot, const uint8_t *restrict on_u8, int32_t *restrict pos_buf)
+{
+  int32_t k_act = 0;
+
+  for (size_t f = 0U; f < n_tot; f++)
+  {
+    if (on_u8[f] != 0U)
+    {
+      pos_buf[f] = k_act;
+      k_act++;
+    }
+    else
+    {
+      pos_buf[f] = -1;
+    }
+  }
+  return k_act;
+}
+
+/* Each coded cell's place into `pos_buf`, -1 where none, and each place's cell into `aux_buf`: how many are coded. */
+static int32_t vs_pos_coded(size_t n_tot, const int64_t *restrict codes, int32_t *restrict pos_buf,
+                            int32_t *restrict aux_buf)
+{
+  int32_t k_act = 0;
+
+  for (size_t f = 0U; f < n_tot; f++)
+  {
+    if (codes[f] >= 0)
+    {
+      pos_buf[f] = k_act;
+      aux_buf[k_act] = (int32_t)f;
+      k_act++;
+    }
+    else
+    {
+      pos_buf[f] = -1;
+    }
+  }
+  return k_act;
 }
 
 /* Each active cell's place among the active ones into `pos_buf` (-1 where none) - with codes, each place's cell into
@@ -290,36 +186,46 @@ static int32_t vs_grid_pos(const uint8_t *restrict on_u8, const int64_t *restric
 
   if (codes != NULL)
   {
-    for (size_t f = 0U; f < n_tot; f++)
-    {
-      if (codes[f] >= 0)
-      {
-        pos_buf[f] = k_act;
-        aux_buf[k_act] = (int32_t)f;
-        k_act++;
-      }
-      else
-      {
-        pos_buf[f] = -1;
-      }
-    }
+    k_act = vs_pos_coded(n_tot, codes, pos_buf, aux_buf);
   }
   else
   {
-    for (size_t f = 0U; f < n_tot; f++)
-    {
-      if (on_u8[f] != 0U)
-      {
-        pos_buf[f] = k_act;
-        k_act++;
-      }
-      else
-      {
-        pos_buf[f] = -1;
-      }
-    }
+    k_act = vs_pos_on(n_tot, on_u8, pos_buf);
   }
   return k_act;
+}
+
+/* The cell `fi` at `p` joined to each active one of its own code a step of `kdf` leads to. */
+static inline void vs_steps_coded(const int64_t *restrict codes, size_t fi, int32_t k_off,
+                                  const ptrdiff_t *restrict kdf, const int32_t *restrict pos_buf,
+                                  int32_t *restrict parent_buf, int32_t p)
+{
+  const int64_t cp = codes[fi];
+  for (int32_t o = 0; o < k_off; o++)
+  {
+    const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
+    const size_t    nf = (size_t)at;
+    const int32_t   q = pos_buf[nf];
+    if ((q >= 0) && (cp == codes[nf]))
+    {
+      vs_uf_union(parent_buf, p, q);
+    }
+  }
+}
+
+/* The cell `fi` at `p` joined to each active one a step of `kdf` leads to. */
+static inline void vs_steps_on(int32_t k_off, size_t fi, const ptrdiff_t *restrict kdf, const int32_t *restrict pos_buf,
+                               int32_t *restrict parent_buf, int32_t p)
+{
+  for (int32_t o = 0; o < k_off; o++)
+  {
+    const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
+    const int32_t   q = pos_buf[(size_t)at];
+    if (q >= 0)
+    {
+      vs_uf_union(parent_buf, p, q);
+    }
+  }
 }
 
 /* The active cell `fi` at place `p`, all its packed offsets inside the grid, joined to each active one their flat steps
@@ -330,29 +236,23 @@ static inline void vs_grid_join_steps(const int64_t *restrict codes, size_t fi, 
 {
   if (codes == NULL)
   {
-    for (int32_t o = 0; o < k_off; o++)
-    {
-      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-      const int32_t   q = pos_buf[(size_t)at];
-      if (q >= 0)
-      {
-        vs_uf_union(parent_buf, p, q);
-      }
-    }
+    vs_steps_on(k_off, fi, kdf, pos_buf, parent_buf, p);
   }
   else
   {
-    const int64_t cp = codes[fi];
-    for (int32_t o = 0; o < k_off; o++)
-    {
-      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-      const size_t    nf = (size_t)at;
-      const int32_t   q = pos_buf[nf];
-      if ((q >= 0) && (cp == codes[nf]))
-      {
-        vs_uf_union(parent_buf, p, q);
-      }
-    }
+    vs_steps_coded(codes, fi, k_off, kdf, pos_buf, parent_buf, p);
+  }
+}
+
+/* The active cell `fi` at place `p` joined to the cell `nf` where that is active, with codes where it is of its own. */
+static inline void vs_grid_join(const int64_t *restrict codes, size_t fi, int32_t p, size_t nf,
+                                const int32_t *restrict pos_buf, int32_t *restrict parent_buf)
+{
+  const int32_t q = pos_buf[nf];
+
+  if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
+  {
+    vs_uf_union(parent_buf, p, q);
   }
 }
 
@@ -369,15 +269,10 @@ static inline void vs_grid_join_rim(const int64_t *restrict codes, size_t fi, in
     const int32_t n0 = i0 + ko0[o];
     const int32_t n1 = i1 + ko1[o];
     const int32_t n2 = i2 + ko2[o];
+    const ptrdiff_t beside = (ptrdiff_t)fi + kdf[o];
     if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
     {
-      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-      const size_t    nf = (size_t)at;
-      const int32_t   q = pos_buf[nf];
-      if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
-      {
-        vs_uf_union(parent_buf, p, q);
-      }
+      vs_grid_join(codes, fi, p, (size_t)beside, pos_buf, parent_buf);
     }
   }
 }
@@ -456,12 +351,7 @@ static inline void vs_grid_join_by(const int64_t *restrict codes, size_t fi, int
     const int32_t n2 = i2 + offs3[(3 * o) + 2];
     if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
     {
-      const size_t  nf = ((((size_t)n0 * (size_t)d1) + (size_t)n1) * (size_t)d2) + (size_t)n2;
-      const int32_t q = pos_buf[nf];
-      if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
-      {
-        vs_uf_union(parent_buf, p, q);
-      }
+      vs_grid_join(codes, fi, p, ((((size_t)n0 * (size_t)d1) + (size_t)n1) * (size_t)d2) + (size_t)n2, pos_buf, parent_buf);
     }
   }
 }
@@ -621,63 +511,73 @@ static bool vs_grid_sized(int32_t ndim, int32_t d0, int32_t d1, int32_t d2, int3
          && (((int64_t)d0 * (int64_t)d1 * (int64_t)d2) <= (int64_t)0x7FFFFFFF);
 }
 
+/* The `k_act` active cells joined by their offsets, each labelled by its root. */
+static void vs_grid_labelled(const int64_t *restrict codes, int32_t d0, int32_t d1, int32_t d2,
+                             const int32_t *restrict offs3, int32_t n_off, int32_t k_act,
+                             const int32_t *restrict pos_buf, int32_t *restrict parent_buf, int32_t *restrict label_out)
+{
+  int32_t   ko0[VS_OFFS_MOST];
+  int32_t   ko1[VS_OFFS_MOST];
+  int32_t   ko2[VS_OFFS_MOST];
+  ptrdiff_t kdf[VS_OFFS_MOST];
+
+  for (int32_t p = 0; p < k_act; p++)
+  {
+    parent_buf[p] = p;
+  }
+  const int32_t k_off = vs_pack_offs(offs3, n_off, d1, d2, ko0, ko1, ko2, kdf);
+
+  if (k_off > 0)
+  {
+    int32_t box[6];
+
+    vs_offs_box(ko0, ko1, ko2, k_off, d0, d1, d2, box);
+    vs_grid_join_near(codes, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, box, pos_buf, parent_buf);
+  }
+  else if (k_off < 0)
+  {
+    vs_grid_join_far(codes, d0, d1, d2, offs3, n_off, pos_buf, parent_buf);
+  }
+  else
+  {
+    /* every offset the cell itself: nothing joins */
+  }
+  for (int32_t p = 0; p < k_act; p++)
+  {
+    parent_buf[p] = parent_buf[parent_buf[p]];
+    label_out[p] = parent_buf[p];
+  }
+}
+
 int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes, int32_t ndim, int32_t d0, int32_t d1,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
                    int32_t *restrict label_out, int32_t *restrict starts_out)
 {
-  int32_t found = 0;
+  const bool    sound = vs_grid_sized(ndim, d0, d1, d2, n_off) && ((on_u8 != NULL) || (codes != NULL))
+                     && (pos_buf != NULL) && (parent_buf != NULL) && (aux_buf != NULL) && (coords_out != NULL)
+                     && (label_out != NULL) && ((codes != NULL) || (starts_out != NULL));
+  const size_t  n_tot = sound ? ((size_t)d0 * (size_t)d1 * (size_t)d2) : 0U;
+  const int32_t k_act = sound ? vs_grid_pos(on_u8, codes, n_tot, pos_buf, aux_buf) : 0;
+  int32_t       found = 0;
 
-  if (vs_grid_sized(ndim, d0, d1, d2, n_off) && ((on_u8 != NULL) || (codes != NULL)) && (pos_buf != NULL)
-      && (parent_buf != NULL) && (aux_buf != NULL) && (coords_out != NULL) && (label_out != NULL)
-      && ((codes != NULL) || (starts_out != NULL)))
+  if (k_act > 0)
   {
-    const size_t  n_tot = (size_t)d0 * (size_t)d1 * (size_t)d2;
-    const int32_t k_act = vs_grid_pos(on_u8, codes, n_tot, pos_buf, aux_buf);
-
-    if (k_act > 0)
-    {
-      int32_t   ko0[32];
-      int32_t   ko1[32];
-      int32_t   ko2[32];
-      ptrdiff_t kdf[32];
-
-      for (int32_t p = 0; p < k_act; p++)
-      {
-        parent_buf[p] = p;
-      }
-      const int32_t k_off = vs_pack_offs(offs3, n_off, d1, d2, ko0, ko1, ko2, kdf);
-      if (k_off > 0)
-      {
-        int32_t box[6];
-
-        vs_offs_box(ko0, ko1, ko2, k_off, d0, d1, d2, box);
-        vs_grid_join_near(codes, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, box, pos_buf, parent_buf);
-      }
-      else if (k_off < 0)
-      {
-        vs_grid_join_far(codes, d0, d1, d2, offs3, n_off, pos_buf, parent_buf);
-      }
-      else
-      {
-        /* every offset the cell itself: nothing joins */
-      }
-      for (int32_t p = 0; p < k_act; p++)
-      {
-        parent_buf[p] = parent_buf[parent_buf[p]];
-        label_out[p] = parent_buf[p];
-      }
-      if (codes != NULL)
-      {
-        vs_grid_coded(ndim, d0, d1, d2, k_act, pos_buf, coords_out);
-        found = k_act;
-      }
-      else
-      {
-        found = vs_grid_components(ndim, d0, d1, d2, k_act, pos_buf, parent_buf, aux_buf, coords_out, label_out,
-                                   starts_out);
-      }
-    }
+    vs_grid_labelled(codes, d0, d1, d2, offs3, n_off, k_act, pos_buf, parent_buf, label_out);
+  }
+  if ((k_act > 0) && (codes != NULL))
+  {
+    vs_grid_coded(ndim, d0, d1, d2, k_act, pos_buf, coords_out);
+    found = k_act;
+  }
+  else if (k_act > 0)
+  {
+    found = vs_grid_components(ndim, d0, d1, d2, k_act, pos_buf, parent_buf, aux_buf, coords_out, label_out,
+                               starts_out);
+  }
+  else
+  {
+    /* no active cell, or no such grid */
   }
   return found;
 }

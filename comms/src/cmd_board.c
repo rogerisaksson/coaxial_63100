@@ -47,17 +47,12 @@ static bool adc_count_fit(uint8_t start, uint8_t total, uint16_t room, uint8_t *
     board_chan_t c;
 
     ok = Board_AdcChan(i, &c);
-    if (ok)
-    {
-      const uint16_t cost = (uint16_t)(ADC_ROW_BYTES + (uint16_t)strlen(c.pin) + (uint16_t)strlen(c.signal));
 
-      fits = (cost <= left);
-      if (fits)
-      {
-        left = (uint16_t)(left - cost);
-        n++;
-      }
-    }
+    const uint16_t cost = ok ? (uint16_t)(ADC_ROW_BYTES + (uint16_t)strlen(c.pin) + (uint16_t)strlen(c.signal)) : 0U;
+
+    fits = ok && (cost <= left);
+    left = fits ? (uint16_t)(left - cost) : left;
+    n = fits ? (uint8_t)(n + 1U) : n;
   }
   *count = n;
   return ok;
@@ -91,6 +86,27 @@ static bool adc_write_rows(wr_t *out, uint8_t start, uint8_t n)
   return ok;
 }
 
+/** The table's rows from `start` as far as one reply holds, their count before them. Counted first, then written, because
+    the count leads the rows and a writer that ran out halfway would have already sent the wrong one. */
+static cmd_status_t adc_rows_told(wr_t *out, uint8_t start, uint8_t total)
+{
+  uint8_t    n = 0U;
+  const bool counted = adc_count_fit(start, total, (uint16_t)(wr_room(out) - 2U), &n);
+
+  if (counted)
+  {
+    wr_u8(out, n);
+  }
+  const bool ok = counted && adc_write_rows(out, start, n);
+
+  if (ok)
+  {
+    /* Appended, so a host that stops at the rows reads what it always did. */
+    wr_u8(out, total);
+  }
+  return !ok ? CMD_ERR_DEVICE : (wr_ok(out) ? CMD_OK : CMD_ERR_LENGTH);
+}
+
 static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
 {
   /* Optional start index, so the table is not bounded by one reply: a row is
@@ -107,26 +123,7 @@ static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
   }
   else
   {
-    /* Counted first, then written, because the count leads the rows and a
-       writer that ran out halfway would have already sent the wrong one. */
-    uint8_t n = 0U;
-    bool    ok = adc_count_fit(start, total, (uint16_t)(wr_room(out) - 2U), &n);
-
-    if (ok)
-    {
-      wr_u8(out, n);
-      ok = adc_write_rows(out, start, n);
-    }
-    if (ok)
-    {
-      /* Appended, so a host that stops at the rows reads what it always did. */
-      wr_u8(out, total);
-      st = wr_ok(out) ? CMD_OK : CMD_ERR_LENGTH;
-    }
-    else
-    {
-      st = CMD_ERR_DEVICE;
-    }
+    st = adc_rows_told(out, start, total);
   }
   return st;
 }
@@ -230,34 +227,34 @@ static cmd_status_t h_clock(rd_t *in, wr_t *out)
   return CMD_OK;
 }
 
+/** What `h_afe` is asked for. */
+#define AFE_ASK_READ   0U
+#define AFE_ASK_OFF    1U
+#define AFE_ASK_ON     2U
+#define AFE_ASK_TOGGLE 3U
+
 static cmd_status_t h_afe(rd_t *in, wr_t *out)
 {
-  /* 0 read, 1 off, 2 on, 3 toggle. Flat because the table is the branch. */
-  static const int8_t NEXT[4] = { -1, 0, 1, -2 };
   const uint8_t action = rd_u8(in);
-  cmd_status_t st = CMD_ERR_VALUE;
+  const bool    known = action <= AFE_ASK_TOGGLE;
+  const bool    lit = (action == AFE_ASK_TOGGLE) && Board_AfeOn();
+  const bool    off = (action == AFE_ASK_OFF) || lit;
+  const bool    on = (action == AFE_ASK_ON) || ((action == AFE_ASK_TOGGLE) && !lit);
 
-  if (action <= 3U)
+  /* Through the reference count, not the pin. */
+  if (off)
   {
-    const int8_t want = NEXT[action];
-
-    /* Through the reference count, not the pin. */
-    const int on = (want == -2) ? (Board_AfeOn() ? 0 : 1) : want;
-
-    if (on == 0)
-    {
-      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-    }
-
-    if (on == 1)
-    {
-      (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
-    }
-
-    wr_afe(out);
-    st = CMD_OK;
+    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
   }
-  return st;
+  if (on)
+  {
+    (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
+  }
+  if (known)
+  {
+    wr_afe(out);
+  }
+  return known ? CMD_OK : CMD_ERR_VALUE;
 }
 
 static cmd_status_t h_analog_burst(rd_t *in, wr_t *out)
@@ -427,6 +424,30 @@ static bool pin_told(wr_t *out, const board_dchan_t *d)
   return room;
 }
 
+/** The pins that match from the `first`, told as far as the reply holds, `sent` of them: false where one did not read. */
+static bool pins_told(wr_t *out, uint8_t rows, uint8_t first, bool want_io, uint8_t *sent)
+{
+  uint8_t seen = 0U;
+  bool    ok = true;
+  bool    full = false;
+
+  for (uint8_t i = 0U; ok && (!full) && (i < rows); i++)
+  {
+    board_dchan_t d;
+
+    ok = Board_DigitalChan(i, &d);
+
+    const bool matches = ok && (d.usable == want_io);
+    const bool asked = matches && (seen >= first);
+    const bool told = asked && pin_told(out, &d);
+
+    seen = matches ? (uint8_t)(seen + 1U) : seen;
+    full = asked && !told;
+    *sent = told ? (uint8_t)(*sent + 1U) : *sent;
+  }
+  return ok;
+}
+
 /** Kinds 1 and 2, paged from an optional `first`. */
 static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
 {
@@ -434,42 +455,18 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
   const uint8_t first = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   const uint8_t matching = pin_matching(rows, want_io);
   uint8_t       sent = 0U;
-  uint8_t       seen = 0U;
   cmd_status_t  st = CMD_ERR_VALUE;
 
   if (first <= matching)
   {
-    bool ok = true;
-    bool full = false;
-
     wr_u8(out, matching);
     wr_u8(out, first);
     wr_u8(out, 0U);              /* how many follow - filled in below */
 
-    uint8_t *count_at = &out->buf[out->len - 1U];
+    uint8_t   *count_at = &out->buf[out->len - 1U];
+    const bool ok = pins_told(out, rows, first, want_io, &sent);
 
-    for (uint8_t i = 0U; ok && (!full) && (i < rows); i++)
-    {
-      board_dchan_t d;
-
-      ok = Board_DigitalChan(i, &d);
-      if (ok && (d.usable == want_io))
-      {
-        const bool before = (seen < first);
-
-        seen++;
-        if (!before)
-        {
-          full = !pin_told(out, &d);
-          sent = full ? sent : (uint8_t)(sent + 1U);
-        }
-      }
-    }
-
-    if (ok)
-    {
-      *count_at = sent;
-    }
+    *count_at = ok ? sent : *count_at;
     st = ok ? CMD_OK : CMD_ERR_DEVICE;
   }
   return st;
@@ -501,6 +498,29 @@ static cmd_status_t subsystem_rows(wr_t *out)
   return st;
 }
 
+/** The parts from the `first`, told as far as the reply holds, `sent` of them: false where one did not read. */
+static bool parts_told(wr_t *out, uint8_t first, uint8_t total, uint8_t *sent)
+{
+  bool ok = true;
+
+  for (uint8_t i = first; ok && (i < total) && ((out->len + PART_RECORD_MAX) <= out->cap); i++)
+  {
+    board_part_t part;
+
+    ok = Board_Part(i, &part);
+    if (ok)
+    {
+      wr_str(out, part.name);
+      wr_str(out, part.what);
+      wr_str(out, part.where);
+      wr_str(out, part.power);
+      wr_u8(out, part.state);
+      *sent = (uint8_t)(*sent + 1U);
+    }
+  }
+  return ok;
+}
+
 /** Kind 4: the fitted parts, paged from an optional `first`. */
 static cmd_status_t parts_page(rd_t *in, wr_t *out)
 {
@@ -511,38 +531,14 @@ static cmd_status_t parts_page(rd_t *in, wr_t *out)
 
   if (first <= total)
   {
-    bool ok = true;
-
     wr_u8(out, total);
     wr_u8(out, first);
     wr_u8(out, 0U);              /* how many follow - filled in below */
 
-    uint8_t *count_at = &out->buf[out->len - 1U];
+    uint8_t   *count_at = &out->buf[out->len - 1U];
+    const bool ok = parts_told(out, first, total, &sent);
 
-    for (uint8_t i = first; ok && (i < total); i++)
-    {
-      board_part_t part;
-
-      if ((out->len + PART_RECORD_MAX) > out->cap)
-      {
-        break;
-      }
-      ok = Board_Part(i, &part);
-      if (ok)
-      {
-        wr_str(out, part.name);
-        wr_str(out, part.what);
-        wr_str(out, part.where);
-        wr_str(out, part.power);
-        wr_u8(out, part.state);
-        sent++;
-      }
-    }
-
-    if (ok)
-    {
-      *count_at = sent;
-    }
+    *count_at = ok ? sent : *count_at;
     st = ok ? CMD_OK : CMD_ERR_DEVICE;
   }
   return st;

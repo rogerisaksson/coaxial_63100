@@ -103,6 +103,38 @@ const cmd_desc_t *cmd_find(uint8_t code)
   return found;
 }
 
+/* A command's handler run on its request: one that read past it was given a malformed one, and a handler whose response
+   did not fit is a firmware bug - both better reported than half answered. */
+static cmd_status_t handled(const cmd_desc_t *d, const uint8_t *req, uint16_t req_len,
+                            uint8_t *rsp, uint16_t rsp_cap, uint16_t *rsp_len)
+{
+  rd_t in;
+  wr_t out;
+
+  rd_init(&in, req, req_len);
+  wr_init(&out, rsp, rsp_cap);
+
+  cmd_status_t st = d->fn(&in, &out);
+
+  if (st != CMD_OK)
+  {
+    /* The handler's own refusal stands. */
+  }
+  else if (!rd_ok(&in))
+  {
+    st = CMD_ERR_LENGTH;
+  }
+  else if (!wr_ok(&out))
+  {
+    st = CMD_ERR_DEVICE;
+  }
+  else
+  {
+    *rsp_len = wr_len(&out);
+  }
+  return st;
+}
+
 /* One lookup, one call; the first check that fails names the refusal. */
 cmd_status_t cmd_dispatch(uint8_t code, const uint8_t *req, uint16_t req_len,
                           uint8_t *rsp, uint16_t rsp_cap, uint16_t *rsp_len)
@@ -123,33 +155,7 @@ cmd_status_t cmd_dispatch(uint8_t code, const uint8_t *req, uint16_t req_len,
   }
   else
   {
-    rd_t in;
-    wr_t out;
-
-    rd_init(&in, req, req_len);
-    wr_init(&out, rsp, rsp_cap);
-
-    st = d->fn(&in, &out);
-
-    /* A handler that read past its request was given a malformed one; a
-       handler whose response did not fit is a firmware bug, and both are
-       better reported than half answered. */
-    if (st != CMD_OK)
-    {
-      /* The handler's own refusal stands. */
-    }
-    else if (!rd_ok(&in))
-    {
-      st = CMD_ERR_LENGTH;
-    }
-    else if (!wr_ok(&out))
-    {
-      st = CMD_ERR_DEVICE;
-    }
-    else
-    {
-      *rsp_len = wr_len(&out);
-    }
+    st = handled(d, req, req_len, rsp, rsp_cap, rsp_len);
   }
   return st;
 }

@@ -56,15 +56,16 @@ _LOCK = threading.Lock()
 def _job():
     """This process's job, made once: ended, and every process in it, when this process's handle to it closes."""
     with _LOCK:
-        if not _JOB:
-            job = _KERNEL.CreateJobObjectW(None, None)
-            limits = Limits()
-            limits.flags = KILL_ON_CLOSE
-            if job and not _KERNEL.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits),
-                                                           ctypes.sizeof(limits)):
-                _KERNEL.CloseHandle(job)
-                job = None
-            _JOB.append(job)
+        if _JOB:
+            return _JOB[0]
+        job = _KERNEL.CreateJobObjectW(None, None)
+        limits = Limits()
+        limits.flags = KILL_ON_CLOSE
+        if job and not _KERNEL.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits),
+                                                       ctypes.sizeof(limits)):
+            _KERNEL.CloseHandle(job)
+            job = None
+        _JOB.append(job)
         return _JOB[0]
 
 

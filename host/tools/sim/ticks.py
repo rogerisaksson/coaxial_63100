@@ -43,16 +43,20 @@ class Ticks:
             self.pauses.setdefault(g, []).append(time.perf_counter_ns() - self.began)
             self.gen = max(self.gen, g)
 
+    def _walled(self, t, ns):
+        """A pass's wall time kept, with the longest of them what ran in it."""
+        if not self.walls:
+            self.t0 = t
+        self.walls.append(ns)
+        self.t1 = t
+        if len(self.worst) < WORST_PASSES or ns > self.worst[0][0]:
+            push = (heapq.heappush, heapq.heappushpop)[len(self.worst) >= WORST_PASSES]
+            push(self.worst, (ns, t, self.named(), self.gen, self.count))
+
     def passed(self, ns, t):
         """A pass of `ns` wall nanoseconds ended at world time `t`; counted once the errand is hot."""
         if self.hot():
-            if not self.walls:
-                self.t0 = t
-            self.walls.append(ns)
-            self.t1 = t
-            if len(self.worst) < WORST_PASSES or ns > self.worst[0][0]:
-                push = (heapq.heappush, heapq.heappushpop)[len(self.worst) >= WORST_PASSES]
-                push(self.worst, (ns, t, self.named(), self.gen, self.count))
+            self._walled(t, ns)
         self.gen, self.count = -1, self.count + 1
         NOW[:] = (self.count, time.perf_counter())
 

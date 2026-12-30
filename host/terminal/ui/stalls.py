@@ -123,14 +123,19 @@ def report(kind, by, log=None, page=None):
     return line
 
 
+def _reported(words):
+    """The stalls of a page's run told, at a lower priority than the page's own."""
+    if os.name != 'nt':
+        os.nice(10)
+    report(words[1], float(words[2]), page=int(words[3]))
+    return 0
+
+
 def main(argv=None):
     """The last N reports (10 unless told), each its heaviest processes; `--report KIND BY PAGE` one taken (`sampled`)."""
     words = sys.argv[1:] if argv is None else argv
     if words[:1] == ['--report']:
-        if os.name != 'nt':
-            os.nice(10)
-        report(words[1], float(words[2]), page=int(words[3]))
-        return 0
+        return _reported(words)
     count = int(words[0]) if words else 10
     if not os.path.exists(STALLS):
         print('no stalls reported (%s)' % STALLS)

@@ -21,7 +21,7 @@ from machine import sown
 from wear_trim_kit import test_a_drive_named_is_told_its_share
 
 #: The robot's walk's phases, s: as built, carrying LOAD_KG in its left hand, then - from a wear
-#: window's start (`wear.WINDOW_S`), WORN_S its windows whole - a knee's friction FRICTION_X, a hip's torque
+#: window's start (`wear_movers.WINDOW_S`), WORN_S its windows whole - a knee's friction FRICTION_X, a hip's torque
 #: an amp TORQUE_X of themselves and an elbow's encoder slipped ZERO_RAD besides; a load read within this of
 #: itself; the stand's campaign, s, with a knee's play PLAY_X; the robot's back's load, kg, read standing on
 #: its insoles.
@@ -127,9 +127,9 @@ def test_a_load_is_read_and_the_robots_wear_named(report):
                  'alarms %s; knee f %+.2f N m, hip kt %+.3f, elbow zero %+.4f rad' % (
                      told['alarms'], told['drift']['left_knee']['f'], told['drift']['left_hip']['kt'],
                      told['drift']['right_elbow']['zero']))
-    from machine.identify import wear
+    from machine.identify import wear_movers
     report.check('%.4f hours run, service due now on %s; %.0f h left as built' % (told['hours'], told['next'], built['left_h']),
-                 abs(told['hours'] - g['t'] / 3600.0) < 2 * wear.WINDOW_S / 3600.0 and told['left_h'] == 0.0
+                 abs(told['hours'] - g['t'] / 3600.0) < 2 * wear_movers.WINDOW_S / 3600.0 and told['left_h'] == 0.0
                  and told['next'] in named and abs(built['left_h'] - w['service']['hours']) < 0.1)
 
 
@@ -137,7 +137,7 @@ def test_a_box_played_out_and_a_zero_slipped_are_named(report):
     """On the boxed stand (`physics.BOXED`), the robot's left knee's play PLAY_X and its right hip's encoder
     zero ZERO_RAD: the campaign's windows read and name both, no other box's play or zero; the
     wind-ups within their band."""
-    from machine.identify import campaign, wear
+    from machine.identify import campaign, wear, wear_movers, wear_told
     from machine.stack import wbc
     from machine.body.figure import JOINTS
     was = mjcf.STAND, physics.BOXED
@@ -150,9 +150,9 @@ def test_a_box_played_out_and_a_zero_slipped_are_named(report):
         ys, taus, touched = campaign.excite(world, campaign.setpoints(world, CAMPAIGN_S, np.random.default_rng(1)))
     finally:
         mjcf.STAND, physics.BOXED = was
-    w = wear.laid(wbc.Body(identified=False))
+    w = wear_movers.laid(wbc.Body(identified=False))
     wear.boxed(w, ys, taus, physics.STEP_S)
-    told = wear.told(w)
+    told = wear_told.told(w)
     played = [name for name, _v, _b in told['alarms'] if name.endswith('.play')]
     slipped = [name for name, _v, _b in told['alarms'] if name.endswith('.zero')]
     zero_read = told['drift']['right_hip']['zero']

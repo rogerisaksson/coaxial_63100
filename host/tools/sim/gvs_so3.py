@@ -55,14 +55,15 @@ def capture_point(times, com_along, vcom_along=None, leg=L0_DEFAULT, g=G):
     times, com = np.asarray(times, float), np.asarray(com_along, float)
     s = hof_scaling(leg=leg, g=g)
     tau, c_star = times / s['t0'], com / s['leg']
-    if vcom_along is None:
-        v_star = np.gradient(c_star, tau) if len(tau) > 1 else np.zeros_like(c_star)
-        if len(tau) > 10:
-            win = 2 * max(1, int(SPEED_S / max(float(np.median(np.diff(times))), 1e-4))) + 1
-            if win > 3 and len(v_star) > win:
-                v_star = normal.mean(v_star, win)
-    else:
+    if vcom_along is not None:
         v_star = np.asarray(vcom_along, float) / s['v0']
+        return tau, c_star + v_star
+    v_star = np.gradient(c_star, tau) if len(tau) > 1 else np.zeros_like(c_star)
+    if len(tau) <= 10:
+        return tau, c_star + v_star
+    win = 2 * max(1, int(SPEED_S / max(float(np.median(np.diff(times))), 1e-4))) + 1
+    if win > 3 and len(v_star) > win:
+        v_star = normal.mean(v_star, win)
     return tau, c_star + v_star
 
 
@@ -114,10 +115,11 @@ def anatomical_frames(times, joints_places):
     flat = norm(hips * np.array([1.0, 0.0, 1.0]))
     side = norm(normal.mean(flat, 2 * max(1, int(normal.PATH_S * rate)) + 1))
     ahead = norm(np.cross(side, up))
-    if 'LeftToeBase' in joints_places and 'LeftFoot' in joints_places:
-        foot_dir = np.asarray(joints_places['LeftToeBase'], float) - np.asarray(joints_places['LeftFoot'], float)
-        if (foot_dir * ahead).sum() < 0.0:
-            ahead, side = -ahead, -side
+    toed = 'LeftToeBase' in joints_places and 'LeftFoot' in joints_places
+    foot_dir = (np.asarray(joints_places['LeftToeBase'], float) - np.asarray(joints_places['LeftFoot'], float) if toed
+                else ahead)                              # no toe told: ahead stands as it is
+    if (foot_dir * ahead).sum() < 0.0:
+        ahead, side = -ahead, -side
     path_rot = np.stack([side, up, ahead], axis=-1)  # (N, 3, 3): local -> world
 
     def in_path(vec):
@@ -221,11 +223,10 @@ def canonical_stride(ref_times, ref_com, ref_rots, joints=EVAL_JOINTS, leg=L0_DE
     _, xi_star = capture_point(ref_times, ref_com, leg=leg)
     n = len(ref_times)
     k0, k1 = TAKE_STRIDE if n == TAKE_FRAMES else (0, n - 1)
-    if ref_joints is not None:
-        valid = stride_pairs(ref_times, ref_joints, xi_star)
-        if valid:
-            med_len = np.median([b - a for a, b in valid])
-            k0, k1 = min(valid, key=lambda ab: abs((ab[1] - ab[0]) - med_len))
+    valid = stride_pairs(ref_times, ref_joints, xi_star) if ref_joints is not None else None
+    if valid:
+        med_len = np.median([b - a for a, b in valid])
+        k0, k1 = min(valid, key=lambda ab: abs((ab[1] - ab[0]) - med_len))
     xi_stride = xi_star[k0:k1 + 1]
     d_xi = float(xi_stride[-1] - xi_stride[0])
     phase = np.clip((xi_stride - xi_stride[0]) / (d_xi if abs(d_xi) > 1e-6 else 1.0), 0.0, 1.0)
@@ -254,19 +255,18 @@ def align_initial_phase(phase_canon, canon_rots, xi_rob, rob_rots, d_xi, grid_si
 
 def robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, rob_rots, d_xi):
     """Parameterize robot trajectory strictly by Capture Point progression xi* per stride."""
-    if rob_joints is not None:
-        valid = stride_pairs(robot_times, rob_joints, xi_rob)
-        if valid:
-            phases = np.zeros(len(xi_rob))
-            mask = np.zeros(len(xi_rob), dtype=bool)
-            for a, b in valid:
-                span = max(float(xi_rob[b] - xi_rob[a]), 1e-6)
-                phases[a:b + 1] = np.clip((xi_rob[a:b + 1] - xi_rob[a]) / span, 0.0, 1.0)
-                mask[a:b + 1] = True
-            active_rots = {j: r[mask] for j, r in rob_rots.items()}
-            theta0 = align_initial_phase(phase_canon, canon_rots, xi_rob[mask], active_rots, d_xi,
-                                         base_phases=phases[mask])
-            return (phases + theta0) % 1.0, mask
+    valid = stride_pairs(robot_times, rob_joints, xi_rob) if rob_joints is not None else None
+    if valid:
+        phases = np.zeros(len(xi_rob))
+        mask = np.zeros(len(xi_rob), dtype=bool)
+        for a, b in valid:
+            span = max(float(xi_rob[b] - xi_rob[a]), 1e-6)
+            phases[a:b + 1] = np.clip((xi_rob[a:b + 1] - xi_rob[a]) / span, 0.0, 1.0)
+            mask[a:b + 1] = True
+        active_rots = {j: r[mask] for j, r in rob_rots.items()}
+        theta0 = align_initial_phase(phase_canon, canon_rots, xi_rob[mask], active_rots, d_xi,
+                                     base_phases=phases[mask])
+        return (phases + theta0) % 1.0, mask
     theta0 = align_initial_phase(phase_canon, canon_rots, xi_rob, rob_rots, d_xi)
     span = d_xi if abs(d_xi) > 1e-6 else 1.0
     return ((xi_rob - xi_rob[0]) / span + theta0) % 1.0, np.ones(len(xi_rob), dtype=bool)

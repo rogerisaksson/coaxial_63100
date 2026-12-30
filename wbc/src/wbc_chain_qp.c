@@ -2,62 +2,11 @@
     (x, zeta), level 1's affine maps through its dynamics, the answer's parts -, its rows and levels in
     wbc_chain_rows.c; numpy's arithmetic and the robot's own products (wbc_fixed.h) operation for operation, every product in
     python's order and layout; carved 64-byte aligned from the step's workspace. Portable C11, the host's alone. */
-#include "wbc_np.h"
-#include "wbc_step.h"
+#include "wbc_chain_maps.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
-
-#define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
-
-/** `count` doubles from `*at` on, the next carve 64-byte aligned. */
-static double *carve(double **at, int count)
-{
-  double *out = *at;
-
-  *at = &out[(count + 7) & ~7];
-  return out;
-}
-
-/** numpy's `a @ b`, a (m, n) and b (n, p) C-ordered, into o (m, p). */
-static void mm(const wbc_blas_t *l, const double *a, const double *b, double *o, int m, int n, int p)
-{
-  wbc_matmul(l, VIEW(a, n, 1), VIEW(b, p, 1), o, p, 1, m, n, p);
-}
-
-/** numpy's `a @ x`, a (m, n) C-ordered, into y (m). */
-static void mv(const wbc_blas_t *l, const double *a, const double *x, double *y, int m, int n)
-{
-  wbc_matmul(l, VIEW(a, n, 1), VIEW(x, 1, 0), y, 1, 0, m, n, 1);
-}
-
-/** Columns `from` to `to` of `a` (m rows of `cols`) as a C-ordered copy (numpy's ascontiguousarray of a slice). */
-static void sliced(const double *restrict a, int m, int cols, int from, int to, double *restrict out)
-{
-  for (int i = 0; i < m; i++)
-  {
-    for (int j = from; j < to; j++)
-    {
-      out[(i * (to - from)) + (j - from)] = a[(i * cols) + j];
-    }
-  }
-}
-
-/** machine.stack.chain_qp.framed: `M` (3k rows of `cols`) with each contact's three rows turned into its frame. */
-static void framed(const double *restrict Q, int k, const double *restrict M, int cols, double *restrict out)
-{
-  for (int i = 0; i < k; i++)
-  {
-    for (int a = 0; a < 3; a++)
-    {
-      for (int c = 0; c < cols; c++)
-      {
-        out[(((3 * i) + a) * cols) + c] = ((Q[(9 * i) + (3 * a)] * M[((3 * i) * cols) + c]) + (Q[(9 * i) + (3 * a) + 1] * M[(((3 * i) + 1) * cols) + c]))
-                                      + (Q[(9 * i) + (3 * a) + 2] * M[(((3 * i) + 2) * cols) + c]);
-      }
-    }
-  }
-}
 
 /** machine.stack.chain_qp.freed: whether contact `i` is on a foot told free. */
 static int freed(const wbc_step_t *p, int i)
@@ -142,37 +91,28 @@ static void sled_mode(const wbc_step_t *p, int i, const double *q, const double 
                       double mu_i, int *width, int *mode, double *st, double cols[3])
 {
   const double sn = ((q[0] * slide[0]) + (q[1] * slide[1])) + (q[2] * slide[2]);
-  double       t[3];
-  double       nt;
+  const bool   level = (q[1] >= sqrt(0.5)) && (fabs(sn) < p->chain_tilt) && ((slide[0] != 0.0) || (slide[2] != 0.0));
+  const double t[3] = {slide[0] - (sn * q[0]), slide[1] - (sn * q[1]), slide[2] - (sn * q[2])};
+  const double nt = level ? sqrt((t[0] * t[0]) + (t[1] * t[1]) + (t[2] * t[2])) : 0.0;
 
-  if ((q[1] >= sqrt(0.5)) && (fabs(sn) < p->chain_tilt) && ((slide[0] != 0.0) || (slide[2] != 0.0)))
+  if (nt > 0.0)
   {
-    for (int c = 0; c < 3; c++)
-    {
-      t[c] = slide[c] - (sn * q[c]);
-    }
-    nt = sqrt((t[0] * t[0]) + (t[1] * t[1]) + (t[2] * t[2]));
-    if (nt > 0.0)
-    {
-      const double *jv = &Jv[3 * i];
-      const double  vt1 = ((q[3] * jv[0]) + (q[4] * jv[1])) + (q[5] * jv[2]);
-      const double  vt2 = ((q[6] * jv[0]) + (q[7] * jv[1])) + (q[8] * jv[2]);
-      double        vs;
+    const double *jv = &Jv[3 * i];
+    const double  vt1 = ((q[3] * jv[0]) + (q[4] * jv[1])) + (q[5] * jv[2]);
+    const double  vt2 = ((q[6] * jv[0]) + (q[7] * jv[1])) + (q[8] * jv[2]);
 
-      st[2 * i] = (((q[3] * t[0]) + (q[4] * t[1])) + (q[5] * t[2])) / nt;
-      st[(2 * i) + 1] = (((q[6] * t[0]) + (q[7] * t[1])) + (q[8] * t[2])) / nt;
-      vs = (vt1 * st[2 * i]) + (vt2 * st[(2 * i) + 1]);
-      mode[i] = (fabs(vs) > p->chain_slide_m_s) ? 2 : 1;
-      if (mode[i] == 2)
-      {
-        const double sgn = (vs > 0.0) ? 1.0 : -1.0;
+    st[2 * i] = (((q[3] * t[0]) + (q[4] * t[1])) + (q[5] * t[2])) / nt;
+    st[(2 * i) + 1] = (((q[6] * t[0]) + (q[7] * t[1])) + (q[8] * t[2])) / nt;
 
-        cols[0] = 1.0;
-        cols[1] = -(mu_i * (sgn * st[2 * i]));
-        cols[2] = -(mu_i * (sgn * st[(2 * i) + 1]));
-        width[i] = 1;
-      }
-    }
+    const double vs = (vt1 * st[2 * i]) + (vt2 * st[(2 * i) + 1]);
+    const double sgn = (vs > 0.0) ? 1.0 : -1.0;
+    const bool   slips = fabs(vs) > p->chain_slide_m_s;
+
+    mode[i] = slips ? WBC_SLED_KINETIC : WBC_SLED_STATIC;
+    cols[0] = slips ? 1.0 : cols[0];
+    cols[1] = slips ? -(mu_i * (sgn * st[2 * i])) : cols[1];
+    cols[2] = slips ? -(mu_i * (sgn * st[(2 * i) + 1])) : cols[2];
+    width[i] = slips ? WBC_CONTACT_SLID : width[i];
   }
 }
 
@@ -193,7 +133,7 @@ static int unknowns(const wbc_step_t *p, const double *Q, const double *slide, c
     double    by = 0.0;
 
     sleds[i] = sled;
-    mode[i] = 0;
+    mode[i] = WBC_SLED_NONE;
     st[(2 * i) + 1] = 0.0;
     st[2 * i] = 0.0;
     for (int j = 0; j < k; j++)
@@ -204,7 +144,7 @@ static int unknowns(const wbc_step_t *p, const double *Q, const double *slide, c
     }
     bears[i] = (by >= p->chain_hold_n) && !freed(p, i);
     mu[i] = sled ? p->chain_mu : p->chain_anchor_mu;
-    width[i] = 3;
+    width[i] = WBC_CONTACT_FREE;
     if (sled != 0)
     {
       sled_mode(p, i, &Q[9 * i], &slide[3 * i], Jv, mu[i], width, mode, st, cols[i]);
@@ -213,66 +153,6 @@ static int unknowns(const wbc_step_t *p, const double *Q, const double *slide, c
   }
   laid_S(k, nz, width, cols, S);
   return nz;
-}
-
-/** The maps' own rows, carved from *w after the scratch's (machine.stack.chain_qp.affine). */
-static void mapped(wbc_maps_t *m, double **w)
-{
-  const int np_ = m->np;
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int k3 = m->k3;
-  const int m1 = m->m1;
-
-  m->p0 = carve(w, np_);
-  m->Px = carve(w, np_ * nd);
-  m->Pz = carve(w, (np_ * nz) + 1);
-  m->a0 = carve(w, k3 + 1);
-  m->Ax = carve(w, (k3 * nd) + 1);
-  m->Az = carve(w, (k3 * nz) + 1);
-  m->Rx = carve(w, ((m1 + 3) * nd) + 1);
-  m->Rz = carve(w, ((m1 + 3) * nz) + 1);
-  m->rr = carve(w, m1 + 4);
-  m->t0 = carve(w, nd);
-  m->Tx = carve(w, nd * nd);
-  m->Tz = carve(w, (nd * nz) + 1);
-}
-
-/** The robot's rise's centre of mass task where its rise's gate holds it (machine.stack.chain.leaned): three rows on
-    the contacts' forces alone, (lean / m) sum Q^T S zeta = lean (a* - g), each contact's block of TS summed in turn. */
-static void leaned(const wbc_step_t *p, wbc_maps_t *m, const double *TS)
-{
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int m1 = m->m1;
-  const int k = m->k3 / 3;
-
-  if ((p->lean > 0.0) && (k > 0))
-  {
-    const double scale = p->lean / p->M[0];
-
-    for (int a = 0; a < 3; a++)
-    {
-      for (int c = 0; c < nd; c++)
-      {
-        m->Rx[((m1 + a) * nd) + c] = 0.0;
-      }
-      for (int c = 0; c < nz; c++)
-      {
-        double sum = 0.0;
-
-        for (int i = 0; i < k; i++)
-        {
-          sum = sum + TS[(((3 * i) + a) * nz) + c];
-        }
-        m->Rz[((m1 + a) * nz) + c] = scale * sum;
-      }
-    }
-    m->rr[m1] = p->lean * (p->com_acc[0] - 0.0);
-    m->rr[m1 + 1] = p->lean * (p->com_acc[1] - (-p->g));
-    m->rr[m1 + 2] = p->lean * (p->com_acc[2] - 0.0);
-    m->m1 = m1 + 3;
-  }
 }
 
 /** A touching contact's normal is held unless let go or on a foot told free; an anchor's tangents stick where its patch
@@ -296,221 +176,8 @@ static void holding(const wbc_step_t *p, int k, const double *slide, const int *
     holds[i] = !loose && !let[i];
     stick[i] = holds[i] && bears[i] && (!sled[i] || !told);
     zrow[i] = at;
-    at += (holds[i] ? 2 : 3) + ((width[i] == 3) ? 8 : 0) + ((mode[i] == 1) ? 2 : 0);
+    at += (holds[i] ? 2 : 3) + ((width[i] == WBC_CONTACT_FREE) ? 8 : 0) + ((mode[i] == WBC_SLED_STATIC) ? 2 : 0);
   }
-}
-
-typedef struct
-{
-  double *TS;
-  double *MpgD;
-  double *MpgH;
-  double *JgD;
-  double *JgH;
-  double *JpT;
-  double *t;
-  double *t2;
-  double *JT;
-  double *Cx;
-  double *Cz;
-  double *c0;
-  double *c1;
-  double *RGD;
-  double *RGH;
-  double *tm;
-  double *MAP;
-  double *MAD;
-  double *MAH;
-  double *JAT;
-  double *td;
-  double *tz;
-} aff_ws_t;
-
-static void carve_aff(const wbc_maps_t *m, int ng, double **w, aff_ws_t *a)
-{
-  const int np_ = m->np;
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int k3 = m->k3;
-  const int m1 = m->m1;
-  const int nh = ng - nd;
-
-  a->TS = carve(w, (k3 * nz) + 1);
-  a->MpgD = carve(w, np_ * nd);
-  a->MpgH = carve(w, (np_ * nh) + 1);
-  a->JgD = carve(w, (k3 * nd) + 1);
-  a->JgH = carve(w, (k3 * nh) + 1);
-  a->JpT = carve(w, (np_ * k3) + 1);
-  a->t = carve(w, np_);
-  a->t2 = carve(w, np_);
-  a->JT = carve(w, (np_ * nz) + 1);
-  a->Cx = carve(w, (k3 * nd) + 1);
-  a->Cz = carve(w, (k3 * nz) + 1);
-  a->c0 = carve(w, k3 + 1);
-  a->c1 = carve(w, k3 + 1);
-  a->RGD = carve(w, (m1 * nd) + 1);
-  a->RGH = carve(w, (m1 * nh) + 1);
-  a->tm = carve(w, m1 + 1);
-  a->MAP = carve(w, nd * np_);
-  a->MAD = carve(w, nd * nd);
-  a->MAH = carve(w, (nd * nh) + 1);
-  a->JAT = carve(w, (nd * k3) + 1);
-  a->td = carve(w, nd);
-  a->tz = carve(w, (nd * nz) + 1);
-}
-
-/** Passive-joint affine map qdd_P = p0 + Px x + Pz zeta. */
-static void affine_p(const wbc_blas_t *l, const wbc_maps_t *m, const aff_ws_t *a, const double *held,
-                     const double *Minv, const double *Mpg, int ng, const double *rhs0, const double *Jp,
-                     const double *Jg, const double *Q, const double *S)
-{
-  const int np_ = m->np;
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int k3 = m->k3;
-  const int nh = ng - nd;
-  const int k = k3 / 3;
-  double    QT[9];
-
-  for (int i = 0; i < k; i++)
-  {
-    for (int rw = 0; rw < 3; rw++)
-    {
-      for (int c = 0; c < 3; c++)
-      {
-        QT[(3 * rw) + c] = Q[(9 * i) + (3 * c) + rw];
-      }
-    }
-    mm(l, QT, &S[3 * i * nz], &a->TS[3 * i * nz], 3, 3, nz);
-  }
-  sliced(Mpg, np_, ng, 0, nd, a->MpgD);
-  sliced(Mpg, np_, ng, nd, ng, a->MpgH);
-  sliced(Jg, k3, ng, 0, nd, a->JgD);
-  sliced(Jg, k3, ng, nd, ng, a->JgH);
-  for (int rw = 0; rw < k3; rw++)
-  {
-    for (int i = 0; i < np_; i++)
-    {
-      a->JpT[(i * k3) + rw] = Jp[(rw * np_) + i];
-    }
-  }
-  mv(l, a->MpgH, held, a->t, np_, nh);
-  for (int i = 0; i < np_; i++)
-  {
-    a->t2[i] = rhs0[i] - a->t[i];
-  }
-  mv(l, Minv, a->t2, m->p0, np_, np_);
-  mm(l, Minv, a->MpgD, m->Px, np_, np_, nd);
-  for (int i = 0; i < (np_ * nd); i++)
-  {
-    m->Px[i] = -m->Px[i];
-  }
-  mm(l, a->JpT, a->TS, a->JT, np_, k3, nz);
-  mm(l, Minv, a->JT, m->Pz, np_, np_, nz);
-}
-
-/** Contact acceleration and task affine maps. */
-static void affine_ar(const wbc_step_t *p, wbc_maps_t *m, const aff_ws_t *a, const double *held, int ng,
-                      const double *Jp, const double *dJv, const double *Q, const double *RP, const double *RG,
-                      const double *r)
-{
-  const wbc_blas_t *l = &p->blas;
-  const int         np_ = m->np;
-  const int         nd = m->nd;
-  const int         nz = m->nz;
-  const int         k3 = m->k3;
-  const int         m1 = m->m1;
-  const int         nh = ng - nd;
-  const int         k = k3 / 3;
-
-  mv(l, Jp, m->p0, a->c0, k3, np_);
-  mv(l, a->JgH, held, a->c1, k3, nh);
-  for (int rw = 0; rw < k3; rw++)
-  {
-    a->c0[rw] = (a->c0[rw] + a->c1[rw]) + dJv[rw];
-  }
-  framed(Q, k, a->c0, 1, m->a0);
-  mm(l, Jp, m->Px, a->Cx, k3, np_, nd);
-  for (int i = 0; i < (k3 * nd); i++)
-  {
-    a->Cx[i] = a->Cx[i] + a->JgD[i];
-  }
-  framed(Q, k, a->Cx, nd, m->Ax);
-  mm(l, Jp, m->Pz, a->Cz, k3, np_, nz);
-  framed(Q, k, a->Cz, nz, m->Az);
-  sliced(RG, m1, ng, 0, nd, a->RGD);
-  sliced(RG, m1, ng, nd, ng, a->RGH);
-  mm(l, RP, m->Px, m->Rx, m1, np_, nd);
-  for (int i = 0; i < (m1 * nd); i++)
-  {
-    m->Rx[i] = m->Rx[i] + a->RGD[i];
-  }
-  mm(l, RP, m->Pz, m->Rz, m1, np_, nz);
-  mv(l, RP, m->p0, a->tm, m1, np_);
-  for (int i = 0; i < m1; i++)
-  {
-    m->rr[i] = r[i] - a->tm[i];
-  }
-  mv(l, a->RGH, held, a->tm, m1, nh);
-  for (int i = 0; i < m1; i++)
-  {
-    m->rr[i] = m->rr[i] - a->tm[i];
-  }
-  leaned(p, m, a->TS);
-}
-
-/** Torque affine map t0 + Tx x + Tz zeta. */
-static void affine_t(const wbc_blas_t *l, const wbc_maps_t *m, const aff_ws_t *a, const double *held, int ng,
-                     const double *MA, const double *hA, const double *JA)
-{
-  const int np_ = m->np;
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int k3 = m->k3;
-  const int nh = ng - nd;
-
-  sliced(MA, nd, np_ + ng, 0, np_, a->MAP);
-  sliced(MA, nd, np_ + ng, np_, np_ + nd, a->MAD);
-  sliced(MA, nd, np_ + ng, np_ + nd, np_ + ng, a->MAH);
-  for (int rw = 0; rw < k3; rw++)
-  {
-    for (int i = 0; i < nd; i++)
-    {
-      a->JAT[(i * k3) + rw] = JA[(rw * nd) + i];
-    }
-  }
-  mv(l, a->MAP, m->p0, m->t0, nd, np_);
-  mv(l, a->MAH, held, a->td, nd, nh);
-  for (int i = 0; i < nd; i++)
-  {
-    m->t0[i] = (m->t0[i] + a->td[i]) + hA[i];
-  }
-  mm(l, a->MAP, m->Px, m->Tx, nd, np_, nd);
-  for (int i = 0; i < (nd * nd); i++)
-  {
-    m->Tx[i] = m->Tx[i] + a->MAD[i];
-  }
-  mm(l, a->MAP, m->Pz, m->Tz, nd, np_, nz);
-  mm(l, a->JAT, a->TS, a->tz, nd, k3, nz);
-  for (int i = 0; i < (nd * nz); i++)
-  {
-    m->Tz[i] = m->Tz[i] - a->tz[i];
-  }
-}
-
-/** machine.stack.chain_qp.affine: the maps of u, carved from *w. */
-static void affine(const wbc_step_t *p, wbc_maps_t *m, const double *held, const double *Minv, const double *Mpg, int ng,
-                   const double *rhs0, const double *Jp, const double *Jg, const double *dJv, const double *Q, const double *S,
-                   const double *RP, const double *RG, const double *r, const double *MA, const double *hA, const double *JA,
-                   double **w)
-{
-  aff_ws_t a;
-
-  carve_aff(m, ng, w, &a);
-  mapped(m, w);
-  affine_p(&p->blas, m, &a, held, Minv, Mpg, ng, rhs0, Jp, Jg, Q, S);
-  affine_ar(p, m, &a, held, ng, Jp, dJv, Q, RP, RG, r);
-  affine_t(&p->blas, m, &a, held, ng, MA, hA, JA);
 }
 
 /** Unpack contact forces, complementarity residual, and let-set updates. */
@@ -525,13 +192,13 @@ static void qp_forces(wbc_step_t *p, const wbc_maps_t *m, double *S, const doubl
   double            QT[9];
 
   (void)memcpy(x, u, (size_t)nd * sizeof(double));
-  mv(l, S, &u[nd], zl, k3, m->nz);
-  mv(l, m->Ax, x, al, k3, nd);
+  wbc_np_mv(l, S, &u[nd], zl, k3, m->nz);
+  wbc_np_mv(l, m->Ax, x, al, k3, nd);
   for (int rw = 0; rw < k3; rw++)
   {
     al[rw] = m->a0[rw] + al[rw];
   }
-  mv(l, m->Az, &u[nd], S, k3, m->nz);
+  wbc_np_mv(l, m->Az, &u[nd], S, k3, m->nz);
   *residual = 0.0;
   for (int i = 0; i < k; i++)
   {
@@ -544,7 +211,7 @@ static void qp_forces(wbc_step_t *p, const wbc_maps_t *m, double *S, const doubl
         QT[(3 * a) + c] = Q[(9 * i) + (3 * c) + a];
       }
     }
-    mv(l, QT, &zl[3 * i], &z[3 * i], 3, 3);
+    wbc_np_mv(l, QT, &zl[3 * i], &z[3 * i], 3, 3);
     al[3 * i] = al[3 * i] + S[3 * i];
     gap = fabs((zl[3 * i] < al[3 * i]) ? zl[3 * i] : al[3 * i]);
     *residual = (gap > *residual) ? gap : *residual;
@@ -559,27 +226,27 @@ static void qp_motion(const wbc_blas_t *l, const wbc_maps_t *m, const double *u,
   const int np_ = m->np;
   const int nd = m->nd;
 
-  mv(l, m->Px, x, qddP, np_, nd);
+  wbc_np_mv(l, m->Px, x, qddP, np_, nd);
   for (int a = 0; a < np_; a++)
   {
     qddP[a] = m->p0[a] + qddP[a];
   }
-  mv(l, m->Pz, &u[nd], tp, np_, m->nz);
+  wbc_np_mv(l, m->Pz, &u[nd], tp, np_, m->nz);
   for (int a = 0; a < np_; a++)
   {
     qddP[a] = qddP[a] + tp[a];
   }
-  mv(l, m->Tx, x, tau, nd, nd);
+  wbc_np_mv(l, m->Tx, x, tau, nd, nd);
   for (int i = 0; i < nd; i++)
   {
     tau[i] = m->t0[i] + tau[i];
   }
-  mv(l, m->Tz, &u[nd], tn, nd, m->nz);
+  wbc_np_mv(l, m->Tz, &u[nd], tn, nd, m->nz);
   for (int i = 0; i < nd; i++)
   {
     tau[i] = tau[i] + tn[i];
   }
-  mv(l, m->Pz, &u[nd], qddP0, np_, m->nz);
+  wbc_np_mv(l, m->Pz, &u[nd], qddP0, np_, m->nz);
   for (int a = 0; a < np_; a++)
   {
     qddP0[a] = m->p0[a] + qddP0[a];
@@ -603,16 +270,15 @@ static int qp_run_levels(wbc_step_t *p, const wbc_maps_t *m, const double *S, co
   int       ma = wbc_chain_rows(p, m, S, width, mu, holds, stick, mode, st, Jv, fv, Q, lo, hi, H1, g1, G1, A, b, w);
   int       failed = 1;
 
+  for (int i = 0; i < k; i++)
+  {
+    const bool palm = (holds[i] != 0) && (bears[i] != 0) && (p->cpatch[i] >= p->carpal) && (p->cpatch[i] < (3 * p->carpal));
+
+    hands[nh] = i;
+    nh += palm ? 1 : 0;
+  }
   if (ma >= 0)
   {
-    for (int i = 0; i < k; i++)
-    {
-      if (holds[i] && bears[i] && (p->cpatch[i] >= p->carpal) && (p->cpatch[i] < (3 * p->carpal)))
-      {
-        hands[nh] = i;
-        nh++;
-      }
-    }
     failed = wbc_chain_levels(p, m, H1, g1, G1, A, b, ma, Jg, ng, hands, nh, want, u, met, w);
   }
   return failed;
@@ -641,18 +307,18 @@ int wbc_chain_qp(wbc_step_t *p, int np_, int ng, int k3, const double *held, con
   double            mu[WBC_STEP_C];
   double            st[2 * WBC_STEP_C];
   wbc_maps_t        m;
-  double *restrict  S = carve(w, (k3 * k3) + 1);
+  double *restrict  S = wbc_carved(w, (k3 * k3) + 1);
   double *restrict  H1;
   double *restrict  g1;
   double *restrict  G1;
   double *restrict  A;
   double *restrict  b;
   double *restrict  u;
-  double *restrict  zl = carve(w, k3 + 1);
-  double *restrict  al = carve(w, k3 + 1);
-  double *restrict  tp = carve(w, np_);
-  double *restrict  tn = carve(w, nd);
-  double *restrict  fv = carve(w, k3 + 1);
+  double *restrict  zl = wbc_carved(w, k3 + 1);
+  double *restrict  al = wbc_carved(w, k3 + 1);
+  double *restrict  tp = wbc_carved(w, np_);
+  double *restrict  tn = wbc_carved(w, nd);
+  double *restrict  fv = wbc_carved(w, k3 + 1);
 
   m.np = np_;
   m.nd = nd;
@@ -662,13 +328,13 @@ int wbc_chain_qp(wbc_step_t *p, int np_, int ng, int k3, const double *held, con
   m.nz = unknowns(p, Q, slide, Jv, width, S, mu, bears, sled, mode, st);
   nu = nd + m.nz;
   holding(p, k, slide, width, bears, sled, mode, let, holds, stick, zrow);
-  affine(p, &m, held, Minv, Mpg, ng, rhs0, Jp, Jg, dJv, Q, S, RP, RG, r, MA, hA, JA, w);
-  H1 = carve(w, nu * nu);
-  g1 = carve(w, nu);
-  G1 = carve(w, nu * nu);
-  A = carve(w, WBC_QP_M * nu);
-  b = carve(w, WBC_QP_M);
-  u = carve(w, nu);
+  wbc_chain_affine(p, &m, held, Minv, Mpg, ng, rhs0, Jp, Jg, dJv, Q, S, RP, RG, r, MA, hA, JA, w);
+  H1 = wbc_carved(w, nu * nu);
+  g1 = wbc_carved(w, nu);
+  G1 = wbc_carved(w, nu * nu);
+  A = wbc_carved(w, WBC_QP_M * nu);
+  b = wbc_carved(w, WBC_QP_M);
+  u = wbc_carved(w, nu);
   for (int rw = 0; rw < k3; rw++)
   {
     fv[rw] = p->cf[rw / 3][rw % 3];

@@ -128,11 +128,11 @@ class AeroLispCompiler:
 def _trees(text):
     st = [[]]
     for w in _TOKEN.findall(re.sub(r';[^\n]*', '', text)):
+        if w == ')' and len(st) < 2:
+            raise SyntaxError('a ) with no ( before it')
         if w == '(':
             st.append([])
         elif w == ')':
-            if len(st) < 2:
-                raise SyntaxError('a ) with no ( before it')
             st[-2].append(st.pop())
         else:
             st[-1].append(w)
@@ -255,14 +255,12 @@ def _compile_stage(row, stunts, c):
     name = row[1]
     for item in row[2:]:
         h, word = _stage_field(item)
-        if h == 'stunt':
-            if word not in stunts:
-                raise SyntaxError(f'no stunt {word!r} in stage {name!r}')
-            props['stunt'] = word
-        elif h == 'gate':
-            if word not in GATES:
-                raise SyntaxError(f'no gate {word!r}')
-            props['gate'] = word
+        if h == 'stunt' and word not in stunts:
+            raise SyntaxError(f'no stunt {word!r} in stage {name!r}')
+        if h == 'gate' and word not in GATES:
+            raise SyntaxError(f'no gate {word!r}')
+        if h in ('stunt', 'gate'):
+            props[h] = word
         elif h == 'style':
             props['style'] = tuple(c._val(w) for w in word)
         else:
@@ -326,9 +324,10 @@ def _define_block(form, out, c):
 def _define_stunt(form, out, c):
     """A `(defstunt name ..)`, over its `base` where it names one."""
     name, rows, base, stunts, inherited = copy_base(form)['name'], form[2:], {}, out['stunts'], ()
-    if rows and isinstance(rows[0], list) and rows[0] and rows[0][0] == 'base':
-        if len(rows[0]) != 2 or not isinstance(rows[0][1], str) or rows[0][1] not in stunts:
-            raise SyntaxError(f'unknown base stunt {rows[0][1:]!r} in {name!r}')
+    based = rows and isinstance(rows[0], list) and rows[0] and rows[0][0] == 'base'
+    if based and (len(rows[0]) != 2 or not isinstance(rows[0][1], str) or rows[0][1] not in stunts):
+        raise SyntaxError(f'unknown base stunt {rows[0][1:]!r} in {name!r}')
+    if based:
         base, inherited, rows = dict(stunts[rows[0][1]]), out['knobs'].get(rows[0][1], ()), rows[1:]
     rows, own = styles.knobs(rows, c._val)
     req = () if base else ('height', 'lean', 'pace', 'slide', 'turn', 'flip', 'roll', 'nose', 'light')

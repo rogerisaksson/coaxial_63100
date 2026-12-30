@@ -77,63 +77,72 @@ static void stand(wbc_frame_t *base, wbc_ask_t *ask)
   }
 }
 
+/** Whether an op's `ticks` are as many as one runs. */
+static bool ticks_fit(uint8_t ticks)
+{
+  return (ticks != 0U) && (ticks <= WBC_TICKS_MAX);
+}
+
+#define DRIVES_TOLD 3   /* the drives a tick's reply tells the torque of */
+
+/** `ticks` ticks of the loop on the robot's stand from a cleared memory in `s`, and what they took and gave. */
+static void ticked(wr_t *out, wbc_stack_t *s, uint8_t ticks)
+{
+  wbc_frame_t base;
+  double      u[WBC_N];
+  uint32_t    first = 0U;
+  uint32_t    last = 0U;
+
+  (void)memset(u, 0, sizeof(u));
+  stand(&base, &s_ask);
+  wbc_stack_init(s);
+  for (uint8_t k = 0U; k < ticks; k++)
+  {
+    const uint32_t t0 = Board_Cycles();
+
+    Board_StoKeepalive();
+    wbc_stack_step(&s_body, s, &base, wbc_stand_q, u, &s_ask, &s_out);
+    last = Board_Cycles() - t0;
+    first = (k == 0U) ? last : first;
+  }
+  wr_u32(out, first);
+  wr_u32(out, last);
+  wr_u32(out, Board_SysClkHz());
+  wr_u8(out, (uint8_t)s_out.held);
+  wr_u8(out, (uint8_t)s_out.passes);
+  wr_u8(out, (uint8_t)s_out.stuck);
+  for (int j = 0; j < DRIVES_TOLD; j++)
+  {
+    wr_i32(out, milli_of(s_out.tau[j]));
+  }
+}
+
 /** op 0 - `ticks` ticks of the loop on the robot's stand (the model's own) from a cleared memory:
     the first's and the last's cycles, the bounds held and the set's changes at the last, the first
     three drives' torques. */
 static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
 {
   const uint8_t ticks = rd_u8(in);
-  wbc_stack_t  *s;
-  wbc_frame_t   base;
-  double        u[WBC_N];
-  uint32_t      first = 0U;
-  uint32_t      last = 0U;
+  const bool    asked = rd_ok(in) && ticks_fit(ticks);
+  /* misra-deviation(11.3): the acquisition ring lent as the loop's state, 8-aligned, sized above */
+  wbc_stack_t  *s = asked ? (wbc_stack_t *)Board_DaqLend(sizeof(*s)) : NULL;
   cmd_status_t  st = CMD_OK;
 
   if (!rd_ok(in))
   {
     st = CMD_ERR_LENGTH;
   }
-  else if ((ticks == 0U) || (ticks > WBC_TICKS_MAX))
+  else if (!asked)
   {
     st = CMD_ERR_VALUE;
   }
+  else if (s == NULL)
+  {
+    wr_took(out, "the acquisition runs, and the loop's state lives in its ring - stop it first");
+  }
   else
   {
-    /* misra-deviation(11.3): the acquisition ring lent as the loop's state, 8-aligned, sized above */
-    s = (wbc_stack_t *)Board_DaqLend(sizeof(*s));
-    if (s == NULL)
-    {
-      wr_took(out, "the acquisition runs, and the loop's state lives in its ring - stop it first");
-    }
-    else
-    {
-      (void)memset(u, 0, sizeof(u));
-      stand(&base, &s_ask);
-      wbc_stack_init(s);
-      for (uint8_t k = 0U; k < ticks; k++)
-      {
-        const uint32_t t0 = Board_Cycles();
-
-        Board_StoKeepalive();
-        wbc_stack_step(&s_body, s, &base, wbc_stand_q, u, &s_ask, &s_out);
-        last = Board_Cycles() - t0;
-        if (k == 0U)
-        {
-          first = last;
-        }
-      }
-      wr_u32(out, first);
-      wr_u32(out, last);
-      wr_u32(out, Board_SysClkHz());
-      wr_u8(out, (uint8_t)s_out.held);
-      wr_u8(out, (uint8_t)s_out.passes);
-      wr_u8(out, (uint8_t)s_out.stuck);
-      for (int j = 0; j < 3; j++)
-      {
-        wr_i32(out, milli_of(s_out.tau[j]));
-      }
-    }
+    ticked(out, s, ticks);
   }
   return st;
 }
@@ -190,6 +199,8 @@ static void stepped(wr_t *out, wbc_wrench_t *w, uint8_t ticks, const wbc_frame_t
 static cmd_status_t h_wbc_step(rd_t *in, wr_t *out)
 {
   const uint8_t ticks = rd_u8(in);
+  const bool    asked = rd_ok(in) && ticks_fit(ticks);
+  wbc_wrench_t *w = asked ? lent(out) : NULL;
   wbc_frame_t   base;
   cmd_status_t  st = CMD_OK;
 
@@ -197,22 +208,23 @@ static cmd_status_t h_wbc_step(rd_t *in, wr_t *out)
   {
     st = CMD_ERR_LENGTH;
   }
-  else if ((ticks == 0U) || (ticks > WBC_TICKS_MAX))
+  else if (!asked)
   {
     st = CMD_ERR_VALUE;
   }
+  else if (w != NULL)
+  {
+    stand(&base, &s_ask);
+    stepped(out, w, ticks, &base, &s_ask);
+  }
   else
   {
-    wbc_wrench_t *w = lent(out);
-
-    if (w != NULL)
-    {
-      stand(&base, &s_ask);
-      stepped(out, w, ticks, &base, &s_ask);
-    }
+    /* Not lent, and why is told. */
   }
   return st;
 }
+
+#define STRIDES_WHOLE 100U   /* op 2's hundredths, whole */
 
 /** op 2 - the step with the robot's right sole swung where it is, its knee asked folded, and the
     left's moment past its room: its four rounds; striding `strides` hundredths, what the
@@ -222,6 +234,8 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
 {
   const uint8_t ticks = rd_u8(in);
   const uint8_t strides = rd_u8(in);
+  const bool    asked = rd_ok(in) && ticks_fit(ticks) && (strides <= STRIDES_WHOLE);
+  wbc_wrench_t *w = asked ? lent(out) : NULL;
   wbc_frame_t   base;
   cmd_status_t  st = CMD_OK;
 
@@ -229,26 +243,25 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
   {
     st = CMD_ERR_LENGTH;
   }
-  else if ((ticks == 0U) || (ticks > WBC_TICKS_MAX) || (strides > 100U))
+  else if (!asked)
   {
     st = CMD_ERR_VALUE;
   }
+  else if (w != NULL)
+  {
+    stand(&base, &s_ask);
+    s_ask.stance[1] = 0;
+    s_ask.swing[1] = 1;
+    wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, s_ask.swing_at[1]);
+    wbc_quat_of(s_body.t[wbc_sole[1]].r, s_ask.swing_quat[1]);
+    s_ask.fold[1] = 1;
+    s_ask.fold_knee[1] = WBC_SWUNG_KNEE;
+    s_ask.strides = (double)strides / (double)STRIDES_WHOLE;
+    stepped(out, w, ticks, &base, &s_ask);
+  }
   else
   {
-    wbc_wrench_t *w = lent(out);
-
-    if (w != NULL)
-    {
-      stand(&base, &s_ask);
-      s_ask.stance[1] = 0;
-      s_ask.swing[1] = 1;
-      wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, s_ask.swing_at[1]);
-      wbc_quat_of(s_body.t[wbc_sole[1]].r, s_ask.swing_quat[1]);
-      s_ask.fold[1] = 1;
-      s_ask.fold_knee[1] = WBC_SWUNG_KNEE;
-      s_ask.strides = (double)strides / 100.0;
-      stepped(out, w, ticks, &base, &s_ask);
-    }
+    /* Not lent, and why is told. */
   }
   return st;
 }

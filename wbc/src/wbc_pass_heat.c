@@ -4,6 +4,7 @@
 #include "wbc_libm_arc.h"
 #include "board_units.h"
 
+#include <stdbool.h>
 #include <math.h>
 
 void wbc_pass_heat_load(wbc_heat_t *h, const double *restrict torques, const double *restrict qd)
@@ -50,33 +51,26 @@ static void heat_node_envelope(wbc_heat_t *h, int i, double hh, double fet, cons
 
     used[k] = npclip((t[k] - amb) / (limit - amb), 0.0, 1.0);
     used[k] = npmax(used[k], (pos != 0) ? npclip(1.0 - (hold / h->lookahead_s), 0.0, 1.0) : 0.0);
-    if (used[k] > used[worst])
-    {
-      worst = k;
-    }
+    worst = (used[k] > used[worst]) ? k : worst;
   }
   h->spent[i] = used[worst];
   h->worst[i] = worst;
-  if (envelope != 0)
-  {
-    const double want = (used[worst] <= h->throttle_at) ? 1.0 : npmax(0.0, (1.0 - used[worst]) / (1.0 - h->throttle_at));
-    int          tripped = (die >= h->tj_max_c) ? 1 : 0;
+  const double want = (used[worst] <= h->throttle_at) ? 1.0 : npmax(0.0, (1.0 - used[worst]) / (1.0 - h->throttle_at));
+  int          past = (die >= h->tj_max_c) ? 1 : 0;
 
-    h->derate[i] = npmin(want, h->derate[i] + (h->recover_per_s * hh));
-    for (int k = 0; k < 4; k++)
-    {
-      if (t[k] >= h->ceiling[k])
-      {
-        tripped = 1;
-      }
-    }
-    if ((tripped != 0) && (h->gates[i] != 0U))
-    {
-      h->gates[i] = 0U;
-      h->trips[i] += 1;
-      h->cap[i] = h->trip_margin;
-      h->cap_at[i] = h->at;
-    }
+  for (int k = 0; k < 4; k++)
+  {
+    past = (t[k] >= h->ceiling[k]) ? 1 : past;
+  }
+  const bool trips = (envelope != 0) && (past != 0) && (h->gates[i] != 0U);
+
+  h->derate[i] = (envelope != 0) ? npmin(want, h->derate[i] + (h->recover_per_s * hh)) : h->derate[i];
+  if (trips)
+  {
+    h->gates[i] = 0U;
+    h->trips[i] += 1;
+    h->cap[i] = h->trip_margin;
+    h->cap_at[i] = h->at;
   }
 }
 
@@ -168,38 +162,49 @@ void wbc_pass_heat_peak(const wbc_heat_t *h, double *restrict out)
   }
 }
 
+/** Where a hem's numbers stand in `c` (wbc_pass_hem): its arm, mass, inertia and J, its stiffness and damping; its stop's
+    impedance from dmin to dmax over a width, its stiffness and damping; each hinge's inverse weight, low and high. */
+enum
+{
+  HEM_ARM, HEM_MASS, HEM_INERTIA, HEM_J, HEM_K, HEM_B, HEM_DMIN, HEM_DMAX, HEM_WIDTH, HEM_STOP_K, HEM_STOP_B, HEM_INVW,
+  HEM_LOW = HEM_INVW + 2,
+  HEM_HIGH = HEM_LOW + 2
+};
+
+/** Each hinge past its stop pushed back as MuJoCo's soft constraint pushes, never pulled; `hit` where either is past. */
 static void hem_stop(const double *c, double J, const double was[2], const double rate[2],
                      double qdd[2], unsigned char *hit)
 {
   *hit = 0U;
   for (int i = 0; i < 2; i++)
   {
-    const double r_pen = (was[i] < c[13 + i]) ? (c[13 + i] - was[i]) : ((was[i] > c[15 + i]) ? (was[i] - c[15 + i]) : 0.0);
-    const double sgn = (was[i] < c[13 + i]) ? 1.0 : ((was[i] > c[15 + i]) ? -1.0 : 0.0);
+    const double low = c[HEM_LOW + i];
+    const double high = c[HEM_HIGH + i];
+    const double r_pen = (was[i] < low) ? (low - was[i]) : ((was[i] > high) ? (was[i] - high) : 0.0);
+    const double sgn = (was[i] < low) ? 1.0 : ((was[i] > high) ? -1.0 : 0.0);
 
-    if (r_pen > 0.0)
+    if (!(r_pen > 0.0))
     {
-      const double share = r_pen / c[8];
-      const double x = (share < 1.0) ? share : 1.0;
-      const double imp = c[6] + (c[7] - c[6]) * ((x * x) * (3.0 - (2.0 * x)));
-      const double aref = sgn * ((c[9] * imp) * r_pen) - (c[10] * rate[i]);
-
-      *hit = 1U;
-      if ((sgn * (aref - qdd[i])) > 0.0)
-      {
-        qdd[i] += (aref - qdd[i]) / (1.0 + (((1.0 - imp) / imp) * c[11 + i]) * J);
-      }
+      continue; /* between its stops */
     }
+    const double share = r_pen / c[HEM_WIDTH];
+    const double x = (share < 1.0) ? share : 1.0;
+    const double imp = c[HEM_DMIN] + (c[HEM_DMAX] - c[HEM_DMIN]) * ((x * x) * (3.0 - (2.0 * x)));
+    const double aref = sgn * ((c[HEM_STOP_K] * imp) * r_pen) - (c[HEM_STOP_B] * rate[i]);
+    const double back = (aref - qdd[i]) / (1.0 + (((1.0 - imp) / imp) * c[HEM_INVW + i]) * J);
+
+    *hit = 1U;
+    qdd[i] = ((sgn * (aref - qdd[i])) > 0.0) ? (qdd[i] + back) : qdd[i];
   }
 }
 
 static void hem_step(int t, const double *ap, const double *om, const double *alb, const double *c,
                      double *qx_p, double *qz_p, double *vx_p, double *vz_p, double qdd[2], unsigned char *hit)
 {
-  const double   L = c[0];
-  const double   mass = c[1];
-  const double   I0 = c[2];
-  const double   J = c[3];
+  const double   L = c[HEM_ARM];
+  const double   mass = c[HEM_MASS];
+  const double   I0 = c[HEM_INERTIA];
+  const double   J = c[HEM_J];
   const double   qx = *qx_p;
   const double   qz = *qz_p;
   const double   vx = *vx_p;
@@ -230,9 +235,9 @@ static void hem_step(int t, const double *ap, const double *om, const double *al
                         + ((om[(3 * t) + 2] * d0) - (om[3 * t] * d2))) + (2.0 * ((om[(3 * t) + 2] * v0) - (om[3 * t] * v2)));
   const double   af2 = ((ap[(3 * t) + 2] + ((alb[3 * t] * r1) - (alb[(3 * t) + 1] * r0)))
                         + ((om[3 * t] * d1) - (om[(3 * t) + 1] * d0))) + (2.0 * ((om[3 * t] * v1) - (om[(3 * t) + 1] * v0)));
-  const double   tx = (((-mass) * (((0.0 * af0) + (x1 * af1)) + (x2 * af2)) - (I0 * alb[3 * t])) - (c[4] * qx)) - (c[5] * vx);
-  const double   tz = (((-mass) * (((z0 * af0) + (z1 * af1)) + (z2 * af2)) - (I0 * ((alb[(3 * t) + 2] * cx) - (alb[(3 * t) + 1] * sx)))) - (c[4] * qz))
-                      - (c[5] * vz);
+  const double   tx = (((-mass) * (((0.0 * af0) + (x1 * af1)) + (x2 * af2)) - (I0 * alb[3 * t])) - (c[HEM_K] * qx)) - (c[HEM_B] * vx);
+  const double   tz = (((-mass) * (((z0 * af0) + (z1 * af1)) + (z2 * af2)) - (I0 * ((alb[(3 * t) + 2] * cx) - (alb[(3 * t) + 1] * sx)))) - (c[HEM_K] * qz))
+                      - (c[HEM_B] * vz);
   const double   was[2] = {qx, qz};
   const double   rate[2] = {vx, vz};
 

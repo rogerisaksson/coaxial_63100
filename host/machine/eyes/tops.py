@@ -11,8 +11,8 @@ def topped(occ, moments, free, voxel):
     """(nx, ny, nz) which of the voxels `occ` are a top's: seen through above and nothing standing over them, or a top's
     neighbour under which its points lie level - `moments` (.., 7) each voxel's points' count and sums, `free` how
     often it was seen through, `voxel` its edge, m. In C (`vision_tops.c`'s `vs_topped`), the twin where no C is."""
-    from tools.cores import vision
-    got = vision.topped(occ, moments, free, (0.5 * voxel, level(voxel)))
+    from tools.cores import vision_regions
+    got = vision_regions.topped(occ, moments, free, (0.5 * voxel, level(voxel)))
     return topped_twin(occ, moments, free, voxel) if got is None else got
 
 

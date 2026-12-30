@@ -15,7 +15,7 @@ from machine.senses import edge
 from machine.way import flight, peek, planner
 from machine.law import latent, modal, se2
 from machine.eyes import vision
-from machine.identify import wear
+from machine.identify import wear, wear_movers, wear_told
 from machine.errors import BusFault, MachineError, noop as _noop
 
 JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = (
@@ -75,15 +75,20 @@ def _collect_cycles():
         pass
 
 
+def _ended(was):
+    """The epoch that `was` ended: what kept its frames, and its world."""
+    if was['keep'] is not None:
+        was['keep'].close()
+    was['world'].close()
+
+
 def laid(s):
     """A new epoch: the robot's world laid anew, standing (walking where `walks`); camera ended,
     planner and vision kept."""
     import numpy as np
     was = s.get('g')
     if was is not None:
-        if was['keep'] is not None:
-            was['keep'].close()
-        was['world'].close()
+        _ended(was)
     g = s['g'] = sprung.laid(s['every'], texts=s['texts'], suite=s['suite'],
                              gym=s['gym'] if s.get('gym_name') == sprung.GYMS[0] else None,
                              tier=s.get('tier', 'in-process'))
@@ -99,11 +104,11 @@ def laid(s):
     _paired, averaged, address = referee.passing()
     from tools.cores import quick_law
     s.update(fallen_at=None, shutdown=None, torque=torque, power=power, watts=0.0, epoch=s['epoch'] + 1,
-             passes=0, wear=wear.laid(g['body']), _wear_y=np.zeros(edge.SENSED),
+             passes=0, wear=wear_movers.laid(g['body']), _wear_y=np.zeros(edge.SENSED),
              _avg=(averaged, ctypes.byref(g['world'].passing), address(torque), address(power)))
     s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
-    s['wear_told'] = wear.told(s['wear'])
+    s['wear_told'] = wear_told.told(s['wear'])
     g['world'].trim[:] = 1.0
     if relaid:
         _collect_cycles()
@@ -457,13 +462,14 @@ def close_session(s):
         with suppress(Exception):
             link.closed()
     g = s.get('g')
-    if g is not None:
-        keep = g.get('keep')
-        if keep is not None:
-            with suppress(Exception):
-                keep.close()
+    if g is None:
+        return
+    keep = g.get('keep')
+    if keep is not None:
         with suppress(Exception):
-            g['world'].close()
+            keep.close()
+    with suppress(Exception):
+        g['world'].close()
 
 
 def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, *, ber=0.0,

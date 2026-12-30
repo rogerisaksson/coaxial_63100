@@ -88,9 +88,9 @@ def near(hit, g=None, sc=None, at=None):
 
 def glimpsed(g, sc, at, er=None):
     """Box `sc` goes to among the robot's registry's live slots at any salience (`registry.TAKEN` not yet met),
-    bounded to `(gaze.HELD + 1) * sight.LOOK_S` when `er` tracks the hold so an unconfirmed fragment never
+    bounded to `(gaze.HELD + 1) * sight_eyes.LOOK_S` when `er` tracks the hold so an unconfirmed fragment never
     stalls `'look'` indefinitely; None/False with none."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     from machine.way import furniture
     things = g['vision'].boxes(g, -math.inf)
     box = furniture.nearest(g, sc, at, things=things)[6] if furniture.slotted(g, sc, at, things=things) else None
@@ -102,7 +102,7 @@ def glimpsed(g, sc, at, er=None):
         er.pop('glimpse_slot', None)
         return None
     t0 = er.setdefault('glimpse_t0', float(g['t']))
-    if float(g['t']) - t0 > (gaze.HELD + 1) * sight.LOOK_S:
+    if float(g['t']) - t0 > (gaze.HELD + 1) * sight_eyes.LOOK_S:
         return None
     return found
 
@@ -170,10 +170,10 @@ def looking(g, sc, at):
 
 
 def retry_look(g, gym, er, c, heard_fn, _say_fn):
-    """A partial stereo sighting gave no dock yet: release gaze and retry after `RETRY_LOOK_X * sight.LOOK_S`."""
-    from machine.eyes import sight
+    """A partial stereo sighting gave no dock yet: release gaze and retry after `RETRY_LOOK_X * sight_eyes.LOOK_S`."""
+    from machine.eyes import sight_eyes
     er['dock_retries'] = er.get('dock_retries', 0) + 1
-    er['retry_at'] = float(g['t']) + RETRY_LOOK_X * sight.LOOK_S
+    er['retry_at'] = float(g['t']) + RETRY_LOOK_X * sight_eyes.LOOK_S
     er['look_hold_t0'] = None
     if gaze_on(g) and (g.get('_gaze') or {}).get('fix') is not None:
         from machine.eyes import gaze
@@ -219,11 +219,11 @@ def reported(g, gym, er, c, heard_fn, _say_fn):
 
 def fixed(g, gym, er, c, heard_fn, _say_fn):
     """Take the planner's way where given (`_took`) and hold gaze on the dock led by the curve (`gaze.fix`)."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     from machine.way import planner, route
     if 'stops' in c['answer']:
         _took(g, gym, er, c, heard_fn, _say_fn)
-    gaze.fix(g, _docking(er), er['curve'], gaze.HELD * sight.LOOK_S + planner.WATCH_S + planner.LATENCY_S + route.RUN_OUT_S)
+    gaze.fix(g, _docking(er), er['curve'], gaze.HELD * sight_eyes.LOOK_S + planner.WATCH_S + planner.LATENCY_S + route.RUN_OUT_S)
 
 
 def arrived(g, gym, er, c, heard_fn, _say_fn):

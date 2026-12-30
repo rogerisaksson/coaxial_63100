@@ -223,14 +223,19 @@ def take_mask(mask, kind='loop'):
     return None
 
 
+def _taken_unix(name):
+    """Whether another process holds the lock `name`, by trying it."""
+    fd = _locked(name)
+    if fd is not None:
+        os.close(fd)
+    return fd is None
+
+
 def taken(mask, kind='loop'):
     """Whether one of the robot's own holds `mask` (`take_mask`'s), only asked; held where it cannot be told."""
     name = 'coaxial-%s-%x' % (kind, mask)
     if sys.platform != 'win32':
-        fd = _locked(name)
-        if fd is not None:
-            os.close(fd)
-        return fd is None
+        return _taken_unix(name)
     kernel = _kernel()
     held = kernel.OpenMutexW(_SYNCHRONIZE, False, 'Local\\' + name)
     if held:
@@ -279,17 +284,22 @@ def _ungiven():
     _CORED.clear()
 
 
+def _bound_windows(mask, thread):
+    """The process on the processors of `mask`, its thread on those of `thread`: whether Windows did so."""
+    kernel = _kernel()
+    kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), mask)
+    if now() == mask and thread:
+        kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), thread)
+    return now() == mask
+
+
 def _bound(mask, thread):
     """This process on the processors of `mask`, this thread on `thread`'s where given: whether it now is, as the
     system tells it after - a job's own affinity (a test's runner's) takes the call and keeps its own. Windows
     holds a thread apart from its process; Linux's later threads are their maker's, so there this thread stays its
     process's - held to one core, every thread it made would share it."""
     if sys.platform == 'win32':
-        kernel = _kernel()
-        kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), mask)
-        if now() == mask and thread:
-            kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), thread)
-        return now() == mask
+        return _bound_windows(mask, thread)
     try:
         os.sched_setaffinity(0, [cpu for cpu in range(mask.bit_length()) if mask >> cpu & 1])
     except (AttributeError, OSError):
@@ -397,20 +407,23 @@ def _bind_aside(lane, split_lanes, aside):
 
 def _grouped(found, caches, own, fast):
     """This process's cache group taken, once (`_MINE`), where one is free: a core it held before given back."""
-    if len(_MINE) < 2:
-        mine = chosen(caches, own, lambda group: _group(group, found), fast)
-        if mine:
-            _MINE.append(mine)
-            if _CORED:
-                _ungiven()
+    if len(_MINE) >= 2:
+        return
+    mine = chosen(caches, own, lambda group: _group(group, found), fast)
+    if not mine:
+        return
+    _MINE.append(mine)
+    if _CORED:
+        _ungiven()
 
 
 def _alone(found, caches, rest):
     """This process's core among the processors `rest`, taken once (`_CORED`); 0 where none is free."""
-    if len(_CORED) < 2:
-        cored = core(found, caches, rest, _cored)
-        if cored:
-            _CORED.append(cored)
+    if len(_CORED) >= 2:
+        return _CORED[1] if len(_CORED) > 1 else 0
+    cored = core(found, caches, rest, _cored)
+    if cored:
+        _CORED.append(cored)
     return _CORED[1] if len(_CORED) > 1 else 0
 
 
@@ -449,8 +462,8 @@ def placed(loop=False, host=None, cache=False, ui=False, aside: bool | str = Fal
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
     if host is None:
         raised(ui=ui)
-        if sys.platform == 'darwin':
-            return (loop or ui) and _keen()
+    if host is None and sys.platform == 'darwin':
+        return (loop or ui) and _keen()
     found, caches = topology() if host is None else host
     if len(found) < 3:
         return False

@@ -252,8 +252,8 @@ def write():
     return tuple(path for path, _t in pairs)
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     for written in write():
         print(written)

@@ -173,6 +173,19 @@ QUIET void __cyg_profile_func_enter(void *fn, void *site)
   probe_depth++;
 }
 
+/* A call that took `spent` told to the one it was made from, where there is one. */
+QUIET static void probe_told_up(const probe_frame_t *f, uint64_t spent)
+{
+  if (probe_depth > 0)
+  {
+    probe_frame_t *up = &probe_stack[probe_depth - 1];
+
+    up->inner += spent;
+    up->kids++;
+    up->below += f->below + 1;
+  }
+}
+
 QUIET void __cyg_profile_func_exit(void *fn, void *site)
 {
   const uint64_t now = probe_now();
@@ -191,14 +204,7 @@ QUIET void __cyg_profile_func_exit(void *fn, void *site)
     probe_own[f->slot] += (int64_t)own;
     probe_kids[f->slot] += f->kids;
     probe_below[f->slot] += f->below;
-    if (probe_depth > 0)
-    {
-      probe_frame_t *up = &probe_stack[probe_depth - 1];
-
-      up->inner += spent;
-      up->kids++;
-      up->below += f->below + 1;
-    }
+    probe_told_up(f, spent);
   }
 }
 

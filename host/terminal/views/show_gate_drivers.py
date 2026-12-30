@@ -125,13 +125,14 @@ def analog_rows(live, layout, powered, refused, width, params=None, bench=False)
         out.append('  %-9s %+10.3f %-2s   p-p %8.3f   n %5d'
                    % (name, mean, scaling.symbol(unit, name),
                       abs(span), live['count'][name]))
-    if not powered:
-        out.append('  AFE_ON is off - the rail powers the ADC reference, so every')
-        out.append('  channel above reads mid-scale and none of those is a')
-        out.append('  measurement. AFE_ON is also what gives the drivers supply'
-                   if bench else '  measurement, and +5 is off too: the STO chain is down.')
-        if bench:
-            out.append('  on this bench board.')
+    if powered:
+        return [line[:width] for line in out]
+    out.append('  AFE_ON is off - the rail powers the ADC reference, so every')
+    out.append('  channel above reads mid-scale and none of those is a')
+    out.append('  measurement. AFE_ON is also what gives the drivers supply'
+               if bench else '  measurement, and +5 is off too: the STO chain is down.')
+    if bench:
+        out.append('  on this bench board.')
     return [line[:width] for line in out]
 
 

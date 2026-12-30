@@ -238,12 +238,13 @@ def _scope_grid():
 def _scope_put(bits, inks, prio, px: float, py: float, sty: Style, p: int):
     w_px, h_px = SCOPE_W * 2, SCOPE_H * 4
     ix, iy = int(round(px)), int(round(py))
-    if 0 <= ix < w_px and 0 <= iy < h_px:
-        rr, cc = iy // 4, ix // 2
-        bits[rr][cc] |= draw_braille.BIT[ix & 1][iy & 3]
-        if p >= prio[rr][cc]:
-            inks[rr][cc] = sty
-            prio[rr][cc] = p
+    if not (0 <= ix < w_px and 0 <= iy < h_px):
+        return
+    rr, cc = iy // 4, ix // 2
+    bits[rr][cc] |= draw_braille.BIT[ix & 1][iy & 3]
+    if p >= prio[rr][cc]:
+        inks[rr][cc] = sty
+        prio[rr][cc] = p
 
 
 def _scope_rows(bits, inks, meta) -> list:
@@ -257,11 +258,11 @@ def _scope_rows(bits, inks, meta) -> list:
             b = bits[r][c]
             ch = draw_braille.ALL[b] if b else ' '
             want = inks[r][c] if b else _SC_AXIS
-            if want is not run_s:
-                if buf:
-                    tx.append(''.join(buf), style=run_s)
-                    buf = []
-                run_s = want
+            turns = want is not run_s
+            if turns and buf:
+                tx.append(''.join(buf), style=run_s)
+                buf = []
+            run_s = want if turns else run_s
             buf.append(ch)
         if buf:
             tx.append(''.join(buf), style=run_s)

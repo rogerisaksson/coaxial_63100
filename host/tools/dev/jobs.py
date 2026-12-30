@@ -55,11 +55,10 @@ def _resumed(pid):
     try:
         more = _KERNEL.Thread32First(snapshot, ctypes.byref(entry))
         while more:
-            if entry.owner == pid:
-                thread = _KERNEL.OpenThread(RESUME, 0, entry.thread)
-                if thread:
-                    _KERNEL.ResumeThread(thread)
-                    _KERNEL.CloseHandle(thread)
+            thread = _KERNEL.OpenThread(RESUME, 0, entry.thread) if entry.owner == pid else None
+            if thread:
+                _KERNEL.ResumeThread(thread)
+                _KERNEL.CloseHandle(thread)
             more = _KERNEL.Thread32Next(snapshot, ctypes.byref(entry))
     finally:
         _KERNEL.CloseHandle(snapshot)

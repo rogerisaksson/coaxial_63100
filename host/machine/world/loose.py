@@ -120,6 +120,20 @@ def home(m, d, things):
         _asleep(m, d, things, k)
 
 
+def _held_down(in_c, held, d, low, m, things, state):
+    """The things asleep held where they lie, those a push reached woken."""
+    c = held[7] if in_c else None
+    woke = woke_now(d, held, low) if c is None else c(d)
+    if woke:
+        t = d.time
+        for k in woke:
+            _woken(m, d, things, int(k))
+            state[int(k)][2] = t
+        d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
+    elif c is None:
+        d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
+
+
 def stick(m, d, things, in_c=True):
     """A pass of the robot's loose things (`free`'s `things`), after MuJoCo's steps: a thing still SLEEP_S - under
     half SLIDE_M_S every way -, touched by nothing that moves, asleep (`_alone`); one asleep
@@ -130,29 +144,20 @@ def stick(m, d, things, in_c=True):
     dofs, _at, _feet, _of, _grips, _bodies, _per, state, _world, held = things
     low = 0.5 * SLIDE_M_S
     if len(held[4]):
-        c = held[7] if in_c else None
-        woke = woke_now(d, held, low) if c is None else c(d)
-        if woke:
-            t = d.time
-            for k in woke:
-                _woken(m, d, things, int(k))
-                state[int(k)][2] = t
-            d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
-        elif c is None:
-            d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
-        if len(held[4]) == len(dofs):
-            return
+        _held_down(in_c, held, d, low, m, things, state)
+    if len(held[4]) == len(dofs):
+        return
     qv, t = d.qvel, d.time
     for k, v in enumerate(dofs):
         s = state[k]
         if s[1]:
             continue
         speed = math.hypot(qv[v], qv[v + 2])
-        if speed >= low or abs(qv[v + 1]) >= low:
-            s[2] = t
-        elif t - s[2] >= SLEEP_S:
-            if _alone(m, d, things, k):
-                _asleep(m, d, things, k)
+        moves = speed >= low or abs(qv[v + 1]) >= low
+        rests = not moves and t - s[2] >= SLEEP_S
+        if rests and _alone(m, d, things, k):
+            _asleep(m, d, things, k)
+        if moves or rests:
             s[2] = t
 
 

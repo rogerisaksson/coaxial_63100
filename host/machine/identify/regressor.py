@@ -232,10 +232,11 @@ def _compiled(lay, given, arrays, wait):
     made_of = (sys.modules[__name__], lay, given)
     _lay, run, child, sought = _seat(lay, key, made_of)
     while run is None:
+        if child is not None and (wait or child[0].poll() is not None):
+            run = _built(child, key, made_of)
+            child = None
+            break
         if child is not None:
-            if wait or child[0].poll() is not None:
-                run = _built(child, key, made_of)
-                child = None
             break
         if not wait and time.monotonic() - sought < RETRY_S:
             break

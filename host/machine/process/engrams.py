@@ -231,30 +231,40 @@ def get(engram):
     return CATALOG[engram]
 
 
+def _sensed_varied(spec, rng):
+    """A sensed move's spec varied: its rate, one phase's rate and how far it pulls in."""
+    tb = defmove.tables(spec['base'])
+    spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * sown.uniform(rng, *MUT_RATE_SPAN), 3)
+    prs = dict(spec.get('phase_rate_scales', {}))
+    active_phases = [n for n in tb.names if n != 'done']
+    if active_phases:
+        ph = rng.choice(active_phases)
+        prs[ph] = round(float(prs.get(ph, 1.0)) * sown.uniform(rng, *MUT_PHASE_SPAN), 3)
+        spec['phase_rate_scales'] = prs
+    num_map = dict(zip(phases.NUMBERS, tb.numbers))
+    consts = dict(spec.get('constants', {}))
+    if num_map.get('pull-in', 0.0) > 0.0:
+        consts['pull-in'] = round(
+            max(MUT_PULLIN_MIN, float(consts.get('pull-in', num_map['pull-in'])) + sown.uniform(rng, *MUT_PULLIN_DELTA)), 3)
+    if consts:
+        spec['constants'] = consts
+
+
+def _wire_varied(spec, rng):
+    """A wire move's spec varied: its tempo and its reach."""
+    spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * sown.uniform(rng, *MUT_TEMPO_SPAN), 3)
+    if 'take' in spec:
+        spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * sown.uniform(rng, *MUT_AMP_SPAN), 3)
+
+
 def variant(base_name, name, rng):
     """Synthesize a bounded parametric `Engram` mutation from `base_name` using `rng`."""
     base = get(base_name)
     spec: dict[str, Any] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.spec.items()}
     if base.kind == 'sensed':
-        tb = defmove.tables(spec['base'])
-        spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * sown.uniform(rng, *MUT_RATE_SPAN), 3)
-        prs = dict(spec.get('phase_rate_scales', {}))
-        active_phases = [n for n in tb.names if n != 'done']
-        if active_phases:
-            ph = rng.choice(active_phases)
-            prs[ph] = round(float(prs.get(ph, 1.0)) * sown.uniform(rng, *MUT_PHASE_SPAN), 3)
-            spec['phase_rate_scales'] = prs
-        num_map = dict(zip(phases.NUMBERS, tb.numbers))
-        consts = dict(spec.get('constants', {}))
-        if num_map.get('pull-in', 0.0) > 0.0:
-            consts['pull-in'] = round(
-                max(MUT_PULLIN_MIN, float(consts.get('pull-in', num_map['pull-in'])) + sown.uniform(rng, *MUT_PULLIN_DELTA)), 3)
-        if consts:
-            spec['constants'] = consts
+        _sensed_varied(spec, rng)
     elif base.kind == 'wire':
-        spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * sown.uniform(rng, *MUT_TEMPO_SPAN), 3)
-        if 'take' in spec:
-            spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * sown.uniform(rng, *MUT_AMP_SPAN), 3)
+        _wire_varied(spec, rng)
     return Engram(name, base.slot, base.kind, base.task, base.stunt_ref,
                   'Parametric variant of %s' % base.name, spec)
 
@@ -326,6 +336,16 @@ def kept(slot, keep):
     return str(keep) or bank.bound().get(slot, '')
 
 
+def _wire_loaded(g, engram):
+    """A wire engram's entry, its tables compiled both ways where it has any."""
+    from machine.process import bank
+    entry = _resolve_wire_entry(g, engram)
+    if entry[1] is not None:
+        bank.slots_table(g, entry[1], False)
+        bank.slots_table(g, entry[1], True)
+    return entry
+
+
 def load(g, engram, keep=''):
     """Pre-warm `engram` in `g['bank']['engrams']` without activating or replacing any running slot; `keep` unsaid,
     as the robot's text binds its move (`kept`)."""
@@ -340,12 +360,7 @@ def load(g, engram, keep=''):
         mv = compile_engram(engram)
         built = _build_custom_slot(g, g['world'], engram.slot, mv, keep=keep)
     elif engram.kind == 'wire':
-        from machine.process import bank
-        entry = _resolve_wire_entry(g, engram)
-        if entry[1] is not None:
-            bank.slots_table(g, entry[1], False)
-            bank.slots_table(g, entry[1], True)
-        built = entry
+        built = _wire_loaded(g, engram)
     elif engram.kind == 'program':
         built = compile_engram(engram)
     else:
@@ -382,6 +397,27 @@ def _played_in(g, slot, keep):
     return prev if isinstance(prev, dict) and prev.get('name') == slot and prev.get('keep', '') == keep else None
 
 
+def _sensed_swapped(engram, keep, bk, g, payload, swapped_live, hv):
+    """A sensed move put in its slot, the stock one kept: whether it was being played, and what the handover was."""
+    skey = ('sensed', engram.slot, str(keep))
+    if skey not in bk['stock'] and (engram.slot, str(keep)) in bk['moves']:
+        bk['stock'][skey] = bk['moves'][(engram.slot, str(keep))]
+    prev = _played_in(g, engram.slot, str(keep))
+    bk['moves'][(engram.slot, str(keep))] = payload
+    if prev is not None:
+        swapped_live = True
+        hv = engram_handover.handed(g, prev, payload)
+    return swapped_live, hv
+
+
+def _program_swapped(engram, bk, payload):
+    """A program put in its slot, the stock one kept."""
+    skey = ('program', engram.slot, '')
+    if skey not in bk['stock']:
+        bk['stock'][skey] = bk['programs'].get(engram.slot)
+    bk['programs'][engram.slot] = payload
+
+
 def swap(g, engram, keep='', s=None) -> dict[str, Any]:
     """Hot-swap `engram` (instance or registered name) into `g` (and `s` if given) with C0 continuity; `keep` unsaid,
     into the slot the robot's text plays its move in (`kept`)."""
@@ -393,21 +429,11 @@ def swap(g, engram, keep='', s=None) -> dict[str, Any]:
     hv = {'pose_jump_deg': 0.0, 'tracking_err_deg': 0.0, 'rate_jump_deg_s': 0.0,
           'phase_before': None, 'phase_after': None, 'phase_preserved': False}
     if engram.kind == 'sensed':
-        skey = ('sensed', engram.slot, str(keep))
-        if skey not in bk['stock'] and (engram.slot, str(keep)) in bk['moves']:
-            bk['stock'][skey] = bk['moves'][(engram.slot, str(keep))]
-        prev = _played_in(g, engram.slot, str(keep))
-        bk['moves'][(engram.slot, str(keep))] = payload
-        if prev is not None:
-            swapped_live = True
-            hv = engram_handover.handed(g, prev, payload)
+        swapped_live, hv = _sensed_swapped(engram, keep, bk, g, payload, swapped_live, hv)
     elif engram.kind == 'wire':
         _swap_wire(g, bk, engram.slot, payload, s)
     elif engram.kind == 'program':
-        skey = ('program', engram.slot, '')
-        if skey not in bk['stock']:
-            bk['stock'][skey] = bk['programs'].get(engram.slot)
-        bk['programs'][engram.slot] = payload
+        _program_swapped(engram, bk, payload)
     bk['active'][(engram.slot, str(keep))] = engram.name
     from tools.cores import prefetch
     prefetch.refresh(g)
@@ -426,6 +452,22 @@ def _unswap_wire(g, slot, orig, s):
     _told_gym(g, s, gym)
 
 
+def _sensed_unloaded(g, slot, keep, orig, bk):
+    """The stock move back in its slot, handed over to where the other was being played."""
+    prev = _played_in(g, slot, keep)
+    bk['moves'][(slot, keep)] = orig
+    if prev is not None:
+        engram_handover.handed(g, prev, orig)
+
+
+def _program_unloaded(orig, bk, slot):
+    """The stock program back in its slot, or none where there was none."""
+    if orig is None:
+        bk['programs'].pop(slot, None)
+    else:
+        bk['programs'][slot] = orig
+
+
 def unload(g, slot, keep='', s=None):
     """Restore stock definition for `slot` in `g` (and `s` if provided) with live C0 handover; `keep` unsaid, the slot
     the robot's text plays its move in (`kept`)."""
@@ -437,17 +479,11 @@ def unload(g, slot, keep='', s=None):
             continue
         orig = bk['stock'].pop(skey)
         if kind == 'sensed':
-            prev = _played_in(g, slot, keep)
-            bk['moves'][(slot, keep)] = orig
-            if prev is not None:
-                engram_handover.handed(g, prev, orig)
+            _sensed_unloaded(g, slot, keep, orig, bk)
         elif kind == 'wire':
             _unswap_wire(g, slot, orig, s)
         elif kind == 'program':
-            if orig is None:
-                bk['programs'].pop(slot, None)
-            else:
-                bk['programs'][slot] = orig
+            _program_unloaded(orig, bk, slot)
     bk['active'].pop((slot, keep), None)
     from tools.cores import prefetch
     prefetch.refresh(g)

@@ -99,11 +99,12 @@ def heard(state, entries):
         log.append(entry)
         if len(log) > 4096:
             del log[:-2048]
-        if state.get('recording') is not None:
-            pending = state['pending']
-            pending.append(entry)
-            if len(pending) > 4096:
-                del pending[:-2048]
+        if state.get('recording') is None:
+            continue
+        pending = state['pending']
+        pending.append(entry)
+        if len(pending) > 4096:
+            del pending[:-2048]
 
 
 def rows_of(state, said):
@@ -122,17 +123,22 @@ def rows_of(state, said):
     return out
 
 
+def _recording_begun(state, body):
+    """A recording begun, the world told to send its moments."""
+    state['recording'], state['recorded'] = recorder.started('humanoid', HEADER), None
+    state['pending'], state['keyed'] = list(state.get('log', ())), []
+    if body is not None:
+        body.send(record=state['recording']['stamp'])
+    return
+
+
 def recorded(state):
     """R: recording from now, the robot's epoch's commands so far its first row's, the robot's loop recording
     its layers beside it (`watch.recorded`, the same name's .jsonl); again: written to RECORDINGS, its name on
     the page."""
     body = state.get('body')
     if state['recording'] is None:
-        state['recording'], state['recorded'] = recorder.started('humanoid', HEADER), None
-        state['pending'], state['keyed'] = list(state.get('log', ())), []
-        if body is not None:
-            body.send(record=state['recording']['stamp'])
-        return
+        return _recording_begun(state, body)
     rec, state['recording'] = state['recording'], None
     if body is not None:
         body.send(record=None)
@@ -215,11 +221,12 @@ def hop_held(state, now, held):
     if not hh or now - hh['began'] > HOP_HOLD_S:
         state['hop_hold'] = None
         return
-    if ' ' in (held or ()) or (hh.get('repeats', 0) > 0 and now - hh['last'] <= bindings.REPEAT_S):
-        ch = hop_charge(now - hh['began'])
-        if ch > hh['sent'] + CHARGE_GRAIN:
-            hh['sent'] = ch
-            state['body'].send(charge=round(ch, 3))
+    if not (' ' in (held or ()) or (hh.get('repeats', 0) > 0 and now - hh['last'] <= bindings.REPEAT_S)):
+        return
+    ch = hop_charge(now - hh['began'])
+    if ch > hh['sent'] + CHARGE_GRAIN:
+        hh['sent'] = ch
+        state['body'].send(charge=round(ch, 3))
 
 
 def keyboard(state):

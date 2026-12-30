@@ -118,9 +118,9 @@ class _Lane:
 
     def next_line(self) -> tuple[bool, str | None]:
         """Pop one buffered line as `(True, text)`, `(True, None)` on EOF, or `(False, None)` if idle."""
+        if _POSIX and self._deque:
+            return True, self._deque.popleft()
         if _POSIX:
-            if self._deque:
-                return True, self._deque.popleft()
             return (True, None) if self.eof else (False, None)
         try:
             return True, self._queue.get_nowait()
@@ -131,9 +131,10 @@ class _Lane:
         """One line of the program's told on `report`: a row under its own head, what it leaves, or words."""
         text = ESCAPE.sub('', text).rstrip()
         read = said.read(text)
+        if read is None and _TURN.match(text):
+            return
         if read is None:
-            if not _TURN.match(text):
-                report.words(self.at or self.task.name, text.strip())
+            report.words(self.at or self.task.name, text.strip())
         elif read[0] == said.HEAD:
             self.head = read[1]
         elif read[0] in (said.LEFT, said.LATER):
@@ -209,15 +210,19 @@ class _Poller:
             except (KeyError, ValueError):
                 pass
 
+    def _pumped(self, lanes):
+        """The lanes the system tells ready read, those at their end dropped."""
+        timeout = 0.0 if any(lane.has_ready() for lane in lanes) else POLL_S
+        for key, _mask in self._sel.select(timeout):
+            key.data.pump()
+            if key.data.eof:
+                self.drop(key.data)
+        return
+
     def poll(self, lanes):
         """Pump ready bytes on POSIX or wait for a Windows lane wakeup when no lane has a line ready."""
         if self._sel is not None:
-            timeout = 0.0 if any(lane.has_ready() for lane in lanes) else POLL_S
-            for key, _mask in self._sel.select(timeout):
-                key.data.pump()
-                if key.data.eof:
-                    self.drop(key.data)
-            return
+            return self._pumped(lanes)
         if self.woke is not None and not any(lane.has_ready() for lane in lanes):
             self.woke.wait(POLL_S)
             self.woke.clear()

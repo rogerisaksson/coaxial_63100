@@ -342,9 +342,10 @@ class Flying(apart.Apart):
         `told` (share, words) and the last kept (`unlinked`); `heard`, the world's own, asked of each state too."""
         def hearing(state):
             step = state.get('unlinking') if isinstance(state, dict) else None
-            if step is not None:
-                self.unlinked = step
-                if told is not None:
-                    told(*step)
+            if step is None:
+                return step is not None or (heard is not None and bool(heard(state)))
+            self.unlinked = step
+            if told is not None:
+                told(*step)
             return step is not None or (heard is not None and bool(heard(state)))
         super().close(wait, heard=hearing)

@@ -184,8 +184,8 @@ def _apply_gym_cmds(g, gym, command, errand_step):
     by = {e[0]: e for e in gym}
     if has_charge:
         g['_hop_charge'] = max(0.0, min(1.0, float(command['charge'])))
-        if not has_say and g.get('_jump_until', 0.0) > g['t']:
-            leap.update_leap_charge(g, by, se2_m.WALK_ON_WIRE, g['_hop_charge'])
+    if has_charge and not has_say and g.get('_jump_until', 0.0) > g['t']:
+        leap.update_leap_charge(g, by, se2_m.WALK_ON_WIRE, g['_hop_charge'])
     if has_say:
         _apply_say(g, gym, by, command, errand_step)
     if not has_walk:
@@ -196,11 +196,12 @@ def _apply_gym_cmds(g, gym, command, errand_step):
                 or abs(float(g['out'][latent.SWAY][modal_m.LATERAL])) > LATERAL_SWAY_EPS
                 or float(g['st'][latent.NOW][latent.GAIN]) > GAIN_ACTIVE_EPS
                 or (g['tab'][:, latent.AT] > g['t']).any())
-    if not busy:
-        if 'walk' in by:
-            gaits.start_mode(g, by, by['walk'], at=g['t'] + WALK_LEAD_S)
-        else:
-            sprung.walked(g)
+    if busy:
+        return
+    if 'walk' in by:
+        gaits.start_mode(g, by, by['walk'], at=g['t'] + WALK_LEAD_S)
+    else:
+        sprung.walked(g)
 
 
 def _on_heading(g, command):
@@ -259,10 +260,11 @@ def dropped(g):
 
 
 def _reset_heard_state(g, command, errand_step):
-    if not errand_step and not _ERRAND_RESET.isdisjoint(command):
+    told = not errand_step and not _ERRAND_RESET.isdisjoint(command)
+    if told:
         dropped(g)
-        if 'heading' not in command:
-            _clear_heading(g)
+    if told and 'heading' not in command:
+        _clear_heading(g)
     if 'scenario' in command:
         sprung.reset_for_scenario(g, command['scenario'])
     if errand_step or not _KEY_CLEAR.isdisjoint(command) or ('say' in command and command['say'] != 'hop'):
@@ -289,6 +291,15 @@ def _heard_full(g, gym, command, errand_step):
             fn(g, command)
 
 
+def _twist_heard(g, command, gym):
+    """An errand's twist alone: a move's where one takes it, else the gait's."""
+    joints = _heard_mods()[5]
+    _key_gone(g)
+    if not joints.scooted(g, command['twist']):
+        gaits.twist_with_rise(g, gym, command['twist'], False)
+    return
+
+
 def heard(g, gym, command):
     """Apply a validated worker command dict to the robot session state `g`."""
     from machine.way import leave
@@ -297,11 +308,7 @@ def heard(g, gym, command):
         g['_errand']['key'] = _tuple_twist(command['twist'])
         return
     if errand_step and len(command) == 2 and 'twist' in command:
-        joints = _heard_mods()[5]
-        _key_gone(g)
-        if not joints.scooted(g, command['twist']):
-            gaits.twist_with_rise(g, gym, command['twist'], False)
-        return
+        return _twist_heard(g, command, gym)
     _heard_full(g, gym, command, errand_step)
 
 

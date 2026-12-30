@@ -121,6 +121,20 @@ def region_of(name):
     return next((r for r, (pieces, _j) in REGIONS.items() if short in pieces), None)
 
 
+def _sketch_turned(region, tc, short, np, name, tris, way):
+    """A sketch turned from its own frame to where its region stands, by its corners."""
+    if region == 'trunk':
+        posed = next(np.array([t for t, _c in v]) for key, v in tc.posed().items() if key[1] == short)
+    else:
+        from tools.render import weighed
+        posed = next(t for n, _on, _sides, t in weighed.stood() if n == name)
+    a, b = tris.reshape(-1, 3), posed.reshape(-1, 3)
+    u, _s, vt = np.linalg.svd((a - a.mean(axis=0)).T @ (b - b.mean(axis=0)))
+    turn = vt.T @ np.diag((1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T))))) @ u.T
+    tris, way = posed, turn @ np.asarray(way, float)
+    return tris, way
+
+
 def _scene_above(name):
     """`scene` of a piece above the legs: amid its region's sketch's parts, less its own faces, in that sketch's
     frame - a trunk's piece turned there from its link's (the turn its corners make, Kabsch)."""
@@ -134,15 +148,7 @@ def _scene_above(name):
     drawn, way = prints.piece(name)
     tris = np.array([t for t, _c in drawn])
     if region in ('trunk',) + STOOD:                     # its sketch's frame to the region's (the turn its corners make)
-        if region == 'trunk':
-            posed = next(np.array([t for t, _c in v]) for key, v in tc.posed().items() if key[1] == short)
-        else:
-            from tools.render import weighed
-            posed = next(t for n, _on, _sides, t in weighed.stood() if n == name)
-        a, b = tris.reshape(-1, 3), posed.reshape(-1, 3)
-        u, _s, vt = np.linalg.svd((a - a.mean(axis=0)).T @ (b - b.mean(axis=0)))
-        turn = vt.T @ np.diag((1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T))))) @ u.T
-        tris, way = posed, turn @ np.asarray(way, float)
+        tris, way = _sketch_turned(region, tc, short, np, name, tris, way)
     own = KDTree(tris.reshape(-1, 3))
     others = {}
     for part, got in _region(region).items():

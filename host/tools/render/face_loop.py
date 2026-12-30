@@ -212,10 +212,12 @@ def _lifted(refs, lr, was, iters, log):
         wrong = sil_wrong(refs, mp)
         ki, e, k, stat = _silhouette_rows(refs, sdf, mp, pts, nrm)
         log('it %2d  sil wrong %6d px  field %+.2f..%+.2f mm  %s' % (it, wrong, grid.min(), grid.max(), '; '.join(stat)))
-        if it and wrong >= best[0]:
+        worse = it and wrong >= best[0]
+        if worse:
             grid, step = best[1] + 0.5 * (grid - best[1]), 0.5 * step
-            if step < 0.1:
-                break
+        if step < 0.1:                  # no step not halved here is as small
+            break
+        if worse:
             continue
         best = (wrong, grid.copy())
         if it == iters:
@@ -454,12 +456,13 @@ def main(argv=None):
         if args.stage == 'all' and last is not None and wrong > last * (1.0 - args.gain):
             break
         last = wrong
-    if args.write:
-        fv.bake(dict(fv.spec()))
-        print('baked', json.dumps({k: v for k, v in fv.spec().items() if k != 'dr'}))
-        if grids is not None:
-            fhull.bake_hull_into_source({'panel_grids': grids})
-            print('baked face grids', ', '.join(p[1] for p in fs.PLATES))
+    if not args.write:
+        return
+    fv.bake(dict(fv.spec()))
+    print('baked', json.dumps({k: v for k, v in fv.spec().items() if k != 'dr'}))
+    if grids is not None:
+        fhull.bake_hull_into_source({'panel_grids': grids})
+        print('baked face grids', ', '.join(p[1] for p in fs.PLATES))
 
 
 if __name__ == '__main__':

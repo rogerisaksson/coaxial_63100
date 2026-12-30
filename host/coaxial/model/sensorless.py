@@ -90,23 +90,24 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, *, f_min_hz=0.0,
                'limited_by': 'current' if v_by_current < v_headroom * vdc / math.sqrt(3.0) else 'voltage'}
         if best is None or db > best['snr_db']:
             best = row
-    if best is not None and best['snr_db'] > target_db:
-        # SNR is proportional to the volts: back off to the target, but no further than
-        # keeps an update's noise inside UPDATE_SD_MAX.
-        most = best['v_inj']
-        v_inj = most * 10.0 ** ((target_db - best['snr_db']) / DB_PER_DECADE)
-        linear = (update_noise(sigma_i, best['periods']) / UPDATE_SD_MAX
-                  / abs(demod_gain(1.0, ts, ld, lq)))
-        limited_by = 'target'
-        if v_inj < linear:
-            limited_by = 'linearity' if linear <= most else best['limited_by']
-            v_inj = min(most, linear)
-        db, sigma_theta = snr(v_inj, best['periods'], ld, lq, sigma_i, bw_hz,
-                              fs, ts=ts)
-        best.update(v_inj=v_inj, gain=demod_gain(v_inj, ts, ld, lq),
-                    sigma_theta=sigma_theta, snr_db=db,
-                    i_h_peak=hf_current(v_inj, ts, best['periods'], ld),
-                    limited_by=limited_by)
+    if best is None or not best['snr_db'] > target_db:
+        return best
+    # SNR is proportional to the volts: back off to the target, but no further than
+    # keeps an update's noise inside UPDATE_SD_MAX.
+    most = best['v_inj']
+    v_inj = most * 10.0 ** ((target_db - best['snr_db']) / DB_PER_DECADE)
+    linear = (update_noise(sigma_i, best['periods']) / UPDATE_SD_MAX
+              / abs(demod_gain(1.0, ts, ld, lq)))
+    limited_by = 'target'
+    if v_inj < linear:
+        limited_by = 'linearity' if linear <= most else best['limited_by']
+        v_inj = min(most, linear)
+    db, sigma_theta = snr(v_inj, best['periods'], ld, lq, sigma_i, bw_hz,
+                          fs, ts=ts)
+    best.update(v_inj=v_inj, gain=demod_gain(v_inj, ts, ld, lq),
+                sigma_theta=sigma_theta, snr_db=db,
+                i_h_peak=hf_current(v_inj, ts, best['periods'], ld),
+                limited_by=limited_by)
     return best
 
 

@@ -73,29 +73,30 @@ def lettered(word, kind='latin'):
     Pillow or a face it can draw in, or for katakana with no face that holds it."""
     from coaxial.model.blocks import numpy as np
     face = faced(kind)
-    if (word, kind, face) not in _KEPT:
-        try:
-            from PIL import Image, ImageDraw, ImageFont
-        except ImportError:
-            return None
-        if face is None and kind != 'latin':
-            return None
+    if (word, kind, face) in _KEPT:
+        return _KEPT[(word, kind, face)]
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        return None
+    if face is None and kind != 'latin':
+        return None
 
-        def cut(size):
-            return ImageFont.truetype(face, size) if face else ImageFont.load_default(size)
-        try:
-            _left, top, _right, bottom = cut(100).getbbox(LIKE[kind])
-        except OSError:                        # a Pillow built with no FreeType: no face to draw in
-            return None
-        font = cut(100.0 * RASTER / (bottom - top))
-        _left, top, _right, bottom = font.getbbox(LIKE[kind])
-        left, _top, right, _bottom = font.getbbox(word)
-        image = Image.new('L', (int(math.ceil(right - left)) + 1, int(math.ceil(bottom - top)) + RASTER))
-        ImageDraw.Draw(image).text((-left, RASTER // 2 - top), word, 255, font)
-        step = np.diff(np.pad(np.asarray(image) > 127, ((0, 0), (1, 1))).astype(np.int8), axis=1)
-        rows, first = np.nonzero(step == 1)
-        _KEPT[(word, kind, face)] = (np.stack([rows - RASTER // 2, first, np.nonzero(step == -1)[1]], 1).astype(float),
-                                     image.width)
+    def cut(size):
+        return ImageFont.truetype(face, size) if face else ImageFont.load_default(size)
+    try:
+        _left, top, _right, bottom = cut(100).getbbox(LIKE[kind])
+    except OSError:                        # a Pillow built with no FreeType: no face to draw in
+        return None
+    font = cut(100.0 * RASTER / (bottom - top))
+    _left, top, _right, bottom = font.getbbox(LIKE[kind])
+    left, _top, right, _bottom = font.getbbox(word)
+    image = Image.new('L', (int(math.ceil(right - left)) + 1, int(math.ceil(bottom - top)) + RASTER))
+    ImageDraw.Draw(image).text((-left, RASTER // 2 - top), word, 255, font)
+    step = np.diff(np.pad(np.asarray(image) > 127, ((0, 0), (1, 1))).astype(np.int8), axis=1)
+    rows, first = np.nonzero(step == 1)
+    _KEPT[(word, kind, face)] = (np.stack([rows - RASTER // 2, first, np.nonzero(step == -1)[1]], 1).astype(float),
+                                 image.width)
     return _KEPT[(word, kind, face)]
 
 

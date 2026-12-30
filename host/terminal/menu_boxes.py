@@ -21,9 +21,9 @@ def tier_palette(plan: Plan):
     """The colours of the plan's tier - its own, its lines', its pulse's - and the words its link goes by."""
     if plan.total == 0:
         return 'label', 'frame.hud', 'name', 'HOST / LOCAL'
+    if plan.mode == 'EMU' and plan.emu:
+        return (*PALS['emu'], 'EMU+SW / HYBRID RS485' if plan.sim else 'EMU / RENODE ARM M7')
     if plan.mode == 'EMU':
-        if plan.emu:
-            return (*PALS['emu'], 'EMU+SW / HYBRID RS485' if plan.sim else 'EMU / RENODE ARM M7')
         return (*PALS['sim'], 'EMU->SW / FALLBACK')
     if plan.mode == 'NAT':
         tag = ' LIVE' if plan.link == 'live' else (' (NO BOARD)' if plan.link == 'none' else '')

@@ -125,21 +125,24 @@ class Typed:
         """The exit code now, None where it runs."""
         if self._console is not None:
             return self._console.code()
-        if self._pid and sys.platform != 'win32':
-            done, status = os.waitpid(self._pid, os.WNOHANG)
-            if done:
-                self._pid, self._left = 0, os.waitstatus_to_exitcode(status)
+        if not self._pid or sys.platform == 'win32':
+            return self._left if self._pid == 0 else None
+        done, status = os.waitpid(self._pid, os.WNOHANG)
+        if done:
+            self._pid, self._left = 0, os.waitstatus_to_exitcode(status)
         return self._left if self._pid == 0 else None
 
     def close(self):
         """The program killed where it still runs, its terminal let go."""
         if self._console is not None:
             self._console.close()
-        elif sys.platform != 'win32':
-            if self.ended(0) is None:
-                os.kill(self._pid, signal.SIGKILL)
-                self.ended(1)
-            os.close(self._fd)
+            return
+        if sys.platform == 'win32':
+            return
+        if self.ended(0) is None:
+            os.kill(self._pid, signal.SIGKILL)
+            self.ended(1)
+        os.close(self._fd)
 
 
 def _sized(fd, cols, rows):

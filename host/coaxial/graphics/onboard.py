@@ -302,14 +302,15 @@ def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
         (w_px - 3, h_px - 3), (w_px - 4, h_px - 3), (w_px - 3, h_px - 4),
     )
     for px, py in pts:
-        if 0 <= px < w_px and 0 <= py < h_px:
-            r, c = py // DOTS_Y, px // DOTS_X
-            if not sharp_cells[r, c]:
-                dots[py, px] = True
-                g = ground[r, c]
-                ink[r, c] = (g[0] + (OSD_INK[0] - g[0]) * OSD_MIX,
-                             g[1] + (OSD_INK[1] - g[1]) * OSD_MIX,
-                             g[2] + (OSD_INK[2] - g[2]) * OSD_MIX)
+        if not (0 <= px < w_px and 0 <= py < h_px):
+            continue
+        r, c = py // DOTS_Y, px // DOTS_X
+        if not sharp_cells[r, c]:
+            dots[py, px] = True
+            g = ground[r, c]
+            ink[r, c] = (g[0] + (OSD_INK[0] - g[0]) * OSD_MIX,
+                         g[1] + (OSD_INK[1] - g[1]) * OSD_MIX,
+                         g[2] + (OSD_INK[2] - g[2]) * OSD_MIX)
 
 
 @functools.lru_cache(maxsize=64)

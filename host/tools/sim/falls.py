@@ -57,10 +57,11 @@ def judged(name):
     stops = []
     for j in JOINTS:
         k = m.joint(j).id
-        if j in driven and m.jnt_limited[k]:
-            lo, hi = np.degrees(m.jnt_range[k])
-            if min(last['angles'][j] - lo, hi - last['angles'][j]) <= sysid.STOP_DEG:
-                stops.append(j)
+        if j not in driven or not m.jnt_limited[k]:
+            continue
+        lo, hi = np.degrees(m.jnt_range[k])
+        if min(last['angles'][j] - lo, hi - last['angles'][j]) <= sysid.STOP_DEG:
+            stops.append(j)
     return {'name': name, 'fell': fell,
             'stumble': next((at(e) for e in told if e['event'] == 'stumble'), None),
             'spasms': [[e['joint'], e['deg_s'], at(e)] for e in told if e['event'] == 'spasm'],

@@ -252,9 +252,10 @@ def _claim_port(port):
     claim = os.path.join(focus.LEDGER, CLAIM % port)
     with bookings.Locked(PORTS_LOCK):
         try:
-            if os.path.exists(claim):
-                if not _dead(claim):
-                    return False
+            held = os.path.exists(claim)
+            if held and not _dead(claim):
+                return False
+            if held:
                 os.remove(claim)
             fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except OSError:                  # another's, written outside the lock by a tree that knows none

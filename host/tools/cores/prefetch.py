@@ -176,10 +176,9 @@ def _split(add_span, base, total, hot):
 def _move_spans(add_span, tier, slot):
     """A move's slot into `tier`: its C's tables, its gains read, its state and its commands written."""
     mv = slot.get('move')
-    if mv is not None and hasattr(mv, 'library_laid'):
-        laid_mv = mv.library_laid()
-        if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
-            add_span(tier, 0, *_struct_span(laid_mv[1]))
+    laid_mv = mv.library_laid() if mv is not None and hasattr(mv, 'library_laid') else None
+    if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
+        add_span(tier, 0, *_struct_span(laid_mv[1]))
     _arrays(add_span, tier, 0, slot, ('kp', 'kd', 'joints'))
     _arrays(add_span, tier, 1, slot, ('state', 'cmd', 'pose', 'target', 'feed', 'limit'))
 
@@ -209,8 +208,8 @@ def _tick_l1(g, add_span):
         add_span(1, 1, *_struct_span(getattr(world, 'passing', None)))
         add_span(1, 1, *_arr_span(getattr(world, 'motor', None)))
         link = getattr(world, 'link', None)
-        if isinstance(link, dict):
-            add_span(1, 1, *_arr_span(link.get('v')))
+    if world is not None and isinstance(link, dict):
+        add_span(1, 1, *_arr_span(link.get('v')))
     tick = g.get('tick')
     if isinstance(tick, tuple) and len(tick) >= 4:
         add_span(1, 1, *_struct_span(tick[2]))
@@ -283,25 +282,35 @@ def _law_l2(g, add_span):
             add_span(2, 1, *_arr_span(getattr(d, attr, None)))
 
 
+def _core_spans(val, code_syms, add_span):
+    """A core's words, scalars, blocks and work, and its code."""
+    c = val.c
+    code_syms.append((_fn_addr(c.cfn), 0))
+    for a in (c.words, c.scalar_buf, *c.blocks):
+        add_span(2, 1, *_arr_span(a))
+    w_addr, w_len = _arr_span(c.work)
+    if w_addr:
+        _split(add_span, w_addr, w_len, PART_WORK_L2_B)
+
+
+def _shaped_spans(val, code_syms, add_span):
+    """The words, blocks, work and code of a core's every shape, the one in use nearest."""
+    for part in val.values():
+        if part.c is None:
+            continue
+        code_syms.append((_fn_addr(part.c.cfn), 0))
+        for a in (part.c.words, *part.c.blocks, part.c.work):
+            add_span(2 if part is val.part else 3, 1, *_arr_span(a))
+
+
 def _compiled_spans(val, add_span, code_syms):
     """What of `g` the value `val` is, where it is a compiled part, a part a shape or a hot-swapped core: its memory - the
     shape last called's into L2, the others' into L3 - and its code."""
     from tools.cores import bodied
     if isinstance(val, bodied.Compiled) and val.c is not None:
-        c = val.c
-        code_syms.append((_fn_addr(c.cfn), 0))
-        for a in (c.words, c.scalar_buf, *c.blocks):
-            add_span(2, 1, *_arr_span(a))
-        w_addr, w_len = _arr_span(c.work)
-        if w_addr:
-            _split(add_span, w_addr, w_len, PART_WORK_L2_B)
+        _core_spans(val, code_syms, add_span)
     elif isinstance(val, bodied.Shaped):
-        for part in val.values():
-            if part.c is None:
-                continue
-            code_syms.append((_fn_addr(part.c.cfn), 0))
-            for a in (part.c.words, *part.c.blocks, part.c.work):
-                add_span(2 if part is val.part else 3, 1, *_arr_span(a))
+        _shaped_spans(val, code_syms, add_span)
     elif hasattr(val, 'cfn') and hasattr(val, 'lib_path'):
         code_syms.append((_fn_addr(getattr(val, 'cfn', None)), 0))
 
@@ -368,12 +377,13 @@ def _collect_code(g, add_span, extra_syms: list[tuple[int, int]]) -> int:
             seen_bases.add(base)
             add_span(3, 0, base, size)
         hot_page = sym & ~63
-        if hot_page not in seen_hot and (not base or base <= sym < base + size):
-            seen_hot.add(hot_page)
-            lo = max(base, hot_page) if base else hot_page
-            ln = min(CODE_WINDOW_B, (base + size - lo) if base else CODE_WINDOW_B)
-            if ln > 0:
-                add_span(2, 0, lo, ln)
+        if hot_page in seen_hot or (base and not base <= sym < base + size):
+            continue
+        seen_hot.add(hot_page)
+        lo = max(base, hot_page) if base else hot_page
+        ln = min(CODE_WINDOW_B, (base + size - lo) if base else CODE_WINDOW_B)
+        if ln > 0:
+            add_span(2, 0, lo, ln)
     return len(seen_bases)
 
 
@@ -421,11 +431,10 @@ class Loader:
             t = tier
             while t < 3 and used[t] + span_b > caps[t]:
                 t += 1
-            if used[t] + span_b > caps[t]:
-                rem = max(0, (caps[t] - used[t]) // line * line)
-                if rem <= 0:
-                    return
-                span_b = rem
+            over = used[t] + span_b > caps[t]
+            span_b = max(0, (caps[t] - used[t]) // line * line) if over else span_b
+            if over and span_b <= 0:
+                return
             seen.add((aligned, span_b))
             used[t] += span_b
             buckets[(t, rw)].append((aligned, span_b))

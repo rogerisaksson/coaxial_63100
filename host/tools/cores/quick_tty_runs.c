@@ -33,6 +33,20 @@ static Py_ssize_t tty_at(const tty_ints_t *a, Py_ssize_t i)
   return at;
 }
 
+/* Whether the buffer taken in `a` holds `n` signed integers of 4 or 8 bytes: let go where not. */
+static bool tty_ints_held(tty_ints_t *a, Py_ssize_t n)
+{
+  const char f = (a->buf.format != NULL) ? a->buf.format[strspn(a->buf.format, "@=<>!")] : '\0';
+  bool read = ((a->buf.itemsize == 4) || (a->buf.itemsize == 8)) && ((f == 'i') || (f == 'l') || (f == 'q'))
+         && ((a->buf.len / a->buf.itemsize) >= n);
+
+  if (!read)
+  {
+    PyBuffer_Release(&a->buf);
+  }
+  return read;
+}
+
 /* `o` read as a run array of `n` integers at the least: a list, or a C-contiguous buffer of 4- or 8-byte signed
  * integers; false where it is neither. */
 static bool tty_ints(PyObject *o, Py_ssize_t n, tty_ints_t *a)
@@ -47,14 +61,7 @@ static bool tty_ints(PyObject *o, Py_ssize_t n, tty_ints_t *a)
   }
   else if ((PyObject_CheckBuffer(o) != 0) && (PyObject_GetBuffer(o, &a->buf, PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) >= 0))
   {
-    const char f = (a->buf.format != NULL) ? a->buf.format[strspn(a->buf.format, "@=<>!")] : '\0';
-
-    read = ((a->buf.itemsize == 4) || (a->buf.itemsize == 8)) && ((f == 'i') || (f == 'l') || (f == 'q'))
-           && ((a->buf.len / a->buf.itemsize) >= n);
-    if (!read)
-    {
-      PyBuffer_Release(&a->buf);
-    }
+    read = tty_ints_held(a, n);
   }
   else
   {
@@ -101,6 +108,37 @@ typedef struct
   tty_ints_t key;
 } tty_runs_t;
 
+/* Key `k`'s style, kept or asked for: a new reference, NULL with an error. */
+static PyObject *tty_key_style(Py_ssize_t k, PyObject *const *args)
+{
+  PyObject *name = PyLong_FromSsize_t(k);
+  PyObject *kept = (name != NULL) ? PyDict_GetItemWithError(args[6], name) : NULL;
+
+  Py_XINCREF(kept);
+  if ((kept == NULL) && (name != NULL) && (PyErr_Occurred() == NULL))
+  {
+    kept = PyObject_CallOneArg(args[7], name);
+  }
+  Py_XDECREF(name);
+  return kept;
+}
+
+/* A row of no runs, one segment of its text on no style: NULL, `segs` let go, on an error. */
+static void tty_row_bare(PyObject *line, PyTypeObject *type, PyObject **segs)
+{
+  Py_INCREF(line);
+  PyObject *seg = tty_segment(type, line, Py_None);
+
+  if (seg != NULL)
+  {
+    PyList_SET_ITEM(*segs, 0, seg);
+  }
+  else
+  {
+    Py_CLEAR(*segs);
+  }
+}
+
 /* One row `line` of `tty_runs` into segments over `[lo, hi)` of its `runs`. */
 static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObject *line, Py_ssize_t lo, Py_ssize_t hi,
                               const tty_runs_t *runs)
@@ -115,15 +153,7 @@ static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObjec
 
     if ((style != NULL) && (k >= 0))
     {
-      PyObject *name = PyLong_FromSsize_t(k);
-
-      kept = (name != NULL) ? PyDict_GetItemWithError(args[6], name) : NULL;
-      Py_XINCREF(kept);
-      if ((kept == NULL) && (name != NULL) && (PyErr_Occurred() == NULL))
-      {
-        kept = PyObject_CallOneArg(args[7], name);
-      }
-      Py_XDECREF(name);
+      kept = tty_key_style(k, args);
       style = kept;
     }
     PyObject *text = (style != NULL) ? PyUnicode_Substring(line, tty_at(&runs->at, i), tty_at(&runs->end, i)) : NULL;
@@ -141,17 +171,7 @@ static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObjec
   }
   if ((segs != NULL) && (lo == hi))
   {
-    Py_INCREF(line);
-    PyObject *seg = tty_segment(type, line, Py_None);
-
-    if (seg != NULL)
-    {
-      PyList_SET_ITEM(segs, 0, seg);
-    }
-    else
-    {
-      Py_CLEAR(segs);
-    }
+    tty_row_bare(line, type, &segs);
   }
   return segs;
 }
@@ -187,21 +207,55 @@ static PyObject *tty_lines(PyObject *const *args, PyTypeObject *type, Py_ssize_t
  * with an exception set. */
 static PyObject *tty_read_lines(PyObject *const *args, Py_ssize_t m, const tty_ints_t *off)
 {
-  PyObject  *lines = NULL;
   tty_runs_t runs;
+  const bool at = tty_ints(args[2], m, &runs.at);
+  const bool end = at && tty_ints(args[3], m, &runs.end);
+  const bool key = end && tty_ints(args[4], m, &runs.key);
+  PyObject  *lines = key ? tty_lines(args, quick_as_type(args[5]), m, off, &runs) : NULL;
 
-  if (tty_ints(args[2], m, &runs.at))
+  if (key)
   {
-    if (tty_ints(args[3], m, &runs.end))
-    {
-      if (tty_ints(args[4], m, &runs.key))
-      {
-        lines = tty_lines(args, quick_as_type(args[5]), m, off, &runs);
-        tty_free(&runs.key);
-      }
-      tty_free(&runs.end);
-    }
+    tty_free(&runs.key);
+  }
+  if (end)
+  {
+    tty_free(&runs.end);
+  }
+  if (at)
+  {
     tty_free(&runs.at);
+  }
+  return lines;
+}
+
+/* The `h` rows whose offsets `off`, let go here, tell: NULL where one is no integer, or with an error. */
+static PyObject *tty_rows_read(Py_ssize_t h, PyObject *const *args, tty_ints_t *off)
+{
+  PyObject *lines = NULL;
+  const Py_ssize_t m = (h > 0) ? tty_at(off, h) : 0;
+
+  if (PyErr_Occurred() == NULL)
+  {
+    lines = tty_read_lines(args, m, off);
+  }
+  else
+  {
+    PyErr_Clear(); /* an offset no int: None is the answer, no exception beside it */
+  }
+  tty_free(off);
+  return lines;
+}
+
+/* runs' rows read: NULL where the runs are neither lists nor buffers of integers, or with an error. */
+static PyObject *tty_runs_read(PyObject *const *args)
+{
+  PyObject *lines = NULL;
+  const Py_ssize_t h = PyList_GET_SIZE(args[0]);
+  tty_ints_t       off;
+
+  if (tty_ints(args[1], h + 1, &off))
+  {
+    lines = tty_rows_read(h, args, &off);
   }
   return lines;
 }
@@ -218,23 +272,7 @@ PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if ((n == 8) && PyList_CheckExact(args[0]) && PyType_Check(args[5]) && PyDict_CheckExact(args[6])
       && (PyType_IsSubtype(quick_as_type(args[5]), &PyTuple_Type) != 0))
   {
-    const Py_ssize_t h = PyList_GET_SIZE(args[0]);
-    tty_ints_t       off;
-
-    if (tty_ints(args[1], h + 1, &off))
-    {
-      const Py_ssize_t m = (h > 0) ? tty_at(&off, h) : 0;
-
-      if (PyErr_Occurred() == NULL)
-      {
-        lines = tty_read_lines(args, m, &off);
-      }
-      else
-      {
-        PyErr_Clear(); /* an offset no int: None is the answer, no exception beside it */
-      }
-      tty_free(&off);
-    }
+    lines = tty_runs_read(args);
   }
   if ((lines == NULL) && (PyErr_Occurred() == NULL))
   {

@@ -266,11 +266,12 @@ def virtual_seconds(emu):
     """The emulation's elapsed virtual time, s: the board's clock on the host, off its clock port where it
     has one (`ticked`), else the monitor's answer."""
     lock = getattr(emu, 'clock_lock', None)
+    told = None
     if lock is not None:
         with lock:
             told = ticked(emu)
-        if told is not None:
-            return told
+    if told is not None:
+        return told
     info = emu.command('emulation GetTimeSourceInfo')
     said_m = re.search(r'Elapsed Virtual Time: (\S+)', info)
     if said_m is None:

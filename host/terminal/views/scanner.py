@@ -13,7 +13,7 @@ import math
 import threading
 
 from machine.world import room
-from machine.eyes import sight, stereo, voxels, wholes
+from machine.eyes import stereo, voxels, wholes
 from terminal.views import scanner_plates
 
 
@@ -24,11 +24,11 @@ AFFORDANCES = {'chair': ('sit_chair', 'sit'), 'armchair': ('sit_chair', 'sit'),
                'door': ('exit_door', 'go out')}
 #: A box's turn where a thing has none: the robot's map's are upright. The robot's sight's reach, m. The
 #: robot's vision's panel holds its eyes' view about its heading alone - ACROSS rad either
-#: side (`sight.FOVY_DEG` high, W / H as wide), out to its map's reach (`voxels.FAR_M`): held to the
+#: side (`stereo.FOVY_DEG` high, W / H as wide), out to its map's reach (`voxels.FAR_M`): held to the
 #: page's own view's heading, 75 deg and anything of use within 1.2 m wherever, it named what no look of the
 #: robot's own had shown.
 UPRIGHT, SIGHT_M = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), 8.0
-ACROSS = math.atan(math.tan(math.radians(sight.FOVY_DEG / 2.0)) * stereo.W / stereo.H)
+ACROSS = math.atan(math.tan(math.radians(stereo.FOVY_DEG / 2.0)) * stereo.W / stereo.H)
 #: With no reach asked: a thing of use this near is named wherever it stands, m; another within this of a cone's middle,
 #: deg, and no farther behind the robot than this, m.
 USE_NEAR_M, CONE_HALF_DEG, BEHIND_M = 1.2, 75.0, 0.4
@@ -165,12 +165,12 @@ class VisionScanner:
                 kind = 'chair' if (prev['kind'] == 'chair' and d['kind'] == 'stool') else d['kind']
                 d = _joined(prev, d, kind) if k in matched else dict(d, kind=kind, label='%s (%.1fm)' % (kind, d['dist']))
                 self._remembered[k] = d
-                if k in matched:
-                    told[matched[k]] = d
-                    continue
             elif d.get('affordances'):
                 k = len(self._remembered)
                 self._remembered.append(dict(d))
+            if k in matched:
+                told[matched[k]] = d
+                continue
             if k is not None:
                 matched[k] = len(told)
             told.append(d)
@@ -337,12 +337,13 @@ def _named(raw, pos, ext, scen, pieces):
     """What a thing is whose nearest piece is a `raw`: by `_PROP_RULES` on the whole's box in the scenario `scen`, a seat
     too high to sit on a platform."""
     kind = _PROP_RULES[raw](pos[1], min(ext[0], ext[2]), max(ext[0], ext[2]), scen) if raw in _PROP_RULES else raw
-    if kind in ('chair', 'armchair', 'stool', 'bench', 'sofa'):
-        from machine.eyes import classes
-        from machine.moves import seated
-        seat_top = min(d['pos'][1] + d['extent'][1] for d in pieces)
-        if seat_top > classes.LAP or not seated.reaches(seat_top):
-            return 'platform'
+    if kind not in ('chair', 'armchair', 'stool', 'bench', 'sofa'):
+        return kind
+    from machine.eyes import classes
+    from machine.moves import seated
+    seat_top = min(d['pos'][1] + d['extent'][1] for d in pieces)
+    if seat_top > classes.LAP or not seated.reaches(seat_top):
+        return 'platform'
     return kind
 
 

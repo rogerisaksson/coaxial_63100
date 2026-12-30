@@ -167,7 +167,8 @@ def _held(before, after):
     _corners, back = np.unique(told.reshape(-1, 3), axis=0, return_inverse=True)
     f = back.reshape(-1, 3)
     edges = np.sort(np.stack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1).reshape(-1, 2), axis=1)
-    return bool((np.unique(edges, axis=0, return_counts=True)[1] == 2).all())
+    count = np.unique(edges, axis=0, return_counts=True)[1]          # an edge is two facets', or the solid is open there
+    return bool((count == 2).all())
 
 
 def apart(solid, v):

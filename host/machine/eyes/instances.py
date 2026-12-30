@@ -47,17 +47,19 @@ _SEG = {}
 def segmenter():
     """The robot's segmenter (`Segmenter`) on the card, laid at its first ask; None unless SEGMENT is 1, where
     `COAXIAL_GPU` is 0, no card answers or torch is not there - the robot's map's things alone then."""
-    if 'seg' not in _SEG:
-        _SEG['seg'] = None
-        if os.environ.get(SEGMENT, '0') == '1' and os.environ.get(ENV, '1') != '0':
-            try:
-                torch = importlib.import_module('torch')
-                if torch.cuda.is_available():
-                    _SEG['seg'] = Segmenter()
-            except ImportError:
-                pass
-            except Exception as e:      # its weights not to be had, a card that refuses it: the robot's map's things alone
-                print('the robot\'s segmenter: none (%s: %s), the robot\'s map alone' % (type(e).__name__, e), file=sys.stderr)
+    if 'seg' in _SEG:
+        return _SEG['seg']
+    _SEG['seg'] = None
+    if os.environ.get(SEGMENT, '0') != '1' or os.environ.get(ENV, '1') == '0':
+        return _SEG['seg']
+    try:
+        torch = importlib.import_module('torch')
+        if torch.cuda.is_available():
+            _SEG['seg'] = Segmenter()
+    except ImportError:
+        pass
+    except Exception as e:      # its weights not to be had, a card that refuses it: the robot's map's things alone
+        print('the robot\'s segmenter: none (%s: %s), the robot\'s map alone' % (type(e).__name__, e), file=sys.stderr)
     return _SEG['seg']
 
 

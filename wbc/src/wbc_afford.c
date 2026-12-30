@@ -1,5 +1,5 @@
 /** wbc_afford.c - what the robot's things afford it, told anew as a look moves them (wbc_afford.h):
-    furniture._near and affordance.clear over a look's rows, numpy's arithmetic operation for operation (wbc_np.h),
+    furniture_boxes._near and affordance.clear over a look's rows, numpy's arithmetic operation for operation (wbc_np.h),
     the robot's own for each product (wbc_fixed.h), the robot's hypot (wbc_libm.h). Portable C11, the host's alone. */
 #include "wbc_afford.h"
 #include "wbc_libm.h"
@@ -105,34 +105,33 @@ static void near_check(int nm, const int mv[AFFORD_BUF], const double *c_now, co
 static void near_batched(int n, const double *c_now, const double *h_now, const double *c_was, const double *h_was,
                          double cell, double root2, uint8_t *near)
 {
-  if ((n > 0) && (n <= AFFORD_BUF))
-  {
-    _Alignas(64) double hx[2 * AFFORD_BUF];
-    _Alignas(64) double hz[2 * AFFORD_BUF];
-    _Alignas(64) double r_all[2 * AFFORD_BUF];
-    _Alignas(64) double gaps[2 * AFFORD_BUF];
-    int                 mv[AFFORD_BUF];
-    int                 nm = 0;
+  /* a number that is no batch's: none, every loop empty */
+  const int           count = ((n > 0) && (n <= AFFORD_BUF)) ? n : 0;
+  _Alignas(64) double hx[2 * AFFORD_BUF];
+  _Alignas(64) double hz[2 * AFFORD_BUF];
+  _Alignas(64) double r_all[2 * AFFORD_BUF];
+  _Alignas(64) double gaps[2 * AFFORD_BUF];
+  int                 mv[AFFORD_BUF];
+  int                 nm = 0;
 
-    for (int i = 0; i < n; i++)
+  for (int i = 0; i < count; i++)
+  {
+    hx[i] = h_now[3 * i];
+    hz[i] = h_now[(3 * i) + 2];
+    hx[count + i] = h_was[3 * i];
+    hz[count + i] = h_was[(3 * i) + 2];
+    mv[nm] = i;
+    nm += ((near[i] & 1U) != 0U) ? 1 : 0;
+  }
+  if (count > 0)
+  {
+    wbc_libm_hypot(hx, hz, r_all, 2 * count);
+  }
+  for (int i = 0; i < count; i++)
+  {
+    if (near[i] == 0U)
     {
-      hx[i] = h_now[3 * i];
-      hz[i] = h_now[(3 * i) + 2];
-      hx[n + i] = h_was[3 * i];
-      hz[n + i] = h_was[(3 * i) + 2];
-      if ((near[i] & 1U) != 0U)
-      {
-        mv[nm] = i;
-        nm++;
-      }
-    }
-    wbc_libm_hypot(hx, hz, r_all, 2 * n);
-    for (int i = 0; i < n; i++)
-    {
-      if (near[i] == 0U)
-      {
-        near_check(nm, mv, c_now, c_was, r_all, n, cell, root2, i, near, hx, hz, gaps);
-      }
+      near_check(nm, mv, c_now, c_was, r_all, count, cell, root2, i, near, hx, hz, gaps);
     }
   }
 }

@@ -72,8 +72,8 @@ def _drained(c, seq, began):
         if raws:
             fell = [x[tap.HE['fell']] for x in raws if math.isfinite(x[tap.HE['fell']])]
             start = raws[0][tap.HE['t']] + gait.BLEND_S + SETTLE_S
-            if fell or raws[-1][tap.HE['t']] >= start + WINDOW_S:
-                return raws, looks, start, fell
+        if raws and (fell or raws[-1][tap.HE['t']] >= start + WINDOW_S):
+            return raws, looks, start, fell
         time.sleep(NAP_S)
     return None
 
@@ -129,6 +129,28 @@ def runs(c):
     return ran
 
 
+def _waited_out(robot):
+    """The robot's process waited for, ended where it does not end by itself."""
+    robot.join(10.0)
+    if robot.is_alive():
+        robot.terminate()
+        robot.join(2.0)
+
+
+def _robot_ended(c, robot):
+    """The robot told to halt, its process done with."""
+    try:
+        c['link'].said('halt', 1)
+    except Exception:
+        pass
+    if robot.pid is not None:
+        _waited_out(robot)
+    try:
+        robot.close()
+    except ValueError:
+        pass
+
+
 def main(argv=None):
     """The robot's loop started linked, its walk tuned on it, the kept state written where asked."""
     import multiprocessing
@@ -155,19 +177,7 @@ def main(argv=None):
         state, converged = tuner.tuned(ROOT, args.steps, runs(c))
     finally:
         if robot is not None:
-            try:
-                c['link'].said('halt', 1)
-            except Exception:
-                pass
-            if robot.pid is not None:
-                robot.join(10.0)
-                if robot.is_alive():
-                    robot.terminate()
-                    robot.join(2.0)
-            try:
-                robot.close()
-            except ValueError:
-                pass
+            _robot_ended(c, robot)
         c['link'].closed()
     tuner.kept(ROOT, state, converged, args.write)
     return 0

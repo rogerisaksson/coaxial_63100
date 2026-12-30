@@ -66,12 +66,13 @@ def _met(v, t):
     for (a, b, c), top in zip(t[order].tolist(), tops[order].tolist()):
         for p, q in ((a, b), (b, c)):
             p, q = root(p), root(q)
-            if p != q:
-                p, q = (q, p) if len(held[p]) < len(held[q]) else (p, q)
-                if len(held[q]) >= SHARE * len(v):
-                    out.append((top, np.array(held[q])))
-                of[q] = p
-                held[p] += held.pop(q)
+            if p == q:
+                continue
+            p, q = (q, p) if len(held[p]) < len(held[q]) else (p, q)
+            if len(held[q]) >= SHARE * len(v):
+                out.append((top, np.array(held[q])))
+            of[q] = p
+            held[p] += held.pop(q)
     return out
 
 

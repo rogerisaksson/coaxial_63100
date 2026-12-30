@@ -36,10 +36,7 @@ bool Board_FlashRecordWrite(const uint8_t *image, uint32_t bytes)
          misra-deviation(11.4): the HAL takes that address as a word */
       const uint32_t source = (uint32_t)(uintptr_t)&image[at];
 
-      if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, BOOT_RECORD_BASE + at, source) != HAL_OK)
-      {
-        ok = false;
-      }
+      ok = (HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, BOOT_RECORD_BASE + at, source) == HAL_OK) && ok;
       Board_StoKeepalive();
     }
 

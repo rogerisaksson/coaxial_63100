@@ -149,35 +149,32 @@ static mb_exception_t read_hclk(const mb_rtu_t *rtu, uint16_t offset, uint16_t *
   return MB_EX_NONE;
 }
 
+/** Word `offset` of the transport's counters `c`, two words each. */
+static mb_exception_t counter_word(const mb_rtu_counters_t *c, uint16_t offset, uint16_t *out)
+{
+  const uint32_t counters[] = {
+    c->bus_message,
+    c->bus_comm_error,
+    c->server_message,
+    c->server_exception,
+    c->server_no_response,
+    c->char_overrun,
+  };
+  const uint16_t idx = (uint16_t)(offset / 2U);
+  const bool     here = idx < (uint16_t)(sizeof(counters) / sizeof(counters[0]));
+
+  if (here)
+  {
+    *out = word_of(counters[idx], (uint16_t)(offset & 1U));
+  }
+  return here ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
+}
+
 /* The counters live in the transport, not here, so the model carries the
    mb_rtu_t as its context. */
 static mb_exception_t read_counter(const mb_rtu_t *rtu, uint16_t offset, uint16_t *out)
 {
-  const uint16_t idx = (uint16_t)(offset / 2U);
-  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
-
-  if (rtu != NULL)
-  {
-    const uint32_t counters[] = {
-      rtu->counters.bus_message,
-      rtu->counters.bus_comm_error,
-      rtu->counters.server_message,
-      rtu->counters.server_exception,
-      rtu->counters.server_no_response,
-      rtu->counters.char_overrun,
-    };
-
-    if (idx < (uint16_t)(sizeof(counters) / sizeof(counters[0])))
-    {
-      *out = word_of(counters[idx], (uint16_t)(offset & 1U));
-      ex = MB_EX_NONE;
-    }
-    else
-    {
-      ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-    }
-  }
-  return ex;
+  return (rtu != NULL) ? counter_word(&rtu->counters, offset, out) : MB_EX_SERVER_DEVICE_FAILURE;
 }
 
 /* The span an address falls in, its offset within it written back; NULL for
@@ -214,67 +211,69 @@ static bool input_reg_mapped(uint16_t addr)
   return span_of(addr, &offset) != NULL;
 }
 
+/** Whether every input register of the span is mapped. */
+static bool inputs_mapped(uint16_t addr, uint16_t qty)
+{
+  bool mapped = true;
+
+  for (uint16_t i = 0U; mapped && (i < qty); i++)
+  {
+    mapped = input_reg_mapped((uint16_t)(addr + i));
+  }
+  return mapped;
+}
+
+/** Whether every holding register of the span is one of the map's own words, or the joint's (board_joint.h): a bank's
+    every unit's slice, the state, the config. */
+static bool holdings_mapped(uint16_t addr, uint16_t qty, bool for_write)
+{
+  bool mapped = true;
+
+  for (uint16_t i = 0U; mapped && (i < qty); i++)
+  {
+    const uint16_t at = (uint16_t)(addr + i);
+    const bool     joint = for_write ? Board_JointWritable(at) : Board_JointReadable(at);
+
+    mapped = joint || (at < MB_HREG_COUNT);
+  }
+  return mapped;
+}
+
+#define MB_ADDRESSES 0x10000UL   /* the addresses a table has */
+
 /* A read of several registers must either succeed wholly or fail wholly, so
    every address in the span is checked before any value is produced. */
 static mb_exception_t validate_range(void *ctx, mb_table_t table, uint16_t addr,
                                      uint16_t qty, bool for_write)
 {
   const uint32_t end = (uint32_t)addr + (uint32_t)qty;
-  mb_exception_t ex = MB_EX_NONE;
+  const bool     read_only = for_write && ((table == MB_TABLE_INPUT_REG) || (table == MB_TABLE_DISCRETE_INPUT));
+  bool           mapped = false;
 
   (void)ctx;
-  if (for_write && ((table == MB_TABLE_INPUT_REG) || (table == MB_TABLE_DISCRETE_INPUT)))
+  switch (table)
   {
-    ex = MB_EX_ILLEGAL_FUNCTION;
+    case MB_TABLE_INPUT_REG:
+      mapped = inputs_mapped(addr, qty);
+      break;
+
+    case MB_TABLE_HOLDING_REG:
+      mapped = holdings_mapped(addr, qty, for_write) && (end <= MB_ADDRESSES);
+      break;
+
+    case MB_TABLE_COIL:
+      mapped = end <= (uint32_t)MB_COIL_COUNT;
+      break;
+
+    case MB_TABLE_DISCRETE_INPUT:
+      mapped = end <= (uint32_t)MB_DIN_COUNT;
+      break;
+
+    default:
+      mapped = false;
+      break;
   }
-  else
-  {
-    switch (table)
-    {
-      case MB_TABLE_INPUT_REG:
-        for (uint16_t i = 0U; i < qty; i++)
-        {
-          if (!input_reg_mapped((uint16_t)(addr + i)))
-          {
-            ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-            break;
-          }
-        }
-        break;
-
-      case MB_TABLE_HOLDING_REG:
-        /* The map's own words, or the joint's (board_joint.h): a bank's every unit's slice, the state, the config. */
-        for (uint16_t i = 0U; i < qty; i++)
-        {
-          const uint16_t at = (uint16_t)(addr + i);
-          const bool     joint = for_write ? Board_JointWritable(at) : Board_JointReadable(at);
-
-          if ((at >= MB_HREG_COUNT) && !joint)
-          {
-            ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-            break;
-          }
-        }
-        if ((ex == MB_EX_NONE) && (end > 0x10000UL))
-        {
-          ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-        }
-        break;
-
-      case MB_TABLE_COIL:
-        ex = (end > (uint32_t)MB_COIL_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
-        break;
-
-      case MB_TABLE_DISCRETE_INPUT:
-        ex = (end > (uint32_t)MB_DIN_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
-        break;
-
-      default:
-        ex = MB_EX_ILLEGAL_DATA_ADDRESS;
-        break;
-    }
-  }
-  return ex;
+  return read_only ? MB_EX_ILLEGAL_FUNCTION : (mapped ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS);
 }
 
 /* ---- reads ------------------------------------------------------------- */
@@ -312,25 +311,21 @@ static mb_exception_t read_hreg(uint16_t addr, uint16_t *out)
 static mb_exception_t read_reg(void *ctx, mb_table_t table, uint16_t addr, uint16_t *out)
 {
   uint16_t offset = 0U;
-  const ireg_span_t *span = NULL;
+  const ireg_span_t *span = (table == MB_TABLE_INPUT_REG) ? span_of(addr, &offset) : NULL;
   mb_exception_t ex = MB_EX_ILLEGAL_DATA_ADDRESS;
 
   if (table == MB_TABLE_HOLDING_REG)
   {
     ex = read_hreg(addr, out);
   }
-  else if (table == MB_TABLE_INPUT_REG)
+  else if (span != NULL)
   {
-    span = span_of(addr, &offset);
-    if (span != NULL)
-    {
-      /* misra-deviation(11.5): the data model's context, handed back as the RTU laid in it */
-      ex = span->read((const mb_rtu_t *)ctx, offset, out);
-    }
+    /* misra-deviation(11.5): the data model's context, handed back as the RTU laid in it */
+    ex = span->read((const mb_rtu_t *)ctx, offset, out);
   }
   else
   {
-    /* Not a register table. */
+    /* Not a register table, or no span of one. */
   }
   return ex;
 }
@@ -472,14 +467,8 @@ static mb_exception_t write_bit(void *ctx, uint16_t addr, bool value)
   {
     /* Through the reference count, like every other way of asking for this
        rail. */
-    if (value)
-    {
-      (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
-    }
-    else
-    {
-      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-    }
+    (void)(value ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
+                 : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST));
     ex = MB_EX_NONE;
   }
   return ex;

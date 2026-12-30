@@ -179,21 +179,14 @@ static bool sector_erase(uint32_t address)
 static bool flash_erase(void *ctx, uint32_t address, uint32_t bytes)
 {
   const uint32_t last = (address + (bytes - 1U)) & ~(FLASH_SECTOR_BYTES - 1U);
-  uint32_t at = address & ~(FLASH_SECTOR_BYTES - 1U);
+  const uint32_t first = address & ~(FLASH_SECTOR_BYTES - 1U);
+  const uint32_t sectors = (bytes != 0U) ? (((last - first) / FLASH_SECTOR_BYTES) + 1U) : 0U;
   bool ok = true;
 
   (void)ctx;
-  if (bytes != 0U)
+  for (uint32_t k = 0U; ok && (k < sectors); k++)
   {
-    while (ok)
-    {
-      ok = sector_erase(at);
-      if (at == last)
-      {
-        break;
-      }
-      at += FLASH_SECTOR_BYTES;
-    }
+    ok = sector_erase(first + (k * FLASH_SECTOR_BYTES));
   }
   return ok;
 }
@@ -231,44 +224,47 @@ static bool flash_probe(uint32_t base, uint32_t *words)
   return clean;
 }
 
+#define FLASH_ERASED 0xFFFFFFFFU   /* a word of the flash nothing was programmed in */
+
+/** The 256-bit `word` programmed at `address`, which reads erased. */
+static bool word_programmed(uint32_t address, const uint8_t *word)
+{
+  const bank_t b = bank_of(address);
+  volatile uint32_t *dst = boot_words_at(address);
+  uint32_t src[FLASH_WORD_U32];
+  bool ok = false;
+
+  (void)memcpy((uint8_t *)src, word, sizeof(src));
+  bank_unlock(&b);
+  if (bank_done(&b))
+  {
+    *b.cr = FLASH_CR_PG | FLASH_CR_PSIZE_1;
+    for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
+    {
+      dst[i] = src[i];
+    }
+    __DSB();
+    ok = bank_done(&b);
+    *b.cr = FLASH_CR_LOCK;
+  }
+  return ok;
+}
+
 /** boot_port_t.program: one 256-bit word, at a word-aligned address that
     reads erased - the controller programs a word once, and the core never
     asks twice, but the harness refuses the second write and so does this. */
 static bool flash_program(void *ctx, uint32_t address, const uint8_t *word)
 {
-  const bank_t b = bank_of(address);
-  volatile uint32_t *dst = boot_words_at(address);
-  uint32_t existing[FLASH_WORD_U32];
-  uint32_t src[FLASH_WORD_U32];
-  uint32_t erased = 0U;
-  bool ok = false;
+  uint32_t existing[FLASH_WORD_U32] = {0};
+  const bool read = ((address % BOOT_WORD_BYTES) == 0U) && flash_probe(address, existing);
+  uint32_t erased = read ? FLASH_ERASED : 0U;
 
   (void)ctx;
-  if (((address % BOOT_WORD_BYTES) == 0U) && flash_probe(address, existing))
+  for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
   {
-    erased = 0xFFFFFFFFU;
-    for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
-    {
-      erased &= existing[i];
-    }
+    erased &= existing[i];
   }
-  if (erased == 0xFFFFFFFFU)
-  {
-    (void)memcpy((uint8_t *)src, word, sizeof(src));
-    bank_unlock(&b);
-    if (bank_done(&b))
-    {
-      *b.cr = FLASH_CR_PG | FLASH_CR_PSIZE_1;
-      for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
-      {
-        dst[i] = src[i];
-      }
-      __DSB();
-      ok = bank_done(&b);
-      *b.cr = FLASH_CR_LOCK;
-    }
-  }
-  return ok;
+  return (erased == FLASH_ERASED) && word_programmed(address, word);
 }
 
 static const uint8_t *flash_read(void *ctx, uint32_t address)
@@ -399,6 +395,8 @@ static void rtu_up(void)
   }
 }
 
+#define ECHOING_PORTS 2U   /* the RS485 ones, the first: what one sends comes back in */
+
 /** One pass over one port: the bytes in, the errors, the reply out. */
 static void rtu_poll(uint32_t i)
 {
@@ -429,13 +427,15 @@ static void rtu_poll(uint32_t i)
   }
   const size_t n = mb_rtu_service(rtu, ticks(), &reply);
 
-  if ((n != 0U) && boot_sends(reply, n))
+  const bool sends = (n != 0U) && boot_sends(reply, n);
+
+  if (sends)
   {
     usart_send(u, reply, n);
-    if (i < 2U)
-    {
-      usart_drop_echo(u);
-    }
+  }
+  if (sends && (i < ECHOING_PORTS))
+  {
+    usart_drop_echo(u);
   }
 }
 

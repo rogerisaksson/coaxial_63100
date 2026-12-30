@@ -523,24 +523,25 @@ def _structural():
 
 def _tracks():
     global _tracks_held
-    if _tracks_held is None:
-        from machine.body import compile as _compile, structural
-        wind_map, ser_map = _structural()
-        if 'series' in _BUILD:
-            trk = float(_BUILD['series'].get('track', 0.0))
-            trk_map = {k: trk for k in ser_map}
-        else:
-            st = _compile.subtrees()
-            def wind_fn(j):
-                lev = linkage.lever(j)
-                return (lev * lev) / (1.0 / BOX_K[STACKS[kind(j)][1]] + wind_map[kind(j)] * 1e-3)
-            from machine.body import looped
-            rows = looped.table(st)
-            need = {k: rows[k][4]['stance'] for k in ser_map if k in rows and 'stance' in rows[k][4]}
-            trk_map = structural.leaf_tracks(ser_map, armature, wind_fn=wind_fn, k_grav=st['weight'] * st['h0'],
-                                             k_need=need)
-            trk = float(trk_map.get('ankle', 0.0))
-        _tracks_held = (trk, trk_map)
+    if _tracks_held is not None:
+        return _tracks_held
+    from machine.body import compile as _compile, structural
+    wind_map, ser_map = _structural()
+    if 'series' in _BUILD:
+        trk = float(_BUILD['series'].get('track', 0.0))
+        trk_map = {k: trk for k in ser_map}
+    else:
+        st = _compile.subtrees()
+        def wind_fn(j):
+            lev = linkage.lever(j)
+            return (lev * lev) / (1.0 / BOX_K[STACKS[kind(j)][1]] + wind_map[kind(j)] * 1e-3)
+        from machine.body import looped
+        rows = looped.table(st)
+        need = {k: rows[k][4]['stance'] for k in ser_map if k in rows and 'stance' in rows[k][4]}
+        trk_map = structural.leaf_tracks(ser_map, armature, wind_fn=wind_fn, k_grav=st['weight'] * st['h0'],
+                                         k_need=need)
+        trk = float(trk_map.get('ankle', 0.0))
+    _tracks_held = (trk, trk_map)
     return _tracks_held
 
 

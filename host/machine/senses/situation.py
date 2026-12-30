@@ -24,7 +24,7 @@ import numpy as np
 
 from machine import errors, libm
 from machine.law import latent, modal, stride
-from machine.texts import ortho
+from machine.texts import ortho, ortho_read
 from machine.senses import touch
 
 #: What the robot reads of where it is: the floor's grip, the least either sole has felt of it
@@ -44,7 +44,7 @@ def _given_text(raw):
 
 
 def _default_text(_raw):
-    return ortho.source(ortho.FILE)
+    return ortho_read.source(ortho_read.FILE)
 
 
 _RAW_TEXT = (_given_text, _default_text)
@@ -53,25 +53,25 @@ _RAW_TEXT = (_given_text, _default_text)
 def text(text=None, here=None) -> dict[str, Any]:
     """{names (S,), lo (S, R), hi (S, R), caps (S, N), grips (S,), floors (S, N), period} of each
     (defsituation NAME (READING below|above X) .. (blend_duration T) (latent_targets (MODE N) ..)
-    (cpg_config (amplitude MODE N) ..)) in `text` (or the robot's text and its includes, `ortho.FILE`): its
+    (cpg_config (amplitude MODE N) ..)) in `text` (or the robot's text and its includes, `ortho_read.FILE`): its
     bounds and its caps on the robot's rhythm's amplitudes, NaN where unsaid; its bound on the robot's grip, 0
     with none; its floors under the robot's modes, -inf where unsaid; the longest blend a floor is said
     with, s (0 with none)."""
-    here = here or os.path.dirname(ortho.FILE)
+    here = here or os.path.dirname(ortho_read.FILE)
     raw = _RAW_TEXT[text is None](text)
     names, lo, hi, caps, floors, blends = [], [], [], [], [], []
-    forms = filter(lambda f: isinstance(f, list) and bool(f) and f[0] == 'defsituation', ortho.forms(raw, here))
+    forms = filter(lambda f: isinstance(f, list) and bool(f) and f[0] == 'defsituation', ortho_read.forms(raw, here))
     for form in forms:
         bounds = list(filter(lambda c: isinstance(c, list) and bool(c) and c[0] in READINGS, form[2:]))
         errors.require(len(form) >= 3 and isinstance(form[1], str) and bool(bounds),
                        '%s: (defsituation NAME (READING below|above X) .. (cpg_config ..)); a reading is %s'
-                       % (ortho.said(form)[:60], ', '.join(READINGS)), SyntaxError)
+                       % (ortho_read.said(form)[:60], ', '.join(READINGS)), SyntaxError)
         low, high = np.full(len(READINGS), np.nan), np.full(len(READINGS), np.nan)
         bound_dst = {'below': high, 'above': low}
         for c in bounds:
             errors.require(len(c) == 3 and c[1] in bound_dst and isinstance(c[2], float) and bool(c[2])
                            and math.isfinite(c[2]),
-                           '%s: (%s below|above X), X a number and not 0' % (ortho.said(c), c[0]), SyntaxError)
+                           '%s: (%s below|above X), X a number and not 0' % (ortho_read.said(c), c[0]), SyntaxError)
             bound_dst[c[1]][READINGS.index(c[0])] = c[2]
         r = ortho.row(list(filter(lambda c: not any(c is b for b in bounds), form[2:])), ortho.PAYLOAD)
         names.append(form[1])

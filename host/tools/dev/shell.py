@@ -124,12 +124,13 @@ def _assistants():
                              ('claude', [os.path.expanduser(os.path.join('~', '.local', 'bin'))]
                               + [os.path.join(p, 'resources', 'native-binary') for p in sorted(
                                   glob.glob(os.path.join(EXTENSIONS, 'anthropic.claude-code-*')), reverse=True)])):
-        if shutil.which(program) is None:
-            folder = holding(program, folders)
-            if folder is not None:
-                adds.append((folder, program))
-            elif program == 'ollama':
-                absent.append(program)
+        if shutil.which(program) is not None:
+            continue
+        folder = holding(program, folders)
+        if folder is not None:
+            adds.append((folder, program))
+        elif program == 'ollama':
+            absent.append(program)
     return adds, absent
 
 
@@ -179,12 +180,13 @@ def said(dialect, quiet):
         lines += ['export PATH=%s"$PATH"' % quote(''.join(f + ':' for f in folders))] if folders else []
         lines += ['%s() { python -X utf8 %s %s "$@"; }' % (name, quote(HERE), name) for name in COMMANDS]
         say = lambda text, _colour: 'printf "%%s\\n" %s >&2' % quote(text)
-    if not quiet:
-        lines.append(say('PATH  + ' + (', '.join(what for _f, what in adds) or 'nothing new'), 'DarkGray'))
-        if absent:
-            lines.append(say('absent: %s  -> run %s' % (', '.join(absent), SETUP),
-                             'Yellow'))
-        lines.append(say('commands: ' + ', '.join(COMMANDS), 'DarkGray'))
+    if quiet:
+        return '\n'.join(lines)
+    lines.append(say('PATH  + ' + (', '.join(what for _f, what in adds) or 'nothing new'), 'DarkGray'))
+    if absent:
+        lines.append(say('absent: %s  -> run %s' % (', '.join(absent), SETUP),
+                         'Yellow'))
+    lines.append(say('commands: ' + ', '.join(COMMANDS), 'DarkGray'))
     return '\n'.join(lines)
 
 
@@ -225,10 +227,11 @@ def cbuild(argv):
     with open(os.path.join(ROOT, PRESETS), encoding='utf-8') as f:
         presets = [p['name'] for p in json.load(f)['buildPresets']]
     preset = argv.pop(0) if argv and argv[0] in presets else presets[0]
-    if not os.path.isfile(os.path.join(ROOT, 'build', preset, CONFIGURED)):
-        code = cube_cmake(['--preset', preset])
-        if code:
-            return code
+    if os.path.isfile(os.path.join(ROOT, 'build', preset, CONFIGURED)):
+        return cube_cmake(['--build', '--preset', preset, *argv])
+    code = cube_cmake(['--preset', preset])
+    if code:
+        return code
     return cube_cmake(['--build', '--preset', preset, *argv])
 
 

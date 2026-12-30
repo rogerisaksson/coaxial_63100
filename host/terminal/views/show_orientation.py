@@ -335,14 +335,22 @@ def launch(args):
     if warming is not None:
         warming.start()
     started = _launched(args, drawing, (warming, held))
-    if started is None:
-        if warming is not None:
-            warming.join()
-        if held.get('crew') is not None:
-            held['crew'].close()
-        if drawing is not None:
-            drawing.close()
+    if started is not None:
+        return started
+    if warming is not None:
+        warming.join()
+    if held.get('crew') is not None:
+        held['crew'].close()
+    if drawing is not None:
+        drawing.close()
     return started
+
+
+def _let_go(rig, pool):
+    """The board's `rig` and the drawing's `pool` closed, what was begun on them given up: None."""
+    if pool is not None:
+        pool.close()
+    rig.close()
 
 
 def _launched(args, drawing, warmed):
@@ -369,37 +377,26 @@ def _launched(args, drawing, warmed):
                 step()
                 say('fail', 'capability',
                     'this board reports no IMU among the parts')
-                if pool is not None:
-                    pool.close()
-                rig.close()
-                return None
+                return _let_go(rig, pool)
             try:
                 preflight(board, part)
             except RigError as exc:
                 step()
                 say('fail', part['power'] or 'supply',
                     'could not power %s: %s' % (part['name'], exc))
-                if pool is not None:
-                    pool.close()
-                rig.close()
-                return None
+                return _let_go(rig, pool)
             step(VECTOR_SHARE, 'ROTATION VECTOR')
             pid = start_reporting(board, args.interval_us)
             if pid is None:
                 board.imu.settled()
                 pid = start_reporting(board, args.interval_us)
             if pid is None:
-                if pool is not None:
-                    pool.close()
-                rig.close()
-                return None
+                return _let_go(rig, pool)
             step(DRAWING_SHARE, 'DRAWING')
             drawing, pool = drawn.where(args, step, drawing, pool, warmed)
             shop = drawn.workshop(args)
         except BaseException:
-            if pool is not None:
-                pool.close()
-            rig.close()
+            _let_go(rig, pool)
             raise
     say('ok' if origin.real else 'warn', 'link',
         '%s - %s' % (origin.label, standing(origin)))

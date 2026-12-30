@@ -145,10 +145,10 @@ def test_the_robots_treads_at_the_loft_stair(report):
     from machine.world import physics, room
     from machine.world.floor import RISE_M, RUN_M, STEPS
     from machine.body import figure, tipped
-    from machine.eyes import gaze, relief, sight
+    from machine.eyes import gaze, relief, sight, sight_eyes
     body, world = test_sight._room()
     try:
-        eyes, keep, before = sight.Eyes(world), sight.Keep(), 0.6
+        eyes, keep, before = sight_eyes.Eyes(world), sight.Keep(), 0.6
         world.reset(figure.stand(), where=(room.LOFT_X, figure.standing(), room.LOFT_FROM + before),
                     turn=tipped.rested(math.cos(math.pi / 2.0), math.sin(math.pi / 2.0)))
         for _look in range(4):

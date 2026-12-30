@@ -50,7 +50,7 @@ def _head(world):
 
 
 def _squinted(world, eyes):
-    """deg (3,): the robot's right eye's turn off its left's as it holds them (`sight.Eyes.held`, the
+    """deg (3,): the robot's right eye's turn off its left's as it holds them (`sight_eyes.Eyes.held`, the
     robot's squint told) past their turn as built and played (`world.gimbals`), in its frame."""
     from machine.eyes import gimbal
     hl, hr = (gimbal.eye(s, eyes.held[s], True) for s in ('left', 'right'))
@@ -75,14 +75,14 @@ def _errors(eyes, world, a, disp, kept, laid):
 
 def test_the_stereo_holds_to_the_depth(report):
     """The robot's eyes turned by its gaze, each as built and played (`gaze.aimed`), their pictures laid
-    by its eyes as it holds them and matched (`sight.Eyes.stereo`): its depth against the
+    by its eyes as it holds them and matched (`sight_eyes.Eyes.stereo`): its depth against the
     renderer's on the pixels kept, ahead and turned; at rest the card's disparity against the CPU's; held a
     parallel pair, unsquinted, it holds not."""
-    from machine.eyes import epipolar, gaze, gimbal, sight, stereo
+    from machine.eyes import epipolar, gaze, gimbal, sight_eyes, stereo
     body, world = _room()
     try:
         _stood(world)
-        eyes = sight.Eyes(world)
+        eyes = sight_eyes.Eyes(world)
         for gz_deg in GAZES:
             gz = tuple(math.radians(v) for v in gz_deg)
             gaze.aimed(world, gz)
@@ -116,13 +116,13 @@ def test_the_robots_squint_told_from_its_pictures(report):
     right eye's turn off its left's as it holds it within 0.05 deg of theirs as built and played after
     each. Where the eyes draw few frames (`sight_opengl_kit.few_frames`) skipped: the stereo held to the depth
     draws and tells them there."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     if sight_opengl_kit.few_frames(report, *SQUINT):
         return
     body, world = _room()
     try:
         _stood(world)
-        eyes, worst, off = sight.Eyes(world), 0.0, 0.0
+        eyes, worst, off = sight_eyes.Eyes(world), 0.0, 0.0
         for gz_deg in ((0, 0), (0, 0), (17, 0), (17, 0), (-17, 0), (-17, 0), (-50, 25), (-50, 25), (17, 25), (0, 0)):
             gz = tuple(math.radians(v) for v in gz_deg)
             gaze.aimed(world, gz)
@@ -179,11 +179,11 @@ def _looked(g, until, dt=1.0 / 120.0):
     """[(the robot's gaze, whether its eyes stood on what they looked at)] of each look LOOK_S apart till `until` s,
     its eyes settled (`gaze.settled`), its servos moved each `dt` as its vision moves them (`vision.look`, its
     refresh)."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     out, last = [], -math.inf
     while g['t'] < until:
         gz = gaze.moved(g)
-        if g['t'] - last >= sight.LOOK_S and gaze.settled(g):
+        if g['t'] - last >= sight_eyes.LOOK_S and gaze.settled(g):
             last = g['t']
             out.append((gz, g['_gaze']['on']))
             gaze.asked(g, gz)
@@ -194,11 +194,11 @@ def _looked(g, until, dt=1.0 / 120.0):
 def test_the_robots_gaze_explores_then_holds(report):
     """Waking, what the robot has not seen where it stands: each sector its eyes reach (`gaze.SECTORS`) looked at
     once, a look each where its saccade landed, then its gaze held at rest - its eyes do not wander."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     g = _g()
     head = g['s']['head']
     reach = {s for s in gaze.SECTORS if gaze.reached(head, gaze.shown(head, s))}
-    looks = _looked(g, (len(reach) + 6) * sight.LOOK_S)
+    looks = _looked(g, (len(reach) + 6) * sight_eyes.LOOK_S)
     off = [gz for gz, _there in looks if max(abs(v) for v in gz[:2]) > 1e-9]
     report.check('each sector the robot\'s eyes reach looked at once, a look each', g['_gaze']['seen'] >= reach and len(off) == len(reach),
                  '%d of %d sectors seen, %d looks off rest' % (len(g['_gaze']['seen'] & reach), len(reach), len(off)))
@@ -274,14 +274,14 @@ def _quatted(R):
 def test_the_robots_gaze_scans_then_fixes(report):
     """Told a way, each of its places looked at HELD looks in turn, scanned a look after the last; a place fixed held
     as the robot's head moves; let go, at rest."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     g = _g()
     gaze.rest(g)
     places = [(1.0, 0.0, 2.0), (-1.2, 0.0, 3.0), (0.3, 0.5, 4.0)]
     gaze.scan(g, places)
     looks, scanned = [], None
     while scanned is None and g['t'] < 20.0:
-        looks += _looked(g, g['t'] + sight.LOOK_S)
+        looks += _looked(g, g['t'] + sight_eyes.LOOK_S)
         scanned = len(looks) if gaze.scanned(g) else None
     head = g['s']['head']
     at = [sum(1 for gz, there in looks if there and max(abs(a - b) for a, b in zip(gz[:2], gaze.toward(head, p)[:2])) < 1e-6)
@@ -317,7 +317,7 @@ def test_the_robots_gaze_leads_its_walk(report):
     while a look at it shows the ground the robot's way takes it to `lead` s on; where it shows it not - the
     robot's way round, its dock beside it -, that ground HELD looks between its dock's HELD, in
     turn."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     g = _g()
     g['s']['feet'] = [{'sole': np.zeros(3)}, {'sole': np.zeros(3)}]
     head, lead = g['s']['head'], 2.0
@@ -325,7 +325,7 @@ def test_the_robots_gaze_leads_its_walk(report):
     for name, dock, pts in (('straight', (0.0, 0.5, 4.5), [(0.0, 0.0), (0.0, 4.0)]),
                             ('round', (2.5, 0.5, 0.5), [(0.0, 0.0), (0.0, 3.0), (2.5, 3.0), (2.5, 1.0)])):
         gaze.fix(g, dock, _curve(pts), lead)
-        looks = _looked(g, g['t'] + 6 * gaze.HELD * sight.LOOK_S)
+        looks = _looked(g, g['t'] + 6 * gaze.HELD * sight_eyes.LOOK_S)
         on = [('dock' if max(abs(a - b) for a, b in zip(gz[:2], gaze.toward(head, dock)[:2])) < 1e-6 else 'ground'
                if max(abs(a - b) for a, b in zip(gz[:2], gaze.toward(head, (0.0, 0.0, lead))[:2])) < 1e-6 else 'else')
               for gz, _there in looks]
@@ -342,7 +342,7 @@ def _walked(g, until, dt=1.0 / 120.0):
     """[(the time, the robot's anchor)] at each look LOOK_S apart till `until` s, its head walked each `dt` by its
     twist asked (`g['twist']`: ahead, to its left, turning) along its heading, its servos moved as its vision moves
     them."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     out, last = [], -math.inf
     while g['t'] < until:
         head = g['s']['head']
@@ -351,7 +351,7 @@ def _walked(g, until, dt=1.0 / 120.0):
         head['pos'] = head['pos'] + dt * np.array([vx * math.sin(a) + vy * math.cos(a), 0.0, vx * math.cos(a) - vy * math.sin(a)])
         head['quat'] = _quatted(gimbal_turn(a + wz * dt, 0.0))
         gz = gaze.moved(g)
-        if g['t'] - last >= sight.LOOK_S and gaze.settled(g):
+        if g['t'] - last >= sight_eyes.LOOK_S and gaze.settled(g):
             last = g['t']
             gaze.asked(g, gz)
             out.append((g['t'], g['_gaze']['anchor']))
@@ -364,14 +364,14 @@ def test_the_robots_gaze_follows_its_walk(report):
     looks on, held there as it walks up to it, a saccade on once a look there shows that ground no more - a
     sawtooth, each anchor ahead of the last -; on a turn's arc, on it; stood, let go to rest, and past NEAR_M from
     where the robot explored, exploring anew."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     g = _g()
     g['s']['feet'] = [{'sole': np.zeros(3)}, {'sole': np.zeros(3)}]
     g['twist'] = (1.0, 0.0, 0.0)
     looks = _walked(g, 4.0)
     anchors = [a for _t, a in looks]
     starts = [a for k, a in enumerate(anchors) if a is not None and (k == 0 or a != anchors[k - 1])]
-    T = gaze.HELD * sight.LOOK_S
+    T = gaze.HELD * sight_eyes.LOOK_S
     report.check('walking ahead, the robot\'s gaze on the ground it walks onto HELD looks on, each anchor ahead of the last',
                  len(starts) >= 3 and all(b[2] > a[2] for a, b in zip(starts, starts[1:]))
                  and all(abs(a[0]) < 1e-9 and abs(a[1]) < 1e-9 for a in starts),

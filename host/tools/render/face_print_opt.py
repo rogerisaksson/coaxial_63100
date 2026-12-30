@@ -68,10 +68,11 @@ def _dedup_dirs(dirs, cos_tol=0.996):
     out: list[np.ndarray] = []
     for d in dirs:
         ln = float(np.linalg.norm(d))
-        if ln > 1e-9:
-            u = d / ln
-            if all(float(np.dot(u, p)) < cos_tol for p in out):
-                out.append(u)
+        if not ln > 1e-9:
+            continue
+        u = d / ln
+        if all(float(np.dot(u, p)) < cos_tol for p in out):
+            out.append(u)
     return np.asarray(out, np.float64)
 
 

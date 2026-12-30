@@ -153,8 +153,7 @@ def turn_the_handle(rig, view):
         view['looped'], view['stage_index'] = False, None
     if at in (UNDRIVEN, CUT):
         forget_written(view)
-        if at == CUT:
-            view['burst_until'], view['iq'] = min(view['burst_until'], now), 0.0
+        view.update({'burst_until': min(view['burst_until'], now), 'iq': 0.0} if at == CUT else {})
         return
     if at == BURST:
         heavy_start(rig, view)
@@ -366,10 +365,10 @@ def _entered(drive, view, stage, w_hat, now, kt):
     moved = mode != view.get('stage_mode')
     if moved:
         forget_written(view)
-        if mode == 'hold':
-            drive.hold()
-        else:
-            drive.on('sensorless')
+    if moved and mode == 'hold':
+        drive.hold()
+    elif moved:
+        drive.on('sensorless')
     view['stage_mode'] = mode
     # A vector held or stepped from where the rotor stands; the cycle's first pulls it onto
     # the frame at 0, the estimate starting on its polarity.

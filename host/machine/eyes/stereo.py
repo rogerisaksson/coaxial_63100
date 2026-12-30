@@ -185,11 +185,11 @@ def grey(rgb, xp):
 def boxed(a, r, xp=None):
     """`a` summed over (2r+1)^2 windows, edges clipped."""
     xp = xp or numpy_once()
-    if xp.__name__ == 'numpy' and getattr(a, 'dtype', None) == xp.int64 and getattr(a, 'ndim', 0) == 2:
-        from tools.cores import vision
-        got = vision.box_i64(a, r)
-        if got is not None:
-            return got
+    from tools.cores import vision
+    counts = xp.__name__ == 'numpy' and getattr(a, 'dtype', None) == xp.int64 and getattr(a, 'ndim', 0) == 2
+    got = vision.box_i64(a, r) if counts else None
+    if got is not None:
+        return got
     p = xp.pad(a, r, mode='edge')
     c = xp.cumsum(xp.cumsum(p, axis=0), axis=1)
     c = xp.pad(c, ((1, 0), (1, 0)))
@@ -355,12 +355,13 @@ def cpu_disparity_twin(left, right):
 
 def cpu_disparity(left, right):
     """(disparity px, kept) computed on the CPU (C11 `vision.c` when built, else NumPy)."""
-    if getattr(left, 'shape', ())[:2] == (H, W) and getattr(right, 'shape', ())[:2] == (H, W):
-        from tools.cores import vision
-        got = vision.disparity(left, right, DISPARITIES, CENSUS, QUANTUM, WINDOW, P1, p2=P2,
-                               texture=TEXTURE, unique=UNIQUE, grey_fn=grey, edge_px=_EDGE_PX)
-        if got is not None:
-            return got
+    if getattr(left, 'shape', ())[:2] != (H, W) or getattr(right, 'shape', ())[:2] != (H, W):
+        return cpu_disparity_twin(left, right)
+    from tools.cores import vision
+    got = vision.disparity(left, right, DISPARITIES, CENSUS, QUANTUM, WINDOW, P1, p2=P2,
+                           texture=TEXTURE, unique=UNIQUE, grey_fn=grey, edge_px=_EDGE_PX)
+    if got is not None:
+        return got
     return cpu_disparity_twin(left, right)
 
 

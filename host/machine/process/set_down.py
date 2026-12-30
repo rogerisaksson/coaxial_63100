@@ -89,11 +89,12 @@ def _drives_told(g, world, zero_vel, posed):
         g['ref_v'][:] = 0.0
         g['eso'][1:] = 0.0
     played = g.get('played')
-    if isinstance(played, dict) and 'pose' in played:
-        played['pose'][:] = np.degrees(q_all)
-        if posed:
-            played['cmd'][:] = played['pose']
-            played['target'][:] = np.radians(played['cmd'][played['joints']])
+    if not isinstance(played, dict) or 'pose' not in played:
+        return
+    played['pose'][:] = np.degrees(q_all)
+    if posed:
+        played['cmd'][:] = played['pose']
+        played['target'][:] = np.radians(played['cmd'][played['joints']])
 
 
 def _estimate_told(g, d, dyaw, zero_vel, qvel):
@@ -129,6 +130,13 @@ def _headed(g, hd, dyaw):
     g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
 
 
+def _whole(qpos, quat, yaw):
+    """Whether `qpos` is the whole body's, its trunk's turn of it: a row of them, no turn told beside."""
+    if qpos is None or isinstance(qpos, dict) or quat is not None or yaw is not None:
+        return False
+    return len(qpos) >= 7
+
+
 def place_robot(s, *, where=None, yaw: float | None = None, yaw_deg: float | None = None,
                 quat=None, qpos=None, qvel=None, degrees: bool = True, zero_vel: bool = False):
     """Reposition and/or re-pose the robot in MuJoCo while keeping sensors, EKF, and drives synced."""
@@ -150,8 +158,8 @@ def place_robot(s, *, where=None, yaw: float | None = None, yaw_deg: float | Non
         d.qacc_warmstart[:] = 0.0
     if qpos is not None:
         _laid(qpos, world.qadr, d.qpos, degrees)
-        if not isinstance(qpos, dict) and quat is None and yaw is None and len(qpos) >= 7:
-            dyaw = _renormed(d, h0)
+    if _whole(qpos, quat, yaw):
+        dyaw = _renormed(d, h0)
     if qvel is not None:
         _laid(qvel, world.vadr, d.qvel, degrees)
     mj.mj_forward(m, d)

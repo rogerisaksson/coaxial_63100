@@ -149,7 +149,7 @@ def _placed(fn):
     signed = [n.args for n in ast.walk(fn) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))]
     calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
     bits = [n.right for n in ast.walk(fn) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
-            and isinstance(n.left, ast.Constant) and n.left.value == 2 and isinstance(n.right, ast.Constant)]
+            and isinstance(n.left, ast.Constant) and n.left.value == 2 and isinstance(n.right, ast.Constant)]     # known(a power of two)
     return [n for args in signed for n in _defaults(args)] + [n for call in calls for n in _given(call)] + bits
 
 

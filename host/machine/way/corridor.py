@@ -51,12 +51,13 @@ def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: f
     r_here = clear_at(clear_m, ax_r, az_r)
     slack = taper_here * max(0.0, r_here - voxels.CELL_M)
 
-    if final_leg and er is not None and rem <= _AHEAD_FUNNEL_SHARE * FUNNEL_M:
-        end = (x[-1], z[-1])
-        into = _into_funnel(clear_m, (ax_r, az_r), funnel_aim(at, s_par, s_perp, er, held, end), end, pace[k], slack, route.BRAKE)
-        if into is not None:
-            f_pt, aim_hd, v_out, slack = into
-            return k, f_pt, aim_hd, aim_hd, v_out, 0.0, slack
+    end = (x[-1], z[-1])
+    into = (_into_funnel(clear_m, (ax_r, az_r), funnel_aim(at, s_par, s_perp, er, held, end), end, pace[k], slack, route.BRAKE)
+            if final_leg and er is not None and rem <= _AHEAD_FUNNEL_SHARE * FUNNEL_M else None)
+    if into is not None:
+        f_pt, aim_hd, v_out, slack = into
+        return k, f_pt, aim_hd, aim_hd, v_out, 0.0, slack
+
 
     chosen_pt, chosen_j = _horizon(clear_m, (ax_r, az_r), (x, z, s), k, j_base,
                                    base_lead=base_lead, u_lat=u_lat, final_leg=final_leg)
@@ -75,39 +76,49 @@ def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: f
     return k, chosen_pt, aim_hd, there, pace_out, bend_race, slack
 
 
+def _down_curve(at, er):
+    """The rest of the racing line `er['curve']` from `at`, its aim first."""
+    (gx, gz), cv = at, er['curve']
+    k0 = min(max(int(er.get('k', 0)), 0), len(cv) - 1)
+    dx_d, dz_d = gx - float(er.get('x_dock', gx)), gz - float(er.get('z_dock', gz))
+    nx, nz = float(er.get('nx', 0.0)), float(er.get('nz', 1.0))
+    tx, tz = float(er.get('tx', 1.0)), float(er.get('tz', 0.0))
+    _, aim_pt, _, _, _, _, _ = ahead(
+        cv, k0, (gx, gz), er.get('held', ()), er, len(er.get('way') or ()) <= 1, dx_d * nx + dz_d * nz,
+        s_perp=dx_d * tx + dz_d * tz)
+    j_near = min(range(k0, len(cv)),
+                 key=lambda i: libm.sq(float(cv[i, 0]) - aim_pt[0]) + libm.sq(float(cv[i, 1]) - aim_pt[1]))
+    return [(gx, gz), aim_pt] + [tuple(p) for p in cv[min(j_near + 1, len(cv)):, :2]]
+
+
+def _down_funnel(at, er):
+    """The way from `at` into the dock's narrowing funnel, None where that is straight on."""
+    (gx, gz), nx, nz, tx, tz = at, float(er['nx']), float(er['nz']), float(er['tx']), float(er['tz'])
+    x_d, z_d, d_st = float(er['x_dock']), float(er['z_dock']), float(er['d_stage'])
+    s_par = (gx - x_d) * nx + (gz - z_d) * nz
+    s_perp = (gx - x_d) * tx + (gz - z_d) * tz
+    u0 = max(0.0, s_par - d_st)
+    w_tip = tip_half_width(float(er['lat_tol']))
+    v_tip = max(-w_tip, min(w_tip, s_perp))
+    if not (u0 > _TRAIL_U_MIN_M and abs(s_perp - v_tip) > _TRAIL_DV_MIN_M):
+        return None
+    pts = []
+    for m in range(9):
+        frac = 1.0 - m / 8.0
+        u = u0 * frac
+        v = v_tip + (s_perp - v_tip) * (frac * frac)
+        pts.append((x_d + (d_st + u) * nx + v * tx, z_d + (d_st + u) * nz + v * tz))
+    return pts
+
+
 def trail(at, er):
     """Floor `[(x, z)]` preview along the active racing sightline or narrowing docking funnel from `at`."""
-    gx, gz = float(at[0]), float(at[1])
-    cv = er.get('curve')
-    way = er.get('way') or ()
-    held = er.get('held', ())
-    if cv is not None and len(cv) > 0:
-        k0 = min(max(int(er.get('k', 0)), 0), len(cv) - 1)
-        dx_d, dz_d = gx - float(er.get('x_dock', gx)), gz - float(er.get('z_dock', gz))
-        nx, nz = float(er.get('nx', 0.0)), float(er.get('nz', 1.0))
-        tx, tz = float(er.get('tx', 1.0)), float(er.get('tz', 0.0))
-        _, aim_pt, _, _, _, _, _ = ahead(
-            cv, k0, (gx, gz), held, er, len(way) <= 1, dx_d * nx + dz_d * nz, s_perp=dx_d * tx + dz_d * tz)
-        j_near = min(range(k0, len(cv)),
-                     key=lambda i: libm.sq(float(cv[i, 0]) - aim_pt[0]) + libm.sq(float(cv[i, 1]) - aim_pt[1]))
-        return [(gx, gz), aim_pt] + [tuple(p) for p in cv[min(j_near + 1, len(cv)):, :2]]
-    if len(way) == 1 and 'd_stage' in er and 'lat_tol' in er and 'tx' in er:
-        nx, nz, tx, tz = float(er['nx']), float(er['nz']), float(er['tx']), float(er['tz'])
-        x_d, z_d, d_st = float(er['x_dock']), float(er['z_dock']), float(er['d_stage'])
-        s_par = (gx - x_d) * nx + (gz - z_d) * nz
-        s_perp = (gx - x_d) * tx + (gz - z_d) * tz
-        u0 = max(0.0, s_par - d_st)
-        w_tip = tip_half_width(float(er['lat_tol']))
-        v_tip = max(-w_tip, min(w_tip, s_perp))
-        if u0 > _TRAIL_U_MIN_M and abs(s_perp - v_tip) > _TRAIL_DV_MIN_M:
-            pts = []
-            for m in range(9):
-                frac = 1.0 - m / 8.0
-                u = u0 * frac
-                v = v_tip + (s_perp - v_tip) * (frac * frac)
-                pts.append((x_d + (d_st + u) * nx + v * tx, z_d + (d_st + u) * nz + v * tz))
-            return pts
-    return ([(gx, gz)] + [tuple(p) for p in way]) if way else []
+    here, way = (float(at[0]), float(at[1])), er.get('way') or ()
+    if er.get('curve') is not None and len(er['curve']) > 0:
+        return _down_curve(here, er)
+    docks = len(way) == 1 and 'd_stage' in er and 'lat_tol' in er and 'tx' in er
+    straight = ([here] + [tuple(p) for p in way]) if way else []
+    return (_down_funnel(here, er) or straight) if docks else straight
 
 
 def glide_vy(e, pyaw: float, err_yaw: float, s_perp: float, gap: float, final_leg: bool, stride_m: float) -> float:

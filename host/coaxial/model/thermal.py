@@ -422,15 +422,16 @@ def power_estimate(load, phase_c=None, loss=None):
         out[phase] = sq * loss['r_shunt']
         from_phases += duty[leg] * amps[leg]
         total += sq
-        if load.get('switching') and duty[leg] > 0.0:
-            out[driver] += per_leg * loss['driver_share']
-            out['regulators'] += per_leg * (1.0 - loss['driver_share'])
-            gate = 2.0 * loss['q_g'] * loss['v_drive'] * loss['f_sw']
-            out[driver] += (link * irms * loss['t_switch_s'] * loss['f_sw']
-                            + 2.0 * loss['v_sd'] * SINE_AVG_OVER_RMS * irms * (load.get('t_dead_s') or 0.0)
-                            * loss['f_sw'] + gate)
-            if loss['buck_eff'] > 0.0:
-                out['regulators'] += gate * (1.0 / loss['buck_eff'] - 1.0)
+        if not (load.get('switching') and duty[leg] > 0.0):
+            continue
+        out[driver] += per_leg * loss['driver_share']
+        out['regulators'] += per_leg * (1.0 - loss['driver_share'])
+        gate = 2.0 * loss['q_g'] * loss['v_drive'] * loss['f_sw']
+        out[driver] += (link * irms * loss['t_switch_s'] * loss['f_sw']
+                        + 2.0 * loss['v_sd'] * SINE_AVG_OVER_RMS * irms * (load.get('t_dead_s') or 0.0)
+                        * loss['f_sw'] + gate)
+        if loss['buck_eff'] > 0.0:
+            out['regulators'] += gate * (1.0 / loss['buck_eff'] - 1.0)
     link_amps = load.get('link_amps', -1.0)
     link_amps = link_amps if link_amps >= 0.0 else from_phases
     out['hotswap'] += link_amps * link_amps * loss['r_hotswap']

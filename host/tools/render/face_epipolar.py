@@ -41,15 +41,16 @@ def extract_front_outer_x(f_fg, cd_f, t_seg=None, cd_s=None):
         fy_est = float(fr.project_ray_z(mid_u, float(py) + 0.5, fcam, lambda _x, _y: 0.0, 0.0, cd_f)[0][1])
         za = _foremost(prof_yz, fy_est)
         xs = np.flatnonzero(f_fg[py])
-        if len(xs) >= 4:
-            hw_s = 0.5 * ((mid_u - float(xs[0])) + (float(xs[-1]) - mid_u))
-            hw_i, hw_o = max(INNER_LEAST, hw_s - INNER_PX), hw_s
-            if t_seg is not None:
-                xl, xr = np.flatnonzero(t_seg[py, :MID]), np.flatnonzero(t_seg[py, MID:]) + MID
-                if len(xl) >= 2 and len(xr) >= 2:
-                    hw_o = 0.5 * ((mid_u - float(xl[0])) + (float(xr[-1]) - mid_u))
-                    hw_i = max(FRAME_LEAST, min(hw_o - RIM_PX, 0.5 * ((mid_u - float(xl[-1])) + (float(xr[0]) - mid_u))))
-            pts.append([round(float(py), 1), round(hw_s, 2), round(hw_i, 2), round(hw_o, 2), round(za, 1)])
+        if len(xs) < 4:
+            continue
+        hw_s = 0.5 * ((mid_u - float(xs[0])) + (float(xs[-1]) - mid_u))
+        hw_i, hw_o = max(INNER_LEAST, hw_s - INNER_PX), hw_s
+        if t_seg is not None:
+            xl, xr = np.flatnonzero(t_seg[py, :MID]), np.flatnonzero(t_seg[py, MID:]) + MID
+        if t_seg is not None and len(xl) >= 2 and len(xr) >= 2:
+            hw_o = 0.5 * ((mid_u - float(xl[0])) + (float(xr[-1]) - mid_u))
+            hw_i = max(FRAME_LEAST, min(hw_o - RIM_PX, 0.5 * ((mid_u - float(xl[-1])) + (float(xr[0]) - mid_u))))
+        pts.append([round(float(py), 1), round(hw_s, 2), round(hw_i, 2), round(hw_o, 2), round(za, 1)])
     if len(pts) < 12:
         return fhull.DEFAULT_OUTER_X
     from scipy import ndimage

@@ -103,6 +103,45 @@ void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha)
   }
 }
 
+/* The colour past the first stop: between the two it lies in, or the last's. */
+static int32_t rt_thermal_past(int n_stops, double celsius, const double *stops_c, const int32_t *stops_rgb)
+{
+  /* The first stop at or over `celsius`, `n_stops` where none is: the least index of every stop that is, taken
+     without an exit from the loop, which a compiler without early-exit vectorisation (GCC 13) vectorises. */
+  int     above = n_stops;
+  int32_t rgb;
+  for (int k = 1; k < n_stops; k++)
+  {
+    const int at = (celsius <= stops_c[k]) ? k : n_stops;
+    above = (at < above) ? at : above;
+  }
+  if (above < n_stops)
+  {
+    const int      i = above - 1;
+    const double   f = (celsius - stops_c[i]) / (stops_c[i + 1] - stops_c[i]);
+    const double   dr = (double)stops_rgb[(i + 1) * 3] - (double)stops_rgb[i * 3];
+    const double   dg = (double)stops_rgb[((i + 1) * 3) + 1] - (double)stops_rgb[(i * 3) + 1];
+    const double   db = (double)stops_rgb[((i + 1) * 3) + 2] - (double)stops_rgb[(i * 3) + 2];
+    const double   vr = ((double)stops_rgb[i * 3] + (dr * f)) + 0.5;
+    const double   vg = ((double)stops_rgb[(i * 3) + 1] + (dg * f)) + 0.5;
+    const double   vb = ((double)stops_rgb[(i * 3) + 2] + (db * f)) + 0.5;
+    const int32_t  ir = (int32_t)vr;
+    const int32_t  ig = (int32_t)vg;
+    const int32_t  ib = (int32_t)vb;
+    const uint32_t pk = (((uint32_t)ir & 0xFFu) << 16u) | (((uint32_t)ig & 0xFFu) << 8u) | ((uint32_t)ib & 0xFFu);
+    rgb = (int32_t)pk;
+  }
+  else
+  {
+    const int      last = (n_stops - 1) * 3;
+    const uint32_t pkl = (((uint32_t)stops_rgb[last] & 0xFFu) << 16u) |
+                         (((uint32_t)stops_rgb[last + 1] & 0xFFu) << 8u) |
+                         ((uint32_t)stops_rgb[last + 2] & 0xFFu);
+    rgb = (int32_t)pkl;
+  }
+  return rgb;
+}
+
 static int32_t rt_thermal_rgb(double celsius, const double *stops_c, const int32_t *stops_rgb,
                               int n_stops)
 {
@@ -112,38 +151,7 @@ static int32_t rt_thermal_rgb(double celsius, const double *stops_c, const int32
   int32_t rgb = (int32_t)pk0;
   if (celsius > stops_c[0])
   {
-    /* The first stop at or over `celsius`, `n_stops` where none is: the least index of every stop that is, taken
-       without an exit from the loop, which a compiler without early-exit vectorisation (GCC 13) vectorises. */
-    int above = n_stops;
-    for (int k = 1; k < n_stops; k++)
-    {
-      const int at = (celsius <= stops_c[k]) ? k : n_stops;
-      above = (at < above) ? at : above;
-    }
-    if (above < n_stops)
-    {
-      const int      i = above - 1;
-      const double   f = (celsius - stops_c[i]) / (stops_c[i + 1] - stops_c[i]);
-      const double   dr = (double)stops_rgb[(i + 1) * 3] - (double)stops_rgb[i * 3];
-      const double   dg = (double)stops_rgb[((i + 1) * 3) + 1] - (double)stops_rgb[(i * 3) + 1];
-      const double   db = (double)stops_rgb[((i + 1) * 3) + 2] - (double)stops_rgb[(i * 3) + 2];
-      const double   vr = ((double)stops_rgb[i * 3] + (dr * f)) + 0.5;
-      const double   vg = ((double)stops_rgb[(i * 3) + 1] + (dg * f)) + 0.5;
-      const double   vb = ((double)stops_rgb[(i * 3) + 2] + (db * f)) + 0.5;
-      const int32_t  ir = (int32_t)vr;
-      const int32_t  ig = (int32_t)vg;
-      const int32_t  ib = (int32_t)vb;
-      const uint32_t pk = (((uint32_t)ir & 0xFFu) << 16u) | (((uint32_t)ig & 0xFFu) << 8u) | ((uint32_t)ib & 0xFFu);
-      rgb = (int32_t)pk;
-    }
-    else
-    {
-      const int      last = (n_stops - 1) * 3;
-      const uint32_t pkl = (((uint32_t)stops_rgb[last] & 0xFFu) << 16u) |
-                           (((uint32_t)stops_rgb[last + 1] & 0xFFu) << 8u) |
-                           ((uint32_t)stops_rgb[last + 2] & 0xFFu);
-      rgb = (int32_t)pkl;
-    }
+    rgb = rt_thermal_past(n_stops, celsius, stops_c, stops_rgb);
   }
   return rgb;
 }
@@ -251,6 +259,49 @@ static void rt_cell_halftone(int ybase, int xbase, int wide, const uint8_t rim8[
   }
 }
 
+/* A cell of no marks: the rim's where most of its cover is that, blank, or the heat's halftone. */
+static void rt_thermal_dots(int xbase, const uint8_t *restrict rim_cov, int ybase, int wide,
+                            const uint8_t *restrict in_cov, int32_t mark_rgb, int32_t *out_code, int32_t *out_rgb,
+                            const uint8_t bbits[2][4], const double *restrict dot_temps, const uint16_t *restrict noise,
+                            double t_min, double t_span, const double *restrict stops_c,
+                            const int32_t *restrict stops_rgb, int n_stops)
+{
+  uint8_t rim8[8];
+  uint8_t in8[8];
+  int     max_rim = 0;
+  int     sum_rim = 0;
+  int     sum_in = 0;
+  for (int lane = 0; lane < 2; lane++)
+  {
+    const int i = xbase + lane;
+    for (int y = 0; y < 4; y++)
+    {
+      const int     k = (lane * 4) + y;
+      const uint8_t rv = rim_cov[((ybase + y) * wide) + i];
+      const uint8_t iv = in_cov[((ybase + y) * wide) + i];
+      rim8[k] = rv;
+      in8[k] = iv;
+      max_rim = ((int)rv > max_rim) ? (int)rv : max_rim;
+      sum_rim += (int)rv;
+      sum_in += (int)iv;
+    }
+  }
+  if ((sum_rim >= 8) && ((sum_in == 0) || (max_rim >= 10) || (sum_rim >= sum_in)))
+  {
+    rt_cell_rim_rgb(rim8, mark_rgb, out_code, out_rgb);
+  }
+  else if (sum_in == 0)
+  {
+    *out_code = 0x20;
+    *out_rgb = -1;
+  }
+  else
+  {
+    rt_cell_halftone(ybase, xbase, wide, rim8, in8, bbits, dot_temps, noise, t_min, t_span, stops_c, stops_rgb,
+                     n_stops, out_code, out_rgb);
+  }
+}
+
 static void rt_thermal_cell(int ybase, int xbase, int wide, const uint8_t bbits[2][4],
                             const double *restrict dot_temps, const uint8_t *restrict fmask,
                             const uint8_t *restrict rim_cov, const uint8_t *restrict in_cov,
@@ -267,40 +318,8 @@ static void rt_thermal_cell(int ybase, int xbase, int wide, const uint8_t bbits[
   }
   else
   {
-    uint8_t rim8[8];
-    uint8_t in8[8];
-    int     max_rim = 0;
-    int     sum_rim = 0;
-    int     sum_in = 0;
-    for (int lane = 0; lane < 2; lane++)
-    {
-      const int i = xbase + lane;
-      for (int y = 0; y < 4; y++)
-      {
-        const int     k = (lane * 4) + y;
-        const uint8_t rv = rim_cov[((ybase + y) * wide) + i];
-        const uint8_t iv = in_cov[((ybase + y) * wide) + i];
-        rim8[k] = rv;
-        in8[k] = iv;
-        max_rim = ((int)rv > max_rim) ? (int)rv : max_rim;
-        sum_rim += (int)rv;
-        sum_in += (int)iv;
-      }
-    }
-    if ((sum_rim >= 8) && ((sum_in == 0) || (max_rim >= 10) || (sum_rim >= sum_in)))
-    {
-      rt_cell_rim_rgb(rim8, mark_rgb, out_code, out_rgb);
-    }
-    else if (sum_in == 0)
-    {
-      *out_code = 0x20;
-      *out_rgb = -1;
-    }
-    else
-    {
-      rt_cell_halftone(ybase, xbase, wide, rim8, in8, bbits, dot_temps, noise, t_min, t_span, stops_c, stops_rgb,
-                       n_stops, out_code, out_rgb);
-    }
+    rt_thermal_dots(xbase, rim_cov, ybase, wide, in_cov, mark_rgb, out_code, out_rgb, bbits, dot_temps, noise, t_min,
+                    t_span, stops_c, stops_rgb, n_stops);
   }
 }
 

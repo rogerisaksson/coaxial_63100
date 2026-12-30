@@ -94,15 +94,10 @@ static void sto_dma_account(void)
 
     s.keepalive += done;
     s.dma_seen = rem;
-    if (done > 0U)
-    {
-      const uint32_t edge = sto_edge_cycles();
 
-      if (edge > s.worst_gap)
-      {
-        s.worst_gap = edge;
-      }
-    }
+    const uint32_t edge = (done > 0U) ? sto_edge_cycles() : 0U;
+
+    s.worst_gap = (edge > s.worst_gap) ? edge : s.worst_gap;
   }
 }
 
@@ -153,19 +148,17 @@ static void sto_dma_init(void)
 
 static void sto_dma_rearm(void)
 {
-  bool pumping = false;
-
   sto_dma_init();
-  if (s.dma_on)
+  sto_dma_account();          /* nothing where none pumps */
+
+  const bool on = s.dma_on;
+  const bool pumping = on && ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U) && (s.dma_seen >= STO_DMA_REARM);
+
+  if (on && !pumping)
   {
+    STO_DMA_STREAM->CR = 0U;
+    sto_dma_wait_off();
     sto_dma_account();
-    pumping = ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U) && (s.dma_seen >= STO_DMA_REARM);
-    if (!pumping)
-    {
-      STO_DMA_STREAM->CR = 0U;
-      sto_dma_wait_off();
-      sto_dma_account();
-    }
   }
   if (!pumping)
   {
@@ -213,21 +206,25 @@ void Board_StoKeepaliveReset(void)
   s.worst_gap = 0U;
 }
 
+/* The core asleep till its next wake. Masked across the test and the WFI: an interrupt landing between them still
+   wakes it, and is taken once unmasked. With AFE_ON up and MOE clear, TIM7+DMA1_Stream2 keeps pumping PA10 under
+   main()'s finite lease while the core sleeps until SysTick, a UART byte, or another wake. */
+static void slept(void)
+{
+  __disable_irq();
+  if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !dev_uart_rx_pending())
+  {
+    __DSB();
+    __WFI();
+  }
+  __enable_irq();
+}
+
 void Board_StoIdle(void)
 {
   if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !Board_AngleBusy())
   {
-    /* Masked across the test and the WFI: an interrupt landing between them
-       still wakes it, and is taken once unmasked. With AFE_ON up and MOE clear,
-       TIM7+DMA1_Stream2 keeps pumping PA10 under main()'s finite lease while the
-       core sleeps until SysTick, a UART byte, or another wake. */
-    __disable_irq();
-    if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !dev_uart_rx_pending())
-    {
-      __DSB();
-      __WFI();
-    }
-    __enable_irq();
+    slept();
   }
 }
 

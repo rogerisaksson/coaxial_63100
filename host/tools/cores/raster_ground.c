@@ -23,52 +23,70 @@ int  rs_ground_shaded(int nseg, const double *restrict fx, const double *restric
                       double *restrict acc_depth, double *restrict acc_fade,
                       int32_t *restrict acc_dots, uint8_t *restrict acc_hz);
 
+/* A stroke's part inside an edge it runs across, `t0` to `t1` drawn in to it: 0 where none of it is. */
+static inline int rg_clip_edge(double q, double p, double *t1, double *t0)
+{
+  const double r = q / p;
+  int          ok;
+  if (p < 0.0)
+  {
+    ok = (r > *t1) ? 0 : 1;
+    *t0 = ((ok != 0) && (r > *t0)) ? r : *t0;
+  }
+  else
+  {
+    ok = (r < *t0) ? 0 : 1;
+    *t1 = ((ok != 0) && (r < *t1)) ? r : *t1;
+  }
+  return ok;
+}
+
+/* A finite stroke clipped to the picture, its ends told: 0 where none of it is on that. */
+static inline int rg_clip_finite(double bx, double ax, double by, double ay, double w_lim, double h_lim, double *x0,
+                                 double *y0, double *x1, double *y1)
+{
+  const double dx = bx - ax;
+  const double dy = by - ay;
+  const double ps[4] = {-dx, dx, -dy, dy};
+  const double qs[4] = {ax, w_lim - ax, ay, h_lim - ay};
+  double       t0 = 0.0;
+  double       t1 = 1.0;
+  int ok = 1;
+
+  for (int e = 0; (e < 4) && (ok != 0); e++)
+  {
+    const double p = ps[e];
+    const double q = qs[e];
+    if (p != 0.0)
+    {
+      ok = rg_clip_edge(q, p, &t1, &t0);
+    }
+    else if (q < 0.0)
+    {
+      ok = 0;
+    }
+    else
+    {
+      /* Along the edge, inside it. */
+    }
+  }
+  if (ok != 0)
+  {
+    *x0 = ax + (t0 * dx);
+    *y0 = ay + (t0 * dy);
+    *x1 = ax + (t1 * dx);
+    *y1 = ay + (t1 * dy);
+  }
+  return ok;
+}
+
 static inline int rg_clip_2d(double ax, double ay, double bx, double by, double w_lim, double h_lim,
                              double *x0, double *y0, double *x1, double *y1)
 {
   int ok = 0;
   if (isfinite(((((ax + ay) + bx) + by) + w_lim) + h_lim) != 0)
   {
-    const double dx = bx - ax;
-    const double dy = by - ay;
-    const double ps[4] = {-dx, dx, -dy, dy};
-    const double qs[4] = {ax, w_lim - ax, ay, h_lim - ay};
-    double       t0 = 0.0;
-    double       t1 = 1.0;
-    ok = 1;
-    for (int e = 0; (e < 4) && (ok != 0); e++)
-    {
-      const double p = ps[e];
-      const double q = qs[e];
-      if (p == 0.0)
-      {
-        if (q < 0.0)
-        {
-          ok = 0;
-        }
-      }
-      else
-      {
-        const double r = q / p;
-        if (p < 0.0)
-        {
-          ok = (r > t1) ? 0 : 1;
-          t0 = ((ok != 0) && (r > t0)) ? r : t0;
-        }
-        else
-        {
-          ok = (r < t0) ? 0 : 1;
-          t1 = ((ok != 0) && (r < t1)) ? r : t1;
-        }
-      }
-    }
-    if (ok != 0)
-    {
-      *x0 = ax + (t0 * dx);
-      *y0 = ay + (t0 * dy);
-      *x1 = ax + (t1 * dx);
-      *y1 = ay + (t1 * dy);
-    }
+    ok = rg_clip_finite(bx, ax, by, ay, w_lim, h_lim, x0, y0, x1, y1);
   }
   return ok;
 }
@@ -77,42 +95,66 @@ static inline int rg_clip_2d(double ax, double ay, double bx, double by, double 
 void rs_lines(uint8_t *restrict dots, int height, int width, int n, const double *restrict ax,
               const double *restrict ay, const double *restrict bx, const double *restrict by)
 {
-  if ((height > 0) && (width > 0) && (n > 0))
+  const int    strokes = ((height > 0) && (width > 0)) ? n : 0;
+  const int    wm1 = width - 1;
+  const int    hm1 = height - 1;
+  const double w_lim = (double)wm1;
+  const double h_lim = (double)hm1;
+  for (int i = 0; i < strokes; i++)
   {
-    const int    wm1 = width - 1;
-    const int    hm1 = height - 1;
-    const double w_lim = (double)wm1;
-    const double h_lim = (double)hm1;
-    for (int i = 0; i < n; i++)
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    if (rg_clip_2d(ax[i], ay[i], bx[i], by[i], w_lim, h_lim, &x0, &y0, &x1, &y1) == 0)
     {
-      double x0 = 0.0;
-      double y0 = 0.0;
-      double x1 = 0.0;
-      double y1 = 0.0;
-      if (rg_clip_2d(ax[i], ay[i], bx[i], by[i], w_lim, h_lim, &x0, &y0, &x1, &y1) == 0)
-      {
-        continue;
-      }
-      const double adx = fabs(x1 - x0);
-      const double ady = fabs(y1 - y0);
-      const int    cnt = (int)((adx >= ady) ? adx : ady) + 1;
-      const int    cm1 = cnt - 1;
-      const double div = (cm1 > 1) ? (double)cm1 : 1.0;
-      const double sx = (x1 - x0) / div;
-      const double sy = (y1 - y0) / div;
-      for (int k = 0; k < cnt; k++)
-      {
-        const bool   end = (k == (cnt - 1)) && (cnt > 1);
-        const double px = end ? x1 : (((double)k * sx) + x0);
-        const double py = end ? y1 : (((double)k * sy) + y0);
-        int          ix = (int)rint(px);
-        int          iy = (int)rint(py);
-        ix = (ix < 0) ? 0 : ((ix >= width) ? (width - 1) : ix);
-        iy = (iy < 0) ? 0 : ((iy >= height) ? (height - 1) : iy);
-        dots[((size_t)iy * (size_t)width) + (size_t)ix] = 1u;
-      }
+      continue;
+    }
+    const double adx = fabs(x1 - x0);
+    const double ady = fabs(y1 - y0);
+    const int    cnt = (int)((adx >= ady) ? adx : ady) + 1;
+    const int    cm1 = cnt - 1;
+    const double div = (cm1 > 1) ? (double)cm1 : 1.0;
+    const double sx = (x1 - x0) / div;
+    const double sy = (y1 - y0) / div;
+    for (int k = 0; k < cnt; k++)
+    {
+      const bool   end = (k == (cnt - 1)) && (cnt > 1);
+      const double px = end ? x1 : (((double)k * sx) + x0);
+      const double py = end ? y1 : (((double)k * sy) + y0);
+      int          ix = (int)rint(px);
+      int          iy = (int)rint(py);
+      ix = (ix < 0) ? 0 : ((ix >= width) ? (width - 1) : ix);
+      iy = (iy < 0) ? 0 : ((iy >= height) ? (height - 1) : iy);
+      dots[((size_t)iy * (size_t)width) + (size_t)ix] = 1u;
     }
   }
+}
+
+/* Where a stroke that runs along the axis crosses its cells' edges, after the `out_nt` there: how many then. */
+static int rg_axis_crossed(double p0, double scale, double p1, double lim, int ts_cap, double *restrict ts_buf,
+                           double dp, int out_nt_was)
+{
+  int out_nt = out_nt_was;
+  const double s0 = p0 * scale;
+  const double s1 = p1 * scale;
+  const double a = (s0 < s1) ? s0 : s1;
+  const double b = (s0 > s1) ? s0 : s1;
+  double       lo = floor(a) + 1.0;
+  double       hi = ceil(b);
+  lo = (lo < 0.0) ? 0.0 : lo;
+  hi = (hi > lim) ? lim : hi;
+  if ((isfinite(lo) != 0) && (isfinite(hi) != 0) && (lo < hi))
+  {
+    const int64_t i_lo = (int64_t)lo;
+    const int64_t i_hi = (int64_t)hi;
+    for (int64_t i = i_lo; (i < i_hi) && (out_nt < ts_cap); i++)
+    {
+      ts_buf[out_nt] = (((double)i / scale) - p0) / dp;
+      out_nt++;
+    }
+  }
+  return out_nt;
 }
 
 static int rg_axis_ts(double p0, double p1, double dp, double scale, double lim, double *restrict ts_buf,
@@ -121,30 +163,7 @@ static int rg_axis_ts(double p0, double p1, double dp, double scale, double lim,
   int out_nt = nt;
   if (dp != 0.0)
   {
-    const double s0 = p0 * scale;
-    const double s1 = p1 * scale;
-    const double a = (s0 < s1) ? s0 : s1;
-    const double b = (s0 > s1) ? s0 : s1;
-    double       lo = floor(a) + 1.0;
-    double       hi = ceil(b);
-    if (lo < 0.0)
-    {
-      lo = 0.0;
-    }
-    if (hi > lim)
-    {
-      hi = lim;
-    }
-    if ((isfinite(lo) != 0) && (isfinite(hi) != 0) && (lo < hi))
-    {
-      const int64_t i_lo = (int64_t)lo;
-      const int64_t i_hi = (int64_t)hi;
-      for (int64_t i = i_lo; (i < i_hi) && (out_nt < ts_cap); i++)
-      {
-        ts_buf[out_nt] = (((double)i / scale) - p0) / dp;
-        out_nt++;
-      }
-    }
+    out_nt = rg_axis_crossed(p0, scale, p1, lim, ts_cap, ts_buf, dp, out_nt);
   }
   return out_nt;
 }
@@ -276,41 +295,41 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
                      double *restrict acc_depth, double *restrict acc_fade,
                      int32_t *restrict acc_dots, uint8_t *restrict acc_hz)
 {
-  int m = 0;
   /* The cells are counted in an `int`: no frame, or one of more, lays none. */
-  if ((width > 0) && (height > 0) && (((int64_t)width * (int64_t)height) <= (int64_t)INT32_MAX))
+  const bool fits = (width > 0) && (height > 0) && (((int64_t)width * (int64_t)height) <= (int64_t)INT32_MAX);
+  const int  ncells = fits ? (width * height) : 0;
+  const int  segments = fits ? nseg : 0;
+  int        m = 0;
+
+  for (int i = 0; i < ncells; i++)
   {
-    const int ncells = width * height;
-    for (int i = 0; i < ncells; i++)
-    {
-      cell_slot[i] = -1;
-    }
-    const double x_lim = (2.0 * (double)width) + 1.0;
-    const double y_lim = (4.0 * (double)height) + 1.0;
-    for (int g = 0; g < nseg; g++)
-    {
-      const int s = (int)seg_s[g];
-      if (s < 0)
-      {
-        continue;
-      }
-      const double x0 = fx[s];
-      const double y0 = fy[s];
-      const double d0 = fd[s];
-      const double dx = fx[s + 1] - x0;
-      const double dy = fy[s + 1] - y0;
-      const double dd = fd[s + 1] - d0;
-      int          nt = 2;
-      ts_buf[0] = 0.0;
-      ts_buf[1] = 1.0;
-      nt = rg_axis_ts(x0, fx[s + 1], dx, 2.0, x_lim, ts_buf, nt, ts_cap);
-      nt = rg_axis_ts(y0, fy[s + 1], dy, 4.0, y_lim, ts_buf, nt, ts_cap);
-      rs_sort_unique(ts_buf, &nt);
-      m = rg_seg_cells(x0, y0, d0, dx, dy, dd, ts_buf, nt, seg_line[g], seg_fade[g], horizon_id,
-                       width, height, m, cell_slot, line_bits, out_cell, out_mask, acc_depth,
-                       acc_fade, acc_dots, acc_hz);
-    }
-    rg_shade_cells(m, near_depth, reach, line_bits, acc_depth, acc_fade, acc_dots, acc_hz, out_grey);
+    cell_slot[i] = -1;
   }
+  const double x_lim = (2.0 * (double)width) + 1.0;
+  const double y_lim = (4.0 * (double)height) + 1.0;
+  for (int g = 0; g < segments; g++)
+  {
+    const int s = (int)seg_s[g];
+    if (s < 0)
+    {
+      continue;
+    }
+    const double x0 = fx[s];
+    const double y0 = fy[s];
+    const double d0 = fd[s];
+    const double dx = fx[s + 1] - x0;
+    const double dy = fy[s + 1] - y0;
+    const double dd = fd[s + 1] - d0;
+    int          nt = 2;
+    ts_buf[0] = 0.0;
+    ts_buf[1] = 1.0;
+    nt = rg_axis_ts(x0, fx[s + 1], dx, 2.0, x_lim, ts_buf, nt, ts_cap);
+    nt = rg_axis_ts(y0, fy[s + 1], dy, 4.0, y_lim, ts_buf, nt, ts_cap);
+    rs_sort_unique(ts_buf, &nt);
+    m = rg_seg_cells(x0, y0, d0, dx, dy, dd, ts_buf, nt, seg_line[g], seg_fade[g], horizon_id,
+                     width, height, m, cell_slot, line_bits, out_cell, out_mask, acc_depth,
+                     acc_fade, acc_dots, acc_hz);
+  }
+  rg_shade_cells(m, near_depth, reach, line_bits, acc_depth, acc_fade, acc_dots, acc_hz, out_grey);
   return m;
 }

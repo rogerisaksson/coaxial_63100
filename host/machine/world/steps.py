@@ -25,10 +25,11 @@ def ahead(world):
     robot's law's pass. Joined before the robot's pass ends (`behind`): a pass that raised leaves it joined, the
     robot's next step whole. An error there is MuJoCo's own, the robot's process ended with its word - `mj_step2`'s
     and a whole step's stay Python's."""
-    if alone(world):
-        ahead_fn = _laid(world)[5]._split[4]
-        if ahead_fn is not None:
-            world._ahead = bool(ahead_fn())
+    if not alone(world):
+        return
+    ahead_fn = _laid(world)[5]._split[4]
+    if ahead_fn is not None:
+        world._ahead = bool(ahead_fn())
 
 
 _EARLY_PHASES = ('walk', 'door', 'turn', 'corner', 'place')
@@ -36,12 +37,14 @@ _EARLY_PHASES = ('walk', 'door', 'turn', 'corner', 'place')
 
 def ahead_early(g, world):
     """Begin `mj_step1` before `edge.felt` on non-law passes where nothing reads `world.data.contact`/`xpos`."""
-    if not world._ahead and g['n'] % g['every'] != 0 and not g.get('relocalize') and alone(world):
-        er = g.get('_errand')
-        if er is None or er['phase'] in _EARLY_PHASES:
-            ahead_fn = _laid(world)[5]._fused[2]
-            if ahead_fn is not None:
-                world._ahead = bool(ahead_fn())
+    if world._ahead or g['n'] % g['every'] == 0 or g.get('relocalize') or not alone(world):
+        return
+    er = g.get('_errand')
+    if er is not None and er['phase'] not in _EARLY_PHASES:
+        return
+    ahead_fn = _laid(world)[5]._fused[2]
+    if ahead_fn is not None:
+        world._ahead = bool(ahead_fn())
 
 
 def behind(world):
@@ -66,43 +69,56 @@ def _laid(world):
     return steps
 
 
+def _advanced_here(world, span, now):
+    """The world stepped `span` on to `now` in Python, a step split where the C core would split it."""
+    _at, rated, before, after, _paired, s, _kept = _laid(world)
+    join_before, split_after = s._fused[:2]
+    d, mj, m = world.data, world._mj, world.model
+    rated(span)
+    start = d.time
+    try:
+        while d.time < now - 1e-9:
+            since = d.time - start
+            if world._ahead:
+                world._ahead = False
+                join_before(since)
+            else:
+                mj.mj_step1(m, d)
+                before(since)
+            mj.mj_step2(m, d)
+            if d.time < now - 1e-9 and split_after is not None:
+                world._ahead = bool(split_after())
+            else:
+                after()
+    finally:
+        if world._ahead:
+            behind(world)
+
+
+def _advanced_in_c(advance_c, span, now, world):
+    """The world stepped on to `now` in one C call, the work left half done behind it finished."""
+    try:
+        world._ahead = bool(advance_c(span, now, int(world._ahead)))
+    finally:
+        if world._ahead:
+            behind(world)
+
+
 def advanced(world, now, room):
     """`world` on to `now` as `physics.World.advance` steps it where nothing else is asked of its steps - no buses, no
     push, no harness, no lace -: one C call (`wbh_world_advance`) driving MuJoCo's halves, gearboxes, stiction, meters
     and DC link, falling back to Python where MuJoCo's shared library is unavailable."""
-    _at, rated, before, after, _paired, s, _kept = _laid(world)
-    join_before, split_after, _ahead_early, advance_c = s._fused
+    _at, _rated, _before, _after, _paired, s, _kept = _laid(world)
+    advance_c = s._fused[3]
     d = world.data
     if room:
         s.switched, s.lamp = getattr(world, 'switched', s.switch_s), int(getattr(world, 'lamp', False))
     span = now - world.stamp
     world.stamp = now
     if advance_c is not None:
-        try:
-            world._ahead = bool(advance_c(span, now, int(world._ahead)))
-        finally:
-            if world._ahead:
-                behind(world)
+        _advanced_in_c(advance_c, span, now, world)
     else:
-        rated(span)
-        start, mj, m = d.time, world._mj, world.model
-        try:
-            while d.time < now - 1e-9:
-                since = d.time - start
-                if world._ahead:
-                    world._ahead = False
-                    join_before(since)
-                else:
-                    mj.mj_step1(m, d)
-                    before(since)
-                mj.mj_step2(m, d)
-                if d.time < now - 1e-9 and split_after is not None:
-                    world._ahead = bool(split_after())
-                else:
-                    after()
-        finally:
-            if world._ahead:
-                behind(world)
+        _advanced_here(world, span, now)
     if room:
         world.switched, world.lamp = s.switched, bool(s.lamp)
     world.at = d.time

@@ -27,6 +27,12 @@
     copied each call; what it answers. */
 /** The robot's rows' groups, in the order they are laid (machine.stack.wrench.GROUPS). */
 #define WBC_STEP_GROUPS 11
+enum
+{
+  WBC_ROWS_COM, WBC_ROWS_HEIGHT, WBC_ROWS_TURNS, WBC_ROWS_POSTURE, WBC_ROWS_SWING, WBC_ROWS_KNEE, WBC_ROWS_FOLD,
+  WBC_ROWS_STOP, WBC_ROWS_MOMENTUM, WBC_ROWS_SPARE, WBC_ROWS_HANDS
+};
+
 /** Standing-leg SVD damping floor (`solve-dynamically-consistent-nullspace`), axial chest yaw column,
     and striding CoM-null face give (`machine.stack.wrench`, `machine.stack.rounds`). */
 #define WBC_STEP_STANCE_DAMP 1e-4
@@ -310,6 +316,19 @@ int wbc_chain(wbc_step_t *p);
     pelvis's turn about its own way and up, the robot's trunk's whole, a sole's swing -; the posture's want (nd); jv a 6
     scratch. */
 int wbc_chain_tasks(const wbc_step_t *p, double *R, double *r, double *want, double *jv);
+
+/** The way the robot's pelvis faces along the floor, of unit length, into `way` (its x and z): 0 - `way` 0 - with no
+    twist told the robot, or the pelvis facing straight up. */
+int wbc_chain_way(const wbc_step_t *p, double way[2]);
+
+/** A contact's mode in the chain's rows: no sled; a sled told a twist on a level slide, static or pinned against its
+    slip. */
+#define WBC_SLED_NONE    0
+#define WBC_SLED_STATIC  1
+#define WBC_SLED_KINETIC 2
+/** How many unknowns a contact has in the chain's rows: its force's three, or one along its slip where it slides. */
+#define WBC_CONTACT_FREE 3
+#define WBC_CONTACT_SLID 1
 /** machine.stack.chain_qp (wbc_chain_qp.c): the robot's step's QP on the matrices wbc_chain.c lays - Minv (np x np),
     Mpg (np x ng), rhs0 (np), the contacts' Jp (3k x np), Jg (3k x ng), Jv and dJv (3k), their frames Q (9k), the
     tasks' RP (m1 x np), RG (m1 x ng) and r, the posture's want (nd), its sled's way `slide` (3, unit level or 0),
@@ -385,39 +404,6 @@ int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E,
 int wbc_step_maps_damped(const wbc_step_t *p, double stance_damp2, const double *want, double *T, double *E,
                          double *t0, double *a6, double asked[2], int nu, double *work);
 
-/** machine.stack.within.within: the unknowns `at` (nu) for the rows' normal matrix H0 and right-hand side g0, the
-    contacts' held rows (S (4, nu) and r (4) each, nc of them) pressing on what they bear, within each standing
-    sole's and each contact's bounds and the robot's height's band lo to hi, by the stack's dual active set
-    (wbc_qp.c), each call its own; geo and stride as machine.stack.wrench lays them. 0 or 1 raised. */
-typedef struct
-{
-  int           nu; /**< inner: both soles stand, their inner wrench kept least */
-  int           k3;
-  int           inner;
-  const double *moment;
-  const double *part;
-  const double *up;
-  const double *lift;
-  const double *stance;
-  const double *caps;
-  const double *slips;
-  const double *frames[2];
-  const double *about;                /**< the support's moment about the centre of mass and its force, rows (3, nu) */
-  const double *sumf;
-  const double *full;                 /**< inputs for lazy kinetic metric (built when taken needs it) */
-  const double *swung;
-  const double *spare;
-  double       *kinetic;              /**< kinetic metric (nu x nu) and scratch FM (nu x n) */
-  double       *fm;
-  int           kin_ready;            /**< 1 once kinetic metric is populated for this step */
-  double        mass;                 /**< give: the share of a contact's push the robot's own to plan */
-  double        grounded;
-  double        strides;
-  double        edges[2];
-  double        mu[2];
-  double        give;
-} wbc_geo_t;
-
 /** machine.stack.wrench._patch: each contact's four rows (S, 4 a contact, r and r0): its point held still, along its
     up alone where it slides along the floor's plane past slide_m_s along the said slide, and its patch's normal
     force split as felt,
@@ -431,25 +417,5 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
     every patch; the robot's hands' each at hand_cap, and each side whose hand bears told (`borne`, 3: left, right,
     none). */
 void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const double *slips, double *caps, double *borne);
-
-int wbc_within(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *S,
-               const double *r, const double *bears, double lo, double hi, double *at, double *first, double *work);
-
-/** `wbc_within` holding 3D centre-of-mass acceleration `sc @ u = ac` (`machine.stack.within.within_com`). */
-int wbc_within_com(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *u1,
-                   const double *sc, const double ac[3], const double *S, const double *r, const double *bears,
-                   double *at, double *work);
-
-/** `machine.stack.rounds.faced` on standing soles' wrenches (`wbc_rounds_taken.c`). */
-void wbc_rounds_faced(const wbc_step_t *p, const wbc_geo_t *g, const double *u, double *out, double past[12],
-                      double share[12], double dirs[2][2]);
-
-/** Striding inertia-metric projection onto cone and height faces (wbc_rounds_taken.c); 0 or 1 raised. */
-int wbc_rounds_taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, double lo, double hi,
-                     double *restrict at, double *work);
-
-/** Striding inertia-metric projection holding 3D centre-of-mass acceleration `sc @ u = ac` (wbc_rounds_taken.c). */
-int wbc_rounds_taken_com(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, const double *restrict u1,
-                         const double *restrict sc, const double ac[3], double *restrict at, double *work);
 
 #endif

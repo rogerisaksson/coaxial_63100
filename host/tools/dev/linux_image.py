@@ -163,9 +163,9 @@ def ran(client, tag, info, cpus, argv, say, checkout, *, name):
             say(rest.decode('utf-8', 'replace'))
         return container.wait()['StatusCode']
     finally:
+        if container is not None and container in linux.LIVE:
+            linux.LIVE.remove(container)
         if container is not None:
-            if container in linux.LIVE:
-                linux.LIVE.remove(container)
             with suppress(APIError):
                 container.remove(force=True)
         os.unlink(online.name)

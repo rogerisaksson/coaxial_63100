@@ -52,17 +52,18 @@ class Plan(NamedTuple):
 
 def _craft_boards() -> dict[str, int]:
     """Board counts for craft pages (`quad`, `helicopter`, `ornithopter`, `aerobat`), cached."""
-    if not _CRAFT_CACHE:
-        from terminal import loader
-        from terminal.views.quad import craft_hud
-        default_n = len(craft_hud.ROTORS)
-        for page in loader.pages():
-            flight = getattr(page, 'FLIGHT', None)
-            if flight is None:
-                continue
-            flown_mod = importlib.import_module(flight[1])
-            rotors = getattr(flown_mod, 'ROTORS', None)
-            _CRAFT_CACHE[page.NAME] = len(rotors) if rotors is not None else default_n
+    if _CRAFT_CACHE:
+        return _CRAFT_CACHE
+    from terminal import loader
+    from terminal.views.quad import craft_hud
+    default_n = len(craft_hud.ROTORS)
+    for page in loader.pages():
+        flight = getattr(page, 'FLIGHT', None)
+        if flight is None:
+            continue
+        flown_mod = importlib.import_module(flight[1])
+        rotors = getattr(flown_mod, 'ROTORS', None)
+        _CRAFT_CACHE[page.NAME] = len(rotors) if rotors is not None else default_n
     return _CRAFT_CACHE
 
 
@@ -185,24 +186,34 @@ def row_rack(plan: Plan, picked: bool = False) -> Text:
     return out
 
 
+def _band_software(plan, out):
+    """The band where nothing can be emulated: the stand-ins alone."""
+    if not plan.sim:
+        return out
+    out.append(' ', style='bar.dim')
+    out.append(meter(plan.sim), style='node.sim.bar')
+    out.append(' ', style='bar.dim')
+    return out
+
+
+def _band_emulated(plan, out):
+    """The band of an emulated rack: the boards emulated, the room left for more, the stand-ins."""
+    if not plan.has_renode or plan.free <= 0:
+        return _band_software(plan, out)
+    used = min(plan.emu, plan.free)
+    idle = max(0, plan.free - used)
+    out.append(' ', style='bar.dim')
+    out.append_text(meter_runs([('node.emu.bar', used), ('node.cap.bar', idle),
+                                ('node.sim.bar', plan.sim)], space_style='bar.dim', gap=True))
+    out.append(' ', style='bar.dim')
+    return out
+
+
 def band_rack(plan: Plan) -> Text:
     """Compact unified Braille meter of planned nodes and host capacity for the title band."""
     out = Text(no_wrap=True)
     if plan.mode == 'EMU':
-        if not plan.has_renode or plan.free <= 0:
-            if not plan.sim:
-                return out
-            out.append(' ', style='bar.dim')
-            out.append(meter(plan.sim), style='node.sim.bar')
-            out.append(' ', style='bar.dim')
-            return out
-        used = min(plan.emu, plan.free)
-        idle = max(0, plan.free - used)
-        out.append(' ', style='bar.dim')
-        out.append_text(meter_runs([('node.emu.bar', used), ('node.cap.bar', idle),
-                                    ('node.sim.bar', plan.sim)], space_style='bar.dim', gap=True))
-        out.append(' ', style='bar.dim')
-        return out
+        return _band_emulated(plan, out)
     if plan.mode == 'NAT' and plan.nat:
         out.append(' ', style='bar.dim')
         out.append(meter(plan.nat), style='node.nat.bar')
@@ -315,18 +326,15 @@ def _tier_chip(plan: Plan) -> list[tuple[str, str]]:
     if plan.mode == 'STAND-IN':
         return [(' STAND-IN ', 'chip.stand'), (' SIMULATED', 'label')]
     if plan.mode == 'EMU':
-        if plan.emu and plan.sim:
-            return [(' EMU ', 'chip.emu'), (' HYBRID RS485', 'label')]
-        if plan.emu:
-            return [(' EMU ', 'chip.emu'), (' RENODE M7', 'label')]
-        return [(' EMU ', 'chip.emu'), (' SW FALLBACK', 'label')]
-    if plan.mode == 'NAT':
-        if plan.link == 'live':
-            return [(' NAT ', 'chip.nat'), (' ', ''), (' LIVE ', 'chip.live')]
-        if plan.link == 'none':
-            return [(' NAT ', 'chip.nat'), (' ', ''), ('NO BOARD', 'label')]
-        return [(' NAT ', 'chip.nat'), (' USB-RS485', 'label')]
-    return [(' SIM ', 'chip.sim'), (' NATIVE SIL', 'label')]
+        emulated = ' HYBRID RS485' if plan.sim else ' RENODE M7'
+        return [(' EMU ', 'chip.emu'), (emulated if plan.emu else ' SW FALLBACK', 'label')]
+    if plan.mode != 'NAT':
+        return [(' SIM ', 'chip.sim'), (' NATIVE SIL', 'label')]
+    if plan.link == 'live':
+        return [(' NAT ', 'chip.nat'), (' ', ''), (' LIVE ', 'chip.live')]
+    if plan.link == 'none':
+        return [(' NAT ', 'chip.nat'), (' ', ''), ('NO BOARD', 'label')]
+    return [(' NAT ', 'chip.nat'), (' USB-RS485', 'label')]
 
 
 def header_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:

@@ -11,6 +11,10 @@
 #define RS_OVER_SHARE 0.55
 #define RS_OVER_MOST  0.88
 #define RS_TINT_GAIN  1.6
+/* How a prop goes over the drawn cells (`rs_braille_prop`'s mode): over them, alone, blended; none of these, plain. */
+#define RS_MODE_OVER  1
+#define RS_MODE_ALONE 2
+#define RS_MODE_BLEND 4
 
 /* The library's entry, as tools.cores.raster_braille calls it. */
 void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_rgb, int is_3d,
@@ -64,26 +68,27 @@ static inline void rs_prop_cell(int mode, uint8_t cb, uint8_t hit_i, int pn,
   {
     /* None of the prop's dots here: the cell stands. */
   }
-  else if (mode == 1)
+  else if (mode == RS_MODE_OVER)
   {
     const double sh = rs_prop_share(cb, pn) * RS_TINT_GAIN;
     const double s16 = (sh < 1.0) ? sh : 1.0;
     rs_prop_mix((hit_i == 0u) ? 1.0 : s16, src, dst);
   }
-  else if (mode == 4)
+  else if (mode != RS_MODE_BLEND)
   {
-    if (hit_i == 0u)
-    {
-      double mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
-      mx = (dst[2] > mx) ? dst[2] : mx;
-      const double blend_sh = RS_OVER_LEAST + (RS_OVER_SHARE * rs_prop_share(cb, pn));
-      const double wb = (blend_sh < RS_OVER_MOST) ? blend_sh : RS_OVER_MOST;
-      rs_prop_mix((mx > 1.0) ? wb : 1.0, src, dst);
-    }
+    /* The other modes mix nothing: `rs_prop_lay` lays them. */
+  }
+  else if (hit_i == 0u)
+  {
+    double mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
+    mx = (dst[2] > mx) ? dst[2] : mx;
+    const double blend_sh = RS_OVER_LEAST + (RS_OVER_SHARE * rs_prop_share(cb, pn));
+    const double wb = (blend_sh < RS_OVER_MOST) ? blend_sh : RS_OVER_MOST;
+    rs_prop_mix((mx > 1.0) ? wb : 1.0, src, dst);
   }
   else
   {
-    /* The other modes mix nothing: `rs_prop_lay` lays them. */
+    /* Hit already. */
   }
 }
 
@@ -120,34 +125,31 @@ void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_r
                      int mode, const uint8_t *restrict cells, const uint8_t *restrict hits,
                      double *restrict ink, int width, int height)
 {
-  if ((width > 0) && (height > 0))
+  const size_t fine_w = (size_t)width * 2u;
+  const size_t stride3 = (is_3d != 0) ? 3u : 0u;
+  const bool   mixed = (mode == RS_MODE_OVER) || (mode == RS_MODE_BLEND);
+  for (int cy = 0; cy < height; cy++)
   {
-    const size_t fine_w = (size_t)width * 2u;
-    const size_t stride3 = (is_3d != 0) ? 3u : 0u;
-    const bool   mixed = (mode == 1) || (mode == 4);
-    for (int cy = 0; cy < height; cy++)
+    const uint8_t *restrict r0 = &dots[((size_t)cy * 4u) * fine_w];
+    const size_t            row_off = (size_t)cy * (size_t)width;
+    for (int cx0 = 0; cx0 < width; cx0 += 16)
     {
-      const uint8_t *restrict r0 = &dots[((size_t)cy * 4u) * fine_w];
-      const size_t            row_off = (size_t)cy * (size_t)width;
-      for (int cx0 = 0; cx0 < width; cx0 += 16)
+      const int end = ((cx0 + 16) < width) ? (cx0 + 16) : width;
+      if (rs_prop_blk(&r0[(size_t)cx0 * 2u], fine_w, (end - cx0) * 2) == 0u)
       {
-        const int end = ((cx0 + 16) < width) ? (cx0 + 16) : width;
-        if (rs_prop_blk(&r0[(size_t)cx0 * 2u], fine_w, (end - cx0) * 2) == 0u)
-        {
-          continue;
-        }
-        if (!mixed)
-        {
-          rs_prop_lay(r0, fine_w, cx0, end, &hits[row_off], (mode == 2) ? 0u : 255u, &prop_rgb[row_off * stride3],
-                      stride3, &ink[row_off * 3u]);
-          continue;
-        }
-        for (int cx = cx0; cx < end; cx++)
-        {
-          const size_t idx = row_off + (size_t)cx;
-          const int    pn = rs_prop_lit(&r0[(size_t)cx * 2u], fine_w);
-          rs_prop_cell(mode, cells[idx], hits[idx], pn, &prop_rgb[idx * stride3], &ink[idx * 3u]);
-        }
+        continue;
+      }
+      if (!mixed)
+      {
+        rs_prop_lay(r0, fine_w, cx0, end, &hits[row_off], (mode == RS_MODE_ALONE) ? 0u : 255u, &prop_rgb[row_off * stride3],
+                    stride3, &ink[row_off * 3u]);
+        continue;
+      }
+      for (int cx = cx0; cx < end; cx++)
+      {
+        const size_t idx = row_off + (size_t)cx;
+        const int    pn = rs_prop_lit(&r0[(size_t)cx * 2u], fine_w);
+        rs_prop_cell(mode, cells[idx], hits[idx], pn, &prop_rgb[idx * stride3], &ink[idx * 3u]);
       }
     }
   }

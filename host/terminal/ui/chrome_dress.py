@@ -47,7 +47,7 @@ def put(rows, r, c, text, style):
     at = c
     for g, w in items:
         row.put[at] = (g, style)
-        if w == 2:
+        if w == hud_locale.WIDE_CELLS:
             row.put[at + 1] = ('', style)
         at += w
     return True
@@ -110,8 +110,8 @@ def _bracketed(rows, box, locked, badge, beat, *, ink, tick, t, reserve=0):
         put(rows, top, left + 3, locked, ink)
     if right - left > LOCK_BADGE_W:
         put(rows, top, right - len(badge) - 2, badge, tick)
-        if right - left > LOCK_BEAT_W:
-            put(rows, top, right - len(badge) - 4, *beat)
+    if right - left > max(LOCK_BADGE_W, LOCK_BEAT_W):
+        put(rows, top, right - len(badge) - 4, *beat)
     for c in range(left + 10, right - 6, 10):
         if top > 0 or c >= reserve:
             put(rows, top, c, '\u2575', tick)
@@ -149,10 +149,11 @@ def _footed(rows, box, tick):
 def _bezelled(rows, tick, reserve=0):
     """The glass bezel's registration ticks in a large drawing's extreme corners."""
     height, width = len(rows), len(rows[0].text)
-    if height >= BEZEL_H and width >= BEZEL_W:
-        for r, c in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
-            if r > 0 or c >= reserve:
-                put(rows, r, c, '\u00b7', tick)
+    if not (height >= BEZEL_H and width >= BEZEL_W):
+        return
+    for r, c in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
+        if r > 0 or c >= reserve:
+            put(rows, r, c, '\u00b7', tick)
 
 
 def _bus(t, told):

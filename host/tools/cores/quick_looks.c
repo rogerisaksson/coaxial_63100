@@ -6,27 +6,28 @@
 
 #include <stdbool.h>
 
+/* An array's elements, its lengths' product. */
+static Py_ssize_t elements(const PyArrayObject_fields *a)
+{
+  Py_ssize_t held = 1;
+
+  for (int d = 0; d < a->nd; d++)
+  {
+    held *= a->dimensions[d];
+  }
+  return held;
+}
+
 /* A float64 array in C's order of `count` elements, written to where `written`: its fields, NULL where `o` is none. */
 static const PyArrayObject_fields *plain(PyObject *o, int type_num, Py_ssize_t count, bool written)
 {
-  const PyArrayObject_fields *out = NULL;
+  const PyArrayObject_fields *a = quick_arr_fields(o);
+  const bool                  is = (quick_ndarray != NULL) && (Py_TYPE(o) == quick_ndarray)
+                                   && ((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && (a->descr->type_num == type_num)
+                                   && PyArray_ISNBO(a->descr->byteorder) && (elements(a) == count)
+                                   && (!written || ((a->flags & NPY_ARRAY_WRITEABLE) != 0));
 
-  if ((quick_ndarray != NULL) && (Py_TYPE(o) == quick_ndarray))
-  {
-    const PyArrayObject_fields *a = quick_arr_fields(o);
-    Py_ssize_t                  held = 1;
-    for (int d = 0; d < a->nd; d++)
-    {
-      held *= a->dimensions[d];
-    }
-    if (((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && (a->descr->type_num == type_num)
-        && PyArray_ISNBO(a->descr->byteorder) && (held == count)
-        && (!written || ((a->flags & NPY_ARRAY_WRITEABLE) != 0)))
-    {
-      out = a;
-    }
-  }
-  return out;
+  return is ? a : NULL;
 }
 
 /* The three floats of the tuple `t` into `dst`: whether it is a tuple of three floats, no other. */
@@ -90,6 +91,47 @@ static bool stacked_row(PyObject *p, Py_ssize_t k, const looks_rows_t *s)
   return ok;
 }
 
+/* The looks' things into the five arrays' rows: their kinds, a list; None where a thing is no such box. */
+static PyObject *looks_rows(const PyArrayObject_fields *c, const PyArrayObject_fields *h, const PyArrayObject_fields *t,
+                            const PyArrayObject_fields *i, const PyArrayObject_fields *f, Py_ssize_t count,
+                            PyObject *const *args)
+{
+  PyObject *out = Py_None;
+  const looks_rows_t s = {(double *)(void *)c->data, (double *)(void *)h->data, (double *)(void *)t->data,
+                     (int64_t *)(void *)i->data, (double *)(void *)f->data};
+  bool          ok = true;
+  for (Py_ssize_t k = 0; ok && (k < count); k++)
+  {
+    ok = stacked_row(PyList_GET_ITEM(args[0], k), k, &s);
+  }
+  if (ok)
+  {
+    out = PyList_New(count);
+    for (Py_ssize_t k = 0; (out != NULL) && (k < count); k++)
+    {
+      PyList_SET_ITEM(out, k, Py_NewRef(PyTuple_GET_ITEM(PyList_GET_ITEM(args[0], k), 0)));
+    }
+  }
+  return out;
+}
+
+/* looks_stacked's arrays held and filled: the kinds, None where an array is no such array or a thing no such box. */
+static PyObject *looks_kinds(PyObject *const *args)
+{
+  PyObject                    *out = Py_None;
+  const Py_ssize_t            count = PyList_GET_SIZE(args[0]);
+  const PyArrayObject_fields *c = plain(args[1], (int)NPY_DOUBLE, count * 3, true);
+  const PyArrayObject_fields *h = plain(args[2], (int)NPY_DOUBLE, count * 3, true);
+  const PyArrayObject_fields *t = plain(args[3], (int)NPY_DOUBLE, count * 9, true);
+  const PyArrayObject_fields *i = plain(args[4], (int)NPY_INT64, count, true);
+  const PyArrayObject_fields *f = plain(args[5], (int)NPY_DOUBLE, count, true);
+  if ((c != NULL) && (h != NULL) && (t != NULL) && (i != NULL) && (f != NULL))
+  {
+    out = looks_rows(c, h, t, i, f, count, args);
+  }
+  return out;
+}
+
 /* looks_stacked(looks, centre, half, turn, ids, clear): the list `looks`' things into the arrays - (n, 3), (n, 3) and
  * (n, 3, 3) float64, (n,) int64 and float64 - and their kinds, a list; None where a thing is no such box or an array
  * no such array: Python's own way then, the arrays' contents nothing. */
@@ -100,30 +142,7 @@ PyObject *quick_looks_stacked(PyObject *self, PyObject *const *args, Py_ssize_t 
   (void)self;
   if ((n == 6) && (PyList_CheckExact(args[0]) != 0))
   {
-    const Py_ssize_t            count = PyList_GET_SIZE(args[0]);
-    const PyArrayObject_fields *c = plain(args[1], (int)NPY_DOUBLE, count * 3, true);
-    const PyArrayObject_fields *h = plain(args[2], (int)NPY_DOUBLE, count * 3, true);
-    const PyArrayObject_fields *t = plain(args[3], (int)NPY_DOUBLE, count * 9, true);
-    const PyArrayObject_fields *i = plain(args[4], (int)NPY_INT64, count, true);
-    const PyArrayObject_fields *f = plain(args[5], (int)NPY_DOUBLE, count, true);
-    if ((c != NULL) && (h != NULL) && (t != NULL) && (i != NULL) && (f != NULL))
-    {
-      const looks_rows_t s = {(double *)(void *)c->data, (double *)(void *)h->data, (double *)(void *)t->data,
-                         (int64_t *)(void *)i->data, (double *)(void *)f->data};
-      bool          ok = true;
-      for (Py_ssize_t k = 0; ok && (k < count); k++)
-      {
-        ok = stacked_row(PyList_GET_ITEM(args[0], k), k, &s);
-      }
-      if (ok)
-      {
-        out = PyList_New(count);
-        for (Py_ssize_t k = 0; (out != NULL) && (k < count); k++)
-        {
-          PyList_SET_ITEM(out, k, Py_NewRef(PyTuple_GET_ITEM(PyList_GET_ITEM(args[0], k), 0)));
-        }
-      }
-    }
+    out = looks_kinds(args);
   }
   return out;
 }
@@ -221,6 +240,55 @@ static PyObject *thing(const looks_boxes_t *b, Py_ssize_t k, bool *miss)
   return out;
 }
 
+/* The `count` things of the parts, a tuple each in a list: None where a part's is none, NULL on an error. */
+static PyObject *things_made(PyObject *const *args, Py_ssize_t n, const PyArrayObject_fields *c,
+                             const PyArrayObject_fields *h, const PyArrayObject_fields *t, Py_ssize_t count)
+{
+  const looks_boxes_t b = {{args[0], args[4], args[5], args[6]}, (n == 8) ? args[7] : NULL,
+                     (const double *)(const void *)c->data, (const double *)(const void *)h->data,
+                     (const double *)(const void *)t->data};
+  bool          miss = false;
+  PyObject *out = PyList_New(count);
+
+  for (Py_ssize_t k = 0; (out != NULL) && (k < count); k++)
+  {
+    PyObject *row = thing(&b, k, &miss);
+    if (row != NULL)
+    {
+      PyList_SET_ITEM(out, k, row);
+    }
+    else
+    {
+      Py_CLEAR(out);
+    }
+  }
+  if ((out == NULL) && miss)
+  {
+    out = Py_None;
+  }
+  return out;
+}
+
+/* things_laid's parts held, and their things made: None where a part is no such list or array. */
+static PyObject *things_listed(PyObject *const *args, Py_ssize_t n)
+{
+  PyObject                    *out = Py_None;
+  const Py_ssize_t            count = PyList_GET_SIZE(args[0]);
+  const PyArrayObject_fields *c = plain(args[1], (int)NPY_DOUBLE, count * 3, false);
+  const PyArrayObject_fields *h = plain(args[2], (int)NPY_DOUBLE, count * 3, false);
+  const PyArrayObject_fields *t = plain(args[3], (int)NPY_DOUBLE, count * 9, false);
+  bool                        ok = (c != NULL) && (h != NULL) && (t != NULL);
+  for (Py_ssize_t a = 4; ok && (a < n); a++)
+  {
+    ok = (PyList_CheckExact(args[a]) != 0) && (PyList_GET_SIZE(args[a]) == count);
+  }
+  if (ok)
+  {
+    out = things_made(args, n, c, h, t, count);
+  }
+  return out;
+}
+
 /* things_laid(kinds, centre, half, turn, slots, clears, swells[, vels]): `registry.boxed`'s parts as a list of things,
  * a tuple each, their numbers Python's floats; None where a part is no list of their count or no such array, or a
  * floor velocity no tuple of floats: Python's own way then. */
@@ -231,39 +299,7 @@ PyObject *quick_things_laid(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (((n == 7) || (n == 8)) && (PyList_CheckExact(args[0]) != 0))
   {
-    const Py_ssize_t            count = PyList_GET_SIZE(args[0]);
-    const PyArrayObject_fields *c = plain(args[1], (int)NPY_DOUBLE, count * 3, false);
-    const PyArrayObject_fields *h = plain(args[2], (int)NPY_DOUBLE, count * 3, false);
-    const PyArrayObject_fields *t = plain(args[3], (int)NPY_DOUBLE, count * 9, false);
-    bool                        ok = (c != NULL) && (h != NULL) && (t != NULL);
-    for (Py_ssize_t a = 4; ok && (a < n); a++)
-    {
-      ok = (PyList_CheckExact(args[a]) != 0) && (PyList_GET_SIZE(args[a]) == count);
-    }
-    if (ok)
-    {
-      const looks_boxes_t b = {{args[0], args[4], args[5], args[6]}, (n == 8) ? args[7] : NULL,
-                         (const double *)(const void *)c->data, (const double *)(const void *)h->data,
-                         (const double *)(const void *)t->data};
-      bool          miss = false;
-      out = PyList_New(count);
-      for (Py_ssize_t k = 0; (out != NULL) && (k < count); k++)
-      {
-        PyObject *row = thing(&b, k, &miss);
-        if (row != NULL)
-        {
-          PyList_SET_ITEM(out, k, row);
-        }
-        else
-        {
-          Py_CLEAR(out);
-        }
-      }
-      if ((out == NULL) && miss)
-      {
-        out = Py_None;
-      }
-    }
+    out = things_listed(args, n);
   }
   return out;
 }
@@ -424,6 +460,36 @@ static PyObject *boxed_laid(const looks_map_t *m, PyObject *kinds, const PyArray
   return out;
 }
 
+/* map_boxed's fields held, and the boxes of the slots taken laid: None where a field is no such array. */
+static PyObject *map_boxes(PyObject *const *args)
+{
+  /* what a slot's field takes, doubles: its hypotenuse, on, salience, shown, swell, its velocity, moving, clear, its
+   * centre, its half sizes and its turn */
+  static const Py_ssize_t BOXED_WIDTHS[BOXED_FIELDS] = {1, 1, 1, 1, 1, 3, 1, 1, 3, 3, 9};
+
+  PyObject                    *out = Py_None;
+  const Py_ssize_t            slots = PyList_GET_SIZE(args[0]);
+  const PyArrayObject_fields *a[BOXED_FIELDS];
+  bool                        ok = true;
+  for (Py_ssize_t f = 0; f < BOXED_FIELDS; f++)
+  {
+    a[f] = plain(args[f + 3], (int)NPY_DOUBLE, slots * BOXED_WIDTHS[f], false);
+    ok = ok && (a[f] != NULL);
+  }
+  if (ok)
+  {
+    const looks_map_t      m = {(const double *)(const void *)a[1]->data, (const double *)(const void *)a[2]->data,
+                          (const double *)(const void *)a[3]->data, (const double *)(const void *)a[4]->data,
+                          (const double *)(const void *)a[5]->data, (const double *)(const void *)a[6]->data,
+                          (const double *)(const void *)a[7]->data, (const double *)(const void *)a[0]->data,
+                          PyFloat_AS_DOUBLE(args[1]), PyFloat_AS_DOUBLE(args[2])};
+    Py_ssize_t       taken[LOOKS_SLOTS];
+    const Py_ssize_t count = boxed_taken(&m, args[0], slots, taken);
+    out = (count >= 0) ? boxed_laid(&m, args[0], a, taken, count) : Py_None;
+  }
+  return out;
+}
+
 /* map_boxed(kinds, least, look_s, hyp, on, salience, shown, swell, vel, moving, clear, centre, half, turn): the map's
  * boxes as `registry.boxed_twin` lays them - (kinds, centres, half sizes, turns, slots, clears, swells, floor
  * velocities) of the slots on at `least` salience -, `hyp` each slot's floor speed; None where a field is no float64
@@ -436,29 +502,7 @@ PyObject *quick_map_boxed(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if ((n == BOXED_ARGS) && (PyList_CheckExact(args[0]) != 0) && (PyFloat_CheckExact(args[1]) != 0)
       && (PyFloat_CheckExact(args[2]) != 0) && (PyList_GET_SIZE(args[0]) <= LOOKS_SLOTS))
   {
-    const Py_ssize_t            slots = PyList_GET_SIZE(args[0]);
-    const PyArrayObject_fields *a[BOXED_FIELDS];
-    bool                        ok = true;
-    for (Py_ssize_t f = 0; f < BOXED_FIELDS; f++)
-    {
-      const Py_ssize_t width = ((f == 5) || (f == 8) || (f == 9)) ? 3 : ((f == 10) ? 9 : 1);
-      a[f] = plain(args[f + 3], (int)NPY_DOUBLE, slots * width, false);
-      ok = ok && (a[f] != NULL);
-    }
-    if (ok)
-    {
-      const looks_map_t      m = {(const double *)(const void *)a[1]->data, (const double *)(const void *)a[2]->data,
-                            (const double *)(const void *)a[3]->data, (const double *)(const void *)a[4]->data,
-                            (const double *)(const void *)a[5]->data, (const double *)(const void *)a[6]->data,
-                            (const double *)(const void *)a[7]->data, (const double *)(const void *)a[0]->data,
-                            PyFloat_AS_DOUBLE(args[1]), PyFloat_AS_DOUBLE(args[2])};
-      Py_ssize_t       taken[LOOKS_SLOTS];
-      const Py_ssize_t count = boxed_taken(&m, args[0], slots, taken);
-      if (count >= 0)
-      {
-        out = boxed_laid(&m, args[0], a, taken, count);
-      }
-    }
+    out = map_boxes(args);
   }
   return out;
 }

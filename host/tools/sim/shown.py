@@ -276,18 +276,19 @@ def held(body):
     (`lit.UNDER`), all. Told once a body."""
     bid = id(body)
     hit = _WORN.get(bid)
-    if hit is None or hit[0] is not body:
-        from coaxial.graphics import lit, plated
-        inks = body.dense[3]
-        cloth = (inks & lit.WOVEN) > 0
-        worn = cloth & ((inks & lit.UNDER) > 0)
-        for name, (lo, hi), told in _held(body, {}, {'cloth': cloth}):
-            if not cloth[lo] and name not in plated.WORN:
-                within, _past, edge, _beyond = told['cloth']
-                worn[lo:hi] = within | edge
-        if len(_WORN) >= 16:
-            _WORN.clear()
-        hit = _WORN[bid] = (body, worn)
+    if hit is not None and hit[0] is body:
+        return hit[1]
+    from coaxial.graphics import lit, plated
+    inks = body.dense[3]
+    cloth = (inks & lit.WOVEN) > 0
+    worn = cloth & ((inks & lit.UNDER) > 0)
+    for name, (lo, hi), told in _held(body, {}, {'cloth': cloth}):
+        if not cloth[lo] and name not in plated.WORN:
+            within, _past, edge, _beyond = told['cloth']
+            worn[lo:hi] = within | edge
+    if len(_WORN) >= 16:
+        _WORN.clear()
+    hit = _WORN[bid] = (body, worn)
     return hit[1]
 
 

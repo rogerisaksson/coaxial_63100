@@ -211,6 +211,23 @@ class Live:
         self._passed.wait(1.0)              # one pass in: the bus holds a reading
         return self
 
+    def _chunk_played(self, chunk, loop):
+        """A chunk played out: how long it waited, its alarms watched, and the wait for the next begun."""
+        sent, seq = chunk
+        self.waits.append(self._clock() - sent)
+        if len(self.waits) > 256:
+            del self.waits[:-50]
+        self.status, self.reason = 'running', None
+        try:
+            seq.play(loop, watch=self._alarmed)
+        finally:
+            self._alarmed()
+        self.played += 1
+        with self._cond:
+            self._idle = self._clock()
+            self._until = 0.0
+            self._cond.notify_all()
+
     def _play(self):
         loop = self.machine.loop
         with self._lock:
@@ -222,20 +239,7 @@ class Live:
                     if chunk is not None:
                         self._until = self._clock() + chunk[1].seconds()
                 if chunk is not None:
-                    sent, seq = chunk
-                    self.waits.append(self._clock() - sent)
-                    if len(self.waits) > 256:
-                        del self.waits[:-50]
-                    self.status, self.reason = 'running', None
-                    try:
-                        seq.play(loop, watch=self._alarmed)
-                    finally:
-                        self._alarmed()
-                    self.played += 1
-                    with self._cond:
-                        self._idle = self._clock()
-                        self._until = 0.0
-                        self._cond.notify_all()
+                    self._chunk_played(chunk, loop)
                     continue
                 loop.run(loop.pause, watch=self._limits)
                 with self._lock:

@@ -91,25 +91,24 @@ static size_t do_read_bits(mb_slave_t *s, mb_table_t table, uint8_t fc,
     ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
 
+  const uint16_t items = (ex == MB_EX_NONE) ? qty : 0U;
+
   if (ex == MB_EX_NONE)
   {
-    uint16_t i = 0U;
-
     rsp[0] = fc;
     rsp[1] = nbytes;
     (void)memset(&rsp[2], 0, nbytes);
-    while ((ex == MB_EX_NONE) && (i < qty))
-    {
-      bool bit = false;
+  }
+  for (uint16_t i = 0U; (i < items) && (ex == MB_EX_NONE); i++)
+  {
+    bool bit = false;
 
-      ex = s->model->read_bit(s->model->ctx, table, (uint16_t)(addr + i), &bit);
-      if ((ex == MB_EX_NONE) && bit)
-      {
-        /* Bits pack LSB-first within each byte: the item at the starting
-           address is bit 0 of the first data byte. */
-        rsp[2U + (i / 8U)] |= (uint8_t)(1U << (i % 8U));
-      }
-      i++;
+    ex = s->model->read_bit(s->model->ctx, table, (uint16_t)(addr + i), &bit);
+    if ((ex == MB_EX_NONE) && bit)
+    {
+      /* Bits pack LSB-first within each byte: the item at the starting
+         address is bit 0 of the first data byte. */
+      rsp[2U + (i / 8U)] |= (uint8_t)(1U << (i % 8U));
     }
   }
 
@@ -143,22 +142,21 @@ static size_t do_read_regs(mb_slave_t *s, mb_table_t table, uint8_t fc,
     ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
 
+  const uint16_t items = (ex == MB_EX_NONE) ? qty : 0U;
+
   if (ex == MB_EX_NONE)
   {
-    uint16_t i = 0U;
-
     rsp[0] = fc;
     rsp[1] = (uint8_t)(qty * 2U);
-    while ((ex == MB_EX_NONE) && (i < qty))
-    {
-      uint16_t v = 0U;
+  }
+  for (uint16_t i = 0U; (i < items) && (ex == MB_EX_NONE); i++)
+  {
+    uint16_t v = 0U;
 
-      ex = s->model->read_reg(s->model->ctx, table, (uint16_t)(addr + i), &v);
-      if (ex == MB_EX_NONE)
-      {
-        wr_u16(&rsp[2U + (i * 2U)], v);
-      }
-      i++;
+    ex = s->model->read_reg(s->model->ctx, table, (uint16_t)(addr + i), &v);
+    if (ex == MB_EX_NONE)
+    {
+      wr_u16(&rsp[2U + (i * 2U)], v);
     }
   }
 
@@ -416,42 +414,33 @@ static size_t do_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t req_l
 
 static size_t do_report_server_id(mb_slave_t *s, uint8_t *rsp, size_t rsp_cap)
 {
+  const bool told = s->model->server_id != NULL;
+  uint8_t run = 0xFFU;
+  const char *id = told ? s->model->server_id(s->model->ctx, &run) : NULL;
   size_t n;
 
-  if (s->model->server_id == NULL)
+  if (!told)
   {
     n = make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_ILLEGAL_FUNCTION);
   }
+  else if (id == NULL)
+  {
+    n = make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_SERVER_DEVICE_FAILURE);
+  }
   else
   {
-    uint8_t run = 0xFFU;
-    const char *id = s->model->server_id(s->model->ctx, &run);
+    size_t idlen = strlen(id);
 
-    if (id == NULL)
-    {
-      n = make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_SERVER_DEVICE_FAILURE);
-    }
-    else
-    {
-      size_t idlen = strlen(id);
+    /* Layout is fc, byte count, run indicator, then the id. */
+    const size_t room = (rsp_cap > MB_SERVER_ID_HEAD) ? (rsp_cap - MB_SERVER_ID_HEAD) : 0U;
+    idlen = (idlen > room) ? room : idlen;
+    idlen = (idlen > MB_SERVER_ID_MAX) ? MB_SERVER_ID_MAX : idlen;
 
-      /* Layout is fc, byte count, run indicator, then the id. */
-      const size_t room = (rsp_cap > MB_SERVER_ID_HEAD) ? (rsp_cap - MB_SERVER_ID_HEAD) : 0U;
-      if (idlen > room)
-      {
-        idlen = room;
-      }
-      if (idlen > MB_SERVER_ID_MAX)
-      {
-        idlen = MB_SERVER_ID_MAX;
-      }
-
-      rsp[0] = MB_FC_REPORT_SERVER_ID;
-      rsp[1] = (uint8_t)(1U + idlen);
-      rsp[2] = run;
-      (void)memcpy(&rsp[MB_SERVER_ID_HEAD], id, idlen);
-      n = MB_SERVER_ID_HEAD + idlen;
-    }
+    rsp[0] = MB_FC_REPORT_SERVER_ID;
+    rsp[1] = (uint8_t)(1U + idlen);
+    rsp[2] = run;
+    (void)memcpy(&rsp[MB_SERVER_ID_HEAD], id, idlen);
+    n = MB_SERVER_ID_HEAD + idlen;
   }
   return n;
 }
@@ -614,34 +603,32 @@ void mb_slave_init(mb_slave_t *slave, const mb_data_model_t *model)
 size_t mb_slave_execute(mb_slave_t *slave, const uint8_t *req, size_t req_len,
                         uint8_t *rsp, size_t rsp_cap)
 {
-  size_t n = 0U;
+  const bool          asked = (slave != NULL) && (slave->model != NULL) && (req_len >= 1U) && (rsp_cap >= 5U);
+  const uint8_t       fc = asked ? req[0] : 0U;
+  const mb_fc_desc_t *d = asked ? fc_find(fc) : NULL;
+  size_t              n = 0U;
 
-  if ((slave != NULL) && (slave->model != NULL) && (req_len >= 1U) && (rsp_cap >= 5U))
+  if (!asked)
   {
-    const uint8_t           fc = req[0];
-    const mb_fc_desc_t     *d  = fc_find(fc);
-
-    if (d == NULL)
-    {
-      if (fc_is_user_defined(fc) && (slave->model->user_function != NULL))
-      {
-        n = run_user_function(slave, fc, req, req_len, rsp, rsp_cap);
-      }
-      else
-      {
-        /* Intelligible, but not something this server can do. */
-        n = make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
-      }
-    }
-    else if ((req_len >= (size_t)d->len_min)
-             && ((d->len_exact == 0U) || (req_len == (size_t)d->len_exact)))
-    {
-      n = d->fn(slave, req, req_len, rsp, rsp_cap);
-    }
-    else
-    {
-      /* Short of its function's PDU, or not its exact length. */
-    }
+    /* No request, or no room for an answer. */
+  }
+  else if ((d == NULL) && fc_is_user_defined(fc) && (slave->model->user_function != NULL))
+  {
+    n = run_user_function(slave, fc, req, req_len, rsp, rsp_cap);
+  }
+  else if (d == NULL)
+  {
+    /* Intelligible, but not something this server can do. */
+    n = make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
+  }
+  else if ((req_len >= (size_t)d->len_min)
+           && ((d->len_exact == 0U) || (req_len == (size_t)d->len_exact)))
+  {
+    n = d->fn(slave, req, req_len, rsp, rsp_cap);
+  }
+  else
+  {
+    /* Short of its function's PDU, or not its exact length. */
   }
   return n;
 }

@@ -157,11 +157,10 @@ def cycle_motor(rig, origin, on_s, off_s, amps=None):
         on = (clock.now() - began) % (on_s + off_s) < on_s
         if on and held['step'] is None:
             held['step'] = turn_motor(rig, origin, amps, LOAD_HZ)
-        elif not on and held['step'] is not None:
-            # Stopped, or asked again the next sample: forgotten on a stop that did not take,
-            # the drive ran on and refused the next on-phase's source every sample.
-            if not stop_motor(rig)[0][1].startswith('FAILED'):
-                held['step'] = None
+        # Stopped, or asked again the next sample: forgotten on a stop that did not take,
+        # the drive ran on and refused the next on-phase's source every sample.
+        elif not on and held['step'] is not None and not stop_motor(rig)[0][1].startswith('FAILED'):
+            held['step'] = None
         if on and held['step'] is not None:
             held['step']()
     return step

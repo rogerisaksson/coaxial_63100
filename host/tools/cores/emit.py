@@ -28,7 +28,7 @@ import numpy as np
 
 from tools.cores import framed
 from tools.cores.layout import blocks, cstrides, fused, lay, leaves, same_ref
-from tools.cores.orders import letters, ordered
+from tools.cores.orders import PAIR, letters, ordered
 from tools.cores.trace import Ref, Untraced
 from tools.cores.trace_reduce import lit, reduced
 
@@ -217,7 +217,7 @@ def _summed(terms, order):
     while t < J:
         lanes = [add(lanes[k], terms[t + k]) if t + k < J else '(%s + 0.0)' % lanes[k] for k in range(v)]
         t += v
-    return '(%s + %s)' % (lanes[0], lanes[1]) if v == 2 else '((%s + %s) + (%s + %s))' % (
+    return '(%s + %s)' % (lanes[0], lanes[1]) if v == PAIR else '((%s + %s) + (%s + %s))' % (
         lanes[0], lanes[2], lanes[1], lanes[3])
 
 
@@ -263,11 +263,12 @@ def _elementwise(w, _prog, st):
     """Each element of its tree: refused where it reads what it writes but at another element."""
     written = None
     for leaf in leaves(st.args):
-        if leaf[1].buffer is st.out.buffer and not same_ref(leaf[1], st.out):
-            written = st.out.addresses() if written is None else written
-            read = leaf[1].addresses()
-            if np.isin(read, written).any() and not np.array_equal(read, written):
-                raise Untraced('an elementwise write over what it reads, elsewhere in it (%s)' % st.where)
+        if leaf[1].buffer is not st.out.buffer or same_ref(leaf[1], st.out):
+            continue
+        written = st.out.addresses() if written is None else written
+        read = leaf[1].addresses()
+        if np.isin(read, written).any() and not np.array_equal(read, written):
+            raise Untraced('an elementwise write over what it reads, elsewhere in it (%s)' % st.where)
     return w.loops(st.out.shape, lambda idx: ['%s = %s;' % (w.ref(st.out, idx), _tree(w, st.args, idx))])
 
 
@@ -300,14 +301,16 @@ def _called(w, prog, st):
     for kind in kinds:
         if kind[0] in ('model', 'data'):
             args.append(kind[0])
-        elif kind[0] == 'null':
+            continue
+        if kind[0] == 'null':
             args.append('NULL')
-        elif kind[0] == 'int':
+            continue
+        if kind[0] == 'int':
             args.append('%d' % kind[1])
-        else:
-            if kind[1].buffer.role == 'in' and not kind[2]:
-                raise Untraced('%s writes the robot\'s input (%s)' % (name, st.where))
-            args.append(w.pointer(kind[1]))
+            continue
+        if kind[1].buffer.role == 'in' and not kind[2]:
+            raise Untraced('%s writes the robot\'s input (%s)' % (name, st.where))
+        args.append(w.pointer(kind[1]))
     return ['  ((%s_t)call[%d])(%s);' % (name, [c[0] for c in prog.calls].index(name), ', '.join(args))]
 
 
@@ -376,11 +379,10 @@ def c(prog, name, orders=None, batch=False) -> tuple[str | tuple[str, ...], dict
     w = Writer(laid)
     w.given = list(orders) if orders is not None else None
     _laid_body(w, prog, statements, laid)
-    if batch:
-        if any(b.root.shape[:1] != (1,) for b in prog.ins) or any(r.shape[:1] != (1,) for r in prog.outs):
-            raise Untraced('a batch of one state: every input and output its first axis 1')
-        if prog.externs or prog.calls:
-            raise Untraced('a batch of states on memory of one: externs, MuJoCo')
+    if batch and (any(b.root.shape[:1] != (1,) for b in prog.ins) or any(r.shape[:1] != (1,) for r in prog.outs)):
+        raise Untraced('a batch of one state: every input and output its first axis 1')
+    if batch and (prog.externs or prog.calls):
+        raise Untraced('a batch of states on memory of one: externs, MuJoCo')
     ins, outs = blocks([b.root.shape for b in prog.ins]), blocks([r.shape for r in prog.outs])
     info = {'laid': laid, 'doubles': top, 'orders': w.found, 'ins': ins, 'outs': outs, 'solves': solves}
     if len(w.units) > framed.PART:

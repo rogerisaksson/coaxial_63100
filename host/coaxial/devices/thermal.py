@@ -359,12 +359,13 @@ class Thermal(Device, ThermalControl, device=protocol.DEVICE_THERMAL):
         STABLE when both its reads were - the one before the first counted whole, the room moved
         61 s after STABLE where it is earned at 100."""
         now = self.state()['seconds']
+        stop = False
         if room['tour']:
             room['earned_s'], stop = rooms.step(
                 room['earned_s'], stable and room.get('stable', False), now - room['read_s'],
                 now - room['since_s'], room['situation'])
-            if stop:
-                room = self._lay('tour')
+        if stop:
+            room = self._lay('tour')
         room['read_s'], room['stable'] = now, stable
         return self.truth()
 

@@ -18,7 +18,7 @@ SOURCES = [os.path.join(REPO, 'mppi', 'src', 'mppi_plane.c'), os.path.join(HERE,
            os.path.join(HERE, 'mppi_pool.c')]
 #: The headers the rollout's text is laid after for the card, in comms/inc and mppi/inc.
 UNITS_H, MPPI_H = 'board_units.h', 'mppi.h'
-INCLUDES = [os.path.join(REPO, 'mppi', 'inc'), os.path.join(REPO, 'comms', 'inc'), os.path.join(REPO, 'wbc', 'inc')]
+INCLUDES = [os.path.join(REPO, folder, 'inc') for folder in ('mppi', 'comms', 'wbc', 'world')]
 #: mppi_plane_costs's loop on the card, a batch of more skimmed points than contacts refused as on the CPU (its
 #: costs as they were). The source's text goes to NVRTC whole: cupy keys its cache on the text, so an `#include`
 #: of the file would run a stale build after an edit.

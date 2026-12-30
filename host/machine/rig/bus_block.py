@@ -45,17 +45,21 @@ class Block:
     hold: Any
     gains: Any
 
+    def _joined(self, name):
+        """The block another process made, its own to unlink."""
+        try:
+            self.shm = shared_memory.SharedMemory(name=name, track=False)
+        except TypeError:                 # before 3.13: unregistered by hand, or the
+            self.shm = shared_memory.SharedMemory(name=name)   # tracker unlinks at exit
+            if os.name != 'nt':
+                resource_tracker.unregister(self.shm._name, 'shared_memory')
+
     def __init__(self, joints, buses, name=None):
         size = 8 * sum(_count(c, joints, buses) for _, _, c in FIELDS)
         if name is None:
             self.shm = shared_memory.SharedMemory(create=True, size=size)
         else:
-            try:
-                self.shm = shared_memory.SharedMemory(name=name, track=False)
-            except TypeError:                 # before 3.13: unregistered by hand, or the
-                self.shm = shared_memory.SharedMemory(name=name)   # tracker unlinks at exit
-                if os.name != 'nt':
-                    resource_tracker.unregister(self.shm._name, 'shared_memory')
+            self._joined(name)
         self.name, self.owner = self.shm.name, name is None
         self.joints, self.buses, self.views = joints, buses, []
         self._closed = False

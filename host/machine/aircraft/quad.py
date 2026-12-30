@@ -301,11 +301,12 @@ class Sky:
         con = data.contact
         feet, mine, names, rubs = self._feet, self._mine, self._names, self._rubs
         for d_val, (a, b), place in zip(con.dist.tolist(), con.geom.tolist(), con.pos.tolist()):
-            if d_val <= 0.0 and (a in mine or b in mine):
-                if -d_val > feet.get((a, b) if a < b else (b, a), -1.0):
-                    return names[b if a in mine else a]
-                if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -RUB_S) >= RUB_S:
-                    self.scrapes.append((data.time, *self._rubbed(place)))
+            if not (d_val <= 0.0 and (a in mine or b in mine)):
+                continue
+            if -d_val > feet.get((a, b) if a < b else (b, a), -1.0):
+                return names[b if a in mine else a]
+            if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -RUB_S) >= RUB_S:
+                self.scrapes.append((data.time, *self._rubbed(place)))
         return None
 
     def _rubbed(self, place):

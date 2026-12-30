@@ -5,6 +5,7 @@
 #include "wbc.h"
 #include "wbc_solve.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -123,18 +124,6 @@ double wbc_shrunk(const double tau[WBC_DRIVEN], const double tau0[WBC_DRIVEN], c
   return (s < 0.0) ? 0.0 : s;
 }
 
-static void drive_of_link(int map[WBC_LINKS])
-{
-  for (int i = 0; i < WBC_LINKS; i++)
-  {
-    map[i] = -1;
-  }
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    map[wbc_driven[j]] = j;
-  }
-}
-
 /** Each drive's load as its boards carry it: a joint's own torque (N m), or a parallel pair's two
     motor currents (A) as common plus or less differential (machine.stack.shrunk.paired). */
 static void paired_vec(const double tau[WBC_DRIVEN], const int map[WBC_LINKS], double out[WBC_DRIVEN])
@@ -145,20 +134,15 @@ static void paired_vec(const double tau[WBC_DRIVEN], const int map[WBC_LINKS], d
   }
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    const int pair = wbc_pair[wbc_driven[j]];
+    const int o = wbc_rods_second(map, j);
 
-    if (pair > 0)
+    if (o >= 0)
     {
-      const int o = map[pair - 1];
+      const double a = tau[j] / wbc_kt[wbc_driven[j]];
+      const double c = tau[o] / wbc_kt[wbc_driven[o]];
 
-      if (o >= 0)
-      {
-        const double a = tau[j] / wbc_kt[wbc_driven[j]];
-        const double c = tau[o] / wbc_kt[wbc_driven[o]];
-
-        out[j] = a + c;
-        out[o] = a - c;
-      }
+      out[j] = a + c;
+      out[o] = a - c;
     }
   }
 }
@@ -173,21 +157,16 @@ static void paired_lim(const double limit[WBC_DRIVEN], const int map[WBC_LINKS],
   }
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    const int pair = wbc_pair[wbc_driven[j]];
+    const int o = wbc_rods_second(map, j);
 
-    if (pair > 0)
+    if (o >= 0)
     {
-      const int o = map[pair - 1];
+      const double tp = limit[j] / wbc_kt[wbc_driven[j]];
+      const double tr = limit[o] / wbc_kt[wbc_driven[o]];
+      const double top = ((tp > 0.0) && (tr > 0.0)) ? ((tp > tr) ? tp : tr) : 0.0;
 
-      if (o >= 0)
-      {
-        const double tp = limit[j] / wbc_kt[wbc_driven[j]];
-        const double tr = limit[o] / wbc_kt[wbc_driven[o]];
-        const double top = ((tp > 0.0) && (tr > 0.0)) ? ((tp > tr) ? tp : tr) : 0.0;
-
-        out[o] = top;
-        out[j] = top;
-      }
+      out[o] = top;
+      out[j] = top;
     }
   }
 }
@@ -242,6 +221,9 @@ static inline void unbiased(const wbc_body_t *restrict b, double s0, double *res
   }
 }
 
+/** Nothing asked of any drive: what a torque carried whole is shrunk toward. */
+static const double none[WBC_DRIVEN] = {0};
+
 typedef struct
 {
   double at[NU];
@@ -260,7 +242,6 @@ typedef struct
   double hi[WBC_DRIVEN];
   double t1[WBC_DRIVEN];
   double pt1[WBC_DRIVEN];
-  double z0[WBC_DRIVEN];
   int    map[WBC_LINKS];
 } shrunk_ws_t;
 
@@ -268,7 +249,7 @@ static void shrunk_prep(const wbc_body_t *restrict b, const wbc_wrench_t *restri
                         const double *restrict stance, const double *restrict whole, const double *restrict stood,
                         wbc_out_t *restrict out, shrunk_ws_t *restrict ws)
 {
-  drive_of_link(ws->map);
+  wbc_drive_of_link(ws->map);
   wbc_wrench_motion(w, whole, out->udot);
   wbc_wrench_torques(b, w, stance, whole, out->udot, ws->tau);
   wbc_wrench_motion(w, stood, out->udot);
@@ -284,19 +265,14 @@ static void shrunk_share_over(wbc_out_t *out, const int map[WBC_LINKS])
 {
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    const int pair = wbc_pair[wbc_driven[j]];
+    const int o = wbc_rods_second(map, j);
 
-    if (pair > 0)
+    if (o >= 0)
     {
-      const int o = map[pair - 1];
+      const int both = ((out->over[j] != 0) || (out->over[o] != 0)) ? 1 : 0;
 
-      if (o >= 0)
-      {
-        const int both = ((out->over[j] != 0) || (out->over[o] != 0)) ? 1 : 0;
-
-        out->over[o] = both;
-        out->over[j] = both;
-      }
+      out->over[o] = both;
+      out->over[j] = both;
     }
   }
 }
@@ -318,6 +294,33 @@ static inline void shrunk_carried(const wbc_body_t *restrict b, const wbc_wrench
 {
   wbc_wrench_torques(b, w, stance, ws->at, out->udot, ws->carried);
   unbiased(b, s0, ws->carried);
+}
+
+/** What the step comes to on the soles and the drives into `out`: the soles' wrenches at the answer, each drive's torque
+    inside its bounds, and whether the ask was past its clamp and by what share - before it was shrunk. */
+static inline void shrunk_told(const double *restrict stance, const shrunk_ws_t *restrict ws, wbc_out_t *restrict out)
+{
+  for (int k = 0; k < 2; k++)
+  {
+    for (int i = 0; i < 6; i++)
+    {
+      out->wrench[k][i] = stance[k] * ws->at[(6 * k) + i];
+    }
+    out->bears[k] = out->wrench[k][4];
+  }
+  for (int j = 0; j < WBC_DRIVEN; j++)
+  {
+    const int    ov_j = (fabs(ws->tau[j]) > (ws->clamps[j] * (1.0 + 1e-6))) ? 1 : 0;
+    const int    ov_m = (fabs(ws->ptau[j]) > (ws->pclamp[j] * (1.0 + 1e-6))) ? 1 : 0;
+    const double ld_j = fabs(ws->tau[j]) / ws->clamps[j];
+    const double ld_m = fabs(ws->ptau[j]) / ws->pclamp[j];
+
+    out->over[j] = (ov_j != 0) ? 1 : ov_m;
+    out->load[j] = (ld_m > ld_j) ? ld_m : ld_j;
+    out->tau[j] = (ws->carried[j] < ws->lo[j]) ? ws->lo[j]
+                  : ((ws->carried[j] > ws->hi[j]) ? ws->hi[j] : ws->carried[j]);
+  }
+  shrunk_share_over(out, ws->map);
 }
 
 /** The step's shrunk answer into `out`: the accelerations, the soles' wrenches, the drives'
@@ -346,16 +349,15 @@ void wbc_wrench_out(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t 
     {
       ws.t1[j] = ws.tau[j] + (s - 1.0) * (ws.tau[j] - ws.tau0[j]);
       ws.pt1[j] = ws.ptau[j] + (s - 1.0) * (ws.ptau[j] - ws.ptau0[j]);
-      ws.z0[j] = 0.0;
     }
-    s0 = shrunk_ratio(ws.t1, ws.z0, ws.nlimit, ws.limit, ws.pt1, ws.z0, ws.nplim, ws.plim);
+    s0 = shrunk_ratio(ws.t1, none, ws.nlimit, ws.limit, ws.pt1, none, ws.nplim, ws.plim);
     s *= s0;
-    if (s0 < 1.0)
+  }
+  if (s0 < 1.0)
+  {
+    for (int c = 0; c < NU; c++)
     {
-      for (int c = 0; c < NU; c++)
-      {
-        ws.at[c] = s0 * ws.at[c];
-      }
+      ws.at[c] = s0 * ws.at[c];
     }
   }
   out->alpha[0] = s;
@@ -370,22 +372,7 @@ void wbc_wrench_out(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t 
     }
   }
   shrunk_carried(b, w, stance, s0, &ws, out);
-  for (int k = 0; k < 2; k++)
-  {
-    for (int i = 0; i < 6; i++)
-    {
-      out->wrench[k][i] = stance[k] * ws.at[(6 * k) + i];
-    }
-    out->bears[k] = out->wrench[k][4];
-  }
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    out->over[j] = (fabs(ws.tau[j]) > (ws.clamps[j] * (1.0 + 1e-6))) || (fabs(ws.ptau[j]) > (ws.pclamp[j] * (1.0 + 1e-6)));
-    out->load[j] = ((fabs(ws.ptau[j]) / ws.pclamp[j]) > (fabs(ws.tau[j]) / ws.clamps[j]))
-                   ? (fabs(ws.ptau[j]) / ws.pclamp[j]) : (fabs(ws.tau[j]) / ws.clamps[j]);
-    out->tau[j] = (ws.carried[j] < ws.lo[j]) ? ws.lo[j] : ((ws.carried[j] > ws.hi[j]) ? ws.hi[j] : ws.carried[j]);
-  }
-  shrunk_share_over(out, ws.map);
+  shrunk_told(stance, &ws, out);
 }
 
 /** Project `x = K^-1 gk` onto exact 3D CoM acceleration `ac` using `w->k` (factored `K`). */
@@ -443,27 +430,7 @@ static inline void shrunk_write_com(const wbc_body_t *restrict b, const wbc_wren
     out->udot[n] = ((s0 < 1.0) ? (s0 * u_s) : u_s) + w->d_ud[n];
   }
   shrunk_carried(b, w, stance, s0, ws, out);
-  for (int k = 0; k < 2; k++)
-  {
-    for (int i = 0; i < 6; i++)
-    {
-      out->wrench[k][i] = stance[k] * ws->at[(6 * k) + i];
-    }
-    out->bears[k] = out->wrench[k][4];
-  }
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    const int    ov_j = (fabs(ws->tau[j]) > (ws->clamps[j] * (1.0 + 1e-6))) ? 1 : 0;
-    const int    ov_m = (fabs(ws->ptau[j]) > (ws->pclamp[j] * (1.0 + 1e-6))) ? 1 : 0;
-    const double ld_j = fabs(ws->tau[j]) / ws->clamps[j];
-    const double ld_m = fabs(ws->ptau[j]) / ws->pclamp[j];
-
-    out->over[j] = (ov_j != 0) ? 1 : ov_m;
-    out->load[j] = (ld_m > ld_j) ? ld_m : ld_j;
-    out->tau[j] = (ws->carried[j] < ws->lo[j]) ? ws->lo[j]
-                  : ((ws->carried[j] > ws->hi[j]) ? ws->hi[j] : ws->carried[j]);
-  }
-  shrunk_share_over(out, ws->map);
+  shrunk_told(stance, ws, out);
 }
 
 void wbc_wrench_out_com(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
@@ -475,7 +442,7 @@ void wbc_wrench_out_com(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_as
   double      s;
   double      s0 = 1.0;
 
-  drive_of_link(ws.map);
+  wbc_drive_of_link(ws.map);
   wbc_wrench_torques(b, w, stance, whole, w->ud1, ws.tau);
   wbc_wrench_torques(b, w, stance, stood, w->ud0, ws.tau0);
   limits_of(ask, ws.clamps, ws.limit, ws.nlimit, ws.lo, ws.hi);
@@ -499,16 +466,15 @@ void wbc_wrench_out_com(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_as
     {
       ws.t1[j] = ws.tau[j] + ((s_rel - 1.0) * (ws.tau[j] - ws.tau0[j]));
       ws.pt1[j] = ws.ptau[j] + ((s_rel - 1.0) * (ws.ptau[j] - ws.ptau0[j]));
-      ws.z0[j] = 0.0;
     }
-    s0 = shrunk_ratio(ws.t1, ws.z0, ws.nlimit, ws.limit, ws.pt1, ws.z0, ws.nplim, ws.plim);
+    s0 = shrunk_ratio(ws.t1, none, ws.nlimit, ws.limit, ws.pt1, none, ws.nplim, ws.plim);
     s *= s0;
-    if (s0 < 1.0)
+  }
+  if (s0 < 1.0)
+  {
+    for (int c = 0; c < NU; c++)
     {
-      for (int c = 0; c < NU; c++)
-      {
-        ws.at[c] = s0 * ws.at[c];
-      }
+      ws.at[c] = s0 * ws.at[c];
     }
   }
   for (int c = 0; c < NU; c++)
@@ -533,35 +499,20 @@ static int solve_round_com(const wbc_body_t *restrict b, wbc_wrench_t *restrict 
   {
     (void)memcpy(w->k, w->h_fac, sizeof(w->k));
     (void)memcpy(x, w->com_u0, sizeof(x));
-    *ok = wbc_wrench_eq(w, stance, ac, x);
+    *ok = 1;
   }
   else
   {
     *ok = wbc_wrench_pinned(w, g, part, w->com_pin, w->u2, x);
-    if (*ok != 0)
-    {
-      *ok = wbc_wrench_eq(w, stance, ac, x);
-    }
   }
   if (*ok != 0)
   {
-    const double alpha = wbc_cone_alpha(ask, stance, u1, x);
-
+    *ok = wbc_wrench_eq(w, stance, ac, x);
+  }
+  if (*ok != 0)
+  {
     (void)memcpy(w->u2, x, sizeof(x));
-    if (alpha < 1.0)
-    {
-      for (int k = 0; k < 2; k++)
-      {
-        const int on = (stance[k] > 0.0) ? 1 : 0;
-
-        for (int i = 0; i < 3; i++)
-        {
-          const int idx = (6 * k) + 3 + i;
-
-          w->u2[idx] = (on != 0) ? (u1[idx] + (alpha * (w->u2[idx] - u1[idx]))) : w->u2[idx];
-        }
-      }
-    }
+    wbc_cone_drawn(stance, wbc_cone_alpha(ask, stance, u1, x), u1, w->u2);
     wbc_cone_moments(b, w, ask, stance, w->u2);
     for (int c = 0; c < NU; c++)
     {
@@ -590,8 +541,10 @@ static int solved_com(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, co
                       const double *restrict g, const double *restrict part, const double *restrict own,
                       const double mbt[6][6], const double *restrict u1)
 {
-  double clipped = 0.0;
-  int    ok = 1;
+  const bool strode = ask->strides >= 1.0;
+  const int  rounds = strode ? 0 : WBC_ROUNDS;
+  double     clipped = 0.0;
+  int        ok = 1;
 
   (void)memcpy(w->k, w->h_fac, sizeof(w->k));
   wbc_chol_solve(NU, NU, &w->k[0][0], dc_g, w->com_u0);
@@ -599,7 +552,7 @@ static int solved_com(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, co
   {
     w->com_u0[c] += u1[c];
   }
-  if (ask->strides >= 1.0)
+  if (strode)
   {
     ok = wbc_cone_taken_com(b, w, ask, stance, ac, mbt, own, w->com_u0, u1, w->u2);
   }
@@ -607,86 +560,96 @@ static int solved_com(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, co
   {
     (void)memset(w->com_pin, 0, sizeof(w->com_pin));
     (void)memcpy(w->u2, u1, sizeof(w->u2));
-    for (int round = 0; (ok != 0) && (round < WBC_ROUNDS); round++)
+  }
+  for (int round = 0; (ok != 0) && (round < rounds); round++)
+  {
+    if (solve_round_com(b, w, ask, stance, ac, g, part, u1, round, &clipped, &ok) != 0)
     {
-      if (solve_round_com(b, w, ask, stance, ac, g, part, u1, round, &clipped, &ok) != 0)
-      {
-        break;
-      }
-    }
-    if ((ok != 0) && (ask->strides > 0.0) && (clipped > 0.0))
-    {
-      ok = wbc_cone_taken_com(b, w, ask, stance, ac, mbt, own, w->com_u0, u1, w->com_way);
-      if (ok != 0)
-      {
-        for (int c = 0; c < NU; c++)
-        {
-          w->u2[c] += ask->strides * (w->com_way[c] - w->u2[c]);
-        }
-      }
+      break;
     }
   }
+  /* striding, what the floor cannot give is taken, as far as the robot strides: none is clipped striding whole */
+  const bool blends = (ok != 0) && (ask->strides > 0.0) && (clipped > 0.0);
+
+  if (blends)
+  {
+    ok = wbc_cone_taken_com(b, w, ask, stance, ac, mbt, own, w->com_u0, u1, w->com_way);
+  }
+  const int blent = (blends && (ok != 0)) ? NU : 0;
+
+  for (int c = 0; c < blent; c++)
+  {
+    w->u2[c] += ask->strides * (w->com_way[c] - w->u2[c]);
+  }
   return ok;
+}
+
+/** The trunk's turn laid on the step's rows: `w->h` anchored to `whole`, its gradient about it (`dc_g`) and whole (`w->g2`),
+    and the centre of mass's acceleration there (`ac`), which the turn leaves. */
+static void trunk_laid(wbc_wrench_t *w, const double stance[2], double wt1, const double part[NU],
+                       const double whole[NU], double dc_g[NU], double ac[3])
+{
+  const double ww = wt1 * wt1;
+  const double kg = wbc_loop[WBC_LOOP_W_KEEP] * (-wbc_gravity[1]);
+  const double kg2 = kg * kg;
+
+  for (int k = 0; k < 3; k++)
+  {
+    ac[k] = ((stance[0] * whole[3 + k]) + (stance[1] * whole[9 + k])) / wbc_total_mass;
+  }
+  for (int i = 0; i < NU; i++)
+  {
+    const double anchor = kg2 * (part[i] * part[i]);
+
+    w->h[i][i] += anchor;
+    dc_g[i] = (((ww * w->r_t1[0][i]) * w->dc_t1[0])
+             + ((ww * w->r_t1[1][i]) * w->dc_t1[1]))
+             + ((ww * w->r_t1[2][i]) * w->dc_t1[2]);
+  }
+  for (int i = 0; i < NU; i++)
+  {
+    double hv = dc_g[i];
+
+    for (int j = 0; j < NU; j++)
+    {
+      const double hij = (j <= i) ? w->h[i][j] : w->h[j][i];
+
+      hv += hij * whole[j];
+    }
+    w->g2[i] = hv;
+  }
+  (void)memcpy(w->h_fac, w->h, sizeof(w->h_fac));
 }
 
 int wbc_wrench_trunk(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask,
                      const double stance[2], double wt1, const double part[NU],
                      const double own[NU], const double mbt[6][6], const double whole[NU])
 {
-  int done_com = 0;
+  int done = 0;
 
   if (wt1 > 0.0)
   {
-    const double ww = wt1 * wt1;
-    const double mass = wbc_total_mass;
-    const double kg = wbc_loop[WBC_LOOP_W_KEEP] * (-wbc_gravity[1]);
-    const double kg2 = kg * kg;
-    double       dc_g[NU];
-    double       ac[3];
+    double dc_g[NU];
+    double ac[3];
 
-    for (int k = 0; k < 3; k++)
-    {
-      ac[k] = ((stance[0] * whole[3 + k]) + (stance[1] * whole[9 + k])) / mass;
-    }
-    for (int i = 0; i < NU; i++)
-    {
-      const double anchor = kg2 * (part[i] * part[i]);
-
-      w->h[i][i] += anchor;
-      dc_g[i] = (((ww * w->r_t1[0][i]) * w->dc_t1[0])
-               + ((ww * w->r_t1[1][i]) * w->dc_t1[1]))
-               + ((ww * w->r_t1[2][i]) * w->dc_t1[2]);
-    }
-    for (int i = 0; i < NU; i++)
-    {
-      double hv = dc_g[i];
-
-      for (int j = 0; j < NU; j++)
-      {
-        const double hij = (j <= i) ? w->h[i][j] : w->h[j][i];
-
-        hv += hij * whole[j];
-      }
-      w->g2[i] = hv;
-    }
-    (void)memcpy(w->h_fac, w->h, sizeof(w->h_fac));
-    if ((wbc_cholesky(NU, NU, &w->h_fac[0][0]) != 0)
-        && (solved_com(b, w, ask, stance, ac, dc_g, w->g2, part, own, mbt, whole) != 0))
-    {
-      const int    cc = WBC_CHEST_COL;
-      const double ry_cc = wt1 * w->r_t1[1][cc];
-
-      wbc_wrench_motion(w, whole, w->ud1);
-      wbc_wrench_motion(w, w->stood, w->ud0);
-      for (int j = 0; j < NU; j++)
-      {
-        w->du[j] = w->u2[j] - whole[j];
-      }
-      w->h_cc_base = w->h[cc][cc] - (ry_cc * ry_cc);
-      done_com = 1;
-    }
+    trunk_laid(w, stance, wt1, part, whole, dc_g, ac);
+    done = ((wbc_cholesky(NU, NU, &w->h_fac[0][0]) != 0)
+            && (solved_com(b, w, ask, stance, ac, dc_g, w->g2, part, own, mbt, whole) != 0)) ? 1 : 0;
   }
-  return done_com;
+  if (done != 0)
+  {
+    const int    cc = WBC_CHEST_COL;
+    const double ry_cc = wt1 * w->r_t1[1][cc];
+
+    wbc_wrench_motion(w, whole, w->ud1);
+    wbc_wrench_motion(w, w->stood, w->ud0);
+    for (int j = 0; j < NU; j++)
+    {
+      w->du[j] = w->u2[j] - whole[j];
+    }
+    w->h_cc_base = w->h[cc][cc] - (ry_cc * ry_cc);
+  }
+  return done;
 }
 
 void wbc_wrench_trunk_polish(wbc_wrench_t *w, const double row2[NU], double wt1)

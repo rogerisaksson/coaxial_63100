@@ -63,13 +63,14 @@ def points(craft):
 def backend():
     """cupy on a CUDA card, numpy without one - CI, a bench PC - or under COAXIAL_GPU=0."""
     from machine.eyes.stereo import ENV
-    if os.environ.get(ENV, '1') != '0':
-        try:
-            cupy = importlib.import_module('cupy')
-            if cupy.cuda.runtime.getDeviceCount() > 0:
-                return cupy
-        except Exception:    # no cupy, no card, no driver: the CPU
-            pass
+    if os.environ.get(ENV, '1') == '0':
+        return importlib.import_module('numpy')
+    try:
+        cupy = importlib.import_module('cupy')
+        if cupy.cuda.runtime.getDeviceCount() > 0:
+            return cupy
+    except Exception:    # no cupy, no card, no driver: the CPU
+        pass
     return importlib.import_module('numpy')
 
 

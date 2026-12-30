@@ -325,6 +325,15 @@ def _kept_by(call, up):
     return ''
 
 
+def _queue_unbounded(node, up, path, names, allowed, detail):
+    """What is said of a queue of a long-lived process with no bound, none where one is told."""
+    kept = _kept_by(node, up) or _scope(node, up)[0].__dict__.get('name', '')
+    if path.startswith(LONG) and _unbounded(node, names) and (path, kept) not in allowed:
+        detail = '%s kept by %s has no bound: bound it, or say why not in UNBOUNDED' % (
+            ast.unparse(node.func), kept or 'nothing')
+    return detail
+
+
 def scan_py(path, src, allowed=None):
     """The Python rules on `src`, the text of `path`: its hits, a queue `allowed` (UNBOUNDED unless told) none."""
     allowed = UNBOUNDED if allowed is None else allowed
@@ -340,15 +349,23 @@ def scan_py(path, src, allowed=None):
         rule = _rule(node, names) if isinstance(node, ast.Call) else None
         detail = ''
         if rule == 'LEAK_QUEUE':
-            kept = _kept_by(node, up) or _scope(node, up)[0].__dict__.get('name', '')
-            if path.startswith(LONG) and _unbounded(node, names) and (path, kept) not in allowed:
-                detail = '%s kept by %s has no bound: bound it, or say why not in UNBOUNDED' % (
-                    ast.unparse(node.func), kept or 'nothing')
+            detail = _queue_unbounded(node, up, path, names, allowed, detail)
         elif rule is not None and not _held(node, rule, up, tree):
             detail = ('%s(...) is let go: hold it by with, end it in a finally, return it or keep it on an object '
                       'that ends it' % ast.unparse(node.func))
         if detail:
             hits.append({'rule': rule, 'path': path, 'line': node.lineno, 'detail': detail})
+    return hits
+
+
+def _glue_hits(glue, hits, items):
+    """The glue's hits, the files of it not staged read beside those that are."""
+    for path in hot_static.listed(('host/tools/cores/',), ('.c', '.h')):
+        if leak_glue.GLUE.match(path) and path not in glue:
+            with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as handle:
+                glue[path] = handle.read()
+    known = leak_glue.glue(glue.values())
+    hits += [h for p, t in items if leak_glue.GLUE.match(p) and p.endswith('.c') for h in leak_glue.scan(p, t, known)]
     return hits
 
 
@@ -358,12 +375,7 @@ def staged_hits(items):
     glue = {p: t for p, t in items if leak_glue.GLUE.match(p)}
     hits = []
     if glue:
-        for path in hot_static.listed(('host/tools/cores/',), ('.c', '.h')):
-            if leak_glue.GLUE.match(path) and path not in glue:
-                with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as handle:
-                    glue[path] = handle.read()
-        known = leak_glue.glue(glue.values())
-        hits += [h for p, t in items if leak_glue.GLUE.match(p) and p.endswith('.c') for h in leak_glue.scan(p, t, known)]
+        hits = _glue_hits(glue, hits, items)
     hits += [h for p, t in items if p.endswith('.py') for h in scan_py(p, t)]
     return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
 

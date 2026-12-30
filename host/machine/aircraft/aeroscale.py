@@ -50,20 +50,25 @@ def _levered(out, inherited, explicit, kt_r):
             out[k] = inherited[k] * kt_r * (a1 / a0)
 
 
+def _blade_pitch_by(limit, out, inherited, explicit):
+    """The blades' pitch by the tangent of their `limit`, where that one is told and the pitch is not."""
+    tan0 = libm.tan(inherited.get(limit, 0.0))
+    if limit in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out and tan0 > 0.0:
+        out['blade_pitch'] = out['blade_pitch'] * libm.tan(out[limit]) / tan0
+
+
 def _derive_flapping(out, inherited, explicit):
     """The ornithopter's beating wings."""
     dims = ('wing_span', 'wing_chord', 'stroke_limit', 'gear_ratio')
     if any(k in explicit for k in dims) and all(inherited.get(k, 0.0) > 0.0 for k in dims):
         _beaten(out, inherited, explicit)
-    if 'pitch_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
-        tp0 = libm.tan(inherited.get('pitch_limit', 0.0))
-        if tp0 > 0.0:
-            out['blade_pitch'] = out['blade_pitch'] * libm.tan(out['pitch_limit']) / tp0
-    if inherited.get('k_thrust', 0.0) > 0.0 and 'k_thrust' in out:
-        kt_r = out['k_thrust'] / inherited['k_thrust']
-        arms = ('fore_z', 'aft_z', 'shoulder_x', 'sweep_fold_limit', 'pitch_limit')
-        if kt_r != 1.0 or any(k in explicit for k in arms):
-            _levered(out, inherited, explicit, kt_r)
+    _blade_pitch_by('pitch_limit', out, inherited, explicit)
+    if not (inherited.get('k_thrust', 0.0) > 0.0 and 'k_thrust' in out):
+        return
+    kt_r = out['k_thrust'] / inherited['k_thrust']
+    arms = ('fore_z', 'aft_z', 'shoulder_x', 'sweep_fold_limit', 'pitch_limit')
+    if kt_r != 1.0 or any(k in explicit for k in arms):
+        _levered(out, inherited, explicit, kt_r)
 
 
 #: Each of a wing's surfaces' gains: what resizes it, the two sizes it goes by, its surface's limit.
@@ -76,10 +81,11 @@ _SURFACES = (('k_pitch', ('stab_area', 'tail_arm', 'elevator_limit'), ('stab_are
 def _steered(out, inherited, explicit):
     """The aerobat's surfaces' torques' gains, each by its area, its arm and its limit's sine (_SURFACES)."""
     for k, triggers, keys, lim in _SURFACES:
-        if any(t in explicit for t in triggers) and _own(k, inherited, explicit):
-            denom = inherited.get(keys[0], 0.0) * inherited.get(keys[1], 0.0) * math.sin(inherited.get(lim, 0.0))
-            if denom > 0.0:
-                out[k] = inherited[k] * (out[keys[0]] * out[keys[1]] * math.sin(out[lim])) / denom
+        if not any(t in explicit for t in triggers) or not _own(k, inherited, explicit):
+            continue
+        denom = inherited.get(keys[0], 0.0) * inherited.get(keys[1], 0.0) * math.sin(inherited.get(lim, 0.0))
+        if denom > 0.0:
+            out[k] = inherited[k] * (out[keys[0]] * out[keys[1]] * math.sin(out[lim])) / denom
 
 
 def _derive_surfaces(out, inherited, explicit):
@@ -106,20 +112,28 @@ def _derive_rotors(out, inherited, explicit):
                     ('prop_inertia', 5)))
 
 
+def _drag_share_scaled(inherited, out):
+    """The cyclic's share of the drag by the square of its limit over the collective's, against the inherited
+    craft's."""
+    c_cy0, c_co0 = inherited.get('cyclic_limit', 0.0), inherited.get('collective_limit', 0.0)
+    if c_cy0 > 0.0 and c_co0 > 0.0 and out.get('collective_limit', 0.0) > 0.0 and 'cyclic_drag_share' in inherited:
+        out['cyclic_drag_share'] = (inherited['cyclic_drag_share']
+                                    * ((out['cyclic_limit'] / out['collective_limit']) / (c_cy0 / c_co0)) ** 2)
+
+
 def _cyclic_scaled(out, inherited, explicit):
     """The main rotor's cyclic: its drag's share by its limit over the collective's, its moment by its thrust's tilt on
     its hub's stiffness."""
     if ('cyclic_limit' in explicit or 'collective_limit' in explicit) and 'cyclic_drag_share' not in explicit:
-        c_cy0, c_co0 = inherited.get('cyclic_limit', 0.0), inherited.get('collective_limit', 0.0)
-        if c_cy0 > 0.0 and c_co0 > 0.0 and out.get('collective_limit', 0.0) > 0.0 and 'cyclic_drag_share' in inherited:
-            out['cyclic_drag_share'] = (inherited['cyclic_drag_share']
-                                        * ((out['cyclic_limit'] / out['collective_limit']) / (c_cy0 / c_co0)) ** 2)
-    if any(k in explicit for k in ('radius', 'cyclic_limit', 'inflow_j0', 'k_thrust')) and _own('k_cyclic', inherited, explicit):
-        c0 = (inherited.get('k_thrust', 0.0) * math.tan(inherited.get('cyclic_limit', 0.0))
-              * inherited.get('inflow_j0', 0.0) * inherited.get('radius', 0.0))
-        if c0 > 0.0:
-            c1 = out['k_thrust'] * math.tan(out['cyclic_limit']) * out['inflow_j0'] * out['radius']
-            out['k_cyclic'] = inherited['k_cyclic'] * (c1 / c0)
+        _drag_share_scaled(inherited, out)
+    if (not any(k in explicit for k in ('radius', 'cyclic_limit', 'inflow_j0', 'k_thrust'))
+            or not _own('k_cyclic', inherited, explicit)):
+        return
+    c0 = (inherited.get('k_thrust', 0.0) * math.tan(inherited.get('cyclic_limit', 0.0))
+          * inherited.get('inflow_j0', 0.0) * inherited.get('radius', 0.0))
+    if c0 > 0.0:
+        c1 = out['k_thrust'] * math.tan(out['cyclic_limit']) * out['inflow_j0'] * out['radius']
+        out['k_cyclic'] = inherited['k_cyclic'] * (c1 / c0)
 
 
 def _derive_main_rotor(out, inherited, explicit):
@@ -127,14 +141,11 @@ def _derive_main_rotor(out, inherited, explicit):
     if 'radius' in explicit and inherited.get('radius', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['radius'] / inherited['radius'],
                    (('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5), ('rotor_inertia', 5)))
-    if 'main_gear' in explicit and inherited.get('main_gear', 0.0) > 0.0 and out.get('main_gear', 0.0) > 0.0:
-        if 'rotor_inertia' not in explicit and 'rotor_inertia' in out:
-            r_mg = inherited['main_gear'] / out['main_gear']
-            out['rotor_inertia'] = out['rotor_inertia'] * (r_mg * r_mg)
-    if 'collective_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
-        tc0 = libm.tan(inherited.get('collective_limit', 0.0))
-        if tc0 > 0.0:
-            out['blade_pitch'] = out['blade_pitch'] * libm.tan(out['collective_limit']) / tc0
+    if ('main_gear' in explicit and inherited.get('main_gear', 0.0) > 0.0 and out.get('main_gear', 0.0) > 0.0
+            and 'rotor_inertia' not in explicit and 'rotor_inertia' in out):
+        r_mg = inherited['main_gear'] / out['main_gear']
+        out['rotor_inertia'] = out['rotor_inertia'] * (r_mg * r_mg)
+    _blade_pitch_by('collective_limit', out, inherited, explicit)
     _cyclic_scaled(out, inherited, explicit)
 
 
@@ -143,9 +154,9 @@ def _derive_tail_rotor(out, inherited, explicit):
     if 'radius' in explicit and inherited.get('radius', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['radius'] / inherited['radius'],
                    (('k_thrust', 4), ('k_drag', 5), ('rotor_inertia', 5)))
-    if 'tail_gear' in explicit and inherited.get('tail_gear', 0.0) > 0.0 and out.get('tail_gear', 0.0) > 0.0:
-        if 'rotor_inertia' not in explicit and 'rotor_inertia' in out:
-            out['rotor_inertia'] = out['rotor_inertia'] * (out['tail_gear'] / inherited['tail_gear']) ** 2
+    if ('tail_gear' in explicit and inherited.get('tail_gear', 0.0) > 0.0 and out.get('tail_gear', 0.0) > 0.0
+            and 'rotor_inertia' not in explicit and 'rotor_inertia' in out):
+        out['rotor_inertia'] = out['rotor_inertia'] * (out['tail_gear'] / inherited['tail_gear']) ** 2
 
 
 def _rigid_axes(d, planar_z):
@@ -159,6 +170,16 @@ def _rigid_axes(d, planar_z):
     return None
 
 
+def _inertia_scaled(ax0, ax1, explicit, inherited, m_r, out):
+    """The craft's moments by its mass and its square sizes across each axis, those not told."""
+    (x0, y0, z0), (x1, y1, z1) = ax0, ax1
+    for k, n0, n1 in (('inertia_xx', y0 * y0 + z0 * z0, y1 * y1 + z1 * z1),
+                      ('inertia_yy', x0 * x0 + z0 * z0, x1 * x1 + z1 * z1),
+                      ('inertia_zz', x0 * x0 + y0 * y0, x1 * x1 + y1 * y1)):
+        if k not in explicit and k in inherited and n0 > 0.0:
+            out[k] = inherited[k] * m_r * (n1 / n0)
+
+
 def _derive_rigid_body(out, inherited, explicit):
     """A craft's mass and its inertia by it and by its form's axes."""
     m_r = (out['mass'] / inherited['mass']
@@ -168,12 +189,7 @@ def _derive_rigid_body(out, inherited, explicit):
     ax0 = _rigid_axes(inherited, planar_z) if any(k in explicit for k in geom) else None
     ax1 = _rigid_axes(out, planar_z) if ax0 is not None else None
     if ax0 is not None and ax1 is not None:
-        (x0, y0, z0), (x1, y1, z1) = ax0, ax1
-        for k, n0, n1 in (('inertia_xx', y0 * y0 + z0 * z0, y1 * y1 + z1 * z1),
-                          ('inertia_yy', x0 * x0 + z0 * z0, x1 * x1 + z1 * z1),
-                          ('inertia_zz', x0 * x0 + y0 * y0, x1 * x1 + y1 * y1)):
-            if k not in explicit and k in inherited and n0 > 0.0:
-                out[k] = inherited[k] * m_r * (n1 / n0)
+        _inertia_scaled(ax0, ax1, explicit, inherited, m_r, out)
     elif m_r != 1.0:
         _scale_pow(out, inherited, explicit, m_r,
                    (('inertia_xx', 1), ('inertia_yy', 1), ('inertia_zz', 1)))
@@ -188,10 +204,11 @@ def _derive_cooling(out, inherited, explicit):
 
 def _derive_governor(out, inherited, explicit):
     """The tail's speed over the main rotor's."""
-    if ('main_speed' in explicit or 'tail_speed' in explicit) and 'tail_ratio' not in explicit:
-        m0, t0 = inherited.get('main_speed', 0.0), inherited.get('tail_speed', 0.0)
-        if m0 > 0.0 and t0 > 0.0 and out.get('main_speed', 0.0) > 0.0 and 'tail_ratio' in inherited:
-            out['tail_ratio'] = inherited['tail_ratio'] * (out['tail_speed'] / out['main_speed']) / (t0 / m0)
+    if not (('main_speed' in explicit or 'tail_speed' in explicit) and 'tail_ratio' not in explicit):
+        return
+    m0, t0 = inherited.get('main_speed', 0.0), inherited.get('tail_speed', 0.0)
+    if m0 > 0.0 and t0 > 0.0 and out.get('main_speed', 0.0) > 0.0 and 'tail_ratio' in inherited:
+        out['tail_ratio'] = inherited['tail_ratio'] * (out['tail_speed'] / out['main_speed']) / (t0 / m0)
 
 
 def _derive_observers(out, inherited, explicit):
@@ -199,10 +216,11 @@ def _derive_observers(out, inherited, explicit):
     if 'turn_bandwidth' in explicit and inherited.get('turn_bandwidth', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['turn_bandwidth'] / inherited['turn_bandwidth'],
                    (('pull_bandwidth', 1), ('wind_bandwidth', 1)))
-    if ('wind_bandwidth' in explicit or 'turn_bandwidth' in explicit) and 'wind_regularization' not in explicit:
-        w0, w1 = inherited.get('wind_bandwidth', 0.0), out.get('wind_bandwidth', 0.0)
-        if w0 > 0.0 and w1 > 0.0 and 'wind_regularization' in inherited:
-            out['wind_regularization'] = inherited['wind_regularization'] * w0 / w1
+    if not (('wind_bandwidth' in explicit or 'turn_bandwidth' in explicit) and 'wind_regularization' not in explicit):
+        return
+    w0, w1 = inherited.get('wind_bandwidth', 0.0), out.get('wind_bandwidth', 0.0)
+    if w0 > 0.0 and w1 > 0.0 and 'wind_regularization' in inherited:
+        out['wind_regularization'] = inherited['wind_regularization'] * w0 / w1
 
 
 def _derive_envelope(out, inherited, explicit):
@@ -210,9 +228,9 @@ def _derive_envelope(out, inherited, explicit):
     if 'hover_height' in explicit and inherited.get('hover_height', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['hover_height'] / inherited['hover_height'],
                    (('high_height', 1), ('top_height', 1)))
-    if 'hover_lean' in explicit and 'sky_lean' not in explicit:
-        if inherited.get('hover_lean', 0.0) > 0.0 and 'sky_lean' in inherited:
-            out['sky_lean'] = inherited['sky_lean'] * out['hover_lean'] / inherited['hover_lean']
+    if ('hover_lean' in explicit and 'sky_lean' not in explicit and inherited.get('hover_lean', 0.0) > 0.0
+            and 'sky_lean' in inherited):
+        out['sky_lean'] = inherited['sky_lean'] * out['hover_lean'] / inherited['hover_lean']
 
 
 def _derive_vertical(out, _inherited, explicit):
@@ -223,18 +241,24 @@ def _derive_vertical(out, _inherited, explicit):
         out['wake_floor'] = 2.0 * out['climb_speed']
 
 
+def _spot_kp_scaled(inherited, out):
+    """The place's stiffness by its orbit's radius, the pull at its edge the inherited craft's."""
+    r0, r1 = inherited.get('orbit_radius', 0.0), out.get('orbit_radius', 0.0)
+    if r0 > 0.0 and r1 > 0.0 and 'spot_kp' in inherited:
+        out['spot_kp'] = inherited['spot_kp'] * r0 / r1
+
+
 def _derive_horizontal(out, inherited, explicit):
     """The lap's time and the place's gains."""
     if 'lap_duration' not in explicit and 'orbit_radius' in out and out.get('orbit_speed', 0.0) > 0.0:
         out['lap_duration'] = math.tau * out['orbit_radius'] / out['orbit_speed']
     if 'orbit_radius' in explicit and 'spot_kp' not in explicit:
-        r0, r1 = inherited.get('orbit_radius', 0.0), out.get('orbit_radius', 0.0)
-        if r0 > 0.0 and r1 > 0.0 and 'spot_kp' in inherited:
-            out['spot_kp'] = inherited['spot_kp'] * r0 / r1
-    if ('spot_kp' in explicit or 'orbit_radius' in explicit) and 'spot_kd' not in explicit:
-        k0, k1 = inherited.get('spot_kp', 0.0), out.get('spot_kp', 0.0)
-        if k0 > 0.0 and k1 > 0.0 and 'spot_kd' in inherited:
-            out['spot_kd'] = inherited['spot_kd'] * math.sqrt(k1 / k0)
+        _spot_kp_scaled(inherited, out)
+    if not (('spot_kp' in explicit or 'orbit_radius' in explicit) and 'spot_kd' not in explicit):
+        return
+    k0, k1 = inherited.get('spot_kp', 0.0), out.get('spot_kp', 0.0)
+    if k0 > 0.0 and k1 > 0.0 and 'spot_kd' in inherited:
+        out['spot_kd'] = inherited['spot_kd'] * math.sqrt(k1 / k0)
 
 
 _BLOCK_DERIVERS = {

@@ -31,6 +31,15 @@ def below(g, world):
     return line if float(world.data.qpos[1]) < line + STANDS_M else -math.inf
 
 
+def _told_anew(raw_told, st, entry, world):
+    """The robot's word on where it stands read anew, what bears it told with that."""
+    st[6], raw_bytes = raw_told, raw_told.tobytes()
+    if raw_bytes != st[13] or entry is not st[8]:
+        st[13], st[7] = raw_bytes, observer.said(raw_told)
+        _borne(world, st, world._np.maximum(st[7], st[10]) if st[8] is entry else st[7])
+        st[8] = entry
+
+
 def fallen(g, world):
     """Fallen, the referee's: a part of the robot's above its shins - thighs, pelvis, trunk, head,
     arms, hands - touches its ground (`floor.grounds`) under its knees' height over the
@@ -55,11 +64,7 @@ def fallen(g, world):
         g['_falls_by'] = (m, masks, (st[2], st[3]))
     raw_told, entry, line = g['told'], g.get('active_entry'), below(g, world)
     if raw_told is not st[6] or entry is not st[8]:
-        st[6], raw_bytes = raw_told, raw_told.tobytes()
-        if raw_bytes != st[13] or entry is not st[8]:
-            st[13], st[7] = raw_bytes, observer.said(raw_told)
-            _borne(world, st, world._np.maximum(st[7], st[10]) if st[8] is entry else st[7])
-            st[8] = entry
+        _told_anew(raw_told, st, entry, world)
     if (st[9] and g.get('played') is None and float(world.data.qpos[1]) > line
             and not steps.paired(world, passing()[2](st[15]), st[3], line)):
         _borne(world, st, st[7])

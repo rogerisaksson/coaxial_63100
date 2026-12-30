@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
 
+#: A take's axis up as FBX numbers them, where that is z.
+Z_UP = 2
+
 #: FBX time units a second; the orders of `RotationOrder`, the first axis applied first.
 KTIME = 46186158000
 ORDERS = ('xyz', 'xzy', 'yzx', 'yxz', 'zxy', 'zyx')
@@ -217,17 +220,18 @@ class _Placed:
     def place_bone(self, i):
         """(bone `i`'s turns, its places) in the world."""
         from machine import blas
-        if i not in self.placed:
-            props = _props(self.models[i])
-            pre = _turns(np.array([props.get('PreRotation', [0, 0, 0])], float), 'xyz')
-            post = _turns(np.array([props.get('PostRotation', [0, 0, 0])], float), 'xyz')
-            order = ORDERS[int(props.get('RotationOrder', [0])[0])]
-            turn = blas.mm(blas.mm(pre, _turns(self.local_of(i, 'Lcl Rotation'), order)), np.transpose(post, (0, 2, 1)))
-            at = self.local_of(i, 'Lcl Translation')
-            if i in self.parent:
-                up_turn, up_at = self.place_bone(self.parent[i])
-                turn, at = blas.mm(up_turn, turn), blas.einsum('nij,nj->ni', up_turn, at) + up_at
-            self.placed[i] = (turn, at)
+        if i in self.placed:
+            return self.placed[i]
+        props = _props(self.models[i])
+        pre = _turns(np.array([props.get('PreRotation', [0, 0, 0])], float), 'xyz')
+        post = _turns(np.array([props.get('PostRotation', [0, 0, 0])], float), 'xyz')
+        order = ORDERS[int(props.get('RotationOrder', [0])[0])]
+        turn = blas.mm(blas.mm(pre, _turns(self.local_of(i, 'Lcl Rotation'), order)), np.transpose(post, (0, 2, 1)))
+        at = self.local_of(i, 'Lcl Translation')
+        if i in self.parent:
+            up_turn, up_at = self.place_bone(self.parent[i])
+            turn, at = blas.mm(up_turn, turn), blas.einsum('nij,nj->ni', up_turn, at) + up_at
+        self.placed[i] = (turn, at)
         return self.placed[i]
 
 
@@ -252,7 +256,7 @@ def take(path):
                     if key.startswith(lead)), key)
         if RIGS.get(key, name) not in joints:
             joints[RIGS[key]] = joints[name]
-    if up == 2:
+    if up == Z_UP:
         joints = {k: np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1) for k, p in joints.items()}
     return bones.times, joints
 

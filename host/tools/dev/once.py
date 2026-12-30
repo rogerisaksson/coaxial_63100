@@ -111,11 +111,12 @@ def read(paths=None):
     texts = {}
     for path in paths:
         full = os.path.join(REPO, path)
-        if os.path.isfile(full):
-            with open(full, encoding='utf-8', errors='replace') as f:
-                text = f.read()
-            if not generated(text):
-                texts[path] = text
+        if not os.path.isfile(full):
+            continue
+        with open(full, encoding='utf-8', errors='replace') as f:
+            text = f.read()
+        if not generated(text):
+            texts[path] = text
     return texts
 
 

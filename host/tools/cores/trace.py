@@ -94,6 +94,15 @@ def _np(name):
     return getattr(trace_np, name)
 
 
+def _written_self(value, target):
+    """An array written with itself: nothing where it lies there already, else not to be traced."""
+    held = value.ref()
+    if isinstance(target, Ref) and (held.offset, held.strides, held.shape) == (
+            target.offset, target.strides, target.shape):
+        return
+    raise Untraced('a write from the array it writes at %s' % where())
+
+
 class Traced:
 
     """An array of the robot's state: numpy's own value (`view`, over its buffer's root) and the program
@@ -176,19 +185,15 @@ class Traced:
             return
         target = _indexed(self, key)
         shape = target.shape
-        if isinstance(value, Traced):
-            if value.buffer is self.buffer:
-                held = value.ref()
-                if isinstance(target, Ref) and (held.offset, held.strides, held.shape) == (
-                        target.offset, target.strides, target.shape):
-                    return
-                raise Untraced('a write from the array it writes at %s' % where())
-            self.view[key] = value.view
-            self.prog.add('scatter', Ref(self.buffer, 0, (), ()), (target, value.buffer, value.ref().broadcast(shape)))
-        else:
+        if not isinstance(value, Traced):
             self.view[key] = value
             const = np.array(np.broadcast_to(np.asarray(value, dtype=self.dtype), shape))
             self.prog.add('scatter', Ref(self.buffer, 0, (), ()), (target, None, const))
+            return
+        if value.buffer is self.buffer:
+            return _written_self(value, target)
+        self.view[key] = value.view
+        self.prog.add('scatter', Ref(self.buffer, 0, (), ()), (target, value.buffer, value.ref().broadcast(shape)))
 
     __add__, __radd__ = _binary(np.add)
     __sub__, __rsub__ = _binary(np.subtract)
@@ -370,16 +375,15 @@ def traced_ufunc(prog, ufunc, inputs, out, node=None):
     """numpy's `ufunc` of `inputs` (into `out`): an 'ew' statement, its tree `node` of the operands
     (the ufunc of them)."""
     concrete = [x.view if isinstance(x, Traced) else x for x in inputs]
+    target = out[0] if isinstance(out, tuple) else out
+    if out is not None and not isinstance(target, Traced):
+        raise Untraced('its state written into a plain array at %s' % where())
     if out is not None:
-        target = out[0] if isinstance(out, tuple) else out
-        if not isinstance(target, Traced):
-            raise Untraced('its state written into a plain array at %s' % where())
         ufunc(*concrete, out=target.view)
         got, result = target.view, target
     else:
         got = ufunc(*concrete)
-        if not isinstance(got, np.ndarray):
-            got = np.array(got)
+        got = got if isinstance(got, np.ndarray) else np.array(got)
         buf = prog.buffer(owner(got), 'temp')
         result = Traced(prog, buf, got)
     operands = tuple(operand(prog, x, got.shape) for x in inputs)
@@ -441,10 +445,11 @@ _ONE = threading.Lock()
 def _flatten(tree, leaves, seen):
     """A nested dict, list or tuple's shape: its Traced leaves appended to `leaves` in order, one
     returned twice one leaf."""
-    if isinstance(tree, Traced):
-        if id(tree) not in seen:
-            seen[id(tree)] = len(leaves)
-            leaves.append(tree)
+    leaf = isinstance(tree, Traced)
+    if leaf and id(tree) not in seen:
+        seen[id(tree)] = len(leaves)
+        leaves.append(tree)
+    if leaf:
         return ('leaf', seen[id(tree)])
     if isinstance(tree, dict):
         return ('dict', [(k, _flatten(v, leaves, seen)) for k, v in tree.items()])
@@ -459,16 +464,16 @@ def leaves_of(shape, tree, out=None):
     """{leaf: array} of `tree`, fn's own result, at `shape`'s leaves; Untraced where it is not shaped so."""
     out = {} if out is None else out
     kind, body = shape
+    if kind == 'dict' and (not isinstance(tree, dict) or set(tree) != {k for k, _v in body}):
+        raise Untraced('a result not of the keys traced')
+    if kind in ('list', 'tuple') and (not isinstance(tree, (list, tuple)) or len(tree) != len(body)):
+        raise Untraced('a result not of the length traced')
     if kind == 'leaf':
         out[body] = tree
     elif kind == 'dict':
-        if not isinstance(tree, dict) or set(tree) != {k for k, _v in body}:
-            raise Untraced('a result not of the keys traced')
         for k, v in body:
             leaves_of(v, tree[k], out)
     elif kind in ('list', 'tuple'):
-        if not isinstance(tree, (list, tuple)) or len(tree) != len(body):
-            raise Untraced('a result not of the length traced')
         for v, t in zip(body, tree):
             leaves_of(v, t, out)
     return out

@@ -202,16 +202,16 @@ def host_for(image):
     found = _candidates(image)
     held = [(commit, how) for commit, how in found
             if (versions(commit) or Versions('', '', (), None))[1:3] == (image.firmware, tuple(image.proto))]
-    if not held:
-        if found:
-            return Unknown('the commit%s %s found by %s state%s another firmware or protocol than the board tells'
-                           % ('' if len(found) == 1 else 's', ', '.join(short(c) for c, _how in found),
-                              ' and '.join(sorted({how for _c, how in found})), 's' if len(found) == 1 else ''))
-        return Unknown('no commit here is known to build it: not in this machine\'s loads, not a baseline, and its '
-                       'stamp (%s) names no commit of the firmware' % image.build)
-    built_by, how = held[0]
-    alike = newest_alike(built_by)
-    return Match(alike or built_by, built_by, how, alike is not None)
+    if held:
+        built_by, how = held[0]
+        alike = newest_alike(built_by)
+        return Match(alike or built_by, built_by, how, alike is not None)
+    if found:
+        return Unknown('the commit%s %s found by %s state%s another firmware or protocol than the board tells'
+                       % ('' if len(found) == 1 else 's', ', '.join(short(c) for c, _how in found),
+                          ' and '.join(sorted({how for _c, how in found})), 's' if len(found) == 1 else ''))
+    return Unknown('no commit here is known to build it: not in this machine\'s loads, not a baseline, and its '
+                   'stamp (%s) names no commit of the firmware' % image.build)
 
 
 class Plan(NamedTuple):

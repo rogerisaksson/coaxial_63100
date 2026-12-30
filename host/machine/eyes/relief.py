@@ -188,26 +188,29 @@ def _walked(s, h, b, level):
     ended at) of bins `s` and tops `h` walked from bin `b` on the level `level`: unseen bins and what does not settle passed
     on the level. A run settled within RISER_M of its level is that level's, read a little off it (`own`), and none of its bins
     a riser's face: the floor before the loft stair, read 22 to 28 mm high from over it, was one, and the flight a slope's."""
-    edges, levels, count, own, off = [], [level], SETTLED, level, None
+    edges, levels, count, own, since = [], [level], SETTLED, level, b      # `since`: the first bin off the level
     while b < len(s):
         on, beside = (abs(float(h[b]) - at) <= 0.5 * RISER_M for at in (levels[-1], own))      # unseen, neither
         if on:
             levels[-1], count = levels[-1] + (float(h[b]) - levels[-1]) / (count + 1), count + 1
         if on or beside:
-            off, b = None, b + 1
+            b += 1
+            since = b
             continue
-        off, to = b if off is None else off, _level(h, b)
+        to = _level(h, b)
         if to is None:
             b += 1
-        elif abs(to - levels[-1]) < RISER_M:
-            own, off = to, None
-        else:
-            step = _stepped(s, h, off, b, levels[-1], own, to)
-            if not step:
-                break
-            edges.append(step[0])
-            levels.append(step[1])
-            count, own, off, b = SETTLED, step[1], None, b + SETTLED
+            continue
+        if abs(to - levels[-1]) < RISER_M:
+            own, since = to, b
+            continue
+        step = _stepped(s, h, since, b, levels[-1], own, to)
+        if not step:
+            break
+        edges.append(step[0])
+        levels.append(step[1])
+        b += SETTLED
+        count, own, since = SETTLED, step[1], b
     return edges, levels, b
 
 
@@ -255,12 +258,13 @@ def asked(g):
     from machine.law import modal
     fr, x, z, hd = g['fr'], float(g['est']['pos'][0]), float(g['est']['pos'][2]), float(g['heading'])
     way = (libm.sin(hd), libm.cos(hd))
-    if g.get('floor_seen') is not None:
-        (ax, az), (wx, wz) = fr[modal.MAP_AT], fr[modal.MAP_WAY]
-        along, beside = (x - ax) * wx + (z - az) * wz, (x - ax) * wz - (z - az) * wx
-        if wx * way[0] + wz * way[1] >= libm.cos(TURNED_RAD):
-            aside = beside * (abs(beside) > BESIDE_M)
-            return (float(ax + aside * wz), float(az - aside * wx), float(wx), float(wz), float(along), g['floor_seen'])
+    if g.get('floor_seen') is None:
+        return (x, z, way[0], way[1], 0.0, gaze.floor(g))
+    (ax, az), (wx, wz) = fr[modal.MAP_AT], fr[modal.MAP_WAY]
+    along, beside = (x - ax) * wx + (z - az) * wz, (x - ax) * wz - (z - az) * wx
+    if wx * way[0] + wz * way[1] >= libm.cos(TURNED_RAD):
+        aside = beside * (abs(beside) > BESIDE_M)
+        return (float(ax + aside * wz), float(az - aside * wx), float(wx), float(wz), float(along), g['floor_seen'])
     return (x, z, way[0], way[1], 0.0, gaze.floor(g))
 
 

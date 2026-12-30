@@ -4,6 +4,7 @@
 #include "wbc_registry.h"
 #include "wbc_np.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -421,20 +422,13 @@ static void evicted_rows(wbc_registry_t *r, int nf, int k, int j, const int64_t 
     {
       for (int m = 0; m < nl; m++)
       {
-        if (r->matched[m] != 0)
-        {
-          row[m] = INFINITY;
-        }
-        else if (any_k != 0)
-        {
-          row[m] = (qid == r->lid[m]) ? 0.0 : INFINITY;
-        }
-        else
-        {
-          row[m] = (r->fcode[q] == lcode[m])
-                     ? w2(r->fc[q], r->fh[q], r->ahead[m], &r->half[3 * live[m]], r->scale[m])
-                     : INFINITY;
-        }
+        /* a slot taken is no way off; a thing known by its number is nowhere but there; else as far as it lies */
+        const double named = (qid == r->lid[m]) ? 0.0 : INFINITY;
+        const double lies = ((any_k == 0) && (r->fcode[q] == lcode[m]))
+                              ? w2(r->fc[q], r->fh[q], r->ahead[m], &r->half[3 * live[m]], r->scale[m])
+                              : INFINITY;
+
+        row[m] = (r->matched[m] != 0) ? INFINITY : ((any_k != 0) ? named : lies);
       }
     }
     else
@@ -507,6 +501,22 @@ static void looped_take(wbc_registry_t *r, int nf, int k, int b, const int64_t *
   took(r, k, b, i, t, 1);
 }
 
+/** Thing `k`, near none of the live, laid in the next free slot (`next` of `nfree`), else in one evicted for it. */
+static void looped_new(wbc_registry_t *r, int nf, int k, const int64_t *live, int nl, int64_t *lcode, double t, int nfree,
+                       int *next)
+{
+  const bool    evicts = *next >= nfree;
+  const int64_t i = evicts ? looped_evict(r) : r->freed[*next];
+
+  *next += evicts ? 0 : 1;
+  laid(r, k, i, t);
+  r->slot_of[k] = (int)i;
+  if (evicts)
+  {
+    evicted_update(r, nf, k, live, nl, lcode, i);
+  }
+}
+
 static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const int64_t *slot_codes, double t)
 {
   int64_t lcode[WBC_REGISTRY_BOXES];
@@ -536,24 +546,7 @@ static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const
     }
     else
     {
-      const int evicted = (next >= nfree) ? 1 : 0;
-      int64_t   i;
-
-      if (evicted == 0)
-      {
-        i = r->freed[next];
-        next++;
-      }
-      else
-      {
-        i = looped_evict(r);
-      }
-      laid(r, k, i, t);
-      r->slot_of[k] = (int)i;
-      if (evicted != 0)
-      {
-        evicted_update(r, nf, k, live, nl, lcode, i);
-      }
+      looped_new(r, nf, k, live, nl, lcode, t, nfree, &next);
     }
   }
   for (int j = 0; j < nl; j++)
@@ -590,6 +583,36 @@ static int seen_fast(wbc_registry_t *r, int nf, const int64_t *live, int nl, dou
   return fast;
 }
 
+/** Which of the `n` things the look took in, into r->looked: all of them `everywhere`, else those the eye sees. */
+static void looked_at(wbc_registry_t *r, int n, const double *centre, const double *half, const double *R,
+                      const double eye[3], const double turn[9], int everywhere)
+{
+  if (everywhere != 0)
+  {
+    for (int k = 0; k < n; k++)
+    {
+      r->looked[k] = 1;
+    }
+  }
+  else if (n != 0)
+  {
+    seen_of(r, n, centre, half, R, eye, turn, r->looked);
+  }
+  else
+  {
+    /* empty look */
+  }
+}
+
+/** The `nf` things found each given its slot: at once where each lies nearest one of its own, else in turn. */
+static void slotted(wbc_registry_t *r, int nf, const int64_t *live, int nl, const int64_t *slot_codes, double t)
+{
+  if ((nl == 0) || (nf == 0) || (seen_fast(r, nf, live, nl, t) == 0))
+  {
+    looped(r, nf, live, nl, slot_codes, t);
+  }
+}
+
 int wbc_registry_seen(wbc_registry_t *r, int n, const double *centre, const double *half, const double *R,
                       const int64_t *ids, const double *clear, const int64_t *codes, const int64_t *live, int nl,
                       const int64_t *slot_codes, double t, int everywhere, const double *pos, const double *quat)
@@ -603,21 +626,7 @@ int wbc_registry_seen(wbc_registry_t *r, int n, const double *centre, const doub
     int    nf;
 
     eye_of(r, pos, quat, eye, turn);
-    if (everywhere != 0)
-    {
-      for (int k = 0; k < n; k++)
-      {
-        r->looked[k] = 1;
-      }
-    }
-    else if (n != 0)
-    {
-      seen_of(r, n, centre, half, R, eye, turn, r->looked);
-    }
-    else
-    {
-      /* empty look */
-    }
+    looked_at(r, n, centre, half, R, eye, turn, everywhere);
     nf = filtered(r, n, centre, half, R, ids, clear, codes);
     for (int j = 0; j < nl; j++)
     {
@@ -633,10 +642,7 @@ int wbc_registry_seen(wbc_registry_t *r, int n, const double *centre, const doub
       r->taken[j] = 0;
     }
     distances(r, nf, live, nl, slot_codes);
-    if ((nl == 0) || (nf == 0) || (seen_fast(r, nf, live, nl, t) == 0))
-    {
-      looped(r, nf, live, nl, slot_codes, t);
-    }
+    slotted(r, nf, live, nl, slot_codes, t);
     merged(r, nf, live, nl, slot_codes);
     missed(r, live, nl, t, eye, turn);
     rc = nf;

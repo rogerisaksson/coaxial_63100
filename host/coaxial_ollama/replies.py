@@ -105,6 +105,25 @@ def is_marker_noise(text):
     return True
 
 
+def _in_string(escaped, char, in_string):
+    """(escaped, still in the string) past `char` of a JSON string."""
+    if escaped:
+        escaped = False
+    elif char == BACKSLASH:
+        escaped = True
+    elif char == '"':
+        in_string = False
+    return escaped, in_string
+
+
+def _object_told(text, start, end):
+    """[(start, end, the object there)] of a stretch of `text` that is JSON, none where it is not."""
+    try:
+        return [(start, end, json.loads(text[start:end]))]
+    except ValueError:
+        return []
+
+
 def json_objects(text):
     """Every balanced top-level {...} in `text`, as (start, end, parsed)."""
     found = []
@@ -112,27 +131,16 @@ def json_objects(text):
     in_string = escaped = False
     for index, char in enumerate(text):
         if in_string:
-            if escaped:
-                escaped = False
-            elif char == BACKSLASH:
-                escaped = True
-            elif char == '"':
-                in_string = False
+            escaped, in_string = _in_string(escaped, char, in_string)
             continue
         if char == '"':
             in_string = True
         elif char == '{':
-            if not depth:
-                start = index
+            start = start if depth else index
             depth += 1
         elif char == '}' and depth:
             depth -= 1
-            if not depth:
-                try:
-                    parsed = json.loads(text[start:index + 1])
-                except ValueError:
-                    continue
-                found.append((start, index + 1, parsed))
+            found += [] if depth else _object_told(text, start, index + 1)
     return found
 
 

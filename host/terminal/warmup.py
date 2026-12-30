@@ -215,11 +215,10 @@ def run_boot(label: str, court):
         _UP.remove(capsule)
         capsule.stop.set()
         try:
-            if errored:
-                if capsule.walker.is_alive():
-                    capsule.walker.join(timeout=0.2)
-            else:
+            if not errored:
                 capsule.finish()
+            elif capsule.walker.is_alive():
+                capsule.walker.join(timeout=0.2)
         finally:
             capsule.dismiss()
 
@@ -378,17 +377,22 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
     return answer
 
 
+def _uncurtained(tasks: list) -> None:
+    """The `tasks` run where the output is no terminal: each whose product is not here after named on stderr."""
+    from tools.cores import found
+    for _key, label, fn in tasks:
+        why = cold.refused(fn, lambda *_told: None)
+        if why:
+            print('%s not built - %s' % (label, found.told(why)), file=sys.stderr)
+
+
 def ensure(port: str, tasks: list) -> bool:
     """Open a temporary `curtain` to run `tasks` before a direct view; `False` if quit."""
     if not tasks:
         return True
     page = stage()
     if not page.is_terminal:
-        from tools.cores import found
-        for _key, label, fn in tasks:
-            why = cold.refused(fn, lambda *_told: None)
-            if why:
-                print('%s not built - %s' % (label, found.told(why)), file=sys.stderr)
+        _uncurtained(tasks)
         return True
     with curtain(page) as live, Keys(True, quits=frozenset(), menus=frozenset()) as keys:
         return run_in_curtain(live, keys, page, port, tasks)

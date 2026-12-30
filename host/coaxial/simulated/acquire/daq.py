@@ -319,10 +319,10 @@ class SimulatedDaq(Acquisition):
     @_locked
     def ladder(self, chains):
         """Load the ladder of chains into the C acquisition core (`daq_set_rung`)."""
+        why = self._core.set_rung(0, 0, (), 1) if not chains else None
+        if why:
+            raise RigError('%s (simulated)' % why)
         if not chains:
-            why = self._core.set_rung(0, 0, (), 1)
-            if why:
-                raise RigError('%s (simulated)' % why)
             return True
         for n, chain in enumerate(chains):
             why = self._core.set_rung(n, chain['boxcar'], chain['sections'], chain['decimate'])

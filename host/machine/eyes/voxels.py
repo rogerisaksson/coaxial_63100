@@ -113,28 +113,10 @@ class Map:
         from tools.cores import vision
         got = vision.voxel_add(self, xyz, rgb, eye, X_M[0], FLOOR_M, Z_M[0], ceil_m=CEIL_M, near_m=NEAR_M, far_m=FAR_M,
                                hits_min=HITS, told_min=TOLD, noise=noise)
-        return self.add_twin(xyz, rgb, eye, noise) if got is None else got
-
-    def add_twin(self, xyz, rgb, eye, noise=None):
-        """`add` in NumPy alone, bit-for-bit identical to `vision.voxel_add`; no `noise` told, none (0 px)."""
-        from machine.eyes.noise import spread
-        away = np.linalg.norm(xyz - eye, axis=1)
-        ok = (xyz[:, 1] > FLOOR_M) & (xyz[:, 1] < CEIL_M) & (away > NEAR_M) & (away < FAR_M)
-        i, j, k, inside = self._index(xyz)
-        on = ok & inside
-        flat = np.where(on, (i * self.ny + j) * self.nz + k, -1)
-        at = flat[on]
-        hit_cnt = np.bincount(at, minlength=self.hits.size)
-        self._seen_through(eye, xyz[ok], hit_cnt)
-        np.add.at(self.hits.reshape(-1), at, 1)
-        np.maximum.at(self.top.reshape(-1), at, xyz[on, 1])
-        x, y, z = xyz[on].T
-        np.add.at(self.moments.reshape(-1, 7), at, np.column_stack([np.ones(len(x)), x, x * x, z, z * z, y, y * y]))
-        self.told.reshape(-1)[:] += hit_cnt >= HITS
-        np.add.at(self.colour.reshape(-1, 3), at, rgb[on])
-        np.add.at(self.noise.reshape(-1, 2), at, spread(xyz, eye, *(noise or (0.0, 1.0)))[on])
-        self.looks, self._made = self.looks + 1, None
-        return flat
+        if got is not None:
+            return got
+        from machine.eyes import voxels_twin
+        return voxels_twin.add_twin(self, xyz, rgb, eye, noise)
 
     def flat(self, xyz):
         """(n,) each of points `xyz`' (n, 3) voxel's flat index, -1 off the map."""
@@ -144,42 +126,6 @@ class Map:
     def tops(self):
         """(nx, ny, nz) which voxels are a top's (`_topped`) as the map stands."""
         return self._topped(self.occupied())
-
-    def _seen_through(self, eye, xyz, hit_cnt=None, step=RAY_STEP_VOXELS):
-        """The voxels each ray from `eye` crossed short of its point by a voxel, `step` voxels a sample, up to the
-        first occupied voxel, counted free where at least as many distinct rays crossed as hit that voxel this look;
-        a sample over a voxel's `top` does not clear what lies low in that layer."""
-        step, d = step * self.voxel, xyz - eye
-        far = np.linalg.norm(d, axis=1)
-        n = int(np.ceil(far.max() / step)) if len(far) else 0
-        if n == 0:
-            return
-        occupied, top = self.occupied().reshape(-1), self.top.reshape(-1)
-        # distinct ray-voxel crossings: a look that hits a voxel more often than rays cross it does not clear it
-        pass_cnt = np.zeros(self.free.size, dtype=np.int64)
-        # a step at a time over the rays still going: at once, tens of MB a look
-        ray, last, reach = d, far - self.voxel, np.maximum(far, 1e-6)
-        prev_flat = np.full(len(ray), -1, dtype=np.int64)
-        for s in range(n):
-            t = s * step
-            going = t < last
-            if not going.all():
-                ray, last, reach, prev_flat = ray[going], last[going], reach[going], prev_flat[going]
-                if not len(last):
-                    break
-            at = eye + ray * (t / reach)[:, None]
-            i, j, kk, inside = self._index(at)
-            flat = np.where(inside, (i * self.ny + j) * self.nz + kk, 0)
-            solid = inside & occupied[flat]
-            told = top[flat]
-            mark = ~solid & inside & ((at[:, 1] <= told) | ~np.isfinite(told)) & (flat != prev_flat)
-            if mark.any():
-                pass_cnt += np.bincount(flat[mark], minlength=self.free.size)
-            prev_flat = np.where(inside, flat, -1)
-            if solid.any():
-                ray, last, reach, prev_flat = ray[~solid], last[~solid], reach[~solid], prev_flat[~solid]
-        seen = (pass_cnt > 0) if hit_cnt is None else ((pass_cnt > 0) & (pass_cnt >= hit_cnt))
-        self.free.reshape(-1)[seen] += 1
 
     def occupied(self):
         """The voxels TOLD looks have shown a thing in, more than have seen through them."""
@@ -210,18 +156,22 @@ class Map:
         self._made = ([t + (i, float(k < surfaces)) for k, (t, i) in enumerate(zip(out, ids))], labels)
         return self._made
 
+    def _ids_kept(self, labels, last, ids):
+        """Each part's number as it was at the `last` map, by the cells it shares with that one, the most first."""
+        both = (labels >= 0) & (last >= 0)
+        pair, count = np.unique(labels[both].astype(np.int64) * len(self._ids) + last[both], return_counts=True)
+        taken = set()
+        for p in pair[np.argsort(-count, kind='stable')]:
+            new, old = divmod(int(p), len(self._ids))
+            if ids[new] == 0 and self._ids[old] not in taken:
+                ids[new], taken = self._ids[old], taken | {self._ids[old]}
+
     def _tracked(self, labels, n):
         """Each of the `n` things' id: the one of the thing at the look before sharing most of its voxels,
         each id given once, the rest new."""
         ids = [0] * n
         if self._labels is not None:
-            both = (labels >= 0) & (self._labels >= 0)
-            pair, count = np.unique(labels[both].astype(np.int64) * len(self._ids) + self._labels[both], return_counts=True)
-            taken = set()
-            for p in pair[np.argsort(-count, kind='stable')]:
-                new, old = divmod(int(p), len(self._ids))
-                if ids[new] == 0 and self._ids[old] not in taken:
-                    ids[new], taken = self._ids[old], taken | {self._ids[old]}
+            self._ids_kept(labels, self._labels, ids)
         for k in range(n):
             if ids[k] == 0:
                 ids[k], self._next = self._next, self._next + 1
@@ -357,21 +307,26 @@ class Map:
                var.tobytes())
         return self._once(key, lambda: self._boxed(i, k, j_lo, j_hi, kind, surface, (sums, var)))
 
+    def _ends_spread(self, sums, var, at):
+        """Where the points of the cells `at` of a box lie in them: each cell's four ends, drawn in to its points' spread
+        about their mean both ways, the depth noise `var` of theirs taken off."""
+        n, half = sums[:, 0], 0.5 * self.voxel
+        m, cell, told = sums[n > 0] / n[n > 0, None], at[n > 0], var[n > 0] / n[n > 0, None]
+        spread = math.sqrt(3.0) * np.sqrt(np.maximum(m[:, [2, 4]] - libm.sq(m[:, [1, 3]]) - told, 0.0))
+        ends = [np.clip(m[:, [1, 3]] + s * spread, cell - half, cell + half) for s in (-1.0, 1.0)]
+        return np.concatenate([np.column_stack([e[:, 0], f[:, 1]]) for e in ends for f in ends])
+
     def _boxed(self, i, k, j_lo, j_hi, kind, surface, summed):
         """`_box` told of its voxels' sums and their points' depth noise, `summed` (sums, var - each's variances along x
         and z summed): a cover's spread its points' less their noise's - a uniform cover's under a normal noise."""
         sums, var = summed
         n, at, pad = sums[:, 0], np.column_stack([X_M[0] + (i + 0.5) * self.voxel, Z_M[0] + (k + 0.5) * self.voxel]), self.voxel
         lo, hi = FLOOR_M + j_lo * self.voxel, FLOOR_M + (j_hi + 1) * self.voxel
+        if n.sum() and (j_lo == j_hi or surface):              # a flat top stands at its points' height
+            hi = float(sums[:, 5].sum() / n.sum())
+            lo = hi - self.voxel
         if n.sum():
-            m, cell = sums[n > 0] / n[n > 0, None], at[n > 0]
-            told = var[n > 0] / n[n > 0, None]
-            spread = math.sqrt(3.0) * np.sqrt(np.maximum(m[:, [2, 4]] - libm.sq(m[:, [1, 3]]) - told, 0.0))
-            ends = [np.clip(m[:, [1, 3]] + s * spread, cell - 0.5 * pad, cell + 0.5 * pad) for s in (-1.0, 1.0)]
-            at, pad = np.concatenate([np.column_stack([e[:, 0], f[:, 1]]) for e in ends for f in ends]), 0.0
-            if j_lo == j_hi or surface:
-                hi = float(sums[:, 5].sum() / n.sum())
-                lo = hi - self.voxel
+            at, pad = self._ends_spread(sums, var, at), 0.0
         a, b = fitted(at, pad)
         along, across = (at - at.mean(axis=0)) @ a, (at - at.mean(axis=0)) @ b
         c = at.mean(axis=0) + 0.5 * (along.max() + along.min()) * a + 0.5 * (across.max() + across.min()) * b

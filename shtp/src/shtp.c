@@ -28,23 +28,20 @@ static void wr_u32(uint8_t *p, uint32_t v)
 
 bool shtp_parse_header(const uint8_t *raw, shtp_header_t *out)
 {
+  const bool given = (raw != NULL) && (out != NULL);
+  const uint16_t field = given ? rd_u16(raw) : SHTP_LENGTH_RESERVED;
   bool valid = false;
 
-  if ((raw != NULL) && (out != NULL))
+  /* The reserved field is not a length. */
+  if (given && (field != SHTP_LENGTH_RESERVED))
   {
-    const uint16_t field = rd_u16(raw);
+    out->continuation = (field & SHTP_CONTINUATION) != 0U;
+    out->length       = (uint16_t)(field & SHTP_LENGTH_MASK);
+    out->channel      = raw[2];
+    out->seq          = raw[3];
 
-    /* The reserved field is not a length. */
-    if (field != SHTP_LENGTH_RESERVED)
-    {
-      out->continuation = (field & SHTP_CONTINUATION) != 0U;
-      out->length       = (uint16_t)(field & SHTP_LENGTH_MASK);
-      out->channel      = raw[2];
-      out->seq          = raw[3];
-
-      /* The length counts its own header. */
-      valid = (out->length == 0U) || (out->length >= SHTP_HEADER_LEN);
-    }
+    /* The length counts its own header. */
+    valid = (out->length == 0U) || (out->length >= SHTP_HEADER_LEN);
   }
   return valid;
 }
@@ -52,32 +49,24 @@ bool shtp_parse_header(const uint8_t *raw, shtp_header_t *out)
 size_t shtp_build(uint8_t *buf, size_t cap, uint8_t channel, uint8_t seq,
                   const uint8_t *payload, size_t len)
 {
-  size_t built = 0U;
+  const bool fits = (buf != NULL) && (len <= (SHTP_LENGTH_MASK - SHTP_HEADER_LEN))
+                    && (cap >= SHTP_HEADER_LEN) && (len <= (cap - SHTP_HEADER_LEN));
+  const bool given = (len == 0U) || (payload != NULL);
+  const size_t total = SHTP_HEADER_LEN + len;
 
-  if ((buf != NULL) && (len <= (SHTP_LENGTH_MASK - SHTP_HEADER_LEN))
-      && (cap >= SHTP_HEADER_LEN) && (len <= (cap - SHTP_HEADER_LEN)))
+  if (fits)
   {
-    const size_t total = SHTP_HEADER_LEN + len;
-
     buf[0] = (uint8_t)total;
     buf[1] = (uint8_t)(total >> 8);
     buf[2] = channel;
     buf[3] = seq;
-
-    if (len > 0U)
-    {
-      if (payload != NULL)
-      {
-        (void)memcpy(&buf[SHTP_HEADER_LEN], payload, len);
-        built = total;
-      }
-    }
-    else
-    {
-      built = total;
-    }
   }
-  return built;
+  if (fits && (len > 0U) && (payload != NULL))
+  {
+    (void)memcpy(&buf[SHTP_HEADER_LEN], payload, len);
+  }
+  /* Bytes told and none given: refused. */
+  return (fits && given) ? total : 0U;
 }
 
 bool shtp_parse_product_id(const uint8_t *cargo, size_t len,

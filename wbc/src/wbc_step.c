@@ -1,18 +1,13 @@
 /** wbc_step.c - machine.stack.wrench.step in C (wbc_step.h): maps, rows, its solve (wbc_rounds.c), shrink -
     numpy's arithmetic and its OpenBLAS (wbc_blas.h) operation for operation. Portable C11. */
 #include "wbc_np.h"
-#include "wbc_step.h"
+#include "wbc_rounds.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
-
-/** Python's max and min: the first unless the second is past it. */
-static double pymax(double a, double b)
-{
-  return (b > a) ? b : a;
-}
 
 /** numpy's clip: nan kept, a bound where the value is outside. */
 static double clipped(double x, double lo, double hi)
@@ -228,17 +223,17 @@ static void step_residuals(wbc_step_t *p, const wbc_step_ws_t *ws, const int mar
   {
     double sum = 0.0;
 
-    if (g == 3)
+    if (g == WBC_ROWS_POSTURE)
     {
-      for (int i = mark[3]; i < mark[4]; i++)
+      for (int i = mark[g]; i < mark[g + 1]; i++)
       {
-        const int    k = i - mark[3];
+        const int    k = i - mark[g];
         const double res = (R0[(i * nu) + 12 + k] * u[12 + k]) - rhs[i];
 
         sum += res * res;
       }
     }
-    else if ((g == 4) || (g == 9))
+    else if ((g == WBC_ROWS_SWING) || (g == WBC_ROWS_SPARE))
     {
       for (int i = mark[g]; i < mark[g + 1]; i++)
       {
@@ -299,24 +294,27 @@ static int step_shrink(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
       ws->carried[i] = ws->tau[i] + ((scale - 1.0) * (ws->tau[i] - ws->tau0[i]));
       pcarried[i] = ptau[i] + ((scale - 1.0) * (ptau[i] - ptau0[i]));
     }
-    if (over0 != 0)
-    {
-      const double s0_j = wbc_step_shrunk(nd, ws->carried, zeros, nlimit, ws->limit);
-      const double s0_m = wbc_step_shrunk(nd, pcarried, zeros, nplim, plim);
+  }
+  /* what it stands with is past its limits too: the whole toward none */
+  if (over0 != 0)
+  {
+    const double s0_j = wbc_step_shrunk(nd, ws->carried, zeros, nlimit, ws->limit);
+    const double s0_m = wbc_step_shrunk(nd, pcarried, zeros, nplim, plim);
 
-      s0 = (s0_m < s0_j) ? s0_m : s0_j;
-    }
-    if (s0 < 1.0)
+    s0 = (s0_m < s0_j) ? s0_m : s0_j;
+  }
+  if (s0 < 1.0)
+  {
+    for (int j = 0; j < nu; j++)
     {
-      for (int j = 0; j < nu; j++)
-      {
-        ws->u[j] = s0 * ws->u[j];
-      }
+      ws->u[j] = s0 * ws->u[j];
     }
-    scale = s0 * scale;
+  }
+  if (bad == 0)
+  {
     torques(p, ws->full, ws->full0, stance, ws->u, s0, nu, ws->carried, ws->qdd, ws->rest);
   }
-  *scale_out = scale;
+  *scale_out = s0 * scale;
   *s0_out = s0;
   return bad;
 }
@@ -376,62 +374,70 @@ static int step_trunk_apply(wbc_step_t *p, const wbc_step_ws_t *ws, const double
   return bad;
 }
 
+/** The trunk's turn about the world's up laid on the step's normal equations: its rows `rt1`, its gradient `dc_g`, their
+    matrix `H2`, the centre of mass's rows `sc` and its acceleration there `ac`, which the turn leaves. */
+static void trunk_null_laid(const wbc_step_t *p, const wbc_step_ws_t *ws, double w_t, double share, double dc[3],
+                            double *rt1, double *H2, double *dc_g, double *sc, double ac[3])
+{
+  const int    n = p->n;
+  const int    nu = p->nu0 + (3 * p->nc);
+  const double kg = p->w_keep * p->g;
+  double       tref[4];
+  double       te[3];
+  double       te_ref[3];
+
+  wbc_matmul(&p->blas, VIEW(p->Jr[1], n, 1), VIEW(ws->full, nu, 1), rt1, nu, 1, 3, n, nu);
+  wbc_step_turn_error(&p->blas, p->turn[1], p->tquat[1], te);
+  wbc_step_stage1_turn(p->tquat[1], p->turn[1], tref);
+  wbc_step_turn_error(&p->blas, tref, p->tquat[1], te_ref);
+  for (int j = 0; j < (3 * nu); j++)
+  {
+    rt1[j] = w_t * rt1[j];
+    sc[j] = ws->sumf[j] / p->mass;
+  }
+  for (int i = 0; i < 3; i++)
+  {
+    const double wy = (i == 1) ? p->tw[1][1] : 0.0;
+
+    dc[i] = (w_t * share) * ((p->turn_kd[0] * (te[i] - te_ref[i])) - (p->turn_kd[1] * wy));
+  }
+  (void)memcpy(H2, ws->H0, (size_t)nu * (size_t)nu * sizeof(double));
+  wbc_matmul(&p->blas, VIEW(rt1, 1, nu), VIEW(dc, 1, 0), dc_g, 1, 0, nu, 3, 1);
+  for (int j = 0; j < nu; j++)
+  {
+    const double anchor = (kg * kg) * (ws->part[j] * ws->part[j]);
+
+    H2[(j * nu) + j] = H2[(j * nu) + j] + anchor;
+  }
+  wbc_matmul(&p->blas, VIEW(sc, nu, 1), VIEW(ws->whole, 1, 0), ac, 1, 0, 3, nu, 1);
+}
+
 /** Upright trunk yaw solved in the primary 3D CoM force null space (`machine.stack.within.trunk_step`). */
 static int step_trunk_null(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, const double stance[2],
                            const double *want, double grounded, const double *felt, double s0,
                            const double *qdd1_raw, double *ptau)
 {
-  const int    n = p->n;
   const int    nu = p->nu0 + (3 * p->nc);
-  const double turned = (p->nturns > 0) ? 1.0 : 0.0;
-  const double w_t = p->w_turn * turned;
+  const double w_t = p->w_turn * ((p->nturns > 0) ? 1.0 : 0.0);
   const double share = (1.0 - p->sat) * grounded;
-  const double kg = p->w_keep * p->g;
+  const bool   asked = (p->nturns > 1) && (w_t > 0.0) && (share > 0.0);
+  double      *rt1 = ws->rest;
+  double      *H2 = &rt1[3 * nu];
+  double      *dc_g = &H2[nu * nu];
+  double      *sc = &dc_g[nu];
+  double      *u2 = &sc[3 * nu];
+  double       dc[3];
+  double       ac[3];
   int          bad = 0;
 
-  if ((p->nturns > 1) && (w_t > 0.0) && (share > 0.0))
+  if (asked)
   {
-    double *rt1 = ws->rest;
-    double *H2 = &rt1[3 * nu];
-    double *dc_g = &H2[nu * nu];
-    double *sc = &dc_g[nu];
-    double *u2 = &sc[3 * nu];
-    double *more = &u2[nu];
-    double  tref[4];
-    double  te[3];
-    double  te_ref[3];
-    double  dc[3];
-    double  ac[3];
-
-    wbc_matmul(&p->blas, VIEW(p->Jr[1], n, 1), VIEW(ws->full, nu, 1), rt1, nu, 1, 3, n, nu);
-    wbc_step_turn_error(&p->blas, p->turn[1], p->tquat[1], te);
-    wbc_step_stage1_turn(p->tquat[1], p->turn[1], tref);
-    wbc_step_turn_error(&p->blas, tref, p->tquat[1], te_ref);
-    for (int j = 0; j < (3 * nu); j++)
-    {
-      rt1[j] = w_t * rt1[j];
-      sc[j] = ws->sumf[j] / p->mass;
-    }
-    for (int i = 0; i < 3; i++)
-    {
-      const double wy = (i == 1) ? p->tw[1][1] : 0.0;
-
-      dc[i] = (w_t * share) * ((p->turn_kd[0] * (te[i] - te_ref[i])) - (p->turn_kd[1] * wy));
-    }
-    (void)memcpy(H2, ws->H0, (size_t)nu * (size_t)nu * sizeof(double));
-    wbc_matmul(&p->blas, VIEW(rt1, 1, nu), VIEW(dc, 1, 0), dc_g, 1, 0, nu, 3, 1);
-    for (int j = 0; j < nu; j++)
-    {
-      const double anchor = (kg * kg) * (ws->part[j] * ws->part[j]);
-
-      H2[(j * nu) + j] = H2[(j * nu) + j] + anchor;
-    }
-    wbc_matmul(&p->blas, VIEW(sc, nu, 1), VIEW(ws->whole, 1, 0), ac, 1, 0, 3, nu, 1);
-    bad = wbc_within_com(p, geo, H2, dc_g, ws->whole, sc, ac, ws->S, ws->r, felt, u2, more);
-    if (bad == 0)
-    {
-      bad = step_trunk_apply(p, ws, stance, want, rt1, H2, dc[1], w_t, s0, qdd1_raw, u2, ptau, ws->rest);
-    }
+    trunk_null_laid(p, ws, w_t, share, dc, rt1, H2, dc_g, sc, ac);
+    bad = wbc_within_com(p, geo, H2, dc_g, ws->whole, sc, ac, ws->S, ws->r, felt, u2, &u2[nu]);
+  }
+  if (asked && (bad == 0))
+  {
+    bad = step_trunk_apply(p, ws, stance, want, rt1, H2, dc[1], w_t, s0, qdd1_raw, u2, ptau, ws->rest);
   }
   return bad;
 }

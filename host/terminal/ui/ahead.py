@@ -215,14 +215,15 @@ class Ahead:
     def up(self):
         """Whether the worker has said it is up, asked without waiting; its fault raised."""
         with self._lock:
-            if self._up is None:
-                try:
-                    if not self._drawn.poll():
-                        return False
-                    said = self._drawn.recv()
-                except (EOFError, OSError, ValueError):
-                    return self._take()
-                self._up = (_word(said),)
+            if self._up is not None:
+                return True
+            try:
+                if not self._drawn.poll():
+                    return False
+                said = self._drawn.recv()
+            except (EOFError, OSError, ValueError):
+                return self._take()
+            self._up = (_word(said),)
             return True
 
     def _ask(self, item):
@@ -231,6 +232,26 @@ class Ahead:
             self._asks.send(item)
         except (BrokenPipeError, EOFError, OSError, ValueError):
             self._take()
+
+    def _waited(self, args, kwargs):
+        """The picture of these arguments, or of those asked for before, waited for."""
+        if not self._asked:
+            self._ask((args, kwargs))
+            self._at = self._calls
+        self._shown, self._of = self._take(), self._at
+
+    def _received(self):
+        """The drawing asked for taken in where it is done; (what is shown instead,) while it is not, or its drawer gone."""
+        wait_s = self.grace_s if (self.grace_s > 0.0 and self._shown is not None) else 0.0
+        try:
+            ready = self._drawn.poll(wait_s) if wait_s > 0.0 else self._drawn.poll()
+            said = self._drawn.recv() if ready else None
+        except (EOFError, OSError, ValueError):
+            return (self._take(),)
+        if not ready:
+            return (self._told(),)
+        self._shown, self._of = _word(said), self._at
+        return None
 
     def drawn(self, *args, **kwargs):
         """What the frame before asked to be drawn - this frame's, drawn while it was shown - and
@@ -242,20 +263,10 @@ class Ahead:
         self._ready()
         self._calls += 1
         if self.waits:
-            if not self._asked:
-                self._ask((args, kwargs))
-                self._at = self._calls
-            self._shown, self._of = self._take(), self._at
-        elif self._asked:
-            wait_s = self.grace_s if (self.grace_s > 0.0 and self._shown is not None) else 0.0
-            try:
-                ready = self._drawn.poll(wait_s) if wait_s > 0.0 else self._drawn.poll()
-                if not ready:
-                    return self._told()
-                said = self._drawn.recv()
-            except (EOFError, OSError, ValueError):
-                return self._take()
-            self._shown, self._of = _word(said), self._at
+            self._waited(args, kwargs)
+        instead = self._received() if self._asked and not self.waits else None
+        if instead is not None:
+            return instead[0]
         self._ask((args, kwargs))
         self._asked, self._at = True, self._calls
         return self._told()
@@ -345,6 +356,17 @@ def take(module, function, waits=True, laid=False, grace_s=0.0):
     return Ahead(module, function, waits=waits, laid=want_laid, grace_s=grace_s)
 
 
+def _dead(pair, kept):
+    """A kept process that is gone let go: False."""
+    dead = None
+    with KEPT_LOCK:
+        if KEPT.get(pair) is kept:
+            dead = KEPT.pop(pair, None)
+    if dead is not None:
+        dead.close()
+    return False
+
+
 def is_warm(pair) -> bool:
     """True if `(module, function)` has a live kept background renderer ready to serve."""
     if not pair:
@@ -354,13 +376,7 @@ def is_warm(pair) -> bool:
     if kept is None:
         return False
     if not kept.alive():
-        dead = None
-        with KEPT_LOCK:
-            if KEPT.get(pair) is kept:
-                dead = KEPT.pop(pair, None)
-        if dead is not None:
-            dead.close()
-        return False
+        return _dead(pair, kept)
     try:
         return bool(kept.up())
     except (RuntimeError, OSError, ValueError):

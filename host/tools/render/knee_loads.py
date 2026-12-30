@@ -351,14 +351,15 @@ def main(argv=None):
     print('sizes: collar %d mm, flange %d mm, arm %d mm; spigot r %.1f, bore r %.1f at %.1f mm off; screws %s' % (
         (sz['collar'], sz['flange'], sz['arm']) + spigot(args.joint) + (sz['screws'],)))
     print('margins: ' + ', '.join('%s x%.2f' % kv for kv in sz['margins'].items()))
-    if args.fem:
-        sz = settled(args.h, joint=args.joint)
-        if args.json:
-            with open(args.json, 'w', encoding='utf-8', newline='') as f:
-                json.dump(sz, f, indent=1)
-        print('settled by finite elements (%.1f mm voxels, layers across %s): collar %d mm, flange %d mm; %s' % (
-            args.h, sz['fem']['layers'], sz['collar'], sz['flange'],
-            ', '.join('%s x%.2f' % kv for kv in sz['fem']['margins'].items())))
+    if not args.fem:
+        return 0
+    sz = settled(args.h, joint=args.joint)
+    if args.json:
+        with open(args.json, 'w', encoding='utf-8', newline='') as f:
+            json.dump(sz, f, indent=1)
+    print('settled by finite elements (%.1f mm voxels, layers across %s): collar %d mm, flange %d mm; %s' % (
+        args.h, sz['fem']['layers'], sz['collar'], sz['flange'],
+        ', '.join('%s x%.2f' % kv for kv in sz['fem']['margins'].items())))
     return 0
 
 

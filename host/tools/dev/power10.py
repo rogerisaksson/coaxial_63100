@@ -39,17 +39,15 @@ def functions(text):
     code, out = blanked(text), []
     depth, opened, line, start, head = 0, 0, 1, 0, ''
     for at, ch in enumerate(code):
+        closes = ch == '}' and depth > 0
         if ch == '\n':
             line += 1
-        elif ch == '{':
-            if depth == 0:
-                head = code[max(0, code.rfind(';', 0, at), code.rfind('}', 0, at)) + 1:at].rstrip()
-                opened, start = (line if head.endswith(')') else 0), at
-            depth += 1
-        elif ch == '}' and depth > 0:
-            depth -= 1
-            if depth == 0 and opened:
-                out.append((_name(head), opened, line, head, code[start:at + 1]))
+        if ch == '{' and depth == 0:
+            head = code[max(0, code.rfind(';', 0, at), code.rfind('}', 0, at)) + 1:at].rstrip()
+            opened, start = (line if head.endswith(')') else 0), at
+        depth += (ch == '{') - closes
+        if closes and depth == 0 and opened:
+            out.append((_name(head), opened, line, head, code[start:at + 1]))
     return out
 
 

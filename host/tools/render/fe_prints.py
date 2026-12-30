@@ -185,12 +185,13 @@ def _pathed(name, bears, others, drives, joints, gripped):
         return bears, others, drives, joints, gripped
     joint, loading, about, *holding = PATHS[name]
     gripped = [p for p in gripped if p not in loading]
-    if any(p in bears for p in loading):
-        bears['load'] = np.any([bears.pop(p) for p in loading if p in bears], axis=0)
-        if holding:
-            bears = {p: m for p, m in bears.items() if p == 'load' or p in holding[0]}
-        others = dict(others, load=others[about] if about else np.concatenate([others[p] for p in loading]))
-        drives, joints = ['load'], {'load': joint}
+    if not any(p in bears for p in loading):
+        return bears, others, drives, joints, gripped
+    bears['load'] = np.any([bears.pop(p) for p in loading if p in bears], axis=0)
+    if holding:
+        bears = {p: m for p, m in bears.items() if p == 'load' or p in holding[0]}
+    others = dict(others, load=others[about] if about else np.concatenate([others[p] for p in loading]))
+    drives, joints = ['load'], {'load': joint}
     return bears, others, drives, joints, gripped
 
 

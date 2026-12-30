@@ -136,11 +136,11 @@ class _Tally:
         # as 415.8, its next run was one job of 831.6 s and was killed there. A run that skipped
         # or crashed did less than the suite's work, its record forgotten: test_pace's skip on
         # Windows, 0.3 s, laid its limit in a container at the 300 s floor, the table's 6457 s.
-        if ran_whole and name not in self.slices and not self.words.get(name):
-            if tally is not None and not tally[2]:
-                self.seconds[name] = round(elapsed, 1)
-            else:
-                self.unmeasured.append(name)
+        measures = ran_whole and name not in self.slices and not self.words.get(name)
+        if measures and tally is not None and not tally[2]:
+            self.seconds[name] = round(elapsed, 1)
+        elif measures:
+            self.unmeasured.append(name)
         if tally is None:
             print('\n'.join(filter(None, ['%-20s CRASHED exit=%s %.1fs' % (label, code, elapsed), crash])), flush=True)
             self.ok = False
@@ -187,12 +187,13 @@ def frames(platform):
     """Why the robot's eyes draw few frames on this run, told to its suites in their environment (`spread.FRAMES`), or
     None: a platform's as its row says it (`spread.Platform.frames`) - one that draws every frame none, the reference's
     whatever the environment held -, a desk's run on no platform what its environment says."""
-    if platform:
-        why = spread.PLATFORMS[platform].frames
-        if why:
-            os.environ[spread.FRAMES] = why
-        else:
-            os.environ.pop(spread.FRAMES, None)
+    if not platform:
+        return os.environ.get(spread.FRAMES)
+    why = spread.PLATFORMS[platform].frames
+    if why:
+        os.environ[spread.FRAMES] = why
+    else:
+        os.environ.pop(spread.FRAMES, None)
     return os.environ.get(spread.FRAMES)
 
 

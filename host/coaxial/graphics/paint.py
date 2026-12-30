@@ -9,13 +9,11 @@ import functools
 import math
 
 from coaxial.graphics.raster import BRAILLE, NOISE, NOISE_N, RUNGS
-from coaxial.graphics.shading import (CLASS_RUNG, DENSITY_CEIL, DENSITY_FLOOR, DIMMEST, DOT_AT,
-                                      DUSK, EDGE, EDGE_GLYPH, EXPOSE, EXPOSE_FOLLOW,
-                                      EXPOSE_LEAST, FEATHER, GLOW, GLOW_RGB, GRAIN_COLON,
-                                      GRAIN_DOT, HEAT_HI, HEAT_LO, HOTTEST, KEY, KEY_REST, KNEE,
-                                      LIGHT, LIT, OUTLINE_BASE, OUTLINE_LIFT, RELIEF, RELIEF_CAP,
-                                      SCAN_DOTS, SCAN_ROWS, SPOT, SPOT_AT, SPOT_R, TONE_LO,
-                                      TONE_SPAN, keylight)
+from coaxial.graphics.shading import (CLASS_RUNG, DENSITY_CEIL, DENSITY_FLOOR, DIMMEST, DOT_AT, DUSK, EDGE,
+                                      EDGE_GLYPH, EXPOSE, EXPOSE_FOLLOW, EXPOSE_LEAST, FEATHER, GLOW, GLOW_RGB,
+                                      GRAIN_COLON, GRAIN_DOT, HEAT_HI, HEAT_LO, HOTTEST, KEY, KEY_REST, KNEE, LIGHT,
+                                      LIT, OUTLINE_BASE, OUTLINE_LIFT, RELIEF, RELIEF_CAP, SCAN_DOTS, SCAN_ROWS,
+                                      SPOT, SPOT_AT, SPOT_R, TONE_LO, TONE_SPAN, WHOLE_CELL, keylight)
 
 #: A glyph's codepoint where nothing is painted.
 BLANK = 0x20
@@ -186,7 +184,7 @@ def _dots(face, glyph, heat, window):
     at = face['lit']
     py, px = np.divmod(at, width)
     reach = face['reached'][at]
-    reach = np.where(reach != 0, reach, 0xFF)
+    reach = np.where(reach != 0, reach, WHOLE_CELL)
     here = heat[at]
     left, right = np.maximum(at - 1, 0), np.minimum(at + 1, n - 1)
     up, down = np.maximum(at - width, 0), np.minimum(at + width, n - 1)
@@ -211,8 +209,8 @@ def _rim(face, glyph, tone, heat, colour):
     from coaxial.model.blocks import numpy as np
     at = face['lit']
     reach = face['reached'][at]
-    reach = np.where(reach != 0, reach, 0xFF)
-    rim = reach != 0xFF
+    reach = np.where(reach != 0, reach, WHOLE_CELL)
+    rim = reach != WHOLE_CELL
     at, reach = at[rim], reach[rim]
     was = glyph[at] - BRAILLE
     was = np.where((was >= 0) & (was <= 0xFF), was, 0)
@@ -223,6 +221,15 @@ def _rim(face, glyph, tone, heat, colour):
         has = base != 0.0
         scale = np.where(has & ((ebits & (ebits - 1)) == 0), 0.5, 1.0)
         tone[at] = edge_tone(np.where(has, base, OUTLINE_BASE), scale)
+
+
+def _faced(face, glyph, tone, colour, cam, persist):
+    """The face's glow, halftone and rim into `glyph` and `tone`, `raster_board.paint_glow_dots_rim`'s twin: its heat."""
+    heat = _glow(face, glyph, tone, colour, cam)
+    if colour:
+        _dots(face, glyph, heat, _expose(heat, face, persist))
+    _rim(face, glyph, tone, heat, colour)
+    return heat
 
 
 def painted(cells, cam, m, colour, persist, foreign):
@@ -249,14 +256,11 @@ def painted(cells, cam, m, colour, persist, foreign):
         width, height, cls, reach_u8, buf_f, cov_f, lv_f, bare_f=br_f, seed_f=sd_f,
         colour=colour, rig=keylight(cam, width, height), tables=_tables(), expose_fn=_expose, face_dict=face, persist=persist, glyph=glyph, tone=tone)
     if not ok:
-        heat = _glow(face, glyph, tone, colour, cam)
-        if colour:
-            _dots(face, glyph, heat, _expose(heat, face, persist))
-        _rim(face, glyph, tone, heat, colour)
+        heat = _faced(face, glyph, tone, colour, cam, persist)
     if not foreign:
         strokes.outline(glyph, tone, buf_f, cam, m, colour, heat)
-        if not raster_board.paint_edge(width, height, reach_u8, heat, colour,
-                                       strokes.tables()[1], _tables()['rgb'], glyph=glyph, tone=tone):
-            strokes.edge(glyph, tone, face['reached'], cam, colour, heat)
+    if not foreign and not raster_board.paint_edge(width, height, reach_u8, heat, colour,
+                                                   strokes.tables()[1], _tables()['rgb'], glyph=glyph, tone=tone):
+        strokes.edge(glyph, tone, face['reached'], cam, colour, heat)
     at = np.flatnonzero(glyph != BLANK)
     return at, glyph[at], tone[at]

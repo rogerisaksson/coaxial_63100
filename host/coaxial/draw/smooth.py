@@ -3,6 +3,9 @@ from coaxial.graphics.fsaa import ROOKS_16
 from coaxial.graphics.raster import BRAILLE_BITS, table
 from machine.rig import ansi
 
+#: The class a north magnet's samples vote for (raster_inst.c's RI_NORTH).
+NORTH = 7
+
 #: Flat 8-dot Braille bit order: lane 0 (y=0..3), then lane 1 (y=0..3).
 BRAILLE_FLAT = (
     BRAILLE_BITS[0][0], BRAILLE_BITS[0][1], BRAILLE_BITS[0][2], BRAILLE_BITS[0][3],
@@ -158,14 +161,15 @@ def dial_resolve(a, cls, width: int, height: int):
     for cl in active:
         cov8 = cell_cov[cl].tolist()
         b, al = l2_cell(cov8)
-        if b:
-            bits[cl], alphas[cl] = b, al
-            own8 = cell_own[cl].tolist()
-            best = -1
-            for k in range(8):
-                if (b & BRAILLE_FLAT[k]) and own8[k] > best:
-                    best = own8[k]
-            owners[cl] = best
+        if not b:
+            continue
+        bits[cl], alphas[cl] = b, al
+        own8 = cell_own[cl].tolist()
+        best = -1
+        for k in range(8):
+            if (b & BRAILLE_FLAT[k]) and own8[k] > best:
+                best = own8[k]
+        owners[cl] = best
     return (bits.reshape(height, width).tolist(),
             owners.reshape(height, width).tolist(),
             alphas.reshape(height, width).tolist())
@@ -255,7 +259,7 @@ def _edged(solid, x, y):
 
 def _covered(cls, xs, ys, width, height):
     """(coverage, owner, the gauges' track's coverage) of every cell's eight dots by the votes `cls`: a north magnet
-    (class 7) its outline alone."""
+    (NORTH) its outline alone."""
     from coaxial.model.blocks import numpy as np
     ncells = width * height
     solid = np.zeros((height * 4, width * 2), dtype=np.uint8)
@@ -263,11 +267,11 @@ def _covered(cls, xs, ys, width, height):
     cell_own = np.full((ncells, 8), -1, dtype=np.int32)
     track_cov = np.zeros((ncells, 8), dtype=np.uint8)
     voted = [(int(x), int(y), c, t) for x, y, t, c in zip(xs, ys, *_voted(cls)) if t > 0]
-    magnets = [v for v in voted if v[2] == 7]
+    magnets = [v for v in voted if v[2] == NORTH]
     for x, y, _c, t in magnets:
         solid[y, x] |= t >= 8
     # The north magnets last: over what else a dot they share has.
-    for x, y, c, t in [v for v in voted if v[2] != 7] + [v for v in magnets if _edged(solid, v[0], v[1])]:
+    for x, y, c, t in [v for v in voted if v[2] != NORTH] + [v for v in magnets if _edged(solid, v[0], v[1])]:
         col, row = x // 2, y // 4
         if not (0 <= row < height and 0 <= col < width):
             continue
@@ -281,10 +285,11 @@ def _covered(cls, xs, ys, width, height):
 
 def _tracked(cov8, own8, tcov8):
     """A cell's dots `cov8`, `own8` with the track's `tcov8` under them, where no area of the motor's stands in it."""
-    if not any(3 <= o <= 7 and v > 0 for o, v in zip(own8, cov8)):
-        for k, t in enumerate(tcov8):
-            if cov8[k] == 0 and t > 0:
-                cov8[k], own8[k] = t, 0
+    if any(3 <= o <= 7 and v > 0 for o, v in zip(own8, cov8)):
+        return cov8, own8
+    for k, t in enumerate(tcov8):
+        if cov8[k] == 0 and t > 0:
+            cov8[k], own8[k] = t, 0
     return cov8, own8
 
 

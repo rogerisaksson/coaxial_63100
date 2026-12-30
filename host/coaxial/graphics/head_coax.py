@@ -126,18 +126,22 @@ def _write_mesh_stamp(stamp: str, paths: tuple):
                 os.remove(tmp)
 
 
+def _stamp_current(path, stamp):
+    """Whether the file at `path` tells `stamp`, and each file it names is there."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            lines = [ln.strip() for ln in f if ln.strip()]
+    except OSError:
+        return False
+    return len(lines) >= 2 and lines[0] == stamp and all(os.path.isfile(p) for p in lines[1:])
+
+
 def robot_meshes_current() -> bool:
     """Whether cached coaxial head, face-partition, and mechatronics `.npz` meshes are already on disk."""
     stamp_path = os.path.join(CACHE_DIR, 'robot_meshes_v1.stamp')
     cur_stamp = fast_mesh_stamp()
-    if os.path.isfile(stamp_path):
-        try:
-            with open(stamp_path, encoding='utf-8') as f:
-                lines = [ln.strip() for ln in f if ln.strip()]
-            if len(lines) >= 2 and lines[0] == cur_stamp and all(os.path.isfile(p) for p in lines[1:]):
-                return True
-        except OSError:
-            pass
+    if _stamp_current(stamp_path, cur_stamp):
+        return True
     from coaxial.graphics import mecha_kept
     from coaxial.model.blocks import numpy as np
     from machine.body import mechatronics

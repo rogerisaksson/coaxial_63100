@@ -274,17 +274,17 @@ double sd_score_block(sd_score_t *s, double wall, double on, double ahead, float
     const uint32_t of = sd_flight(s, view.scene);
     seen = (of < SD_SCENES) && (s->said[of] >= SD_FEWEST);
   }
-  if ((s->told[SD_TELLS_STAGE] == SD_HEARS) && (fabs(astray) > SD_BROKE_S))
-  {
-    s->told[SD_TELLS_STAGE] = SD_SILENT; /* the card ran dry: what was played is broken off already */
-  }
-  if ((s->told[SD_TELLS_STAGE] == SD_SILENT) && seen)
+  /* the stage: what is played goes on, but where the card ran dry - it is broken off already -; out of silence what is seen
+     is taken up */
+  const bool goes_on = (s->told[SD_TELLS_STAGE] == SD_HEARS) && !(fabs(astray) > SD_BROKE_S);
+  const bool begins = !goes_on && seen;
+  if (begins)
   {
     sd_taken_up(s, &view, sd_flight(s, view.scene), wall);
-    s->told[SD_TELLS_STAGE] = SD_HEARS;
     astray = 0.0;
   }
-  if (s->told[SD_TELLS_STAGE] == SD_HEARS)
+  s->told[SD_TELLS_STAGE] = (goes_on || begins) ? SD_HEARS : SD_SILENT;
+  if (goes_on || begins)
   {
     double leap2 = 0.0;
     for (uint32_t k = 0U; seen && (k < 3U); k++)

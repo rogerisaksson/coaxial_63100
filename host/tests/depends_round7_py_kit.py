@@ -285,13 +285,13 @@ def _until(ready, wait_s):
 
 def _check_forked_observers(report):
     """A forked child takes the thermal observer's, the DAQ's and the builds' locks a thread of its parent held at the
-    fork, forgets that thread's build and keeps its own, and holds the lock its forking thread held (`build._forked`,
+    fork, forgets that thread's build and keeps its own, and holds the lock its forking thread held (`build_claimed._forked`,
     `slots.freed_on_fork`): held, its first use or build waited for good."""
     name = "a forked child frees the observer's, the DAQ's and the builds' locks, keeps the forking thread's own"
     if sys.platform == 'win32':
         report.skip(name, 'POSIX only')
         return
-    from tools.cores import build as c_build
+    from tools.cores import build as c_build, build_claimed as c_build_claimed
     if c_build.find_cc() is None:
         report.skip(name, 'no C compiler: no stand-in observer')
         return
@@ -299,13 +299,13 @@ def _check_forked_observers(report):
     from coaxial.simulated.acquire.daq import SimulatedDaq
     from coaxial.simulated.thermal.observer import SimulatedThermal
     observer, daq, own = SimulatedThermal(), SimulatedDaq(), slots.freed_on_fork(threading.RLock())
-    theirs, mine, markers = 'round7_theirs.building', 'round7_mine.building', c_build.ACTIVE_MARKERS
+    theirs, mine, markers = 'round7_theirs.building', 'round7_mine.building', c_build_claimed.ACTIVE_MARKERS
     taken, let = threading.Event(), threading.Event()
-    with c_build.ACTIVE_LOCK:
+    with c_build_claimed.ACTIVE_LOCK:
         markers[mine] = threading.get_ident()
 
     def _hold():
-        with observer._lock, daq._lock, c_build.ACTIVE_LOCK:
+        with observer._lock, daq._lock, c_build_claimed.ACTIVE_LOCK:
             markers[theirs] = threading.get_ident()
             taken.set()
             let.wait(_within(WAIT_S))
@@ -316,11 +316,11 @@ def _check_forked_observers(report):
     taken.wait(_within(WAIT_S))
     with own:
         child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in
-                                     (observer._lock, daq._lock, c_build.ACTIVE_LOCK)])
+                                     (observer._lock, daq._lock, c_build_claimed.ACTIVE_LOCK)])
                         and own._is_owned() and mine in markers and theirs not in markers)
     let.set()
     holder.join(_within(WAIT_S))
-    with c_build.ACTIVE_LOCK:
+    with c_build_claimed.ACTIVE_LOCK:
         markers.pop(mine, None)
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
 

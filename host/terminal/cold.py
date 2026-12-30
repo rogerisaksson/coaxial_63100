@@ -177,19 +177,20 @@ def _images(step):
 
 def _board(step):
     """The native board's libraries: the firmware and its world on this host."""
-    from tools.cores import native
+    from tools.cores import native_library
     step(BEGUN, 'FIRMWARE & WORLD SIL')
-    native.ensure()
+    native_library.ensure()
 
 
 def _board_tasks(port, simulated, page):
     """The tasks of a `page` that reads a board, None the front page: its firmware's images, the native board's core."""
     from tools.target import current
     todo = [] if current.is_current() else [('images', 'STM32 FIRMWARE IMAGES', _images)]
-    if not simulated and (page is None or str(port).startswith('native:')):
-        from tools.cores import build, native
-        if build.find_cc() is not None and not native.current():
-            todo.append(('board', 'STM32H753 BOARD & WORLD C11', _board))
+    if simulated or not (page is None or str(port).startswith('native:')):
+        return todo
+    from tools.cores import build, native_library
+    if build.find_cc() is not None and not native_library.current():
+        todo.append(('board', 'STM32H753 BOARD & WORLD C11', _board))
     return todo
 
 

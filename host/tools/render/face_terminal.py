@@ -109,26 +109,51 @@ def terminal_parts(torso_at, neck_at, head_at):
     from tools.render import face_cranium as fc_mod
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     key = ('parts', fc_mod.cache_key(), sh_c)
-    if key not in _TERM_CACHE:
-        path, names = term_cache_path('term', sh_c), (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
-        loaded = None
-        if os.path.isfile(path):
-            try:
-                with np.load(path) as z:
-                    loaded = [(n, p, (), (0.0, 0.0, 0.0), 0.0, (z[f'{n}_c'], z[f'{n}_t'], z[f'{n}_u'], z[f'{n}_m'])) for n, p in names]
-            except Exception:
-                loaded = None
-        if loaded is None:
-            loaded = _welded_parts(path, names, sh_c)
-        if len(_TERM_CACHE) >= 8:
-            _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
-        _TERM_CACHE[key] = loaded
+    if key in _TERM_CACHE:
+        return _TERM_CACHE[key]
+    path, names = term_cache_path('term', sh_c), (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
+    loaded = None
+    if os.path.isfile(path):
+        try:
+            with np.load(path) as z:
+                loaded = [(n, p, (), (0.0, 0.0, 0.0), 0.0, (z[f'{n}_c'], z[f'{n}_t'], z[f'{n}_u'], z[f'{n}_m'])) for n, p in names]
+        except Exception:
+            loaded = None
+    if loaded is None:
+        loaded = _welded_parts(path, names, sh_c)
+    if len(_TERM_CACHE) >= 8:
+        _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
+    _TERM_CACHE[key] = loaded
     return _TERM_CACHE[key]
 
 
 #: The head drawn alone: its middle's height and depth over the rig's origin (m), how far the camera stands and how much
 #: of the head's reach its picture takes, and how far about the middle the raster looks, shares of the reach.
 MIDDLE_Y_M, MIDDLE_Z_M, STAND_M, IN_VIEW, LOOKED = 0.515, 0.005, 2.6, 0.88, 1.35
+
+
+def _head_laid(fb, smooth, ck):
+    """The head's mesh off the disk or welded anew, eight of them kept."""
+    path, got = term_cache_path('head', 'v14'), None
+    if os.path.isfile(path):
+        try:
+            with np.load(path) as z:
+                got = (z['pos'], z['nrm'], z['uv'], z['mat'], z['idx'], float(z['reach'][0]))
+        except Exception:
+            got = None
+    if got is None:
+        pts = {k: v for k, v in fb.posed('neutral', plates=True, include_neck=True).items() if k not in _HIDDEN_HEAD}
+        pos, idx, uv, mat = weld_part_mesh(pts, (0.0, 0.0, 0.0), ALONE_GRID_M)
+        pos_c = (pos - np.array([0.0, MIDDLE_Y_M, MIDDLE_Z_M])).astype(np.float32)
+        nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
+        got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)
+        try:
+            _save_npz(path, pos=got[0], nrm=got[1], uv=got[2], mat=got[3], idx=got[4], reach=np.array([reach]))
+        except OSError:
+            pass
+    if len(_TERM_CACHE) >= 8:
+        _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
+    _TERM_CACHE[ck] = got
 
 
 def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None):
@@ -139,26 +164,7 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
     from tools.render import face_built as fb, face_cranium as fc_mod
     ck = ('head_lit', fc_mod.cache_key())
     if ck not in _TERM_CACHE:
-        path, got = term_cache_path('head', 'v14'), None
-        if os.path.isfile(path):
-            try:
-                with np.load(path) as z:
-                    got = (z['pos'], z['nrm'], z['uv'], z['mat'], z['idx'], float(z['reach'][0]))
-            except Exception:
-                got = None
-        if got is None:
-            pts = {k: v for k, v in fb.posed('neutral', plates=True, include_neck=True).items() if k not in _HIDDEN_HEAD}
-            pos, idx, uv, mat = weld_part_mesh(pts, (0.0, 0.0, 0.0), ALONE_GRID_M)
-            pos_c = (pos - np.array([0.0, MIDDLE_Y_M, MIDDLE_Z_M])).astype(np.float32)
-            nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
-            got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)
-            try:
-                _save_npz(path, pos=got[0], nrm=got[1], uv=got[2], mat=got[3], idx=got[4], reach=np.array([reach]))
-            except OSError:
-                pass
-        if len(_TERM_CACHE) >= 8:
-            _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
-        _TERM_CACHE[ck] = got
+        _head_laid(fb, smooth, ck)
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
     m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * IN_VIEW, distance=STAND_M, zoom=zoom)), np.zeros(3, np.float32)
     depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, centre=c0, reach=reach * LOOKED, card=lit_r)

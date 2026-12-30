@@ -7,6 +7,7 @@
 #include "blas_quick.h"
 #include "wbc_fixed.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <stdint.h>
 
@@ -26,33 +27,25 @@ static PyObject *laid(PyObject *self, PyObject *given)
  * *v (a vector's along s0, its s1 0) and its dimensions into d: 1, else 0. */
 static int taken(PyObject *x, wbc_view_t *v, npy_intp d[2])
 {
-  int ok = 0;
+  PyArrayObject  *a = quick_as_arr(x);
+  const int       nd = (quick_arr_is_f64_exact(x) != 0) ? PyArray_NDIM(a) : 0;
+  const bool      is = (nd == 1) || (nd == 2);
+  const npy_intp  s0 = is ? PyArray_STRIDES(a)[0] : 0;
+  const npy_intp  s1 = (nd == 2) ? PyArray_STRIDES(a)[1] : 0;
+  const npy_intp  d0 = is ? PyArray_DIMS(a)[0] : 0;
+  const npy_intp  d1 = (nd == 2) ? PyArray_DIMS(a)[1] : 0;
+  const bool      fits = is && ((s0 % (npy_intp)sizeof(double)) == 0) && ((s1 % (npy_intp)sizeof(double)) == 0)
+                    && (d0 <= INT32_MAX) && (d1 <= INT32_MAX);
 
-  if (quick_arr_is_f64_exact(x) != 0)
+  if (fits)
   {
-    PyArrayObject  *a = quick_as_arr(x);
-    const int       nd = PyArray_NDIM(a);
-    const npy_intp *dims = PyArray_DIMS(a);
-    const npy_intp *st = PyArray_STRIDES(a);
-
-    if ((nd == 1) || (nd == 2))
-    {
-      const npy_intp s0 = st[0];
-      const npy_intp s1 = (nd == 2) ? st[1] : 0;
-
-      if (((s0 % (npy_intp)sizeof(double)) == 0) && ((s1 % (npy_intp)sizeof(double)) == 0) && (dims[0] <= INT32_MAX)
-          && ((nd == 1) || (dims[1] <= INT32_MAX)))
-      {
-        v->at = quick_arr_cf64(a);
-        v->s0 = (ptrdiff_t)(s0 / (npy_intp)sizeof(double));
-        v->s1 = (ptrdiff_t)(s1 / (npy_intp)sizeof(double));
-        d[0] = dims[0];
-        d[1] = (nd == 2) ? dims[1] : 0;
-        ok = nd;
-      }
-    }
+    v->at = quick_arr_cf64(a);
+    v->s0 = (ptrdiff_t)(s0 / (npy_intp)sizeof(double));
+    v->s1 = (ptrdiff_t)(s1 / (npy_intp)sizeof(double));
+    d[0] = d0;
+    d[1] = d1;
   }
-  return ok;
+  return fits ? nd : 0;
 }
 
 static PyObject *elsewhere(const char *name, PyObject *const *args, Py_ssize_t n)
@@ -129,6 +122,22 @@ static PyObject *dotted(wbc_view_t a, wbc_view_t b, int k)
   return out;
 }
 
+/* The product into a new array of numpy's matmul's shape: NULL with an error. */
+static PyObject *product_laid(int ka, int p, int m, int kb, wbc_view_t row, wbc_view_t b, int k)
+{
+  npy_intp       dims[2] = {(ka == 1) ? (npy_intp)p : (npy_intp)m, (npy_intp)p};
+  PyArrayObject *o = made(((ka == 1) || (kb == 1)) ? 1 : 2, dims);
+
+  if (o != NULL)
+  {
+    /* a vector's output its one stride: along the columns of a row, the rows of a column */
+    const ptrdiff_t om = ((ka == 1) || (kb == 1)) ? ((kb == 1) ? 1 : 0) : (ptrdiff_t)p;
+
+    wbc_fx_matmul(row, b, quick_arr_f64(o), om, (kb == 1) ? 0 : 1, m, k, p);
+  }
+  return quick_arr_as_obj(o);
+}
+
 /* a @ b of two views C took (`taken`: ka and kb their dimensions, da and db their shapes), their shapes met: a vector a
  * row on the left and a column on the right, numpy's float64 of two, else a new array of numpy's matmul's shape. */
 static PyObject *product(wbc_view_t a, int ka, const npy_intp da[2], wbc_view_t b, int kb, const npy_intp db[2])
@@ -145,17 +154,7 @@ static PyObject *product(wbc_view_t a, int ka, const npy_intp da[2], wbc_view_t 
   }
   else
   {
-    npy_intp       dims[2] = {(ka == 1) ? (npy_intp)p : (npy_intp)m, (npy_intp)p};
-    PyArrayObject *o = made(((ka == 1) || (kb == 1)) ? 1 : 2, dims);
-
-    if (o != NULL)
-    {
-      /* a vector's output its one stride: along the columns of a row, the rows of a column */
-      const ptrdiff_t om = ((ka == 1) || (kb == 1)) ? ((kb == 1) ? 1 : 0) : (ptrdiff_t)p;
-
-      wbc_fx_matmul(row, b, quick_arr_f64(o), om, (kb == 1) ? 0 : 1, m, k, p);
-    }
-    out = quick_arr_as_obj(o);
+    out = product_laid(ka, p, m, kb, row, b, k);
   }
   return out;
 }
@@ -186,6 +185,35 @@ static PyObject *bq_mm(PyObject *self, PyObject *const *args, Py_ssize_t n)
 /* numpy's own error where a solve finds no answer (numpy.linalg.LinAlgError), read once at the module's start. */
 static PyObject *unsolvable;
 
+/* The system solved by `wbc_fx_solve` into a new array: numpy's LinAlgError where a pivot is zero. */
+static PyObject *solved_here(npy_intp da[2], int with_b, int kb, npy_intp db[2], wbc_view_t a, wbc_view_t b)
+{
+  PyObject       *out = NULL;
+  const int      dim = (int)da[0];
+  const int      nrhs = (with_b == 0) ? dim : ((kb == 1) ? 1 : (int)db[1]);
+  npy_intp       wd[1] = {((npy_intp)dim * dim) + 1};
+  npy_intp       dims[2] = {(npy_intp)dim, (npy_intp)nrhs};
+  PyArrayObject *x = made(((with_b != 0) && (kb == 1)) ? 1 : 2, dims);
+  PyArrayObject *work = (x != NULL) ? made(1, wd) : NULL;
+
+  if ((work != NULL) && (wbc_fx_solve(a, b, dim, nrhs, quick_arr_f64(x), quick_arr_f64(work)) == 0))
+  {
+    out = quick_arr_as_obj(x);
+    x = NULL;
+  }
+  else if (work != NULL)
+  {
+    PyErr_SetString(unsolvable, "Singular matrix");
+  }
+  else
+  {
+    /* no memory: its error set */
+  }
+  Py_XDECREF(work);
+  Py_XDECREF(x);
+  return out;
+}
+
 /* A square a and a right side b - NULL the identity - solved (`wbc_fx_solve`): x; numpy's LinAlgError where a pivot is
  * zero. */
 static PyObject *solved(PyObject *const *args, Py_ssize_t n, const char *name, int with_b)
@@ -195,33 +223,12 @@ static PyObject *solved(PyObject *const *args, Py_ssize_t n, const char *name, i
   npy_intp   da[2];
   npy_intp   db[2] = {0, 0};
   const int  ka = (n == (with_b + 1)) ? taken(args[0], &a, da) : 0;
-  const int  kb = ((ka == 2) && (with_b != 0)) ? taken(args[1], &b, db) : 2;
+  const int  kb = ((ka == BQ_MATRIX) && (with_b != 0)) ? taken(args[1], &b, db) : BQ_MATRIX;
   PyObject  *out = NULL;
 
-  if ((ka == 2) && (kb != 0) && (da[0] == da[1]) && ((with_b == 0) || (db[0] == da[0])))
+  if ((ka == BQ_MATRIX) && (kb != 0) && (da[0] == da[1]) && ((with_b == 0) || (db[0] == da[0])))
   {
-    const int      dim = (int)da[0];
-    const int      nrhs = (with_b == 0) ? dim : ((kb == 1) ? 1 : (int)db[1]);
-    npy_intp       wd[1] = {((npy_intp)dim * dim) + 1};
-    npy_intp       dims[2] = {(npy_intp)dim, (npy_intp)nrhs};
-    PyArrayObject *x = made(((with_b != 0) && (kb == 1)) ? 1 : 2, dims);
-    PyArrayObject *work = (x != NULL) ? made(1, wd) : NULL;
-
-    if ((work != NULL) && (wbc_fx_solve(a, b, dim, nrhs, quick_arr_f64(x), quick_arr_f64(work)) == 0))
-    {
-      out = quick_arr_as_obj(x);
-      x = NULL;
-    }
-    else if (work != NULL)
-    {
-      PyErr_SetString(unsolvable, "Singular matrix");
-    }
-    else
-    {
-      /* no memory: its error set */
-    }
-    Py_XDECREF(work);
-    Py_XDECREF(x);
+    out = solved_here(da, with_b, kb, db, a, b);
   }
   else
   {
@@ -242,6 +249,33 @@ static PyObject *bq_inv(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return solved(args, n, "inv", 0);
 }
 
+/* The factor by `wbc_fx_potrf` into a new array: numpy's LinAlgError where a pivot is not positive. */
+static PyObject *cholesky_here(npy_intp da[2], wbc_view_t a)
+{
+  PyObject       *out = NULL;
+  npy_intp       dims[2] = {da[0], da[0]};
+  npy_intp       wd[1] = {da[0] + 1};
+  PyArrayObject *x = made(2, dims);
+  PyArrayObject *work = (x != NULL) ? made(1, wd) : NULL;
+
+  if ((work != NULL) && (wbc_fx_potrf(a, (int)da[0], quick_arr_f64(x), quick_arr_f64(work)) == 0))
+  {
+    out = quick_arr_as_obj(x);
+    x = NULL;
+  }
+  else if (work != NULL)
+  {
+    PyErr_SetString(unsolvable, "Matrix is not positive definite");
+  }
+  else
+  {
+    /* no memory: its error set */
+  }
+  Py_XDECREF(work);
+  Py_XDECREF(x);
+  return out;
+}
+
 /* The lower factor of a square a's lower triangle (`wbc_fx_potrf`); numpy's LinAlgError where a pivot is not
  * positive. */
 static PyObject *bq_cholesky(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -252,32 +286,42 @@ static PyObject *bq_cholesky(PyObject *self, PyObject *const *args, Py_ssize_t n
   PyObject  *out = NULL;
 
   (void)self;
-  if ((ka == 2) && (da[0] == da[1]))
+  if ((ka == BQ_MATRIX) && (da[0] == da[1]))
   {
-    npy_intp       dims[2] = {da[0], da[0]};
-    npy_intp       wd[1] = {da[0] + 1};
-    PyArrayObject *x = made(2, dims);
-    PyArrayObject *work = (x != NULL) ? made(1, wd) : NULL;
-
-    if ((work != NULL) && (wbc_fx_potrf(a, (int)da[0], quick_arr_f64(x), quick_arr_f64(work)) == 0))
-    {
-      out = quick_arr_as_obj(x);
-      x = NULL;
-    }
-    else if (work != NULL)
-    {
-      PyErr_SetString(unsolvable, "Matrix is not positive definite");
-    }
-    else
-    {
-      /* no memory: its error set */
-    }
-    Py_XDECREF(work);
-    Py_XDECREF(x);
+    out = cholesky_here(da, a);
   }
   else
   {
     out = (PyErr_Occurred() != NULL) ? NULL : elsewhere("cholesky", args, n);
+  }
+  return out;
+}
+
+/* The norm of the view `a`, numpy's float64: NULL with an error. */
+static PyObject *norm_here(int ka, npy_intp da[2], wbc_view_t *a)
+{
+  PyObject *out = NULL;
+  const npy_intp rows = (ka == 1) ? 1 : da[0];
+  const npy_intp cols = (ka == 1) ? da[0] : da[1];
+  const ptrdiff_t step = (ka == 1) ? a->s0 : a->s1;
+  double          acc = 0.0;
+
+  for (npy_intp i = 0; i < rows; i++)
+  {
+    const double *ri = &a->at[(ptrdiff_t)i * a->s0];
+
+    for (npy_intp j = 0; j < cols; j++)
+    {
+      acc = acc + (ri[(ptrdiff_t)j * step] * ri[(ptrdiff_t)j * step]);
+    }
+  }
+  acc = sqrt(acc);
+  PyArray_Descr *f64 = PyArray_DescrFromType(NPY_DOUBLE);
+
+  if (f64 != NULL)
+  {
+    out = PyArray_Scalar(&acc, f64, NULL);
+    Py_DECREF(f64);
   }
   return out;
 }
@@ -293,28 +337,7 @@ static PyObject *bq_norm(PyObject *self, PyObject *x)
   (void)self;
   if (ka != 0)
   {
-    const npy_intp rows = (ka == 1) ? 1 : da[0];
-    const npy_intp cols = (ka == 1) ? da[0] : da[1];
-    const ptrdiff_t step = (ka == 1) ? a.s0 : a.s1;
-    double          acc = 0.0;
-
-    for (npy_intp i = 0; i < rows; i++)
-    {
-      const double *ri = &a.at[(ptrdiff_t)i * a.s0];
-
-      for (npy_intp j = 0; j < cols; j++)
-      {
-        acc = acc + (ri[(ptrdiff_t)j * step] * ri[(ptrdiff_t)j * step]);
-      }
-    }
-    acc = sqrt(acc);
-    PyArray_Descr *f64 = PyArray_DescrFromType(NPY_DOUBLE);
-
-    if (f64 != NULL)
-    {
-      out = PyArray_Scalar(&acc, f64, NULL);
-      Py_DECREF(f64);
-    }
+    out = norm_here(ka, da, &a);
   }
   else
   {
@@ -504,6 +527,37 @@ static void ein_summed(const ein_t *e, double *restrict o)
   }
 }
 
+/* Python's einsum called on the arguments: NULL with an error. */
+static PyObject *einsum_elsewhere(Py_ssize_t n, PyObject *const *args)
+{
+  PyObject *out = NULL;
+  PyObject *tuple = PyTuple_New(n + 1);
+
+  if (tuple != NULL)
+  {
+    PyTuple_SET_ITEM(tuple, 0, PyUnicode_FromString("einsum"));
+    for (Py_ssize_t i = 0; i < n; i++)
+    {
+      PyTuple_SET_ITEM(tuple, i + 1, Py_NewRef(args[i]));
+    }
+    out = PyObject_Call(other, tuple, NULL);
+    Py_DECREF(tuple);
+  }
+  return out;
+}
+
+/* The laid sum `e` into a new array of its output's shape: NULL with an error. */
+static PyObject *einsum_here(ein_t *e)
+{
+  PyArrayObject *o = made(e->nout, e->dims);
+
+  if (o != NULL)
+  {
+    ein_summed(e, quick_arr_f64(o));
+  }
+  return quick_arr_as_obj(o);
+}
+
 /* np.einsum of whole letters: `spec` and up to EIN_OPS float64 arrays (`ein_laid`) into a new array of the output's
  * letters (`ein_summed`); else Python's way. */
 static PyObject *bq_einsum(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -515,28 +569,11 @@ static PyObject *bq_einsum(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((spec != NULL) && (ein_laid(&e, spec, &args[1], (int)(n - 1)) != 0))
   {
-    PyArrayObject *o = made(e.nout, e.dims);
-
-    if (o != NULL)
-    {
-      ein_summed(&e, quick_arr_f64(o));
-    }
-    out = quick_arr_as_obj(o);
+    out = einsum_here(&e);
   }
   else if ((PyErr_Occurred() == NULL) && (other != NULL))
   {
-    PyObject *tuple = PyTuple_New(n + 1);
-
-    if (tuple != NULL)
-    {
-      PyTuple_SET_ITEM(tuple, 0, PyUnicode_FromString("einsum"));
-      for (Py_ssize_t i = 0; i < n; i++)
-      {
-        PyTuple_SET_ITEM(tuple, i + 1, Py_NewRef(args[i]));
-      }
-      out = PyObject_Call(other, tuple, NULL);
-      Py_DECREF(tuple);
-    }
+    out = einsum_elsewhere(n, args);
   }
   else if (PyErr_Occurred() == NULL)
   {
@@ -575,16 +612,15 @@ PyMODINIT_FUNC PyInit__blas_quick(void)
   if (unsolvable != NULL)
   {
     module = PyModule_Create(&blas_quick);
-    if ((module != NULL) && (PyModule_AddFunctions(module, bq_solved) != 0))
-    {
-      Py_DECREF(module);
-      module = NULL;
-    }
   }
   else
   {
     PyErr_Print();
     PyErr_SetString(PyExc_ImportError, "numpy's multiarray or its linalg failed to import");
+  }
+  if ((module != NULL) && (PyModule_AddFunctions(module, bq_solved) != 0))
+  {
+    Py_CLEAR(module);
   }
   return module;
 }

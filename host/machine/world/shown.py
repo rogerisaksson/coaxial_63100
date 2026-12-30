@@ -39,6 +39,14 @@ def dents(world, np):
     return [tuple(float(v) for v in pos[i]) + (-float(dist[i]),) for i in hit]
 
 
+def _bed_shown(d, bed_id, out, g_mat, m, ys, g_hb):
+    """The bed where it is up, and its headboard once it stands."""
+    b_mat = tuple(map(tuple, d.xmat[bed_id].reshape(3, 3).tolist()))
+    out.append(('bed', tuple(d.geom_xpos[g_mat].tolist()), tuple(m.geom_size[g_mat].tolist()), b_mat))
+    if ys[bed_id] > -0.1:
+        out.append(('bed', tuple(d.geom_xpos[g_hb].tolist()), tuple(m.geom_size[g_hb].tolist()), b_mat))
+
+
 def props(world):
     m, d, out = world.model, world.data, []
     ids = _ids(world)
@@ -66,10 +74,7 @@ def props(world):
                 out.append(('chair', tuple(d.geom_xpos[g].tolist()), tuple(m.geom_size[g].tolist()), c_mat))
     bed_id, g_mat, g_hb = ids['bed']
     if ys[bed_id] > SHOWN_Y:
-        b_mat = tuple(map(tuple, d.xmat[bed_id].reshape(3, 3).tolist()))
-        out.append(('bed', tuple(d.geom_xpos[g_mat].tolist()), tuple(m.geom_size[g_mat].tolist()), b_mat))
-        if ys[bed_id] > -0.1:
-            out.append(('bed', tuple(d.geom_xpos[g_hb].tolist()), tuple(m.geom_size[g_hb].tolist()), b_mat))
+        _bed_shown(d, bed_id, out, g_mat, m, ys, g_hb)
     for bid, g in ids['slopes']:
         if ys[bid] > SHOWN_Y:
             out.append(('slope', tuple(d.geom_xpos[g].tolist()), tuple(m.geom_size[g].tolist()),

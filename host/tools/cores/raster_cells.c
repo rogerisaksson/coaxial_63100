@@ -113,38 +113,41 @@ static inline void rs_cell_empty(const double *restrict floor_b, const uint8_t *
   out_rgb[2] = any_lead ? inks6[5] : (inks6[2] * shine);
 }
 
+/* What a cell's dots of cover `t` or more weigh: their sum squared, scaled to their count by LCM8. */
+static inline int rs_cut_weight(const int *restrict cov_sub, int t)
+{
+  static const int LCM8[8] = {840, 420, 280, 210, 168, 140, 120, 105};
+  int              s = 0;
+  int              c = 0;
+
+  for (int j = 0; j < 8; j++)
+  {
+    s += (cov_sub[j] >= t) ? cov_sub[j] : 0;
+    c += (cov_sub[j] >= t) ? 1 : 0;
+  }
+  return s * s * LCM8[c - 1];
+}
+
 /* The cover a cell's lit dots are cut at: the sub-hit level whose dots at or past it weigh the most (their sum
  * squared, scaled to the dots' count by LCM8), the higher level on a tie; `max_s` where the cover is even. */
 static inline int rs_cell_cut(const int *restrict cov_sub, int min_s, int max_s)
 {
-  static const int LCM8[8] = {840, 420, 280, 210, 168, 140, 120, 105};
-  int              cut = max_s;
-  if ((min_s < max_s) && (min_s < 8))
+  const int levels = ((min_s < max_s) && (min_s < 8)) ? 8 : 0;
+  int       cut = max_s;
+  int       best = 0;
+
+  for (int i = 0; i < levels; i++)
   {
-    int best = 0;
-    for (int i = 0; i < 8; i++)
+    const int t = cov_sub[i];
+    if (t <= 0)
     {
-      const int t = cov_sub[i];
-      if (t <= 0)
-      {
-        continue;
-      }
-      int s = 0;
-      int c = 0;
-      for (int j = 0; j < 8; j++)
-      {
-        if (cov_sub[j] >= t)
-        {
-          s += cov_sub[j];
-          c++;
-        }
-      }
-      const int sc = s * s * LCM8[c - 1];
-      if ((sc > best) || ((sc == best) && (t > cut)))
-      {
-        best = sc;
-        cut = t;
-      }
+      continue;
+    }
+    const int sc = rs_cut_weight(cov_sub, t);
+    if ((sc > best) || ((sc == best) && (t > cut)))
+    {
+      best = sc;
+      cut = t;
     }
   }
   return cut;
@@ -197,33 +200,39 @@ static inline rs_tint_t rs_cell_cluster(const int *restrict sel_k, int ref_k, co
   return tint;
 }
 
+/* A cluster of some cover toned. */
+static inline void rs_tint_toned(const rs_tint_t *tint, double *restrict br, double *restrict bg, double *restrict bb)
+{
+  const double inv_w = 1.0 / (double)tint->w;
+  double       sr = ((tint->r * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
+  double       sg = ((tint->g * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
+  double       sb = ((tint->b * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
+  double       peak = (sr > sg) ? sr : sg;
+  peak = (sb > peak) ? sb : peak;
+  if (peak > RS_KNEE)
+  {
+    const double t = (peak - RS_KNEE) / RS_KNEE_IN;
+    double       mapped = RS_KNEE + RS_KNEE_OUT * (RS_KNEE_GAIN * t) / (1.0 + (RS_KNEE_BEND * t));
+    mapped = (mapped > 255.0) ? 255.0 : mapped;
+    const double ks = mapped / peak;
+    sr *= ks;
+    sg *= ks;
+    sb *= ks;
+  }
+  const int    dots16 = 16 * tint->n;
+  const double cov_frac = (double)tint->w / (double)dots16;
+  *br = sr * cov_frac;
+  *bg = sg * cov_frac;
+  *bb = sb * cov_frac;
+}
+
 /* A cluster's RGB toned: its mean lifted, a peak past 140 mapped softly under 255, and scaled by its dots'
  * cover. */
 static inline void rs_cell_tone(rs_tint_t tint, double *restrict br, double *restrict bg, double *restrict bb)
 {
   if (tint.w > 0)
   {
-    const double inv_w = 1.0 / (double)tint.w;
-    double       sr = ((tint.r * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
-    double       sg = ((tint.g * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
-    double       sb = ((tint.b * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
-    double       peak = (sr > sg) ? sr : sg;
-    peak = (sb > peak) ? sb : peak;
-    if (peak > RS_KNEE)
-    {
-      const double t = (peak - RS_KNEE) / RS_KNEE_IN;
-      double       mapped = RS_KNEE + RS_KNEE_OUT * (RS_KNEE_GAIN * t) / (1.0 + (RS_KNEE_BEND * t));
-      mapped = (mapped > 255.0) ? 255.0 : mapped;
-      const double ks = mapped / peak;
-      sr *= ks;
-      sg *= ks;
-      sb *= ks;
-    }
-    const int    dots16 = 16 * tint.n;
-    const double cov_frac = (double)tint.w / (double)dots16;
-    *br = sr * cov_frac;
-    *bg = sg * cov_frac;
-    *bb = sb * cov_frac;
+    rs_tint_toned(&tint, br, bg, bb);
   }
 }
 
@@ -251,6 +260,19 @@ typedef struct
   uint8_t mask;
   uint8_t hits;
 } rs_cell_state_t;
+
+/* The nearest depth among a cell's solid dots of its own brightest. */
+static void rs_cell_bright(rs_cell_state_t *st)
+{
+  for (int k = 0; k < 8; k++)
+  {
+    if ((st->d_k[k] > 0.0) && (st->sub_k[k] >= 8) && (st->lum_k[k] >= (st->max_lum - 1e-15)) &&
+        (st->d_k[k] > st->bright_d))
+    {
+      st->bright_d = st->d_k[k];
+    }
+  }
+}
 
 static void rs_cell_prep(int x0, int y0, int W, size_t ch, const uint8_t *restrict rgb,
                          const uint8_t *restrict alone, size_t r0, size_t r1, size_t r2, size_t r3,
@@ -294,14 +316,7 @@ static void rs_cell_prep(int x0, int y0, int W, size_t ch, const uint8_t *restri
   st->geo_gate = (cut > 3) ? cut : 3;
   if (st->max_lum > RS_GROOVE_LIT)
   {
-    for (int k = 0; k < 8; k++)
-    {
-      if ((st->d_k[k] > 0.0) && (st->sub_k[k] >= 8) && (st->lum_k[k] >= (st->max_lum - 1e-15)) &&
-          (st->d_k[k] > st->bright_d))
-      {
-        st->bright_d = st->d_k[k];
-      }
-    }
+    rs_cell_bright(st);
   }
 }
 
@@ -321,6 +336,39 @@ static inline void rs_dot_nbrs(int x, int y, int W, int H, size_t p, const doubl
   d4[3] = ((y + 1) < H) ? depth[q4[3]] : 0.0;
 }
 
+/* A dot of some depth lit or not, by its shade, its neighbours and its edge: whether it is drawn. */
+static bool rs_cell_dot(rs_cell_state_t *st, size_t ch, int k, int x, int y, int W, int H, size_t p,
+                        const double *restrict depth, double d, const uint8_t *restrict rgb,
+                        const double *restrict noise64, const uint8_t *restrict over)
+{
+  st->hits++;
+  const bool is_tw = (ch > 3u) & (st->hand_k[k] < RS_HAND_TWILL);
+  st->right_n += (is_tw & (st->hand_k[k] < RS_HAND_LEFT)) ? 1 : 0;
+  st->left_n += (is_tw & (st->hand_k[k] >= RS_HAND_LEFT)) ? 1 : 0;
+  size_t q4[4];
+  double d4[4];
+  rs_dot_nbrs(x, y, W, H, p, depth, q4, d4);
+  double       detail = 0.0;
+  const double ao = rs_cell_ao_detail(x, y, W, H, p, d, st->lum_k[k], depth, rgb, ch, d4, q4, &detail);
+  st->ao_k[k] = ao;
+  bool edge = false;
+  bool lit_d = false;
+  if (!((st->max_lum > RS_GROOVE_LIT) && (st->lum_k[k] < (RS_GROOVE_OF * st->max_lum)) &&
+        (d <= (st->bright_d * RS_GROOVE_NEAR))))
+  {
+    double s4[4];
+    rs_cell_solid_nbr(x, y, W, H, q4, d4, rgb, ch, s4);
+    edge = rs_cell_edge_lit(x, y, st->sub_k[k], d, st->lum_k[k], ao, detail, st->hand_k[k], st->geo_gate,
+                            st->cell_alone, d4, s4, noise64, &lit_d);
+  }
+  if ((lit_d || edge) && (st->lum_k[k] > RS_BLACK))
+  {
+    st->blit_k[k] = 1;
+    st->max_lit_d = (d > st->max_lit_d) ? d : st->max_lit_d;
+  }
+  return lit_d || edge || ((over != NULL) && (over[p] != 0u));
+}
+
 static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const double *restrict depth,
                              const uint8_t *restrict rgb, const double *restrict noise64,
                              const uint8_t *restrict over, const uint8_t *restrict leaders,
@@ -337,32 +385,7 @@ static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const doub
     bool         on_dot = false;
     if (d > 0.0)
     {
-      st->hits++;
-      const bool is_tw = (ch > 3u) & (st->hand_k[k] < RS_HAND_TWILL);
-      st->right_n += (is_tw & (st->hand_k[k] < RS_HAND_LEFT)) ? 1 : 0;
-      st->left_n += (is_tw & (st->hand_k[k] >= RS_HAND_LEFT)) ? 1 : 0;
-      size_t q4[4];
-      double d4[4];
-      rs_dot_nbrs(x, y, W, H, p, depth, q4, d4);
-      double       detail = 0.0;
-      const double ao = rs_cell_ao_detail(x, y, W, H, p, d, st->lum_k[k], depth, rgb, ch, d4, q4, &detail);
-      st->ao_k[k] = ao;
-      bool edge = false;
-      bool lit_d = false;
-      if (!((st->max_lum > RS_GROOVE_LIT) && (st->lum_k[k] < (RS_GROOVE_OF * st->max_lum)) &&
-            (d <= (st->bright_d * RS_GROOVE_NEAR))))
-      {
-        double s4[4];
-        rs_cell_solid_nbr(x, y, W, H, q4, d4, rgb, ch, s4);
-        edge = rs_cell_edge_lit(x, y, st->sub_k[k], d, st->lum_k[k], ao, detail, st->hand_k[k], st->geo_gate,
-                                st->cell_alone, d4, s4, noise64, &lit_d);
-      }
-      if ((lit_d || edge) && (st->lum_k[k] > RS_BLACK))
-      {
-        st->blit_k[k] = 1;
-        st->max_lit_d = (d > st->max_lit_d) ? d : st->max_lit_d;
-      }
-      on_dot = lit_d || edge || ((over != NULL) && (over[p] != 0u));
+      on_dot = rs_cell_dot(st, ch, k, x, y, W, H, p, depth, d, rgb, noise64, over);
     }
     else
     {

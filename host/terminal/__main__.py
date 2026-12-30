@@ -62,7 +62,8 @@ def _drawing_first(argv):
         ahead.keep(*drawing)
 
 
-if __name__ == '__main__':
+def _begun():
+    """The page or the menu run, its exit code in ANSWER; what does not import told with how to lay it."""
     atexit.register(_gone)                  # before any other is, so after them all
     try:
         from tools.cores import first
@@ -81,3 +82,7 @@ if __name__ == '__main__':
         ANSWER[0] = page.failed(told, sys.argv[1:])
     else:
         ANSWER[0] = _answered(main)
+
+
+if __name__ == '__main__':
+    _begun()

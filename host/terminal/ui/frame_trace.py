@@ -26,6 +26,18 @@ def closed():
         _PATH[0] = _FILE[0] = None
 
 
+def _opened(path):
+    """The trace's file at `path`, the one before it closed; the last is closed as the process ends."""
+    was = _FILE[0]
+    if was is None:
+        atexit.register(closed)
+    else:
+        was.close()
+    out = _FILE[0] = open(path, 'a', encoding='ascii')
+    _PATH[0] = path
+    return out
+
+
 def told(kind, *values):
     """A line of `kind` and `values`, stamped now, into the file COAXIAL_FRAME_TRACE names - none where it names
     none."""
@@ -33,13 +45,7 @@ def told(kind, *values):
     if not path:
         return
     with _LOCK:
-        out = _FILE[0]
-        if _PATH[0] != path or out is None:
-            if out is None:
-                atexit.register(closed)
-            else:
-                out.close()
-            out = _FILE[0] = open(path, 'a', encoding='ascii')
-            _PATH[0] = path
+        held = _FILE[0]
+        out = held if held is not None and _PATH[0] == path else _opened(path)
         out.write('%s %.6f %s\n' % (kind, time.perf_counter(), ' '.join('%.6f' % float(v) for v in values)))
         out.flush()

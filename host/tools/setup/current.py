@@ -243,10 +243,11 @@ def looked():
     is, what is behind (`lacks`' and `behind`'s lines); the record kept where setup laid it and nothing is behind."""
     lacked = lacks()
     told = {'set_up': set_up(), 'runs': not lacked, 'behind': lacked}
-    if told['set_up']:
-        told['behind'] = lacked + behind()
-        if not told['behind']:
-            keep()
+    if not told['set_up']:
+        return told
+    told['behind'] = lacked + behind()
+    if not told['behind']:
+        keep()
     return told
 
 

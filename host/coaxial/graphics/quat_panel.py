@@ -11,6 +11,9 @@ from coaxial.graphics import foc_panel
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 from tools.cores import raster_retro as c_retro
 
+#: The last of the four traces, its end marked.
+LAST_TRACE = 3
+
 #: Panel geometry matching `stage.hud` 36-cell inner width (14 sphere + 1 divider + 21 panel).
 QUAT_H = 6
 _WAKE_MAX = 12
@@ -82,11 +85,12 @@ def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: f
     rx, ry = cx - 1.5, cy - RIM_Y
 
     def plot(ix, iy, k):
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
-            bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if k >= kind[idx]:
-                kind[idx] = k
+        if not (0 <= ix < w_px and 0 <= iy < h_px):
+            return
+        idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
+        bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+        if k >= kind[idx]:
+            kind[idx] = k
 
     def seg(x0, y0, x1, y1, steps, k):
         inv = 1.0 / float(max(1, steps))
@@ -136,11 +140,12 @@ def waves_py(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
     mid = (h_px - 1) * 0.5
 
     def plot(ix, iy, k):
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
-            bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if k >= kind[idx]:
-                kind[idx] = k
+        if not (0 <= ix < w_px and 0 <= iy < h_px):
+            return
+        idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
+        bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+        if k >= kind[idx]:
+            kind[idx] = k
 
     mid_i = int(math.floor(mid + 0.5))
     for x in range(0, w_px, 3):
@@ -162,7 +167,7 @@ def waves_py(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
                     plot(x, sy, k)
             plot(x, cl_y, k)
             prev_y = cl_y
-        if prev_y >= 0 and c_idx == 3:
+        if prev_y >= 0 and c_idx == LAST_TRACE:
             plot(w_px - 1, prev_y, 6)
     return bits, kind
 

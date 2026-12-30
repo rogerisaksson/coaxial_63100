@@ -209,25 +209,22 @@ static void pins_init(void)
 
 bool Board_ImuBusInit(void)
 {
-  bool up = false;
-
   /* AFE_ON powers the part, not just the analog front end. */
-  if (Board_AfeOn())
+  const bool powered = Board_AfeOn();
+
+  if (powered)
   {
     __HAL_RCC_GPIOB_CLK_ENABLE();
+  }
+  /* Re-init rather than patch: HAL latches the mode into CFG1/CFG2 at
+     HAL_SPI_Init, so changing the struct alone would configure nothing. */
+  const bool up = powered && (HAL_SPI_DeInit(&hspi2) == HAL_OK) && spi_init();
 
-    /* Re-init rather than patch: HAL latches the mode into CFG1/CFG2 at
-       HAL_SPI_Init, so changing the struct alone would configure nothing. */
-    if (HAL_SPI_DeInit(&hspi2) == HAL_OK)
-    {
-      if (spi_init())
-      {
-        pins_init();
-        (void)memset(s.seq, 0, sizeof(s.seq));
-        s.ready = true;
-        up = true;
-      }
-    }
+  if (up)
+  {
+    pins_init();
+    (void)memset(s.seq, 0, sizeof(s.seq));
+    s.ready = true;
   }
   return up;
 }
@@ -296,56 +293,51 @@ static bool transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
   return ok;
 }
 
+/** One packet in, its `cap` bytes of cargo at the most and their count: whether it came whole. */
+static bool packet_in(shtp_header_t *head, uint8_t *cargo, uint16_t cap, uint16_t *len)
+{
+  /* One chip select assertion for the header and the cargo behind it. */
+  cs(true);
+  settle();
+
+  const bool headed = HAL_SPI_TransmitReceive(&hspi2, s_zeros, s.rx,
+                                              SHTP_HEADER_LEN, IMU_SPI_TIMEOUT_MS) == HAL_OK;
+  const bool laden = headed && shtp_parse_header(s.rx, head) && (head->length > SHTP_HEADER_LEN);
+  const uint16_t rest = laden ? (uint16_t)(head->length - SHTP_HEADER_LEN) : 0U;
+  /* Clocked out whole even when the caller cannot hold it: leaving bytes
+     in the part desynchronises every later read. */
+  const uint16_t take = (rest > (uint16_t)sizeof(s.rx)) ? (uint16_t)sizeof(s.rx) : rest;
+  const bool unladen = laden && imu_xfer(s_zeros, s.rx, take);
+
+  if (unladen)
+  {
+    *len = (take > cap) ? cap : take;
+    (void)memcpy(cargo, s.rx, *len);
+  }
+
+  settle();
+  cs(false);
+  return unladen || (headed && !laden);
+}
+
 bool Board_ImuRead(uint8_t *channel, uint8_t *cargo, uint16_t cap,
                    uint16_t *len)
 {
-  shtp_header_t head;
+  const bool    asked = (channel != NULL) && (cargo != NULL) && (len != NULL);
+  shtp_header_t head = { 0 };
   bool ok = false;
 
-  if ((channel != NULL) && (cargo != NULL) && (len != NULL))
+  if (asked)
   {
     *len = 0U;
-    if (s.ready)
-    {
-      /* No gate here. */
-      (void)intn_asserted();
+  }
+  if (asked && s.ready)
+  {
+    /* No gate here. */
+    (void)intn_asserted();
 
-      /* One chip select assertion for the header and the cargo behind it. */
-      cs(true);
-      settle();
-
-      ok = HAL_SPI_TransmitReceive(&hspi2, s_zeros, s.rx,
-                                   SHTP_HEADER_LEN, IMU_SPI_TIMEOUT_MS) == HAL_OK;
-
-      if (ok && shtp_parse_header(s.rx, &head) && (head.length > SHTP_HEADER_LEN))
-      {
-        const uint16_t rest = (uint16_t)(head.length - SHTP_HEADER_LEN);
-
-        /* Clocked out whole even when the caller cannot hold it: leaving bytes
-           in the part desynchronises every later read. */
-        const uint16_t take = (rest > (uint16_t)sizeof(s.rx))
-                                ? (uint16_t)sizeof(s.rx) : rest;
-
-        ok = imu_xfer(s_zeros, s.rx, take);
-        if (ok)
-        {
-          *len = (take > cap) ? cap : take;
-          (void)memcpy(cargo, s.rx, *len);
-        }
-      }
-
-      settle();
-      cs(false);
-
-      if (ok)
-      {
-        *channel = head.channel;
-      }
-      else
-      {
-        *len = 0U;
-      }
-    }
+    ok = packet_in(&head, cargo, cap, len);
+    *channel = ok ? head.channel : *channel;
   }
   return ok;
 }
@@ -354,6 +346,16 @@ void Board_ImuClock(uint32_t *kernel_hz, uint32_t *bitrate_hz)
 {
   if (kernel_hz != NULL)  { *kernel_hz = s.kernel_hz; }
   if (bitrate_hz != NULL) { *bitrate_hz = s.bitrate_hz; }
+}
+
+/** `len` bytes clocked in deliberately without chip select. */
+static bool transfer_unselected(uint8_t *out, uint8_t len)
+{
+  settle();
+  const bool ok = imu_xfer(s_zeros, out, len);
+
+  settle();
+  return ok;
 }
 
 bool Board_ImuProbe(uint8_t *out, uint8_t len, bool select)
@@ -367,58 +369,51 @@ bool Board_ImuProbe(uint8_t *out, uint8_t len, bool select)
     /* Wait the same way a read does. */
     (void)wait_intn(IMU_INTN_WAIT_MS);
 
-    if (select)
-    {
-      ok = transfer(NULL, out, len);
-    }
-    else
-    {
-      /* Deliberately without chip select. */
-      settle();
-      ok = imu_xfer(s_zeros, out, len);
-      settle();
-    }
+    ok = select ? transfer(NULL, out, len) : transfer_unselected(out, len);
   }
   return ok;
 }
 
+#define IMU_WAKE_NEVER 0xFFFFU   /* the wake test's answer where none came */
+
+/** The wake line held till the part asserts H_INTN, `budget` ms at the most: the ms it took, or IMU_WAKE_NEVER. */
+static uint16_t wake_timed(uint16_t budget)
+{
+  const uint32_t start = HAL_GetTick();
+  bool awake = false;
+
+  wake(true);
+  while (!awake && ((uint32_t)(HAL_GetTick() - start) < budget))
+  {
+    Board_StoKeepalive();
+    awake = intn_asserted();
+  }
+  wake(false);
+  return awake ? (uint16_t)(HAL_GetTick() - start) : IMU_WAKE_NEVER;
+}
+
 uint16_t Board_ImuWakeTest(uint16_t ms)
 {
-  uint16_t answer = IMU_WAKE_NOT_READY;
+  const bool ready = s.ready || Board_ImuInit();
+  uint16_t   answer = IMU_WAKE_NOT_READY;
 
-  if (s.ready || Board_ImuInit())
+  if (ready)
   {
     /* Empty first: H_INTN stays asserted while anything is queued, and a line
        that is already low answers nothing about the wake. */
     (void)Board_ImuDrain(IMU_WAKE_TEST_DRAIN);
-
-    if (intn_asserted())
-    {
-      answer = IMU_WAKE_BUSY;         /* the answer would be a lie */
-    }
-    else
-    {
-      const uint16_t budget = (ms > IMU_WAKE_CAP) ? IMU_WAKE_CAP : ms;
-      const uint32_t start = HAL_GetTick();
-      bool waiting = true;
-
-      wake(true);
-      while (waiting && ((uint32_t)(HAL_GetTick() - start) < budget))
-      {
-        Board_StoKeepalive();
-        if (intn_asserted())
-        {
-          wake(false);
-          answer = (uint16_t)(HAL_GetTick() - start);
-          waiting = false;
-        }
-      }
-      if (waiting)
-      {
-        wake(false);
-        answer = 0xFFFFU;             /* never answered */
-      }
-    }
+  }
+  if (ready && intn_asserted())
+  {
+    answer = IMU_WAKE_BUSY;         /* the answer would be a lie */
+  }
+  else if (ready)
+  {
+    answer = wake_timed((ms > IMU_WAKE_CAP) ? IMU_WAKE_CAP : ms);
+  }
+  else
+  {
+    /* Not ready. */
   }
   return answer;
 }
@@ -518,16 +513,14 @@ bool Board_ImuSetFeature(uint8_t report_id, uint32_t interval_us)
   uint8_t payload[17];
   bool    set = false;
 
-  if (shtp_set_feature(payload, sizeof(payload), report_id, interval_us) != 0U)
+  if ((shtp_set_feature(payload, sizeof(payload), report_id, interval_us) != 0U) &&
+      Board_ImuWrite(SHTP_CH_CONTROL, payload, sizeof(payload)))
   {
-    if (Board_ImuWrite(SHTP_CH_CONTROL, payload, sizeof(payload)))
-    {
-      /* Remembered only once it took. */
-      s.feature_id = report_id;
-      s.feature_us = interval_us;
-      (void)feature_keep(report_id, interval_us);
-      set = true;
-    }
+    /* Remembered only once it took. */
+    s.feature_id = report_id;
+    s.feature_us = interval_us;
+    (void)feature_keep(report_id, interval_us);
+    set = true;
   }
   return set;
 }
@@ -806,10 +799,7 @@ static bool transfer_frame(size_t n)
   {
     uint16_t rest = (uint16_t)(incoming.length - (uint16_t)n);
 
-    if (rest > (uint16_t)sizeof(s.rx))
-    {
-      rest = (uint16_t)sizeof(s.rx);
-    }
+    rest = (rest > (uint16_t)sizeof(s.rx)) ? (uint16_t)sizeof(s.rx) : rest;
 
     /* Discarded: this is the tail of something the part was already sending
        when the write went out, and the caller asked to write, not to read. */
@@ -823,24 +813,20 @@ static bool transfer_frame(size_t n)
 
 bool Board_ImuWrite(uint8_t channel, const uint8_t *payload, uint16_t len)
 {
-  bool sent = false;
+  const bool   asked = s.ready && (channel < (uint8_t)(sizeof(s.seq) / sizeof(s.seq[0])));
+  const size_t n = asked ? shtp_build(s.tx, sizeof(s.tx), channel, s.seq[channel], payload, len) : 0U;
+  const bool   built = (n != 0U) && (n <= IMU_BUF);
 
-  if (s.ready && (channel < (uint8_t)(sizeof(s.seq) / sizeof(s.seq[0]))))
+  if (built)
   {
-    const size_t n = shtp_build(s.tx, sizeof(s.tx), channel, s.seq[channel],
-                                payload, len);
+    wake_for_write();
+  }
+  const bool sent = built && transfer_frame(n);
 
-    if ((n != 0U) && (n <= IMU_BUF))
-    {
-      wake_for_write();
-
-      if (transfer_frame(n))
-      {
-        /* "Each channel and each direction has its own sequence number", 1.3.1. */
-        s.seq[channel]++;
-        sent = true;
-      }
-    }
+  if (sent)
+  {
+    /* "Each channel and each direction has its own sequence number", 1.3.1. */
+    s.seq[channel]++;
   }
   return sent;
 }

@@ -302,11 +302,11 @@ def outputs():
     return [path(robot) for robot in mechatronics.robots() if os.path.exists(path(robot))]
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
     from tools.cores import written
     from tools.dev import background
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     background.guarded(MAIN_B / GIB)
     page = text()
     os.makedirs(os.path.dirname(path()), exist_ok=True)

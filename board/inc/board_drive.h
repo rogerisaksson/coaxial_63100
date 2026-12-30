@@ -24,6 +24,36 @@ drive_t *Board_DriveAsked(void);
 /** Enter a mode; refused, nothing changes. Off, the compares are let go at once, the bridge open. */
 const char *Board_DriveSetMode(uint8_t mode);
 
+/** The drive's setpoints by id (`Board_DriveSetpoint`), each in its integer unit. */
+#define DRIVE_SP_ID_REF          0U  /**< mA */
+#define DRIVE_SP_IQ_REF          1U  /**< mA */
+#define DRIVE_SP_THETA           2U  /**< mrad */
+#define DRIVE_SP_OMEGA           3U  /**< mrad/s */
+#define DRIVE_SP_ACCEL           4U  /**< mrad/s2 */
+#define DRIVE_SP_VD              5U  /**< mV */
+#define DRIVE_SP_VQ              6U  /**< mV */
+#define DRIVE_SP_POL_VOLTS       7U  /**< mV */
+#define DRIVE_SP_POL_PERIODS     8U  /**< PWM periods */
+#define DRIVE_SP_POL_GAP         9U  /**< PWM periods */
+
+/** The on-board motor model's parameters by id (`Board_DriveModelParam`), each in its integer unit. */
+#define DRIVE_MP_R               0U  /**< uohm */
+#define DRIVE_MP_LD              1U  /**< nH */
+#define DRIVE_MP_LQ              2U  /**< nH */
+#define DRIVE_MP_LAMBDA          3U  /**< uVs */
+#define DRIVE_MP_POLE_PAIRS      4U  /**< a count */
+#define DRIVE_MP_SAT             5U  /**< ppm */
+#define DRIVE_MP_I_SAT           6U  /**< mA */
+#define DRIVE_MP_J               7U  /**< nkg m2 */
+#define DRIVE_MP_B               8U  /**< nNms */
+#define DRIVE_MP_LOAD            9U  /**< uNm */
+#define DRIVE_MP_V_DT           10U  /**< mV */
+#define DRIVE_MP_I_KNEE         11U  /**< mA */
+#define DRIVE_MP_VDC            12U  /**< mV */
+#define DRIVE_MP_NOISE          13U  /**< uA */
+#define DRIVE_MP_THETA0         14U  /**< urad */
+#define DRIVE_MP_SUBSTEPS       15U  /**< a count */
+
 /** One setpoint by id, in its integer unit - see cmd_drive.c. */
 const char *Board_DriveSetpoint(uint8_t id, int32_t value);
 void Board_DriveSetpointsGet(int32_t *out);

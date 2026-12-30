@@ -93,20 +93,21 @@ def _drape_polar(corners, obs_pts, axis_a, axis_b, gap=GAP_M, fall_at=None, max_
     bil = lambda g: (1.0 - wr) * ((1.0 - wb) * g[r0, b0] + wb * g[r0, b1]) + wr * ((1.0 - wb) * g[r1, b0] + wb * g[r1, b1])
     f, rowc = lambda g, fn, n: fn(fn(g, n, 0, mode='nearest'), n, 1, mode='wrap'), np.clip(np.round(rf).astype(int), 0, nr - 1)
     near = obs_pts[((obs_pts >= v.min(0) - NEAR_M) & (obs_pts <= v.max(0) + NEAR_M)).all(1)]
-    if len(near):
-        so, ro, _x, _z, bo = cyl(near)
-        keep, need, push = (so >= s0) & (so <= float(sc.max()) + 0.01) & (ro < REACH_M), np.zeros((nr, 64)), np.zeros((nr, 64))
-        if keep.any():
-            np.maximum.at(need, (np.clip(((so[keep] - s0) / row_m).astype(int), 0, nr - 1), bo[keep]), ro[keep] + gap)
-        want = np.clip(bil(f(need, maximum_filter1d, 3)) - rc, 0.0, max_push)
-        np.maximum.at(push, (rowc, bc), want)
-        move = np.maximum(want, bil(f(f(push, maximum_filter1d, 3), uniform_filter1d, EASED_N)))
-        if fall_at is not None:
-            hg, wide = max(0, int((fall_at - s0) / row_m)), np.zeros((nr, 64))
-            np.maximum.at(wide, (rowc, bc), rc + move)
-            wide[:hg] = np.maximum.accumulate(wide[:hg][::-1], 0)[::-1]
-            move = np.where(rowc < hg, np.maximum(move, FALLS * (bil(wide) - rc) + KEEPS * move), move)
-        v += ((rc + move) / np.maximum(rc, 1e-6) - 1.0)[:, None] * (xc[:, None] * e1 + zc[:, None] * e2)
+    if not len(near):
+        return v
+    so, ro, _x, _z, bo = cyl(near)
+    keep, need, push = (so >= s0) & (so <= float(sc.max()) + 0.01) & (ro < REACH_M), np.zeros((nr, 64)), np.zeros((nr, 64))
+    if keep.any():
+        np.maximum.at(need, (np.clip(((so[keep] - s0) / row_m).astype(int), 0, nr - 1), bo[keep]), ro[keep] + gap)
+    want = np.clip(bil(f(need, maximum_filter1d, 3)) - rc, 0.0, max_push)
+    np.maximum.at(push, (rowc, bc), want)
+    move = np.maximum(want, bil(f(f(push, maximum_filter1d, 3), uniform_filter1d, EASED_N)))
+    if fall_at is not None:
+        hg, wide = max(0, int((fall_at - s0) / row_m)), np.zeros((nr, 64))
+        np.maximum.at(wide, (rowc, bc), rc + move)
+        wide[:hg] = np.maximum.accumulate(wide[:hg][::-1], 0)[::-1]
+        move = np.where(rowc < hg, np.maximum(move, FALLS * (bil(wide) - rc) + KEEPS * move), move)
+    v += ((rc + move) / np.maximum(rc, 1e-6) - 1.0)[:, None] * (xc[:, None] * e1 + zc[:, None] * e2)
     return v
 
 

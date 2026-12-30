@@ -24,6 +24,11 @@ boards, what each did wrong, and what holds it now.
   a dict's `get` it did not see: counted so, five more stood in two flags.
   The steering is one value now; the two views, the stand and the keys' twist
   have their own page (view_states.md). None waits unwalked.
+- **By counting moves**: `tools/dev/moves.py` counts, in C too, the moves of a
+  kept state one function lays by hand in its branches, a loop's own variables
+  with them. Forty-seven functions hid two or more - the board's lease, the
+  solver's dual loop, the CRT's level, the keys held. Each reckons its next
+  state in one place now, its answers the same to the bit.
 - **By proof**: a move's table is refused before it is played, if a phase of it
   may never end or may find none after it (onward.md).
 
@@ -146,6 +151,7 @@ Every one was two values for one thing. The way out was the same each time:
 | | |
 | --- | --- |
 | Moves | `defmove.checked` as a table is laid; `tests/onward_kit.py` |
+| A function's branches | `tools/dev/moves.py`: one move of a state is a latch, a commit that lays a second is stopped |
 | Errands | `tests/phases_kit.py`: each phase a body, a time and an end; a thing lost is sought |
 | Brake | `tests/braking_kit.py`; `tests/steady_kit.py`: a walk a little fast turns straight |
 | Steering, ways | `tests/way_begun_kit.py`: 58 752 turns ended, 288 ways begun by a bed; `tests/steady_kit.py` |

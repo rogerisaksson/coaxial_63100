@@ -178,17 +178,22 @@ def map_rows():
     return rows
 
 
+def _ntc_silent(state, afe, every):
+    """The thermistor's row while it reads nothing: why it does not."""
+    run = state.get('seconds') or 0
+    if afe is False:
+        why = 'AFE off - open loop'
+    elif every > 0.0 and run < every:
+        why = 'open loop, sample in %d s' % (every - run)
+    else:
+        why = 'no reading - open loop'
+    return [Text(why, style='value')]
+
+
 def _ntc_rows(state, every, age, afe):
     """SENSE's thermometer: its reading, how old past two samples, or why there is none."""
     if state['ntc'] is None:
-        run = state.get('seconds') or 0
-        if afe is False:
-            why = 'AFE off - open loop'
-        elif every > 0.0 and run < every:
-            why = 'open loop, sample in %d s' % (every - run)
-        else:
-            why = 'no reading - open loop'
-        return [Text(why, style='value')]
+        return _ntc_silent(state, afe, every)
     # No `err` row: the model now against a reading a sample old read +9 K on a model
     # 0.1 K out; the miss as judged is HEADROOM's innovation.
     row = ('NTC', '%.1f C' % state['ntc'])

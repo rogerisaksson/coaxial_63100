@@ -294,24 +294,17 @@ static void a1335_packet(world_a1335_t *a, uint32_t packet, bool powered, double
 
 void world_a1335_select(world_a1335_t *a, bool level, bool powered, double degrees, double celsius)
 {
-  if (level)
+  const bool whole = level && (a->words == A1335_WORDS);
+
+  /* the packet a whole command ends answers the one before it */
+  if (whole && a->any)
   {
-    if (a->words == A1335_WORDS)
-    {
-      if (a->any)
-      {
-        a1335_packet(a, a->asked, powered, degrees, celsius);
-      }
-      a->asked = a->command;
-      a->any = true;
-    }
-    a->words = 0U;
+    a1335_packet(a, a->asked, powered, degrees, celsius);
   }
-  else
-  {
-    a->words = 0U;
-    a->command = 0U;
-  }
+  a->asked = whole ? a->command : a->asked;
+  a->any = a->any || whole;
+  a->words = 0U;
+  a->command = level ? a->command : 0U;
 }
 
 uint8_t world_a1335_transmit(world_a1335_t *a, uint8_t word, bool powered)

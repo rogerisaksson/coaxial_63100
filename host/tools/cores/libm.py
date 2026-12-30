@@ -255,11 +255,11 @@ def reference(name, a, b=None):
         return one[name](a)
     if b is None:
         raise ValueError('%s takes two arguments' % name)
-    if name == 'power':
-        if b == 0 or a == 1:
-            return D(1)
-        return (D(b) * abs(D(a)).ln()).exp() * (-1 if a < 0 and b % 2 == 1 else 1)
-    return _atan2(a, b) if name == 'arctan2' else (D(a) ** 2 + D(b) ** 2).sqrt()
+    if name != 'power':
+        return _atan2(a, b) if name == 'arctan2' else (D(a) ** 2 + D(b) ** 2).sqrt()
+    if b == 0 or a == 1:
+        return D(1)
+    return (D(b) * abs(D(a)).ln()).exp() * (-1 if a < 0 and b % 2 == 1 else 1)
 
 
 def ulps(y, q):

@@ -106,6 +106,17 @@ def handed(drawing, persist):
     return up
 
 
+def _meanwhile(pool, warming, held):
+    """This process's crew while the drawing's own process starts: the card's as it warmed (`warming`, `held`), the `pool`
+    let go for it."""
+    warming.join()
+    say('ok', 'drawing', 'here on the card while the drawing\'s process starts')
+    crew = held.pop('crew', None) or gpu.card_crew((), shading.face_art())
+    if pool is not None and pool is not crew:
+        pool.close()
+    return crew
+
+
 def where(args, step, drawing, pool, warmed):
     """(drawing, pool): the drawing's process once it is up on a card, and while it starts - this
     process's card warm, as the front page's stand leaves it - a crew of this process's own on it,
@@ -120,21 +131,17 @@ def where(args, step, drawing, pool, warmed):
         here, name, why = False, None, str(exc)
     warming, held = warmed
     if here and warming is not None:
-        warming.join()
-        say('ok', 'drawing', 'here on the card while the drawing\'s process starts')
-        use_crew = held.pop('crew', None) or gpu.card_crew((), shading.face_art())
-        if pool is not None and pool is not use_crew:
-            pool.close()
-        return drawing, use_crew
+        return drawing, _meanwhile(pool, warming, held)
     if warming is not None:
         warming.join()
-        if held.get('crew') is not None:
-            held.pop('crew').close()
+    unused = held.pop('crew', None) if warming is not None else None
     if name is not None:
         say('ok', 'drawing', 'a process apart, on %s' % name)
-        return drawing, pool
-    say('warn', 'drawing', 'in this process: %s' % why)
-    drawing.close()
-    if pool is not None:
-        pool.close()
-    return None, bands(args, step)
+        shut = (unused,)
+    else:
+        say('warn', 'drawing', 'in this process: %s' % why)
+        shut = (unused, drawing, pool)
+    for one in shut:
+        if one is not None:
+            one.close()
+    return (drawing, pool) if name is not None else (None, bands(args, step))

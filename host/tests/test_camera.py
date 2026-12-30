@@ -1,5 +1,5 @@
-"""The robot's fake camera (`machine.eyes.camera`). A look round on its frames - the renderer's parallax (`sight.Eyes.shot`) -
-telling the room's furniture where it stands; the robot's map apart telling the things its map here does, a look later;
+"""The robot's fake camera (`machine.eyes.camera`). A look round on its frames - the renderer's parallax
+(`sight_eyes.Eyes.shot`) - telling the room's furniture where it stands; the robot's map apart telling the things its map here does, a look later;
 on its loop under `physics.SIGHT` its things its map's (`vision.LOOKS`); and what its eyes take things for
 (`machine.eyes.classes`): a house's things by their boxes, its registry's slots keeping it, its picture past its map."""
 import math
@@ -40,20 +40,20 @@ def test_the_robots_fake_camera_tells_the_room(report):
     things told by class, none by material, its picture the floor under its map's (`classes`, `sight.Keep.hulls`).
     Where the eyes draw few frames (`sight_opengl_kit.few_frames`) skipped: the lodge's deck and the robot's loop
     draw and tell them there."""
-    from machine.eyes import camera, classes, sight, wholes
+    from machine.eyes import camera, classes, sight, sight_eyes, wholes
     from machine.world import room
     if sight_opengl_kit.few_frames(report, *(WITHIN % t for t in TOLD), APART, BY_CLASS):
         return
     body, world = _room()
     cam = None
     try:
-        eyes, keep, cam = sight.Eyes(world), sight.Keep(), camera.Camera(world)
+        eyes, keep, cam = sight_eyes.Eyes(world), sight.Keep(), camera.Camera(world)
         for k in range(LOOKS + 1):
             stood(world, math.tau * min(k, LOOKS - 1) / LOOKS)
             if k < LOOKS:
                 keep.took(*eyes.stereo(world, head(world)))
-            cam.look(world, k * sight.LOOK_S, head(world))
-        here = sight.told(keep)
+            cam.look(world, k * sight_eyes.LOOK_S, head(world))
+        here = sight_eyes.told(keep)
         for (name, affords), at in zip(TOLD, (room.CHAIR_AT, room.TABLE_AT, room.BED_AT)):
             found = nearest(here, affords, at)
             report.check(WITHIN % (name, affords),
@@ -144,7 +144,7 @@ def test_the_lodge_from_its_deck(report):
     stand-in's panel within 8 m one window, door, stair down, roof, lamp and rail (`scanner.scan`)."""
     import collections
     from machine.body import figure
-    from machine.eyes import classes, sight
+    from machine.eyes import classes, sight, sight_eyes
     from machine.world import floor, room
     from terminal.views import scanner
     body, world = _room()
@@ -152,7 +152,7 @@ def test_the_lodge_from_its_deck(report):
         floor.scenario(world, 'lodge')
         world._mj.mj_forward(world.model, world.data)
         props = world.props()
-        eyes, keep, shown = sight.Eyes(world), sight.Keep(), {}
+        eyes, keep, shown = sight_eyes.Eyes(world), sight.Keep(), {}
         for k in range(LOOKS):
             stood(world, math.tau * k / LOOKS)
             keep.took(*eyes.shot(world, head(world)))
@@ -182,14 +182,14 @@ def test_the_lodge_from_its_deck(report):
 def test_the_robots_loop_sees_through_it(report):
     """On the robot's loop under `physics.SIGHT` its things are its fake camera's map's: its own once HELD looks showed
     them."""
-    from machine.eyes import camera, gaze, sight
+    from machine.eyes import camera, gaze, sight_eyes
     from machine.world import physics
     from machine.process import sprung
     was, g = (physics.ROOM, physics.SIGHT), None
     physics.ROOM, physics.SIGHT = 1.0, 1.0
     try:
         g = sprung.laid(sprung.STACK_EVERY)
-        while not len(g['things']) and g['t'] < 2.0 * (gaze.HELD + 1) * sight.LOOK_S:
+        while not len(g['things']) and g['t'] < 2.0 * (gaze.HELD + 1) * sight_eyes.LOOK_S:
             sprung.passed(g)
         report.check('on the robot\'s loop under SIGHT its things its fake camera\'s, HELD looks on',
                      isinstance(g['keep'], camera.Camera) and g['keep'].looks >= gaze.HELD and len(g['things']) >= 1,
@@ -283,7 +283,7 @@ def test_the_robots_picture_tells_past_its_map(report):
     """What the robot's map takes none of its picture still tells (`sight.Keep.hulls`) - one look's points, its map
     empty -: the floor under it, a pane past its reach a window; a door's colour high on that wall, standing on no floor,
     no door - the two a facade, enclosing nothing, no building."""
-    from machine.eyes import sight
+    from machine.eyes import sight, sight_eyes
     from machine.eyes.stereo import H, W
     rows, cols = (a.ravel() for a in np.mgrid[0:H:2, 0:W:2])
     u, v, low = cols / W - 0.5, rows / H, rows >= H // 2
@@ -291,7 +291,7 @@ def test_the_robots_picture_tells_past_its_map(report):
                    np.column_stack([4.0 * u, 0.1 + 2.3 * (1.0 - 2.0 * v), 6.0 + 0.0 * u]))
     pane = np.where((rows < H // 8)[:, None], sight.LOOKS['door'][0], sight.LOOKS['glass'][0])
     keep = sight.Keep()
-    keep.last = sight.Look(sight.Seen(None, None, np.array([0.0, 1.5, 0.0]), np.eye(3)), rows, cols,
+    keep.last = sight.Look(sight_eyes.Seen(None, None, np.array([0.0, 1.5, 0.0]), np.eye(3)), rows, cols,
                            np.full(len(rows), -1), xyz, np.where(low[:, None], sight.LOOKS['wood'][0], pane))
     shown = sorted({k for k, _i, _h in keep.hulls()})
     report.check("past the robot's map its picture tells the floor and a window; a door's colour high on a wall no door",

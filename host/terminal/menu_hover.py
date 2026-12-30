@@ -74,18 +74,25 @@ class HoverWarmer:
         gen = self._gen
         threading.Thread(target=self._run, args=(spec, name, gen), name='hover-ahead', daemon=True).start()
 
+    def _gone(self, gen):
+        """Whether the hover has moved on from what `gen` was begun for, or the menu is left."""
+        return self._stop.is_set() or self._gen != gen
+
+    def _kept_ahead(self, spec, gen):
+        """What `spec` draws kept ahead, the rest let go: whether the hover stayed for it."""
+        mod, fn, laid = spec
+        ahead.let_go_except((mod, fn))
+        if self._gone(gen):
+            return False
+        ahead.keep(mod, fn, laid=laid)
+        return True
+
     def _run(self, spec, name, gen):
         with _HOVER_LOCK:
-            if self._stop.is_set() or self._gen != gen:
+            if self._gone(gen) or (spec is not None and not self._kept_ahead(spec, gen)):
                 return
-            if spec is not None:
-                mod, fn, laid = spec
-                ahead.let_go_except((mod, fn))
-                if self._stop.is_set() or self._gen != gen:
-                    return
-                ahead.keep(mod, fn, laid=laid)
             worlds.let_go_except(name if name in WORLDS else None)
-            if name in WORLDS and not self._stop.is_set() and self._gen == gen:
+            if name in WORLDS and not self._gone(gen):
                 WORLDS[name](name, self._args)
             from terminal import menu_nodes
             menu_nodes.invalidate_capacity()

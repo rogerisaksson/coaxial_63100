@@ -55,7 +55,7 @@ def told_twin(chart, xyz, eye, fvB, top):
 def spread(xyz, eye, sd, fvB):
     """(n, 2) each of points `xyz`' depth noise variance along x and z, m^2, seen from `eye` with disparity noise `sd`
     px: its range's (sd r^2 / `fvB`) along its ray - vision_voxel.c's vs_vox_hit's, the map's numpy twin's
-    (`voxels.Map.add_twin`)."""
+    (`voxels_twin.add_twin`)."""
     import numpy as np
     away = xyz - eye
     r = np.linalg.norm(away, axis=1)

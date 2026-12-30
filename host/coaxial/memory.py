@@ -19,17 +19,23 @@ class _Status(ctypes.Structure):
                 ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
 
 
+def _physical_windows():
+    """(bytes of memory, bytes free to commit) as Windows tells them, the page file's share left out; None each
+    where it does not."""
+    status = _Status()
+    status.dwLength = ctypes.sizeof(_Status)
+    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        cushion = max(0, int(status.ullTotalPageFile) - int(status.ullTotalPhys))      # the page file's
+        return int(status.ullTotalPhys), min(int(status.ullAvailPhys), max(0, int(status.ullAvailPageFile) - cushion))
+    return None, None
+
+
 def physical():
     """(total, free) bytes, or (None, None) where the platform does not say. Free on Windows is no more than the commit charge has
     left before the page file, a cushion and no room to spend: a model whole on the card commits its size again (8.7 GB of gemma4:e4b), and a bench of 64 GB with no page file
     hung with RAM to spare."""
     if sys.platform == 'win32':
-        status = _Status()
-        status.dwLength = ctypes.sizeof(_Status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            cushion = max(0, int(status.ullTotalPageFile) - int(status.ullTotalPhys))      # the page file's
-            return int(status.ullTotalPhys), min(int(status.ullAvailPhys), max(0, int(status.ullAvailPageFile) - cushion))
-        return None, None
+        return _physical_windows()
     found = {}
     try:
         with open(MEMINFO, encoding='ascii') as info:

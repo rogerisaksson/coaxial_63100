@@ -107,8 +107,8 @@ def thinned(points, off=OFF_M, corners=CORNERS):
         else:
             faces = ConvexHull(points[held]).equations
             out = (points @ faces[:, :3].T + faces[:, 3]).max(axis=1)
-            if out.max() < OFF_M:
-                break
+        if not flat and out.max() < OFF_M:
+            break
         held.append(int(out.argmax()))
     return points[held]
 

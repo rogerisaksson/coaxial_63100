@@ -17,7 +17,8 @@ from tools.cores import drive
 from tools.cores.build import FAST, cached, is_built
 
 SOURCES = ([os.path.join(REPO, 'world', 'src', name)
-            for name in ('world_heat.c', 'world_stand.c', 'world_drive.c', 'world_sto.c')]
+            for name in ('world_heat.c', 'world_stand.c', 'world_stand_daq.c', 'world_drive.c', 'world_sto.c',
+                         'world_sto_circuit.c')]
            + [os.path.join(REPO, 'thermal', 'src', name)
               for name in ('thermal.c', 'thermal_power.c', 'thermal_ident.c',
                            'thermal_ident_shadow.c', 'thermal_app.c', 'thermal_run.c')]

@@ -87,6 +87,12 @@ void world_stand_room(int i, float ambient, float air, float capacity);
 /** Mounted in `app`: both networks laid again on it, the identification begun again. */
 void world_stand_application(int i, int app);
 
+/** What `world_stand_network` lays: any other than the first three, the winding. */
+#define WORLD_STAND_NODE    0
+#define WORLD_STAND_EDGE    1
+#define WORLD_STAND_BOARD   2
+#define WORLD_STAND_WINDING 3
+
 /** The record's network changed: `what` 0 a node's first path out and capacity, 1 an edge's
     K/W (`node` its index), 2 the bulk's K/W and J/K, 3 the winding's K/W and J/K; the truth's
     network with it, the observer's under its scales. False where the core refuses. */
@@ -146,7 +152,7 @@ int world_stand_read(int i, int what, float *out);
 /* ---- the STO chain and acquisition engine (coaxial.simulated) -------------- */
 
 /* The host lays each one's memory, stand_*_bytes long, and hands it back on every call: an STO
-   chain's a world_sto_t, an engine's a stand_daq_t, whose fields are world_stand.c's alone. A
+   chain's a world_sto_t, an engine's a stand_daq_t, whose fields are world_stand_daq.c's alone. A
    filter's coefficients are its sections' (filter_biquad_t), in order. */
 typedef struct stand_daq stand_daq_t;
 

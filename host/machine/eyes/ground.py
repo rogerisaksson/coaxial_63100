@@ -97,7 +97,7 @@ def _huber(r, s):
 
 def speckled(model):
     """The robot's world's floor (FLOORED) drawn in its floor's speckle (`sight.assets`'s 'floor') in
-    `model`, its eyes' renderer's (`sight.Eyes`): its look alone - its contacts, the robot's laying and
+    `model`, its eyes' renderer's (`sight_eyes.Eyes`): its look alone - its contacts, the robot's laying and
     the robot's page's view its world's own."""
     model.geom_matid[[model.geom(name).id for name in FLOORED]] = model.material('floor').id
 
@@ -105,7 +105,7 @@ def speckled(model):
 class Mosaic:
 
     """The robot's floor's grey and height over its map's floor (`voxels.X_M`, `Z_M`), its cell what a look's
-    points `span` rad apart (`sight.EVERY` pixels) span midway through the robot's map's reach (`voxels.NEAR_M`,
+    points `span` rad apart (`sight_eyes.EVERY` pixels) span midway through the robot's map's reach (`voxels.NEAR_M`,
     `FAR_M`): each cell's points' count and sums of grey, grey squared and height; each blur's grey and whether it
     holds HITS, and the cells a look changed since (`_kept`)."""
 

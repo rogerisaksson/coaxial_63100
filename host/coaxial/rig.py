@@ -310,11 +310,14 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         if port is None:
             return None
         shared = url_transport(port, self.baud)
-        if shared is not None:
-            serial = getattr(shared, 'serial', None)
-            units = getattr(serial, 'units', None)
-            if getattr(serial, 'console', True) or (units is not None and self.unit not in units):
-                return None
+        serial = getattr(shared, 'serial', None)
+        units = getattr(serial, 'units', None)
+        if shared is not None and (getattr(serial, 'console', True) or (units is not None and self.unit not in units)):
+            return None
+        try:
+            transport = shared if shared is not None else Transport(port, self.baud)
+        except ConnectError:
+            return None
             transport = shared
         else:
             try:

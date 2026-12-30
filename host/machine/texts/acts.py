@@ -264,15 +264,14 @@ def _recline(p, then, at, modes, body):
         targets['mode_limb_lift'] = sweep['limb-lift']
     targets.update(_arms_laid(weighs, spine, modes))
     side = propped(p.get('manifold-pan'))
-    if side is None:
-        targets.update(zip(ARMS, seated.planted(p['carpal-ahead-m'], modes)) if 'carpal-ahead-m' in p else ())
-    else:
-        if 'carpal-ahead-m' not in p:
-            raise MachineError('refused: a limb prop with no point; the robot plants its fist :carpal-ahead-m of its pelvis')
-        targets.update(_propped(side, p['carpal-ahead-m'], modes))
+    if side is not None and 'carpal-ahead-m' not in p:
+        raise MachineError('refused: a limb prop with no point; the robot plants its fist :carpal-ahead-m of its pelvis')
     springs = _recline_springs(weighs, supine, modes)
     if side is not None:
+        targets.update(_propped(side, p['carpal-ahead-m'], modes))
         springs['mode_arm_swing'] = springs['mode_arm_reach']
+    elif 'carpal-ahead-m' in p:
+        targets.update(zip(ARMS, seated.planted(p['carpal-ahead-m'], modes)))
     chain = p.get('contact-chain', ('recline',))
     what, ms = str(chain[-1]) if len(chain) > 1 else 'recline', p['duration-ms']
     return [Phase('recline', what, ms, ms, targets, springs, None, None, weighs=weighs, slide=p.get('slide-speed-mps'))]

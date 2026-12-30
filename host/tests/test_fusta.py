@@ -40,7 +40,7 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
     import numpy as np
     from rich.console import Console
     from machine.process import fusta_net
-    from terminal import fusta_link, menu, menu_diagram, menu_nodes
+    from terminal import fusta_link, menu, menu_diagram, menu_nodes, menu_roster
     from terminal.ui import bindings, stage
 
     class _FakeWorld:
@@ -108,7 +108,7 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
             fusta_link.KEPT = os.path.join(home, 'fusta.json')
             fusta_link.invalidate()
             d_cur, d_rec = fusta_link.kept()
-            nav = {'picked': menu.PAGE_NAMES.index('humanoid'), 'who': None, 'fusta': None,
+            nav = {'picked': menu_roster.PAGE_NAMES.index('humanoid'), 'who': None, 'fusta': None,
                    'set_fusta': lambda h: picked_log.append(h)}
             for ch in 'i' + '192.168.1.50\r':
                 bindings.act_on(menu.FRONT, [ch], nav)

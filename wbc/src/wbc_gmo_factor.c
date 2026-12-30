@@ -129,7 +129,7 @@ static int nonzero_pair(int weighed, const double *c0, const double *c1, int *nz
   for (int k = 0; k < weighed; k++)
   {
     nz[nnz] = k;
-    nnz += ((c0[k] != 0.0) || (c1[k] != 0.0)) ? 1 : 0;
+    nnz += ((fabs(c0[k]) + fabs(c1[k])) != 0.0) ? 1 : 0;
   }
   return nnz;
 }

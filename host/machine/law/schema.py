@@ -54,16 +54,17 @@ def room(props):
     them is a least and an any (`wayfinder.gap`), the same with a box told twice, and the robot's gauge's C is one a
     capacity where it was one a count - the robot's eyes' things told 25 counts in a door errand, each traced and
     held anew, 15 ms."""
-    if _LAID.get('of') is not props:
-        if getattr(props, 'arrays', None) is not None:
-            centre, half, r = props.arrays[:3]
-        else:
-            boxes = [p for p in props if len(p) >= 4 and len(p[1]) == 3 and np.size(p[2]) == 3 and np.size(p[3]) == 9]
-            centre, half, r = (np.array([p[k] for p in boxes], float).reshape(shape)
-                               for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3))))
-        more = (1 << max(len(centre) - 1, 0).bit_length()) * bool(len(centre)) - len(centre)
-        centre, half, r = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, r))
-        _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': r})
+    if _LAID.get('of') is props:
+        return _LAID['out']
+    if getattr(props, 'arrays', None) is not None:
+        centre, half, r = props.arrays[:3]
+    else:
+        boxes = [p for p in props if len(p) >= 4 and len(p[1]) == 3 and np.size(p[2]) == 3 and np.size(p[3]) == 9]
+        centre, half, r = (np.array([p[k] for p in boxes], float).reshape(shape)
+                           for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3))))
+    more = (1 << max(len(centre) - 1, 0).bit_length()) * bool(len(centre)) - len(centre)
+    centre, half, r = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, r))
+    _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': r})
     return _LAID['out']
 
 
@@ -83,6 +84,20 @@ def braking(J, M, act, dq, volts):
 _EVADE_BUF: dict = {}
 
 
+def _evade_laid(f, k, key):
+    """The evasion's problem laid once a size: its weights, its bounds and room for the rest."""
+    if len(_EVADE_BUF) >= 64:
+        _EVADE_BUF.clear()
+    h, g_vec, a, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
+                          np.zeros((2 * (k + f), f + k)), np.zeros(2 * (k + f)))
+    spill = -np.eye(k)
+    h[f:, f:] = SPILL_KG * np.eye(k)
+    a[:k, f:], a[k:2 * k, f:] = spill, spill
+    a[2 * k:2 * k + f, :f], a[2 * k + f:, :f] = np.eye(f), -np.eye(f)
+    buf = _EVADE_BUF[key] = (h, g_vec, a, b_vec)
+    return buf
+
+
 def _evaded(M, J, act, free, short):
     """(x, held): the change on the robot's evading joints `free` of `act` and each row's spill meeting
     `short` through `J`, least in its mass's metric `M`, each joint within its drive's peak over its
@@ -91,15 +106,7 @@ def _evaded(M, J, act, free, short):
     key = (k, f)
     buf = _EVADE_BUF.get(key)
     if buf is None:
-        if len(_EVADE_BUF) >= 64:
-            _EVADE_BUF.clear()
-        h, g_vec, a, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
-                              np.zeros((2 * (k + f), f + k)), np.zeros(2 * (k + f)))
-        spill = -np.eye(k)
-        h[f:, f:] = SPILL_KG * np.eye(k)
-        a[:k, f:], a[k:2 * k, f:] = spill, spill
-        a[2 * k:2 * k + f, :f], a[2 * k + f:, :f] = np.eye(f), -np.eye(f)
-        buf = _EVADE_BUF[key] = (h, g_vec, a, b_vec)
+        buf = _evade_laid(f, k, key)
     h, g_vec, a, b_vec = buf
     af = act[free]
     Mf = np.take(np.take(M, af, axis=0), af, axis=1, out=h[:f, :f])

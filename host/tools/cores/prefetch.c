@@ -72,44 +72,49 @@ static inline void pf_line_l1_w(uintptr_t p)
   PF_LINE(p, 1, 3);
 }
 
-/* The spans `addrs[from..to)`, `lens` long each, a `line` every `step` bytes, four a pass and the rest one by one: how
-   many lines. A span at zero, of none or past the address space is passed over. */
-static uint64_t pf_sweep(void (*line)(uintptr_t), const uint64_t *addrs, const uint64_t *lens, int from,
-                         int to, uintptr_t step)
+/* The `len` bytes from `p0`, a `line` every `step` of them, four a pass and the rest one by one: how many lines. */
+static uint64_t pf_span(void (*line)(uintptr_t), uintptr_t p0, uintptr_t len, uintptr_t step)
 {
   const uintptr_t step2 = step * 2u;
   const uintptr_t step3 = step * 3u;
   const uintptr_t step4 = step * 4u;
+  const uintptr_t end = p0 + len;
+  uintptr_t       p = p0;
   uint64_t        lines = 0u;
 
-  if ((from >= 0) && (from < to))
+  while ((p < end) && ((end - p) >= step4))
   {
-    for (int i = from; i < to; i++)
+    line(p);
+    line(p + step);
+    line(p + step2);
+    line(p + step3);
+    p += step4;
+    lines += 4u;
+  }
+  while (p < end)
+  {
+    line(p);
+    p = ((end - p) > step) ? (p + step) : end;
+    lines += 1u;
+  }
+  return lines;
+}
+
+/* The spans `addrs[from..to)`, `lens` long each, a `line` every `step` bytes (`pf_span`): how many lines. A span at
+   zero, of none or past the address space is passed over. */
+static uint64_t pf_sweep(void (*line)(uintptr_t), const uint64_t *addrs, const uint64_t *lens, int from,
+                         int to, uintptr_t step)
+{
+  uint64_t lines = 0u;
+
+  for (int i = (from >= 0) ? from : to; i < to; i++)
+  {
+    const uintptr_t p0 = (uintptr_t)addrs[i];
+    const uintptr_t len = (uintptr_t)lens[i];
+
+    if ((p0 != 0u) && (len != 0u) && (len <= (UINTPTR_MAX - p0)))
     {
-      const uintptr_t p0 = (uintptr_t)addrs[i];
-      const uintptr_t len = (uintptr_t)lens[i];
-
-      if ((p0 != 0u) && (len != 0u) && (len <= (UINTPTR_MAX - p0)))
-      {
-        uintptr_t       p = p0;
-        const uintptr_t end = p0 + len;
-
-        while ((p < end) && ((end - p) >= step4))
-        {
-          line(p);
-          line(p + step);
-          line(p + step2);
-          line(p + step3);
-          p += step4;
-          lines += 4u;
-        }
-        while (p < end)
-        {
-          line(p);
-          p = ((end - p) > step) ? (p + step) : end;
-          lines += 1u;
-        }
-      }
+      lines += pf_span(line, p0, len, step);
     }
   }
   return lines;
@@ -149,16 +154,15 @@ static uint64_t pf_sweep_l1_w(const uint64_t *addrs, const uint64_t *lens, int f
 static ssize_t pf_read_sysfs_text(const char *path, char *buf, size_t cap)
 {
   const int fd = open(path, O_RDONLY);
-  ssize_t   got = 0;
+  const ssize_t got = (fd >= 0) ? read(fd, buf, cap - 1u) : 0;
 
   if (fd >= 0)
   {
-    got = read(fd, buf, cap - 1u);
     (void)close(fd);
-    if (got > 0)
-    {
-      buf[got] = '\0';
-    }
+  }
+  if (got > 0)
+  {
+    buf[got] = '\0';
   }
   return got;
 }
@@ -204,6 +208,27 @@ typedef struct
   int       pinned;
 } pf_dl_ctx_t;
 
+/* Readable segment `i`'s pages asked for ahead, its span told where it is the most code yet. */
+static void pf_segment(const struct dl_phdr_info *info, int i, uintptr_t base, uintptr_t mask, pf_dl_ctx_t *ctx)
+{
+  const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+  const uintptr_t seg_lo = base + (uintptr_t)ph->p_vaddr;
+  const uintptr_t seg_hi = seg_lo + (uintptr_t)ph->p_memsz;
+  const uintptr_t pg_lo = seg_lo & mask;
+  const uintptr_t pg_hi = (seg_hi + ~mask) & mask;
+
+  if (pg_hi > pg_lo)
+  {
+    (void)posix_madvise((void *)pg_lo, (size_t)(pg_hi - pg_lo), POSIX_MADV_WILLNEED);
+    ctx->pinned = 1;
+  }
+  if (((ph->p_flags & PF_X) != 0u) && ((uint64_t)(seg_hi - seg_lo) > ctx->text_len))
+  {
+    ctx->text_addr = (uint64_t)seg_lo;
+    ctx->text_len = (uint64_t)(seg_hi - seg_lo);
+  }
+}
+
 static int pf_dl_walk(struct dl_phdr_info *info, size_t size, void *data)
 {
   pf_dl_ctx_t    *ctx = (pf_dl_ctx_t *)data;
@@ -222,109 +247,110 @@ static int pf_dl_walk(struct dl_phdr_info *info, size_t size, void *data)
       const uintptr_t lo = base + (uintptr_t)ph->p_vaddr;
       const uintptr_t hi = lo + (uintptr_t)ph->p_memsz;
 
-      if ((ctx->sym >= lo) && (ctx->sym < hi))
-      {
-        hit = 1;
-      }
+      hit = ((ctx->sym >= lo) && (ctx->sym < hi)) ? 1 : hit;
     }
   }
-  if (hit != 0)
+  const int segments = (hit != 0) ? (int)info->dlpi_phnum : 0;
+
+  for (int i = 0; i < segments; i++)
   {
-    for (int i = 0; i < (int)info->dlpi_phnum; i++)
+    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+
+    if ((ph->p_type == PT_LOAD) && (ph->p_memsz > 0u) && ((ph->p_flags & PF_R) != 0u))
     {
-      const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
-
-      if ((ph->p_type == PT_LOAD) && (ph->p_memsz > 0u) && ((ph->p_flags & PF_R) != 0u))
-      {
-        const uintptr_t seg_lo = base + (uintptr_t)ph->p_vaddr;
-        const uintptr_t seg_hi = seg_lo + (uintptr_t)ph->p_memsz;
-        const uintptr_t pg_lo = seg_lo & mask;
-        const uintptr_t pg_hi = (seg_hi + ~mask) & mask;
-
-        if (pg_hi > pg_lo)
-        {
-          (void)posix_madvise((void *)pg_lo, (size_t)(pg_hi - pg_lo), POSIX_MADV_WILLNEED);
-          ctx->pinned = 1;
-        }
-        if (((ph->p_flags & PF_X) != 0u) && ((uint64_t)(seg_hi - seg_lo) > ctx->text_len))
-        {
-          ctx->text_addr = (uint64_t)seg_lo;
-          ctx->text_len = (uint64_t)(seg_hi - seg_lo);
-        }
-      }
+      pf_segment(info, i, base, mask, ctx);
     }
   }
   return hit;
 }
 #endif
 
+/* A host's caches as they are told: a line's bytes, then each cache's, 0 where nothing tells one. */
+enum
+{
+  PF_LINE = 0,
+  PF_L1D,
+  PF_L1I,
+  PF_L2,
+  PF_L3,
+  PF_CACHES
+};
+
+/* The levels of a processor's caches, as the hosts number them. */
+#define PF_LEVEL_1 1u
+#define PF_LEVEL_2 2u
+#define PF_LEVEL_3 3u
+
+/* The least and the most bytes a line is believed at. */
+#define PF_LINE_LEAST 32u
+#define PF_LINE_MOST  256u
+
 #ifdef _WIN32
-static void pf_caches_win_rec(const CACHE_RELATIONSHIP *c, uint64_t *line, uint64_t *l1d, uint64_t *l1i,
-                              uint64_t *l2, uint64_t *l3)
+/* One cache's record `c` taken into `told`: the least of the first and the second level's, the most of the third's. */
+static void pf_caches_win_rec(const CACHE_RELATIONSHIP *c, uint64_t told[PF_CACHES])
 {
   const uint64_t sz = (uint64_t)c->CacheSize;
+  const bool     data = (c->Type == CacheData) || (c->Type == CacheUnified);
+  const bool     code = (c->Type == CacheInstruction) || (c->Type == CacheUnified);
 
-  if ((c->LineSize >= 32u) && (c->LineSize <= 256u))
+  if ((c->LineSize >= PF_LINE_LEAST) && (c->LineSize <= PF_LINE_MOST))
   {
-    *line = (uint64_t)c->LineSize;
+    told[PF_LINE] = (uint64_t)c->LineSize;
   }
-  if (c->Level == 1u)
+  switch (c->Level)
   {
-    if ((c->Type == CacheData) || (c->Type == CacheUnified))
-    {
-      *l1d = ((*l1d == 0u) || (sz < *l1d)) ? sz : *l1d;
-    }
-    if ((c->Type == CacheInstruction) || (c->Type == CacheUnified))
-    {
-      *l1i = ((*l1i == 0u) || (sz < *l1i)) ? sz : *l1i;
-    }
-  }
-  else if (c->Level == 2u)
-  {
-    *l2 = ((*l2 == 0u) || (sz < *l2)) ? sz : *l2;
-  }
-  else if ((c->Level == 3u) && (sz > *l3))
-  {
-    *l3 = sz;
-  }
-  else
-  {
-    /* another level, or an L3 no larger than the largest */
+    case PF_LEVEL_1:
+      told[PF_L1D] = (data && ((told[PF_L1D] == 0u) || (sz < told[PF_L1D]))) ? sz : told[PF_L1D];
+      told[PF_L1I] = (code && ((told[PF_L1I] == 0u) || (sz < told[PF_L1I]))) ? sz : told[PF_L1I];
+      break;
+    case PF_LEVEL_2:
+      told[PF_L2] = ((told[PF_L2] == 0u) || (sz < told[PF_L2])) ? sz : told[PF_L2];
+      break;
+    case PF_LEVEL_3:
+      told[PF_L3] = (sz > told[PF_L3]) ? sz : told[PF_L3];
+      break;
+    default:
+      break;                    /* no other level is asked for */
   }
 }
 
-static void pf_caches_win(uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
+/* The cache records of `buf`, `need` bytes of them, each read (`pf_caches_win_rec`). */
+static void pf_caches_recs(DWORD need, unsigned char buf[65536], uint64_t told[PF_CACHES])
+{
+  const DWORD min_sz =
+    (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP));
+  DWORD at = 0u;
+
+  while ((at + min_sz) <= need)
+  {
+    const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *rec =
+      (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)(const void *)&buf[at];
+
+    if ((rec->Size < min_sz) || (rec->Size > (need - at)))
+    {
+      break;
+    }
+    if (rec->Relationship == RelationCache)
+    {
+      pf_caches_win_rec(&rec->Cache, told);
+    }
+    at += rec->Size;
+  }
+}
+
+#define PF_RECORDS 65536u   /* the cache records' bytes at the most */
+
+static void pf_caches_win(uint64_t told[PF_CACHES])
 {
   DWORD need = 0u;
 
   (void)GetLogicalProcessorInformationEx(RelationCache, NULL, &need);
-  if ((need > 0u) && (need <= 65536u))
+  _Alignas(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) unsigned char buf[PF_RECORDS];
+
+  if ((need > 0u) && (need <= PF_RECORDS)
+      && (GetLogicalProcessorInformationEx(RelationCache, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)buf, &need) != 0))
   {
-    _Alignas(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) unsigned char buf[65536];
-
-    if (GetLogicalProcessorInformationEx(RelationCache, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)buf,
-                                         &need) != 0)
-    {
-      const DWORD min_sz =
-        (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP));
-      DWORD at = 0u;
-
-      while ((at + min_sz) <= need)
-      {
-        const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *rec =
-          (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)(const void *)(buf + at);
-
-        if ((rec->Size < min_sz) || (rec->Size > (need - at)))
-        {
-          break;
-        }
-        if (rec->Relationship == RelationCache)
-        {
-          pf_caches_win_rec(&rec->Cache, line, l1d, l1i, l2, l3);
-        }
-        at += rec->Size;
-      }
-    }
+    pf_caches_recs(need, buf, told);
   }
 }
 #elif defined(__linux__)
@@ -340,83 +366,75 @@ static void pf_sysfs_path(char dst[64], int idx, const char *leaf)
   (void)memcpy(&dst[head_len], leaf, leaf_len + 1u);
 }
 
-static void pf_caches_linux_idx(int idx, uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
+/* Cache `idx`, `sz` bytes of level `lvl`, taken into `told` by its kind; its line where that is one. */
+static void pf_cache_told(int idx, uint64_t lvl, uint64_t sz, uint64_t told[PF_CACHES])
 {
   char path[64];
   char tp[32];
 
-  pf_sysfs_path(path, idx, "level");
-  const uint64_t lvl = pf_read_sysfs_u64(path);
-  pf_sysfs_path(path, idx, "size");
-  const uint64_t sz = pf_read_sysfs_u64(path);
+  pf_sysfs_path(path, idx, "coherency_line_size");
+  const uint64_t ln = pf_read_sysfs_u64(path);
 
-  if ((lvl != 0u) && (sz != 0u))
+  told[PF_LINE] = ((ln >= PF_LINE_LEAST) && (ln <= PF_LINE_MOST)) ? ln : told[PF_LINE];
+  pf_sysfs_path(path, idx, "type");
+  tp[0] = '\0';
+  (void)pf_read_sysfs_text(path, tp, sizeof(tp));
+  switch (lvl)
   {
-    pf_sysfs_path(path, idx, "coherency_line_size");
-    const uint64_t ln = pf_read_sysfs_u64(path);
-
-    if ((ln >= 32u) && (ln <= 256u))
-    {
-      *line = ln;
-    }
-    pf_sysfs_path(path, idx, "type");
-    tp[0] = '\0';
-    (void)pf_read_sysfs_text(path, tp, sizeof(tp));
-    if (lvl == 1u)
-    {
-      if ((tp[0] == 'D') || (tp[0] == 'U'))
-      {
-        *l1d = sz;
-      }
-      if ((tp[0] == 'I') || (tp[0] == 'U'))
-      {
-        *l1i = sz;
-      }
-    }
-    else if (lvl == 2u)
-    {
-      *l2 = sz;
-    }
-    else if ((lvl == 3u) && (sz > *l3))
-    {
-      *l3 = sz;
-    }
-    else
-    {
-      /* another cache level or smaller L3 */
-    }
+    case PF_LEVEL_1:
+      told[PF_L1D] = ((tp[0] == 'D') || (tp[0] == 'U')) ? sz : told[PF_L1D];
+      told[PF_L1I] = ((tp[0] == 'I') || (tp[0] == 'U')) ? sz : told[PF_L1I];
+      break;
+    case PF_LEVEL_2:
+      told[PF_L2] = sz;
+      break;
+    case PF_LEVEL_3:
+      told[PF_L3] = (sz > told[PF_L3]) ? sz : told[PF_L3];
+      break;
+    default:
+      break;                    /* no other level is asked for */
   }
 }
 
-static void pf_caches_linux(uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
+/* The most caches a processor's folder numbers. */
+#define PF_INDICES 8
+
+static void pf_caches_linux(uint64_t told[PF_CACHES])
 {
-  for (int idx = 0; idx < 8; idx++)
+  for (int idx = 0; idx < PF_INDICES; idx++)
   {
-    pf_caches_linux_idx(idx, line, l1d, l1i, l2, l3);
+    char path[64];
+
+    pf_sysfs_path(path, idx, "level");
+    const uint64_t lvl = pf_read_sysfs_u64(path);
+    pf_sysfs_path(path, idx, "size");
+    const uint64_t sz = pf_read_sysfs_u64(path);
+
+    if ((lvl != 0u) && (sz != 0u))
+    {
+      pf_cache_told(idx, lvl, sz, told);
+    }
   }
 }
 #endif
 
-/** Query host cache geometry into `out[5] = {line_b, l1d_b, l1i_b, l2_b, l3_b}`. */
+/** Query host cache geometry into `out[5] = {line_b, l1d_b, l1i_b, l2_b, l3_b}`: a common processor's where the host tells
+    none. */
 void pf_caches(uint64_t out[5])
 {
-  uint64_t line = 64u;
-  uint64_t l1d = 0u;
-  uint64_t l1i = 0u;
-  uint64_t l2 = 0u;
-  uint64_t l3 = 0u;
+  static const uint64_t COMMON[PF_CACHES] = {64u, 32768u, 32768u, 524288u, 8388608u};
+  uint64_t              told[PF_CACHES] = {0};
 
 #ifdef _WIN32
-  pf_caches_win(&line, &l1d, &l1i, &l2, &l3);
+  pf_caches_win(told);
 #elif defined(__linux__)
-  pf_caches_linux(&line, &l1d, &l1i, &l2, &l3);
+  pf_caches_linux(told);
 #endif
 
-  out[0] = line;
-  out[1] = (l1d != 0u) ? l1d : 32768u;
-  out[2] = (l1i != 0u) ? l1i : 32768u;
-  out[3] = (l2 != 0u) ? l2 : 524288u;
-  out[4] = (l3 != 0u) ? l3 : 8388608u;
+  for (int k = 0; k < (int)PF_CACHES; k++)
+  {
+    out[k] = (told[k] != 0u) ? told[k] : COMMON[k];
+  }
 }
 
 #ifdef _WIN32
@@ -441,17 +459,53 @@ static ULONG_PTR pf_region(const MEMORY_BASIC_INFORMATION *mbi, uint64_t sym_add
     ranges[nr].NumberOfBytes = mbi->RegionSize;
     laid++;
   }
-  if (told && exec)
+  const uintptr_t rlo = (uintptr_t)mbi->BaseAddress;
+  const uintptr_t rhi = rlo + (uintptr_t)mbi->RegionSize;
+  const bool      holds = (sym_addr >= (uint64_t)rlo) && (sym_addr < (uint64_t)rhi);
+
+  if (told && exec && (holds || (out_span[1] == 0u)))
   {
-    const uintptr_t rlo = (uintptr_t)mbi->BaseAddress;
-    const uintptr_t rhi = rlo + (uintptr_t)mbi->RegionSize;
-    if (((sym_addr >= (uint64_t)rlo) && (sym_addr < (uint64_t)rhi)) || (out_span[1] == 0u))
-    {
-      out_span[0] = (uint64_t)rlo;
-      out_span[1] = (uint64_t)mbi->RegionSize;
-    }
+    out_span[0] = (uint64_t)rlo;
+    out_span[1] = (uint64_t)mbi->RegionSize;
   }
   return laid;
+}
+
+/* kernel32's PrefetchVirtualMemory as the loader gives it: NULL on a Windows that has none. */
+static FARPROC pf_vm(void)
+{
+  HMODULE k32 = GetModuleHandleA("kernel32.dll");
+
+  return (k32 != NULL) ? GetProcAddress(k32, "PrefetchVirtualMemory") : NULL;
+}
+
+/* The module `mod`'s regions told (`pf_region`), those of code and of read-only data prefetched. */
+static void pf_module(HMODULE mod, uint64_t sym_addr, uint64_t out_span[2])
+{
+  const FARPROC            raw = pf_vm();
+  pf_prefetch_vm_fn        pvm = NULL;
+  pf_mem_range_t           ranges[PF_RANGES];
+  ULONG_PTR                nr = 0u;
+  uintptr_t                cur = (uintptr_t)mod;
+  MEMORY_BASIC_INFORMATION mbi;
+
+  if (raw != NULL)
+  {
+    (void)memcpy(&pvm, &raw, sizeof(pvm));
+  }
+  while ((VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi)) == sizeof(mbi)) && (mbi.AllocationBase == (PVOID)mod))
+  {
+    nr = pf_region(&mbi, sym_addr, ranges, nr, out_span);
+    if (mbi.RegionSize == 0u)
+    {
+      break;
+    }
+    cur = (uintptr_t)mbi.BaseAddress + (uintptr_t)mbi.RegionSize;
+  }
+  if ((pvm != NULL) && (nr > 0u))
+  {
+    (void)pvm(GetCurrentProcess(), nr, ranges, 0u);
+  }
 }
 
 /* The module holding `sym_addr`: its committed code and read-only regions prefetched into memory, the code region
@@ -464,34 +518,7 @@ static int pf_pin_module(uint64_t sym_addr, uint64_t out_span[2])
                           (LPCSTR)(uintptr_t)sym_addr, &mod) != 0)
       && (mod != NULL))
   {
-    HMODULE                  k32 = GetModuleHandleA("kernel32.dll");
-    pf_prefetch_vm_fn        pvm = NULL;
-    pf_mem_range_t           ranges[PF_RANGES];
-    ULONG_PTR                nr = 0u;
-    uintptr_t                cur = (uintptr_t)mod;
-    MEMORY_BASIC_INFORMATION mbi;
-
-    if (k32 != NULL)
-    {
-      FARPROC raw = GetProcAddress(k32, "PrefetchVirtualMemory");
-      if (raw != NULL)
-      {
-        (void)memcpy(&pvm, &raw, sizeof(pvm));
-      }
-    }
-    while ((VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi)) == sizeof(mbi)) && (mbi.AllocationBase == (PVOID)mod))
-    {
-      nr = pf_region(&mbi, sym_addr, ranges, nr, out_span);
-      if (mbi.RegionSize == 0u)
-      {
-        break;
-      }
-      cur = (uintptr_t)mbi.BaseAddress + (uintptr_t)mbi.RegionSize;
-    }
-    if ((pvm != NULL) && (nr > 0u))
-    {
-      (void)pvm(GetCurrentProcess(), nr, ranges, 0u);
-    }
+    pf_module(mod, sym_addr, out_span);
   }
   return (out_span[1] > 0u) ? 1 : 0;
 }

@@ -126,19 +126,20 @@ double wbc_dot(const wbc_blas_t *l, const double *a, ptrdiff_t sa, const double 
   {
     sum = wbc_fx_dot(a, sa, b, sb, n);
   }
-  else if ((sa > 0) && (sb > 0))
-  {
-    if (n > 0)
-    {
-      sum += l->dot(n, a, sa, b, sb);
-    }
-  }
-  else
+  else if ((sa <= 0) || (sb <= 0))
   {
     for (int i = 0; i < n; i++)
     {
       sum += a[i * sa] * b[i * sb];
     }
+  }
+  else if (n > 0)
+  {
+    sum += l->dot(n, a, sa, b, sb);
+  }
+  else
+  {
+    /* Of nothing: zero. */
   }
   return sum;
 }
@@ -174,46 +175,45 @@ static void copied_mm(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o
   wbc_view_t   ca = a;
   wbc_view_t   cb = b;
 
-  if ((need > COPY_STACK) && (heap == NULL))
+  const bool   room = (need <= COPY_STACK) || (heap != NULL);
+
+  if (room && (i1 == 0))
+  {
+    pack2d(a, m, n, buf);
+    ca = (wbc_view_t){buf, n, 1};
+  }
+  if (room && (i2 == 0))
+  {
+    double *bb = &buf[na];
+
+    pack2d(b, n, p, bb);
+    cb = (wbc_view_t){bb, p, 1};
+  }
+  if (!room)
   {
     noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
+  else if (oc)
+  {
+    matrixmatrix(l, ca, cb, o, o_m, m, n, p);
+  }
+  else if (of)
+  {
+    const wbc_view_t bt = {cb.at, cb.s1, cb.s0};
+    const wbc_view_t at = {ca.at, ca.s1, ca.s0};
+
+    matrixmatrix(l, bt, at, o, o_p, p, n, m);
+  }
   else
   {
-    if (i1 == 0)
-    {
-      pack2d(a, m, n, buf);
-      ca = (wbc_view_t){buf, n, 1};
-    }
-    if (i2 == 0)
-    {
-      double *bb = &buf[na];
+    double *ob = &buf[na + nb];
 
-      pack2d(b, n, p, bb);
-      cb = (wbc_view_t){bb, p, 1};
-    }
-    if (oc)
+    matrixmatrix(l, ca, cb, ob, p, m, n, p);
+    for (int i = 0; i < m; i++)
     {
-      matrixmatrix(l, ca, cb, o, o_m, m, n, p);
-    }
-    else if (of)
-    {
-      const wbc_view_t bt = {cb.at, cb.s1, cb.s0};
-      const wbc_view_t at = {ca.at, ca.s1, ca.s0};
-
-      matrixmatrix(l, bt, at, o, o_p, p, n, m);
-    }
-    else
-    {
-      double *ob = &buf[na + nb];
-
-      matrixmatrix(l, ca, cb, ob, p, m, n, p);
-      for (int i = 0; i < m; i++)
+      for (int j = 0; j < p; j++)
       {
-        for (int j = 0; j < p; j++)
-        {
-          o[(i * o_m) + (j * o_p)] = ob[(i * p) + j];
-        }
+        o[(i * o_m) + (j * o_p)] = ob[(i * p) + j];
       }
     }
   }
@@ -469,42 +469,55 @@ static void block(const double *restrict af, int len, int q, int k, double tau, 
   block_apply(af, len, q, k, tau, xj, cols, w, c);
 }
 
+/** Reflector k of `af` on columns j0..cols-1 of `x`, BLOCK at once along their rows: its rest, `len` long, one block of
+    npsum's. */
+static void reflected_blocks(const double *af, int len, int q, int k, double tau, double *x, int cols, int j0)
+{
+  int j = j0;
+
+  for (; (j + BLOCK) <= cols; j += BLOCK)
+  {
+    block(af, len, q, k, tau, &x[j], cols, BLOCK);
+  }
+  if (j < cols)
+  {
+    block(af, len, q, k, tau, &x[j], cols, cols - j);
+  }
+}
+
+/** The same a column at a time, each sum npsum's of `t` (len doubles): any length. */
+static void reflected_columns(const double *af, int len, int q, int k, double tau, double *x, int cols, int j0, double *t)
+{
+  for (int j = j0; j < cols; j++)
+  {
+    for (int i = 0; i < len; i++)
+    {
+      t[i] = af[((k + 1 + i) * q) + k] * x[((k + 1 + i) * cols) + j];
+    }
+    const double c = tau * (x[(k * cols) + j] + npsum(t, len));
+
+    x[(k * cols) + j] -= c;
+    for (int i = 0; i < len; i++)
+    {
+      x[((k + 1 + i) * cols) + j] -= af[((k + 1 + i) * q) + k] * c;
+    }
+  }
+}
+
 /** Reflector k of `af` (m, q, C-ordered) on columns j0..cols-1 of `x` (m, cols): each column's sum along the
     reflector - its row k and numpy's pairwise sum of the rest (`t` m doubles) - times tau, taken down the reflector;
-    BLOCK columns at once along their rows where npsum sums in one block (128 or fewer), its bits a column's alone. */
+    BLOCK columns at once along their rows where npsum sums in one block (NP_BLOCK or fewer), its bits a column's alone. */
 static void reflected(const double *af, int m, int q, int k, double tau, double *x, int cols, int j0, double *t)
 {
   const int len = m - k - 1;
 
-  if (len <= 128)
+  if (len <= NP_BLOCK)
   {
-    int j = j0;
-
-    for (; (j + BLOCK) <= cols; j += BLOCK)
-    {
-      block(af, len, q, k, tau, &x[j], cols, BLOCK);
-    }
-    if (j < cols)
-    {
-      block(af, len, q, k, tau, &x[j], cols, cols - j);
-    }
+    reflected_blocks(af, len, q, k, tau, x, cols, j0);
   }
   else
   {
-    for (int j = j0; j < cols; j++)
-    {
-      for (int i = 0; i < len; i++)
-      {
-        t[i] = af[((k + 1 + i) * q) + k] * x[((k + 1 + i) * cols) + j];
-      }
-      const double c = tau * (x[(k * cols) + j] + npsum(t, len));
-
-      x[(k * cols) + j] -= c;
-      for (int i = 0; i < len; i++)
-      {
-        x[((k + 1 + i) * cols) + j] -= af[((k + 1 + i) * q) + k] * c;
-      }
-    }
+    reflected_columns(af, len, q, k, tau, x, cols, j0, t);
   }
 }
 
@@ -532,6 +545,36 @@ static void qr_extract(const double *restrict af, const double *restrict tau, do
   }
 }
 
+/** Reflector k of `af` (m, q) laid as dlarfg lays it - its tau, 0 with nothing under the diagonal - and taken down the
+    columns right of it; `t` m doubles. */
+static double qr_reflector(double *restrict af, int m, int q, int k, double *restrict t)
+{
+  const int    len = m - k - 1;
+  const double alpha = af[(k * q) + k];
+  double       tau = 0.0;
+
+  for (int i = 0; i < len; i++)
+  {
+    t[i] = af[((k + 1 + i) * q) + k] * af[((k + 1 + i) * q) + k];
+  }
+  const double xnorm2 = npsum(t, len);
+
+  if (xnorm2 != 0.0)
+  {
+    const double beta = -copysign(sqrt((alpha * alpha) + xnorm2), alpha);
+    const double s = 1.0 / (alpha - beta);
+
+    tau = (beta - alpha) / beta;
+    af[(k * q) + k] = beta;
+    for (int i = 0; i < len; i++)
+    {
+      af[((k + 1 + i) * q) + k] *= s;
+    }
+    reflected(af, m, q, k, tau, af, q, k + 1, t);
+  }
+  return tau;
+}
+
 /** The robot's own Householder QR in numpy's qr's shapes: LAPACK's dgeqr2 and dorg2r step for step - a reflector as
     dlarfg lays it, beta -sign(alpha) times the column's norm, tau (beta - alpha) / beta, the reflector the column
     times 1 / (alpha - beta) - each sum numpy's pairwise (npsum), so that its numpy twin (machine.stack.qp.householder)
@@ -557,29 +600,7 @@ int wbc_qr(const wbc_blas_t *l, wbc_view_t a, int m, int q, double *restrict Q, 
     }
     for (int k = 0; k < q; k++)
     {
-      const int    len = m - k - 1;
-      const double alpha = af[(k * q) + k];
-
-      for (int i = 0; i < len; i++)
-      {
-        t[i] = af[((k + 1 + i) * q) + k] * af[((k + 1 + i) * q) + k];
-      }
-      const double xnorm2 = npsum(t, len);
-
-      tau[k] = 0.0;
-      if (xnorm2 != 0.0)
-      {
-        const double beta = -copysign(sqrt((alpha * alpha) + xnorm2), alpha);
-        const double s = 1.0 / (alpha - beta);
-
-        tau[k] = (beta - alpha) / beta;
-        af[(k * q) + k] = beta;
-        for (int i = 0; i < len; i++)
-        {
-          af[((k + 1 + i) * q) + k] *= s;
-        }
-        reflected(af, m, q, k, tau[k], af, q, k + 1, t);
-      }
+      tau[k] = qr_reflector(af, m, q, k, t);
     }
     qr_extract(af, tau, Q, R, t, m, q);
   }

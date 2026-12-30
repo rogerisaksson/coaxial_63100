@@ -264,12 +264,13 @@ def slopes(things, floor=None):
     """`[(box, dy_dx, dy_dz)]` of tilted walkable ramps/surfaces in `things`."""
     out = []
     for t in boxes(things or ()):
-        if t[0] == 'slope' or (t[0] in ('floor', 'ground', 'deck')
-                               and (floor is None or affordance.bottom(t) <= floor + _STEP_MAX_M)):
-            R = np.asarray(t[3], float).reshape(3, 3)
-            nx_u, ny_u, nz_u = float(R[0, 1]), float(R[1, 1]), float(R[2, 1])
-            if ny_u > _SLOPE_NY_MIN and _SLOPE_TILT_LO < math.hypot(nx_u, nz_u) < _SLOPE_TILT_HI:
-                out.append((t, -nx_u / ny_u, -nz_u / ny_u))
+        under = t[0] in ('floor', 'ground', 'deck') and (floor is None or affordance.bottom(t) <= floor + _STEP_MAX_M)
+        if t[0] != 'slope' and not under:
+            continue
+        R = np.asarray(t[3], float).reshape(3, 3)
+        nx_u, ny_u, nz_u = float(R[0, 1]), float(R[1, 1]), float(R[2, 1])
+        if ny_u > _SLOPE_NY_MIN and _SLOPE_TILT_LO < math.hypot(nx_u, nz_u) < _SLOPE_TILT_HI:
+            out.append((t, -nx_u / ny_u, -nz_u / ny_u))
     return out
 
 
@@ -304,14 +305,16 @@ def _drops_blocked(base, grid_pts, things, floor, ditch, ditch_m: float):
                if t[0] in _DITCH_KINDS or (t[0] not in _FLAT_KINDS and affordance.top(t) <= floor + ditch_m)]
     if d_boxes:
         d_hit = (apart(grid_pts, d_boxes) <= voxels.RADIUS_M).any(axis=1).reshape(base.shape)
-        if d_hit.any():
-            work = np.where(d_hit, np.inf, work)
-    if ditch is not None:
-        dm = np.asarray(ditch, bool)
-        if dm.size == base.size:
-            dm2 = _grown_ditch(dm.reshape(base.shape))
-            if dm2.any():
-                work = np.where(dm2, np.inf, work)
+    if d_boxes and d_hit.any():
+        work = np.where(d_hit, np.inf, work)
+    if ditch is None:
+        return work
+    dm = np.asarray(ditch, bool)
+    if dm.size != base.size:
+        return work
+    dm2 = _grown_ditch(dm.reshape(base.shape))
+    if dm2.any():
+        work = np.where(dm2, np.inf, work)
     return work
 
 
@@ -319,11 +322,12 @@ def _movers(things):
     """(n, 5) the place, the speed and the wake's 1 / 2 r^2 of each of `things` that moves, None for none."""
     mov_rows = []
     for t in things or ():
-        if len(t) > 7 and len(t[7]) >= 2:
-            vx, vz = float(t[7][0]), float(t[7][1])
-            if math.hypot(vx, vz) > _MOVE_MIN_M_S:
-                rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
-                mov_rows.append((float(t[1][0]), float(t[1][2]), vx, vz, 0.5 / (rad * rad)))
+        if len(t) <= 7 or len(t[7]) < 2:
+            continue
+        vx, vz = float(t[7][0]), float(t[7][1])
+        if math.hypot(vx, vz) > _MOVE_MIN_M_S:
+            rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
+            mov_rows.append((float(t[1][0]), float(t[1][2]), vx, vz, 0.5 / (rad * rad)))
     return np.ascontiguousarray(mov_rows, dtype=np.float64) if mov_rows else None
 
 
@@ -374,6 +378,19 @@ def _wakes(gx, gz, mov_arr, wake_t, wake_cost: float):
     return extra
 
 
+def _room(extra, gx):
+    """The cost added so far, none yet over each cell where nothing was."""
+    return np.zeros(len(gx), dtype=np.float64) if extra is None else extra
+
+
+def _roughened(extra, low_d, low_h, *, pad_m, gain, decay_m):
+    """`extra` with what the low things within `pad_m` of a cell cost it: the dearest's, by its height and how near it is."""
+    near = low_d <= pad_m
+    if near.any():
+        extra += np.where(near, (gain * low_h[None, :]) * libm.exp(-low_d / decay_m), 0.0).max(axis=1)
+    return extra
+
+
 def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
     """NumPy/libm reference twin of `shaped`, bit-for-bit identical to C11 `way.shaped`."""
     work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch)
@@ -406,18 +423,12 @@ def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
     if mov_arr is not None:
         extra = _wakes(gx, gz, mov_arr, wake_t, wake_cost)
     if low_d is not None and low_h is not None:
-        if extra is None:
-            extra = np.zeros(len(gx), dtype=np.float64)
-        near = low_d <= step_pad_m
-        if near.any():
-            extra += np.where(near, (rough_gain * low_h[None, :]) * libm.exp(-low_d / decay_m), 0.0).max(axis=1)
+        extra = _roughened(_room(extra, gx), low_d, low_h, pad_m=step_pad_m, gain=rough_gain, decay_m=decay_m)
     if slp_d is not None and slp_c is not None:
-        if extra is None:
-            extra = np.zeros(len(gx), dtype=np.float64)
+        extra = _room(extra, gx)
         extra += np.where(slp_d <= slp_pad_m, slp_c[None, :], 0.0).max(axis=1)
     if crd_arr is not None:
-        if extra is None:
-            extra = np.zeros(len(gx), dtype=np.float64)
+        extra = _room(extra, gx)
         for cx, cz, w in crd_arr:
             dx, dz = gx - cx, gz - cz
             extra += (crowd_cost * w) * libm.exp((-((dx * dx) + (dz * dz))) * inv_2s2)

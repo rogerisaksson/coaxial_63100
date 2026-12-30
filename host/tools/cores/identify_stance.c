@@ -143,30 +143,25 @@ int id_under(int n, int nh, int cols, const double *restrict got, int nb, const 
   const bool held = (got != NULL) && (xpos != NULL) && (xmat != NULL) && (axis != NULL) && (anchor != NULL)
                     && (hinge != NULL) && (only != NULL) && (out != NULL);
   const bool sized = (n >= 0) && (nh >= 0) && (cols >= 1) && (nb >= 1) && (ndrv >= 1);
-  int        done = -1;
+  const size_t wide = (size_t)cols;
+  const size_t rows = (size_t)nh + 6U;
+  const size_t drives = (held && sized) ? ((size_t)n * (size_t)ndrv) : 0U;
 
-  if (held && sized)
+  for (size_t at = 0U; at < drives; at++)
   {
-    const size_t wide = (size_t)cols;
-    const size_t rows = (size_t)nh + 6U;
+    const size_t s = at / (size_t)ndrv;
+    const size_t d = at % (size_t)ndrv;
+    const int    h = (int)hinge[d];
 
-    done = 0;
-    for (size_t at = 0U; at < ((size_t)n * (size_t)ndrv); at++)
+    if ((h >= 0) && (h < nh) && (only[d] != 0U))
     {
-      const size_t s = at / (size_t)ndrv;
-      const size_t d = at % (size_t)ndrv;
-      const int    h = (int)hinge[d];
+      const double *p = &xpos[s * (size_t)nb * 3U];
+      const double *an = &anchor[((s * (size_t)nh) + (size_t)h) * 3U];
+      const double  arm[3] = {p[0] - an[0], p[1] - an[1], p[2] - an[2]};
 
-      if ((h >= 0) && (h < nh) && (only[d] != 0U))
-      {
-        const double *p = &xpos[s * (size_t)nb * 3U];
-        const double *an = &anchor[((s * (size_t)nh) + (size_t)h) * 3U];
-        const double  arm[3] = {p[0] - an[0], p[1] - an[1], p[2] - an[2]};
-
-        under_row(&got[((s * rows) + (size_t)nh) * wide], wide, &xmat[s * (size_t)nb * 9U], arm,
-                  &axis[((s * (size_t)nh) + (size_t)h) * 3U], &out[at * wide]);
-      }
+      under_row(&got[((s * rows) + (size_t)nh) * wide], wide, &xmat[s * (size_t)nb * 9U], arm,
+                &axis[((s * (size_t)nh) + (size_t)h) * 3U], &out[at * wide]);
     }
   }
-  return done;
+  return (held && sized) ? 0 : -1;
 }

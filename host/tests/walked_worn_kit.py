@@ -137,17 +137,18 @@ class Windows(Replayed):
         return held
 
     def tell(self, word):
-        real = worn.wear, worn.LAND
-        setattr(worn, 'wear', self.wear)
-        setattr(worn, 'LAND', LAND)
+        stands = {'wear': self.wear, 'wear_told': self.wear, 'LAND': LAND}
+        real = {name: getattr(worn, name) for name in stands}
+        for name, stand in stands.items():
+            setattr(worn, name, stand)
         try:
             return super().tell(word)
         except _Hung:
             self.hung = True
             return None
         finally:
-            setattr(worn, 'wear', real[0])
-            setattr(worn, 'LAND', real[1])
+            for name, own in real.items():
+                setattr(worn, name, own)
 
     def looked(self, ys):
         """A window's rows as read, here or there: torn where they are not one run of passes."""

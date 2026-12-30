@@ -82,11 +82,11 @@ def clear_line(clear_m, a, b, min_clear: float, allow_lead: bool = False, allow_
             return False
         c = float(clear_m[ci, cj])
         ok = c >= min_clear
-        if not ok:
-            if seen_ok or not allow_lead or c <= 0.0:
-                return False
-        else:
+        if ok:
             seen_ok = True
+            continue
+        if seen_ok or not allow_lead or c <= 0.0:
+            return False
     return True
 
 

@@ -79,7 +79,7 @@ def _glimpses(g):
 
 def _next(g, st):
     """Next reachable unseen sector or unvisited glimpse maximizing information rate, or None."""
-    from machine.eyes.sight import LOOK_S
+    from machine.eyes.sight_eyes import LOOK_S
     head, at = head_pose(g), st['at']
     open_ = [(shown(head, s), 1, ('sector', s)) for s in SECTORS if s not in st['seen']]
     open_ += [(c, HELD, ('slot', k)) for k, c in _glimpses(g) if k not in st['visited']]
@@ -113,7 +113,7 @@ def _aim(g, st, told=(None, None), head=None):
 
 def anchored(g):
     """(x, y, z) floor anchor `HELD * LOOK_S` ahead along the robot's twist, clamped to reachable near floor."""
-    from machine.eyes.sight import LOOK_S
+    from machine.eyes.sight_eyes import LOOK_S
     head, T = head_pose(g), HELD * LOOK_S
     vx, vy, wz = (float(v) for v in g.get('twist', (0.0, 0.0, 0.0)))
     a = (libm.arctan2(float(g['inekf']['R'][0, 2]), float(g['inekf']['R'][2, 2])) if g.get('eyes') and 'inekf' in g
@@ -238,10 +238,11 @@ def _glimpse_passed(g, head, way, glanced):
     """(its slot, its centre) the nearest glimpse the robot goes by and has not `glanced` at, else None."""
     best, best_d = None, _PASS_GLANCE_M
     for slot, pt in _glimpses(g):
-        if slot not in glanced:
-            along_d, aside_d = _beside(head, way, pt[0], pt[2])
-            if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M and reached(head, pt):
-                best, best_d = (slot, pt), along_d
+        if slot in glanced:
+            continue
+        along_d, aside_d = _beside(head, way, pt[0], pt[2])
+        if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M and reached(head, pt):
+            best, best_d = (slot, pt), along_d
     return best
 
 
@@ -258,10 +259,11 @@ def _thing_passed(g, er, head, way, glanced):
             continue
         along_d, aside_d = _beside(head, way, float(t[1][0]), float(t[1][2]))
         score = along_d - _SWELL_PRIO_GAIN * swell
-        if NEAR_M <= along_d < _PASS_GLANCE_M and score < best_d and aside_d <= _PASS_ASIDE_M:
-            pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
-            if reached(head, pt):
-                best, best_d = (slot, pt), score
+        if not (NEAR_M <= along_d < _PASS_GLANCE_M and score < best_d and aside_d <= _PASS_ASIDE_M):
+            continue
+        pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
+        if reached(head, pt):
+            best, best_d = (slot, pt), score
     return best
 
 
@@ -282,10 +284,11 @@ def _corner(g, st, er, head):
     pts_w = (cv[int(er.get('k', 0)):, :2] if (cv is not None and len(cv) > 0) else (er.get('way') or ()))
     fy, fix_gz = floor(g), toward(head, st['fix'])
     for wx, wz in pts_w:
-        if NEAR_M <= math.hypot(float(wx) - hx, float(wz) - hz) <= FAR_M and _unseen(vm, float(wx), float(wz)):
-            up = (float(wx), fy, float(wz))
-            if reached(head, up) and not _shows(head, fix_gz, up):
-                return up
+        if not (NEAR_M <= math.hypot(float(wx) - hx, float(wz) - hz) <= FAR_M and _unseen(vm, float(wx), float(wz))):
+            continue
+        up = (float(wx), fy, float(wz))
+        if reached(head, up) and not _shows(head, fix_gz, up):
+            return up
     return None
 
 
@@ -337,12 +340,21 @@ def _explored(g, st, gz):
     """A look of the robot's exploring at gaze `gz`: its sectors told seen, and on to the next once this has had its looks."""
     _told_of(g, st, gz)
     e = st['explore']
-    if e is not None:
-        e['looks'] += 1
-        if e['looks'] >= e['need']:
-            st['visited' if e['key'][0] == 'slot' else 'seen'].add(e['key'][1])
-            st['explore'] = _next(g, st)
-            st['exploring'], st['jump'] = st['explore'] is not None, True
+    if e is None:
+        return
+    e['looks'] += 1
+    if e['looks'] >= e['need']:
+        st['visited' if e['key'][0] == 'slot' else 'seen'].add(e['key'][1])
+        st['explore'] = _next(g, st)
+        st['exploring'], st['jump'] = st['explore'] is not None, True
+
+
+def _next_point(st):
+    """The point looked at held a look longer, or the next taken up."""
+    st['held'] += 1
+    if st['held'] >= HELD:
+        st['points'], st['held'], st['jump'] = st['points'][1:], 0, True
+        st['after'] = 0 if not st['points'] else None
 
 
 def asked(g, gz):
@@ -354,10 +366,7 @@ def asked(g, gz):
     if mine:
         return
     if st['points']:
-        st['held'] += 1
-        if st['held'] >= HELD:
-            st['points'], st['held'], st['jump'] = st['points'][1:], 0, True
-            st['after'] = 0 if not st['points'] else None
+        _next_point(st)
     elif st['after'] is not None:
         st['after'] += 1
     elif st['way'] is not None or (st['fix'] is not None and (g.get('_errand') or {}).get('phase') == 'walk'):
@@ -430,7 +439,7 @@ def placed(world):
 
 
 def held(g, gz):
-    """{side: (across, down) rad} calibrated gimbal angles after play for gaze `gz` (`sight.Eyes.stereo`)."""
+    """{side: (across, down) rad} calibrated gimbal angles after play for gaze `gz` (`sight_eyes.Eyes.stereo`)."""
     st = laid(g)
     was = st.get('gimbals') or {s: (0.0, 0.0) for s in ('left', 'right')}
     st['gimbals'] = {s: gimbal.played(was[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}

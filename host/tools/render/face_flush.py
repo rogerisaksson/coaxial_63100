@@ -72,11 +72,11 @@ def brow_surface(cache_tok, loop_of=None):
     convex; their grid inside, fitted while the fit saw no facets, no longer dents them."""
     if loop_of is not None:
         c = _brow_plane(loop_of)
-    else:
-        if cache_tok not in _PLANE:
-            _PLANE.clear()
-            _PLANE[cache_tok] = _brow_plane(fcon.active_loop)
-        c = _PLANE[cache_tok]
+        return lambda x, y: fsurf.eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
+    if cache_tok not in _PLANE:
+        _PLANE.clear()
+        _PLANE[cache_tok] = _brow_plane(fcon.active_loop)
+    c = _PLANE[cache_tok]
     return lambda x, y: fsurf.eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
 
 

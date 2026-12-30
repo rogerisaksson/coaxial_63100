@@ -74,14 +74,8 @@ float drive_atan2(float y, float x)
               /* known(the odd polynomial's fitted coefficients, the last three) */
               + (t2 * (-1.1643287e-1f + (t2 * (5.265332e-2f + (t2 * -1.172120e-2f))))))))));
 
-    if (ay > ax)
-    {
-      r = HALF_PI_F - r;
-    }
-    if (x < 0.0f)
-    {
-      r = PI_F - r;
-    }
+    r = (ay > ax) ? (HALF_PI_F - r) : r;
+    r = (x < 0.0f) ? (PI_F - r) : r;
     out = (y < 0.0f) ? -r : r;
   }
   return out;
@@ -108,6 +102,23 @@ float drive_hex_clamp(float *valpha, float *vbeta, float vdc, float v_frac)
   return scale;
 }
 
+/** The vector `v`, its least `lo` and its most `hi` shrunk where they span more than the link: by how much. */
+static inline float within_link(float v[3], float *lo, float *hi, float vdc)
+{
+  float scale = 1.0f;
+
+  if ((*hi - *lo) > vdc)
+  {
+    scale = vdc / (*hi - *lo);
+    v[0] *= scale;
+    v[1] *= scale;
+    v[2] *= scale;
+    *lo *= scale;
+    *hi *= scale;
+  }
+  return scale;
+}
+
 float drive_svm(float valpha, float vbeta, float vdc, float *duty)
 {
   /* Min-max: the zero sequence that centres the three phase voltages in the
@@ -126,16 +137,7 @@ float drive_svm(float valpha, float vbeta, float vdc, float *duty)
     float lo = fminf(fminf(v[0], v[1]), v[2]);
     float hi = fmaxf(fmaxf(v[0], v[1]), v[2]);
 
-    scale = 1.0f;
-    if ((hi - lo) > vdc)
-    {
-      scale = vdc / (hi - lo);
-      v[0] *= scale;
-      v[1] *= scale;
-      v[2] *= scale;
-      lo *= scale;
-      hi *= scale;
-    }
+    scale = within_link(v, &lo, &hi, vdc);
 
     const float zero = -0.5f * (hi + lo);
     const float inv_vdc = 1.0f / vdc;
@@ -166,6 +168,21 @@ float drive_wrap(float theta)
   return fmaxf((once - (k2 * 6.2831850f)) - (k2 * 4.7683716e-7f), 0.0f);
 }
 
+/** The dead time's volts at `pos` steps of the table, between its points: past the last, the last's. */
+static inline float dt_volts_at(const drive_params_t *p, float pos)
+{
+  float v = p->dt_volts[DRIVE_DT_POINTS - 1U];
+
+  if (pos < ((float)DRIVE_DT_POINTS - 1.0f))
+  {
+    const uint32_t k = (uint32_t)pos;
+    const float frac = pos - (float)k;
+
+    v = p->dt_volts[k] + (frac * (p->dt_volts[k + 1U] - p->dt_volts[k]));
+  }
+  return v;
+}
+
 float drive_dt_volts(const drive_params_t *p, float amps)
 {
   /* Odd in the current, linear between the points, held past the last: what
@@ -176,21 +193,8 @@ float drive_dt_volts(const drive_params_t *p, float amps)
   if ((p->dt_step > 0.0f) && (isfinite(amps) != 0))
   {
     const float mag = (amps < 0.0f) ? -amps : amps;
-    const float pos = mag / p->dt_step;
-    const float last = (float)DRIVE_DT_POINTS - 1.0f;
-    float v;
+    const float v = dt_volts_at(p, mag / p->dt_step);
 
-    if (!(pos < last))
-    {
-      v = p->dt_volts[DRIVE_DT_POINTS - 1U];
-    }
-    else
-    {
-      const uint32_t k = (uint32_t)pos;
-      const float frac = pos - (float)k;
-
-      v = p->dt_volts[k] + (frac * (p->dt_volts[k + 1U] - p->dt_volts[k]));
-    }
     out = (amps < 0.0f) ? -v : v;
   }
   return out;

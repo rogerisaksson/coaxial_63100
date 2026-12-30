@@ -97,6 +97,19 @@ def engine(view, tris, cost_ms):
 _ROBOT_MESH: dict = {}
 
 
+def _robot_laid(who, figure, np, key):
+    """The robot standing at rest as the picture takes it, about its own middle, four of them kept."""
+    if len(_ROBOT_MESH) >= 4:
+        _ROBOT_MESH.clear()
+    pos, nrm = who.pose(figure.stand(), root=figure.rest())
+    ctr = 0.5 * (pos.min(axis=0) + pos.max(axis=0))
+    pos_c = (pos - ctr).astype(np.float32)
+    reach = float(np.linalg.norm(pos_c, axis=1).max())
+    got = _ROBOT_MESH[key] = (who, pos_c, nrm.astype(np.float32), who.uv.astype(np.float32),
+                              who.materials.astype(np.uint32), who.index.astype(np.uint32), reach)
+    return got
+
+
 def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     """Render the full coaxial Robot 2.0 body in truecolor Braille using `gynoid` + `mecha_coax`."""
     from coaxial.graphics import engine, gpu_motion, gynoid, likeness, lit
@@ -107,14 +120,7 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     key = id(who)
     got = _ROBOT_MESH.get(key)
     if got is None or got[0] is not who:
-        if len(_ROBOT_MESH) >= 4:
-            _ROBOT_MESH.clear()
-        pos, nrm = who.pose(figure.stand(), root=figure.rest())
-        ctr = 0.5 * (pos.min(axis=0) + pos.max(axis=0))
-        pos_c = (pos - ctr).astype(np.float32)
-        reach = float(np.linalg.norm(pos_c, axis=1).max())
-        got = _ROBOT_MESH[key] = (who, pos_c, nrm.astype(np.float32), who.uv.astype(np.float32),
-                                  who.materials.astype(np.uint32), who.index.astype(np.uint32), reach)
+        got = _robot_laid(who, figure, np, key)
     _who, pos_c, nrm, uv, mat, idx, reach = got
     m = matrix(pose)
     fine = engine.fine(engine.camera(width, height, reach * CAMERA_REACH, distance=2.6, zoom=zoom))
@@ -126,6 +132,20 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     else:
         depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, c0)
     return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour, props=brought_up(mb))), int(len(idx))
+
+
+def _solid_drawn(view, q, wide, tall):
+    """The cube or the board drawn, and how many triangles it has."""
+    cube = view['model'] == 'cube'
+    override = solid_of('cube') if cube else None
+    if cube and override is None:
+        raise RigError('no cube to draw')
+    solid = override if override is not None else wireframe.model()[1]
+    tris = len(solid[1]) // 3
+    art = wireframe.render(q, wide, tall, zoom=view['zoom'], colour=True,
+                           horizon=False, tip=0.0,
+                           solid=override, crew=view.get('crew'))
+    return tris, art
 
 
 def compose(view, size, rate=''):
@@ -144,15 +164,7 @@ def compose(view, size, rate=''):
     elif view['model'] == 'robot':
         art, tris = _render_robot(q, wide, tall, zoom=view['zoom'], colour=True, lit_r=view.get('lit'))
     else:
-        cube = view['model'] == 'cube'
-        override = solid_of('cube') if cube else None
-        if cube and override is None:
-            raise RigError('no cube to draw')
-        solid = override if override is not None else wireframe.model()[1]
-        tris = len(solid[1]) // 3
-        art = wireframe.render(q, wide, tall, zoom=view['zoom'], colour=True,
-                               horizon=False, tip=0.0,
-                               solid=override, crew=view.get('crew'))
+        tris, art = _solid_drawn(view, q, wide, tall)
     cost = 1000.0 * (time.perf_counter() - began)
 
     body = Laid()

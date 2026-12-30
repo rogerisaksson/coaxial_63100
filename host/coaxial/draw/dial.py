@@ -64,6 +64,23 @@ def glowed(state, span, now):
     return state['glow']
 
 
+def _swept_classes(a, glow, hit, span, np, cls):
+    """The sweep's classes into `cls`: a still's arc faded back from its reading, or the phosphor's, a sample as
+    bright as its bin."""
+    phi = a['phi']
+    if glow is None:
+        # A still: the reading's own arc, SWEEP_FADE back from it, to black.
+        tail = a['sweep'] & ~hit & (0.0 < phi) & (phi <= span) & (span - phi < SWEEP_FADE)
+        behind = (span - phi[tail]) / SWEEP_FADE
+        bright = 1.0 - behind
+    else:
+        # The phosphor: each sample as bright as its bin, wherever the needle has been.
+        at = glow[(phi / (2.0 * math.pi) * TRAIL_BINS).astype(int) % TRAIL_BINS]
+        tail = a['sweep'] & ~hit & (at > 0.0)
+        bright = at[tail]
+    cls[tail] = np.array(SWEEP)[(bright * (SWEEP_STEPS - 1) + 0.5).astype(int)]
+
+
 def _classes(a, geom, span, needle, lit, glow=None):
     """What is at every sample this reading, a class each, -1 for air; `lit` each
     sub-dial's segments lit and their classes, or None where it has no reading.
@@ -85,18 +102,7 @@ def _classes(a, geom, span, needle, lit, glow=None):
                & (across <= NEEDLE_ROOT + (NEEDLE_TIP - NEEDLE_ROOT) * share))
         cls[hit] = NEEDLE
     if span is not None:
-        phi = a['phi']
-        if glow is None:
-            # A still: the reading's own arc, SWEEP_FADE back from it, to black.
-            tail = a['sweep'] & ~hit & (0.0 < phi) & (phi <= span) & (span - phi < SWEEP_FADE)
-            behind = (span - phi[tail]) / SWEEP_FADE
-            bright = 1.0 - behind
-        else:
-            # The phosphor: each sample as bright as its bin, wherever the needle has been.
-            at = glow[(phi / (2.0 * math.pi) * TRAIL_BINS).astype(int) % TRAIL_BINS]
-            tail = a['sweep'] & ~hit & (at > 0.0)
-            bright = at[tail]
-        cls[tail] = np.array(SWEEP)[(bright * (SWEEP_STEPS - 1) + 0.5).astype(int)]
+        _swept_classes(a, glow, hit, span, np, cls)
     segs = a['seg'] >= 0
     if segs.any():
         flat = []
@@ -198,10 +204,11 @@ def _scaled_owner_tone(owner, alpha: int):
         return None
     key = (rgb, alpha)
     got = _TONE_CACHE.get(key)
-    if got is None:
-        if len(_TONE_CACHE) >= 2048:
-            _TONE_CACHE.clear()
-        got = _TONE_CACHE[key] = smooth.scale_tone(rgb, alpha)
+    if got is not None:
+        return got
+    if len(_TONE_CACHE) >= 2048:
+        _TONE_CACHE.clear()
+    got = _TONE_CACHE[key] = smooth.scale_tone(rgb, alpha)
     return got
 
 

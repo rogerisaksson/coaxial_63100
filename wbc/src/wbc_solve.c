@@ -216,14 +216,8 @@ void wbc_turn_error(const double want[4], const double have[4], double out[3])
   }
 }
 
-void wbc_loads(const double tau[WBC_X], double load[WBC_DRIVEN])
+void wbc_drive_of_link(int map[WBC_LINKS])
 {
-  int map[WBC_LINKS];
-
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    load[j] = tau[j];
-  }
   for (int i = 0; i < WBC_LINKS; i++)
   {
     map[i] = -1;
@@ -232,24 +226,30 @@ void wbc_loads(const double tau[WBC_X], double load[WBC_DRIVEN])
   {
     map[wbc_driven[j]] = j;
   }
+}
+
+void wbc_loads(const double tau[WBC_X], double load[WBC_DRIVEN])
+{
+  int map[WBC_LINKS];
+
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    const int pair = wbc_pair[wbc_driven[j]];
+    load[j] = tau[j];
+  }
+  wbc_drive_of_link(map);
+  for (int j = 0; j < WBC_DRIVEN; j++)
+  {
+    const int other = wbc_rods_second(map, j);
 
-    if (pair > 0)
+    if (other >= 0)
     {
-      const int other = map[pair - 1];
+      const double kj = wbc_kt[wbc_driven[j]];
+      const double ko = wbc_kt[wbc_driven[other]];
+      const double a = tau[j] / kj;
+      const double c = tau[other] / ko;
 
-      if (other >= 0)
-      {
-        const double kj = wbc_kt[wbc_driven[j]];
-        const double ko = wbc_kt[wbc_driven[other]];
-        const double a = tau[j] / kj;
-        const double c = tau[other] / ko;
-
-        load[j] = (a + c) * kj;
-        load[other] = (a - c) * ko;
-      }
+      load[j] = (a + c) * kj;
+      load[other] = (a - c) * ko;
     }
   }
 }
@@ -262,32 +262,20 @@ void wbc_unload(const double load[WBC_DRIVEN], double tau[WBC_X])
   {
     tau[j] = load[j];
   }
-  for (int i = 0; i < WBC_LINKS; i++)
-  {
-    map[i] = -1;
-  }
+  wbc_drive_of_link(map);
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    map[wbc_driven[j]] = j;
-  }
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    const int pair = wbc_pair[wbc_driven[j]];
+    const int other = wbc_rods_second(map, j);
 
-    if (pair > 0)
+    if (other >= 0)
     {
-      const int other = map[pair - 1];
+      const double kj = wbc_kt[wbc_driven[j]];
+      const double ko = wbc_kt[wbc_driven[other]];
+      const double a = 0.5 * ((load[j] / kj) + (load[other] / ko));
+      const double c = 0.5 * ((load[j] / kj) - (load[other] / ko));
 
-      if (other >= 0)
-      {
-        const double kj = wbc_kt[wbc_driven[j]];
-        const double ko = wbc_kt[wbc_driven[other]];
-        const double a = 0.5 * ((load[j] / kj) + (load[other] / ko));
-        const double c = 0.5 * ((load[j] / kj) - (load[other] / ko));
-
-        tau[j] = a * kj;
-        tau[other] = c * ko;
-      }
+      tau[j] = a * kj;
+      tau[other] = c * ko;
     }
   }
 }

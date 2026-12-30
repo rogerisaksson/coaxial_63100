@@ -76,7 +76,7 @@ def unpack_contours_hex(hx: str) -> dict[str, tuple[tuple[float, float], ...]]:
         pts, ax, ay = [], 0, 0
         for _ in range(int(n)):
             b0 = struct.unpack_from('<b', raw, idx)[0]
-            if b0 == -128:
+            if b0 == fcal.IN_TWO:
                 dx, dy = struct.unpack_from('<hh', raw, idx + 1)
                 idx += 5
             else:

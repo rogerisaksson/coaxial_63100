@@ -23,22 +23,17 @@ static inline void wy_heap_down(double *restrict heap_f, int32_t *restrict heap_
   while (sifting)
   {
     const int32_t left_c = (2 * idx) + 1;
-    sifting = false;
-    if (left_c < hlen)
+    const int32_t right_c = left_c + 1;
+    const int32_t best_c = ((right_c < hlen)
+                            && wy_heap_less(heap_f[right_c], heap_n[right_c], heap_f[left_c], heap_n[left_c]))
+                           ? right_c : left_c;
+
+    sifting = (left_c < hlen) && wy_heap_less(heap_f[best_c], heap_n[best_c], lf, ln);
+    if (sifting)
     {
-      int32_t       best_c = left_c;
-      const int32_t right_c = left_c + 1;
-      if ((right_c < hlen) && wy_heap_less(heap_f[right_c], heap_n[right_c], heap_f[left_c], heap_n[left_c]))
-      {
-        best_c = right_c;
-      }
-      if (wy_heap_less(heap_f[best_c], heap_n[best_c], lf, ln))
-      {
-        heap_f[idx] = heap_f[best_c];
-        heap_n[idx] = heap_n[best_c];
-        idx = best_c;
-        sifting = true;
-      }
+      heap_f[idx] = heap_f[best_c];
+      heap_n[idx] = heap_n[best_c];
+      idx = best_c;
     }
   }
   heap_f[idx] = lf;
@@ -136,22 +131,23 @@ static bool wy_astar_relax(const double *cost, int32_t nx, int32_t nz, int32_t g
       continue;
     }
     const double cand = shere + (step_w[dir] * 0.5 * (chere + cnxt));
-    if (cand < spent[nxt])
+    if (!(cand < spent[nxt]))
     {
-      if (heap->len < heap->cap)
-      {
-        const int32_t to_i = ni - gi;
-        const int32_t to_j = nj - gj;
-        spent[nxt] = cand;
-        came[nxt] = here;
-        wy_heap_up(heap->f, heap->n, heap->len, cand + wbc_hypot((double)to_i, (double)to_j), nxt);
-        heap->len++;
-      }
-      else
-      {
-        room = false;
-        break;
-      }
+      /* No shorter. */
+    }
+    else if (heap->len < heap->cap)
+    {
+      const int32_t to_i = ni - gi;
+      const int32_t to_j = nj - gj;
+      spent[nxt] = cand;
+      came[nxt] = here;
+      wy_heap_up(heap->f, heap->n, heap->len, cand + wbc_hypot((double)to_i, (double)to_j), nxt);
+      heap->len++;
+    }
+    else
+    {
+      room = false;
+      break;
     }
   }
   return room;
@@ -163,6 +159,55 @@ static inline bool wy_within(int32_t i, int32_t j, int32_t nx, int32_t nz)
   return (i >= 0) && (i < nx) && (j >= 0) && (j < nz);
 }
 
+/* The search itself, on cells laid anew: the path's length, 0 where there is none, -1 where the heap is full. */
+static int32_t wy_astar_run(int32_t nx, int32_t nz, double *restrict spent, int32_t *restrict came, int32_t si,
+                            int32_t sj, int32_t gi, int32_t gj, double *restrict heap_f, int32_t *restrict heap_n,
+                            int32_t heap_cap, const double *restrict cost, int32_t *restrict out_path)
+{
+  const int32_t ncells = nx * nz;
+  for (int32_t k = 0; k < ncells; k++)
+  {
+    spent[k] = INFINITY;
+    came[k] = -1;
+  }
+  const int32_t start_n = (si * nz) + sj;
+  const int32_t goal_n = (gi * nz) + gj;
+  const int32_t off_i = si - gi;
+  const int32_t off_j = sj - gj;
+  wy_heap_t     heap = {heap_f, heap_n, 1, heap_cap};
+  bool          searching = true;
+  bool          reached = false;
+  int32_t       found = 0;
+
+  spent[start_n] = 0.0;
+  heap_f[0] = wbc_hypot((double)off_i, (double)off_j);
+  heap_n[0] = start_n;
+  while (searching && (heap.len > 0))
+  {
+    const int32_t here = heap_n[0];
+    heap.len--;
+    if (heap.len > 0)
+    {
+      wy_heap_down(heap_f, heap_n, heap.len);
+    }
+    if (here == goal_n)
+    {
+      reached = true;
+      break;
+    }
+    if (!wy_astar_relax(cost, nx, nz, gi, gj, here, spent, came, &heap))
+    {
+      found = -1;
+      searching = false;
+    }
+  }
+  if (reached)
+  {
+    found = wy_path(came, goal_n, ncells, nz, out_path);
+  }
+  return found;
+}
+
 int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si, int32_t sj, int32_t gi, int32_t gj,
                  double *restrict spent, int32_t *restrict came, double *restrict heap_f, int32_t *restrict heap_n,
                  int32_t heap_cap, int32_t *restrict out_path)
@@ -172,46 +217,7 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
 
   if ((!bad) && wy_within(si, sj, nx, nz) && wy_within(gi, gj, nx, nz))
   {
-    const int32_t ncells = nx * nz;
-    for (int32_t k = 0; k < ncells; k++)
-    {
-      spent[k] = INFINITY;
-      came[k] = -1;
-    }
-    const int32_t start_n = (si * nz) + sj;
-    const int32_t goal_n = (gi * nz) + gj;
-    const int32_t off_i = si - gi;
-    const int32_t off_j = sj - gj;
-    wy_heap_t     heap = {heap_f, heap_n, 1, heap_cap};
-    bool          searching = true;
-    bool          reached = false;
-
-    spent[start_n] = 0.0;
-    heap_f[0] = wbc_hypot((double)off_i, (double)off_j);
-    heap_n[0] = start_n;
-    while (searching && (heap.len > 0))
-    {
-      const int32_t here = heap_n[0];
-      heap.len--;
-      if (heap.len > 0)
-      {
-        wy_heap_down(heap_f, heap_n, heap.len);
-      }
-      if (here == goal_n)
-      {
-        reached = true;
-        break;
-      }
-      if (!wy_astar_relax(cost, nx, nz, gi, gj, here, spent, came, &heap))
-      {
-        found = -1;
-        searching = false;
-      }
-    }
-    if (reached)
-    {
-      found = wy_path(came, goal_n, ncells, nz, out_path);
-    }
+    found = wy_astar_run(nx, nz, spent, came, si, sj, gi, gj, heap_f, heap_n, heap_cap, cost, out_path);
   }
   return found;
 }
@@ -234,16 +240,14 @@ void wy_nearest_free(const uint8_t *restrict blocked, int32_t nx, int32_t nz, in
     }
     for (int32_t j = 0; j < nz; j++)
     {
-      if (blocked[row_o + (size_t)j] == 0U)
+      const int64_t dj = (int64_t)j - (int64_t)cj;
+      const int64_t d2 = di2 + (dj * dj);
+
+      if ((blocked[row_o + (size_t)j] == 0U) && (d2 < best_d2))
       {
-        const int64_t dj = (int64_t)j - (int64_t)cj;
-        const int64_t d2 = di2 + (dj * dj);
-        if (d2 < best_d2)
-        {
-          best_d2 = d2;
-          best_i = i;
-          best_j = j;
-        }
+        best_d2 = d2;
+        best_i = i;
+        best_j = j;
       }
     }
   }
@@ -276,21 +280,56 @@ static bool wy_walk_relax(const uint8_t *blocked, int32_t nx, int32_t nz, int32_
       continue;
     }
     const double cand = shere + step_w[dir];
-    if (cand < out[nxt])
+    if (!(cand < out[nxt]))
     {
-      if (heap->len < heap->cap)
-      {
-        out[nxt] = cand;
-        wy_heap_up(heap->f, heap->n, heap->len, cand, nxt);
-        heap->len++;
-      }
-      else
-      {
-        room = false;
-      }
+      /* No shorter. */
+    }
+    else if (heap->len < heap->cap)
+    {
+      out[nxt] = cand;
+      wy_heap_up(heap->f, heap->n, heap->len, cand, nxt);
+      heap->len++;
+    }
+    else
+    {
+      room = false;
     }
   }
   return room;
+}
+
+/* The spreading itself, on cells laid anew: 0, -1 where the heap is full. */
+static int32_t wy_walked_run(int32_t nx, int32_t nz, double *restrict out, int32_t si, int32_t sj,
+                             double *restrict heap_f, int32_t *restrict heap_n, int32_t heap_cap, double d0,
+                             const uint8_t *restrict blocked, const double step_w[8])
+{
+  const int32_t ncells = nx * nz;
+  for (int32_t k = 0; k < ncells; k++)
+  {
+    out[k] = INFINITY;
+  }
+  const int32_t start_n = (si * nz) + sj;
+  wy_heap_t     heap = {heap_f, heap_n, 1, heap_cap};
+  bool          room = true;
+
+  out[start_n] = d0;
+  heap_f[0] = d0;
+  heap_n[0] = start_n;
+  while (room && (heap.len > 0))
+  {
+    const double  shere = heap_f[0];
+    const int32_t here = heap_n[0];
+    heap.len--;
+    if (heap.len > 0)
+    {
+      wy_heap_down(heap_f, heap_n, heap.len);
+    }
+    if (!(shere > out[here]))
+    {
+      room = wy_walk_relax(blocked, nx, nz, here, shere, step_w, out, &heap);
+    }
+  }
+  return room ? 0 : -1;
 }
 
 int32_t wy_walked(const uint8_t *restrict blocked, int32_t nx, int32_t nz, int32_t si, int32_t sj, double d0,
@@ -303,33 +342,7 @@ int32_t wy_walked(const uint8_t *restrict blocked, int32_t nx, int32_t nz, int32
   if ((nx > 0) && (nz > 0) && (((int64_t)nx * (int64_t)nz) <= INT32_MAX) && (si >= 0) && (si < nx) && (sj >= 0)
       && (sj < nz) && (heap_cap >= 1))
   {
-    const int32_t ncells = nx * nz;
-    for (int32_t k = 0; k < ncells; k++)
-    {
-      out[k] = INFINITY;
-    }
-    const int32_t start_n = (si * nz) + sj;
-    wy_heap_t     heap = {heap_f, heap_n, 1, heap_cap};
-    bool          room = true;
-
-    out[start_n] = d0;
-    heap_f[0] = d0;
-    heap_n[0] = start_n;
-    while (room && (heap.len > 0))
-    {
-      const double  shere = heap_f[0];
-      const int32_t here = heap_n[0];
-      heap.len--;
-      if (heap.len > 0)
-      {
-        wy_heap_down(heap_f, heap_n, heap.len);
-      }
-      if (!(shere > out[here]))
-      {
-        room = wy_walk_relax(blocked, nx, nz, here, shere, step_w, out, &heap);
-      }
-    }
-    walked = room ? 0 : -1;
+    walked = wy_walked_run(nx, nz, out, si, sj, heap_f, heap_n, heap_cap, d0, blocked, step_w);
   }
   return walked;
 }

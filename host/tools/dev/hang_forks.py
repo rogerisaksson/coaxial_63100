@@ -12,8 +12,8 @@ under Python 3.12 (3.14 forkserves; Windows spawns). A HANG_FORK hit: `os.fork`,
 outside FORKED; a Process, Pool or Manager of the default context, or a subclass of its Process; a context or a
 start method of 'fork' or none; a ProcessPoolExecutor with no mp_context; a `preexec_fn` (Python run in a forked
 child before its exec). HANG_ATFORK: a C source that starts threads (pthread_create, _beginthreadex,
-CreateThread) registers `pthread_atfork`, its pool rearmed in a forked child (mppi_pool.c, vision_epi.c,
-world_drive.c, harness_world.c).
+CreateThread, world_worker.h's worker_begun) registers `pthread_atfork`, its pool rearmed in a forked child, by
+itself (harness_world.c) or by that header's worker_fork_told (mppi_pool.c, vision_epi.c, world_drive.c).
 """
 import ast
 import os
@@ -38,9 +38,10 @@ FORKED = {
 FORKS, SPAWNS = frozenset({'Process', 'Pool', 'Manager'}), frozenset({'spawn', 'forkserver'})
 #: A text that can start a process by a fork: none else is parsed.
 FORKING = re.compile(r'fork|Pool|Process|Manager|get_context|set_start_method|preexec_fn')
-#: Vendored and generated C, read by none of the rules; a C call that starts a thread.
+#: Vendored and generated C, read by none of the rules; a C call that starts a thread, one that tells the fork of it.
 C_SKIP = leak_audit.C_SKIP + ('core/src/',)
-THREADS = re.compile(r'\b(pthread_create|_beginthreadex|CreateThread)\s*\(')
+THREADS = re.compile(r'\b(pthread_create|_beginthreadex|CreateThread|worker_begun)\s*\(')
+REARMED = re.compile(r'\b(pthread_atfork|worker_fork_told)\s*\(')
 
 
 def _dotted(node):
@@ -115,7 +116,7 @@ def c_hits(rel, src):
     """HANG_ATFORK hits of the C text `src` of `rel`: threads started, no pthread_atfork registered."""
     code = re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: '\n' * m.group().count('\n'), src, flags=re.S)
     made = THREADS.search(code)
-    if made is None or re.search(r'\bpthread_atfork\s*\(', code):
+    if made is None or REARMED.search(code):
         return []
     return [{'rule': 'HANG_ATFORK', 'path': rel, 'line': code.count('\n', 0, made.start()) + 1,
              'detail': '%s starts threads and registers no pthread_atfork: a forked child waits on a pool whose '

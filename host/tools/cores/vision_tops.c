@@ -29,6 +29,11 @@ static void vs_top_means(const double *restrict moments, size_t cells, double *r
   }
 }
 
+/* The row beside, by its cells: the cell before, the one straight above, the cell after. */
+#define VS_TOP_LAST     0U
+#define VS_TOP_STRAIGHT 1U
+#define VS_TOP_NEXT     2U
+
 /* Row (i, j) of `stood` told of the row a layer up and (di, dk) aside: a voxel occupied there stands over one here
  * where it is the one straight above, holds no points, or holds them more than `half` higher. */
 static void vs_top_over(const vs_top_grid_t *g, const uint8_t *restrict occ, const double *restrict moments,
@@ -36,9 +41,9 @@ static void vs_top_over(const vs_top_grid_t *g, const uint8_t *restrict occ, con
 {
   const size_t   here = ((at[0] * g->ny) + at[1]) * g->nz;
   const size_t   there = (((at[2] * g->ny) + at[1] + 1U) * g->nz) + at[3];
-  const size_t   first = (at[3] == 0U) ? 1U : 0U;
-  const size_t   last = g->nz - ((at[3] == 2U) ? 1U : 0U);
-  const uint32_t straight = ((at[2] == at[0]) && (at[3] == 1U)) ? 1U : 0U;
+  const size_t   first = (at[3] == VS_TOP_LAST) ? 1U : 0U;
+  const size_t   last = g->nz - ((at[3] == VS_TOP_NEXT) ? 1U : 0U);
+  const uint32_t straight = ((at[2] == at[0]) && (at[3] == VS_TOP_STRAIGHT)) ? 1U : 0U;
   for (size_t k = first; k < last; k++)
   {
     const size_t   d = (there + k) - 1U;

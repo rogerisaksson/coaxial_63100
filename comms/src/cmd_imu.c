@@ -9,61 +9,51 @@
 #define DRAIN_LIMIT     48U    /* op 4's drain limit */
 #define WAKE_DEFAULT_MS 200U
 
+/** The part's own id, read for: whether it came. Bounded: a part that never answers must not hold the link. */
+static bool imu_told_id(shtp_product_id_t *id)
+{
+  static uint8_t cargo[IMU_CARGO];
+  uint8_t  channel = 0U;
+  uint16_t len = 0U;
+  bool found = false;
+  bool asking = true;
+
+  for (uint8_t tries = 0U; asking && (tries < ANSWER_TRIES); tries++)
+  {
+    (void)Board_ImuWaitReady(IMU_ANSWER_WAIT_MS);
+
+    const bool got = Board_ImuRead(&channel, cargo, sizeof(cargo), &len);
+
+    /* Nothing on the control channel yet: read again. */
+    found = got && (len != 0U) && (channel == SHTP_CH_CONTROL) && shtp_parse_product_id(cargo, len, id);
+    asking = got && !found;
+  }
+  return found;
+}
+
 /** op 0 - ask the part what it is. */
 static cmd_status_t h_imu_id(rd_t *in, wr_t *out)
 {
-  static uint8_t cargo[IMU_CARGO];
   const uint8_t request[2] = { SH2_PRODUCT_ID_REQUEST, 0U };
-  bool asked = false;
-  cmd_status_t st = CMD_ERR_DEVICE;
+  shtp_product_id_t id = { 0 };
 
   (void)in;      /* the operation byte was the whole request */
 
-  if (Board_ImuReady() || Board_ImuInit())
+  const bool ready = Board_ImuReady() || Board_ImuInit();
+  const bool asked = ready && Board_ImuWrite(SHTP_CH_CONTROL, request, sizeof(request));
+  /* Otherwise the part was reached but never gave the answer. */
+  const bool found = asked && imu_told_id(&id);
+
+  if (found)
   {
-    asked = Board_ImuWrite(SHTP_CH_CONTROL, request, sizeof(request));
+    wr_u8(out, id.reset_cause);
+    wr_u8(out, id.sw_major);
+    wr_u8(out, id.sw_minor);
+    wr_u32(out, id.sw_part);
+    wr_u32(out, id.sw_build);
+    wr_u16(out, id.sw_patch);
   }
-  if (asked)
-  {
-    uint8_t  channel = 0U;
-    uint16_t len = 0U;
-    shtp_product_id_t id;
-    bool found = false;
-    bool asking = true;
-
-    /* Bounded: a part that never answers must not hold the link. */
-    for (uint8_t tries = 0U; asking && (tries < ANSWER_TRIES); tries++)
-    {
-      (void)Board_ImuWaitReady(IMU_ANSWER_WAIT_MS);
-
-      if (!Board_ImuRead(&channel, cargo, sizeof(cargo), &len))
-      {
-        asking = false;
-      }
-      else if ((len != 0U) && (channel == SHTP_CH_CONTROL))
-      {
-        found = shtp_parse_product_id(cargo, len, &id);
-        asking = !found;
-      }
-      else
-      {
-        /* Nothing on the control channel yet: read again. */
-      }
-    }
-
-    /* Otherwise the part was reached but never gave the answer. */
-    if (found)
-    {
-      wr_u8(out, id.reset_cause);
-      wr_u8(out, id.sw_major);
-      wr_u8(out, id.sw_minor);
-      wr_u32(out, id.sw_part);
-      wr_u32(out, id.sw_build);
-      wr_u16(out, id.sw_patch);
-      st = CMD_OK;
-    }
-  }
-  return st;
+  return found ? CMD_OK : CMD_ERR_DEVICE;
 }
 
 /** op 1 - one SHTP cargo, exactly as it arrived. */
@@ -76,15 +66,12 @@ static cmd_status_t h_imu_read(rd_t *in, wr_t *out)
 
   (void)in;      /* the operation byte was the whole request */
 
-  if (Board_ImuReady() || Board_ImuInit())
+  if ((Board_ImuReady() || Board_ImuInit()) && Board_ImuRead(&channel, cargo, sizeof(cargo), &len))
   {
-    if (Board_ImuRead(&channel, cargo, sizeof(cargo), &len))
-    {
-      wr_u8(out, channel);
-      wr_u8(out, (uint8_t)len);
-      wr_bytes(out, cargo, len);
-      st = CMD_OK;
-    }
+    wr_u8(out, channel);
+    wr_u8(out, (uint8_t)len);
+    wr_bytes(out, cargo, len);
+    st = CMD_OK;
   }
   return st;
 }
@@ -123,41 +110,34 @@ static cmd_status_t h_imu_feature(rd_t *in, wr_t *out)
 static cmd_status_t h_imu_probe(rd_t *in, wr_t *out)
 {
   static uint8_t raw[IMU_CARGO];
-  uint8_t len = rd_u8(in);
+  const uint8_t asked = rd_u8(in);
+  const uint8_t len = (asked == 0U) ? SHTP_HEADER_LEN : asked;      /* the usual question */
+  const bool fits = len <= (uint8_t)sizeof(raw);
+  const bool select = (fits && (rd_left(in) > 0U)) ? (rd_u8(in) != 0U) : true;
   cmd_status_t st = CMD_OK;
 
-  if (len == 0U)
-  {
-    len = SHTP_HEADER_LEN;         /* the usual question */
-  }
-
-  if (len > (uint8_t)sizeof(raw))
+  if (!fits)
   {
     st = CMD_ERR_VALUE;
   }
+  else if (!rd_ok(in))
+  {
+    st = CMD_ERR_LENGTH;
+  }
+  else if (!Board_ImuProbe(raw, len, select))
+  {
+    st = CMD_ERR_DEVICE;
+  }
   else
   {
-    const bool select = (rd_left(in) > 0U) ? (rd_u8(in) != 0U) : true;
+    uint32_t kernel = 0U;
+    uint32_t bitrate = 0U;
 
-    if (!rd_ok(in))
-    {
-      st = CMD_ERR_LENGTH;
-    }
-    else if (!Board_ImuProbe(raw, len, select))
-    {
-      st = CMD_ERR_DEVICE;
-    }
-    else
-    {
-      uint32_t kernel = 0U;
-      uint32_t bitrate = 0U;
-
-      Board_ImuClock(&kernel, &bitrate);
-      wr_u32(out, kernel);
-      wr_u32(out, bitrate);
-      wr_u8(out, len);
-      wr_bytes(out, raw, len);
-    }
+    Board_ImuClock(&kernel, &bitrate);
+    wr_u32(out, kernel);
+    wr_u32(out, bitrate);
+    wr_u8(out, len);
+    wr_bytes(out, raw, len);
   }
   return st;
 }

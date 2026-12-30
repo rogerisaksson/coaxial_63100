@@ -9,6 +9,7 @@
 What `machine.identify.sysid` reads its rows off: the robot's edge arrays (`machine.senses.edge`) and the robot's
 drives' torques a step, on the world or on a robot of its build, its boards' currents its torques.
 """
+import collections
 import math
 
 from machine import blas, libm
@@ -151,6 +152,33 @@ def _rotor(inside, mean, second, least_nm):
     return float(blas.mm(mr, mr) / blas.mm(mr, second[rows]))
 
 
+#: A run as its boxes are read off it (`boxes`), a driven joint a row: its wind-up at every row; the rows taken; there the
+#: motor's mean torque about the row and its turn's second difference, its torque, its turn's rate of rate over the step,
+#: the wind-up and its rate over it; and its mesh's rounding.
+_Run = collections.namedtuple('_Run', 'wound at mean second motor wacc delta rel rounding')
+
+
+def _box_wound(run, i, fit, j, play, zero, least):
+    """The `i`-th driven joint's (J, k, play, c, mesh, zero) with its rotor's inertia taken off, by the rows of `run` its box
+    was wound up in: `fit` its box at a rotor; `j`, `play` and `zero` its first; `least` the torques, N m, a box and a
+    rotor are told past."""
+    import numpy as np
+    wound, at, (w_nm, r_nm) = run.wound[i], run.at, least
+    inside = np.abs(wound - zero) < INSIDE * play
+    rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], run.mean[i], run.second[i], r_nm)
+    if rotor is not None:
+        j = rotor
+        _k, play, _c, _mesh, zero = fit(i, j, w_nm)
+    w0, w1, w2, w3 = (wound[at + off] - zero for off in (-1, 0, 1, 2))
+    same = ((w0 > play) & (w1 > play) & (w2 > play) & (w3 > play)) | (
+        (w0 < -play) & (w1 < -play) & (w2 < -play) & (w3 < -play))
+    passed_s, rigid = run.motor[i] - j * run.wacc[i], (0.0, 0.0, 0.0, 0.0, zero)
+    if (same & (np.abs(passed_s) > w_nm)).sum() < 4 * WOUND_ROWS:
+        return (j, *rigid)
+    got = _box(run.delta[i, same], run.rel[i, same], passed_s[same], w_nm, float(run.rounding[i]))
+    return (j, *(got if got[0] > 0.0 and got[1] > 0.0 else rigid))
+
+
 def boxes(body, ys, taus, dt, armature, every=1):
     """Each drive's gearbox and rotor from its two encoders: (k N m/rad, play rad, c N m s/rad,
     mesh N m, J kg m^2, zero rad) a drive (driven, BOX). The box first with `armature` (`identify`'s
@@ -176,11 +204,12 @@ def boxes(body, ys, taus, dt, armature, every=1):
     m, dofs = body.m, [body.m.jnt_dofadr[body.m.joint(name).id] for name in JOINTS]
     boxed = gearbox.Boxes(np)
     link_m = m.dof_M0[dofs] - m.dof_armature[dofs] + np.asarray(peripherals.mujoco()['servo_armature'], float)
-    rounding = boxed.rounding(np, link_m, dt)[0]
+    rounding = np.asarray(boxed.rounding(np, link_m, dt)[0])[driven]
+    run = _Run(wu_d, at, mean, second, motor, wacc, delta, rel, rounding)
 
     def fit(i, j_val, w_nm):
         """The `i`-th driven joint's box, its rotor `j_val` kg m^2, its mesh told past `w_nm`."""
-        di, ri, wai, v = delta[i], rel[i], wacc[i], float(rounding[driven[i]])
+        di, ri, wai, v = delta[i], rel[i], wacc[i], float(rounding[i])
         got = _box(di, ri, motor[i] - j_val * wai, w_nm, v)
         bad = got[1] <= 0.0 or (len(di) > 0 and got[1] >= float(np.abs(di - got[4]).max()))
         return (_deadband(di, ri, mot3[i] - j_val * wai, w_nm, v) or got) if bad else got
@@ -188,24 +217,9 @@ def boxes(body, ys, taus, dt, armature, every=1):
     for i, idx in enumerate(driven):
         joint_name, j = JOINTS[idx], float(armature[i])
         w_nm, r_nm = min(WOUND_NM, round(drives.mesh(joint_name), 2)), min(ROTOR_NM, 3.0 * drives.armature(joint_name))
-        k, play, c, mesh, zero = fit(i, j, w_nm)
-        if play > 0.0:
-            inside = np.abs(wu_d[i] - zero) < INSIDE * play
-            rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], mean[i], second[i], r_nm)
-            if rotor is not None:
-                j = rotor
-                k, play, c, mesh, zero = fit(i, j, w_nm)
-            w0, w1, w2, w3 = (wu_d[i, at + off] - zero for off in (-1, 0, 1, 2))
-            same = ((w0 > play) & (w1 > play) & (w2 > play) & (w3 > play)) | (
-                (w0 < -play) & (w1 < -play) & (w2 < -play) & (w3 < -play))
-            passed_s = motor[i] - j * wacc[i]
-            if (same & (np.abs(passed_s) > w_nm)).sum() >= 4 * WOUND_ROWS:
-                got = _box(delta[i, same], rel[i, same], passed_s[same], w_nm, float(rounding[idx]))
-                k, play, c, mesh, zero = got if (got[0] > 0.0 and got[1] > 0.0) else (0.0, 0.0, 0.0, 0.0, zero)
-            else:
-                k, play, c, mesh = 0.0, 0.0, 0.0, 0.0
-        else:
-            k, play, c, mesh = 0.0, 0.0, 0.0, 0.0
+        _k, play, _c, _mesh, zero = fit(i, j, w_nm)
+        j, k, play, c, mesh, zero = (_box_wound(run, i, fit, j, play, zero, (w_nm, r_nm)) if play > 0.0 else
+                                     (j, 0.0, 0.0, 0.0, 0.0, zero))
         ks = drives.series(joint_name)
         if ks > 0.0 and (k == 0.0 or drives.track(joint_name) > 0.0) and len(taus):
             zero = float(np.median(wu_d[i, :-1] - taus_d[i] / (1.0 / (1.0 / drives.wind(joint_name) + 1.0 / ks))))

@@ -112,6 +112,19 @@ def _flush(pts3, tris, abs_x, seams):
 SKETCHED = ('brow', 'ocheek')
 
 
+def _facet_laid(pid, base_fn, seams):
+    """A facet as its spec tells it: its corners on the face, alike on either side of the middle, its seams flush."""
+    abs_x, vspec, tris = FACET_SPECS[pid]
+    pts3 = [(vx, vy, float(base_fn(vx, vy)) + dz) for vx, vy, dz in vspec]
+    if not abs_x:
+        by_xy = {(round(vx, 3), round(vy, 3)): i for i, (vx, vy, _dz) in enumerate(vspec)}
+        pts3 = [(vx, vy, 0.5 * (pts3[i][2] + pts3[j][2])) if (j := by_xy.get((round(-vx, 3), round(vy, 3)))) is not None and j != i else pts3[i]
+                for i, (vx, vy, _dz) in enumerate(vspec)]
+    if seams:
+        pts3 = _flush(pts3, tris, abs_x, seams)
+    return abs_x, tris, pts3
+
+
 def poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
     key = (pid, cache_tok, hash(seams), laid)
     if cache_tok is not None and key in _POLY_CACHE:
@@ -120,24 +133,18 @@ def poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
         from tools.render import face_creases as fcr
         abs_x, (pts3, tris) = True, fcr.network(cache_tok, pid)
     else:
-        abs_x, vspec, tris = FACET_SPECS[pid]
-        pts3 = [(vx, vy, float(base_fn(vx, vy)) + dz) for vx, vy, dz in vspec]
-        if not abs_x:
-            by_xy = {(round(vx, 3), round(vy, 3)): i for i, (vx, vy, _dz) in enumerate(vspec)}
-            pts3 = [(vx, vy, 0.5 * (pts3[i][2] + pts3[j][2])) if (j := by_xy.get((round(-vx, 3), round(vy, 3)))) is not None and j != i else pts3[i]
-                    for i, (vx, vy, _dz) in enumerate(vspec)]
-        if seams:
-            pts3 = _flush(pts3, tris, abs_x, seams)
+        abs_x, tris, pts3 = _facet_laid(pid, base_fn, seams)
     t_info = []
     for a, b, c in tris:
         p0, p1, p2 = pts3[a], pts3[b], pts3[c]
         den = (p1[1] - p2[1]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[1] - p2[1])
         t_info.append((p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], den, *_plane_coeffs(p0, p1, p2)))
     res = (abs_x, pts3, tris, tuple(t_info))
-    if cache_tok is not None:
-        if len(_POLY_CACHE) > 64:
-            _POLY_CACHE.clear()
-        _POLY_CACHE[key] = res
+    if cache_tok is None:
+        return res
+    if len(_POLY_CACHE) > 64:
+        _POLY_CACHE.clear()
+    _POLY_CACHE[key] = res
     return res
 
 
@@ -150,16 +157,17 @@ SKETCHED_ZS = 1 << 19
 def facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim), each
     point's kept (_SKETCHED_ZS: its facets come from face_creases, not `base_fn`)."""
-    if pid in SKETCHED and not laid and cache_tok is not None:
-        from tools.render import face_cranium as fc, face_rim as frim
-        key = (fc.shape_key(cache_tok), pid, hash(seams), float(x), float(y))
-        got = _SKETCHED_ZS.get(key)
-        if got is None:
-            if len(_SKETCHED_ZS) >= SKETCHED_ZS:
-                _SKETCHED_ZS.clear()
-            got = _SKETCHED_ZS[key] = _on_facets(pid, x, y, base_fn, cache_tok, seams, laid) + frim.lift(cache_tok, pid, x, y)
+    if pid not in SKETCHED or laid or cache_tok is None:
+        return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
+    from tools.render import face_cranium as fc, face_rim as frim
+    key = (fc.shape_key(cache_tok), pid, hash(seams), float(x), float(y))
+    got = _SKETCHED_ZS.get(key)
+    if got is not None:
         return got
-    return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
+    if len(_SKETCHED_ZS) >= SKETCHED_ZS:
+        _SKETCHED_ZS.clear()
+    got = _SKETCHED_ZS[key] = _on_facets(pid, x, y, base_fn, cache_tok, seams, laid) + frim.lift(cache_tok, pid, x, y)
+    return got
 
 
 def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):

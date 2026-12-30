@@ -186,34 +186,40 @@ def _stuck(d, state):
                 aref[e] -= _sprung(kbip, e) * (kept * float(row[i, r]))
 
 
+def _slips_told(d, n, state):
+    """Each contact's slip as its friction holds it, how much of it, and what bears on it: the first `n` of data `d`'s laid
+    into `state`."""
+    from tools.cores import se3
+    pair, at, slip, row, yielded, borne_of = state[1], state[2], state[3], state[4], state[7], state[10]
+    elliptic = int(libm_bound.mujoco().mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC)
+    con, kbip, res, force = d.contact, d.efc_KBIP, d.efc_R, d.efc_force
+    frames, dims, adr = con.frame[:n].tolist(), con.dim[:n].tolist(), con.efc_address[:n].tolist()
+    mu, geoms = con.friction[:n].tolist(), con.geom[:n].tolist()
+    pair[:n], at[:n] = con.geom[:n], con.pos[:n]
+    for i in range(n):
+        f, a, rows, held = frames[i], adr[i], row[i].tolist(), 1.0
+        borne_of[i] = 0.0
+        if _gripped(d, a, dims[i], geoms[i], elliptic):
+            pulls, borne = 0.0, float(force[a])
+            borne_of[i] = borne
+            for r in range(dims[i] - 1):
+                e = a + 1 + r
+                pull = (_sprung(kbip, e) * rows[r]) / (float(res[e]) * mu[i][r])
+                pulls = pulls + pull * pull
+            held = float(se3.kept_twin(max(borne, 0.0), 0.0, pulls, 1.0, 0.0, 0.0, 1.0))
+        yielded[i] = held
+        for x in range(3):
+            slip[i, x] = held * (rows[0] * f[3 + x] + rows[1] * f[6 + x])
+            slip[i, 3 + x] = held * ((rows[2] * f[x] + rows[3] * f[3 + x]) + rows[4] * f[6 + x])
+
+
 def _slipped(d, state):
     """wbc_world_slipped's twin: each of data `d`'s contacts' slip (`state`) yielded to what its cone holds - its
     rows' pulls K I s / R over their friction's, past its normal force, scaled back onto it: the SE(3) core's
     radial return (se3_kept) -, kept in the world's frame with its geoms, where it bore and what of it its cone
     held."""
-    from tools.cores import se3
-    s, pair, at, slip, row = state[:5]
-    yielded, borne_of = state[7], state[10]
+    s = state[0]
     n = min(d.ncon, s.cap)
     if n:
-        elliptic = int(libm_bound.mujoco().mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC)
-        con, kbip, res, force = d.contact, d.efc_KBIP, d.efc_R, d.efc_force
-        frames, dims, adr = con.frame[:n].tolist(), con.dim[:n].tolist(), con.efc_address[:n].tolist()
-        mu, geoms = con.friction[:n].tolist(), con.geom[:n].tolist()
-        pair[:n], at[:n] = con.geom[:n], con.pos[:n]
-        for i in range(n):
-            f, a, rows, held = frames[i], adr[i], row[i].tolist(), 1.0
-            borne_of[i] = 0.0
-            if _gripped(d, a, dims[i], geoms[i], elliptic):
-                pulls, borne = 0.0, float(force[a])
-                borne_of[i] = borne
-                for r in range(dims[i] - 1):
-                    e = a + 1 + r
-                    pull = (_sprung(kbip, e) * rows[r]) / (float(res[e]) * mu[i][r])
-                    pulls = pulls + pull * pull
-                held = float(se3.kept_twin(max(borne, 0.0), 0.0, pulls, 1.0, 0.0, 0.0, 1.0))
-            yielded[i] = held
-            for x in range(3):
-                slip[i, x] = held * (rows[0] * f[3 + x] + rows[1] * f[6 + x])
-                slip[i, 3 + x] = held * ((rows[2] * f[x] + rows[3] * f[3 + x]) + rows[4] * f[6 + x])
+        _slips_told(d, n, state)
     s.n = n

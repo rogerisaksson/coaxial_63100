@@ -10,6 +10,17 @@
 #include <math.h>
 #include <stddef.h>
 
+/** Python's max and min: the first unless the second is past it. */
+static inline double pymax(double a, double b)
+{
+  return (b > a) ? b : a;
+}
+
+static inline double pymin(double a, double b)
+{
+  return (b < a) ? b : a;
+}
+
 /** The first where it wins, ties too, or is nan: Python's max and min; numpy's but at a tie of
     zeros (npmaximum, npminimum). Pure floating comparisons (a != a in isnan's place: no library
     call) so vector loops keep to floating registers on every target, AVX1 included. */
@@ -303,14 +314,23 @@ static inline double npterm(double a, double b, double acc, int fused)
   return (fused != 0) ? fma(a, b, acc) : (acc + (a * b));
 }
 
+/** The orders of a sum as tools.cores.orders.ORDERS has them: in turn, in two SIMD lanes, in four; then the two an Arm fuses
+    its products into. */
+#define NP_ORDER_TWO       1
+#define NP_ORDER_FOUR      2
+#define NP_ORDER_FUSED     3
+#define NP_ORDER_TWO_FUSED 4
+/** Two lanes: how many a pair of doubles fills. */
+#define NP_PAIR 2
+
 /** An einsum's run of n terms a[k sa] b[k sb] summed as numpy's sum_of_products sums it here (`order`, an index of
     tools.cores.orders.ORDERS): from zero in turn; or in 2 or 4 SIMD lanes, four vectors a step - the last first -,
     then one at a time, the lanes past its end adding zero, summed across from zero; each product rounded then
     added, or (an Arm's NEON, from index 3) fused into its add. */
 static inline double npsumof(const double *a, int sa, const double *b, int sb, int n, int order)
 {
-  const int fused = (order >= 3) ? 1 : 0;
-  const int v = ((order == 1) || (order == 4)) ? 2 : ((order == 2) ? 4 : 1);
+  const int fused = (order >= NP_ORDER_FUSED) ? 1 : 0;
+  const int v = ((order == NP_ORDER_TWO) || (order == NP_ORDER_TWO_FUSED)) ? NP_PAIR : ((order == NP_ORDER_FOUR) ? 4 : 1);
   const int blocks = n / (4 * v);      /* the runs of four vectors whole */
   double    lanes[4] = {0.0, 0.0, 0.0, 0.0};
   double    acc = 0.0;
@@ -343,7 +363,7 @@ static inline double npsumof(const double *a, int sa, const double *b, int sb, i
         lanes[k] = ((t + k) < n) ? npterm(a[(t + k) * sa], b[(t + k) * sb], lanes[k], fused) : (lanes[k] + 0.0);
       }
     }
-    acc = 0.0 + ((v == 2) ? (lanes[0] + lanes[1]) : ((lanes[0] + lanes[2]) + (lanes[1] + lanes[3])));
+    acc = 0.0 + ((v == NP_PAIR) ? (lanes[0] + lanes[1]) : ((lanes[0] + lanes[2]) + (lanes[1] + lanes[3])));
   }
   return acc;
 }

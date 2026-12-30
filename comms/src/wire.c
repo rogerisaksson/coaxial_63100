@@ -14,17 +14,18 @@ void wr_init(wr_t *w, uint8_t *buf, uint16_t cap)
 /* One bounds check, one place. Everything else routes through here. */
 void wr_bytes(wr_t *w, const void *src, uint16_t n)
 {
-  if (!w->bad && (n != 0U))
+  if (w->bad || (n == 0U))
   {
-    if ((src != NULL) && (((uint32_t)w->len + (uint32_t)n) <= (uint32_t)w->cap))
-    {
-      (void)memcpy(&w->buf[w->len], src, n);
-      w->len = (uint16_t)(w->len + n);
-    }
-    else
-    {
-      w->bad = true;
-    }
+    /* Bad already, or nothing to lay. */
+  }
+  else if ((src != NULL) && (((uint32_t)w->len + (uint32_t)n) <= (uint32_t)w->cap))
+  {
+    (void)memcpy(&w->buf[w->len], src, n);
+    w->len = (uint16_t)(w->len + n);
+  }
+  else
+  {
+    w->bad = true;
   }
 }
 
@@ -102,18 +103,19 @@ static bool rd_take(rd_t *r, uint16_t n, const uint8_t **at)
 {
   bool ok = false;
 
-  if (!r->bad)
+  if (r->bad)
   {
-    if (((uint32_t)r->pos + (uint32_t)n) <= (uint32_t)r->len)
-    {
-      *at = &r->buf[r->pos];
-      r->pos = (uint16_t)(r->pos + n);
-      ok = true;
-    }
-    else
-    {
-      r->bad = true;
-    }
+    /* Bad already. */
+  }
+  else if (((uint32_t)r->pos + (uint32_t)n) <= (uint32_t)r->len)
+  {
+    *at = &r->buf[r->pos];
+    r->pos = (uint16_t)(r->pos + n);
+    ok = true;
+  }
+  else
+  {
+    r->bad = true;
   }
   return ok;
 }

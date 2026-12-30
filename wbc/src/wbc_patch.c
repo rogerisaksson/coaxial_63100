@@ -12,12 +12,6 @@
 
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 
-/** Python's max of two floats: the first unless the second is past it. */
-static double pymax(double a, double b)
-{
-  return (b > a) ? b : a;
-}
-
 /** Whether any of the `nc` contacts bears on a palm (its patch a hand's, past the soles' and short of the let-go
     feet's); each contact's patch not yet laid. */
 static int palm_of(const wbc_step_t *p, int nc, int patched[WBC_STEP_C])

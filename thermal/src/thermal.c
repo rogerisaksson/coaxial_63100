@@ -6,6 +6,9 @@
 #include <stddef.h>
 #include <string.h>
 
+/** A thermistor that sees less of its patch than this share says nothing of it: the share divides its reading. */
+#define NTC_SEES_LEAST 0.01f
+
 /** Longest step the integration is allowed to take, seconds. */
 #define THERMAL_DT_MAX 2.0f
 
@@ -110,41 +113,30 @@ int thermal_sink_edge(thermal_node_t node)
 
 float thermal_board_to_ambient_at(const thermal_cfg_t *cfg, float rise_k)
 {
-  float r = 0.0f;
+  const float cal = (cfg != NULL) ? cfg->board_cal_rise_k : 0.0f;
+  float r = (cfg != NULL) ? cfg->board_to_ambient : 0.0f;
 
-  if (cfg != NULL)
+  if ((cfg != NULL) && (cal > 0.0f) && (rise_k > cal))
   {
-    const float cal = cfg->board_cal_rise_k;
+    /* Convection, as the fourth root of the rise. */
+    const float conv = sqrtf(sqrtf(rise_k / cal));
 
-    r = cfg->board_to_ambient;
-    if ((cal > 0.0f) && (rise_k > cal))
-    {
-      /* Convection, as the fourth root of the rise. */
-      const float conv = sqrtf(sqrtf(rise_k / cal));
+    /* Radiation, exactly. */
+    const float t0 = THERMAL_FIT_ROOM_K;
+    const float now = t0 + rise_k;
+    const float was = t0 + cal;
+    const float rad = (((now * now) + (t0 * t0)) * (now + t0))
+                      / (((was * was) + (t0 * t0)) * (was + t0));
 
-      /* Radiation, exactly. */
-      const float t0 = THERMAL_FIT_ROOM_K;
-      const float now = t0 + rise_k;
-      const float was = t0 + cal;
-      const float rad = (((now * now) + (t0 * t0)) * (now + t0))
-                        / (((was * was) + (t0 * t0)) * (was + t0));
+    float share = cfg->board_rad_share;
 
-      float share = cfg->board_rad_share;
+    share = (share < 0.0f) ? 0.0f : share;
+    share = (share > 1.0f) ? 1.0f : share;
+    /* The two carry in parallel, so their conductances add. */
+    const float better = ((1.0f - share) * conv) + (share * rad);
 
-      if (share < 0.0f)
-      {
-        share = 0.0f;
-      }
-      if (share > 1.0f)
-      {
-        share = 1.0f;
-      }
-      /* The two carry in parallel, so their conductances add. */
-      const float better = ((1.0f - share) * conv) + (share * rad);
-
-      r = (better > 0.0f) ? (cfg->board_to_ambient / better)
-                          : cfg->board_to_ambient;
-    }
+    r = (better > 0.0f) ? (cfg->board_to_ambient / better)
+                        : cfg->board_to_ambient;
   }
   return r;
 }
@@ -152,26 +144,23 @@ float thermal_board_to_ambient_at(const thermal_cfg_t *cfg, float rise_k)
 float thermal_to_ambient_at(const thermal_cfg_t *cfg, thermal_node_t node,
                             float rise_k, float speed_rpm)
 {
-  float r = 0.0f;
+  const bool open = (cfg != NULL) && (node < THERMAL_NODES) && (cfg->to_ambient[node] > 0.0f);
+  float r = open ? cfg->to_ambient[node] : 0.0f;
 
-  if ((cfg != NULL) && (node < THERMAL_NODES) && (cfg->to_ambient[node] > 0.0f))
+  /* A patch carries the bulk's law - the same fourth root and the same
+     bracket, at its own rise - scaled to its share of the face. */
+  if (open && (cfg->area_share[node] > 0.0f))
   {
-    r = cfg->to_ambient[node];
-    /* A patch carries the bulk's law - the same fourth root and the same
-       bracket, at its own rise - scaled to its share of the face. */
-    if (cfg->area_share[node] > 0.0f)
-    {
-      const float bulk = thermal_board_to_ambient_at(cfg, rise_k);
+    const float bulk = thermal_board_to_ambient_at(cfg, rise_k);
 
-      r = (cfg->board_to_ambient > 0.0f)
-          ? (r * bulk / cfg->board_to_ambient) : r;
-    }
-    /* Forced convection with the rotor's speed: `Nu ~ Re^1/2`, so the air path
-       improves with the square root of the speed. */
-    if ((cfg->forced[node] > 0.0f) && (speed_rpm > 0.0f))
-    {
-      r /= (1.0f + (cfg->forced[node] * sqrtf(speed_rpm / 1000.0f)));
-    }
+    r = (cfg->board_to_ambient > 0.0f)
+        ? (r * bulk / cfg->board_to_ambient) : r;
+  }
+  /* Forced convection with the rotor's speed: `Nu ~ Re^1/2`, so the air path
+     improves with the square root of the speed. */
+  if (open && (cfg->forced[node] > 0.0f) && (speed_rpm > 0.0f))
+  {
+    r /= (1.0f + (cfg->forced[node] * sqrtf(speed_rpm / 1000.0f)));
   }
   return r;
 }
@@ -224,24 +213,22 @@ static void net_flows(const thermal_t *th, const thermal_power_t *p,
   }
   /* The faces: each patch against the stator's back by its share, the
      bracket at the figure's room. */
-  if (cfg->rad_board_stator > 0.0f)
+  const float at_room = rad_bracket(THERMAL_RAD_REF_C, THERMAL_RAD_REF_C);
+  const int faces = (cfg->rad_board_stator > 0.0f) ? (int)THERMAL_NODES : 0;
+
+  for (int i = 0; i < faces; i++)
   {
-    const float at_room = rad_bracket(THERMAL_RAD_REF_C, THERMAL_RAD_REF_C);
+    const float share = cfg->area_share[i];
 
-    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    if (share > 0.0f)
     {
-      const float share = cfg->area_share[i];
+      const float g = cfg->rad_board_stator * share
+                      * rad_bracket(th->t[i], th->t[THERMAL_STATOR])
+                      / at_room;
+      const float flow = g * (th->t[i] - th->t[THERMAL_STATOR]);
 
-      if (share > 0.0f)
-      {
-        const float g = cfg->rad_board_stator * share
-                        * rad_bracket(th->t[i], th->t[THERMAL_STATOR])
-                        / at_room;
-        const float flow = g * (th->t[i] - th->t[THERMAL_STATOR]);
-
-        net[i] -= flow;
-        net[THERMAL_STATOR] += flow;
-      }
+      net[i] -= flow;
+      net[THERMAL_STATOR] += flow;
     }
   }
   for (int i = 0; i < (int)THERMAL_NODES; i++)
@@ -265,16 +252,11 @@ bool thermal_set_node(thermal_t *th, thermal_node_t node,
   if ((th != NULL) && (node < THERMAL_NODES)
       && (k_per_w > 0.0f) && (capacity > 0.0f))
   {
+    /* The node's way out: into what that sits on, or into the air. */
     const int edge = thermal_sink_edge(node);
+    float *const way = (edge >= 0) ? &th->cfg.r_edge[edge] : &th->cfg.to_ambient[node];
 
-    if (edge >= 0)
-    {
-      th->cfg.r_edge[edge] = k_per_w;
-    }
-    else
-    {
-      th->cfg.to_ambient[node] = k_per_w;
-    }
+    *way = k_per_w;
     th->cfg.capacity[node] = capacity;
     set = true;
   }
@@ -296,23 +278,36 @@ bool thermal_set_edge(thermal_t *th, int edge, float k_per_w)
 
 bool thermal_set_board(thermal_t *th, float to_ambient, float capacity)
 {
-  bool set = false;
+  const bool set = (th != NULL) && (to_ambient > 0.0f) && (capacity > 0.0f);
+  const int nodes = set ? (int)THERMAL_NODES : 0;
 
-  if ((th != NULL) && (to_ambient > 0.0f) && (capacity > 0.0f))
+  if (set)
   {
     th->cfg.board_to_ambient = to_ambient;
-    /* Shared out by area, so the bulk's two numbers stay the bulk's. */
-    for (int i = 0; i < (int)THERMAL_NODES; i++)
+  }
+  /* Shared out by area, so the bulk's two numbers stay the bulk's. */
+  for (int i = 0; i < nodes; i++)
+  {
+    if (th->cfg.area_share[i] > 0.0f)
     {
-      if (th->cfg.area_share[i] > 0.0f)
-      {
-        th->cfg.to_ambient[i] = to_ambient / th->cfg.area_share[i];
-        th->cfg.capacity[i]   = capacity * th->cfg.area_share[i];
-      }
+      th->cfg.to_ambient[i] = to_ambient / th->cfg.area_share[i];
+      th->cfg.capacity[i]   = capacity * th->cfg.area_share[i];
     }
-    set = true;
   }
   return set;
+}
+
+/** `cfg` into `out`, the defaults where none is given. */
+static void configured(thermal_cfg_t *out, const thermal_cfg_t *cfg)
+{
+  if (cfg != NULL)
+  {
+    *out = *cfg;
+  }
+  else
+  {
+    thermal_defaults(out);
+  }
 }
 
 void thermal_init(thermal_t *th, const thermal_cfg_t *cfg, float celsius)
@@ -320,14 +315,7 @@ void thermal_init(thermal_t *th, const thermal_cfg_t *cfg, float celsius)
   if (th != NULL)
   {
     (void)memset(th, 0, sizeof(*th));
-    if (cfg != NULL)
-    {
-      th->cfg = *cfg;
-    }
-    else
-    {
-      thermal_defaults(&th->cfg);
-    }
+    configured(&th->cfg, cfg);
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
       th->t[i] = celsius;
@@ -479,6 +467,18 @@ static void anchor_ntc_alone(thermal_t *th, const thermal_sense_t *seen, float k
   th->settled = false;
 }
 
+/** The rest of the laminate moved `by` with the dies: every patch and node of it that `held` does not name. */
+static void laminate_moved(thermal_t *th, const bool held[THERMAL_NODES], float by)
+{
+  for (int i = 0; i < (int)THERMAL_WINDING; i++)
+  {
+    if (!held[i] && (th->cfg.capacity[i] > 0.0f))
+    {
+      th->t[i] += by;
+    }
+  }
+}
+
 static void anchor(thermal_t *th, const thermal_power_t *p,
                    const thermal_sense_t *seen, float speed_rpm,
                    float since_s)
@@ -512,31 +512,30 @@ static void anchor(thermal_t *th, const thermal_power_t *p,
     held[patch] = true;
     dies++;
   }
-  if (dies != 0)
+  /* The rest of the laminate moves with the dies. */
+  const bool by_dies = dies != 0;
+
+  if (by_dies)
   {
-    /* The rest of the laminate moves with the dies. */
-    common /= (float)dies;
-    for (int i = 0; i < (int)THERMAL_WINDING; i++)
-    {
-      if (!held[i] && (th->cfg.capacity[i] > 0.0f))
-      {
-        th->t[i] += k * common;
-      }
-    }
-    /* Settled is about the laminate; the room is not estimated here. */
-    th->settled = true;
-    if (!isnan(seen->ntc_c) && (th->cfg.ntc_sees > 0.01f))
-    {
-      anchor_ntc(th, seen, k, since_s, held);
-    }
+    laminate_moved(th, held, k * (common / (float)dies));
   }
-  else if (!isnan(seen->ntc_c))
+  /* Settled is about the laminate; the room is not estimated here. */
+  th->settled = th->settled || by_dies;
+  if (isnan(seen->ntc_c) != 0)
+  {
+    /* No thermistor: the dies' word stands alone, or there is nothing to correct by. */
+  }
+  else if (!by_dies)
   {
     anchor_ntc_alone(th, seen, k);
   }
+  else if (th->cfg.ntc_sees > NTC_SEES_LEAST)
+  {
+    anchor_ntc(th, seen, k, since_s, held);
+  }
   else
   {
-    /* Nothing read: nothing to correct by. */
+    /* A thermistor that sees next to nothing of its patch says nothing of it. */
   }
 }
 
@@ -548,6 +547,16 @@ float thermal_air_rpm(const thermal_cfg_t *cfg, const thermal_load_t *load)
   return sqrtf((load->speed_rpm * load->speed_rpm) + (flown * flown));
 }
 
+/** What the thermometers read, where any does, taken in: the nodes moved toward it for the time since the last. */
+static void sensed(thermal_t *th, const thermal_power_t *p, const thermal_sense_t *seen, float speed)
+{
+  if (!isnan(seen->ntc_c) || !isnan(seen->afe_c) || !isnan(seen->mcu_c))
+  {
+    anchor(th, p, seen, speed, th->since_seen_s);
+    th->since_seen_s = 0.0f;
+  }
+}
+
 void thermal_step(thermal_t *th, const thermal_power_t *p,
                   const thermal_sense_t *seen, const thermal_load_t *load,
                   float dt_s)
@@ -556,10 +565,7 @@ void thermal_step(thermal_t *th, const thermal_power_t *p,
   {
     float dt = dt_s;
 
-    if (dt > THERMAL_DT_MAX)
-    {
-      dt = THERMAL_DT_MAX;
-    }
+    dt = (dt > THERMAL_DT_MAX) ? THERMAL_DT_MAX : dt;
     const float speed = (load != NULL) ? thermal_air_rpm(&th->cfg, load) : 0.0f;
 
     th->speed_rpm = speed;
@@ -579,16 +585,60 @@ void thermal_step(thermal_t *th, const thermal_power_t *p,
     }
 
     th->since_seen_s += dt;
-    if (!isnan(seen->ntc_c) || !isnan(seen->afe_c) || !isnan(seen->mcu_c))
-    {
-      anchor(th, p, seen, speed, th->since_seen_s);
-      th->since_seen_s = 0.0f;
-    }
+    sensed(th, p, seen, speed);
 
     (void)thermal_ntc_follow(th, dt);
 
     th->steps++;
   }
+}
+
+/** The thermistor on toward what it sees: it follows, it does not jump. */
+static void ntc_lagged(thermal_t *th, float dt_s)
+{
+  if ((th->cfg.ntc_tau_s > 0.0f) && (dt_s > 0.0f))
+  {
+    const float share = fminf(dt_s / th->cfg.ntc_tau_s, 1.0f);
+
+    th->ntc += (ntc_target(th) - th->ntc) * share;
+  }
+  else if (!(th->cfg.ntc_tau_s > 0.0f))
+  {
+    th->ntc = ntc_target(th);
+  }
+  else
+  {
+    /* A lag and no time past: the element stays where it is. */
+  }
+}
+
+/** Never outside the pair: a passive element between two nodes, whatever its lag (docs/papers, 2.3). The node that
+    holds it, -1 where neither does. */
+static int ntc_held(thermal_t *th)
+{
+  const float centre = th->t[THERMAL_BOARD];
+  const float leg = th->t[THERMAL_NTC_PATCH];
+  const thermal_node_t low_at = (centre < leg) ? THERMAL_BOARD
+                                               : THERMAL_NTC_PATCH;
+  const thermal_node_t high_at = (centre < leg) ? THERMAL_NTC_PATCH
+                                                : THERMAL_BOARD;
+  int pinned = -1;
+
+  if (th->ntc < th->t[low_at])
+  {
+    th->ntc = th->t[low_at];
+    pinned = (int)low_at;
+  }
+  else if (th->ntc > th->t[high_at])
+  {
+    th->ntc = th->t[high_at];
+    pinned = (int)high_at;
+  }
+  else
+  {
+    /* Between the two: held by neither. */
+  }
+  return pinned;
 }
 
 int thermal_ntc_follow(thermal_t *th, float dt_s)
@@ -597,45 +647,8 @@ int thermal_ntc_follow(thermal_t *th, float dt_s)
 
   if (th != NULL)
   {
-    /* The thermistor follows, it does not jump. */
-    if ((th->cfg.ntc_tau_s > 0.0f) && (dt_s > 0.0f))
-    {
-      const float share = fminf(dt_s / th->cfg.ntc_tau_s, 1.0f);
-
-      th->ntc += (ntc_target(th) - th->ntc) * share;
-    }
-    else if (!(th->cfg.ntc_tau_s > 0.0f))
-    {
-      th->ntc = ntc_target(th);
-    }
-    else
-    {
-      /* A lag and no time past: the element stays where it is. */
-    }
-
-    /* Never outside the pair: a passive element between two nodes, whatever
-       its lag (docs/papers, 2.3). */
-    const float centre = th->t[THERMAL_BOARD];
-    const float leg = th->t[THERMAL_NTC_PATCH];
-    const thermal_node_t low_at = (centre < leg) ? THERMAL_BOARD
-                                                 : THERMAL_NTC_PATCH;
-    const thermal_node_t high_at = (centre < leg) ? THERMAL_NTC_PATCH
-                                                  : THERMAL_BOARD;
-
-    if (th->ntc < th->t[low_at])
-    {
-      th->ntc = th->t[low_at];
-      pinned = (int)low_at;
-    }
-    else if (th->ntc > th->t[high_at])
-    {
-      th->ntc = th->t[high_at];
-      pinned = (int)high_at;
-    }
-    else
-    {
-      /* Between the two: held by neither. */
-    }
+    ntc_lagged(th, dt_s);
+    pinned = ntc_held(th);
   }
   return pinned;
 }

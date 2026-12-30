@@ -192,33 +192,25 @@ static bool take(link_port_t *l, uint8_t index, bool *faulted)
 
   for (uint16_t k = 0U; taking && (k < LINK_TAKE_MAX); k++)
   {
-    uint8_t  byte;
-    uint32_t at = 0U;
+    uint8_t    byte = 0U;
+    uint32_t   at = 0U;
+    const bool faults = l->dev->fault(l->dev->ctx);
+    const bool came = !faults && l->dev->get(l->dev->ctx, &byte, &at);
+    /* `at` is when the character arrived, which on the interrupt-driven
+       ports is not when this loop reached it. */
+    const bool past = came && mb_rtu_busy(&l->rtu)
+                      && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks);
 
-    if (l->dev->fault(l->dev->ctx))
+    if (past)
     {
-      *faulted = true;
-      drained = true;
-      taking = false;
+      pump(l, index, at, false);
     }
-    else if (!l->dev->get(l->dev->ctx, &byte, &at))
+    *faulted = *faulted || faults;
+    drained = !came;
+    taking = came && (!past || l->open);
+    if (taking)
     {
-      drained = true;
-      taking = false;
-    }
-    else
-    {
-      /* `at` is when the character arrived, which on the interrupt-driven
-         ports is not when this loop reached it. */
-      if (mb_rtu_busy(&l->rtu) && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks))
-      {
-        pump(l, index, at, false);
-        taking = l->open;
-      }
-      if (taking)
-      {
-        mb_rtu_on_byte(&l->rtu, byte, at);
-      }
+      mb_rtu_on_byte(&l->rtu, byte, at);
     }
   }
   return drained;

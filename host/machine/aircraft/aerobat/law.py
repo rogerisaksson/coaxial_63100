@@ -221,13 +221,13 @@ class Core:
             self.a_fed = self.a_sm_fed = self.a_wb_fed = None
             r_des, w_ff, f_des = flare_step(self, law, row, state, turn, vel, at, c=c, s=s, yaw=yaw, rate=rate)
             stunt, inv = False, 0.0
-        else:
-            r_des, w_ff, f_des, stunt, inv, a_ff = posed(
-                self, law, row, state, turn, u, w_lift, yaw=yaw, rate=rate, acc_des=acc_des, ay_use=ay_use, dt=dt)
-            if not stunt:
-                d_tail, v_tail, d_wing = tail_kinematics(float(state['h']), turn, vel, [float(x) for x in state['spin']])
-                f_des += tail_cushion(d_tail, v_tail, d_wing, vel[1], turn[1][1], self.airborne,
-                                      float(row['height']), knife=float(row.get('knife', 0.0)))
+            return r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw, a_ff
+        r_des, w_ff, f_des, stunt, inv, a_ff = posed(
+            self, law, row, state, turn, u, w_lift, yaw=yaw, rate=rate, acc_des=acc_des, ay_use=ay_use, dt=dt)
+        if not stunt:
+            d_tail, v_tail, d_wing = tail_kinematics(float(state['h']), turn, vel, [float(x) for x in state['spin']])
+            f_des += tail_cushion(d_tail, v_tail, d_wing, vel[1], turn[1][1], self.airborne,
+                                  float(row['height']), knife=float(row.get('knife', 0.0)))
         return r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw, a_ff
 
     def se3(self, law, row, state, turn, spin, u, r_des, *, w_ff, f_des, dt, reach, limits=None, a_ff=(0.0, 0.0, 0.0)):

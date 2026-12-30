@@ -13,7 +13,7 @@ robot's eyes the arctangent of its row's height off the middle over `fv`; along 
 bearing off the robot's left eye's gaze (`beta`) over F - where its eyes look square to the line between
 them, unsquinted, each pixel where it was. Each eye's picture is laid by its turn as the robot holds it - the robot's
 gaze through its pushrods and each eye's squint as its calibration told it and the robot's
-pictures since (`sight.Eyes.stereo`, `squint`) -, so a squint it knows is no misfit of its rows. A
+pictures since (`sight_eyes.Eyes.stereo`, `squint`) -, so a squint it knows is no misfit of its rows. A
 match's point lies on its row's plane where its bearings from both eyes meet: its distance off their line the
 baseline over their tangents' gap, along it that times the left's (`points`).
 """
@@ -23,14 +23,17 @@ import threading
 from machine import blas, libm
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, array_disparity, boxed, numpy_once, card, cpu_disparity, indices
 
-#: The robot's eyes' focal length, px (`sight.focal`).
+#: How many times finer the pictures are that the C core warps.
+HALVED = 2
+
+#: The robot's eyes' focal length, px (`sight_eyes.focal`).
 F = (H / 2.0) / libm.tan(math.radians(FOVY_DEG) / 2.0)
 #: The line from the robot's left eye to its right in its head's frame at rest: its right (`gimbal.cameras`'
 #: places).
 LINE = (-1.0, 0.0, 0.0)
 #: A pixel's place on an eye's picture in fixed point, a 2^BITS'th of a pixel: integers on the card and the CPU.
 BITS = 5
-#: The robot's eyes' pictures are drawn FINE times finer each way (`sight.Eyes.see`), a pixel of the planes the mean
+#: The robot's eyes' pictures are drawn FINE times finer each way (`sight_eyes.Eyes.see`), a pixel of the planes the mean
 #: of the FINE x FINE of them where it falls - a sensor's pixel takes its area: laid bilinear from a picture a pixel a
 #: point, each eye's picture blurred by its own place within a pixel, the robot's matches' ninth decile 1.9 % off
 #: against 1.3 %.
@@ -135,12 +138,13 @@ class Laid:
         cb = xp.cos(b)
         rays = xp.stack([xp.sin(b), cb * t * c, -cb * c], axis=-1)
         self._at, self._on, self._four = zip(*(self._map(rays, R) for R in (lr, rr)))
-        if key is not None:
-            _freeze_arrays((self.planes, self._at, self._on, self._four))
-            with _LAID_LOCK:
-                if len(_LAID_CACHE) >= 8 and key not in _LAID_CACHE:
-                    _LAID_CACHE.pop(next(iter(_LAID_CACHE)))
-                _LAID_CACHE[key] = (self.baseline_m, self.planes, self.beta, self.fv, self._at, self._on, self._four, None)
+        if key is None:
+            return
+        _freeze_arrays((self.planes, self._at, self._on, self._four))
+        with _LAID_LOCK:
+            if len(_LAID_CACHE) >= 8 and key not in _LAID_CACHE:
+                _LAID_CACHE.pop(next(iter(_LAID_CACHE)))
+            _LAID_CACHE[key] = (self.baseline_m, self.planes, self.beta, self.fv, self._at, self._on, self._four, None)
 
     @property
     def at(self):
@@ -163,11 +167,10 @@ class Laid:
         the finer picture's FINE x FINE sums `_areas`, weights (4, H W) in 2^BITS squared) about it there."""
         xp = self.xp
         d = blas.mm(rays, xp.asarray(blas.mm(R.T, self.planes).T))
-        if xp is numpy_once():
-            from tools.cores import vision
-            got = vision.epi_from_d(d, H, W, F, BITS, FINE)
-            if got is not None:
-                return got
+        from tools.cores import vision
+        got = vision.epi_from_d(d, H, W, F, BITS, FINE) if xp is numpy_once() else None
+        if got is not None:
+            return got
         ahead = xp.where(d[..., 2] < 0.0, -d[..., 2], 1.0)
         q, (h, w) = 1 << BITS, _AREAS
         # placed in fixed point first, on its picture by those: a pixel on its last row a float's last bit past it was off
@@ -193,11 +196,11 @@ class Laid:
         """`warped` on its array module."""
         xp = self.xp
         (at, wt), a = self._four[k], xp.asarray(img)
-        if in_c and xp is numpy_once() and a.dtype == xp.uint8 and a.shape == (FINE * H, FINE * W, 3) and FINE == 2:
-            from tools.cores import vision
-            got = vision.warp_u8(a, at, wt, self._on[k], H, W, BITS)
-            if got is not None:
-                return got
+        from tools.cores import vision
+        whole = a.shape == (FINE * H, FINE * W, 3) and FINE == HALVED and a.dtype == xp.uint8
+        got = vision.warp_u8(a, at, wt, self._on[k], H, W, BITS) if in_c and xp is numpy_once() and whole else None
+        if got is not None:
+            return got
         flat, whole = _areas(a, xp).reshape(_AREAS[0] * _AREAS[1], -1), (1 << (2 * BITS)) * FINE * FINE
         out = (sum((flat[at[i]] * wt[i][:, None] for i in range(4)), xp.zeros((H * W, flat.shape[1]), xp.int64))
                + whole // 2) // whole
@@ -208,24 +211,31 @@ class Laid:
         left pixel's and the right one it matched; on the CPU."""
         return host(self.kept_on(self.xp.asarray(disp)))
 
+    def _inner_kept(self, inner):
+        """The windows wholly on the picture kept with the laying of the same cameras."""
+        _freeze_arrays(inner)
+        with _LAID_LOCK:
+            if self._key in _LAID_CACHE:
+                _LAID_CACHE[self._key] = _LAID_CACHE[self._key][:-1] + (inner,)
+
+    def _inner_laid(self, xp):
+        """Where a window lies wholly on each picture, laid at the first asking and kept."""
+        inner = tuple(boxed((~on).astype(xp.int64), WINDOW // 2, xp) == 0 for on in self._on)
+        if self._key is not None:
+            self._inner_kept(inner)
+        self._inner = inner
+        return inner
+
     def kept_on(self, disp):
         """`kept` on its array module."""
         xp = self.xp
-        if self._inner is None:
-            inner = tuple(boxed((~on).astype(xp.int64), WINDOW // 2, xp) == 0 for on in self._on)
-            if self._key is not None:
-                _freeze_arrays(inner)
-                with _LAID_LOCK:
-                    if self._key in _LAID_CACHE:
-                        _LAID_CACHE[self._key] = _LAID_CACHE[self._key][:-1] + (inner,)
-            self._inner = inner
-        if xp is numpy_once():
-            from tools.cores import vision
-            got = vision.epi_kept(self._inner[0], self._inner[1], disp, H, W)
-            if got is not None:
-                return got
+        from tools.cores import vision
+        ours, theirs = self._inner if self._inner is not None else self._inner_laid(xp)
+        got = vision.epi_kept(ours, theirs, disp, H, W) if xp is numpy_once() else None
+        if got is not None:
+            return got
         rows, cols = indices(xp)
-        return self._inner[0] & self._inner[1][rows, xp.clip(xp.rint(cols - disp).astype(xp.int64), 0, W - 1)]
+        return ours & theirs[rows, xp.clip(xp.rint(cols - disp).astype(xp.int64), 0, W - 1)]
 
 
 def points(rows, cols, disp, beta, fv, B=BASELINE_M):

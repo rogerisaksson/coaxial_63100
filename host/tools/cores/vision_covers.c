@@ -225,38 +225,37 @@ void vs_voxel_reach(const uint8_t *restrict cells, int32_t j, int32_t nx, int32_
                     const double *restrict moments, const double *restrict noise, double ox, double oy, double oz,
                     double voxel, double meets, uint8_t *restrict out)
 {
-  if ((nx > 0) && (ny > 0) && (nz > 0) && (j >= 0) && (j < ny) && (voxel > 0.0))
-  {
-    const vs_cov_t c = {moments, noise, {ox, oy, oz}, voxel, (size_t)ny, (size_t)nz};
-    const size_t   n_cells = (size_t)nx * (size_t)nz;
+  const vs_cov_t c = {moments, noise, {ox, oy, oz}, voxel, (size_t)ny, (size_t)nz};
+  const bool     sized = (nx > 0) && (ny > 0) && (nz > 0) && (j >= 0) && (j < ny) && (voxel > 0.0);
+  const int32_t  rows = sized ? nx : 0;
+  const size_t   n_cells = (size_t)rows * (size_t)(sized ? nz : 0);
 
-    for (size_t f = 0U; f < n_cells; f++)
+  for (size_t f = 0U; f < n_cells; f++)
+  {
+    out[f] = cells[f];
+  }
+  for (int32_t i = 0; i < rows; i++)
+  {
+    for (int32_t k = 0; k < nz; k++)
     {
-      out[f] = cells[f];
-    }
-    for (int32_t i = 0; i < nx; i++)
-    {
-      for (int32_t k = 0; k < nz; k++)
+      const size_t f = ((size_t)i * (size_t)nz) + (size_t)k;
+      if (cells[f] != 0U)
       {
-        const size_t f = ((size_t)i * (size_t)nz) + (size_t)k;
-        if (cells[f] != 0U)
-        {
-          const size_t at[3] = {(size_t)i, (size_t)j, (size_t)k};
-          double       lo[3];
-          double       hi[3];
-          double       tol[3];
-          vs_cov_of(&c, at, lo, hi, tol);
-          const double x0 = ox + ((double)i * voxel);
-          const double z0 = oz + ((double)k * voxel);
-          const int32_t i1 = i + 1;
-          const int32_t k1 = k + 1;
-          const double  x1 = ox + ((double)i1 * voxel);
-          const double  z1 = oz + ((double)k1 * voxel);
-          out[((i > 0) && ((lo[0] - (meets * tol[0])) <= x0)) ? (f - (size_t)nz) : f] = 1U;
-          out[((i < (nx - 1)) && ((hi[0] + (meets * tol[0])) >= x1)) ? (f + (size_t)nz) : f] = 1U;
-          out[((k > 0) && ((lo[2] - (meets * tol[2])) <= z0)) ? (f - 1U) : f] = 1U;
-          out[((k < (nz - 1)) && ((hi[2] + (meets * tol[2])) >= z1)) ? (f + 1U) : f] = 1U;
-        }
+        const size_t at[3] = {(size_t)i, (size_t)j, (size_t)k};
+        double       lo[3];
+        double       hi[3];
+        double       tol[3];
+        vs_cov_of(&c, at, lo, hi, tol);
+        const double x0 = ox + ((double)i * voxel);
+        const double z0 = oz + ((double)k * voxel);
+        const int32_t i1 = i + 1;
+        const int32_t k1 = k + 1;
+        const double  x1 = ox + ((double)i1 * voxel);
+        const double  z1 = oz + ((double)k1 * voxel);
+        out[((i > 0) && ((lo[0] - (meets * tol[0])) <= x0)) ? (f - (size_t)nz) : f] = 1U;
+        out[((i < (nx - 1)) && ((hi[0] + (meets * tol[0])) >= x1)) ? (f + (size_t)nz) : f] = 1U;
+        out[((k > 0) && ((lo[2] - (meets * tol[2])) <= z0)) ? (f - 1U) : f] = 1U;
+        out[((k < (nz - 1)) && ((hi[2] + (meets * tol[2])) >= z1)) ? (f + 1U) : f] = 1U;
       }
     }
   }

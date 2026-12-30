@@ -73,9 +73,10 @@ def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_f
         if 0 <= col < width and clear_fn(r, col):
             rows[r].put[col] = (chr(0x2800 + dot), sty)
             free[(r + 1) * stride + col + 1] = 0
-    if amp > FRINGE_STRAY_AMP and 1 <= r < len(rows) - 1:
-        nr = r + (1 if rng.random() < 0.5 else -1)
-        mid = c0 + span // 2
-        if 0 <= mid < width and clear_fn(nr, mid):
-            rows[nr].put[mid] = (chr(0x2800 + crt_fx.COIL_PAIRS[rng.randrange(4)]), cy_sty if rng.random() < 0.5 else rd_sty)
-            free[(nr + 1) * stride + mid + 1] = 0
+    if not (amp > FRINGE_STRAY_AMP and 1 <= r < len(rows) - 1):
+        return
+    nr = r + (1 if rng.random() < 0.5 else -1)
+    mid = c0 + span // 2
+    if 0 <= mid < width and clear_fn(nr, mid):
+        rows[nr].put[mid] = (chr(0x2800 + crt_fx.COIL_PAIRS[rng.randrange(4)]), cy_sty if rng.random() < 0.5 else rd_sty)
+        free[(nr + 1) * stride + mid + 1] = 0

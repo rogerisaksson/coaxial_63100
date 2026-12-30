@@ -262,9 +262,10 @@ class GateStage(Output):
                     return
                 except RigError as exc:
                     refused = exc
-            if clock.perf() >= until:
-                if failed:
-                    raise self._unlocked(failed)
+            late = clock.perf() >= until
+            if late and failed:
+                raise self._unlocked(failed)
+            if late:
                 raise refused or RigError('nFAULT stayed low %.1f s of the board\'s time with every arming '
                                           'condition true: the STO chain\'s FAULTOUT never released'
                                           % self.ARM_WITHIN_S)

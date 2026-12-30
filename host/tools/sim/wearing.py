@@ -28,12 +28,12 @@ COURSE_M_S = 0.69
 
 def read(t, band):
     """{knee f, its margin, hip kt, its margin, the nearest other drift and its margin, named} of `told`'s wear."""
-    from machine.identify import wear
+    from machine.identify import wear_movers
     margin = {}
     for name, b in band.items():
         site, kind = name.rsplit('.', 1)
         if kind in ('f', 'b', 'kt'):
-            margin[name] = abs(t['drift'][site][kind]) - wear.SIGMAS * t['doubt'][name] - b
+            margin[name] = abs(t['drift'][site][kind]) - wear_movers.SIGMAS * t['doubt'][name] - b
     other = max((v, n) for n, v in margin.items() if n not in ('left_knee.f', 'left_hip.kt'))
     return {'f': round(t['drift']['left_knee']['f'], 3), 'f_margin': round(margin['left_knee.f'], 3),
             'kt': round(t['drift']['left_hip']['kt'], 3), 'kt_margin': round(margin['left_hip.kt'], 3),
@@ -45,7 +45,7 @@ def judged(speed, later, after, course):
     `after` s past it, or each window to it where `course`."""
     import numpy as np
     import test_wear as case
-    from machine.identify import wear
+    from machine.identify import wear_movers
     from machine.process import worker
     from machine.body.figure import JOINTS
     s, w = case.laid()
@@ -62,7 +62,7 @@ def judged(speed, later, after, course):
     hand = m.body('left_hand').id
     walked(case.NOMINAL_S)
     case.changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + case.LOAD_KG))
-    t0 = case.NOMINAL_S + case.LOADED_S + later * wear.WINDOW_S
+    t0 = case.NOMINAL_S + case.LOADED_S + later * wear_movers.WINDOW_S
     walked(t0)
     knee, hip, elbow = world.vadr[JOINTS.index('left_knee')], m.joint('left_hip').id, JOINTS.index('right_elbow')
     act = int(np.flatnonzero(m.actuator_trnid[:, 0] == hip)[0])
@@ -74,7 +74,7 @@ def judged(speed, later, after, course):
     world.boxes.zero[elbow] = case.ZERO_RAD
     band = dict(zip(w['names'], w['band']))
     rows = []
-    for at in (np.arange(wear.WINDOW_S, after + 1e-9, wear.WINDOW_S) if course else (after,)):
+    for at in (np.arange(wear_movers.WINDOW_S, after + 1e-9, wear_movers.WINDOW_S) if course else (after,)):
         walked(t0 + at)
         rows.append(dict(at=round(float(at), 1), **read(worker.told(s)['wear'], band)))
     return {'speed': speed, 'later': later, 't0': t0, 'fallen': s['fallen_at'], 'rows': rows}

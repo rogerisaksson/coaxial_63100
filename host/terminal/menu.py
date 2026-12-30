@@ -12,7 +12,6 @@ from rich.text import Text
 
 from machine.rig import links
 from terminal import compiling
-from terminal.compiling import SPIN, SPIN_HZ
 from terminal import fusta_link
 from terminal import loader
 from terminal import menu_diagram
@@ -22,120 +21,23 @@ from terminal import menu_nodes
 from terminal import menu_watch
 from terminal import readout
 from terminal import stand
-from terminal.ui import bindings, chrome_row, crt_fx, phosphor, refresh, screen as _screen, tty_out
+from terminal.ui import bindings, crt_fx, phosphor, refresh, screen as _screen, tty_out
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import rate_of
 from terminal.ui.screen import ENTER_KEYS, PORT, paced
 from machine.process import collector
-from machine.rig import hud_locale
-from terminal.ui.chrome import KANA, Chrome, hud_pack
+from terminal.ui.chrome import Chrome
 from terminal.ui.stage import curtain, stage
 from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, hint_tab, rail
+from terminal.menu_roster import ENTRIES, GROUP_GAPS, LISTED, NEEDS, OPEN, PAGE_NAMES, PICK_STATE, SUB, roster_rows
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
-#: The list, second questions and open-back targets come off `terminal.loader.listing()`.
-ENTRIES, SUB, OPEN, _PICKS = loader.listing()
-#: The list as drawn: the pages, then QUIT on Q (`bindings`' TERMINAL row).
-LISTED = ENTRIES + (('Q', 'QUIT', 'leave the terminal'),)
-#: Each entry's machine, its page's COMPILED (None for a page that lays none): its row greyed and not chosen while
-#: its control system compiles (`terminal.compiling`).
-MACHINES = tuple(getattr(page, 'COMPILED', None) for page in loader.pages())
-NEEDS = tuple(compiling.needs_of(page) for page in loader.pages())
-AHEADS = tuple(getattr(page, 'AHEAD', None) for page in loader.pages())
-PAGE_NAMES = tuple(getattr(page, 'NAME', '') for page in loader.pages())
-#: Teletype sweep speed (chars/s), menu hover pre-warm debounce (s), and Braille bar scanner frames.
+#: Teletype sweep speed (chars/s), menu hover pre-warm debounce (s).
 TELETYPE_CPS = 280.0
 HOVER_DELAY_S = menu_hover.HOVER_DELAY_S
-SWEEP_BAR = chrome_row.SWEEP_BAR
-#: The cells the entries' names take at least; the share of a sweep's period the light is on its way down the list.
-NAMES_LEAST, SWEEP_SHARE = 18, 0.72
-_PICK_STATE = {'at': -1, 't': -10.0}
-
-
-def _compiling(at, now=None):
-    """What entry `at`'s row says while its machine or C11/mesh dependency compiles, None when ready."""
-    if at >= len(NEEDS):
-        return None
-    for target in NEEDS[at]:
-        said = compiling.said(target, now)
-        if said is not None:
-            return said
-    return None
-
-
-def spun(at, now):
-    """Entry `at`'s spinner at `now` (time.monotonic)."""
-    return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
-
-#: Compact menu group separators (after bench tools, humanoid+aircraft, system tools) on shorter terminals.
-_GROUP_GAPS = frozenset((5, 10, 12))
-
-
-def _picked_at(picked, now):
-    """When the cursor came onto entry `picked`: `now` where it has just moved there, a second ago as the page opens."""
-    if _PICK_STATE['at'] == -1:
-        _PICK_STATE['at'], _PICK_STATE['t'] = picked, now - 1.0
-    elif _PICK_STATE['at'] != picked:
-        _PICK_STATE['at'], _PICK_STATE['t'] = picked, now
-    return _PICK_STATE['t']
-
-
-def _row(i, since, plan, wide, pages, now, beam_d):
-    """Entry `i`'s row, its name in `wide` cells: greyed, what compiles said on it, while its page waits for that; typed
-    out from `since`, where the cursor is on it, else None; else lit as the light passes, `beam_d` rows off."""
-    key, name, what = LISTED[i]
-    kana_raw = pages[name][0] if name in pages else ''
-    kana = hud_locale.pad_cells(kana_raw, 12)
-    busy = _compiling(i, now)
-    if busy is not None:
-        return Text.assemble((' ' if since is None else '>', 'greyed'), (spun(i, now), 'value'), ' ',
-                             (key, 'greyed'), ('  ', ''), (name.ljust(wide), 'greyed'), (kana, 'greyed'),
-                             ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
-    if since is not None:
-        return chrome_row.teletype_pick(SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)], key, name, wide,
-                                        kana_raw, 12, what.upper(), age=max(0.0, now - since), now=now,
-                                        rack=menu_nodes.row_rack(plan, picked=True))
-    row = Text('   ')
-    chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'), (kana, 'frame.hud')),
-                            beam_d, 'menu.scan', 'frame.hud')
-    row.append(' ')
-    row.append_text(menu_nodes.row_rack(plan, picked=False))
-    row.append('  ' + what.upper(), style='label')
-    return row
-
-
-def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
-    """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
-    lines, wide = [Text('')], max(NAMES_LEAST, *(len(name) + 1 for _key, name, _what in LISTED))
-    now = time.monotonic() if now is None else now
-    since, pages = _picked_at(picked, now), hud_pack()['pages'] or KANA
-    sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
-    scan_row = (sweep_u / SWEEP_SHARE) * (len(LISTED) + 3.0) - 1.0 if sweep_u < SWEEP_SHARE else -10.0
-    free, has_renode = menu_nodes.capacity(now)
-    board = menu_link.BROKER['board']
-    active_plan = None
-    for i in range(len(LISTED)):
-        page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
-        plan = menu_nodes.plan_of(page_name, port, simulated, board=board, free=free, has_renode=has_renode)
-        if i == picked:
-            active_plan = plan
-        row = _row(i, since if i == picked else None, plan, wide, pages, now, scan_row - i)
-        # Cropped, never wrapped: on a narrow tty a wrapped row doubled the
-        # list's height and the page scrolled.
-        row.no_wrap, row.overflow = True, 'ellipsis'
-        lines.append(row)
-        if i + 1 < len(LISTED) and (not compact or i in _GROUP_GAPS):
-            lines.append(Text(''))
-    return lines, active_plan, now
-
-
-def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
-    """The access list, each row wearing its unified Braille node meter."""
-    lines, _active_plan, _now = roster_rows(picked, port, simulated)
-    return Group(*lines)
 
 
 def topology_panel(plan, headline, inner_w, panel_h, now):
@@ -288,9 +190,9 @@ def _open_fusta(nav):
 def _menu_take(nav, key, _now):
     """Route keys through the FuSta IP dialog or second-question modal before page shortcuts."""
     dlg = nav.get('fusta')
+    if dlg is not None and fusta_link.act_dialog(dlg, key, nav.get('set_fusta')):
+        nav['fusta'] = None
     if dlg is not None:
-        if fusta_link.act_dialog(dlg, key, nav.get('set_fusta')):
-            nav['fusta'] = None
         return None
     if nav.get('who') is None:
         return bindings.PASS
@@ -350,8 +252,22 @@ FRAME_S = 0.045
 def _hovered(nav, now, warmer):
     """The page the cursor has rested on for HOVER_DELAY_S made ready ahead by `warmer`, unless it waits for a compile."""
     at = nav['picked']
-    if at < len(PAGE_NAMES) and (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(at):
+    if at < len(PAGE_NAMES) and (now - PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(at):
         warmer.maybe_start(loader.HOVER_AHEAD.get(PAGE_NAMES[at]), PAGE_NAMES[at])
+
+
+def _shown(live, shown, held, console, period):
+    """`shown` on the terminal, whole where it can be `held`, its beat told; the s its writer took."""
+    if not held:
+        live.update(shown, refresh=True)
+        return 0.0
+    live.hold(True, sync=console, diff=console)
+    try:
+        live.update(shown, refresh=True)
+        live.emit(period)
+    finally:
+        live.hold(False, sync=console, diff=console)
+    return live.writer.took
 
 
 def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
@@ -371,17 +287,8 @@ def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
         if not can_hold or live.flushed():
             shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
                             args.simulated, fusta=args.fusta, dlg=nav.get('fusta'))
-            if can_hold:
-                live.hold(True, sync=console, diff=console)
-                try:
-                    live.update(shown, refresh=True)
-                    live.emit(period)
-                finally:
-                    live.hold(False, sync=console, diff=console)
-            else:
-                live.update(shown, refresh=True)
-            work_s = time.perf_counter() - t_work + (live.writer.took if can_hold else 0.0)
-            rate_of(page).tick(now, work_s=work_s, size=(page.width, page.height))
+            took = _shown(live, shown, can_hold, console, period)
+            rate_of(page).tick(now, work_s=time.perf_counter() - t_work + took, size=(page.width, page.height))
         if args.frames and frame >= args.frames:
             return 0
         leave, moved, typed = paced(keys, max(0.0, period - (time.monotonic() - now)))
@@ -400,7 +307,7 @@ def _warm_initial_thumb(page, picked):
     wide_w = min(BOX, max(BOX_LEAST, sz.width // 2))
     list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 4)
     compact = tall_w < ROOMY_ROWS
-    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 1 if compact else len(LISTED) * 2) + LIST_OVER
+    menu_min = (len(LISTED) + len(GROUP_GAPS) + 1 if compact else len(LISTED) * 2) + LIST_OVER
     topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))
     if topo_h >= 5:
         p0 = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else ''
@@ -433,6 +340,21 @@ def _beside(args, preload, warmup_tasks, moved, hosted):
     return warmup_tasks, menu_watch.Watch(args, state, reads, moved=moved, hosted=hosted)
 
 
+def _warm_told(watch, on_warmed, view):
+    """The warmup done: the watch begun, its asker told, the menu's clock begun anew."""
+    watch.start()
+    if on_warmed is not None:
+        on_warmed()
+    began = view['opened'] = time.monotonic()
+    return began
+
+
+def _curtained(live, keys, page, port, tasks):
+    """The warmup run behind the menu's curtain: whether it came to its end."""
+    from terminal import warmup
+    return warmup.run_in_curtain(live, keys, page, port, tasks)
+
+
 def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None):
     """The front page chooser until a selection or Q quit."""
     args = _parse_args(argv)
@@ -460,14 +382,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
     try:
         with collector.Held(), tty_out.high_res_timer(), curtain(page) as live, Keys(
                 console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
+            if warmup_tasks and not _curtained(live, keys, page, args.port, warmup_tasks):
+                return 0
             if warmup_tasks:
-                from terminal import warmup
-                if not warmup.run_in_curtain(live, keys, page, args.port, warmup_tasks):
-                    return 0
-                watch.start()
-                if on_warmed is not None:
-                    on_warmed()
-                began = view['opened'] = time.monotonic()
+                began = _warm_told(watch, on_warmed, view)
             hint_tab(began)
             return _menu_loop(page, live, keys, args, nav, view, began, console=console, warmer=watch.warmer)
     finally:

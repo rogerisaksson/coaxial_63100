@@ -56,14 +56,8 @@ static void rf_base(uint32_t mat, double u, double v, const double *restrict pal
     double ip1;
     double fu = modf(u * RL_SEAMS_U, &ip0);
     double fv = modf(v * RL_SEAMS_V, &ip1);
-    if (fu < 0.0)
-    {
-      fu += 1.0;
-    }
-    if (fv < 0.0)
-    {
-      fv += 1.0;
-    }
+    fu = (fu < 0.0) ? (fu + 1.0) : fu;
+    fv = (fv < 0.0) ? (fv + 1.0) : fv;
     const double g0 = fabs(fu - 0.5);
     const double g1 = fabs(fv - 0.5);
     const double gm = (g0 > g1) ? g0 : g1;
@@ -83,7 +77,7 @@ static inline void rf_shade_mix(uint32_t mat, double lam, double fil, double rim
   const bool woven = (mat & RL_WOVEN) != 0u;
   const bool twill = (mat & RL_TWILL) != 0u;
   const bool hard = (mat & RL_HARD) != 0u;
-  if ((mat == 3u) || ((mat & RL_GLOW) != 0u))
+  if ((mat == RL_CORE) || ((mat & RL_GLOW) != 0u))
   {
     const double cf = 0.75 + (0.25 * lam);
     *c0 = b[0] * cf;
@@ -214,6 +208,39 @@ static void rf_corners(int32_t tid, const int32_t *restrict idx, const uint32_t 
   c->mat = materials[ia];
 }
 
+/* The nearest sample of the surface behind the near one, where that holds under a third of the pixel's hits; else
+   `best_s`. */
+static int rf_rep_behind(int best_s, int ns, size_t base, const int32_t *restrict tbuf, const float *restrict obuf,
+                         float cut, int any_hits)
+{
+  int   fg_hits = 0;
+  int   bg_s = best_s;
+  float bg_o = 0.0f;
+  for (int s = 0; s < ns; s++)
+  {
+    const size_t si = base + (size_t)s;
+    if (tbuf[si] < 0)
+    {
+      continue;
+    }
+    const float oo = obuf[si];
+    if (oo >= cut)
+    {
+      fg_hits++;
+    }
+    else if (oo > bg_o)
+    {
+      bg_o = oo;
+      bg_s = s;
+    }
+    else
+    {
+      /* A farther sample behind the farther surface's nearest: not it. */
+    }
+  }
+  return (((fg_hits * 3) < any_hits) && (any_hits > fg_hits)) ? bg_s : best_s;
+}
+
 /* The sample pixel `base`'s depth and hand are told by: its nearest (`best_s`), or the farther surface's nearest
  * where the near one (within 4 % of `best_o`) holds under a third of its `any_hits` hits. */
 static int rf_rep_sample(const int32_t *restrict tbuf, const float *restrict obuf, size_t base, int ns,
@@ -223,35 +250,7 @@ static int rf_rep_sample(const int32_t *restrict tbuf, const float *restrict obu
   const float cut = best_o * RF_SAME_SURFACE;
   if ((ns > 1) && !(min_o >= cut))
   {
-    int   fg_hits = 0;
-    int   bg_s = best_s;
-    float bg_o = 0.0f;
-    for (int s = 0; s < ns; s++)
-    {
-      const size_t si = base + (size_t)s;
-      if (tbuf[si] < 0)
-      {
-        continue;
-      }
-      const float oo = obuf[si];
-      if (oo >= cut)
-      {
-        fg_hits++;
-      }
-      else if (oo > bg_o)
-      {
-        bg_o = oo;
-        bg_s = s;
-      }
-      else
-      {
-        /* A farther sample behind the farther surface's nearest: not it. */
-      }
-    }
-    if (((fg_hits * 3) < any_hits) && (any_hits > fg_hits))
-    {
-      rep_s = bg_s;
-    }
+    rep_s = rf_rep_behind(best_s, ns, base, tbuf, obuf, cut, any_hits);
   }
   return rep_s;
 }
@@ -346,6 +345,29 @@ static void rf_resolve_hits(size_t base, int ns, const double *restrict rw, int 
   }
 }
 
+/* Pixel `pix`'s hits resolved into `(out_depth, out_rgba)`: false, nothing laid, where none of them is on the mesh. */
+static bool rf_resolved(size_t pix, int ns, const double *restrict rw, int nverts,
+                        const int32_t *restrict idx, const uint32_t *restrict materials,
+                        const double *restrict uv, const double *restrict vbuf,
+                        const float *restrict obuf, const int32_t *restrict tbuf,
+                        const float *restrict bbuf, const double *restrict key3,
+                        const double *restrict fill3, const double *restrict half3,
+                        const double *restrict pal12, double *restrict out_depth,
+                        uint8_t *restrict out_rgba)
+{
+  const size_t base = pix * (size_t)ns;
+  rf_accum_t   acc = {0, -1, 0.0f, INFINITY, 0.0, 0.0, 0.0, 0.0, {0}};
+
+  rf_resolve_hits(base, ns, rw, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3, pal12, &acc);
+  if (acc.any_hits > 0)
+  {
+    const int rep_s = rf_rep_sample(tbuf, obuf, base, ns, acc.any_hits, acc.best_s, acc.best_o, acc.min_o);
+    rf_put(pix, base, ns, acc.any_hits, rep_s, acc.h_arr, acc.sum_r, acc.sum_g, acc.sum_b, acc.sum_w, obuf,
+           out_depth, out_rgba);
+  }
+  return acc.any_hits > 0;
+}
+
 /** Resolve pixel `pix`'s FSAA sample hits into `(out_depth, out_rgba)`. */
 void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int nverts,
                       const int32_t *restrict idx, const uint32_t *restrict materials,
@@ -356,24 +378,9 @@ void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int nverts,
                       const double *restrict pal12, double *restrict out_depth,
                       uint8_t *restrict out_rgba)
 {
-  const size_t base = pix * (size_t)ns;
-  bool         empty = rf_bare(tbuf, base, ns);
-  if (!empty)
-  {
-    rf_accum_t acc = {0, -1, 0.0f, INFINITY, 0.0, 0.0, 0.0, 0.0, {0}};
-    rf_resolve_hits(base, ns, rw, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3, pal12, &acc);
-    if (acc.any_hits > 0)
-    {
-      const int rep_s = rf_rep_sample(tbuf, obuf, base, ns, acc.any_hits, acc.best_s, acc.best_o, acc.min_o);
-      rf_put(pix, base, ns, acc.any_hits, rep_s, acc.h_arr, acc.sum_r, acc.sum_g, acc.sum_b, acc.sum_w, obuf,
-             out_depth, out_rgba);
-    }
-    else
-    {
-      empty = true;
-    }
-  }
-  if (empty)
+  if (rf_bare(tbuf, pix * (size_t)ns, ns)
+      || !rf_resolved(pix, ns, rw, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3, pal12, out_depth,
+                      out_rgba))
   {
     out_depth[pix] = 0.0;
     (void)memset(&out_rgba[pix * 4u], 0, 4u);

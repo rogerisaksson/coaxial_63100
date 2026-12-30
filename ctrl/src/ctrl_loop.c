@@ -35,35 +35,32 @@ void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg)
   const float x = (l->measured == CTRL_LOOP_OMEGA) ? d->omega_hat
                   : ((l->measured == CTRL_LOOP_IQ) ? d->iq : angle_deg);
 
-  if (isnan(x) == 0)
-  {
-    const bool amps = l->command == CTRL_LOOP_IQ_REF;
-    /* A current asked is carried as far as the drive's clamp, its derate in it, and its
-       link's volts. */
-    const float raw_u = ctrl_runner_step(&l->r, l->dt, x,
-                                         amps ? fminf(d->p.i_max, drive_room(d)) : INFINITY);
-    const float u = isfinite(raw_u) ? raw_u : 0.0f;
+  const bool sees = isnan(x) == 0;
+  const bool amps = l->command == CTRL_LOOP_IQ_REF;
+  /* A current asked is carried as far as the drive's clamp, its derate in it, and its
+     link's volts. */
+  const float most = (sees && amps) ? fminf(d->p.i_max, drive_room(d)) : INFINITY;
+  const float raw_u = sees ? ctrl_runner_step(&l->r, l->dt, x, most) : 0.0f;
+  const float u = isfinite(raw_u) ? raw_u : 0.0f;
 
-    if (amps)
-    {
-      d->sp.iq_ref = u;
-    }
-    else
-    {
-      /* Written to the setpoint alone the held frame stood where the mode began. */
-      drive_set_theta_setpoint(d, u);
-    }
+  if (!sees)
+  {
+    l->blind++;
+  }
+  if (amps)
+  {
+    /* No reading, no torque: the current last asked was closed on a shaft the loop no longer sees, and stood
+       it would run the shaft away; the drive takes a zero as it takes a current asked that is not a number. */
+    d->sp.iq_ref = u;
+  }
+  else if (sees)
+  {
+    /* Written to the setpoint alone the held frame stood where the mode began. */
+    drive_set_theta_setpoint(d, u);
   }
   else
   {
-    l->blind++;
-    if (l->command == CTRL_LOOP_IQ_REF)
-    {
-      /* No reading, no torque: the current last asked was closed on a shaft the loop no longer sees, and stood
-         it would run the shaft away; the drive takes a zero as it takes a current asked that is not a number.
-         A theta's frame stands: the drive's own loop holds the rotor on it. */
-      d->sp.iq_ref = 0.0f;
-    }
+    /* A theta's frame stands: the drive's own loop holds the rotor on it. */
   }
 }
 
@@ -119,6 +116,8 @@ const char *ctrl_loop_slot(ctrl_loop_t *l, uint8_t slot, uint8_t kind, const flo
 const char *ctrl_loop_wire(ctrl_loop_t *l, float ts, uint8_t measured, uint8_t command,
                            uint16_t hz)
 {
+  const bool timed = (hz != 0U) && (ts > 0.0f);
+  const float periods = timed ? (1.0f / (ts * (float)hz)) : 0.0f;
   const char *why = NULL;
 
   if (l->running)
@@ -133,26 +132,21 @@ const char *ctrl_loop_wire(ctrl_loop_t *l, float ts, uint8_t measured, uint8_t c
   {
     why = "command is 0 theta rad, 1 iq_ref A";
   }
-  else if ((hz == 0U) || !(ts > 0.0f))
+  else if (!timed)
   {
     why = "hz is 1 up to the PWM rate, and the drive needs its period first";
   }
+  else if (periods < 0.5f)
+  {
+    why = "hz is past the PWM rate";
+  }
   else
   {
-    const float periods = 1.0f / (ts * (float)hz);
-
-    if (periods < 0.5f)
-    {
-      why = "hz is past the PWM rate";
-    }
-    else
-    {
-      l->divider = (uint16_t)lrintf(fminf(fmaxf(periods, 1.0f), DIVIDER_MAX));
-      l->dt = (float)l->divider * ts;
-      l->measured = measured;
-      l->command = command;
-      l->wired = true;
-    }
+    l->divider = (uint16_t)lrintf(fminf(fmaxf(periods, 1.0f), DIVIDER_MAX));
+    l->dt = (float)l->divider * ts;
+    l->measured = measured;
+    l->command = command;
+    l->wired = true;
   }
   return why;
 }
@@ -181,12 +175,9 @@ const char *ctrl_loop_run(ctrl_loop_t *l, drive_t *d, bool on)
 
   if (!on)
   {
-    if (l->running && (l->command == CTRL_LOOP_IQ_REF))
-    {
-      /* The current it asked goes with it, as a blind loop's does: stood, it would run the shaft away with no loop
-         closed on it. A theta's frame stands. */
-      d->sp.iq_ref = 0.0f;
-    }
+    /* The current it asked goes with it, as a blind loop's does: stood, it would run the shaft away with no loop
+       closed on it. A theta's frame stands. */
+    d->sp.iq_ref = (l->running && (l->command == CTRL_LOOP_IQ_REF)) ? 0.0f : d->sp.iq_ref;
     l->running = false;
   }
   else if (!l->wired)

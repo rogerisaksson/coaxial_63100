@@ -72,9 +72,9 @@ def text(done=None):
     return '\n'.join(lines) + ')\n'
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     page = text()
     written(path(), page)
     print('%s: %d lines' % (path(), page.count('\n')))

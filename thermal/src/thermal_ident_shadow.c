@@ -161,6 +161,47 @@ static void propagate(thermal_ident_t *id, const thermal_cfg_t *base,
   follow_ntc(id, dt_s);
 }
 
+/** The shadow's thermistor seated on its reading, where it has one. */
+static void seat_ntc(thermal_ident_t *id, float ntc_c)
+{
+  if (!isnan(ntc_c))
+  {
+    id->shadow.ntc = ntc_c;
+    id->seated[0] = true;
+    id->seat_reading[0] = ntc_c;
+  }
+}
+
+/** Die `node`, the seat `seat`'s, and the patch under it seated on its reading, where it has one; `rate` its own K/s. */
+static void seat_die(thermal_ident_t *id, const thermal_cfg_t *base, const thermal_power_t *p, thermal_node_t node,
+                     int seat, float reading, float rate)
+{
+  thermal_t *sh = &id->shadow;
+  const bool read = !isnan(reading);
+  const int edge = thermal_sink_edge(node);
+  const float at = reading - (p->watt[node] * sh->cfg.rth_die[node]);
+
+  if (read)
+  {
+    sh->t[node] = at;
+    id->seated[seat] = true;
+    id->seat_reading[seat] = reading;
+  }
+  if (read && (edge >= 0))
+  {
+    const thermal_node_t patch = (thermal_node_t)thermal_edge(edge).b;
+    /* The observer's own algebra for the patch under a die, lag term
+       included: node - P R + C R dT/dt (thermal.c, anchor_die). */
+    const float per_r = -p->watt[node] + (sh->cfg.capacity[node] * rate);
+
+    sh->t[patch] = at + (per_r * sh->cfg.r_edge[edge]);
+    /* The seat itself depends on the spread: the patch is placed the die's
+       watts through a scaled edge below the node, so a sample judged from
+       here already owes that much to the scale. */
+    id->s[THERMAL_IDENT_SPREAD][patch] = per_r * base->r_edge[edge];
+  }
+}
+
 /** Seat the shadow on the observer and forget the sensitivities: the next
     innovation is a prediction error from here. */
 void thermal_ident_reseat(thermal_ident_t *id, const thermal_t *th,
@@ -182,43 +223,10 @@ void thermal_ident_reseat(thermal_ident_t *id, const thermal_t *th,
   }
   if ((seen != NULL) && (p != NULL))
   {
-    static const thermal_node_t DIES[2] = { THERMAL_MCU, THERMAL_AFE };
-    thermal_t *sh = &id->shadow;
-    const float readings[2] = { seen->mcu_c, seen->afe_c };
-
-    if (!isnan(seen->ntc_c))
-    {
-      sh->ntc = seen->ntc_c;
-      id->seated[0] = true;
-      id->seat_reading[0] = seen->ntc_c;
-    }
-    for (int d = 0; d < 2; d++)
-    {
-      if (isnan(readings[d]) != 0)
-      {
-        continue;
-      }
-      const thermal_node_t node = DIES[d];
-      const int edge = thermal_sink_edge(node);
-      const float at = readings[d] - (p->watt[node] * sh->cfg.rth_die[node]);
-
-      sh->t[node] = at;
-      if (edge >= 0)
-      {
-        const thermal_node_t patch = (thermal_node_t)thermal_edge(edge).b;
-        /* The observer's own algebra for the patch under a die, lag term
-           included: node - P R + C R dT/dt (thermal.c, anchor_die). */
-        const float per_r = -p->watt[node] + (sh->cfg.capacity[node] * f0[node]);
-
-        sh->t[patch] = at + (per_r * sh->cfg.r_edge[edge]);
-        /* The seat itself depends on the spread: the patch is placed the die's
-           watts through a scaled edge below the node, so a sample judged from
-           here already owes that much to the scale. */
-        id->s[THERMAL_IDENT_SPREAD][patch] = per_r * base->r_edge[edge];
-      }
-      id->seated[1 + d] = true;
-      id->seat_reading[1 + d] = readings[d];
-    }
+    /* the seats' order: the thermistor's, the MCU's die's, the front end's */
+    seat_ntc(id, seen->ntc_c);
+    seat_die(id, base, p, THERMAL_MCU, 1, seen->mcu_c, f0[THERMAL_MCU]);
+    seat_die(id, base, p, THERMAL_AFE, 2, seen->afe_c, f0[THERMAL_AFE]);
   }
 }
 

@@ -36,7 +36,6 @@ WALKED: dict[str, str] = {
     'terminal/ui/console_mouse.py:Mouse': 'walked_mouse_kit.py',
     'terminal/ui/console_reads.py:Reads': 'walked_held_kit.py',
     'terminal/ui/phosphor.py:_STATE[]': 'walked_phosphor_kit.py',
-    'terminal/ui/rate.py:Rate': 'walked_rate_kit.py',
     'terminal/ui/tty_out.py:Writer': 'walked_writer_kit.py',
     'terminal/ui/tty_plane.py:Plane': 'walked_plane_kit.py',
     'terminal/views/humanoid_keys.py:state[]': 'walked_choice_kit.py',

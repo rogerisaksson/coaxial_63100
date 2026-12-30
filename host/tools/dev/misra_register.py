@@ -18,7 +18,7 @@ DEVIATED = (
     (('21.15',), ('aero/src/aero*', 'se3/src/se3_bits.h', 'world/inc/world_libm.h'),
      "a float's bits read by memcpy, C11's one portable bit cast: the branch-free cores' masks (a union is 19.2, "
      'a pointer cast 11.3, signbit a flag-setting compare)'),
-    (('19.2',), ('world/src/world_sto.c',), "a float's bits read through a union in the STO chain's exp and log"),
+    (('19.2',), ('world/src/world_sto_circuit.c',), "a float's bits read through a union in the STO chain's exp and log"),
 )
 MARKED = re.compile(r'misra-deviation\(([\d.]+)\)')
 #: Findings held by other than the addon, not counted: (the rules, the lines they reach - all where None, by what)
@@ -97,20 +97,21 @@ def text_at(texts, top, path, line):
 def _aliases(texts, top, path):
     """Object-like `#define` macros from `path` and its same-folder quoted includes."""
     key = ('__def__', path)
-    if key not in texts:
-        here = os.path.dirname(path)
-        sources = [path]
-        for inc in _INCLUDE_LOCAL.findall('\n'.join(_lines(texts, top, path))):
-            cand = os.path.normpath(os.path.join(here, inc)).replace(os.sep, '/')
-            if os.path.isfile(os.path.join(top, cand)):
-                sources.append(cand)
-        macros = {}
-        for src in sources:
-            for row in _lines(texts, top, src)[1:]:
-                m = _DEFINE_ALIAS.match(row)
-                if m:
-                    macros[m.group(1)] = m.group(2).split('/*')[0].split('//')[0].strip()
-        texts[key] = macros
+    if key in texts:
+        return texts[key]
+    here = os.path.dirname(path)
+    sources = [path]
+    for inc in _INCLUDE_LOCAL.findall('\n'.join(_lines(texts, top, path))):
+        cand = os.path.normpath(os.path.join(here, inc)).replace(os.sep, '/')
+        if os.path.isfile(os.path.join(top, cand)):
+            sources.append(cand)
+    macros = {}
+    for src in sources:
+        for row in _lines(texts, top, src)[1:]:
+            m = _DEFINE_ALIAS.match(row)
+            if m:
+                macros[m.group(1)] = m.group(2).split('/*')[0].split('//')[0].strip()
+    texts[key] = macros
     return texts[key]
 
 
@@ -166,10 +167,11 @@ def held(key, texts, top):
     if key[2] == '8.9' and _file_scope_taken(texts, top, key[0], key[1]):
         return True
     for rules, lines, _why in HELD:
-        if key[2] in rules:
-            probe = _expanded_11_4(texts, top, key[0], text) if key[2] == '11.4' else text
-            if lines is None or lines.search(probe):
-                return True
+        if key[2] not in rules:
+            continue
+        probe = _expanded_11_4(texts, top, key[0], text) if key[2] == '11.4' else text
+        if lines is None or lines.search(probe):
+            return True
     return False
 
 

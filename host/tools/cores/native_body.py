@@ -23,7 +23,7 @@ from machine import blas
 from machine.body import cables, drives
 from machine.body.figure import JOINTS
 from machine.senses import edge
-from tools.cores import native, sil_bus, sil_imu, sil_master, sil_node, sil_plane
+from tools.cores import native, native_library, sil_bus, sil_imu, sil_master, sil_node, sil_plane
 
 _SIL = sil_node.SIL
 #: The robot's attitude's report interval, s: the BNO085's rotation vector and gyroscope at their fastest, 400 Hz
@@ -54,7 +54,7 @@ class NativeBody:
     """All driven joints of a `physics.World` backed by live `native://` boards on five buses, each a process."""
 
     def __init__(self, world):
-        native.ensure()
+        native_library.ensure()
         vdc = float(world.link['v'])
         self.pairs = [(int(p), int(r)) for p, r in world.pairs]
         self.pair_by = {p: (p, r, 0) for p, r in self.pairs}

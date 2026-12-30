@@ -265,6 +265,7 @@ typedef struct
   float ts_active;              /**< active PWM period T_sw = 1 / f_sw, s */
   float v_mod_scale;            /**< active voltage circle-to-hexagon modulation factor in [1, 2] */
   float i_max_dyn;              /**< continuous inverse-predicted current bound I_max(Delta_t), A */
+  float g_th[DRIVE_TJ_NODES];   /**< the Cauer resistances' reciprocals, W/K, laid once (drive_thermal_lay) */
 } drive_thermal_state_t;
 
 /** The whole controller. Owned by the caller; drive_init fills it. */
@@ -359,6 +360,9 @@ void drive_thermal_defaults(drive_thermal_params_t *tp, float ts);
 
 /** Initialize the junction thermal observer anchored to `t_pcb` (deg C). */
 void drive_thermal_init(drive_t *d, float t_pcb);
+
+/** What the step reads of the fixed parameters laid: after `tp.r_th` is set, and by drive_thermal_init. */
+void drive_thermal_lay(drive_t *d);
 
 /** Anchor the slowest Cauer node boundary to sampled PCB temperature `t_ntc` (deg C). */
 void drive_set_pcb_temp(drive_t *d, float t_ntc);

@@ -4,17 +4,13 @@
 #endif
 
 #include "world_drive.h"
+#include "world_worker.h"
 #include "board_units.h"
 
 #include <math.h>
 #include <string.h>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <pthread.h>
-#include <sched.h>
+#ifndef _WIN32
 #include <unistd.h>
 #endif
 
@@ -98,56 +94,64 @@ static bool open_period(drive_t *d, bool moe, drive_out_t *out)
   return trip;
 }
 
+#define TURN_OF_A_GAP 3.0f   /* rad: past what a period turns the rotor, a gap's or a wrap's */
+
+/** One period of drive `b`, its loop, its law and its model, and what its shaft turned: whether it tripped. */
+static bool one_period(world_drive_t *b, bool moe, bool closed, drive_out_t *out)
+{
+  drive_t *d = &b->law;
+
+  if (!b->unsampled && ctrl_loop_due(&b->loop))
+  {
+    ctrl_loop_step(&b->loop, d, shaft_deg(b));
+  }
+  const bool  trip = closed ? drive_step_virtual(d, out) : open_period(d, moe, out);
+  const float went = d->model.theta - b->theta_was;
+  /* A period turns the rotor a fraction of a turn: the rest of a gap is its wrap. */
+  const float turned = (fabsf(went) > TURN_OF_A_GAP) ? (went - (TWO_PI_F * nearbyintf(went / TWO_PI_F))) : went;
+  const float shaft_turned = turned / d->model.p.pole_pairs;
+
+  b->shaft += (double)shaft_turned;
+  b->theta_was = d->model.theta;
+  if (out->driven)
+  {
+    for (int p = 0; p < (int)DRIVE_PHASES; p++)
+    {
+      const double amps = (double)d->model.i_abc[p];
+
+      b->squares[p] += amps * amps;
+      b->linked += (double)out->duty[p] * amps;
+    }
+    b->counted++;
+  }
+  return trip;
+}
+
+/** `periods` periods of drive `b`: how many of them tripped. */
+static uint32_t periods_run(world_drive_t *b, uint32_t periods, bool moe, bool supplied)
+{
+  const bool  closed = (moe && supplied) || (b->law.source == DRIVE_SOURCE_MODEL);
+  drive_out_t out = { { 0.0f, 0.0f, 0.0f }, false };
+  uint32_t    tripped = 0U;
+
+  for (uint32_t k = 0U; k < periods; k++)
+  {
+    tripped += one_period(b, moe, closed, &out) ? 1U : 0U;
+  }
+  if (periods > 0U)
+  {
+    (void)memcpy(b->duty, out.duty, sizeof(b->duty));
+    b->driven = out.driven;
+  }
+  b->trips += tripped;
+  return tripped;
+}
+
 uint32_t world_drive_run(int i, uint32_t periods, bool moe, bool supplied)
 {
   world_drive_t *b = at(i);
-  uint32_t tripped = 0U;
 
-  if (b != NULL)
-  {
-    drive_t *d = &b->law;
-    const bool closed = (moe && supplied) || (d->source == DRIVE_SOURCE_MODEL);
-    drive_out_t out = { { 0.0f, 0.0f, 0.0f }, false };
-
-    for (uint32_t k = 0U; k < periods; k++)
-    {
-      if (!b->unsampled && ctrl_loop_due(&b->loop))
-      {
-        ctrl_loop_step(&b->loop, d, shaft_deg(b));
-      }
-      const bool trip = closed ? drive_step_virtual(d, &out) : open_period(d, moe, &out);
-      float turned = d->model.theta - b->theta_was;
-
-      /* A period turns the rotor a fraction of a turn: the rest of a gap is its wrap. */
-      if (fabsf(turned) > 3.0f)
-      {
-        turned -= TWO_PI_F * nearbyintf(turned / TWO_PI_F);
-      }
-      const float shaft_turned = turned / d->model.p.pole_pairs;
-
-      b->shaft += (double)shaft_turned;
-      b->theta_was = d->model.theta;
-      tripped += trip ? 1U : 0U;
-      if (out.driven)
-      {
-        for (int p = 0; p < (int)DRIVE_PHASES; p++)
-        {
-          const double amps = (double)d->model.i_abc[p];
-
-          b->squares[p] += amps * amps;
-          b->linked += (double)out.duty[p] * amps;
-        }
-        b->counted++;
-      }
-    }
-    if (periods > 0U)
-    {
-      (void)memcpy(b->duty, out.duty, sizeof(b->duty));
-      b->driven = out.driven;
-    }
-    b->trips += tripped;
-  }
-  return tripped;
+  return (b != NULL) ? periods_run(b, periods, moe, supplied) : 0U;
 }
 
 int world_drive_read(int i, double *out)
@@ -233,6 +237,23 @@ int world_drive_loop_read(int i, double *out)
   return n;
 }
 
+/** The loop asked for `speed`, where another than it holds or waits for: half of the way, then the whole, a row each. */
+static void speed_asked(world_drive_t *b, float speed)
+{
+  const bool waits = !b->loop.r.playing && (b->loop.r.tail != b->loop.r.head);
+
+  b->speed_ask = waits ? b->loop.r.row_setpoint[(b->loop.r.head + CTRL_ROWS - 1U) % CTRL_ROWS] : b->speed_ask;
+  if ((speed >= 0.0f) && (speed != b->speed_ask))
+  {
+    const float was = (b->speed_ask >= 0.0f) ? b->speed_ask : speed;
+    const float sp[2] = { was + (0.5f * (speed - was)), speed };
+    const uint16_t ms[2] = { 1U, 1U };
+
+    (void)ctrl_loop_rows(&b->loop, ms, sp, 2U);
+    b->speed_ask = speed;
+  }
+}
+
 uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, float speed, double *out)
 {
   world_drive_t *b = at(i);
@@ -240,35 +261,32 @@ uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, floa
 
   if (b != NULL)
   {
-    if (!b->loop.r.playing && (b->loop.r.tail != b->loop.r.head))
-    {
-      b->speed_ask = b->loop.r.row_setpoint[(b->loop.r.head + CTRL_ROWS - 1U) % CTRL_ROWS];
-    }
-    if ((speed >= 0.0f) && (speed != b->speed_ask))
-    {
-      const float was = (b->speed_ask >= 0.0f) ? b->speed_ask : speed;
-      const float sp[2] = { was + (0.5f * (speed - was)), speed };
-      const uint16_t ms[2] = { 1U, 1U };
-
-      (void)ctrl_loop_rows(&b->loop, ms, sp, 2U);
-      b->speed_ask = speed;
-    }
-    tripped = world_drive_run(i, periods, moe, supplied);
-    if (out != NULL)
-    {
-      out[0] = (double)b->law.model.omega;
-      out[1] = (double)b->law.omega_hat;
-      out[2] = (double)b->law.model.id;
-      out[3] = (double)b->law.model.iq;
-      out[4] = (double)b->law.fault;
-    }
+    speed_asked(b, speed);
+    tripped = periods_run(b, periods, moe, supplied);
+  }
+  if ((b != NULL) && (out != NULL))
+  {
+    out[0] = (double)b->law.model.omega;
+    out[1] = (double)b->law.omega_hat;
+    out[2] = (double)b->law.model.id;
+    out[3] = (double)b->law.model.iq;
+    out[4] = (double)b->law.fault;
   }
   return tripped;
 }
 
 #define WORLD_DRIVE_WORKERS 3
-#define DRIVE_SPIN_AWAKE    16384
-#define DRIVE_SPIN_JOIN     8192
+#define WORLD_DRIVE_TOLD    5      /* a pass's words of a drive (`world_drive_pass`) */
+
+/* How long each side of a hand-over stays awake before it sleeps: spinning on Windows, where a wake is dearer than a pass;
+   elsewhere the asking side alone, its core yielded. */
+#ifdef _WIN32
+#define DRIVE_SPIN_AWAKE 16384
+#define DRIVE_SPIN_JOIN  8192
+#else
+#define DRIVE_SPIN_AWAKE 0
+#define DRIVE_SPIN_JOIN  WORKER_YIELDS
+#endif
 
 typedef struct
 {
@@ -279,73 +297,29 @@ typedef struct
   float    speed;
   double  *out;
   uint32_t tripped;
-  int      started;
-  int      multi;
-  int      parked;
-  int      state;
-#ifdef _WIN32
-  HANDLE asked;
-  HANDLE done;
-#else
-  pthread_mutex_t lock;
-  pthread_cond_t  turn;
-  pthread_cond_t  done;
-#endif
+  worker_t worker;
 } drive_worker_t;
 
 static drive_worker_t workers[WORLD_DRIVE_WORKERS];
 
-#ifdef _WIN32
-static DWORD WINAPI drive_worker_loop(LPVOID arg)
+static worker_end_t WORKER_CALL drive_worker_loop(void *arg)
 {
   /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
   drive_worker_t *w = (drive_worker_t *)arg;
 
-  while (w->started != 0)
+  while (w->worker.started != WORKER_UNTRIED)
   {
-    int st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-
-    if ((w->multi != 0) && (st != 1) && (st != 3))
+    if (!worker_woken(&w->worker, DRIVE_SPIN_AWAKE))
     {
-      for (int spin = 0; spin < DRIVE_SPIN_AWAKE; spin++)
-      {
-        YieldProcessor();
-        st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-        if ((st == 1) || (st == 3))
-        {
-          break;
-        }
-      }
-    }
-    if ((st != 1) && (st != 3))
-    {
-      __atomic_store_n(&w->parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&w->state, __ATOMIC_SEQ_CST);
-      if ((st != 1) && (st != 3))
-      {
-        (void)WaitForSingleObject(w->asked, INFINITE);
-      }
-      __atomic_store_n(&w->parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-      if ((st != 1) && (st != 3))
-      {
-        continue;
-      }
+      continue;
     }
     w->tripped = world_drive_pass(w->slot, w->periods, w->moe, w->supplied, w->speed, w->out);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&w->state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        __atomic_store_n(&w->state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(w->done);
-      }
-    }
+    worker_answered(&w->worker);
   }
-  return 0;
+  return (worker_end_t)0;
 }
 
+#ifdef _WIN32
 /* A core's processors, beside each other in a mask: two on x86-64, one on Arm. */
 #if defined(__aarch64__) || defined(_M_ARM64)
 #define CORE_WIDE 1U
@@ -387,6 +361,20 @@ static DWORD_PTR neighbour_mask(void)
   }
   return rest;
 }
+
+/* Worker `idx` begun on the processors beside the asking thread's core, where those are cores enough: whether it was. */
+static bool drive_worker_begun(drive_worker_t *w, int idx)
+{
+  const DWORD_PTR rest = neighbour_mask();
+  const bool      begun = (count_cores(rest) > idx) && worker_begun(&w->worker);
+
+  if (begun)
+  {
+    (void)SetThreadAffinityMask(w->worker.thread, rest);
+    worker_loosed(&w->worker);
+  }
+  return begun;
+}
 #else
 static int posix_extra_cpus(void)
 {
@@ -412,171 +400,38 @@ static int posix_extra_cpus(void)
   return extra;
 }
 
-static int drive_fork; /* the host's fork told of the workers: 0 not asked, 2 asking, 1 told, -1 refused */
+static int drive_fork; /* the host's fork told of the workers (worker_fork_told) */
 
-/* In a forked child, the forking thread its only one: the workers as never started. Words of this file stored - no
-   lock taken, nothing waited on. */
+/* In a forked child, the forking thread its only one: the workers as never started. */
 static void drive_forked(void)
 {
   for (int idx = 0; idx < WORLD_DRIVE_WORKERS; idx++)
   {
-    workers[idx].started = 0;
-    workers[idx].state = 0;
+    worker_forgotten(&workers[idx].worker);
   }
-  drive_fork = 1;
+  drive_fork = WORKER_FORK_TOLD;
 }
 
-/* Whether a fork leaves its child the workers never started (`drive_forked`): asked of the host once and never
-   waited on. */
-static int drive_fork_told(void)
+/* Worker `idx` begun where the host has a processor to spare for it and its fork is told of it: whether it was. */
+static bool drive_worker_begun(drive_worker_t *w, int idx)
 {
-  int was = __atomic_load_n(&drive_fork, __ATOMIC_ACQUIRE);
-
-  if ((was == 0) && __atomic_compare_exchange_n(&drive_fork, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-  {
-    was = (pthread_atfork(NULL, NULL, drive_forked) == 0) ? 1 : -1;
-    __atomic_store_n(&drive_fork, was, __ATOMIC_RELEASE);
-  }
-  return was == 1;
-}
-
-/* A worker's lock, its two conditions and its thread made: 1, or 0 where the host refused one - those made before
-   it unmade, none of them used yet. */
-static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *),
-                       void *arg)
-{
-  pthread_t thread;
-  int       made = 0;
-
-  if (pthread_mutex_init(lock, NULL) == 0)
-  {
-    if (pthread_cond_init(turn, NULL) == 0)
-    {
-      if (pthread_cond_init(done, NULL) == 0)
-      {
-        if (pthread_create(&thread, NULL, loop, arg) == 0)
-        {
-          (void)pthread_detach(thread);
-          made = 1;
-        }
-        else
-        {
-          (void)pthread_cond_destroy(done);
-        }
-      }
-      if (made == 0)
-      {
-        (void)pthread_cond_destroy(turn);
-      }
-    }
-    if (made == 0)
-    {
-      (void)pthread_mutex_destroy(lock);
-    }
-  }
-  return made;
-}
-
-static void *drive_worker_loop(void *arg)
-{
-  /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
-  drive_worker_t *w = (drive_worker_t *)arg;
-
-  while (w->started != 0)
-  {
-    (void)pthread_mutex_lock(&w->lock);
-    while ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 1)
-           && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 3))
-    {
-      (void)pthread_cond_wait(&w->turn, &w->lock);
-    }
-    (void)pthread_mutex_unlock(&w->lock);
-    w->tripped = world_drive_pass(w->slot, w->periods, w->moe, w->supplied, w->speed, w->out);
-    {
-      int expected = 1;
-
-      if (!__atomic_compare_exchange_n(&w->state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        (void)pthread_mutex_lock(&w->lock);
-        __atomic_store_n(&w->state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&w->done);
-        (void)pthread_mutex_unlock(&w->lock);
-      }
-    }
-  }
-  return NULL;
+  return (idx < posix_extra_cpus()) && worker_fork_told(&drive_fork, drive_forked)
+         && worker_begun(&w->worker);
 }
 #endif
 
-static void start_drive_worker(drive_worker_t *w, int idx)
-{
-#ifdef _WIN32
-  const DWORD_PTR rest = neighbour_mask();
-
-  if (count_cores(rest) <= idx)
-  {
-    w->started = -1;
-  }
-  else
-  {
-    HANDLE thread = NULL;
-
-    w->multi = 1;
-    w->parked = 1;
-    w->state = 0;
-    w->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-    w->done = CreateEventA(NULL, FALSE, FALSE, NULL);
-    w->started = 1;
-    if ((w->asked != NULL) && (w->done != NULL))
-    {
-      thread = CreateThread(NULL, 0U, drive_worker_loop, w, 0U, NULL);
-    }
-    if (thread == NULL)
-    {
-      if (w->asked != NULL)
-      {
-        (void)CloseHandle(w->asked);
-        w->asked = NULL;
-      }
-      if (w->done != NULL)
-      {
-        (void)CloseHandle(w->done);
-        w->done = NULL;
-      }
-      w->started = -1;
-    }
-    else
-    {
-      (void)SetThreadAffinityMask(thread, rest);
-      (void)CloseHandle(thread);
-    }
-  }
-#else
-  if ((idx >= posix_extra_cpus()) || !drive_fork_told())
-  {
-    w->started = -1;
-  }
-  else
-  {
-    w->multi = 1;
-    w->started = 1;
-    if (!thread_made(&w->lock, &w->turn, &w->done, drive_worker_loop, w))
-    {
-      w->started = -1;
-    }
-  }
-#endif
-}
-
-static int ensure_drive_worker(int idx)
+/* Whether worker `idx` runs: begun at its first asking, never tried again where that fails. */
+static bool drive_worker_ready(int idx)
 {
   drive_worker_t *w = &workers[idx];
 
-  if (w->started == 0)
+  w->worker.loop = drive_worker_loop;
+  w->worker.arg = w;
+  if ((w->worker.started == WORKER_UNTRIED) && !drive_worker_begun(w, idx))
   {
-    start_drive_worker(w, idx);
+    w->worker.started = WORKER_REFUSED;
   }
-  return w->started == 1;
+  return w->worker.started == WORKER_RUNS;
 }
 
 static void wake_drive_worker(drive_worker_t *w, int slot, uint32_t periods, bool moe,
@@ -588,64 +443,7 @@ static void wake_drive_worker(drive_worker_t *w, int slot, uint32_t periods, boo
   w->supplied = supplied;
   w->speed = speed;
   w->out = out;
-#ifdef _WIN32
-  __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
-  if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
-  {
-    (void)SetEvent(w->asked);
-  }
-#else
-  (void)pthread_mutex_lock(&w->lock);
-  __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
-  (void)pthread_cond_signal(&w->turn);
-  (void)pthread_mutex_unlock(&w->lock);
-#endif
-}
-
-static void join_drive_worker(drive_worker_t *w)
-{
-#ifdef _WIN32
-  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-  {
-    int expected = 1;
-
-    if (w->multi != 0)
-    {
-      for (int spin = 0; (spin < DRIVE_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        YieldProcessor();
-      }
-    }
-    if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-        && __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-    {
-      (void)WaitForSingleObject(w->done, INFINITE);
-    }
-  }
-#else
-  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-  {
-    for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-    {
-      (void)sched_yield();
-    }
-    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      int expected = 1;
-
-      (void)pthread_mutex_lock(&w->lock);
-      if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-        {
-          (void)pthread_cond_wait(&w->done, &w->lock);
-        }
-      }
-      (void)pthread_mutex_unlock(&w->lock);
-    }
-  }
-#endif
-  __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
+  worker_ask(&w->worker);
 }
 
 /** Whether `count` slots are a parallel pass's: two or more, a worker each past the first, none twice. */
@@ -666,58 +464,53 @@ static bool slots_apart(const int *slots, int count)
   return distinct;
 }
 
-void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
+/* Where drive `r` of `drives` tells its words: NULL where nobody asked for them. */
+static double *told_at(const world_drives_t *drives, int r)
 {
-  const int *const     slots = drives->slots;
-  const uint8_t *const moe = drives->moe;
-  const uint8_t *const supplied = drives->supplied;
-  const float *const   speeds = drives->speeds;
-  double *const        out = drives->out;
-  uint32_t *const      tripped = drives->tripped;
-  const bool           distinct = slots_apart(slots, count);
+  return (drives->out != NULL) ? &drives->out[WORLD_DRIVE_TOLD * r] : NULL;
+}
 
-  int launched = 0;
-
-  if (count > 0)
+/* Drive `r` of `drives` tripped `n` times this pass. */
+static void trips_told(const world_drives_t *drives, int r, uint32_t n)
+{
+  if (drives->tripped != NULL)
   {
-    /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
-    for (int r = 1; distinct && (r < count); r++)
-    {
-      if (ensure_drive_worker(r - 1) == 0)
-      {
-        break;
-      }
-      wake_drive_worker(&workers[r - 1], slots[r], periods, moe[r] != 0U, supplied[r] != 0U, speeds[r],
-                        (out != NULL) ? &out[5 * r] : NULL);
-      launched++;
-    }
-    const uint32_t tr0 = world_drive_pass(slots[0], periods, moe[0] != 0U, supplied[0] != 0U,
-                                          speeds[0], out);
-
-    if (tripped != NULL)
-    {
-      tripped[0] = tr0;
-    }
-    for (int r = 1 + launched; r < count; r++)
-    {
-      const uint32_t tr = world_drive_pass(slots[r], periods, moe[r] != 0U, supplied[r] != 0U,
-                                           speeds[r], (out != NULL) ? &out[5 * r] : NULL);
-
-      if (tripped != NULL)
-      {
-        tripped[r] = tr;
-      }
-    }
-    for (int idx = 0; idx < launched; idx++)
-    {
-      drive_worker_t *w = &workers[idx];
-
-      join_drive_worker(w);
-      if (tripped != NULL)
-      {
-        tripped[idx + 1] = w->tripped;
-      }
-    }
+    drives->tripped[r] = n;
   }
 }
 
+/* Drive `r` of `drives` passed here, by the thread that asks. */
+static void passed_here(const world_drives_t *drives, int r, uint32_t periods)
+{
+  trips_told(drives, r, world_drive_pass(drives->slots[r], periods, drives->moe[r] != 0U, drives->supplied[r] != 0U,
+                                         drives->speeds[r], told_at(drives, r)));
+}
+
+void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
+{
+  /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
+  const int apart = slots_apart(drives->slots, count) ? (count - 1) : 0;
+  int       launched = 0;
+
+  while ((launched < apart) && drive_worker_ready(launched))
+  {
+    const int r = launched + 1;
+
+    wake_drive_worker(&workers[launched], drives->slots[r], periods, drives->moe[r] != 0U, drives->supplied[r] != 0U,
+                      drives->speeds[r], told_at(drives, r));
+    launched++;
+  }
+  if (count > 0)
+  {
+    passed_here(drives, 0, periods);
+  }
+  for (int r = 1 + launched; r < count; r++)
+  {
+    passed_here(drives, r, periods);
+  }
+  for (int idx = 0; idx < launched; idx++)
+  {
+    worker_join(&workers[idx].worker, DRIVE_SPIN_JOIN);
+    trips_told(drives, idx + 1, workers[idx].tripped);
+  }
+}

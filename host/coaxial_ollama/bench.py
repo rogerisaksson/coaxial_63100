@@ -287,14 +287,15 @@ def settled(args, tags):
     """(the model asked for or this machine's own, its layers on the card) as the daemon's `tags` name it, pulled where
     they do not; no model where that fails."""
     model, layers = args.model, None
-    if not model:
-        choice = chosen(args)
-        model, layers = choice['model'], choice['num_gpu']
-        host = choice['host'] or {}
-        if host:
-            say('ok', 'this machine', '%s cores, %.0f GB RAM, %.0f GB VRAM'
-                % (host.get('cores'), host.get('ram_gb', 0), host.get('vram_gb', 0)))
-        say('ok', 'model choice', '%s  (%s)' % (model, choice['why']))
+    if model:
+        return resolved(model, named(tags)) or pulled(model), layers
+    choice = chosen(args)
+    model, layers = choice['model'], choice['num_gpu']
+    host = choice['host'] or {}
+    if host:
+        say('ok', 'this machine', '%s cores, %.0f GB RAM, %.0f GB VRAM'
+            % (host.get('cores'), host.get('ram_gb', 0), host.get('vram_gb', 0)))
+    say('ok', 'model choice', '%s  (%s)' % (model, choice['why']))
     return resolved(model, named(tags)) or pulled(model), layers
 
 

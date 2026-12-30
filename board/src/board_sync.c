@@ -120,52 +120,49 @@ bool Board_SyncReady(void)
 /** The codes a phase's slope is taken over: half the span. */
 #define SLOPE_CODES 32768
 
+#define SYNC_LEGS 3U
+
+/** The legs' sums since they were last taken, and how many periods they are over. Taken and reset under one disabled
+    interrupt, as `Board_SyncLatest` copies the triple: a reader that caught the sum from one period and the count from
+    the next would divide by the wrong number. */
+static uint32_t squares_taken(int64_t sq[SYNC_LEGS], int64_t sum[SYNC_LEGS])
+{
+  const uint32_t masked = Board_IrqHold();
+  const uint32_t n = s.squares;
+
+  for (uint8_t leg = 0U; leg < SYNC_LEGS; leg++)
+  {
+    sq[leg] = s.sq[leg];
+    sum[leg] = s.sum[leg];
+    s.sq[leg] = 0;
+    s.sum[leg] = 0;
+  }
+  s.squares = 0U;
+  Board_IrqRelease(masked);
+  return n;
+}
+
 bool Board_SyncMeanSquare(float *out)
 {
-  int64_t  sq[3];
-  int64_t  sum[3];
-  uint32_t n;
-  bool     taken = false;
+  int64_t        sq[SYNC_LEGS] = { 0 };
+  int64_t        sum[SYNC_LEGS] = { 0 };
+  const uint32_t n = (out != NULL) ? squares_taken(sq, sum) : 0U;
+  const uint8_t  legs = (n != 0U) ? SYNC_LEGS : 0U;
 
-  if (out != NULL)
+  /* The affine conversion undone once, not per sample; its slope over half the span, where
+     the record's integer gain trim is whole - over one code it truncated to nothing and the
+     trim never reached the mean square (FINDINGS). */
+  for (uint8_t leg = 0U; leg < legs; leg++)
   {
-    /* Taken and reset under one disabled interrupt, as `Board_SyncLatest`
-       copies the triple: a reader that caught the sum from one period and the
-       count from the next would divide by the wrong number. */
-    const uint32_t masked = Board_IrqHold();
-    for (uint8_t leg = 0U; leg < 3U; leg++)
-    {
-      sq[leg] = s.sq[leg];
-      sum[leg] = s.sum[leg];
-      s.sq[leg] = 0;
-      s.sum[leg] = 0;
-    }
-    n = s.squares;
-    s.squares = 0U;
-    Board_IrqRelease(masked);
+    const float k = Board_PhaseAmps(leg, 0);
+    const float g = (Board_PhaseAmps(leg, SLOPE_CODES) - k) / (float)SLOPE_CODES;
+    const float mean_sq = (float)((double)sq[leg] / (double)n);
+    const float mean_c = (float)((double)sum[leg] / (double)n);
+    const float amps_sq = (g * g * mean_sq) + (2.0f * g * k * mean_c) + (k * k);
 
-    /* The affine conversion undone once, not per sample; its slope over half the span, where
-       the record's integer gain trim is whole - over one code it truncated to nothing and the
-       trim never reached the mean square (FINDINGS). */
-    if (n != 0U)
-    {
-      for (uint8_t leg = 0U; leg < 3U; leg++)
-      {
-        const float k = Board_PhaseAmps(leg, 0);
-        const float g = (Board_PhaseAmps(leg, SLOPE_CODES) - k) / (float)SLOPE_CODES;
-        const float mean_sq = (float)((double)sq[leg] / (double)n);
-        const float mean_c = (float)((double)sum[leg] / (double)n);
-
-        out[leg] = (g * g * mean_sq) + (2.0f * g * k * mean_c) + (k * k);
-        if (out[leg] < 0.0f)
-        {
-          out[leg] = 0.0f;
-        }
-      }
-      taken = true;
-    }
+    out[leg] = (amps_sq < 0.0f) ? 0.0f : amps_sq;
   }
-  return taken;
+  return n != 0U;
 }
 
 void Board_SyncLatest(board_sync_sample_t *out)
@@ -251,58 +248,79 @@ static const char *scan_mode_on(ADC_HandleTypeDef *adc, const char *refusal)
   return refused;
 }
 
-/* The injected groups on their own channels, the trigger laid, the groups started: the
-   refusal, NULL where none. */
+/* The injected groups on their own channels, each its converter's ranks: whether every one configured. */
+static bool groups_laid(void)
+{
+  return SYNC_ConfigPhase(&hadc3, SYNC_U_CHANNEL, ADC_INJECTED_RANK_1, 3U,
+                          ADC_DIFFERENTIAL_ENDED)
+         && SYNC_ConfigPhase(&hadc3, SYNC_DCBUS_CHANNEL, ADC_INJECTED_RANK_2, 3U,
+                             ADC_SINGLE_ENDED)
+         && SYNC_ConfigPhase(&hadc3, SYNC_DIE_CHANNEL, ADC_INJECTED_RANK_3, 3U,
+                             ADC_SINGLE_ENDED)
+         && SYNC_ConfigPhase(&hadc1, SYNC_V_CHANNEL, ADC_INJECTED_RANK_1, 2U,
+                             ADC_DIFFERENTIAL_ENDED)
+         && SYNC_ConfigPhase(&hadc1, SYNC_NTC_CHANNEL, ADC_INJECTED_RANK_2, 2U,
+                             ADC_SINGLE_ENDED)
+         && SYNC_ConfigPhase(&hadc2, SYNC_W_CHANNEL, ADC_INJECTED_RANK_1, 1U,
+                             ADC_DIFFERENTIAL_ENDED);
+}
+
+/* The trigger laid and the groups started on it: NULL, or the reason and the latching off again. */
+static const char *groups_started(void)
+{
+  SYNC_ConfigTrigger();
+
+  s.latest.phase[SYNC_U] = 0;
+  s.latest.phase[SYNC_V] = 0;
+  s.latest.phase[SYNC_W] = 0;
+  s.latest.at = 0U;
+  s.updates = 0U;
+  s.overruns = 0U;
+
+  const bool started = (HAL_ADCEx_InjectedStart_IT(&hadc3) == HAL_OK)
+                       && (HAL_ADCEx_InjectedStart(&hadc1) == HAL_OK)
+                       && (HAL_ADCEx_InjectedStart(&hadc2) == HAL_OK);
+
+  if (started)
+  {
+    s.armed = true;
+  }
+  else
+  {
+    latching_off();
+  }
+  return started ? NULL : "an injected group would not start - disarm, check AFE_ON, "
+                          "and arm again";
+}
+
+/* The injected groups armed: the refusal, NULL where none. */
 static const char *arm_groups(void)
 {
-  const char *refused = NULL;
-
   /* The group's own channels and no meter's last one beside them. */
   hadc1.Instance->PCSEL = 0U;
   hadc2.Instance->PCSEL = 0U;
   hadc3.Instance->PCSEL = 0U;
 
-  if (!SYNC_ConfigPhase(&hadc3, SYNC_U_CHANNEL, ADC_INJECTED_RANK_1, 3U,
-                        ADC_DIFFERENTIAL_ENDED)
-      || !SYNC_ConfigPhase(&hadc3, SYNC_DCBUS_CHANNEL, ADC_INJECTED_RANK_2, 3U,
-                           ADC_SINGLE_ENDED)
-      || !SYNC_ConfigPhase(&hadc3, SYNC_DIE_CHANNEL, ADC_INJECTED_RANK_3, 3U,
-                           ADC_SINGLE_ENDED)
-      || !SYNC_ConfigPhase(&hadc1, SYNC_V_CHANNEL, ADC_INJECTED_RANK_1, 2U,
-                           ADC_DIFFERENTIAL_ENDED)
-      || !SYNC_ConfigPhase(&hadc1, SYNC_NTC_CHANNEL, ADC_INJECTED_RANK_2, 2U,
-                           ADC_SINGLE_ENDED)
-      || !SYNC_ConfigPhase(&hadc2, SYNC_W_CHANNEL, ADC_INJECTED_RANK_1, 1U,
-                           ADC_DIFFERENTIAL_ENDED))
-  {
-    refused = "an injected group would not configure - check AFE_ON is on "
-              "and that no meter read is in flight";
-  }
-  else
-  {
-    SYNC_ConfigTrigger();
+  return groups_laid() ? groups_started()
+                       : "an injected group would not configure - check AFE_ON is on "
+                         "and that no meter read is in flight";
+}
 
-    s.latest.phase[SYNC_U] = 0;
-    s.latest.phase[SYNC_V] = 0;
-    s.latest.phase[SYNC_W] = 0;
-    s.latest.at = 0U;
-    s.updates = 0U;
-    s.overruns = 0U;
+/* The converters set to scan, as two ranks need it, and their groups armed: NULL, or the reason. PCSEL is the trap this
+   board has already been caught by twice, and the injected path meets it from the other side. */
+static const char *latching_on(void)
+{
+  const char *refused = scan_mode_on(
+      &hadc3, "ADC3 would not re-initialise with scan mode on, which the "
+              "two-rank injected sequence needs - reset the board");
 
-    if ((HAL_ADCEx_InjectedStart_IT(&hadc3) != HAL_OK)
-        || (HAL_ADCEx_InjectedStart(&hadc1) != HAL_OK)
-        || (HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK))
-    {
-      latching_off();
-      refused = "an injected group would not start - disarm, check AFE_ON, "
-                "and arm again";
-    }
-    else
-    {
-      s.armed = true;
-    }
+  if (refused == NULL)
+  {
+    refused = scan_mode_on(
+        &hadc1, "ADC1 would not re-initialise with scan mode on, which the "
+                "two-rank injected sequence needs - reset the board");
   }
-  return refused;
+  return (refused == NULL) ? arm_groups() : refused;
 }
 
 const char *Board_SyncArm(void)
@@ -320,23 +338,7 @@ const char *Board_SyncArm(void)
   }
   else
   {
-    /* PCSEL is the trap this board has already been caught by twice, and the
-       injected path meets it from the other side. */
-    /* Two ranks need scan mode. */
-    refused = scan_mode_on(
-        &hadc3, "ADC3 would not re-initialise with scan mode on, which the "
-                "two-rank injected sequence needs - reset the board");
-
-    if (refused == NULL)
-    {
-      refused = scan_mode_on(
-          &hadc1, "ADC1 would not re-initialise with scan mode on, which the "
-                  "two-rank injected sequence needs - reset the board");
-    }
-    if (refused == NULL)
-    {
-      refused = arm_groups();
-    }
+    refused = latching_on();
   }
   return refused;
 }

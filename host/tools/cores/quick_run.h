@@ -35,10 +35,14 @@ enum
   CONST
 };
 
-/* The walk going on past a leaf Python laid (`walked` answers 1, 0, 2 or -1). */
+/* What a walk comes to: an error not its try's, the miss, all of it as traced, the slow; or on, past a leaf Python laid. */
 enum
 {
-  WALKING = 3
+  BROKE = -1,
+  MISSES,
+  FITS,
+  SLOWS,
+  WALKING
 };
 
 /* The runner's arguments (quick.runner's), in order. */

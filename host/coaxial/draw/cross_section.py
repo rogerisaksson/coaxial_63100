@@ -58,30 +58,33 @@ def _samples(frame, seat):
     return table(_SEATS, key, lambda: _sampled(frame, seat))
 
 
+def _met(r, radius, phi):
+    """What a sample `radius` from the seat's centre at `phi` meets of its rings and bands `r`, None where nothing."""
+    if abs(radius - r.bore) <= r.line:
+        return _FIXED, BORE, 1.0
+    if abs(radius - r.tooth_in) <= r.line:
+        return _FIXED, YOKE, 1.0
+    if r.tooth_in <= radius <= r.tooth_out:
+        return _TOOTH, radius, phi
+    if radius <= r.tooth_out:
+        return None                              # the gap inside the teeth
+    if r.magnet_in <= radius <= r.magnet_out:
+        return _MAGNET, radius, phi
+    if abs(radius - r.can) <= r.line * CAN_WEIGHT or abs(radius - r.can_inner) <= r.line:
+        return _FIXED, CAN, 1.0
+    return None
+
+
 def _sampled(frame, seat):
     """The table `_samples` keeps, built by walking every dot's samples
     through the seat's rings and bands."""
     made, r = [], seat.radii
     for y, x in itertools.product(range(frame.height * DOTS_Y), range(frame.width * DOTS_X)):
-        samples = []
-        for ox, oy in smooth.ROOKS_16:
-            dx = x + ox - seat.cx
-            dy = (seat.cy - y - oy) * seat.stretch
-            radius, phi = math.hypot(dx, dy), math.atan2(dy, dx)
-            if abs(radius - r.bore) <= r.line:
-                samples.append((_FIXED, BORE, 1.0))
-            elif abs(radius - r.tooth_in) <= r.line:
-                samples.append((_FIXED, YOKE, 1.0))
-            elif radius <= r.tooth_out:
-                if r.tooth_in <= radius:
-                    samples.append((_TOOTH, radius, phi))
-            elif r.magnet_in <= radius <= r.magnet_out:
-                samples.append((_MAGNET, radius, phi))
-            elif (abs(radius - r.can) <= r.line * CAN_WEIGHT
-                    or abs(radius - r.can_inner) <= r.line):
-                samples.append((_FIXED, CAN, 1.0))
+        off = [(x + ox - seat.cx, (seat.cy - y - oy) * seat.stretch) for ox, oy in smooth.ROOKS_16]
+        met = [_met(r, math.hypot(dx, dy), math.atan2(dy, dx)) for dx, dy in off]
+        samples = tuple(one for one in met if one is not None)
         if samples:
-            made.append((x, y, tuple(samples)))
+            made.append((x, y, samples))
     return made
 
 

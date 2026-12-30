@@ -42,10 +42,9 @@ def shared_env(owner):
             inherited = 0
         if inherited:
             return None
-        if CLAIMED[1] is None:
-            mask, held = placed.claim()
-            if mask and held is not None:
-                CLAIMED[0], CLAIMED[1] = mask, held
+        mask, held = placed.claim() if CLAIMED[1] is None else (0, None)
+        if mask and held is not None:
+            CLAIMED[0], CLAIMED[1] = mask, held
         if CLAIMED[0]:
             return dict(os.environ, **{placed.ASIDE: '%x' % CLAIMED[0]})
     return None
@@ -246,6 +245,25 @@ def _said(out, answer):
 _PEEK_PIPE: list = []
 
 
+def _spun_windows(inp, time, end):
+    """Windows' pipe peeked at till there is something in it, or till `end`."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    if not _PEEK_PIPE:
+        peek = ctypes.WinDLL('kernel32').PeekNamedPipe
+        peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                         ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        _PEEK_PIPE.append(peek)
+    peek = _PEEK_PIPE[0]
+    handle, avail = msvcrt.get_osfhandle(inp.fileno()), wintypes.DWORD(0)
+    avail_ref = ctypes.byref(avail)
+    while time.perf_counter() < end:
+        if not peek(handle, None, 0, None, avail_ref, None) or avail.value:
+            return
+    return
+
+
 def _spun(inp, spin_s):
     """Up to `spin_s` s polled for an ask on the pipe `inp` reads before its read blocks, the pipe's end told at
     once: its asker's asks alternate with its answers, so its buffer holds none of the next."""
@@ -254,21 +272,7 @@ def _spun(inp, spin_s):
     import time
     end = time.perf_counter() + spin_s
     if sys.platform == 'win32':
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-        if not _PEEK_PIPE:
-            peek = ctypes.WinDLL('kernel32').PeekNamedPipe
-            peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
-                             ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
-            _PEEK_PIPE.append(peek)
-        peek = _PEEK_PIPE[0]
-        handle, avail = msvcrt.get_osfhandle(inp.fileno()), wintypes.DWORD(0)
-        avail_ref = ctypes.byref(avail)
-        while time.perf_counter() < end:
-            if not peek(handle, None, 0, None, avail_ref, None) or avail.value:
-                return
-        return
+        return _spun_windows(inp, time, end)
     import select
     fd = inp.fileno()
     while time.perf_counter() < end:

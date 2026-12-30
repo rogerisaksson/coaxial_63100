@@ -451,10 +451,9 @@ class Toolbox:
         steps = []
         power_says = self._power_step(steps)
         listed = self._ports_step(steps, configured) if power_says else None
-        if listed and self._answers_step(steps, configured, baud, unit, power_says):
-            if args.get('probe_other_ports'):
-                steps.extend(filter(None, [self._other_ports(listed, configured,
-                                                             baud, unit)]))
+        if listed and self._answers_step(steps, configured, baud, unit, power_says) and args.get('probe_other_ports'):
+            steps.extend(filter(None, [self._other_ports(listed, configured,
+                                                         baud, unit)]))
         return '\n'.join(steps)
 
     @staticmethod

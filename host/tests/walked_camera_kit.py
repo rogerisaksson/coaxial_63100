@@ -4,7 +4,7 @@ import queue
 import types
 
 from machine.errors import MachineError
-from machine.eyes import camera, sight
+from machine.eyes import camera, sight_eyes
 from walked_kit import Replayed, walked
 
 #: The answers a state tells apart; the robot's head; what the process says first.
@@ -121,7 +121,7 @@ class Looks(Replayed):
 
     def looked(self, waited=True, cut=False):
         """A look asked a look's time after the last: due, whatever came of the one before."""
-        self.now += sight.LOOK_S
+        self.now += sight_eyes.LOOK_S
         self.process.cut = cut
         try:
             _taken(lambda: self.camera.look(self.world, self.now, HEAD, waited=waited))

@@ -1,6 +1,6 @@
 """A software OpenGL for the robot's eyes where no driver is: Mesa's, or on a Mac with none Apple's.
 
-    opengl.laid()        # before a renderer is made (`machine.eyes.sight.Eyes`)
+    opengl.laid()        # before a renderer is made (`machine.eyes.sight_eyes.Eyes`)
 
 MuJoCo's renderer draws through the system's OpenGL. A Windows with no card's driver - a CI runner, a virtual
 machine - has only Windows' own, 1.1, and the renderer ends in gladLoadGL error. Where Mesa's opengl32.dll is laid -

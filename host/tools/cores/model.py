@@ -332,6 +332,21 @@ def write(b=None):
 _LAID = {}
 
 
+def _source_laid(path, source, unmarked):
+    """The model's C laid at `path` whole, by one process alone."""
+    try:
+        tmp = '%s.%d' % (path, os.getpid())
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(source)
+        with suppress(OSError):
+            os.replace(tmp, path)
+        if os.path.isfile(tmp):
+            with suppress(OSError):
+                os.remove(tmp)
+    finally:
+        unmarked(path + '.building')
+
+
 def compiled():
     """wbc_model.c as this process's build compiles it: the committed one for the robot's own build
     (`mechatronics.STOCK`, tests/test_wbc_core.py holds it the robot's render), another build's render laid in the
@@ -344,7 +359,8 @@ def compiled():
     if robot in _LAID:
         return _LAID[robot]
     from machine.stack import wbc
-    from tools.cores.build import OUT, claimed, unmarked
+    from tools.cores.build import OUT
+    from tools.cores.build_claimed import claimed, unmarked
     _LAID[robot] = None
     try:
         b = wbc.Body()
@@ -357,17 +373,7 @@ def compiled():
     digest = hashlib.sha1(source.encode('utf-8')).hexdigest()[:12]
     path = os.path.join(OUT, RENDERED % (robot, digest))
     if not os.path.isfile(path) and claimed(path):
-        try:
-            tmp = '%s.%d' % (path, os.getpid())
-            with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(source)
-            with suppress(OSError):
-                os.replace(tmp, path)
-            if os.path.isfile(tmp):
-                with suppress(OSError):
-                    os.remove(tmp)
-        finally:
-            unmarked(path + '.building')
+        _source_laid(path, source, unmarked)
     _LAID[robot] = path
     return path
 
@@ -389,7 +395,7 @@ def named(base, sources):
     return base if any(os.path.normcase(p) == model for p in sources) else base + '_' + mechatronics.cache_id()
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     print('%d links written' % len(write()))

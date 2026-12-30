@@ -71,13 +71,12 @@ def funnel_aim(at, s_par: float, s_perp: float, er, held, stop):
         cand = (x_d + s_throat * nx + v_tip * tx, z_d + s_throat * nz + v_tip * tz)
         return cand, slack, True
     ext = (lambda pt: pt) if through else (lambda pt: _extended_tip(gx, gz, pt, nx, nz))
-    if u > _FUNNEL_U_MIN_M and dv > _FUNNEL_DV_MIN_M:
-        u_lead = min(_FUNNEL_LEAD * u, _FUNNEL_LAT * dv)
-        for scale in (1.0, 0.5):
-            s_aim = d_stage + scale * u_lead
-            cand = (x_d + s_aim * nx + v_tip * tx, z_d + s_aim * nz + v_tip * tz)
-            if _open(clear_m, (gx, gz), cand, FREE_CELLS * voxels.CELL_M):
-                return ext(cand), slack, False
+    u_lead = min(_FUNNEL_LEAD * u, _FUNNEL_LAT * dv)
+    for scale in (1.0, 0.5) if u > _FUNNEL_U_MIN_M and dv > _FUNNEL_DV_MIN_M else ():
+        s_aim = d_stage + scale * u_lead
+        cand = (x_d + s_aim * nx + v_tip * tx, z_d + s_aim * nz + v_tip * tz)
+        if _open(clear_m, (gx, gz), cand, FREE_CELLS * voxels.CELL_M):
+            return ext(cand), slack, False
     base_par = max(d_stage, float(s_par) - se2.STOP_M) if not er.get('way') else d_stage
     tip_pt = (x_d + base_par * nx + v_tip * tx, z_d + base_par * nz + v_tip * tz)
     if _open(clear_m, (gx, gz), tip_pt, FREE_CELLS * voxels.CELL_M):

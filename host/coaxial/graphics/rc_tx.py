@@ -221,15 +221,15 @@ def _put_spans(out: dict, row: int, col0: int, width: int, spans, bg: tuple):
 
 
 def _fmt_pct(val: float, bipolar: bool) -> tuple:
-    if bipolar:
-        pct = int(round(val * 100.0))
-        ink = LCD_NEG_INK if val < -NEG_FROM else (LCD_HI_INK if abs(val) >= HOT_STICK else LCD_INK)
-        if pct == 0:
-            return '  0', ink
-        return '%+3d' % max(-PCT_MOST, min(PCT_MOST, pct)), ink
-    pct = int(round((val + 1.0) * HALF_PCT))
-    ink = LCD_HI_INK if pct >= HIGH_PCT else LCD_INK
-    return '%3d' % max(0, min(PCT_MOST, pct)), ink
+    if not bipolar:
+        pct = int(round((val + 1.0) * HALF_PCT))
+        ink = LCD_HI_INK if pct >= HIGH_PCT else LCD_INK
+        return '%3d' % max(0, min(PCT_MOST, pct)), ink
+    pct = int(round(val * 100.0))
+    ink = LCD_NEG_INK if val < -NEG_FROM else (LCD_HI_INK if abs(val) >= HOT_STICK else LCD_INK)
+    if pct == 0:
+        return '  0', ink
+    return '%+3d' % max(-PCT_MOST, min(PCT_MOST, pct)), ink
 
 
 def _place(taken, width, height):
@@ -239,11 +239,12 @@ def _place(taken, width, height):
     top, left = height - box_h, (width - box_w) // 2
     if width < TX_MIN_W or height < TX_MIN_H or left < 1 or top < 2:
         return None
-    if crowded(taken, top, left, box_h, box_w):
-        hit_r = [c for r, c in taken if top <= r < height and max(left, width // 2) <= c < left + box_w]
-        left = min(hit_r, default=0) - box_w
-        if left < 1 or crowded(taken, top, left, box_h, box_w):
-            return None
+    if not crowded(taken, top, left, box_h, box_w):
+        return top, left
+    hit_r = [c for r, c in taken if top <= r < height and max(left, width // 2) <= c < left + box_w]
+    left = min(hit_r, default=0) - box_w
+    if left < 1 or crowded(taken, top, left, box_h, box_w):
+        return None
     return top, left
 
 

@@ -23,8 +23,8 @@ def test_a_looks_depth_noise_told_on_its_tops(report, _c=None):
     """Looks of a table's top whose points' ranges are off by a disparity noise: the first look tells none (no top yet,
     none taken out of its points), the last the noise laid within a tenth, told in C as in numpy (`noise.told`,
     `noise.told_twin`) to the bit; a top's cover less its noise no wider than its points'; the points' noise summed in C
-    as in numpy (`vision.voxel_add`, `Map.add_twin`) to the bit."""
-    from machine.eyes import ground, noise, voxels
+    as in numpy (`vision.voxel_add`, `voxels_twin.add_twin`) to the bit."""
+    from machine.eyes import ground, noise, voxels, voxels_twin
     from tools.cores import vision_noise
     rng = np.random.default_rng(63100)
     pal = {'wood': (180, 140, 90), 'wall': (210, 210, 210)}
@@ -56,7 +56,7 @@ def test_a_looks_depth_noise_told_on_its_tops(report, _c=None):
     for _ in range(LOOKS):
         pts, rgb = _look(rng)
         flats.append((m_c.add(pts, rgb, np.asarray(EYE), (NOISE_PX, FVB)),
-                      m_py.add_twin(pts, rgb, np.asarray(EYE), (NOISE_PX, FVB))))
+                      voxels_twin.add_twin(m_py, pts, rgb, np.asarray(EYE), (NOISE_PX, FVB))))
     report.check("its points' noise summed in C as in numpy, bit for bit",
                  all(np.array_equal(f_c, f_py) for f_c, f_py in flats)
                  and np.array_equal(m_c.noise.view(np.uint64), m_py.noise.view(np.uint64))

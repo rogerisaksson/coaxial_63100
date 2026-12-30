@@ -224,7 +224,7 @@ def solid(name):
     lines: the side grows off its inner face on the bed and nothing of it overhangs; cut flush on the pelvis's
     plates' top."""
     import cadquery
-    from tools.render import csg, trunk_plates as tp
+    from tools.render import csg_flat, trunk_plates as tp
     cq: Any = cadquery
     eye = _run()[0]                                       # the web: the side's inner slab's sketches, a sheet thick
     slabs = [(eye, eye + WEB_M, plates()['side'][0][2])] if name == 'web' else plates()[name]
@@ -234,7 +234,7 @@ def solid(name):
     for x0, x1, loops in slabs:
         lo = -1e3 * x1 if name == 'keel' else 1e3 * x0
         prisms = [cq.Workplane('YZ', origin=(lo, 0.0, 0.0)).polyline(
-            [(1e3 * v, 1e3 * w) for v, w in csg.filleted2d(loop, r=CORNER_M)]).close().extrude(far - lo).val() for loop in loops]
+            [(1e3 * v, 1e3 * w) for v, w in csg_flat.filleted2d(loop, r=CORNER_M)]).close().extrude(far - lo).val() for loop in loops]
         held = prisms[0].fuse(*prisms[1:]) if len(prisms) > 1 else prisms[0]
         if body is None:
             body, near = held, lo

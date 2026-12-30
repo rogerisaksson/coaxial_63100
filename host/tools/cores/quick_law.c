@@ -35,27 +35,18 @@ int quick_law_ready(void)
     if (quick_lk[i] == NULL)
     {
       quick_lk[i] = PyUnicode_InternFromString(lnames[i]);
-      if (quick_lk[i] == NULL)
-      {
-        rc = -1;
-      }
+      rc = (quick_lk[i] == NULL) ? -1 : rc;
     }
   }
   if ((rc == 0) && (INT0 == NULL))
   {
     INT0 = PyLong_FromLong(0L);
-    if (INT0 == NULL)
-    {
-      rc = -1;
-    }
+    rc = (INT0 == NULL) ? -1 : rc;
   }
   if ((rc == 0) && (INT1 == NULL))
   {
     INT1 = PyLong_FromLong(1L);
-    if (INT1 == NULL)
-    {
-      rc = -1;
-    }
+    rc = (INT1 == NULL) ? -1 : rc;
   }
   return rc;
 }
@@ -111,23 +102,18 @@ static PyObject *view_row_f64(PyObject *base, const double *ptr, npy_intp cols)
 PyObject *quick_tuple2_f64(double a, double b)
 {
   PyObject *t = PyTuple_New(2);
+  PyObject *fa = (t != NULL) ? PyFloat_FromDouble(a) : NULL;
+  PyObject *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
 
-  if (t != NULL)
+  if (fb != NULL)
   {
-    PyObject *fa = PyFloat_FromDouble(a);
-    PyObject *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
-
-    if ((fa != NULL) && (fb != NULL))
-    {
-      PyTuple_SET_ITEM(t, 0, fa);
-      PyTuple_SET_ITEM(t, 1, fb);
-    }
-    else
-    {
-      Py_XDECREF(fa);
-      Py_XDECREF(fb);
-      Py_CLEAR(t);
-    }
+    PyTuple_SET_ITEM(t, 0, fa);
+    PyTuple_SET_ITEM(t, 1, fb);
+  }
+  else
+  {
+    Py_XDECREF(fa);
+    Py_CLEAR(t);
   }
   return t;
 }
@@ -135,26 +121,21 @@ PyObject *quick_tuple2_f64(double a, double b)
 PyObject *quick_tuple3_f64(double a, double b, double c)
 {
   PyObject *t = PyTuple_New(3);
+  PyObject *fa = (t != NULL) ? PyFloat_FromDouble(a) : NULL;
+  PyObject *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
+  PyObject *fc = (fb != NULL) ? PyFloat_FromDouble(c) : NULL;
 
-  if (t != NULL)
+  if (fc != NULL)
   {
-    PyObject *fa = PyFloat_FromDouble(a);
-    PyObject *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
-    PyObject *fc = (fb != NULL) ? PyFloat_FromDouble(c) : NULL;
-
-    if ((fa != NULL) && (fb != NULL) && (fc != NULL))
-    {
-      PyTuple_SET_ITEM(t, 0, fa);
-      PyTuple_SET_ITEM(t, 1, fb);
-      PyTuple_SET_ITEM(t, 2, fc);
-    }
-    else
-    {
-      Py_XDECREF(fa);
-      Py_XDECREF(fb);
-      Py_XDECREF(fc);
-      Py_CLEAR(t);
-    }
+    PyTuple_SET_ITEM(t, 0, fa);
+    PyTuple_SET_ITEM(t, 1, fb);
+    PyTuple_SET_ITEM(t, 2, fc);
+  }
+  else
+  {
+    Py_XDECREF(fa);
+    Py_XDECREF(fb);
+    Py_CLEAR(t);
   }
   return t;
 }
@@ -250,6 +231,41 @@ static bool given_ctx_laid(given_t *c, PyObject *const *args)
   return ok;
 }
 
+/* The context `c` in a capsule that lets it go: NULL, `c` freed, with an error. */
+static PyObject *given_capsuled(given_t *c, PyObject *const *args)
+{
+  c->miss = Py_NewRef(args[2]);
+  PyObject *cap = PyCapsule_New(c, "quick.given", drop_given);
+
+  if (cap == NULL)
+  {
+    Py_DECREF(c->miss);
+    PyMem_Free(c);
+  }
+  return cap;
+}
+
+/* A context of the arguments in its capsule: NULL with an error. */
+static PyObject *given_ctx_made(PyObject *const *args)
+{
+  PyObject *cap = NULL;
+  given_t *c = quick_calloc_given(sizeof(*c));
+
+  if (c == NULL)
+  {
+    cap = PyErr_NoMemory();
+  }
+  else if (given_ctx_laid(c, args))
+  {
+    cap = given_capsuled(c, args);
+  }
+  else
+  {
+    PyMem_Free(c);
+  }
+  return cap;
+}
+
 PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *cap = NULL;
@@ -257,32 +273,77 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 3) && PyTuple_Check(args[0]) && (PyTuple_GET_SIZE(args[0]) == G_N_OFF))
   {
-    given_t *c = quick_calloc_given(sizeof(*c));
-
-    if (c == NULL)
-    {
-      cap = PyErr_NoMemory();
-    }
-    else if (given_ctx_laid(c, args))
-    {
-      c->miss = Py_NewRef(args[2]);
-      cap = PyCapsule_New(c, "quick.given", drop_given);
-      if (cap == NULL)
-      {
-        Py_DECREF(c->miss);
-        PyMem_Free(c);
-      }
-    }
-    else
-    {
-      PyMem_Free(c);
-    }
+    cap = given_ctx_made(args);
   }
   else
   {
     PyErr_SetString(PyExc_TypeError, "given_ctx(offsets_18, reclined_rad, miss)");
   }
   return cap;
+}
+
+/* Whether the pitch `p`, let go here, leans back past the seat's, by what is borne: 0, 1 where it is not as
+   traced. */
+static int reclined_told(PyObject *p, double *out, double borne, const given_t *c)
+{
+  int rc = 0;
+  const double *pd = quick_cf64_at(p, 2);
+
+  if (pd == NULL)
+  {
+    rc = 1;
+  }
+  else
+  {
+    *out = borne * ((pd[1] < -c->reclined_rad) ? 1.0 : 0.0);
+  }
+  Py_DECREF(p);
+  return rc;
+}
+
+/* The pitch of the pose `rot`, let go here, asked of `pitched_fn`: 0 told, 1 not as traced, -1 an error set. */
+static int reclined_asked(PyObject *pitched_fn, PyObject *y_obj, PyObject *rot, double *out, double borne,
+                          const given_t *c)
+{
+  int rc = 0;
+  PyObject *p = PyObject_CallFunctionObjArgs(pitched_fn, y_obj, rot, NULL);
+
+  Py_DECREF(rot);
+  if (p == NULL)
+  {
+    rc = -1;
+  }
+  else
+  {
+    rc = reclined_told(p, out, borne, c);
+  }
+  return rc;
+}
+
+/* How far what is borne leans on the seat's back, by the pose in `fr`: 0 told, 1 not as traced, -1 an error set. */
+static int reclined_borne(const double *fr, const given_t *c, PyObject *fr_obj, PyObject *pitched_fn, PyObject *y_obj,
+                          double *out, double borne)
+{
+  int       rc = 0;
+  npy_intp  rdims[2] = {3, 3};
+  PyObject *rot;
+
+  Py_INCREF(quick_f64);
+  rot = quick_new_f64_view(quick_f64, 2, rdims, &fr[c->off[G_ROT]]);
+  if (rot == NULL)
+  {
+    rc = -1;
+  }
+  else if (PyArray_SetBaseObject(quick_as_arr(rot), Py_NewRef(fr_obj)) < 0)
+  {
+    Py_DECREF(rot);
+    rc = -1;
+  }
+  else
+  {
+    rc = reclined_asked(pitched_fn, y_obj, rot, out, borne, c);
+  }
+  return rc;
 }
 
 static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObject *fr_obj, const double *fr,
@@ -293,44 +354,7 @@ static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObj
   *out = 0.0;
   if (borne != 0.0)
   {
-    npy_intp  rdims[2] = {3, 3};
-    PyObject *rot;
-
-    Py_INCREF(quick_f64);
-    rot = quick_new_f64_view(quick_f64, 2, rdims, &fr[c->off[G_ROT]]);
-    if (rot == NULL)
-    {
-      rc = -1;
-    }
-    else if (PyArray_SetBaseObject(quick_as_arr(rot), Py_NewRef(fr_obj)) < 0)
-    {
-      Py_DECREF(rot);
-      rc = -1;
-    }
-    else
-    {
-      PyObject *p = PyObject_CallFunctionObjArgs(pitched_fn, y_obj, rot, NULL);
-
-      Py_DECREF(rot);
-      if (p == NULL)
-      {
-        rc = -1;
-      }
-      else
-      {
-        const double *pd = quick_cf64_at(p, 2);
-
-        if (pd == NULL)
-        {
-          rc = 1;
-        }
-        else
-        {
-          *out = borne * ((pd[1] < -c->reclined_rad) ? 1.0 : 0.0);
-        }
-        Py_DECREF(p);
-      }
-    }
+    rc = reclined_borne(fr, c, fr_obj, pitched_fn, y_obj, out, borne);
   }
   return rc;
 }
@@ -417,32 +441,24 @@ static int given_put(PyObject *d, int k, PyObject *v)
 
 static PyObject *given_turns(PyObject *turns_obj, const double *turns, bool turned)
 {
-  PyObject *t = NULL;
+  PyObject  *t = PyTuple_New(turned ? 2 : 0);
+  const bool rows = turned && (t != NULL);
+  PyObject  *t0 = rows ? view_row_f64(turns_obj, turns, 4) : NULL;
+  PyObject  *t1 = (t0 != NULL) ? view_row_f64(turns_obj, &turns[4], 4) : NULL;
 
-  if (!turned)
+  if (t1 != NULL)
   {
-    t = PyTuple_New(0);
+    PyTuple_SET_ITEM(t, 0, t0);
+    PyTuple_SET_ITEM(t, 1, t1);
+  }
+  else if (rows)
+  {
+    Py_XDECREF(t0);
+    Py_CLEAR(t);
   }
   else
   {
-    t = PyTuple_New(2);
-    if (t != NULL)
-    {
-      PyObject *t0 = view_row_f64(turns_obj, turns, 4);
-      PyObject *t1 = (t0 != NULL) ? view_row_f64(turns_obj, &turns[4], 4) : NULL;
-
-      if ((t0 != NULL) && (t1 != NULL))
-      {
-        PyTuple_SET_ITEM(t, 0, t0);
-        PyTuple_SET_ITEM(t, 1, t1);
-      }
-      else
-      {
-        Py_XDECREF(t0);
-        Py_XDECREF(t1);
-        Py_CLEAR(t);
-      }
-    }
+    /* none turned, or no tuple of it */
   }
   return t;
 }
@@ -542,6 +558,46 @@ static PyObject *given_dict(const given_t *c, const given_in_t *in, PyObject *co
   return ask;
 }
 
+/* The law's dict of the inputs `in`: the context's miss where one is not as traced, NULL on an error. */
+static PyObject *given_told(const given_t *c, PyObject *const *args, given_in_t *in)
+{
+  PyObject *out = NULL;
+  const double borne = in->a[c->off[G_BORNE]];
+  double       reclined = 0.0;
+  const int    rrc = given_reclined(c, borne, args[2], args[10], in->fr, args[11], &reclined);
+
+  if (rrc != 0)
+  {
+    out = (rrc < 0) ? NULL : Py_NewRef(c->miss);
+  }
+  else if ((borne != 0.0) && !given_inputs(c, args, in, false))
+  {
+    out = Py_NewRef(c->miss);
+  }
+  else
+  {
+    out = given_dict(c, in, args, reclined);
+  }
+  return out;
+}
+
+/* The law's dict by the context `c`: its miss where an input is not as traced, NULL on an error. */
+static PyObject *given_on(const given_t *c, PyObject *const *args)
+{
+  PyObject *out = NULL;
+  given_in_t in;
+
+  if (!given_inputs(c, args, &in, true))
+  {
+    out = Py_NewRef(c->miss);
+  }
+  else
+  {
+    out = given_told(c, args, &in);
+  }
+  return out;
+}
+
 PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *out = NULL;
@@ -551,34 +607,7 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   {
     const given_t *c = quick_capsule_given(args[0]);
 
-    if (c != NULL)
-    {
-      given_in_t in;
-
-      if (!given_inputs(c, args, &in, true))
-      {
-        out = Py_NewRef(c->miss);
-      }
-      else
-      {
-        const double borne = in.a[c->off[G_BORNE]];
-        double       reclined = 0.0;
-        const int    rrc = given_reclined(c, borne, args[2], args[10], in.fr, args[11], &reclined);
-
-        if (rrc != 0)
-        {
-          out = (rrc < 0) ? NULL : Py_NewRef(c->miss);
-        }
-        else if ((borne != 0.0) && !given_inputs(c, args, &in, false))
-        {
-          out = Py_NewRef(c->miss);
-        }
-        else
-        {
-          out = given_dict(c, &in, args, reclined);
-        }
-      }
-    }
+    out = (c != NULL) ? given_on(c, args) : NULL;
   }
   else
   {

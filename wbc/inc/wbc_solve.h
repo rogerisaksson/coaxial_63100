@@ -29,6 +29,24 @@ void wbc_turn_error(const double want[4], const double have[4], double out[3]);
     active set), its variables into s->tau[level]; then the null space under them for the next. */
 void wbc_level_solve(wbc_stack_t *s, int level, int last);
 
+/** Each link's drive into `map`, -1 where none drives the link. */
+void wbc_drive_of_link(int map[WBC_LINKS]);
+
+/** The drive that shares drive `j`'s rods, -1 where none does; `map` each link's drive (wbc_drive_of_link). */
+static inline int wbc_rods_other(const int map[WBC_LINKS], int j)
+{
+  const int pair = wbc_pair[wbc_driven[j]];
+  const int link = ((pair < 0) ? -pair : pair) - 1;
+
+  return (link >= 0) ? map[link] : -1;
+}
+
+/** The same told once a pair: from the first of it alone. */
+static inline int wbc_rods_second(const int map[WBC_LINKS], int j)
+{
+  return (wbc_pair[wbc_driven[j]] > 0) ? wbc_rods_other(map, j) : -1;
+}
+
 /** Each drive's load from the drives' torques, a pair's as its rods share them; and back. */
 void wbc_loads(const double tau[WBC_X], double load[WBC_DRIVEN]);
 void wbc_unload(const double load[WBC_DRIVEN], double tau[WBC_X]);

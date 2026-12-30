@@ -45,11 +45,11 @@ def tint_rgb(rgb: tuple, prof: str) -> tuple:
     r, g, b = rgb
     if prof == 'spinner':
         return r, g, b
+    if r >= ALARM_RED_MIN and g <= ALARM_GB_CAP and b <= ALARM_GB_CAP and prof == 'nostromo':
+        return (min(CHANNEL_MAX, int(r * NOSTROMO_ALARM_R)),
+                min(CHANNEL_MAX, int(g * NOSTROMO_ALARM_G + NOSTROMO_ALARM_G_OFF)),
+                min(CHANNEL_MAX, int(b * NOSTROMO_ALARM_B + NOSTROMO_ALARM_B_OFF)))
     if r >= ALARM_RED_MIN and g <= ALARM_GB_CAP and b <= ALARM_GB_CAP:
-        if prof == 'nostromo':
-            return (min(CHANNEL_MAX, int(r * NOSTROMO_ALARM_R)),
-                    min(CHANNEL_MAX, int(g * NOSTROMO_ALARM_G + NOSTROMO_ALARM_G_OFF)),
-                    min(CHANNEL_MAX, int(b * NOSTROMO_ALARM_B + NOSTROMO_ALARM_B_OFF)))
         return (min(CHANNEL_MAX, int(r)),
                 min(CHANNEL_MAX, int(g * AMBER_ALARM_G + AMBER_ALARM_G_OFF)),
                 min(CHANNEL_MAX, int(b * AMBER_ALARM_B + AMBER_ALARM_B_OFF)))
@@ -99,9 +99,9 @@ def record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: boo
             continue
         w, single = crt_fx.cells_of(text, row_single)
         qrgb = _hot(style, hot_c) if style is not None else False
-        if qrgb and not text.isascii() and crt_fx.HAS_LIT_BR(text) is not None:
-            if len(nxt) >= MAX_TRAIL or not crt_fx.recorded(nxt, r, at, text, single, qrgb, width, most=MAX_TRAIL):
-                return
+        lit = qrgb and not text.isascii() and crt_fx.HAS_LIT_BR(text) is not None
+        if lit and (len(nxt) >= MAX_TRAIL or not crt_fx.recorded(nxt, r, at, text, single, qrgb, width, most=MAX_TRAIL)):
+            return
         at += w
 
 

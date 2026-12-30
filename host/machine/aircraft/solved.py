@@ -124,20 +124,18 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
     yaw_turn = max(orb_turn, card_turn)
     yaw_moment, yaw_rate = drv['yaw']
     yaw_auth = yaw_moment / body['inertia_yy'] / excursion
-    if 'rotors' in aero:
+    # a rotor craft's yaw loop is a rate's, a winged one's a stiffness: what each is asked for, and what holds it down
+    rotors = 'rotors' in aero
+    if rotors:
         yaw_needs = {'motion': mf * yaw_turn, 'cascade': orb_turn}
         yaw_ceilings = {'dead time': loops.rate_natural(dead_s, 0.5 * math.pi - delay_rad),
                         'yaw authority': math.sqrt(yaw_auth)}
-        if yaw_rate:
-            yaw_ceilings['rotor slew'] = yaw_rate / yaw_moment
-        yaw = loops.rate(1.0, yaw_needs, yaw_ceilings)
     else:
-        yaw_needs = {'motion': loops.stiffness(1.0, mf * yaw_turn),
-                     'cascade': loops.stiffness(1.0, cf * ff * along)}
+        yaw_needs = {'motion': loops.stiffness(1.0, mf * yaw_turn), 'cascade': loops.stiffness(1.0, cf * ff * along)}
         yaw_ceilings = {'dead time': dead_stiff, 'yaw authority': yaw_auth}
-        if yaw_rate:
-            yaw_ceilings[slew] = loops.stiffness(1.0, yaw_rate / yaw_moment)
-        yaw = loops.design(1.0, zeta, yaw_needs, yaw_ceilings)
+    if yaw_rate:
+        yaw_ceilings[slew] = yaw_rate / yaw_moment if rotors else loops.stiffness(1.0, yaw_rate / yaw_moment)
+    yaw = loops.rate(1.0, yaw_needs, yaw_ceilings) if rotors else loops.design(1.0, zeta, yaw_needs, yaw_ceilings)
 
     return {'pitch': (tilt, tilt_needs, tilt_ceilings),
             'roll': (tilt, tilt_needs, tilt_ceilings),

@@ -83,12 +83,9 @@ void fake_console_poll(void)
   uint8_t rx;
   uint32_t tick = 0U;
 
-  if (!link_active() && dev->get(dev->ctx, &rx, &tick))
+  if (!link_active() && dev->get(dev->ctx, &rx, &tick) && ((rx == (uint8_t)'m') || (rx == (uint8_t)'M')))
   {
-    if ((rx == (uint8_t)'m') || (rx == (uint8_t)'M'))
-    {
-      link_open();
-    }
+    link_open();
   }
 }
 
@@ -215,6 +212,19 @@ void fake_char_us(uint32_t us)
   s_char_us = (us > 0U) ? us : 1U;
 }
 
+/** A byte into `port`'s ring, stamped with the clock: lost where the ring is full. */
+static void port_took(uint8_t port, uint8_t byte)
+{
+  const uint16_t next = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
+
+  if (next != s_port[port].tail)
+  {
+    s_port[port].in[s_port[port].head] = byte;
+    s_port[port].at[s_port[port].head] = s_clock;
+    s_port[port].head = next;
+  }
+}
+
 /** A byte in on `port` at the line's pace, the stack pumped as it lands: a bus's share of a
     frame, each board on it hearing it. */
 void fake_hear(uint8_t port, uint8_t byte)
@@ -222,13 +232,7 @@ void fake_hear(uint8_t port, uint8_t byte)
   if (port < DEV_UART_COUNT)
   {
     fake_advance(s_char_us);
-    const uint16_t next = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
-    if (next != s_port[port].tail)
-    {
-      s_port[port].in[s_port[port].head] = byte;
-      s_port[port].at[s_port[port].head] = s_clock;
-      s_port[port].head = next;
-    }
+    port_took(port, byte);
     fake_advance(0U);
   }
 }
@@ -245,20 +249,21 @@ void fake_hear_frame(uint8_t port, const uint8_t *data, uint16_t len)
 /** What `port` sent since the last call, into `out`; its length. */
 uint16_t fake_said(uint8_t port, uint8_t *out, uint16_t cap)
 {
-  uint16_t n = 0U;
+  const bool     here = (port < DEV_UART_COUNT) && ((out != NULL) || (cap == 0U));
+  const uint16_t held = here ? s_port[port].out_len : 0U;
+  const uint16_t n = (held < cap) ? held : cap;
+  const uint16_t rem = (uint16_t)(held - n);
 
-  if ((port < DEV_UART_COUNT) && ((out != NULL) || (cap == 0U)))
+  if (n > 0U)
   {
-    n = (s_port[port].out_len < cap) ? s_port[port].out_len : cap;
-    if (n > 0U)
-    {
-      (void)memcpy(out, s_port[port].out, n);
-    }
-    const uint16_t rem = (uint16_t)(s_port[port].out_len - n);
-    if (rem > 0U)
-    {
-      (void)memmove(s_port[port].out, &s_port[port].out[n], rem);
-    }
+    (void)memcpy(out, s_port[port].out, n);
+  }
+  if (rem > 0U)
+  {
+    (void)memmove(s_port[port].out, &s_port[port].out[n], rem);
+  }
+  if (here)
+  {
     s_port[port].out_len = rem;
   }
   return n;

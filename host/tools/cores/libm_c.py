@@ -45,13 +45,13 @@ def call(name, a, b=None):
     shape = np.shape(a)
     a = _in(a)
     y = np.empty_like(a)
-    if name in TWO:
-        if b is None:
-            raise ValueError('%s takes two arrays' % name)
-        b = _in(np.broadcast_to(b, shape))
-        getattr(lib(), 'wbh_libm_' + name)(p(a), p(b), p(y), a.size)
-    else:
+    if name not in TWO:
         getattr(lib(), 'wbh_libm_' + name)(p(a), p(y), a.size)
+        return y.reshape(shape)
+    if b is None:
+        raise ValueError('%s takes two arrays' % name)
+    b = _in(np.broadcast_to(b, shape))
+    getattr(lib(), 'wbh_libm_' + name)(p(a), p(b), p(y), a.size)
     return y.reshape(shape)
 
 

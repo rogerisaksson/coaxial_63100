@@ -3,33 +3,11 @@
     robot's held hands; numpy's arithmetic and the robot's own products (wbc_fixed.h) operation for operation, every product
     in python's order and layout; carved 64-byte aligned from the step's workspace. Portable C11, the host's
     alone. */
-#include "wbc_np.h"
-#include "wbc_step.h"
+#include "wbc_chain_maps.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
-
-#define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
-
-/** `count` doubles from `*at` on, the next carve 64-byte aligned. */
-static double *carve(double **at, int count)
-{
-  double *out = *at;
-
-  *at = &out[(count + 7) & ~7];
-  return out;
-}
-
-/** numpy's `a @ b`, a (m, n) and b (n, p) C-ordered, into o (m, p); `a @ x` into y (m). */
-static void mm(const wbc_blas_t *l, const double *a, const double *b, double *o, int m, int n, int p)
-{
-  wbc_matmul(l, VIEW(a, n, 1), VIEW(b, p, 1), o, p, 1, m, n, p);
-}
-
-static void mv(const wbc_blas_t *l, const double *a, const double *x, double *y, int m, int n)
-{
-  wbc_matmul(l, VIEW(a, n, 1), VIEW(x, 1, 0), y, 1, 0, m, n, 1);
-}
 
 /** machine.stack.chain_qp.framed of a vector (3k): each contact's three into its frame. */
 static void framed1(const double *restrict Q, int k, const double *restrict v, double *restrict out)
@@ -53,6 +31,18 @@ static void ridged(const wbc_step_t *p, const double *G1, const double *normal, 
       H1[(i * nu) + c] = G1[(i * nu) + c] + ((i == c) ? ((i < nd) ? (p->chain_task_lam * p->chain_task_lam) : normal[i]) : 0.0);
     }
   }
+}
+
+/** What contact `i` takes off the static sleds' brake at its unknown `z`: a static sled along its way's tangent `st`, one
+    that sticks its friction's share of its normal, one that slides or hangs loose nothing. */
+static double braked(const double *S, int nz, const double *mu, const int *stick, const int *mode, const double *st, int i,
+                     int z)
+{
+  const double normal = S[((3 * i) * nz) + z];
+  const double along = (st[2 * i] * S[(((3 * i) + 1) * nz) + z]) + (st[(2 * i) + 1] * S[(((3 * i) + 2) * nz) + z]);
+  const double stuck = (stick[i] != 0) ? (mu[i] * normal) : 0.0;
+
+  return (mode[i] == WBC_SLED_STATIC) ? along : stuck;
 }
 
 /** The robot's torques' rows from row `ma`, within [lo, hi], and the static sleds' brake, a row where any is static:
@@ -82,30 +72,23 @@ static int bounded(const wbc_maps_t *m, const double *S, const double *mu, const
 
   for (int i = 0; i < k; i++)
   {
-    any_static = ((any_static != 0) || (mode[i] == 1)) ? 1 : 0;
+    any_static = ((any_static != 0) || (mode[i] == WBC_SLED_STATIC)) ? 1 : 0;
   }
   if (any_static != 0)
   {
-    for (int c = 0; c < nu; c++)
+    for (int c = 0; c < nd; c++)
+    {
+      A[(at * nu) + c] = 0.0;
+    }
+    for (int z = 0; z < nz; z++)
     {
       double cap = 0.0;
 
       for (int i = 0; i < k; i++)
       {
-        if (mode[i] == 1)
-        {
-          cap -= (c < nd) ? 0.0 : ((st[2 * i] * S[(((3 * i) + 1) * nz) + (c - nd)]) + (st[(2 * i) + 1] * S[(((3 * i) + 2) * nz) + (c - nd)]));
-        }
-        else if (stick[i] != 0)
-        {
-          cap -= (c < nd) ? 0.0 : (mu[i] * S[((3 * i) * nz) + (c - nd)]);
-        }
-        else
-        {
-          /* a slid or loose one brakes nothing */
-        }
+        cap -= braked(S, nz, mu, stick, mode, st, i, z);
       }
-      A[(at * nu) + c] = cap;
+      A[(at * nu) + nd + z] = cap;
     }
     b[at] = 0.0;
     at++;
@@ -160,7 +143,7 @@ static int row_contact_stick(const wbc_step_t *p, const wbc_maps_t *m, int i, do
     }
     e[at] = w_stick * right;
     at++;
-    for (int a = 1; (a < 3) && (width[i] == 3) && stick[i]; a++)
+    for (int a = 1; (a < 3) && (width[i] == WBC_CONTACT_FREE) && stick[i]; a++)
     {
       for (int c = 0; c < nd; c++)
       {
@@ -174,7 +157,7 @@ static int row_contact_stick(const wbc_step_t *p, const wbc_maps_t *m, int i, do
       at++;
     }
   }
-  if (mode[i] == 1)
+  if (mode[i] == WBC_SLED_STATIC)
   {
     for (int c = 0; c < nu; c++)
     {
@@ -185,7 +168,7 @@ static int row_contact_stick(const wbc_step_t *p, const wbc_maps_t *m, int i, do
     e[at] = 0.0;
     at++;
   }
-  return ((p->chain_wz != 0.0) && (mode[i] != 0)) ? row_contact_across(m, i, bleed, w_stick, st, vl, L, e, at) : at;
+  return ((p->chain_wz != 0.0) && (mode[i] != WBC_SLED_NONE)) ? row_contact_across(m, i, bleed, w_stick, st, vl, L, e, at) : at;
 }
 
 /** Contact `i` inequality laws (normal, friction pyramid, static sled) into `A`, `b`; returns updated `ma`. */
@@ -219,7 +202,7 @@ static int row_contact_laws(const wbc_maps_t *m, int i, double right, const doub
     b[at + 2] = fl[3 * i];
   }
   at += held[i] ? 2 : 3;
-  for (int q = 0; (q < 8) && (width[i] == 3); q++)
+  for (int q = 0; (q < 8) && (width[i] == WBC_CONTACT_FREE); q++)
   {
     for (int c = 0; c < nu; c++)
     {
@@ -229,7 +212,7 @@ static int row_contact_laws(const wbc_maps_t *m, int i, double right, const doub
     b[at] = 0.0;
     at++;
   }
-  if (mode[i] == 1)
+  if (mode[i] == WBC_SLED_STATIC)
   {
     for (int c = 0; c < nu; c++)
     {
@@ -264,7 +247,7 @@ static void row_objective(const wbc_step_t *p, const wbc_maps_t *m, const int *w
       LT[(c * ml) + i] = L[(i * nu) + c];
     }
   }
-  mm(l, LT, L, G1, nu, ml, nu);
+  wbc_np_mm(l, LT, L, G1, nu, ml, nu);
   for (int i = 0; i < k; i++)
   {
     normal[at] = p->chain_nreg * p->chain_nreg;
@@ -275,7 +258,7 @@ static void row_objective(const wbc_step_t *p, const wbc_maps_t *m, const int *w
     at += width[i];
   }
   ridged(p, G1, normal, nd, nu, H1);
-  mv(l, LT, e, g1, nu, ml);
+  wbc_np_mv(l, LT, e, g1, nu, ml);
   for (int i = 0; i < nu; i++)
   {
     g1[i] = -g1[i];
@@ -303,13 +286,13 @@ int wbc_chain_rows(const wbc_step_t *p, const wbc_maps_t *m, const double *restr
   const int        most = m1 + k3 + k;
   const double     bleed = p->chain_bleed;
   const double     w_pin = p->chain_w_pin / p->M[0];
-  double *restrict L = carve(w, (most * nu) + 1);
-  double *restrict e = carve(w, most + 1);
-  double *restrict LT = carve(w, (nu * most) + 1);
-  double *restrict vl = carve(w, k3 + 1);
-  double *restrict fl = carve(w, k3 + 1);
-  double *restrict normal = carve(w, nu);
-  double *restrict along = carve(w, nu);
+  double *restrict L = wbc_carved(w, (most * nu) + 1);
+  double *restrict e = wbc_carved(w, most + 1);
+  double *restrict LT = wbc_carved(w, (nu * most) + 1);
+  double *restrict vl = wbc_carved(w, k3 + 1);
+  double *restrict fl = wbc_carved(w, k3 + 1);
+  double *restrict normal = wbc_carved(w, nu);
+  double *restrict along = wbc_carved(w, nu);
   int              ml = m1;
   int              ma = 0;
   int              out = -1;
@@ -383,28 +366,28 @@ static void carve_levels(int nd, int nu, int ma, int nh, double **w, lv_ws_t *v)
 {
   const int n3 = 3 * nh;
 
-  v->u1 = carve(w, nu);
-  v->Y = carve(w, nu * nu);
-  v->N = carve(w, nu * nu);
-  v->J = carve(w, (n3 * nd) + 1);
-  v->JT = carve(w, (nd * n3) + 1);
-  v->K = carve(w, (n3 * n3) + 1);
-  v->KS = carve(w, (n3 * nd) + 1);
-  v->P = carve(w, nd * nd);
-  v->L2 = carve(w, nd * nu);
-  v->R2n = carve(w, nd * nu);
-  v->R2nT = carve(w, nu * nd);
-  v->e2 = carve(w, nd);
-  v->d = carve(w, nd);
-  v->H2 = carve(w, nu * nu);
-  v->g2 = carve(w, nu);
-  v->AN = carve(w, (ma * nu) + 1);
-  v->bN = carve(w, ma + 1);
-  v->y = carve(w, nu);
-  v->t = carve(w, nu);
-  v->mult = carve(w, nu + ma + 1);
-  v->gw = carve(w, (4 * nu * nu) + 8);
-  v->qw = carve(w, WBC_QP_WORK(nu, ma));
+  v->u1 = wbc_carved(w, nu);
+  v->Y = wbc_carved(w, nu * nu);
+  v->N = wbc_carved(w, nu * nu);
+  v->J = wbc_carved(w, (n3 * nd) + 1);
+  v->JT = wbc_carved(w, (nd * n3) + 1);
+  v->K = wbc_carved(w, (n3 * n3) + 1);
+  v->KS = wbc_carved(w, (n3 * nd) + 1);
+  v->P = wbc_carved(w, nd * nd);
+  v->L2 = wbc_carved(w, nd * nu);
+  v->R2n = wbc_carved(w, nd * nu);
+  v->R2nT = wbc_carved(w, nu * nd);
+  v->e2 = wbc_carved(w, nd);
+  v->d = wbc_carved(w, nd);
+  v->H2 = wbc_carved(w, nu * nu);
+  v->g2 = wbc_carved(w, nu);
+  v->AN = wbc_carved(w, (ma * nu) + 1);
+  v->bN = wbc_carved(w, ma + 1);
+  v->y = wbc_carved(w, nu);
+  v->t = wbc_carved(w, nu);
+  v->mult = wbc_carved(w, nu + ma + 1);
+  v->gw = wbc_carved(w, (4 * nu * nu) + 8);
+  v->qw = wbc_carved(w, WBC_QP_WORK(nu, ma));
 }
 
 /** Level-1 QP solve with unconstrained fallback and null-space matrix `N`. */
@@ -418,19 +401,16 @@ static int level1_solve(wbc_step_t *p, int nu, const double *H1, const double *g
 
   (void)memcpy(warm, p->chain_held[0], (size_t)p->chain_nheld[0] * sizeof(int));
   got = wbc_qp_solve(l, H1, g1, A, b, nu, ma, warm, p->chain_nheld[0], 0, v->u1, p->chain_held[0], &p->chain_nheld[0], v->mult, v->qw);
-  bad = (got == 2) ? 1 : 0;
-  if (bad == 0)
+  bad = (got == WBC_QP_FAILED) ? 1 : 0;
+  *met = (got == WBC_QP_FAILED) ? *met : ((got == WBC_QP_MET) ? 1 : 0);
+  if ((got != WBC_QP_FAILED) && (got != WBC_QP_MET))
   {
-    *met = (got == 0) ? 1 : 0;
-    if (*met == 0)
+    for (int i = 0; i < nu; i++)
     {
-      for (int i = 0; i < nu; i++)
-      {
-        v->t[i] = -g1[i];
-      }
-      p->chain_nheld[0] = 0;
-      bad = wbc_solve(l, VIEW(H1, nu, 1), VIEW(v->t, 1, 0), nu, 1, v->u1, v->gw);
+      v->t[i] = -g1[i];
     }
+    p->chain_nheld[0] = 0;
+    bad = wbc_solve(l, VIEW(H1, nu, 1), VIEW(v->t, 1, 0), nu, 1, v->u1, v->gw);
   }
   if (bad == 0)
   {
@@ -473,19 +453,19 @@ static int hand_proj(const wbc_blas_t *l, int nd, double lam2, const double *Jg,
         }
       }
     }
-    mm(l, v->J, v->JT, v->K, n3, nd, n3);
+    wbc_np_mm(l, v->J, v->JT, v->K, n3, nd, n3);
     for (int i = 0; i < n3; i++)
     {
       v->K[(i * n3) + i] = v->K[(i * n3) + i] + lam2;
     }
     bad = wbc_solve(l, VIEW(v->K, n3, 1), VIEW(v->J, nd, 1), n3, nd, v->KS, v->gw);
-    if (bad == 0)
+  }
+  if ((nh != 0) && (bad == 0))
+  {
+    wbc_np_mm(l, v->JT, v->KS, v->L2, nd, n3, nd);
+    for (int i = 0; i < (nd * nd); i++)
     {
-      mm(l, v->JT, v->KS, v->L2, nd, n3, nd);
-      for (int i = 0; i < (nd * nd); i++)
-      {
-        v->P[i] = v->P[i] - v->L2[i];
-      }
+      v->P[i] = v->P[i] - v->L2[i];
     }
   }
   return bad;
@@ -502,7 +482,7 @@ static void level2_build(const wbc_blas_t *l, int nd, int nu, double wp, double 
     }
     v->d[i] = want[i] - v->u1[i];
   }
-  mm(l, v->L2, v->N, v->R2n, nd, nu, nu);
+  wbc_np_mm(l, v->L2, v->N, v->R2n, nd, nu, nu);
   for (int i = 0; i < nd; i++)
   {
     for (int c = 0; c < nu; c++)
@@ -510,17 +490,17 @@ static void level2_build(const wbc_blas_t *l, int nd, int nu, double wp, double 
       v->R2nT[(c * nd) + i] = v->R2n[(i * nu) + c];
     }
   }
-  mv(l, v->P, v->d, v->e2, nd, nd);
+  wbc_np_mv(l, v->P, v->d, v->e2, nd, nd);
   for (int i = 0; i < nd; i++)
   {
     v->e2[i] = wp * v->e2[i];
   }
-  mm(l, v->R2nT, v->R2n, v->H2, nu, nd, nu);
+  wbc_np_mm(l, v->R2nT, v->R2n, v->H2, nu, nd, nu);
   for (int i = 0; i < nu; i++)
   {
     v->H2[(i * nu) + i] = v->H2[(i * nu) + i] + lam2;
   }
-  mv(l, v->R2nT, v->e2, v->g2, nu, nd);
+  wbc_np_mv(l, v->R2nT, v->e2, v->g2, nu, nd);
   for (int i = 0; i < nu; i++)
   {
     v->g2[i] = -v->g2[i];
@@ -539,8 +519,8 @@ static int level2_solve(wbc_step_t *p, int nd, int nu, int met, double wp, doubl
   level2_build(l, nd, nu, wp, lam2, want, v);
   if (met != 0)
   {
-    mm(l, A, v->N, v->AN, ma, nu, nu);
-    mv(l, A, v->u1, v->bN, ma, nu);
+    wbc_np_mm(l, A, v->N, v->AN, ma, nu, nu);
+    wbc_np_mv(l, A, v->u1, v->bN, ma, nu);
     for (int i = 0; i < ma; i++)
     {
       v->bN[i] = b[i] - v->bN[i];
@@ -548,9 +528,9 @@ static int level2_solve(wbc_step_t *p, int nd, int nu, int met, double wp, doubl
     (void)memcpy(warm, p->chain_held[1], (size_t)p->chain_nheld[1] * sizeof(int));
     got = wbc_qp_solve(l, v->H2, v->g2, v->AN, v->bN, nu, ma, warm, p->chain_nheld[1], 0, v->y, p->chain_held[1],
                        &p->chain_nheld[1], v->mult, v->qw);
-    bad = (got == 2) ? 1 : 0;
+    bad = (got == WBC_QP_FAILED) ? 1 : 0;
   }
-  if ((bad == 0) && (got != 0))
+  if ((bad == 0) && (got != WBC_QP_MET))
   {
     for (int i = 0; i < nu; i++)
     {
@@ -561,7 +541,7 @@ static int level2_solve(wbc_step_t *p, int nd, int nu, int met, double wp, doubl
   }
   if (bad == 0)
   {
-    mv(l, v->N, v->y, u, nu, nu);
+    wbc_np_mv(l, v->N, v->y, u, nu, nu);
     for (int i = 0; i < nu; i++)
     {
       u[i] = v->u1[i] + u[i];

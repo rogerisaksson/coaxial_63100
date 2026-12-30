@@ -4,6 +4,8 @@
 #include "wbc_np.h"
 #include "wbc_step.h"
 
+#include <math.h>
+
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 
 /** `row` weighed into R, c into r. */
@@ -91,6 +93,26 @@ static int turn_tasks(const wbc_step_t *p, double *R, double *r)
   return m;
 }
 
+int wbc_chain_way(const wbc_step_t *p, double way[2])
+{
+  double hx = 0.0;
+  double hz = 0.0;
+
+  if (p->chain_vx != 0.0)
+  {
+    const double *q = p->tquat[0];
+
+    hx = 2.0 * ((q[1] * q[3]) + (q[0] * q[2]));
+    hz = 1.0 - (2.0 * ((q[1] * q[1]) + (q[2] * q[2])));
+  }
+  const double level = sqrt((hx * hx) + (hz * hz));
+  const int    faces = (level > 0.0) ? 1 : 0;
+
+  way[0] = (faces != 0) ? (hx / level) : 0.0;
+  way[1] = (faces != 0) ? (hz / level) : 0.0;
+  return faces;
+}
+
 int wbc_chain_tasks(const wbc_step_t *p, double *R, double *r, double *want, double *jv)
 {
   const wbc_blas_t *l = &p->blas;
@@ -98,6 +120,7 @@ int wbc_chain_tasks(const wbc_step_t *p, double *R, double *r, double *want, dou
   int               m = turn_tasks(p, R, r);
   double            err[3];
   double            a6[6];
+  double            way[2];
 
   for (int k = 0; k < 2; k++)
   {
@@ -118,22 +141,15 @@ int wbc_chain_tasks(const wbc_step_t *p, double *R, double *r, double *want, dou
       laid(R, r, &m, n, &p->J6[k][a * n], a6[a] - p->dJv[k][a], p->chain_w_swing);
     }
   }
-  if (p->chain_vx != 0.0)
+  if (wbc_chain_way(p, way) != 0)
   {
     /* the twist told the robot: its pelvis along its way, level, at the twist's speed
      * (machine.stack.chain.tasks) */
-    const double *q = p->tquat[0];
-    const double  hx = 2.0 * ((q[1] * q[3]) + (q[0] * q[2]));
-    const double  hz = 1.0 - (2.0 * ((q[1] * q[1]) + (q[2] * q[2])));
-    const double  nh = sqrt((hx * hx) + (hz * hz));
-    double        row[WBC_STEP_N] = {0};
+    double row[WBC_STEP_N] = {0};
 
-    if (nh > 0.0)
-    {
-      row[0] = hx / nh;
-      row[2] = hz / nh;
-      laid(R, r, &m, n, row, p->chain_twist_kd * (p->chain_vx - ((row[0] * p->v[0]) + (row[2] * p->v[2]))), p->chain_w_twist);
-    }
+    row[0] = way[0];
+    row[2] = way[1];
+    laid(R, r, &m, n, row, p->chain_twist_kd * (p->chain_vx - ((row[0] * p->v[0]) + (row[2] * p->v[2]))), p->chain_w_twist);
   }
   wanted(p, want, n);
   return m;

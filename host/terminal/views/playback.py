@@ -68,11 +68,8 @@ class Playback:
             want = ratio + self.catch_up * ((newest - self.lag_s) - (self.shown + ratio * dt))
         else:
             head = min(1.0, float(self.states[-1].get('headroom', 1.0)))
-            if head < 1.0:
-                base = max(STEADY_MIN_PACE, head)
-                want = max(STEADY_MIN_PACE, base + CATCH_UP * min(0.0, (newest - self.lag_s) - self.shown))
-            else:
-                want = 1.0
+            behind = min(0.0, (newest - self.lag_s) - self.shown)
+            want = max(STEADY_MIN_PACE, max(STEADY_MIN_PACE, head) + CATCH_UP * behind) if head < 1.0 else 1.0
         self.pace += (want - self.pace) * min(1.0, dt / PACE_S)
         self.shown = min(newest, self.shown + max(0.0, self.pace) * dt)
         after = next((i for i, s in enumerate(self.states) if s['t'] >= self.shown),
@@ -87,14 +84,19 @@ class Playback:
         return dict(b, t=self.shown, **self.blend(a, b, k))
 
 
+def _newer_alone(b):
+    """The newer state by itself: the two stand too far apart for a picture between them."""
+    out = {'angles': b['angles'], 'where': b['where'], 'turn': b['turn'],
+           'velocity': b.get('velocity', (0.0, 0.0)), 'speed': b['speed']}
+    if 'heading' in b:
+        out['heading'] = b['heading']
+    return out
+
+
 def blended(a, b, k):
     """The joints, the pelvis's place, shortest-arc turn, heading, velocity and speed k of the way from a to b."""
     if math.dist(a['where'], b['where']) > 0.5:
-        out = {'angles': b['angles'], 'where': b['where'], 'turn': b['turn'],
-               'velocity': b.get('velocity', (0.0, 0.0)), 'speed': b['speed']}
-        if 'heading' in b:
-            out['heading'] = b['heading']
-        return out
+        return _newer_alone(b)
     qa, qb = a['turn'], b['turn']
     sign = -1.0 if sum(x * y for x, y in zip(qa, qb)) < 0.0 else 1.0
     turn = [x + (sign * y - x) * k for x, y in zip(qa, qb)]

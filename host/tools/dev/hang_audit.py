@@ -122,14 +122,15 @@ class Lockdep:
             for _lid, outer in stack:
                 if outer == lock_class:
                     continue
-                if lock_class not in self._edges[outer]:
-                    cycle = self._path(lock_class, outer)
-                    if cycle is not None:
-                        chain = ' -> '.join([outer] + cycle)
-                        msg = 'lock-order cycle: %s (edge %s -> %s at %s)' % (chain, outer, lock_class, site)
-                        self._record('LOCK_ORDER_CYCLE', msg)
-                    else:
-                        self._edges[outer][lock_class] = site
+                if lock_class in self._edges[outer]:
+                    continue
+                cycle = self._path(lock_class, outer)
+                if cycle is not None:
+                    chain = ' -> '.join([outer] + cycle)
+                    msg = 'lock-order cycle: %s (edge %s -> %s at %s)' % (chain, outer, lock_class, site)
+                    self._record('LOCK_ORDER_CYCLE', msg)
+                else:
+                    self._edges[outer][lock_class] = site
 
     def after_acquire(self, lock_id, lock_class, record_edges=False):
         """Push acquired `(lock_id, lock_class)` onto the current thread's held stack."""
@@ -299,10 +300,11 @@ def _ha_told_watchdog(rows):
     for row in rows:
         print('watchdog [%s]: status=%s rc=%d (%.1fs)'
               % (row['suite'], row['status'], row['returncode'], row['elapsed_s']))
-        if row['status'] != 'ok':
-            print('  %s' % row['summary'])
-            if row.get('pyspy'):
-                print(row['pyspy'][:1500])
+        if row['status'] == 'ok':
+            continue
+        print('  %s' % row['summary'])
+        if row.get('pyspy'):
+            print(row['pyspy'][:1500])
     return int(any(row['status'] != 'ok' for row in rows))
 
 

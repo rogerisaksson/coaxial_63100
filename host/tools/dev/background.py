@@ -155,12 +155,11 @@ class Counted(subprocess.Popen):
 
     def most_gb(self):
         """The most the program and all it began held together as the system counted it, GB; None where none."""
-        if self.job:
-            info = _Extended()
-            if _KERNEL.QueryInformationJobObject(self.job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info),
-                                                 None):
-                return info.peak_job / census.GIB
-        elif self.usage is not None:
+        info = _Extended()
+        if self.job and _KERNEL.QueryInformationJobObject(self.job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info),
+                                                          None):
+            return info.peak_job / census.GIB
+        if not self.job and self.usage is not None:
             return self.usage.ru_maxrss * RSS_UNIT / census.GIB
         return None
 
@@ -226,6 +225,36 @@ def cores():
     return census.physical_cores() - kept()
 
 
+def _lowered_windows(spare, given):
+    """This process and those it starts below normal on Windows, held there by a job, off the spared processors."""
+    kernel = getattr(ctypes, 'windll').kernel32
+    # The pseudo-handle is a pointer's width: taken as ctypes' default int it came out 32 bits
+    # wide and the call failed.
+    kernel.GetCurrentProcess.restype = kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+    kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+    kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
+    global _job
+    limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
+    if _job is None:
+        _job = kernel.CreateJobObjectW(None, None)
+    kernel.SetInformationJobObject(_job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+    kernel.AssignProcessToJobObject(_job, kernel.GetCurrentProcess())
+    if spare:
+        kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), given)
+
+
+def _lowered_unix(spare, threads):
+    """This process and those it starts at a lower priority, off the spared processors where the system binds any."""
+    if sys.platform == 'win32':                         # it has neither call
+        return
+    os.nice(NICE)
+    if spare and hasattr(os, 'sched_setaffinity'):      # Linux's: macOS binds no process to processors
+        os.sched_setaffinity(0, set(range(spare, threads)))
+
+
 def lower():
     """This process below the pages and off the cores they keep (`kept`): the first's threads, a core's
     numbered beside each other; the processes it starts held to both - below by its job, off by its own
@@ -238,27 +267,9 @@ def lower():
     spare = kept() * max(1, threads // census.physical_cores())
     given = ((1 << threads) - 1) & ~((1 << spare) - 1)
     if sys.platform == 'win32':
-        kernel = getattr(ctypes, 'windll').kernel32
-        # The pseudo-handle is a pointer's width: taken as ctypes' default int it came out 32 bits
-        # wide and the call failed.
-        kernel.GetCurrentProcess.restype = kernel.CreateJobObjectW.restype = ctypes.c_void_p
-        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-        kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
-        kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
-        kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
-        kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
-        global _job
-        limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
-        if _job is None:
-            _job = kernel.CreateJobObjectW(None, None)
-        kernel.SetInformationJobObject(_job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
-        kernel.AssignProcessToJobObject(_job, kernel.GetCurrentProcess())
-        if spare:
-            kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), given)
+        _lowered_windows(spare, given)
     else:
-        os.nice(NICE)
-        if spare and hasattr(os, 'sched_setaffinity'):      # Linux's: macOS binds no process to processors
-            os.sched_setaffinity(0, set(range(spare, threads)))
+        _lowered_unix(spare, threads)
     if spare:
         os.environ[placed.GIVEN] = '%x' % given
 

@@ -98,50 +98,63 @@ static void dropped(PyObject *capsule)
   }
 }
 
+/* A walk with room for `slots` rows and what they hold, nothing in it: NULL, an error set, where memory ran out. */
+static walk_t *walk_new(size_t slots)
+{
+  walk_t    *w = quick_calloc_walk(sizeof *w);
+  int64_t   *rows = quick_malloc_i64(slots * WIDTH);
+  PyObject **held = quick_calloc_objs(slots);
+
+  if ((w != NULL) && (rows != NULL) && (held != NULL))
+  {
+    w->rows = rows;
+    w->held = held;
+  }
+  else
+  {
+    PyMem_Free(rows);
+    PyMem_Free(held);
+    PyMem_Free(w);
+    w = NULL;
+    (void)PyErr_NoMemory();
+  }
+  return w;
+}
+
+/* The walk `w` in a capsule that lets it go: NULL, the walk let go here, where memory ran out. */
+static PyObject *walk_capsuled(walk_t *w)
+{
+  PyObject *capsule = PyCapsule_New(w, "quick.walk", dropped);
+
+  if (capsule == NULL)
+  {
+    Py_DECREF(w->keys);
+    PyMem_Free(w->held);
+    PyMem_Free(w->rows);
+    PyMem_Free(w);
+  }
+  return capsule;
+}
+
 /* The walk in a capsule that lets it go, its rows copied, its keys held; NULL where memory ran out. */
 static PyObject *walk_laid(PyObject *keys, const int64_t *rows, Py_ssize_t count, uint64_t *words, double *scalars,
                            const uint64_t *own_at)
 {
-  const size_t slots = (size_t)((count > 0) ? count : 1);
-  walk_t      *w = quick_calloc_walk(sizeof *w);
-  PyObject    *capsule = NULL;
+  walk_t *w = walk_new((size_t)((count > 0) ? count : 1));
 
+  if ((w != NULL) && (count > 0))
+  {
+    (void)memcpy(w->rows, rows, (size_t)count * WIDTH * sizeof *w->rows);
+  }
   if (w != NULL)
   {
-    w->rows = quick_malloc_i64(slots * WIDTH);
-    w->held = quick_calloc_objs(slots);
-  }
-  if ((w != NULL) && (w->rows != NULL) && (w->held != NULL))
-  {
-    if (count > 0)
-    {
-      (void)memcpy(w->rows, rows, (size_t)count * WIDTH * sizeof *w->rows);
-    }
     w->n = count;
     w->keys = Py_NewRef(keys);
     w->words = words;
     w->scalars = scalars;
     w->own_at = own_at;
-    capsule = PyCapsule_New(w, "quick.walk", dropped);
-    if (capsule == NULL)
-    {
-      Py_DECREF(w->keys);
-      PyMem_Free(w->held);
-      PyMem_Free(w->rows);
-      PyMem_Free(w);
-    }
   }
-  else
-  {
-    if (w != NULL)
-    {
-      PyMem_Free(w->rows);
-      PyMem_Free(w->held);
-      PyMem_Free(w);
-    }
-    capsule = PyErr_NoMemory();
-  }
-  return capsule;
+  return (w != NULL) ? walk_capsuled(w) : NULL;
 }
 
 /* A walk's row within its keys, table, places and MAXD. */
@@ -152,6 +165,47 @@ static bool row_held(const int64_t *row, Py_ssize_t nkeys, Py_ssize_t nwords, Py
            || (row[ND] > MAXD) || ((row[SCALAR] != 0) && (row[PLACE] >= nscalars)));
 }
 
+/* A walk's context in its capsule, its rows held to what they index: NULL with an error. */
+static PyObject *context_laid(PyObject *const *args)
+{
+  PyObject        *capsule = NULL;
+  const int64_t   *rows = quick_long_ci64(args[0]);
+  const Py_ssize_t count = PyLong_AsSsize_t(args[1]);
+  uint64_t        *words = quick_long_u64(args[3]);
+  double          *scalars = quick_long_f64(args[4]);
+  const uint64_t  *own_at = quick_long_cu64(args[5]);
+  const Py_ssize_t nwords = PyLong_AsSsize_t(args[6]);
+  const Py_ssize_t nscalars = PyLong_AsSsize_t(args[7]);
+  const Py_ssize_t nplaces = PyLong_AsSsize_t(args[8]);
+  const Py_ssize_t nkeys = PyTuple_GET_SIZE(args[2]);
+  const bool       counted = (count == 0) || ((count > 0) && (rows != NULL));
+  bool             held = counted && (PyErr_Occurred() == NULL);
+
+  /* Each row held to what it indexes, once here: the walk reads its keys, table, scalars and blocks unchecked. */
+  for (Py_ssize_t r = 0; held && (r < count); r++)
+  {
+    const int64_t *row = &rows[r * WIDTH];
+    held = row_held(row, nkeys, nwords, nscalars, nplaces);
+  }
+  if (PyErr_Occurred() != NULL)
+  {
+    /* its exception stands */
+  }
+  else if (!counted)
+  {
+    PyErr_SetString(PyExc_ValueError, "context: a walk's rows, n of them");
+  }
+  else if (!held)
+  {
+    PyErr_SetString(PyExc_ValueError, "context: a row past its keys, its table, its places or MAXD");
+  }
+  else
+  {
+    capsule = walk_laid(args[2], rows, count, words, scalars, own_at);
+  }
+  return capsule;
+}
+
 PyObject *quick_context(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *capsule = NULL;
@@ -159,40 +213,7 @@ PyObject *quick_context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 9) && (PyTuple_Check(args[2]) != 0))
   {
-    const int64_t   *rows = quick_long_ci64(args[0]);
-    const Py_ssize_t count = PyLong_AsSsize_t(args[1]);
-    uint64_t        *words = quick_long_u64(args[3]);
-    double          *scalars = quick_long_f64(args[4]);
-    const uint64_t  *own_at = quick_long_cu64(args[5]);
-    const Py_ssize_t nwords = PyLong_AsSsize_t(args[6]);
-    const Py_ssize_t nscalars = PyLong_AsSsize_t(args[7]);
-    const Py_ssize_t nplaces = PyLong_AsSsize_t(args[8]);
-    const Py_ssize_t nkeys = PyTuple_GET_SIZE(args[2]);
-    const bool       counted = (count == 0) || ((count > 0) && (rows != NULL));
-    bool             held = counted && (PyErr_Occurred() == NULL);
-
-    /* Each row held to what it indexes, once here: the walk reads its keys, table, scalars and blocks unchecked. */
-    for (Py_ssize_t r = 0; held && (r < count); r++)
-    {
-      const int64_t *row = &rows[r * WIDTH];
-      held = row_held(row, nkeys, nwords, nscalars, nplaces);
-    }
-    if (PyErr_Occurred() != NULL)
-    {
-      /* its exception stands */
-    }
-    else if (!counted)
-    {
-      PyErr_SetString(PyExc_ValueError, "context: a walk's rows, n of them");
-    }
-    else if (!held)
-    {
-      PyErr_SetString(PyExc_ValueError, "context: a row past its keys, its table, its places or MAXD");
-    }
-    else
-    {
-      capsule = walk_laid(args[2], rows, count, words, scalars, own_at);
-    }
+    capsule = context_laid(args);
   }
   else
   {
@@ -276,6 +297,56 @@ static int owned(const walk_t *w, const int64_t *row, PyObject *a)
   return laid_in;
 }
 
+/* What leaf `row`'s own block takes of `a` (`owned`) pointed at there: 1, 0 where that takes none. */
+static int laid_owned(PyObject *a, const walk_t *w, const int64_t *row)
+{
+  const bool took = owned(w, row, a) != 0;
+
+  if (took)
+  {
+    w->words[row[SLOT]] = w->own_at[row[PLACE]];
+  }
+  return took ? 1 : 0;
+}
+
+/* Leaf `row` pointed at the array's own numbers where that is of its shape: 1, else 0. */
+static int laid_shaped(const PyArrayObject_fields *f, const walk_t *w, const int64_t *row)
+{
+  bool shaped = true;
+
+  for (int d = 0; shaped && (d < f->nd); d++)
+  {
+    shaped = f->dimensions[d] == row[DIMS + d];
+  }
+  if (shaped)
+  {
+    w->words[row[SLOT]] = quick_ptr_u64(f->data);
+  }
+  return shaped ? 1 : 0;
+}
+
+/* Leaf `row`'s array `a` laid, pointed at itself or its own block: 1, 0 where it is Python's. */
+static int laid_array(PyObject *a, const walk_t *w, const int64_t *row)
+{
+  const PyArrayObject_fields *f = quick_arr_fields(a);
+  int                         done = 0;
+
+  if ((Py_TYPE(a) != ndarray)
+      || ((f->descr != f64) && !((f->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(f->descr->byteorder))))
+  {
+    done = laid_owned(a, w, row);
+  }
+  else if ((f->nd == row[ND]) && ((f->flags & NPY_ARRAY_C_CONTIGUOUS) != 0))
+  {
+    done = laid_shaped(f, w, row);
+  }
+  else
+  {
+    /* Python's */
+  }
+  return done;
+}
+
 /* Leaf `row`'s `a` laid where it is a float of its own (Python's or numpy's), a float64 array of its shape in C's order
  * - numpy's float64 or an equal descriptor of its own, as an unpickled or a ctypes view's array has -, or what its own
  * block takes (`owned`); else 0, the leaf Python's (`Bound.leaf`). */
@@ -291,43 +362,34 @@ static int laid_leaf(const walk_t *w, const int64_t *row, PyObject *a)
   }
   else if (row[ND] >= 0)
   {
-    const PyArrayObject_fields *f = quick_arr_fields(a);
-    if ((Py_TYPE(a) != ndarray)
-        || ((f->descr != f64) && !((f->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(f->descr->byteorder))))
-    {
-      if (owned(w, row, a) != 0)
-      {
-        w->words[row[SLOT]] = w->own_at[row[PLACE]];
-        done = 1;
-      }
-    }
-    else if ((f->nd == row[ND]) && ((f->flags & NPY_ARRAY_C_CONTIGUOUS) != 0))
-    {
-      bool shaped = true;
-      for (int d = 0; d < f->nd; d++)
-      {
-        if (f->dimensions[d] != row[DIMS + d])
-        {
-          shaped = false;
-          break;
-        }
-      }
-      if (shaped)
-      {
-        w->words[row[SLOT]] = quick_ptr_u64(f->data);
-        done = 1;
-      }
-    }
-    else
-    {
-      /* Python's */
-    }
+    done = laid_array(a, w, row);
   }
   else
   {
     /* Python's always */
   }
   return done;
+}
+
+/* The walk args[1] on args[0] from leaf args[2]: where it stopped, NULL with an error. */
+static PyObject *walk_called(PyObject *const *args)
+{
+  PyObject        *out = NULL;
+  const walk_t    *w = quick_capsule_walk(args[1]);
+  const Py_ssize_t start = PyLong_AsSsize_t(args[2]);
+  if ((w != NULL) && (start >= 0))
+  {
+    out = PyLong_FromSsize_t(quick_walked(w, args[0], start));
+  }
+  else if ((w == NULL) || (PyErr_Occurred() != NULL))
+  {
+    /* its exception stands */
+  }
+  else
+  {
+    PyErr_SetString(PyExc_ValueError, "walk: negative start");
+  }
+  return out;
 }
 
 PyObject *quick_walk(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -337,20 +399,7 @@ PyObject *quick_walk(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 3) && ((PyTuple_Check(args[0]) != 0) || (PyList_Check(args[0]) != 0)))
   {
-    const walk_t    *w = quick_capsule_walk(args[1]);
-    const Py_ssize_t start = PyLong_AsSsize_t(args[2]);
-    if ((w != NULL) && (start >= 0))
-    {
-      out = PyLong_FromSsize_t(quick_walked(w, args[0], start));
-    }
-    else if ((w == NULL) || (PyErr_Occurred() != NULL))
-    {
-      /* its exception stands */
-    }
-    else
-    {
-      PyErr_SetString(PyExc_ValueError, "walk: negative start");
-    }
+    out = walk_called(args);
   }
   else
   {
@@ -370,6 +419,28 @@ static Py_ssize_t why_missed(void)
   return missing ? -1 : -2;
 }
 
+/* A key a dict of the walk has none of: what held that dict let go, and why - a miss, or an error. */
+static void walk_missed(PyObject **owned_a, Py_ssize_t *why)
+{
+  const bool err = PyErr_Occurred() != NULL;
+
+  Py_XDECREF(*owned_a);
+  *owned_a = NULL;
+  *why = err ? why_missed() : -1;
+}
+
+/* The dict `a`'s own item under `key`, borrowed: NULL, and why, where it has none. */
+static PyObject *walk_dict(PyObject *a, PyObject *key, PyObject **owned_a, Py_ssize_t *why)
+{
+  PyObject *x = PyDict_GetItemWithError(a, key);
+
+  if (x == NULL)
+  {
+    walk_missed(owned_a, why);
+  }
+  return x;
+}
+
 /* Walk `row`'s `DEPTH` keys on `start`, returning leaf object (`*owned_a` holds new ref if any), NULL on stop (`*why`). */
 static PyObject *walk_step(const walk_t *w, const int64_t *row, PyObject *start, PyObject **owned_a, Py_ssize_t *why)
 {
@@ -382,15 +453,7 @@ static PyObject *walk_step(const walk_t *w, const int64_t *row, PyObject *start,
 
     if (PyDict_CheckExact(a) != 0)
     {
-      x = PyDict_GetItemWithError(a, key);
-      if (x == NULL)
-      {
-        const bool err = PyErr_Occurred() != NULL;
-
-        Py_XDECREF(*owned_a);
-        *owned_a = NULL;
-        *why = err ? why_missed() : -1;
-      }
+      x = walk_dict(a, key, owned_a, why);
     }
     else
     {
@@ -409,6 +472,43 @@ static PyObject *walk_step(const walk_t *w, const int64_t *row, PyObject *start,
   return a;
 }
 
+/* Leaf `r`'s object `a` laid, `owned_a` what holds it: true to go on, false where it is Python's. */
+static void walk_leaf(const walk_t *w, const int64_t *row, PyObject *a, PyObject *owned_a, Py_ssize_t r, bool *keep,
+                      Py_ssize_t *out)
+{
+  const int done = laid_leaf(w, row, a);
+
+  if ((done != 0) && (owned_a != NULL) && (w->held != NULL))
+  {
+    Py_XSETREF(w->held[r], owned_a);
+  }
+  else
+  {
+    Py_XDECREF(owned_a);
+  }
+  *keep = done != 0;
+  *out = (done == 0) ? r : *out;
+}
+
+/* Leaf `r` of the argument its row names laid: true to go on, false to stop with `*out`. */
+static void walk_given(int listed, PyObject *given, const int64_t *row, const walk_t *w, Py_ssize_t r, Py_ssize_t *out,
+                       bool *keep)
+{
+  PyObject  *a = (listed != 0) ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
+  PyObject  *owned_a = NULL;
+  Py_ssize_t why = 0;
+
+  a = walk_step(w, row, a, &owned_a, &why);
+  if ((a != NULL) && (why == 0))
+  {
+    walk_leaf(w, row, a, owned_a, r, keep, out);
+  }
+  else
+  {
+    *out = why;
+  }
+}
+
 /* Lay leaf `r`: true to continue, false to stop with `*out` (-1 miss, -2 error, `r` Python's leaf). */
 static bool walk_row(const walk_t *w, Py_ssize_t r, PyObject *given, int listed, Py_ssize_t *out)
 {
@@ -418,30 +518,7 @@ static bool walk_row(const walk_t *w, Py_ssize_t r, PyObject *given, int listed,
 
   if ((row[ARG] >= 0) && (row[ARG] < size))
   {
-    PyObject  *a = (listed != 0) ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
-    PyObject  *owned_a = NULL;
-    Py_ssize_t why = 0;
-
-    a = walk_step(w, row, a, &owned_a, &why);
-    if ((a != NULL) && (why == 0))
-    {
-      const int done = laid_leaf(w, row, a);
-
-      if ((done != 0) && (owned_a != NULL) && (w->held != NULL))
-      {
-        Py_XSETREF(w->held[r], owned_a);
-      }
-      else
-      {
-        Py_XDECREF(owned_a);
-      }
-      keep = done != 0;
-      *out = (done == 0) ? r : *out;
-    }
-    else
-    {
-      *out = why;
-    }
+    walk_given(listed, given, row, w, r, out, &keep);
   }
   return keep;
 }
@@ -463,6 +540,49 @@ Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
   return out;
 }
 
+/* A part's C called on its pointers `p`, the interpreter let go meanwhile: what it returned. */
+static PyObject *part_called(void *p[10])
+{
+  PyObject *out = NULL;
+  int r = 0;
+  Py_BEGIN_ALLOW_THREADS
+  if (p[1] != NULL)
+  {
+    r = quick_call_part_i(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+  }
+  else
+  {
+    quick_call_part_v(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+  }
+  Py_END_ALLOW_THREADS
+  out = PyLong_FromLong(r);
+  return out;
+}
+
+/* The part args[0] called on its eight pointers: what it returned, NULL with an error. */
+static PyObject *call_made(Py_ssize_t n, PyObject *const *args)
+{
+  PyObject *out = NULL;
+  void *p[10];
+  for (Py_ssize_t k = 0; k < n; k++)
+  {
+    p[k] = (args[k] == Py_None) ? NULL : PyLong_AsVoidPtr(args[k]);
+  }
+  if (PyErr_Occurred() != NULL)
+  {
+    /* An error stands. */
+  }
+  else if (p[0] != NULL)
+  {
+    out = part_called(p);
+  }
+  else
+  {
+    PyErr_SetString(PyExc_ValueError, "call: no function");
+  }
+  return out;
+}
+
 PyObject *quick_call(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *out = NULL;
@@ -470,37 +590,54 @@ PyObject *quick_call(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == 10)
   {
-    void *p[10];
-    for (Py_ssize_t k = 0; k < n; k++)
-    {
-      p[k] = (args[k] == Py_None) ? NULL : PyLong_AsVoidPtr(args[k]);
-    }
-    if (PyErr_Occurred() == NULL)
-    {
-      if (p[0] != NULL)
-      {
-        int r = 0;
-        Py_BEGIN_ALLOW_THREADS
-        if (p[1] != NULL)
-        {
-          r = quick_call_part_i(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
-        }
-        else
-        {
-          quick_call_part_v(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
-        }
-        Py_END_ALLOW_THREADS
-        out = PyLong_FromLong(r);
-      }
-      else
-      {
-        PyErr_SetString(PyExc_ValueError, "call: no function");
-      }
-    }
+    out = call_made(n, args);
   }
   else
   {
     PyErr_SetString(PyExc_TypeError, "call(fn, solves, eight pointers)");
+  }
+  return out;
+}
+
+/* An array's address: its own where it is laid as asked, else the Python fallback's; NULL with an error. */
+static PyObject *pointer_of(PyObject *const *args, Py_ssize_t n)
+{
+  PyObject                   *out = NULL;
+  PyObject                   *obj = args[0];
+  const PyArrayObject_fields *f = quick_arr_fields(obj);
+  bool                        fast = false;
+  if ((ndarray == NULL) || (Py_TYPE(obj) != ndarray) || ((f->flags & NPY_ARRAY_C_CONTIGUOUS) == 0))
+  {
+    /* No array in C order. */
+  }
+  else if ((n == 1) || (args[1] == ty_f64))
+  {
+    fast = (f->descr == f64) || ((f->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(f->descr->byteorder));
+  }
+  else if (args[1] == ty_i32)
+  {
+    fast = (f->descr->type_num == (int)NPY_INT32) && PyArray_ISNBO(f->descr->byteorder);
+  }
+  else if (args[1] == ty_bool)
+  {
+    fast = f->descr->type_num == (int)NPY_BOOL;
+  }
+  else
+  {
+    /* another dtype: the fallback's */
+  }
+  if (fast)
+  {
+    out = PyLong_FromVoidPtr(f->data);
+  }
+  else if (py_pointer != NULL)
+  {
+    out = (n == 1) ? PyObject_CallOneArg(py_pointer, obj)
+                   : PyObject_CallFunctionObjArgs(py_pointer, obj, args[1], NULL);
+  }
+  else
+  {
+    PyErr_SetString(PyExc_ValueError, "pointer: fallback not registered");
   }
   return out;
 }
@@ -513,41 +650,7 @@ PyObject *quick_fast_pointer(PyObject *self, PyObject *const *args, Py_ssize_t n
   (void)self;
   if ((n >= 1) && (n <= 2))
   {
-    PyObject                   *obj = args[0];
-    const PyArrayObject_fields *f = quick_arr_fields(obj);
-    bool                        fast = false;
-    if ((ndarray != NULL) && (Py_TYPE(obj) == ndarray) && ((f->flags & NPY_ARRAY_C_CONTIGUOUS) != 0))
-    {
-      if ((n == 1) || (args[1] == ty_f64))
-      {
-        fast = (f->descr == f64) || ((f->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(f->descr->byteorder));
-      }
-      else if (args[1] == ty_i32)
-      {
-        fast = (f->descr->type_num == (int)NPY_INT32) && PyArray_ISNBO(f->descr->byteorder);
-      }
-      else if (args[1] == ty_bool)
-      {
-        fast = f->descr->type_num == (int)NPY_BOOL;
-      }
-      else
-      {
-        /* another dtype: the fallback's */
-      }
-    }
-    if (fast)
-    {
-      out = PyLong_FromVoidPtr(f->data);
-    }
-    else if (py_pointer != NULL)
-    {
-      out = (n == 1) ? PyObject_CallOneArg(py_pointer, obj)
-                     : PyObject_CallFunctionObjArgs(py_pointer, obj, args[1], NULL);
-    }
-    else
-    {
-      PyErr_SetString(PyExc_ValueError, "pointer: fallback not registered");
-    }
+    out = pointer_of(args, n);
   }
   else
   {

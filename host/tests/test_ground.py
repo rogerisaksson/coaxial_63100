@@ -1,7 +1,7 @@
 """The landscape behind the board (coaxial.graphics.ground): the floor laid at once."""
 import sys
 
-from coaxial.graphics import approach, engine, ground, wireframe
+from coaxial.graphics import approach, engine, ground, ground_fan, wireframe
 from structure_kit import Report
 from tools.dev.focus import chosen
 from machine import sown
@@ -32,7 +32,7 @@ def test_the_floor_is_laid_at_once(report):
 
     for width, height in ((60, 20), (108, 44)):
         cam = engine.camera(width, height, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-        static = ground.ground_static(width, height, 3.2, cam['view'])
+        static = ground_fan.ground_static(width, height, 3.2, cam['view'])
         for step, bank, bob in ((0, None, None), (25, 12.0, 0.7), (71, -31.0, -1.2)):
             runs = ground.runs(static, width, height, step)
             roll = (approach.roller({'bank': bank, 'bob': bob}, width, height, static)
@@ -57,7 +57,7 @@ def test_wave7_c_kernels_match_python(report):
 
     report.check('raster_draw C11 library is built and loaded', raster_draw.library() is not None)
     cam = engine.camera(80, 28, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static = ground.ground_static(80, 28, 3.2, cam['view'])
+    static = ground_fan.ground_static(80, 28, 3.2, cam['view'])
     step_ok = True
     for step, bank in ((0, None), (13, 11.0), (47, -24.0), (95, None)):
         rl = approach.roller({'bank': bank, 'bob': 0.5}, 80, 28, static) if bank is not None else None
@@ -68,7 +68,7 @@ def test_wave7_c_kernels_match_python(report):
         step_ok = step_ok and (c_g[0].tolist(), c_g[1].tolist(), c_g[2].tolist()) == (
             laid[0].tolist(), laid[1].tolist(), ground.shaded(laid, static).tolist())
     cam_far = engine.camera(80, 28, 1.5, distance=6.0, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static_far = ground.ground_static(80, 28, 6.0, cam_far['view'])
+    static_far = ground_fan.ground_static(80, 28, 6.0, cam_far['view'])
     c_far = raster_board.ground_step_shaded(static_far, ground.rungs_at(static_far, 0.0),
                                             80, 28, 0, 16, None)
     laid_far = ground.runs_laid(ground.runs(static_far, 80, 28, 0), 80, 28, None)

@@ -51,15 +51,15 @@ def test_a_compiling_machines_entry_waits(report):
     (`roster_rows`' `now`), 61 s into the compile: read off the wall, a loaded host's second between the two said 1:02."""
     import time
     from rich.text import Text
-    from terminal import compiling, loader, menu
-    at = menu.MACHINES.index('robot')
-    key, name, _what = menu.ENTRIES[at]
+    from terminal import compiling, loader, menu, menu_roster
+    at = menu_roster.MACHINES.index('robot')
+    key, name, _what = menu_roster.ENTRIES[at]
     nav = {'picked': 0, 'who': None}
     now = time.monotonic()
     with compiling.LOCK:
         compiling.STATE['robot'] = [0.5, 'STANDING: 3 OF 34 BUILT ON 6 CORES', now - 61.0]
     try:
-        row = next(t for t in menu.roster_rows(at, now=now)[0] if isinstance(t, Text) and name in t.plain)
+        row = next(t for t in menu_roster.roster_rows(at, now=now)[0] if isinstance(t, Text) and name in t.plain)
         entered = menu.chosen(nav, at)
         typed_in = menu.bindings.act_on(menu.FRONT, [key.lower()], nav)[0]
     finally:
@@ -69,17 +69,17 @@ def test_a_compiling_machines_entry_waits(report):
     imu_at = next(i for i, p in enumerate(loader.pages()) if p.NAME == 'imu')
     compiling.note('raster', '3D ENGINE & BRAILLE C11')
     try:
-        imu_row = next(t for t in menu.roster(imu_at).renderables
-                       if isinstance(t, Text) and menu.ENTRIES[imu_at][1] in t.plain)
+        imu_row = next(t for t in menu_roster.roster(imu_at).renderables
+                       if isinstance(t, Text) and menu_roster.ENTRIES[imu_at][1] in t.plain)
         imu_blocked = menu.chosen({'picked': 0, 'who': None}, imu_at)
     finally:
         compiling.done('raster')
     imu_ready = menu.chosen({'picked': 0, 'who': None}, imu_at)
-    turns = {menu.spun(at, k / menu.SPIN_HZ) for k in range(len(menu.SPIN))}
+    turns = {menu_roster.spun(at, k / compiling.SPIN_HZ) for k in range(len(compiling.SPIN))}
     report.check('greyed, a spinner turning before it, its compile said on it, chosen by no key, the cursor on it; '
                  'chosen once done',
                  'COMPILING ROBOT: STANDING: 3 OF 34 BUILT ON 6 CORES  1:01' in row.plain
-                 and row.plain[0] == '>' and row.plain[1] in menu.SPIN and turns == set(menu.SPIN)
+                 and row.plain[0] == '>' and row.plain[1] in compiling.SPIN and turns == set(compiling.SPIN)
                  and any(span.style == 'greyed' for span in row.spans) and entered is None and not typed_in
                  and nav['picked'] == at and done == loader.FIRST + at
                  and 'COMPILING RASTER: 3D ENGINE & BRAILLE C11' in imu_row.plain

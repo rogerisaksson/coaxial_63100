@@ -66,11 +66,12 @@ def vt_on():
         return
     handle = kernel.GetStdHandle(STD_OUTPUT)
     mode = ctypes.c_uint()
-    if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
-        kernel.SetConsoleMode(handle, mode.value | 0x0004)
-        was = kernel.GetConsoleOutputCP()
-        if was != UTF8_PAGE and kernel.SetConsoleOutputCP(UTF8_PAGE):
-            atexit.register(kernel.SetConsoleOutputCP, was)
+    if not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+        return
+    kernel.SetConsoleMode(handle, mode.value | 0x0004)
+    was = kernel.GetConsoleOutputCP()
+    if was != UTF8_PAGE and kernel.SetConsoleOutputCP(UTF8_PAGE):
+        atexit.register(kernel.SetConsoleOutputCP, was)
 
 
 def stage():
@@ -306,12 +307,12 @@ def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
     if not is_status:
         return False
     prev = HUD_PREV.get(key)
+    if prev is None and len(HUD_PREV) >= MAX_HUD_KEYS:
+        try:
+            HUD_PREV.pop(next(iter(HUD_PREV)), None)
+        except (StopIteration, RuntimeError, KeyError):
+            pass
     if prev is None:
-        if len(HUD_PREV) >= MAX_HUD_KEYS:
-            try:
-                HUD_PREV.pop(next(iter(HUD_PREV)), None)
-            except (StopIteration, RuntimeError, KeyError):
-                pass
         HUD_PREV[key] = (plain, -10.0)
         return False
     was_txt, flash_t = prev
@@ -456,15 +457,16 @@ _LAID: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 def _laid(console, under):
     """The console's layout, `under` the drawing or not, laid on first ask."""
     have = _LAID.get(console)
-    if have is None or have[0] != under:
-        art = Laid(name='art')
-        if under:
-            art.split_column(Laid(name='top'), Laid(name='under'))
-        body = Laid(name='body')
-        body.split_row(art, Laid(name='hud', size=HUD_WIDTH))
-        whole = Laid()
-        whole.split_column(Laid(name='header', size=1), body, Laid(name='footer', size=1))
-        have = _LAID[console] = (under, whole)
+    if have is not None and have[0] == under:
+        return have[1]
+    art = Laid(name='art')
+    if under:
+        art.split_column(Laid(name='top'), Laid(name='under'))
+    body = Laid(name='body')
+    body.split_row(art, Laid(name='hud', size=HUD_WIDTH))
+    whole = Laid()
+    whole.split_column(Laid(name='header', size=1), body, Laid(name='footer', size=1))
+    have = _LAID[console] = (under, whole)
     return have[1]
 
 

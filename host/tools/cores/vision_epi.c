@@ -4,108 +4,49 @@
 #endif
 
 #include "vision.h"
+#include "world_worker.h"
 
 #include <math.h>
 #include <stdbool.h>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <pthread.h>
-#include <sched.h>
+#ifndef _WIN32
 #include <unistd.h>
 #endif
 
+/* How long a worker spins for its next share before it sleeps, and its caller for the answer. */
+#ifdef _WIN32
 #define VS_SPIN_AWAKE 2048
 #define VS_SPIN_JOIN  2048
+#else
+#define VS_SPIN_AWAKE 512
+#define VS_SPIN_JOIN  WORKER_YIELDS
+#endif
 #define VS_LINE       64 /* a cache line, bytes: each worker's words on lines of their own */
 
 typedef struct
 {
   _Alignas(VS_LINE) vs_task_fn fn;
-  void      *ctx;
-  int32_t    tid;
-  int32_t    nt;
-  int        started;
-  int        state;
-#ifdef _WIN32
-  int    parked;
-  HANDLE asked;
-  HANDLE done;
-#else
-  pthread_mutex_t lock;
-  pthread_cond_t  turn;
-  pthread_cond_t  done;
-#endif
+  void    *ctx;
+  int32_t  tid;
+  int32_t  nt;
+  worker_t worker;
 } vs_worker_t;
 
 static vs_worker_t vs_workers[VS_MAX_THREADS - 1];
 static int         vs_pool_busy = 0;
 
 #ifndef _WIN32
-static int vs_fork; /* the host's fork told of the pool: 0 not asked, 2 asking, 1 told, -1 refused */
+static int vs_fork; /* the host's fork told of the pool (worker_fork_told) */
 
-/* In a forked child, the forking thread its only one: the pool as never started and free. Words of this file
-   stored - no lock taken, nothing waited on. */
+/* In a forked child, the forking thread its only one: the pool as never started and free. */
 static void vs_forked(void)
 { /* measured(FN_AOS): a worker keeps a cache line of its own (VS_LINE), none shared between threads; once a fork */
   for (int32_t i = 0; i < (VS_MAX_THREADS - 1); i++)
   {
-    vs_workers[i].started = 0;
-    vs_workers[i].state = 0;
+    worker_forgotten(&vs_workers[i].worker);
   }
   vs_pool_busy = 0;
-  vs_fork = 1;
-}
-
-/* Whether a fork leaves its child the pool never started (`vs_forked`): asked of the host once and never waited
-   on - a call meanwhile, or on a host that refuses, is its caller's alone. */
-static bool vs_fork_told(void)
-{
-  int was = __atomic_load_n(&vs_fork, __ATOMIC_ACQUIRE);
-  if ((was == 0) && __atomic_compare_exchange_n(&vs_fork, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-  {
-    was = (pthread_atfork(NULL, NULL, vs_forked) == 0) ? 1 : -1;
-    __atomic_store_n(&vs_fork, was, __ATOMIC_RELEASE);
-  }
-  return was == 1;
-}
-
-/* A worker's lock, its two conditions and its thread made: true, or false where the host refused one - those made
-   before it unmade, none of them used yet. */
-static bool vs_thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *),
-                           void *arg)
-{
-  pthread_t th;
-  bool      made = false;
-  if (pthread_mutex_init(lock, NULL) == 0)
-  {
-    if (pthread_cond_init(turn, NULL) == 0)
-    {
-      if (pthread_cond_init(done, NULL) == 0)
-      {
-        made = (pthread_create(&th, NULL, loop, arg) == 0);
-        if (made)
-        {
-          (void)pthread_detach(th);
-        }
-        else
-        {
-          (void)pthread_cond_destroy(done);
-        }
-      }
-      if (!made)
-      {
-        (void)pthread_cond_destroy(turn);
-      }
-    }
-    if (!made)
-    {
-      (void)pthread_mutex_destroy(lock);
-    }
-  }
-  return made;
+  vs_fork = WORKER_FORK_TOLD;
 }
 #endif
 
@@ -140,173 +81,69 @@ static int32_t vs_avail_cpus(void)
 #endif
 }
 
-#ifdef _WIN32
-static DWORD WINAPI vs_worker_loop(LPVOID arg)
+static worker_end_t WORKER_CALL vs_worker_loop(void *arg)
 {
+  /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
   vs_worker_t *w = (vs_worker_t *)arg;
-  while (w->started != 0)
-  {
-    int st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-    if ((st != 1) && (st != 3))
-    {
-      for (int spin = 0; spin < VS_SPIN_AWAKE; spin++)
-      {
-        YieldProcessor();
-        st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-        if ((st == 1) || (st == 3))
-        {
-          break;
-        }
-      }
-    }
-    if ((st != 1) && (st != 3))
-    {
-      __atomic_store_n(&w->parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&w->state, __ATOMIC_SEQ_CST);
-      if ((st != 1) && (st != 3))
-      {
-        (void)WaitForSingleObject(w->asked, INFINITE);
-      }
-      __atomic_store_n(&w->parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-      if ((st != 1) && (st != 3))
-      {
-        continue;
-      }
-    }
-    w->fn(w->ctx, w->tid, w->nt);
-    {
-      int expected = 1;
-      if (!__atomic_compare_exchange_n(&w->state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        __atomic_store_n(&w->state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(w->done);
-      }
-    }
-  }
-  return 0U;
-}
-#else
-static void *vs_worker_loop(void *arg)
-{
-  vs_worker_t *w = (vs_worker_t *)arg;
-  while (w->started != 0)
-  {
-    int st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-    if ((st != 1) && (st != 3))
-    {
-      for (int spin = 0; spin < 512; spin++)
-      {
-#if defined(__x86_64__) || defined(__i386__)
-        __builtin_ia32_pause();
-#elif defined(__aarch64__)
-        __asm__ volatile("yield" ::: "memory");
-#endif
-        st = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE);
-        if ((st == 1) || (st == 3))
-        {
-          break;
-        }
-      }
-    }
-    if ((st != 1) && (st != 3))
-    {
-      (void)pthread_mutex_lock(&w->lock);
-      while ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 1) &&
-             (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 3))
-      {
-        (void)pthread_cond_wait(&w->turn, &w->lock);
-      }
-      (void)pthread_mutex_unlock(&w->lock);
-    }
-    w->fn(w->ctx, w->tid, w->nt);
-    {
-      int expected = 1;
-      if (!__atomic_compare_exchange_n(&w->state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
-      {
-        (void)pthread_mutex_lock(&w->lock);
-        __atomic_store_n(&w->state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&w->done);
-        (void)pthread_mutex_unlock(&w->lock);
-      }
-    }
-  }
-  return NULL;
-}
-#endif
 
-static bool vs_ensure_worker(int32_t idx)
+  while (w->worker.started != WORKER_UNTRIED)
+  {
+    if (!worker_woken(&w->worker, VS_SPIN_AWAKE))
+    {
+      continue;
+    }
+    w->fn(w->ctx, w->tid, w->nt);
+    worker_answered(&w->worker);
+  }
+  return (worker_end_t)0;
+}
+
+/* Whether worker `idx` runs, begun at its first asking. */
+static bool vs_worker_ready(int32_t idx)
 {
   vs_worker_t *w = &vs_workers[idx];
-  if (w->started == 0)
-  {
-    w->tid = idx + 1;
-    w->state = 0;
+  const bool   fresh = w->worker.started == WORKER_UNTRIED;
+
+  w->tid = fresh ? (idx + 1) : w->tid;
+  w->worker.loop = vs_worker_loop;
+  w->worker.arg = w;
+
+  const bool runs = worker_begun(&w->worker);
+
 #ifdef _WIN32
-    w->parked = 1;
-    w->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-    w->done = CreateEventA(NULL, FALSE, FALSE, NULL);
-    w->started = 1;
-    HANDLE th = ((w->asked != NULL) && (w->done != NULL)) ? CreateThread(NULL, 0U, vs_worker_loop, w, 0U, NULL) : NULL;
-    if (th == NULL)
-    {
-      if (w->asked != NULL)
-      {
-        (void)CloseHandle(w->asked);
-        w->asked = NULL;
-      }
-      if (w->done != NULL)
-      {
-        (void)CloseHandle(w->done);
-        w->done = NULL;
-      }
-      w->started = -1;
-    }
-    else
-    {
-      (void)CloseHandle(th);
-    }
-#else
-    w->started = 1;
-    if (!vs_thread_made(&w->lock, &w->turn, &w->done, vs_worker_loop, w))
-    {
-      w->started = -1;
-    }
-#endif
+  if (fresh && runs)
+  {
+    worker_loosed(&w->worker);
   }
-  return w->started == 1;
+#endif
+  return runs;
+}
+
+/* The pool taken for this caller alone: false where another has it, or a fork would leave a child its threads. */
+static bool vs_pool_taken(void)
+{
+#ifndef _WIN32
+  const bool open = worker_fork_told(&vs_fork, vs_forked);
+#else
+  const bool open = true;
+#endif
+  return open && (__atomic_exchange_n(&vs_pool_busy, 1, __ATOMIC_ACQUIRE) == 0);
 }
 
 int32_t vs_threads_acquire(int32_t max_want)
 {
   const int32_t avail = vs_avail_cpus();
   const int32_t want = (max_want < avail) ? max_want : avail;
-  bool          open = want > 1;
+  const bool    taken = (want > 1) && vs_pool_taken();
   int32_t       active = 1;
-#ifndef _WIN32
-  if (open)
+
+  while (taken && (active < want) && vs_worker_ready(active - 1))
   {
-    open = vs_fork_told();
+    active++;
   }
-#endif
-  if (open)
+  if (taken && (active <= 1))
   {
-    open = __atomic_exchange_n(&vs_pool_busy, 1, __ATOMIC_ACQUIRE) == 0;
-  }
-  if (open)
-  {
-    for (int32_t i = 0; i < (want - 1); i++)
-    {
-      if (!vs_ensure_worker(i))
-      {
-        break;
-      }
-      active++;
-    }
-    if (active <= 1)
-    {
-      __atomic_store_n(&vs_pool_busy, 0, __ATOMIC_RELEASE);
-    }
+    __atomic_store_n(&vs_pool_busy, 0, __ATOMIC_RELEASE);
   }
   return active;
 }
@@ -319,80 +156,23 @@ void vs_threads_release(int32_t nt)
   }
 }
 
-/* A worker's share waited out: spun for first, then slept for on its done signal; the worker at rest again. */
-static void vs_worker_join(vs_worker_t *w)
-{
-#ifdef _WIN32
-  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-  {
-    for (int spin = 0; (spin < VS_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-    {
-      YieldProcessor();
-    }
-    int expected = 1;
-    if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2) &&
-        __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-    {
-      (void)WaitForSingleObject(w->done, INFINITE);
-    }
-  }
-#else
-  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-  {
-    for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-    {
-      (void)sched_yield();
-    }
-    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      int expected = 1;
-      (void)pthread_mutex_lock(&w->lock);
-      if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-        {
-          (void)pthread_cond_wait(&w->done, &w->lock);
-        }
-      }
-      (void)pthread_mutex_unlock(&w->lock);
-    }
-  }
-#endif
-  __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
-}
-
 void vs_parallel(int32_t nt, vs_task_fn fn, void *ctx)
-{
-  if (nt > 1)
+{ /* measured(FN_AOS): a worker keeps a cache line of its own (VS_LINE), none shared between threads; once a call */
+  const int32_t threads = (nt > 1) ? nt : 1;
+
+  for (int32_t i = 0; i < (threads - 1); i++)
   {
-    for (int32_t i = 0; i < (nt - 1); i++)
-    {
-      vs_worker_t *w = &vs_workers[i];
-      w->fn = fn;
-      w->ctx = ctx;
-      w->nt = nt;
-#ifdef _WIN32
-      __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
-      if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
-      {
-        (void)SetEvent(w->asked);
-      }
-#else
-      (void)pthread_mutex_lock(&w->lock);
-      __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
-      (void)pthread_cond_signal(&w->turn);
-      (void)pthread_mutex_unlock(&w->lock);
-#endif
-    }
-    fn(ctx, 0, nt);
-    for (int32_t i = 0; i < (nt - 1); i++)
-    {
-      vs_worker_join(&vs_workers[i]);
-    }
+    vs_worker_t *w = &vs_workers[i];
+
+    w->fn = fn;
+    w->ctx = ctx;
+    w->nt = threads;
+    worker_ask(&w->worker);
   }
-  else
+  fn(ctx, 0, threads);
+  for (int32_t i = 0; i < (threads - 1); i++)
   {
-    fn(ctx, 0, 1);
+    worker_join(&vs_workers[i].worker, VS_SPIN_JOIN);
   }
 }
 
@@ -558,11 +338,8 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
       V = (int64_t)rint(av * q_d);
       U = (int64_t)rint(au * q_d);
       is_on = (U >= 0) && (U <= u_max) && (V >= 0) && (V <= v_max);
-      if (!is_on)
-      {
-        V = 0;
-        U = 0;
-      }
+      V = is_on ? V : 0;
+      U = is_on ? U : 0;
     }
     c->on_out[p] = is_on ? 1U : 0U;
     c->v_out[p] = V;
@@ -571,63 +348,66 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
   }
 }
 
+/* A look's fixed point: its bits under the point at the most; the pixels from which its rows are shared among threads. */
+#define VS_BITS_MOST     15
+#define VS_PIXELS_SHARED 16384
+
 void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, double f_px, int32_t bits, int32_t fine,
                    int64_t *restrict v_out, int64_t *restrict u_out, uint8_t *restrict on_out,
                    int32_t *restrict at4_out, int32_t *restrict wt4_out)
 {
-  if ((height > 0) && (width > 0) && (fine > 0) && (bits >= 0) && (bits <= 15))
+  /* the finer picture's areas each way, and all of them as `at4_out`'s int32 counts them (vision.epi_from_d) */
+  const int64_t area_h = ((int64_t)fine * (int64_t)height) - (int64_t)fine + 1;
+  const int64_t area_w = ((int64_t)fine * (int64_t)width) - (int64_t)fine + 1;
+
+  if ((height > 0) && (width > 0) && (fine > 0) && (bits >= 0) && (bits <= VS_BITS_MOST)
+      && (area_h <= (int64_t)INT32_MAX) && (area_w <= (int64_t)INT32_MAX) && ((area_h * area_w) <= (int64_t)INT32_MAX))
   {
-    /* the finer picture's areas each way, and all of them as `at4_out`'s int32 counts them (vision.epi_from_d) */
-    const int64_t area_h = ((int64_t)fine * (int64_t)height) - (int64_t)fine + 1;
-    const int64_t area_w = ((int64_t)fine * (int64_t)width) - (int64_t)fine + 1;
-    if ((area_h <= (int64_t)INT32_MAX) && (area_w <= (int64_t)INT32_MAX) && ((area_h * area_w) <= (int64_t)INT32_MAX))
-    {
-      vs_epi_ctx_t  ctx = {d_xyz, v_out, u_out, on_out, at4_out, wt4_out, f_px, height, width, bits, fine};
-      const int32_t nt = (((int64_t)height * (int64_t)width) >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
-      vs_parallel(nt, vs_epi_task, &ctx);
-      vs_threads_release(nt);
-    }
+    vs_epi_ctx_t  ctx = {d_xyz, v_out, u_out, on_out, at4_out, wt4_out, f_px, height, width, bits, fine};
+    const int32_t nt = (((int64_t)height * (int64_t)width) >= VS_PIXELS_SHARED) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
+
+    vs_parallel(nt, vs_epi_task, &ctx);
+    vs_threads_release(nt);
   }
+}
+
+/* The column `dv` is nearest, a half to the even one, held to `last` and to the first; one of no number the first. */
+static inline int64_t vs_epi_column(double dv, int32_t last)
+{
+  int64_t at = 0;
+
+  if (isfinite(dv) && (dv > 0.0) && (dv < (double)last))
+  {
+    at = (int64_t)rint(dv);
+  }
+  else if (dv > 0.0)
+  {
+    at = (int64_t)last;
+  }
+  else
+  {
+    /* at or left of the first column: the first */
+  }
+  return at;
 }
 
 void vs_epi_kept(const uint8_t *restrict inner0, const uint8_t *restrict inner1, const double *restrict disp,
                  int32_t height, int32_t width, uint8_t *restrict out)
 {
-  if ((height > 0) && (width > 0))
+  for (int32_t y = 0; y < height; y++)
   {
-    const int32_t last = width - 1;
-    const double  w_hi = (double)last;
-    for (int32_t y = 0; y < height; y++)
+    const size_t rbase = (size_t)y * (size_t)width;
+
+    for (int32_t x = 0; x < width; x++)
     {
-      const size_t rbase = (size_t)y * (size_t)width;
-      for (int32_t x = 0; x < width; x++)
+      const size_t idx = rbase + (size_t)x;
+
+      if (inner0[idx] == 0U)
       {
-        const size_t idx = rbase + (size_t)x;
-        if (inner0[idx] == 0U)
-        {
-          out[idx] = 0U;
-          continue;
-        }
-        const double dv = (double)x - disp[idx];
-        int64_t      rx = 0;
-        if (!isfinite(dv))
-        {
-          rx = (dv > 0.0) ? (int64_t)last : 0;
-        }
-        else if (dv >= w_hi)
-        {
-          rx = (int64_t)last;
-        }
-        else if (dv > 0.0)
-        {
-          rx = (int64_t)rint(dv);
-        }
-        else
-        {
-          /* at or left of the first column: the first */
-        }
-        out[idx] = inner1[rbase + (size_t)rx];
+        out[idx] = 0U;
+        continue;
       }
+      out[idx] = inner1[rbase + (size_t)vs_epi_column((double)x - disp[idx], width - 1)];
     }
   }
 }

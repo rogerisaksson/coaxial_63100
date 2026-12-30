@@ -183,11 +183,12 @@ class Transport:
 
     def _rescale(self):
         """The time scale as its source has it now, where one does."""
-        if self.time_scale_source is not None and time.perf_counter() - self._rescaled > self.RESCALE_S:
-            self._rescaled = time.perf_counter()
-            scale = self.time_scale_source()
-            if math.isfinite(scale) and scale > 0.0 and abs(scale - self._time_scale) > 0.1 * self._time_scale:
-                self.time_scale = scale
+        if self.time_scale_source is None or not time.perf_counter() - self._rescaled > self.RESCALE_S:
+            return
+        self._rescaled = time.perf_counter()
+        scale = self.time_scale_source()
+        if math.isfinite(scale) and scale > 0.0 and abs(scale - self._time_scale) > 0.1 * self._time_scale:
+            self.time_scale = scale
 
     # -- pyserial failures, translated ------------------------------------
 

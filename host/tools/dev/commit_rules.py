@@ -183,10 +183,13 @@ TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '
                             'tools.cores.bodied (tools/dev/hot_numpy.py)'),
     (magic_static.staged_hits, "a value no definition states - a spec's (.toml) or the meta-compiler's where hardware or a "
-                               "build says it, else a constant named at the module's top, its unit and reason in a comment "
+                               "build says it, else a constant named at the module's top, its unit and reason in a comment; "
+                               'a code told apart by a bare number, its name where the codes are laid '
                                '(docs/CONSTANTS.md, tools/dev/magic_static.py)'),
-    (measured.staged_hits, 'a function past an aerospace limit - split it into functions, never by joining lines or shortening '
-                           'comments, or say at its line what the split cost, timed '
+    (measured.staged_hits, 'a function past an aerospace limit, an `if` inside an `if` (FN_NESTED) or a state machine hidden in '
+                           'branches (FN_MOVES) - leave early, join the conditions, reckon the value or the next state in '
+                           'one place, lay the machine as a switch, a match or a table; split it into functions, never by '
+                           'joining lines or shortening comments; or say at its line what that cost, timed '
                            '(docs/MISRA.md, tools/dev/measured.py)'),
     (module_names.staged_hits, 'a name read of a module that no longer holds it - read it where it lives now '
                                '(tools/dev/module_names.py)'),

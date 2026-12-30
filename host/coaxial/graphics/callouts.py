@@ -21,26 +21,22 @@ def line(dots, a, b):
     if h <= 0 or w <= 0:
         return
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
-    if not (math.isfinite(ax) and math.isfinite(ay) and math.isfinite(bx) and math.isfinite(by)):
+    if not all(map(math.isfinite, (ax, ay, bx, by))):
         return
     dx, dy = bx - ax, by - ay
     t0, t1 = 0.0, 1.0
     for p, q in ((-dx, ax), (dx, (w - 1) - ax), (-dy, ay), (dy, (h - 1) - ay)):
+        if p == 0.0 and q < 0.0:
+            return
         if p == 0.0:
-            if q < 0.0:
-                return
+            continue
+        r = q / p
+        if (r > t1) if p < 0.0 else (r < t0):
+            return
+        if p < 0.0:
+            t0 = r if r > t0 else t0
         else:
-            r = q / p
-            if p < 0.0:
-                if r > t1:
-                    return
-                if r > t0:
-                    t0 = r
-            else:
-                if r < t0:
-                    return
-                if r < t1:
-                    t1 = r
+            t1 = r if r < t1 else t1
     x0, y0 = ax + t0 * dx, ay + t0 * dy
     x1, y1 = ax + t1 * dx, ay + t1 * dy
     n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
@@ -133,11 +129,12 @@ def _sided(labels, anchors, places, mid):
     sides = {True: [], False: []}
     for joint, rows in labels.items():
         # A callout's first row a string: its title, in its frame's top edge.
-        if joint in anchors and joint in places:
-            side = places[joint][0] < mid
-            if joint.startswith(('left_', 'right_')):
-                side = joint.startswith('left_') != flip
-            sides[side].append((places[joint][1], joint, rows))
+        if joint not in anchors or joint not in places:
+            continue
+        side = places[joint][0] < mid
+        if joint.startswith(('left_', 'right_')):
+            side = joint.startswith('left_') != flip
+        sides[side].append((places[joint][1], joint, rows))
     return {left: sorted(items, key=lambda item: item[:2]) for left, items in sides.items()}
 
 

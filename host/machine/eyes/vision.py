@@ -34,6 +34,44 @@ SAME, ROWS = 'its things as the look before', 'its things as the look before but
 AWAKE = 1.5
 
 
+def _looked_now(g, gz, held):
+    """A look taken from the robot's own pose, its cameras placed: what it is to unlearn of the floor told with it."""
+    gaze.placed(g['world'])
+    unfloor, unfloored = g.pop('unfloor', False), g.pop('_unflooring', False)
+    g['keep'].lane = relief.asked(g) if g['eyes'] else None
+    pose = dict(inekf.head(g['inekf'], g['body']), drift=g['inekf']['drift'].copy())
+    g['keep'].look(g['world'], g['t'], pose, gz, held, waited=bool(g['eyes']), unfloor=unfloor)
+    if unfloor:
+        g['_unflooring'] = True
+    if unfloored:
+        g['_relocalizing'] = True
+    gaze.asked(g, gz)
+
+
+def _eyes_kept(g):
+    """The robot's eyes turned on what they look at and a look taken where one is due: whether one was."""
+    gz = gaze.moved(g)
+    gaze.swung(g['world'], gz)
+    held = gaze.held(g, gz)
+    # a look with the robot's eyes standing on what they look at alone: none in a saccade's blur; the
+    # robot's cameras placed on its gimbals and its head read where one is due alone -
+    # each law pass they were 140 us of it, the robot's looks LOOK_S apart
+    took = gaze.settled(g) and g['keep'].due(g['t'])
+    if took:
+        _looked_now(g, gz, held)
+    return took
+
+
+def _as_seen(g):
+    """(when the last look was taken, the head's pose at it), the floor it saw laid under the robot."""
+    t, shot, at = g['keep'].shown
+    fix = g['keep'].fixed()
+    if fix is not None:
+        _floored(g, t, fix)
+    relief.laid(g, g['keep'].floored())
+    return t, gaze.gazed(shot, at)
+
+
 # the robot's step's clamps told its drives as zeros it rests limp (`se2.limp`, `motion.drives`): nothing of
 # its own to steer, its eyes, its camera and its map rest till a clamp rises (working_envelope_scoper.lisp's
 # recumbent hibernation, `composer`)
@@ -49,34 +87,12 @@ def look(g):
     from the look before over a refresh's 8 ms: a thing 'moving' 26 m/s, its wake 13 m, the robot's map barred
     whole."""
     head, t = {'pos': g['s']['head']['pos'].copy(), 'quat': g['s']['head']['quat'].copy()}, g['t']
-    if g['keep'] is not None:
-        gz = gaze.moved(g)
-        gaze.swung(g['world'], gz)
-        held = gaze.held(g, gz)
-        # a look with the robot's eyes standing on what they look at alone: none in a saccade's blur; the
-        # robot's cameras placed on its gimbals and its head read where one is due alone -
-        # each law pass they were 140 us of it, the robot's looks LOOK_S apart
-        took = gaze.settled(g) and g['keep'].due(g['t'])
-        if took:
-            gaze.placed(g['world'])
-            unfloor, unfloored = g.pop('unfloor', False), g.pop('_unflooring', False)
-            g['keep'].lane = relief.asked(g) if g['eyes'] else None
-            pose = dict(inekf.head(g['inekf'], g['body']), drift=g['inekf']['drift'].copy())
-            g['keep'].look(g['world'], g['t'], pose, gz, held, waited=bool(g['eyes']), unfloor=unfloor)
-            if unfloor:
-                g['_unflooring'] = True
-            if unfloored:
-                g['_relocalizing'] = True
-            gaze.asked(g, gz)
-        if g['eyes'] and (not took or g['keep'].shown is None):
-            return
-        if g['eyes']:
-            t, shot, at = g['keep'].shown
-            head = gaze.gazed(shot, at)
-            fix = g['keep'].fixed()
-            if fix is not None:
-                _floored(g, t, fix)
-            relief.laid(g, g['keep'].floored())
+    keeps = g['keep'] is not None
+    took = _eyes_kept(g) if keeps else False
+    if keeps and g['eyes'] and (not took or g['keep'].shown is None):
+        return
+    if keeps and g['eyes']:
+        t, head = _as_seen(g)
     g['vision'].start(g, LOOKS[g['eyes']](g), head, t - g.get('things_at', t), not g['eyes'], t)
     g['things_at'] = t
 
@@ -116,10 +132,11 @@ def _confidence():
 
 def joined(g):
     """The robot's things after the look asked last (`look`), once; none asked, nothing."""
-    if g['vision'].pending:
-        g['things'] = g['vision'].join()
-        if g.pop('_relocalizing', False):
-            g['relocalize'] = True
+    if not g['vision'].pending:
+        return
+    g['things'] = g['vision'].join()
+    if g.pop('_relocalizing', False):
+        g['relocalize'] = True
 
 
 def looked(g):

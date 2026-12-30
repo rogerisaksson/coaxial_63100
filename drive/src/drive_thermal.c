@@ -33,6 +33,14 @@ void drive_thermal_defaults(drive_thermal_params_t *tp, float ts)
   tp->omega_sw_knee = DRIVE_TH_DEF_OMEGA_KNEE; /* quasi-static electrical speed knee, rad/s */
 }
 
+void drive_thermal_lay(drive_t *d)
+{
+  for (uint8_t k = 0U; k < DRIVE_TJ_NODES; k++)
+  {
+    d->th.g_th[k] = 1.0f / fmaxf(d->tp.r_th[k], DRIVE_TH_R_TH_FLOOR_KW);
+  }
+}
+
 void drive_thermal_init(drive_t *d, float t_pcb)
 {
   const float pcb = isfinite(t_pcb) ? t_pcb : DRIVE_TH_DEF_T_REF_C;
@@ -40,6 +48,7 @@ void drive_thermal_init(drive_t *d, float t_pcb)
                       : ((d->ts > 0.0f) ? (1.0f / d->ts) : DRIVE_TH_DEF_FSW_HZ);
 
   (void)memset(&d->th, 0, sizeof(d->th));
+  drive_thermal_lay(d);
   d->th.t_pcb = pcb;
   d->th.t_node[0] = pcb;
   d->th.t_node[1] = pcb;
@@ -194,9 +203,9 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
     th->r_dson = r_dson;
     th->p_loss = p_loss;
 
-    const float g01 = 1.0f / fmaxf(tp->r_th[0], DRIVE_TH_R_TH_FLOOR_KW);
-    const float g12 = 1.0f / fmaxf(tp->r_th[1], DRIVE_TH_R_TH_FLOOR_KW);
-    const float g2b = 1.0f / fmaxf(tp->r_th[2], DRIVE_TH_R_TH_FLOOR_KW);
+    const float g01 = th->g_th[0];
+    const float g12 = th->g_th[1];
+    const float g2b = th->g_th[2];
 
     thermal_cauer_step(tp, th, dt, p_loss, g01, g12, g2b);
     i_max_dyn = thermal_ceil_amps(tp, th, dt, g01, g12, g2b, tj_lim, v_link, f_sw);

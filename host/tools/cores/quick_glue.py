@@ -151,11 +151,12 @@ def _release_laid(orig_g, q):
     w_idx, lg_idx, em_run = modal.WEIGHT, modal.LET_GO.start, q.em_step
 
     def em_step(g, s, out, told, dt):
-        if g is orig_g and g['em_asked'] is orig_asked and g['em_released'] is orig_rel:
-            got = em_run(g, s, out, told, dt, loads_buf, no_rel, orig_asked, em_gated, orig_rel,
-                         w_idx, fl_idx, lg_idx, leg_idx, miss)
-            if got is not miss:
-                return got
+        if g is not orig_g or g['em_asked'] is not orig_asked or g['em_released'] is not orig_rel:
+            return emancipation.step(g, s, out, told, dt)
+        got = em_run(g, s, out, told, dt, loads_buf, no_rel, orig_asked, em_gated, orig_rel,
+                     w_idx, fl_idx, lg_idx, leg_idx, miss)
+        if got is not miss:
+            return got
         return emancipation.step(g, s, out, told, dt)
     orig_g['em_step'] = em_step
 

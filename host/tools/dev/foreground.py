@@ -195,13 +195,14 @@ class Keeper:
         quiet = not awake(front, whole)
         running = quieted_pids()
         for pid, name in running.items():
-            if self.set.get(pid) != quiet:
-                if quiet and pid not in self.own:
-                    self.own[pid] = woken(priority_of(pid))
-                took = set_state(pid, quiet, self.own.get(pid, NORMAL))
-                self.set[pid] = quiet if took else None
-                said('%s %s %d (front: %s%s)%s' % ('quieted' if quiet else 'woke', name, pid, front or 'none',
-                                                    ', whole screen' if whole else '', '' if took else ' - refused'))
+            if self.set.get(pid) == quiet:
+                continue
+            if quiet and pid not in self.own:
+                self.own[pid] = woken(priority_of(pid))
+            took = set_state(pid, quiet, self.own.get(pid, NORMAL))
+            self.set[pid] = quiet if took else None
+            said('%s %s %d (front: %s%s)%s' % ('quieted' if quiet else 'woke', name, pid, front or 'none',
+                                                ', whole screen' if whole else '', '' if took else ' - refused'))
         self.set = {pid: v for pid, v in self.set.items() if pid in running}
         self.own = {pid: v for pid, v in self.own.items() if pid in running}
 
@@ -227,7 +228,7 @@ def serve():
     user.SetTimer(None, 0, int(LOOK_S * 1000), None)
     msg = wintypes.MSG()
     while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-        if msg.message == 0x0113:               # WM_TIMER
+        if msg.message == 0x0113:               # known(Windows: WM_TIMER)
             keeper.look()
         user.DispatchMessageW(ctypes.byref(msg))
     return 0

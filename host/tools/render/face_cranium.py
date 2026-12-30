@@ -9,7 +9,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_calibration as fcal, face_contours as fcon, face_hull as fhull, face_ray as fr, face_vault as fv  # noqa: E402
+from tools.render import (csg, csg_flat, face_calibration as fcal, face_contours as fcon, face_hull as fhull,
+                          face_ray as fr, face_vault as fv)  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, BAFFLE_DARK, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID, TITANIUM, curved_poly_plate, mirror_x, np_mod,
     place_screw, socket_bolt, standard_torx_screw, turn_tris, rot,
@@ -322,7 +323,7 @@ def mastoid_armor_plates():
 
 def _box_mm(xr, yr, zr, col, ch=0.6):
     """A chamfered box over the canonical mm ranges; known(form: the box's chamfer, mm)."""
-    return fr.canon_tris_to_head(csg.extrude(csg.box2d(xr, yr), a=zr[0], b=zr[1], axis=2, colour=col, chamfer=ch).tris())
+    return fr.canon_tris_to_head(csg.extrude(csg_flat.box2d(xr, yr), a=zr[0], b=zr[1], axis=2, colour=col, chamfer=ch).tris())
 
 
 @cached_panel
@@ -339,11 +340,11 @@ def occipital_panels():
     yc, zc, np = fr.HEAD_CENTER_Y + 16.5, -88.5 * p['zb_scale'], np_mod()
     xb = _box_mm((-19.5, 19.5), (yc - 24.5, yc + 24.5), (zc + 14.5, zc + 19.5), FRAME_VOID, ch=0.4)
     for sgn in (1.0, -1.0):
-        bar = csg.extrude(csg.filleted2d(csg.box2d((-23.0, 23.0), (-4.1, 4.1)), r=0.8), a=-2.7, b=2.7, axis=2, colour=xc, chamfer=0.5).tris()
+        bar = csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-23.0, 23.0), (-4.1, 4.1)), r=0.8), a=-2.7, b=2.7, axis=2, colour=xc, chamfer=0.5).tris()
         c45, s45 = math.cos(sgn * 0.25 * math.pi), math.sin(sgn * 0.25 * math.pi)
         xb += fr.canon_tris_to_head([(t @ np.array([[c45, s45, 0.0], [-s45, c45, 0.0], [0.0, 0.0, 1.0]]) + (0.0, yc, zc), c) for t, c in bar])
-    xb += fr.canon_tris_to_head(csg.extrude(csg.circle2d(6.8, fn=20, at=(0.0, yc)), a=zc - 2.9, b=zc + 2.9, axis=2, colour=xc, chamfer=0.5).tris()
-                                + csg.extrude(csg.circle2d(2.6, fn=16, at=(0.0, yc)), a=zc - 3.2, b=zc + 3.2, axis=2, colour=FRAME_VOID, chamfer=0.3).tris())
+    xb += fr.canon_tris_to_head(csg.extrude(csg_flat.circle2d(6.8, fn=20, at=(0.0, yc)), a=zc - 2.9, b=zc + 2.9, axis=2, colour=xc, chamfer=0.5).tris()
+                                + csg.extrude(csg_flat.circle2d(2.6, fn=16, at=(0.0, yc)), a=zc - 3.2, b=zc + 3.2, axis=2, colour=FRAME_VOID, chamfer=0.3).tris())
     for sgn in (1.0, -1.0):
         xb += (_box_mm((-19.8, 19.8), sorted((yc + sgn * 16.9, yc + sgn * 22.1)), (zc - 1.8, zc + 3.4), xc)
                + _box_mm(sorted((sgn * 16.2, sgn * 20.2)), (yc - 20.5, yc + 20.5), (zc - 1.2, zc + 4.0), FRAME_VOID)
@@ -351,7 +352,7 @@ def occipital_panels():
                + socket_bolt(fr.canon_to_head((sgn * 16.8, yc + 17.6, zc - 3.2)), (0, 0, -1), 0.00272, 0.00050)
                + socket_bolt(fr.canon_to_head((sgn * 16.8, yc - 17.6, zc - 3.2)), (0, 0, -1), 0.00272, 0.00050)
                + socket_bolt(fr.canon_to_head((sgn * 14.0, yc + 25.0, zc + 3.0)), (0, 0, -1), 0.00250, 0.00046))
-    xb += fr.canon_tris_to_head(csg.sweep(csg.circle2d(2.1, fn=12), [(15.5 * math.cos(a), yc + 8.8 + 15.5 * math.sin(a), zc + 9.2)
+    xb += fr.canon_tris_to_head(csg.sweep(csg_flat.circle2d(2.1, fn=12), [(15.5 * math.cos(a), yc + 8.8 + 15.5 * math.sin(a), zc + 9.2)
                                                                      for a in np.linspace(0.16 * math.pi, 0.84 * math.pi, 9)], chamfer_ends=0.5, colour=AMBER_DARK).tris())
     return {'occipital_upper_L': ru_l, 'occipital_upper_R': ru_r, 'occipital_lower_L': rl_l,
             'occipital_lower_R': rl_r, 'occipital_nape_yoke': yoke, 'occipital_xbrace_module': xb}
@@ -390,10 +391,10 @@ def neck_armor_panels():
 def compute_heatsink():
     """Build recessed cranial heatsink fins and heatpipes; known(form: the fins' and the heat pipes' places, widths
     and bends, m)."""
-    f0 = csg.extrude(csg.filleted2d(csg.box2d((-0.016, 0.016), (-0.003, 0.003)), r=0.0005), a=-0.0008, b=0.0008, axis=2, colour=BAFFLE_DARK, chamfer=0.0002).tris()
+    f0 = csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-0.016, 0.016), (-0.003, 0.003)), r=0.0005), a=-0.0008, b=0.0008, axis=2, colour=BAFFLE_DARK, chamfer=0.0002).tris()
     ts = [t for d in range(24, 170, 24) for s, c in ((math.sin(math.radians(d)), math.cos(math.radians(d))),)
           for t in turn_tris(f0, rot('x', -math.atan2(0.036 * c, 0.034 * s)), (0.0, 0.0, 0.0), (0.0, 0.132 + 0.034 * s, 0.004 + 0.036 * c))]
-    hp = csg.sweep(csg.circle2d(0.0017, fn=14), [(0.014, 0.124, 0.038), (0.024, 0.146, 0.026), (0.026, 0.154, -0.004), (0.022, 0.136, -0.028)], chamfer_ends=0.0004, colour=TITANIUM).tris()
+    hp = csg.sweep(csg_flat.circle2d(0.0017, fn=14), [(0.014, 0.124, 0.038), (0.024, 0.146, 0.026), (0.026, 0.154, -0.004), (0.022, 0.136, -0.028)], chamfer_ends=0.0004, colour=TITANIUM).tris()
     return ts + hp + mirror_x(hp)
 
 

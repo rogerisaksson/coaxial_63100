@@ -39,9 +39,9 @@ class Mouse:
         button &= ~MODIFIERS
         if button in (WHEEL_UP, WHEEL_DOWN):
             return WHEEL_STEP if button == WHEEL_UP else -WHEEL_STEP
+        if kind == 'M' and button < 3:
+            self._pressed_now(button)
         if kind == 'M':
-            if button < 3:
-                self._pressed_now(button)
             return self._moved(button, col, row)
         if kind == 'm':
             self._unreleased &= ~(1 << (button & BUTTON))
@@ -65,39 +65,59 @@ class Mouse:
         """A button's release: the right's, the left's, or every button's where the report names none. The middle's
         lets go of neither: taken for every button's, it dropped a left button held, its press still owed a release."""
         if button in (RIGHT, RIGHT_DRAG):
-            self._dragging = False
+            self._right_up()
         elif button in (LEFT, LEFT_DRAG):
             # a click is a press let go where it was: on the press, every look round the view
             # said F's first offer, and that offer is what the view faces
             self._clicked += [self._pressed] if self._pressed is not None else []
-            self._holding, self._pressed = False, None
+            self._left_up()
         elif button & BUTTON == NO_BUTTON:
-            self._holding, self._dragging, self._pressed, self._unreleased = False, False, None, 0
+            self._right_up()
+            self._left_up()
+            self._unreleased = 0
+
+    def _right_up(self):
+        self._dragging = False
+
+    def _left_up(self):
+        self._holding, self._pressed = False, None
 
     def _moved(self, button, col, row):
         """A press or a drag at (`col`, `row`): what it zooms by, a right drag's where it does not pan."""
+        at = (col, row)
         if button == RIGHT:
-            self._dragging, self._last_row, self._pan_at = True, row, (col, row)
-        elif button == RIGHT_DRAG:
-            return self._right_dragged(col, row)
-        elif button == LEFT:
-            self._holding, self._grip, self._pressed = True, (col, row), (col, row)
-        elif button == LEFT_DRAG:
-            last = self._grip if self._holding and self._grip is not None else (col, row)
-            dx, dy = self._spun
-            self._spun = (dx + (col - last[0]), dy + (row - last[1]))
-            self._holding, self._grip = True, (col, row)
-            self._pressed = self._pressed if (col, row) == self._pressed else None
+            return self._right_down(at)
+        if button == RIGHT_DRAG:
+            return self._right_dragged(at)
+        if button == LEFT:
+            return self._left_down(at)
+        return self._left_dragged(at) if button == LEFT_DRAG else 0.0
+
+    def _right_down(self, at):
+        self._dragging, self._last_row, self._pan_at = True, at[1], at
         return 0.0
 
-    def _right_dragged(self, col, row):
-        """The right button dragged to (`col`, `row`): the view panned, else what the rows moved zoom by."""
+    def _left_down(self, at):
+        self._holding, self._grip, self._pressed = True, at, at
+        return 0.0
+
+    def _left_dragged(self, at):
+        """The left button dragged to `at`: the view spun by the cells passed since the last report, no click any more."""
+        last = self._grip if self._holding and self._grip is not None else at
+        dx, dy = self._spun
+        self._spun = (dx + (at[0] - last[0]), dy + (at[1] - last[1]))
+        self._holding, self._grip = True, at
+        self._pressed = self._pressed if at == self._pressed else None
+        return 0.0
+
+    def _right_dragged(self, at):
+        """The right button dragged to `at`: the view panned, else what the rows moved zoom by."""
         if not self._dragging or self._pan_at is None:
-            self._dragging, self._last_row, self._pan_at = True, row, (col, row)
+            self._right_down(at)
+        (col, row), (dx, dy), was = at, self._panned, self._pan_at or at
         if self._pan:
-            dx, dy = self._panned
-            self._panned = (dx + col - self._pan_at[0], dy + row - self._pan_at[1])
-            self._pan_at = (col, row)
+            self._panned = (dx + col - was[0], dy + row - was[1])
+            self._pan_at = at
             return 0.0
         moved = row - (self._last_row if self._last_row is not None else row)
         self._last_row = row

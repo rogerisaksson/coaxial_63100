@@ -41,45 +41,38 @@ static bool blocked(board_rail_t rail)
     drivers' supply are the rail's, and with the break bypassed nothing else would drop it. */
 static void apply(board_rail_t rail)
 {
-  if (rail == BOARD_RAIL_AFE)
-  {
-    const bool on = (s_users[rail] != 0U);
+  const bool afe = rail == BOARD_RAIL_AFE;
+  const bool on = s_users[rail] != 0U;
 
-    if (!on && Board_PwmIsEnabled())
-    {
-      Board_PwmSessionDrop();
-    }
+  if (afe && !on && Board_PwmIsEnabled())
+  {
+    Board_PwmSessionDrop();
+  }
+  if (afe)
+  {
     Board_SetAfeOn(on);
   }
 }
 
 bool Board_PowerAcquire(board_rail_t rail, board_user_t user)
 {
-  bool held = false;
+  const bool    known = (rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT);
+  const uint8_t bit = known ? bit_of(user) : 0U;
+  /* Only a new hold can be refused. */
+  const bool    held = known && (((s_users[rail] & bit) != 0U) || !blocked(rail));
 
-  if ((rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT))
+  if (held)
   {
-    const uint8_t bit = bit_of(user);
-    const bool had = (s_users[rail] & bit) != 0U;
+    s_users[rail] |= bit;
 
-    /* Only a new hold can be refused. */
-    if (had || !blocked(rail))
-    {
-      s_users[rail] |= bit;
+    /* Zero is the sentinel for "never expires", so a lease that lands exactly
+       on it would never be collected - a 3 s window once every 49.7 days where
+       a leaked hold becomes permanent. */
+    uint32_t at = HAL_GetTick() + BOARD_POWER_LEASE_MS;
 
-      /* Zero is the sentinel for "never expires", so a lease that lands exactly
-         on it would never be collected - a 3 s window once every 49.7 days where
-         a leaked hold becomes permanent. */
-      uint32_t at = HAL_GetTick() + BOARD_POWER_LEASE_MS;
-
-      if (at == 0U)
-      {
-        at = 1U;
-      }
-      s_expires[rail][user] = (user == BOARD_USER_HOST) ? 0U : at;
-      apply(rail);
-      held = true;
-    }
+    at = (at == 0U) ? 1U : at;
+    s_expires[rail][user] = (user == BOARD_USER_HOST) ? 0U : at;
+    apply(rail);
   }
   return held;
 }
@@ -119,14 +112,22 @@ bool Board_PowerState(board_rail_t rail, board_rail_state_t *out)
     out->leased = 0U;
     for (uint8_t user = 0U; user < (uint8_t)BOARD_USER_COUNT; user++)
     {
-      if (s_expires[rail][user] != 0U)
-      {
-        out->leased |= bit_of((board_user_t)user);
-      }
+      out->leased |= (s_expires[rail][user] != 0U) ? bit_of((board_user_t)user) : 0U;
     }
     known = true;
   }
   return known;
+}
+
+/** The host's hold of a rail gone, where it had one. */
+static void host_lets_go(board_rail_t rail)
+{
+  if ((s_users[rail] & bit_of(BOARD_USER_HOST)) != 0U)
+  {
+    s_users[rail] &= (uint8_t)~bit_of(BOARD_USER_HOST);
+    s_expires[rail][BOARD_USER_HOST] = 0U;
+    apply(rail);
+  }
 }
 
 /** The host's holds die with the host: with its requests to this board, not with the bytes on its bus. */
@@ -148,13 +149,7 @@ static void drop_host_claims(uint32_t now)
     told = true;
     for (uint8_t rail = 0U; rail < (uint8_t)BOARD_RAIL_COUNT; rail++)
     {
-      if ((s_users[rail] & bit_of(BOARD_USER_HOST)) == 0U)
-      {
-        continue;
-      }
-      s_users[rail] &= (uint8_t)~bit_of(BOARD_USER_HOST);
-      s_expires[rail][BOARD_USER_HOST] = 0U;
-      apply((board_rail_t)rail);
+      host_lets_go((board_rail_t)rail);
     }
     /* The rest of the session's footprint: an armed stage must not outlive the
        host that armed it. */

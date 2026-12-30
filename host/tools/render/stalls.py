@@ -47,12 +47,12 @@ def read(text):
             continue
         threads, i = [], i + 1
         while i < len(lines) and not lines[i].startswith(TIMEOUT) and not HEADER.match(lines[i]):
-            if lines[i].startswith(('Thread 0x', 'Current thread')):
+            opens = lines[i].startswith(('Thread 0x', 'Current thread'))
+            got = None if opens else FRAME.search(lines[i])
+            if opens:
                 threads.append([])
-            else:
-                got = FRAME.search(lines[i])
-                if got and threads:
-                    threads[-1].append(_named(*got.groups()))
+            elif got and threads:
+                threads[-1].append(_named(*got.groups()))
             i += 1
         page = next((t for t in threads if any(PAGE_LOOP in f for f in t)), None)
         stalls.append(header + (page,))

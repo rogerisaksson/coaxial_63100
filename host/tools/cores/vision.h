@@ -112,7 +112,7 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
                    int32_t *restrict label_out, int32_t *restrict starts_out);
 /* A look's kept pixels on every `shape[2]`th row and column of its `shape[0]` x `shape[1]` picture, in row order
-   (`sight._lattice_twin`): their rows, columns, disparities and colours, each array a lattice long. Returns their count. */
+   (`sight_eyes._lattice_twin`): their rows, columns, disparities and colours, each array a lattice long. Returns their count. */
 int32_t vs_lattice(const uint8_t *restrict kept, const double *restrict disp, const uint8_t *restrict rgb,
                    const int32_t *restrict shape, int64_t *restrict rows, int64_t *restrict cols,
                    double *restrict disp_out, uint8_t *restrict rgb_out);

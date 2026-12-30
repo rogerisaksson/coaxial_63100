@@ -19,6 +19,7 @@ add_executable(${BOOT_TARGET}
     src/boot_main.c
     src/boot_hw.c
     src/boot_core.c
+    src/boot_image.c
     ${CMAKE_SOURCE_DIR}/comms/src/wire.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_crc.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_slave.c
@@ -30,6 +31,7 @@ add_executable(${BOOT_TARGET}
 # cache helpers trip -Wsign-conversion in Release.
 set_source_files_properties(
     src/boot_core.c
+    src/boot_image.c
     ${CMAKE_SOURCE_DIR}/comms/src/wire.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_crc.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_slave.c

@@ -274,10 +274,11 @@ def packed_runs(runs, key=None, cap: int = 192):
     run_of = np.repeat(np.arange(len(kept), dtype=np.int32), lengths - 1)
     out = (p[:, 0], p[:, 1], p[:, 2], seg_s, ids[run_of], fades[run_of],
            len(labels), labels.get('horizon', -1))
-    if key is not None:
-        if len(p_cache) >= cap:
-            p_cache.clear()
-        p_cache[key] = out
+    if key is None:
+        return out
+    if len(p_cache) >= cap:
+        p_cache.clear()
+    p_cache[key] = out
     return out
 
 
@@ -328,7 +329,7 @@ def _rungs_seen(r_list, hrow, base_lid):
 
 def _step_packed(lib, static, r_list, width, height, step):
     """The floor's polylines at the scroll step `step` as `packed_runs` lays them, None where they are past the C's."""
-    from coaxial.graphics import ground
+    from coaxial.graphics import ground, ground_fan
     _, sky_y, fan_pts, fan_starts, fan_lids, base_lid = _fan_held(static)
     r6, r_lids = _rungs_seen(r_list, static['hrow'], base_lid)
     n_labels = base_lid + len(r_lids)
@@ -348,7 +349,7 @@ def _step_packed(lib, static, r_list, width, height, step):
     lib.rs_ground_step(
         int(width), float(static['far_depth']), sky_y.ctypes.data,
         len(fan_lids), fan_pts.ctypes.data, fan_starts.ctypes.data, fan_lids.ctypes.data,
-        south, step / ground.RUNG_STEPS, south + ground.DASHED * ground.RUNG_SPACING,
+        south, step / ground.RUNG_STEPS, south + ground.DASHED * ground_fan.RUNG_SPACING,
         len(r_lids), rung6.ctypes.data, rl_c.ctypes.data,
         fx_b.ctypes.data, fy_b.ctypes.data, fd_b.ctypes.data,
         ss_b.ctypes.data, sl_b.ctypes.data, sf_b.ctypes.data, max_pts, cnts.ctypes.data,
@@ -368,14 +369,13 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
     p_cache = _packed_cache()
     key = ('step', id(static), width, height, step)
     pk_hit = p_cache.get(key)
-    if pk_hit is not None and pk_hit[0] is static:
-        pk = pk_hit[1]
-    else:
-        pk = _step_packed(lib, static, r_list, width, height, step)
-        if pk is None:
-            return None
-        if len(p_cache) >= cap:
-            p_cache.clear()
+    was = pk_hit[1] if pk_hit is not None and pk_hit[0] is static else None
+    pk, kept = was if was is not None else _step_packed(lib, static, r_list, width, height, step), was is not None
+    if pk is None:
+        return None
+    if not kept and len(p_cache) >= cap:
+        p_cache.clear()
+    if not kept:
         p_cache[key] = (static, pk)
     near_d = float(static['near_depth'])
     fx, fy = roll(pk[0], pk[1]) if roll is not None else (pk[0], pk[1])

@@ -169,19 +169,11 @@ def encode_row(console, row, color_system, tbl) -> str:
             open_seq, plain_fg = hit[1], hit[2]
         else:
             open_seq, plain_fg = sgr_of(style, color_system, tbl)
-        if not open_seq:
-            if cur_style is not None:
-                append(SGR_RESET)
-                cur_style = None
-                cur_plain = True
-            append(text)
-            continue
-        if cur_style is not None and not cur_plain:
+        if cur_style is not None and not (open_seq and cur_plain):
             append(SGR_RESET)
         append(open_seq)
         append(text)
-        cur_style = style
-        cur_plain = plain_fg
+        cur_style, cur_plain = (style, plain_fg) if open_seq else (None, True)
     if cur_style is not None:
         append(SGR_RESET)
     return ''.join(parts)
@@ -259,19 +251,34 @@ def prepare_write(console, payload, direct_tty: bool):
     (bytes `payload` decoded)."""
     if not payload:
         return None
-    if direct_tty:
-        stream = console.file
-        try:
-            fd = stream.fileno()
-        except (AttributeError, OSError, ValueError):
-            fd = None
-        if fd is not None:
-            try:
-                if os.isatty(fd):
-                    return (payload if isinstance(payload, bytes) else payload.encode('utf-8')), fd
-            except OSError:
-                pass
+    if not direct_tty:
+        return (payload.decode('utf-8') if isinstance(payload, bytes) else payload), None
+    stream = console.file
+    try:
+        fd = stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        fd = None
+    if fd is None:
+        return (payload.decode('utf-8') if isinstance(payload, bytes) else payload), None
+    try:
+        if os.isatty(fd):
+            return (payload if isinstance(payload, bytes) else payload.encode('utf-8')), fd
+    except OSError:
+        pass
     return (payload.decode('utf-8') if isinstance(payload, bytes) else payload), None
+
+
+def _written_whole(stream, data, fd):
+    """The bytes written to the terminal's own descriptor, however few it takes at a time."""
+    stream.flush()
+    view = memoryview(data)
+    pos, total = 0, len(view)
+    while pos < total:
+        wrote = os.write(fd, view[pos:])
+        if wrote <= 0:
+            break
+        pos += wrote
+    return
 
 
 def emit_atomic(console, prepared) -> None:
@@ -281,15 +288,7 @@ def emit_atomic(console, prepared) -> None:
     data, fd = prepared
     stream = console.file
     if fd is not None:
-        stream.flush()
-        view = memoryview(data)
-        pos, total = 0, len(view)
-        while pos < total:
-            wrote = os.write(fd, view[pos:])
-            if wrote <= 0:
-                break
-            pos += wrote
-        return
+        return _written_whole(stream, data, fd)
     stream.write(data)
     stream.flush()
 

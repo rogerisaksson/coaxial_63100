@@ -104,6 +104,27 @@ def _restore_slots(bank, slots):
             sl['gains'] = saved['gains'].copy()
 
 
+def _restore_moves(bank, snap):
+    """The bank's slots, its handover, its programs and which of them are in use."""
+    _restore_slots(bank, snap['slots'])
+    bank['handover'] = _copy_val(snap['handover'], 'bank.handover')
+    if 'programs' in bank or snap['programs']:
+        bank['programs'] = _copy_val(snap['programs'], 'bank.programs')
+    for k in ('active', 'stock', 'active_cores', 'stock_cores'):
+        if k in bank or snap.get(k):
+            bank[k] = dict(snap.get(k, {}))
+
+
+def _restore_played(pv, edge, g):
+    """A move played out of no slot, its drives bound to this world anew."""
+    restored = _copy_val(pv, 'played')
+    if restored.get('drive') is not None and 'joints' in restored:
+        restored['drive'] = edge.bound(
+            g['world'], restored['joints'], target=restored['target'],
+            feed=restored['feed'], kp=restored['kp'], limit=restored['limit'])
+    g['played'] = restored
+
+
 def _restore_bank(g, snap):
     """Restore `g['bank']` slot bindings, active engram/core metadata, hooks, and `g['played']`."""
     from machine.senses import edge
@@ -111,23 +132,12 @@ def _restore_bank(g, snap):
         g[h] = fn
     bank = g.get('bank')
     if bank is not None:
-        _restore_slots(bank, snap['slots'])
-        bank['handover'] = _copy_val(snap['handover'], 'bank.handover')
-        if 'programs' in bank or snap['programs']:
-            bank['programs'] = _copy_val(snap['programs'], 'bank.programs')
-        for k in ('active', 'stock', 'active_cores', 'stock_cores'):
-            if k in bank or snap.get(k):
-                bank[k] = dict(snap.get(k, {}))
+        _restore_moves(bank, snap)
     pk, pv = snap['played']
     if pk == 'slot' and bank is not None:
         g['played'] = bank['moves'][pv]
     elif pk == 'dict':
-        restored = _copy_val(pv, 'played')
-        if restored.get('drive') is not None and 'joints' in restored:
-            restored['drive'] = edge.bound(
-                g['world'], restored['joints'], target=restored['target'],
-                feed=restored['feed'], kp=restored['kp'], limit=restored['limit'])
-        g['played'] = restored
+        _restore_played(pv, edge, g)
     else:
         g['played'] = None
 
@@ -135,10 +145,11 @@ def _restore_bank(g, snap):
 def _chain_struct(g):
     """Return persistent C `wbc_step_t` struct for closed-chain QP solver `g['solves'][1]`, if present."""
     solves = g.get('solves')
-    if isinstance(solves, tuple) and len(solves) > 1:
-        args = getattr(solves[1], 'args', ())
-        if args and hasattr(args[0], 'chain_nlet'):
-            return args[0]
+    if not isinstance(solves, tuple) or len(solves) <= 1:
+        return None
+    args = getattr(solves[1], 'args', ())
+    if args and hasattr(args[0], 'chain_nlet'):
+        return args[0]
     return None
 
 
@@ -193,9 +204,10 @@ def _restore_body(body, saved):
     if changed:
         body.mj.mj_setConst(m, body.d)
     body.mass = saved['mass']
+    if saved['load'] is None and not hasattr(body, 'load'):
+        return
     if saved['load'] is None:
-        if hasattr(body, 'load'):
-            body.load = None
+        body.load = None
     elif getattr(body, 'load', None) is not None and body.load.shape == saved['load'].shape:
         np.copyto(body.load, saved['load'])
     else:

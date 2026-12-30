@@ -343,14 +343,12 @@ def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
     blank = Board(transport, unit=BLANK_UNIT).boot
     blank.hold(session)
     node = blank.who()
-    if node is None:
-        type_ = waiting(transport, unit)
-        if type_ is None:
-            raise errors.NoReplyError('no bootloader answered at unit %d, and none waits assigned at unit %d'
-                                      % (BLANK_UNIT, unit))
-    else:
+    type_ = waiting(transport, unit) if node is None else node['type']
+    if node is None and type_ is None:
+        raise errors.NoReplyError('no bootloader answered at unit %d, and none waits assigned at unit %d'
+                                  % (BLANK_UNIT, unit))
+    if node is not None:
         blank.assign(node['uid'], unit, position, terminate=bool(flags & 1))
-        type_ = node['type']
     Board(transport, unit=unit).boot.flash(type_, image, persist=persist)
     blank.go(session)
     return answering(transport, unit, (len(image), zlib.crc32(image)), app_baud)

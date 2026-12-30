@@ -18,12 +18,12 @@ GLANCE_S = 0.4
 def laid(told=None):
     """The three laid, whoever imports them next finding them loaded; `told(names)` names those a compiler is still at
     after GLANCE_S."""
-    from tools.cores import build
+    from tools.cores import build_claimed
     cores = {name: importlib.import_module('tools.cores.' + name) for name in NAMES}
     with ThreadPoolExecutor(len(cores)) as pool:
         lanes = {pool.submit(core.ensure): name for name, core in cores.items()}
         late = sorted(lanes[lane] for lane in wait(lanes, GLANCE_S).not_done)
-        if told is not None and late and build.ACTIVE_MARKERS:
+        if told is not None and late and build_claimed.ACTIVE_MARKERS:
             told(', '.join(late))
     for lane in lanes:
         lane.result()

@@ -10,6 +10,21 @@
 /* Where a magnet sits in its pitch: the gap between two a tenth either side (shutter.MAGNET_FROM, MAGNET_TO). */
 #define RI_MAGNET_FROM 0.1
 #define RI_MAGNET_TO 0.9
+/* What a sample falls on (cross_section.py _FIXED, _TOOTH, _MAGNET): a line of the stator's, its class known; a tooth or a
+ * slot; the magnets' ring. */
+#define RI_FIXED  0
+#define RI_TOOTH  1
+#define RI_MAGNET 2
+/* The classes the votes are cast for (cross_frame.py): the bore's line and the yoke's, the first of the three phases'
+ * teeth, the magnets' two poles, the can's line; how many there are. */
+#define RI_BORE       1
+#define RI_YOKE       2
+#define RI_PHASE_FROM 3
+#define RI_PHASES     3
+#define RI_SOUTH      6
+#define RI_NORTH      7
+#define RI_CAN        8
+#define RI_CLASSES    9
 
 extern void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha);
 
@@ -180,6 +195,37 @@ static inline double ri_exposed(double place, double blur, int pole)
   return exposed;
 }
 
+/* The phase of the tooth a sample lies on, -1 where it lies on none or the drive coasts. */
+static inline int ri_tooth_at(double bj, double tau, double slot_step, int coast, double tooth_in, double aj,
+                              double tooth_out)
+{
+  int cj = -1;
+  const double place = ri_mod_pos(bj, tau) / slot_step;
+  const double whole = floor(place);
+
+  if ((isfinite(place) != 0) && (coast == 0) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
+  {
+    const int phase = ((int)whole) % RI_PHASES;
+    cj = RI_PHASE_FROM + ((phase < 0) ? (phase + RI_PHASES) : phase);
+  }
+  return cj;
+}
+
+/* The pole a sample lies on, blurred by the turn: north past the dither, south on the magnets' own line, else -1. */
+static inline int ri_magnet_at(double bj, double rotor, double tau, double pole_step, double blur, double thresh,
+                               double aj, double mag_mid, double line)
+{
+  int cj = -1;
+  const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
+  if (isfinite(place) != 0)
+  {
+    const bool is_n = ri_exposed(place, blur, 0) > thresh;
+    const bool is_s = (fabs(aj - mag_mid) <= line) && (ri_exposed(place, blur, 1) > thresh);
+    cj = is_n ? RI_NORTH : (is_s ? RI_SOUTH : cj);
+  }
+  return cj;
+}
+
 static inline int ri_vote_sample(int kj, double aj, double bj, const double *restrict pars8,
                                  double thresh, double slot_step, double pole_step,
                                  double mag_mid, int coast)
@@ -191,42 +237,17 @@ static inline int ri_vote_sample(int kj, double aj, double bj, const double *res
   const double blur = pars8[6];
   const double tau = pars8[7];
   int          cj = -1;
-  if (kj == 0)
+  if (kj == RI_FIXED)
   {
     cj = (int)aj;
   }
-  else if (kj == 1)
+  else if (kj == RI_TOOTH)
   {
-    const double place = ri_mod_pos(bj, tau) / slot_step;
-    if (isfinite(place) != 0)
-    {
-      const double whole = floor(place);
-      if ((coast == 0) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
-      {
-        const int mod3 = ((int)whole) % 3;
-        cj = 3 + ((mod3 < 0) ? (mod3 + 3) : mod3);
-      }
-    }
+    cj = ri_tooth_at(bj, tau, slot_step, coast, tooth_in, aj, tooth_out);
   }
-  else if (kj == 2)
+  else if (kj == RI_MAGNET)
   {
-    const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
-    if (isfinite(place) != 0)
-    {
-      const bool is_n = ri_exposed(place, blur, 0) > thresh;
-      if (is_n)
-      {
-        cj = 7;
-      }
-      else if ((fabs(aj - mag_mid) <= line) && (ri_exposed(place, blur, 1) > thresh))
-      {
-        cj = 6;
-      }
-      else
-      {
-        /* Neither north magnet nor rim boundary. */
-      }
-    }
+    cj = ri_magnet_at(bj, rotor, tau, pole_step, blur, thresh, aj, mag_mid, line);
   }
   else
   {
@@ -240,7 +261,7 @@ static int ri_vote(const int8_t *restrict kind, const double *restrict a, const 
                    const double *restrict pars8, double thresh, double slot_step, double pole_step,
                    double mag_mid, int coast, int *owner)
 {
-  int cnt[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  int cnt[RI_CLASSES] = {0};
   for (int j = 0; j < 16; j++)
   {
     const int kj = (int)kind[j];
@@ -249,7 +270,7 @@ static int ri_vote(const int8_t *restrict kind, const double *restrict a, const 
       break;
     }
     const int cj = ri_vote_sample(kj, a[j], b[j], pars8, thresh, slot_step, pole_step, mag_mid, coast);
-    if ((cj >= 0) && (cj < 9))
+    if ((cj >= 0) && (cj < RI_CLASSES))
     {
       cnt[cj] += 1;
     }
@@ -257,7 +278,7 @@ static int ri_vote(const int8_t *restrict kind, const double *restrict a, const 
   int total = 0;
   int best = -1;
   int own = -1;
-  for (int c = 0; c < 9; c++)
+  for (int c = 0; c < RI_CLASSES; c++)
   {
     total += cnt[c];
     if ((cnt[c] > 0) && ((cnt[c] > best) || ((cnt[c] == best) && (c > own))))
@@ -275,13 +296,13 @@ static inline int ri_cell_owner(const int32_t *t9)
   int best_line = -1;
   int best_cnt = -1;
   int best_c = -1;
-  for (int c = 0; c < 9; c++)
+  for (int c = 0; c < RI_CLASSES; c++)
   {
     if (t9[c] <= 0)
     {
       continue;
     }
-    const int is_line = ((c == 1) || (c == 2) || (c == 8)) ? 1 : 0;
+    const int is_line = ((c == RI_BORE) || (c == RI_YOKE) || (c == RI_CAN)) ? 1 : 0;
     if ((is_line > best_line) || ((is_line == best_line)
                                   && ((t9[c] > best_cnt) || ((t9[c] == best_cnt) && (c > best_c)))))
     {
@@ -293,13 +314,30 @@ static inline int ri_cell_owner(const int32_t *t9)
   return best_c;
 }
 
+/* A lit cell laid: its dots, its cover and the owner most of them are. */
+static void ri_cell_lit(int32_t *restrict out_dots, int cell, int bits, int32_t *restrict out_alpha, int alpha,
+                        int32_t *restrict tally9, int32_t own8[8], int32_t *restrict out_owner)
+{
+  static const uint8_t RI_BFLAT[8] = {0x01u, 0x02u, 0x04u, 0x40u, 0x08u, 0x10u, 0x20u, 0x80u};
+  out_dots[cell] = bits;
+  out_alpha[cell] = alpha;
+  int32_t *t9 = &tally9[(size_t)cell * 9u];
+  for (int k = 0; k < 8; k++)
+  {
+    if (((bits & (int)RI_BFLAT[k]) != 0) && (own8[k] >= 0))
+    {
+      t9[own8[k]] += 1;
+    }
+  }
+  out_owner[cell] = (int32_t)ri_cell_owner(t9);
+}
+
 /** Cell `cell`'s L2 Braille (rs_l2_cell): area dots if present, else track dots; owner set if lit. */
 static void ri_cell(int cell, const uint8_t *restrict cell_cov, const int32_t *restrict cell_own,
                     const uint8_t *restrict track_cov, int32_t *restrict tally9,
                     int32_t *restrict out_dots, int32_t *restrict out_owner,
                     int32_t *restrict out_alpha)
 {
-  static const uint8_t RI_BFLAT[8] = {0x01u, 0x02u, 0x04u, 0x40u, 0x08u, 0x10u, 0x20u, 0x80u};
   uint8_t              cov8[8];
   int32_t              own8[8];
   bool                 has_area = false;
@@ -308,21 +346,18 @@ static void ri_cell(int cell, const uint8_t *restrict cell_cov, const int32_t *r
     const size_t slot = ((size_t)cell * 8u) + (size_t)k;
     cov8[k] = cell_cov[slot];
     own8[k] = cell_own[slot];
-    if ((cov8[k] > 0u) && (own8[k] >= 3) && (own8[k] <= 7))
+    if ((cov8[k] > 0u) && (own8[k] >= RI_PHASE_FROM) && (own8[k] <= RI_NORTH))
     {
       has_area = true;
     }
   }
-  if (!has_area)
+  for (int k = 0; !has_area && (k < 8); k++)
   {
-    for (int k = 0; k < 8; k++)
+    const size_t slot = ((size_t)cell * 8u) + (size_t)k;
+    if ((cov8[k] == 0u) && (track_cov[slot] > 0u))
     {
-      const size_t slot = ((size_t)cell * 8u) + (size_t)k;
-      if ((cov8[k] == 0u) && (track_cov[slot] > 0u))
-      {
-        cov8[k] = track_cov[slot];
-        own8[k] = 0;
-      }
+      cov8[k] = track_cov[slot];
+      own8[k] = 0;
     }
   }
   int bits = 0;
@@ -330,18 +365,55 @@ static void ri_cell(int cell, const uint8_t *restrict cell_cov, const int32_t *r
   rs_l2_cell(cov8, &bits, &alpha);
   if (bits != 0)
   {
-    out_dots[cell] = bits;
-    out_alpha[cell] = alpha;
-    int32_t *t9 = &tally9[(size_t)cell * 9u];
-    for (int k = 0; k < 8; k++)
-    {
-      if (((bits & (int)RI_BFLAT[k]) != 0) && (own8[k] >= 0))
-      {
-        t9[own8[k]] += 1;
-      }
-    }
-    out_owner[cell] = (int32_t)ri_cell_owner(t9);
+    ri_cell_lit(out_dots, cell, bits, out_alpha, alpha, tally9, own8, out_owner);
   }
+}
+
+/* A dot's cover into its cell's slot: the track's own, else the owner's. */
+static void ri_slot_laid(int x, int y, int row, int width, int col, int owner, uint8_t *restrict track_cov, uint8_t tc,
+                         uint8_t *restrict cell_cov, int32_t *restrict cell_own)
+{
+  const uint32_t x_bit = (uint32_t)x & 1u;
+  const uint32_t y_bit = (uint32_t)y & 3u;
+  const int      sub = ((int)x_bit * 4) + (int)y_bit;
+  const int slot = (((row * width) + col) * 8) + sub;
+  if (owner == 0)
+  {
+    track_cov[slot] = tc;
+  }
+  else
+  {
+    cell_cov[slot] = tc;
+    cell_own[slot] = owner;
+  }
+}
+
+/* A dot's cover laid where its cell is on the screen. */
+static void ri_vote_laid(int x, int y, int height, int width, int owner, uint8_t *restrict track_cov, uint8_t tc,
+                         uint8_t *restrict cell_cov, int32_t *restrict cell_own)
+{
+  const int col = x / 2;
+  const int row = y / 4;
+  if ((row >= 0) && (row < height) && (col >= 0) && (col < width))
+  {
+    ri_slot_laid(x, y, row, width, col, owner, track_cov, tc, cell_cov, cell_own);
+  }
+}
+
+/* A dot of the north pole kept for its rim: its cover, and its place on the grid where most of it is lit. */
+static int ri_north_kept(int total, int x, int dot_w, int y, int dot_h, uint8_t *restrict north_grid,
+                         int32_t *restrict north_idx, int i, uint8_t *restrict north_cov, uint8_t tc, int n_north_was)
+{
+  int n_north = n_north_was;
+
+  if ((total >= 8) && ((uint32_t)x < (uint32_t)dot_w) && ((uint32_t)y < (uint32_t)dot_h))
+  {
+    north_grid[(y * dot_w) + x] = 1u;
+  }
+  north_idx[n_north] = i;
+  north_cov[n_north] = tc;
+  n_north++;
+  return n_north;
 }
 
 static int ri_body_votes(int n_dots, const int8_t *restrict kind, const double *restrict a,
@@ -373,39 +445,33 @@ static int ri_body_votes(int n_dots, const int8_t *restrict kind, const double *
       continue;
     }
     const uint8_t tc = (uint8_t)((total > 16) ? 16 : total);
-    if (owner == 7)
+    if (owner == RI_NORTH)
     {
-      if ((total >= 8) && ((uint32_t)x < (uint32_t)dot_w) && ((uint32_t)y < (uint32_t)dot_h))
-      {
-        north_grid[(y * dot_w) + x] = 1u;
-      }
-      north_idx[n_north] = i;
-      north_cov[n_north] = tc;
-      n_north++;
+      n_north = ri_north_kept(total, x, dot_w, y, dot_h, north_grid, north_idx, i, north_cov, tc, n_north);
     }
     else
     {
-      const int col = x / 2;
-      const int row = y / 4;
-      if ((row >= 0) && (row < height) && (col >= 0) && (col < width))
-      {
-        const uint32_t x_bit = (uint32_t)x & 1u;
-        const uint32_t y_bit = (uint32_t)y & 3u;
-        const int      sub = ((int)x_bit * 4) + (int)y_bit;
-        const int slot = (((row * width) + col) * 8) + sub;
-        if (owner == 0)
-        {
-          track_cov[slot] = tc;
-        }
-        else
-        {
-          cell_cov[slot] = tc;
-          cell_own[slot] = owner;
-        }
-      }
+      ri_vote_laid(x, y, height, width, owner, track_cov, tc, cell_cov, cell_own);
     }
   }
   return n_north;
+}
+
+/* A dot on the north pole's rim laid where its cell is on the screen. */
+static void ri_north_rim(int x, int y, int height, int width, uint8_t *restrict cell_cov,
+                         const uint8_t *restrict north_cov, int k, int32_t *restrict cell_own)
+{
+  const int col = x / 2;
+  const int row = y / 4;
+  if ((row >= 0) && (row < height) && (col >= 0) && (col < width))
+  {
+    const uint32_t x_bit = (uint32_t)x & 1u;
+    const uint32_t y_bit = (uint32_t)y & 3u;
+    const int      sub = ((int)x_bit * 4) + (int)y_bit;
+    const int slot = (((row * width) + col) * 8) + sub;
+    cell_cov[slot] = north_cov[k];
+    cell_own[slot] = 7;
+  }
 }
 
 static void ri_body_north(int n_north, const int32_t *restrict north_idx,
@@ -425,17 +491,7 @@ static void ri_body_north(int n_north, const int32_t *restrict north_idx,
         || (north_grid[((y * dot_w) + x) + 1] == 0u) || (north_grid[((y * dot_w) + x) - 1] == 0u)
         || (north_grid[((y + 1) * dot_w) + x] == 0u) || (north_grid[((y - 1) * dot_w) + x] == 0u))
     {
-      const int col = x / 2;
-      const int row = y / 4;
-      if ((row >= 0) && (row < height) && (col >= 0) && (col < width))
-      {
-        const uint32_t x_bit = (uint32_t)x & 1u;
-        const uint32_t y_bit = (uint32_t)y & 3u;
-        const int      sub = ((int)x_bit * 4) + (int)y_bit;
-        const int slot = (((row * width) + col) * 8) + sub;
-        cell_cov[slot] = north_cov[k];
-        cell_own[slot] = 7;
-      }
+      ri_north_rim(x, y, height, width, cell_cov, north_cov, k, cell_own);
     }
   }
 }

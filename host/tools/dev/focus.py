@@ -126,6 +126,14 @@ def pick(tests, names):
     return [test for test in tests if any(name in words[test] for name in names)]
 
 
+def _shard(arg):
+    """(k, n) of a `--shard=k/n`."""
+    m = SHARD_RE.match(arg.split('=', 1)[1])
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        sys.exit('--shard k/n, 1 <= k <= n: %s' % arg)
+    return int(m.group(1)), int(m.group(2))
+
+
 def _worded(argv):
     """(the words, the shards (k, n), the `--but` words) of a suite's command line; one that tells no shard exits."""
     words, shards, without, args = [], [], [], list(argv)
@@ -134,10 +142,7 @@ def _worded(argv):
         if arg == '--shard' and args:
             arg = '--shard=' + args.pop(0)
         if arg.startswith('--shard='):
-            m = SHARD_RE.match(arg.split('=', 1)[1])
-            if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
-                sys.exit('--shard k/n, 1 <= k <= n: %s' % arg)
-            shards.append((int(m.group(1)), int(m.group(2))))
+            shards.append(_shard(arg))
         elif arg.startswith('--but='):
             without.append(arg.split('=', 1)[1])
         else:
@@ -275,12 +280,13 @@ class _Weighed:
         self.reserve = reserve_gb if free is None else (lambda: RESERVE_GB)
         self.ceiling = ceiling if free is None else (lambda: (None, ''))
         self.watched, self.short, self.again, self.read_at = {}, set(), collections.Counter(), 0.0
-        if runner is None:
-            jobs = learned(waiting, ledger)
-            waiting.clear()
-            waiting.extend(jobs)
-            if self.free() is not None:             # a host that tells its commit: none is weighed elsewhere
-                threading.Thread(target=self._watch, args=(aborted,), name='commit watch', daemon=True).start()
+        if runner is not None:
+            return
+        jobs = learned(waiting, ledger)
+        waiting.clear()
+        waiting.extend(jobs)
+        if self.free() is not None:             # a host that tells its commit: none is weighed elsewhere
+            threading.Thread(target=self._watch, args=(aborted,), name='commit watch', daemon=True).start()
 
     def tallied(self):
         """`tally` of the ledger, this relay's jobs weighed off the same read of the machine."""
@@ -310,16 +316,17 @@ class _Weighed:
         most = self.watched.pop(path, [job, 0.0, 0.0, None])[2]
         if most:
             peaked(job.name, most, self.ledger)
-        if path in self.short:
-            self.short.discard(path)
-            self.again[job.name] += 1
-            said = 'relay: %s ended at %.1f GB, the machine short of commit' % (job.name, most)
-            if self.again[job.name] < RERUNS:
-                sys.stderr.write(said + ': run again\n')
-                waits.again(job._replace(gb=max(job.gb, most), asks=max(job.gb, most)))
-                return
-            got = (got[0] + '\n%s %d times: not run again\n' % (said, self.again[job.name]), got[1] or 1, got[2])
-        ended.put((job,) + got)
+        if path not in self.short:
+            ended.put((job,) + got)
+            return
+        self.short.discard(path)
+        self.again[job.name] += 1
+        said = 'relay: %s ended at %.1f GB, the machine short of commit' % (job.name, most)
+        if self.again[job.name] < RERUNS:
+            sys.stderr.write(said + ': run again\n')
+            waits.again(job._replace(gb=max(job.gb, most), asks=max(job.gb, most)))
+            return
+        ended.put((job, got[0] + '\n%s %d times: not run again\n' % (said, self.again[job.name]), got[1] or 1, got[2]))
 
     def _watch(self, aborted):
         while not aborted.wait(POLL_S):

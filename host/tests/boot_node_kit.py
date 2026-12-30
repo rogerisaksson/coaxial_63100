@@ -13,6 +13,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 BOOT = os.path.join(REPO, 'boot')
 SOURCES = [os.path.join(BOOT, 'test', 'harness.c'),
            os.path.join(BOOT, 'src', 'boot_core.c'),
+           os.path.join(BOOT, 'src', 'boot_image.c'),
            os.path.join(REPO, 'comms', 'src', 'wire.c')]
 INCLUDES = [os.path.join(BOOT, 'inc'), os.path.join(REPO, 'comms', 'inc')]
 

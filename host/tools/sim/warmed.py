@@ -78,17 +78,18 @@ def spread():
     import ctypes
     from machine.process import placed
     from tools.dev import background
-    if not background.runner():
-        if sys.platform == 'win32':
-            kernel = ctypes.windll.kernel32
-            kernel.GetCurrentProcess.restype = ctypes.c_void_p
-            kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-            kernel.SetPriorityClass(kernel.GetCurrentProcess(), background.BELOW_NORMAL)
-        elif hasattr(os, 'nice'):
-            try:
-                os.nice(background.NICE)
-            except OSError:
-                pass
+    if background.runner():
+        return placed.bind(os.getpid(), placed.free_processors())
+    if sys.platform == 'win32':
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+        kernel.SetPriorityClass(kernel.GetCurrentProcess(), background.BELOW_NORMAL)
+    elif hasattr(os, 'nice'):
+        try:
+            os.nice(background.NICE)
+        except OSError:
+            pass
     return placed.bind(os.getpid(), placed.free_processors())
 
 
@@ -119,6 +120,17 @@ def errand(r, twist, seconds):
     r.go(seconds)
 
 
+def _hulls_ahead(barrier, ringed):
+    """The barrier's hulls compiled ahead, those not there yet."""
+    pending = []
+    for k in barrier.HULLS:
+        part = ringed.get(((3,), (3,), (3,), (), (k, 2), (), ()))
+        if part is None or (part.c is None and part.why is None):
+            pending.append(k)
+    if pending:
+        barrier.ahead(ringed, pending, paced=False)
+
+
 def hold_hulls(r):
     """Hold and persist any `barrier.HULLS` and `cocoon.CAPACITIES` shapes on `r` whose C libraries finished building."""
     if not hasattr(r, 's'):
@@ -127,22 +139,17 @@ def hold_hulls(r):
     from machine.way import cocoon
     ringed = r.s['g'].get('ringed')
     if ringed is not None:
-        pending = []
-        for k in barrier.HULLS:
-            part = ringed.get(((3,), (3,), (3,), (), (k, 2), (), ()))
-            if part is None or (part.c is None and part.why is None):
-                pending.append(k)
-        if pending:
-            barrier.ahead(ringed, pending, paced=False)
+        _hulls_ahead(barrier, ringed)
     rooms = r.s['g'].get('rooms')
-    if rooms is not None:
-        pending_c = []
-        for n in cocoon.CAPACITIES:
-            part = rooms.get(((n, 2), (n, 2, 2), (n, 2), (n,), (2,), (2,)))
-            if part is None or (part.c is None and part.why is None):
-                pending_c.append(n)
-        if pending_c:
-            cocoon.warm_rooms(rooms, pending_c)
+    if rooms is None:
+        return
+    pending_c = []
+    for n in cocoon.CAPACITIES:
+        part = rooms.get(((n, 2), (n, 2, 2), (n, 2), (n,), (2,), (2,)))
+        if part is None or (part.c is None and part.why is None):
+            pending_c.append(n)
+    if pending_c:
+        cocoon.warm_rooms(rooms, pending_c)
 
 
 def _flown(r, seconds):

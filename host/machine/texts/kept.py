@@ -200,15 +200,15 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
     """Return cached `[(label, wire, names)]` for `name` from memory or `.cache/compiled/texts`."""
     from machine.body import figure, gait, mechatronics
     from machine.moves import clocked
-    from machine.texts import acts, acts_hands, acts_nodes, curves, dsp, kernel, maneuver, ortho, patch
+    from machine.texts import acts, acts_hands, acts_nodes, curves, dsp, kernel, maneuver, ortho, ortho_read, patch
     extras = tuple(extra_files)
     key = (name, mechatronics.ROBOT, figure.SCALE, gait.SIMILAR, extras)
     hit = ENTRIES.get(key)
     if hit is not None:
         return list(pickle.loads(hit))
-    lisp_path = os.path.join(os.path.dirname(ortho.FILE), name + '.lisp')
+    lisp_path = os.path.join(os.path.dirname(ortho_read.FILE), name + '.lisp')
     try:
-        inc = tuple(ortho.sources(lisp_path))
+        inc = tuple(ortho_read.sources(lisp_path))
     except (SyntaxError, OSError):
         return list(compile_fn(name))
     motion_lisp = mechatronics.MOTION

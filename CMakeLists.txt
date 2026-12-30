@@ -68,6 +68,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
     # Drive: the control law.
     drive/src/drive.c
+    drive/src/drive_mode.c
+    drive/src/drive_rotor.c
     drive/src/drive_set.c
     drive/src/drive_math.c
     drive/src/drive_model.c
@@ -84,6 +86,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     wbc/src/wbc_stack_lay.c
     wbc/src/wbc_solve.c
     wbc/src/wbc_solve_level.c
+    wbc/src/wbc_solve_dual.c
     wbc/src/wbc_wrench.c
     wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c
@@ -168,10 +171,12 @@ set(COAXIAL_SOURCES
     thermal/src/thermal_run.c
     daq/src/daq.c
     daq/src/daq_tone.c
-    drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
+    drive/src/drive.c drive/src/drive_mode.c drive/src/drive_rotor.c drive/src/drive_set.c drive/src/drive_math.c
+    drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_solve_dual.c
     wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     aero/src/aero.c aero/src/aero_turn.c aero/src/aero_learn.c aero/src/aero_share.c
@@ -223,10 +228,12 @@ set_source_files_properties(
     thermal/src/thermal_run.c
     daq/src/daq.c
     daq/src/daq_tone.c
-    drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
+    drive/src/drive.c drive/src/drive_mode.c drive/src/drive_rotor.c drive/src/drive_set.c drive/src/drive_math.c
+    drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_solve_dual.c
     wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     comms/src/cmd_aero.c
@@ -241,7 +248,7 @@ set_source_files_properties(
 
 # The interrupt path the drive runs on, optimised whatever the preset.
 set_source_files_properties(
-    drive/src/drive.c drive/src/drive_math.c drive/src/drive_model.c
+    drive/src/drive.c drive/src/drive_mode.c drive/src/drive_rotor.c drive/src/drive_math.c drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     # filter.c runs ONCE PER CONVERTER SAMPLE, which is the fastest thing on
     # this board - the boxcar's single add is the whole point of the first
@@ -252,6 +259,7 @@ set_source_files_properties(
     # ctrl.c ticks inside the drive's sample.
     ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_solve_dual.c
     wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno;-Wextra;-Wshadow;-Wconversion")

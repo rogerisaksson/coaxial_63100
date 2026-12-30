@@ -37,6 +37,41 @@ typedef struct
   PyObject        *slid_o;
 } som_t;
 
+/* The kept part called on its six, each held across it: 0 done, 1 where its answer is no pair, -1 on an error. */
+static int kept_called(PyObject *k_args[6], PyObject **kr, PyObject *kept_fn)
+{
+  int rc = -1;
+
+  for (int i = 0; i < 6; i++) /* each its own across the part's call, whatever rebinds them meanwhile */
+  {
+    Py_INCREF(k_args[i]);
+  }
+  Py_DECREF(k_args[2]);
+  *kr = PyObject_Vectorcall(kept_fn, k_args, 6, NULL);
+  for (int i = 0; i < 6; i++)
+  {
+    Py_DECREF(k_args[i]);
+  }
+  if (*kr != NULL)
+  {
+    rc = (PyTuple_Check(*kr) && (PyTuple_GET_SIZE(*kr) == 2)) ? 0 : 1;
+  }
+  return rc;
+}
+
+/* The kept part's palm made a number and the part called: 0 done, 1 miss, -1 error. */
+static int kept_asked(PyObject *k_args[6], double palmar, PyObject **kr, PyObject *kept_fn)
+{
+  int rc = -1;
+
+  k_args[2] = PyFloat_FromDouble(palmar);
+  if (k_args[2] != NULL)
+  {
+    rc = kept_called(k_args, kr, kept_fn);
+  }
+  return rc;
+}
+
 /* Kept part called where palmar or a fist flag is lit: 0 done (`*kr` new ref), 1 miss, -1 error. */
 static int somatic_kept(PyObject *g, PyObject *s, PyObject *ask, PyObject *kept_fn, PyObject *k_args[6],
                         double palmar, PyObject **kr)
@@ -48,25 +83,7 @@ static int somatic_kept(PyObject *g, PyObject *s, PyObject *ask, PyObject *kept_
   k_args[4] = got(s, LK_Q);
   if ((k_args[0] != NULL) && (k_args[3] != NULL) && (k_args[4] != NULL) && (PyErr_Occurred() == NULL))
   {
-    rc = -1;
-    k_args[2] = PyFloat_FromDouble(palmar);
-    if (k_args[2] != NULL)
-    {
-      for (int i = 0; i < 6; i++) /* each its own across the part's call, whatever rebinds them meanwhile */
-      {
-        Py_INCREF(k_args[i]);
-      }
-      Py_DECREF(k_args[2]);
-      *kr = PyObject_Vectorcall(kept_fn, k_args, 6, NULL);
-      for (int i = 0; i < 6; i++)
-      {
-        Py_DECREF(k_args[i]);
-      }
-      if (*kr != NULL)
-      {
-        rc = (PyTuple_Check(*kr) && (PyTuple_GET_SIZE(*kr) == 2)) ? 0 : 1;
-      }
-    }
+    rc = kept_asked(k_args, palmar, kr, kept_fn);
   }
   return rc;
 }
@@ -104,6 +121,36 @@ typedef struct
   bool      propped;
 } tail_out_t;
 
+/* The prop, the twist, the row and the latch `f` of shapes known read into `in`: 0 read, 1 miss. */
+static int tail_told(PyObject *prop_o, tail_in_t *in, int ok, bool told, PyObject *tw_o, PyObject *row_o,
+                     const double *f)
+{
+  int rc = 1;
+
+  if (prop_o != NULL)
+  {
+    in->prop0 = quick_float(PyTuple_GET_ITEM(prop_o, 0), &ok);
+  }
+  for (int i = 0; told && (i < 3); i++)
+  {
+    if (quick_float(PyTuple_GET_ITEM(tw_o, i), &ok) != 0.0)
+    {
+      in->tw_on = true;
+    }
+  }
+  if (row_o != NULL)
+  {
+    in->phase = quick_float(PyTuple_GET_ITEM(row_o, 0), &ok);
+    in->last = quick_float(PyTuple_GET_ITEM(row_o, 1), &ok);
+  }
+  if (ok != 0)
+  {
+    in->keeps = in->keeps || (f[3] != 0.0) || (f[10] != 0.0) || (f[4] != 0.0) || (f[11] != 0.0);
+    rc = 0;
+  }
+  return rc;
+}
+
 /* Tail inputs read from `g`, `s` and the fists' latch before any write into `in`: 0 read, 1 miss. */
 static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *latch, tail_in_t *in)
 {
@@ -120,27 +167,7 @@ static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *latch, tail_in_
   in->last = in->now;
   if ((ok != 0) && (f != NULL) && tail_shaped(prop_o, tw_o, row_o, told))
   {
-    if (prop_o != NULL)
-    {
-      in->prop0 = quick_float(PyTuple_GET_ITEM(prop_o, 0), &ok);
-    }
-    for (int i = 0; told && (i < 3); i++)
-    {
-      if (quick_float(PyTuple_GET_ITEM(tw_o, i), &ok) != 0.0)
-      {
-        in->tw_on = true;
-      }
-    }
-    if (row_o != NULL)
-    {
-      in->phase = quick_float(PyTuple_GET_ITEM(row_o, 0), &ok);
-      in->last = quick_float(PyTuple_GET_ITEM(row_o, 1), &ok);
-    }
-    if (ok != 0)
-    {
-      in->keeps = in->keeps || (f[3] != 0.0) || (f[10] != 0.0) || (f[4] != 0.0) || (f[11] != 0.0);
-      rc = 0;
-    }
+    rc = tail_told(prop_o, in, ok, told, tw_o, row_o, f);
   }
   return rc;
 }
@@ -166,47 +193,77 @@ static int somatic_tail_store(PyObject *g, PyObject *ask, PyObject *had, PyObjec
   return bad ? -1 : 0;
 }
 
+/* The pass a tail ends: its state, its dicts - the robot's, its senses', its ask -, the fists they had, the latch read
+ * (theirs, or the reference's own) and the twist asked. */
+typedef struct
+{
+  const som_t *st;
+  PyObject    *g;
+  PyObject    *s;
+  PyObject    *ask;
+  PyObject    *had;
+  PyObject    *latch;
+  PyObject    *tw_o;
+} tail_of_t;
+
+/* Which hands are freed by the phase told, the kept part called where one is lit, all of it stored: 0 done, 1 miss,
+   -1 error. */
+static int tail_kept(const tail_of_t *of, const tail_in_t *in, double phase, tail_out_t *out)
+{
+  const som_t *st = of->st;
+  PyObject    *k_args[6] = {NULL, st->fr_o, NULL, NULL, NULL, of->latch};
+
+  PyTuple_SET_ITEM(out->freed, 0, Py_NewRef((in->tw_on && (phase >= 0.5)) ? Py_True : Py_False));
+  PyTuple_SET_ITEM(out->freed, 1, Py_NewRef((in->tw_on && (phase < 0.5)) ? Py_True : Py_False));
+  int rc = in->keeps ? somatic_kept(of->g, of->s, of->ask, st->args[10], k_args, st->palmar, &out->kr) : 0;
+
+  if (rc == 0)
+  {
+    rc = somatic_tail_store(of->g, of->ask, of->had, st->args[13], out);
+  }
+  return rc;
+}
+
+/* The pass's end on what was read: the twist, the hands freed and the row made, kept and stored: 0 done, 1 miss, -1
+   error. */
+static int tail_made(const tail_of_t *of, const double *sl, const double *way, const tail_in_t *in, tail_out_t *out)
+{
+  const som_t *st = of->st;
+  /* the reference's phase, operation for operation: Python's `%` gives +0.0 for a zero, [0, 1) below it */
+  const double soles = (st->l0 + (0.0 + st->l1)) / st->weight;
+  const double slide_along = ((sl[0] * way[0]) + (sl[1] * way[1])) + (sl[2] * way[2]);
+  double       s_cl = 1.0 - (soles / st->two_rests);
+  double       phase = in->tw_on ? fmod(in->phase + (((in->now - in->last) * st->row_bpm) / 60.0), 1.0) : 0.0;
+
+  phase = (phase < 0.0) ? (phase + 1.0) : ((phase == 0.0) ? 0.0 : phase);
+  s_cl = (s_cl < 0.0) ? 0.0 : ((s_cl > 1.0) ? 1.0 : s_cl);
+  int rc = -1;
+
+  out->twist = in->tw_on ? Py_NewRef(of->tw_o) : quick_tuple3_f64(slide_along * s_cl, 0.0, 0.0);
+  out->freed = (out->twist != NULL) ? PyTuple_New(2) : NULL;
+  out->row = (out->freed != NULL) ? quick_tuple2_f64(phase, in->now) : NULL;
+  out->propped = in->prop0 >= st->prop_on;
+  if (out->row != NULL)
+  {
+    rc = tail_kept(of, in, phase, out);
+  }
+  return rc;
+}
+
 /* The pass's end. All of it is read and checked before its first write: a miss (1) leaves `g` and `ask` as they
  * were for the reference to run on; 0 done, -1 an error set. */
 static int somatic_tail(const som_t *st, PyObject *ed_t, PyObject *c_res, const double *way, const double *sl)
 {
-  PyObject  *g = st->args[0];
-  PyObject  *s = st->args[1];
-  PyObject  *ask = st->args[4];
-  PyObject  *had = got(g, LK_FISTS);
-  PyObject  *tw_o = got(g, LK_TWIST);
-  PyObject  *latch = (had != NULL) ? had : st->args[13];
-  tail_in_t  in = {0.0, 0.0, 0.0, 0.0, false, st->palmar > 0.0};
-  tail_out_t out = {ed_t, c_res, NULL, NULL, NULL, NULL, false};
-  int        rc = somatic_tail_read(g, s, latch, &in);
+  PyObject       *g = st->args[0];
+  PyObject       *had = got(g, LK_FISTS);
+  const tail_of_t of = {st, g, st->args[1], st->args[4], had, (had != NULL) ? had : st->args[13], got(g, LK_TWIST)};
+  tail_in_t       in = {0.0, 0.0, 0.0, 0.0, false, st->palmar > 0.0};
+  tail_out_t      out = {ed_t, c_res, NULL, NULL, NULL, NULL, false};
+  int             rc = somatic_tail_read(g, of.s, of.latch, &in);
 
   if (rc == 0)
   {
-    /* the reference's phase, operation for operation: Python's `%` gives +0.0 for a zero, [0, 1) below it */
-    const double soles = (st->l0 + (0.0 + st->l1)) / st->weight;
-    const double slide_along = ((sl[0] * way[0]) + (sl[1] * way[1])) + (sl[2] * way[2]);
-    double       s_cl = 1.0 - (soles / st->two_rests);
-    double       phase = in.tw_on ? fmod(in.phase + (((in.now - in.last) * st->row_bpm) / 60.0), 1.0) : 0.0;
-
-    phase = (phase < 0.0) ? (phase + 1.0) : ((phase == 0.0) ? 0.0 : phase);
-    s_cl = (s_cl < 0.0) ? 0.0 : ((s_cl > 1.0) ? 1.0 : s_cl);
-    rc = -1;
-    out.twist = in.tw_on ? Py_NewRef(tw_o) : quick_tuple3_f64(slide_along * s_cl, 0.0, 0.0);
-    out.freed = (out.twist != NULL) ? PyTuple_New(2) : NULL;
-    out.row = (out.freed != NULL) ? quick_tuple2_f64(phase, in.now) : NULL;
-    out.propped = in.prop0 >= st->prop_on;
-    if (out.row != NULL)
-    {
-      PyObject *k_args[6] = {NULL, st->fr_o, NULL, NULL, NULL, latch};
-
-      PyTuple_SET_ITEM(out.freed, 0, Py_NewRef((in.tw_on && (phase >= 0.5)) ? Py_True : Py_False));
-      PyTuple_SET_ITEM(out.freed, 1, Py_NewRef((in.tw_on && (phase < 0.5)) ? Py_True : Py_False));
-      rc = in.keeps ? somatic_kept(g, s, ask, st->args[10], k_args, st->palmar, &out.kr) : 0;
-      if (rc == 0)
-      {
-        rc = somatic_tail_store(g, ask, had, st->args[13], &out);
-      }
-    }
+    rc = tail_made(&of, sl, way, &in, &out);
   }
   if (rc == 1)
   {
@@ -240,37 +297,43 @@ static bool somatic_consts(som_t *st, const int *nc_ptr)
   return ok != 0;
 }
 
+/* The edge, the loads, the weight and the slide read, their objects built: false where one is no number. */
+static bool held_inputs(som_t *st, PyObject *ein, PyObject *ld_o, const double *fr, const double *told, const double *out)
+{
+  int ok = 1;
+
+  st->e0 = quick_float(PyTuple_GET_ITEM(ein, 0), &ok);
+  st->e1 = quick_float(PyTuple_GET_ITEM(ein, 1), &ok);
+  st->l0 = quick_float(PyList_GET_ITEM(ld_o, 0), &ok);
+  st->l1 = quick_float(PyList_GET_ITEM(ld_o, 1), &ok);
+  st->weight = fr[st->wt_idx];
+  st->palmar = told[st->pal_idx];
+  st->wt_o = (ok != 0) ? PyFloat_FromDouble(st->weight) : NULL;
+  st->slid_o = (st->wt_o != NULL) ? PyFloat_FromDouble(out[st->slid_idx]) : NULL;
+  bool ready = st->slid_o != NULL;
+
+  if (!ready)
+  {
+    Py_XDECREF(st->wt_o);
+    st->wt_o = NULL;
+  }
+  return ready;
+}
+
 /* Read feet sole dicts, edge/load scalars, and build held input objects in `st`: false on miss (error cleared). */
 static bool somatic_read_inputs(som_t *st, PyObject *ein, PyObject *ld_o, PyObject *feet_o, const double *out,
                                 const double *told, const double *fr)
 {
   PyObject *f0_d = (PyList_Check(feet_o) != 0) ? PyList_GET_ITEM(feet_o, 0) : PyTuple_GET_ITEM(feet_o, 0);
   PyObject *f1_d = (PyList_Check(feet_o) != 0) ? PyList_GET_ITEM(feet_o, 1) : PyTuple_GET_ITEM(feet_o, 1);
+  const bool dicts = (PyDict_Check(f0_d) != 0) && (PyDict_Check(f1_d) != 0);
   bool      ready = false;
 
-  if ((PyDict_Check(f0_d) != 0) && (PyDict_Check(f1_d) != 0))
+  st->sole0 = dicts ? got(f0_d, LK_SOLE) : NULL;
+  st->sole1 = dicts ? got(f1_d, LK_SOLE) : NULL;
+  if ((st->sole0 != NULL) && (st->sole1 != NULL))
   {
-    int ok = 1;
-
-    st->sole0 = got(f0_d, LK_SOLE);
-    st->sole1 = got(f1_d, LK_SOLE);
-    if ((st->sole0 != NULL) && (st->sole1 != NULL))
-    {
-      st->e0 = quick_float(PyTuple_GET_ITEM(ein, 0), &ok);
-      st->e1 = quick_float(PyTuple_GET_ITEM(ein, 1), &ok);
-      st->l0 = quick_float(PyList_GET_ITEM(ld_o, 0), &ok);
-      st->l1 = quick_float(PyList_GET_ITEM(ld_o, 1), &ok);
-      st->weight = fr[st->wt_idx];
-      st->palmar = told[st->pal_idx];
-      st->wt_o = (ok != 0) ? PyFloat_FromDouble(st->weight) : NULL;
-      st->slid_o = (st->wt_o != NULL) ? PyFloat_FromDouble(out[st->slid_idx]) : NULL;
-      ready = st->slid_o != NULL;
-      if (!ready)
-      {
-        Py_XDECREF(st->wt_o);
-        st->wt_o = NULL;
-      }
-    }
+    ready = held_inputs(st, ein, ld_o, fr, told, out);
   }
   if (!ready)
   {
@@ -286,51 +349,67 @@ static bool pair_laid(PyObject *feet_o)
                               || ((PyTuple_Check(feet_o) != 0) && (PyTuple_GET_SIZE(feet_o) >= 2)));
 }
 
-/* Check and unpack all arrays and dict entries into `st` before any write: false on miss (error cleared). */
-static bool somatic_prep(som_t *st, const int *nc_ptr)
+/* The pass's arrays and the entries of its dicts into `st`, its references taken: false on miss (error cleared). */
+static bool somatic_unpacked(som_t *st)
 {
-  PyObject *g = st->args[0];
-  PyObject *s = st->args[1];
-  PyObject *ask = st->args[4];
-  bool      ok = somatic_consts(st, nc_ptr);
+  PyObject     *g = st->args[0];
+  PyObject     *s = st->args[1];
+  PyObject     *ask = st->args[4];
+  double       *eb = quick_wf64(st->args[5], 2);
+  const double *out = quick_cf64(st->args[2], st->slid_idx + 1);
+  const double *told = quick_cf64(st->args[3], st->pal_idx + 1);
+  const double *way = quick_cf64(st->args[6], 3);
+  PyObject     *feet_o = got(s, LK_FEET);
+  PyObject     *ein = got(ask, LK_EDGE);
+  PyObject     *ld_o = got(g, LK_LOADS);
+
+  st->fr_o = got(g, LK_FR);
+  st->hips_o = got(s, LK_HIPS);
+  st->sat_o = got(g, LK_SAT);
+
+  const double *fr = quick_cf64(st->fr_o, st->wt_idx + 1);
+  const bool    feet_ok = pair_laid(feet_o);
+  const bool    ok = (PyErr_Occurred() == NULL) && (eb != NULL) && (out != NULL) && (told != NULL) && (way != NULL)
+                  && (fr != NULL) && (st->hips_o != NULL) && feet_ok && (ein != NULL) && (ld_o != NULL)
+                  && (st->sat_o != NULL) && PyTuple_Check(ein) && (PyTuple_GET_SIZE(ein) == 2)
+                  && (PyList_Check(ld_o) != 0) && (PyList_GET_SIZE(ld_o) == 2)
+                  && somatic_read_inputs(st, ein, ld_o, feet_o, out, told, fr);
 
   if (ok)
   {
-    double       *eb = quick_wf64(st->args[5], 2);
-    const double *out = quick_cf64(st->args[2], st->slid_idx + 1);
-    const double *told = quick_cf64(st->args[3], st->pal_idx + 1);
-    const double *way = quick_cf64(st->args[6], 3);
-    PyObject     *feet_o = got(s, LK_FEET);
-    PyObject     *ein = got(ask, LK_EDGE);
-    PyObject     *ld_o = got(g, LK_LOADS);
-    const double *fr = NULL;
-    bool          feet_ok;
-
-    st->fr_o = got(g, LK_FR);
-    st->hips_o = got(s, LK_HIPS);
-    st->sat_o = got(g, LK_SAT);
-    fr = quick_cf64(st->fr_o, st->wt_idx + 1);
-    feet_ok = pair_laid(feet_o);
-    if ((PyErr_Occurred() == NULL) && (eb != NULL) && (out != NULL) && (told != NULL) && (way != NULL) && (fr != NULL)
-        && (st->hips_o != NULL) && feet_ok && (ein != NULL) && (ld_o != NULL) && (st->sat_o != NULL)
-        && PyTuple_Check(ein) && (PyTuple_GET_SIZE(ein) == 2) && (PyList_Check(ld_o) != 0)
-        && (PyList_GET_SIZE(ld_o) == 2) && somatic_read_inputs(st, ein, ld_o, feet_o, out, told, fr))
-    {
-      eb[0] = st->e0;
-      eb[1] = st->e1;
-      Py_INCREF(st->fr_o);
-      Py_INCREF(st->hips_o);
-      Py_INCREF(st->sole0);
-      Py_INCREF(st->sole1);
-      Py_INCREF(st->sat_o);
-    }
-    else
-    {
-      PyErr_Clear();
-      ok = false;
-    }
+    eb[0] = st->e0;
+    eb[1] = st->e1;
+    Py_INCREF(st->fr_o);
+    Py_INCREF(st->hips_o);
+    Py_INCREF(st->sole0);
+    Py_INCREF(st->sole1);
+    Py_INCREF(st->sat_o);
+  }
+  else
+  {
+    PyErr_Clear();
   }
   return ok;
+}
+
+/* Check and unpack all arrays and dict entries into `st` before any write: false on miss (error cleared). */
+static bool somatic_prep(som_t *st, const int *nc_ptr)
+{
+  return somatic_consts(st, nc_ptr) && somatic_unpacked(st);
+}
+
+/* The `leaned` part asked for its lever and its prop: false where it answers no pair. */
+static void leaned_asked(som_t *st, PyObject **ln_res, bool *ok, PyObject **lev_o, PyObject **prp_o)
+{
+  PyObject *l_args[3] = {st->args[1], st->args[6], st->wt_o};
+
+  *ln_res = PyObject_Vectorcall(st->args[9], l_args, 3, NULL);
+  *ok = (*ln_res != NULL) && PyTuple_Check(*ln_res) && (PyTuple_GET_SIZE(*ln_res) == 2);
+  if (*ok)
+  {
+    *lev_o = PyTuple_GET_ITEM(*ln_res, 0);
+    *prp_o = PyTuple_GET_ITEM(*ln_res, 1);
+  }
 }
 
 /* Call `leaned` (when `*nc_ptr` != 0) and `capped`, releasing held input refs: 5-tuple `c_res` or NULL. */
@@ -345,15 +424,7 @@ static PyObject *somatic_capped(som_t *st, const int *nc_ptr)
 
   if ((nc_ptr == NULL) || (*nc_ptr != 0))
   {
-    PyObject *l_args[3] = {st->args[1], st->args[6], st->wt_o};
-
-    ln_res = PyObject_Vectorcall(st->args[9], l_args, 3, NULL);
-    ok = (ln_res != NULL) && PyTuple_Check(ln_res) && (PyTuple_GET_SIZE(ln_res) == 2);
-    if (ok)
-    {
-      lev_o = PyTuple_GET_ITEM(ln_res, 0);
-      prp_o = PyTuple_GET_ITEM(ln_res, 1);
-    }
+    leaned_asked(st, &ln_res, &ok, &lev_o, &prp_o);
   }
   if (ok)
   {
@@ -372,6 +443,29 @@ static PyObject *somatic_capped(som_t *st, const int *nc_ptr)
   return c_res;
 }
 
+/* The pass's end on the capped part's five: True, False a miss, NULL on an error. */
+static PyObject *call_finished(PyObject *c_res, som_t *st)
+{
+  PyObject *ret = NULL;
+  const double *ed_out = quick_cf64(PyTuple_GET_ITEM(c_res, 0), 2);
+  const double *slp = quick_cf64(PyTuple_GET_ITEM(c_res, 1), 3);
+  const double *wv = quick_cf64(st->args[6], 3);
+
+  if ((ed_out != NULL) && (slp != NULL) && (wv != NULL))
+  {
+    PyObject *ed_t = quick_tuple2_f64(ed_out[0], ed_out[1]);
+    const int trc = (ed_t == NULL) ? -1 : somatic_tail(st, ed_t, c_res, wv, slp);
+
+    Py_XDECREF(ed_t);
+    ret = (trc < 0) ? NULL : Py_NewRef((trc == 0) ? Py_True : Py_False);
+  }
+  else
+  {
+    ret = Py_NewRef(Py_False);
+  }
+  return ret;
+}
+
 /* Finish `somatic_asked` after `somatic_capped`, releasing `c_res` and `st->fr_o`: Py_True, Py_False, or NULL. */
 static PyObject *somatic_call(som_t *st, const int *nc_ptr)
 {
@@ -380,22 +474,7 @@ static PyObject *somatic_call(som_t *st, const int *nc_ptr)
 
   if ((c_res != NULL) && PyTuple_Check(c_res) && (PyTuple_GET_SIZE(c_res) == 5))
   {
-    const double *ed_out = quick_cf64(PyTuple_GET_ITEM(c_res, 0), 2);
-    const double *slp = quick_cf64(PyTuple_GET_ITEM(c_res, 1), 3);
-    const double *wv = quick_cf64(st->args[6], 3);
-
-    if ((ed_out != NULL) && (slp != NULL) && (wv != NULL))
-    {
-      PyObject *ed_t = quick_tuple2_f64(ed_out[0], ed_out[1]);
-      const int trc = (ed_t == NULL) ? -1 : somatic_tail(st, ed_t, c_res, wv, slp);
-
-      Py_XDECREF(ed_t);
-      ret = (trc < 0) ? NULL : Py_NewRef((trc == 0) ? Py_True : Py_False);
-    }
-    else
-    {
-      ret = Py_NewRef(Py_False);
-    }
+    ret = call_finished(c_res, st);
   }
   else if (PyErr_Occurred() == NULL)
   {

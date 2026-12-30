@@ -14,14 +14,14 @@ STOOD, GONE, THROWN_M = (0.0023, 0.0024, 0.0002, 0.0024), (0.1, 0.1, 0.1, 0.1), 
 
 def _laid(fix, drift):
     """The points of a look down at the floor, laid by a map whose floor says `fix` of it, the robot's `drift` said."""
-    from machine.eyes import sight
+    from machine.eyes import sight, sight_eyes
     from machine.eyes.stereo import H, W
     keep, down = sight.Keep(), math.radians(-60.0)
     setattr(keep.ground, 'fixed', lambda *_look: (fix, INFO, 0.9))
     turn = np.array([[1.0, 0.0, 0.0], [0.0, math.cos(down), -math.sin(down)], [0.0, math.sin(down), math.cos(down)]])
     picture, kept = np.full((H, W, 3), 90, np.uint8), np.zeros((H, W), bool)
     kept[H // 3:2 * H // 3, W // 3:2 * W // 3] = True
-    return keep.took(sight.Seen(picture, picture, EYE, turn), np.full((H, W), 19.0, np.float32), kept, drift).xyz
+    return keep.took(sight_eyes.Seen(picture, picture, EYE, turn), np.full((H, W), 19.0, np.float32), kept, drift).xyz
 
 
 def test_a_look_is_laid_where_the_estimate_puts_the_robot(report):

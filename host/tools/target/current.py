@@ -64,10 +64,9 @@ def ensure(quiet: bool = False):
     late = {preset: behind(preset, path) for preset in PRESETS}
     if not any(late.values()):
         return True
-    if not quiet:
-        for preset, why in late.items():
-            if why:
-                print('IMAGES  %s behind the sources (%s): building' % (preset, why))
+    for preset, why in late.items() if not quiet else ():
+        if why:
+            print('IMAGES  %s behind the sources (%s): building' % (preset, why))
     built = all([build(preset, path) for preset in PRESETS])
     if not built and not quiet:
         print('IMAGES  the old ones stand: the emulator and the bench would run them')

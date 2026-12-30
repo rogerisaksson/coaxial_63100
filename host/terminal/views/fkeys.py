@@ -78,10 +78,11 @@ def _again(held, got, at, meets):
 def _missed(mem, used):
     """A thing not seen counted missing at its key, let go after _RESERVE_FRAMES; `used` the keys seen."""
     for s in range(KEYS):
-        if mem['held'][s] is not None and s not in used:
-            mem['miss'][s] += 1
-            if mem['miss'][s] >= _RESERVE_FRAMES:
-                mem['held'][s], mem['miss'][s], mem['dist'][s], mem['bounds'][s] = None, 0, None, None
+        if mem['held'][s] is None or s in used:
+            continue
+        mem['miss'][s] += 1
+        if mem['miss'][s] >= _RESERVE_FRAMES:
+            mem['held'][s], mem['miss'][s], mem['dist'][s], mem['bounds'][s] = None, 0, None, None
 
 
 def _newcome(mem, got, at, turn, now):
@@ -91,13 +92,10 @@ def _newcome(mem, got, at, turn, now):
     for i in [i for i in range(len(got)) if i not in at]:
         spare = [s for s in range(KEYS) if s not in at.values()]
         free = [s for s in spare if held[s] is None] or sorted(spare, key=lambda s: (-miss[s], s))
-        if free:
-            at[i] = free[0]
-        else:
-            least = max(at, key=lambda j: turn(now, got[j][2]))
-            if turn(now, got[i][2]) + HELD_RAD >= turn(now, got[least][2]):
-                continue
-            at[i] = at.pop(least)
+        least = None if free else max(at, key=lambda j: turn(now, got[j][2]))
+        if least is not None and turn(now, got[i][2]) + HELD_RAD >= turn(now, got[least][2]):
+            continue
+        at[i] = free[0] if free else at.pop(least)
         mem['dist'][at[i]] = None
 
 

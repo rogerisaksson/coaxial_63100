@@ -95,7 +95,8 @@ static void sense_read(thermal_sense_t *out)
 }
 
 /** A sample when one is due on the observer's clock, `clock`; the reference
-    settles on the wall's, `now`. */
+    settles on the wall's, `now`. The rail up by another: read once it has settled, borrow nothing. Borrowed: held till
+    the reference has come up, read, and given back. */
 static void sense_sample(uint32_t now, uint32_t clock, thermal_sense_t *out)
 {
   out->ntc_c = NAN;
@@ -105,52 +106,27 @@ static void sense_sample(uint32_t now, uint32_t clock, thermal_sense_t *out)
   /* Zero is off: unsigned, a zero period would borrow the rail every poll. */
   const bool due = (board_thermal_s.every_ms != 0U)
                    && ((clock - board_thermal_s.sampled_ms) >= board_thermal_s.every_ms);
+  const bool holding = board_thermal_s.holding;
+  const bool up = Board_AfeOn();
+  const uint32_t since = holding ? board_thermal_s.held_ms : board_thermal_s.afe_up_ms;
+  const bool settled = (now - since) >= board_thermal_s.settle_ms;
+  const bool reads = up && settled && (holding || due);
+  const bool asks = !holding && due && !up;
 
-  if (board_thermal_s.holding)
+  if (reads)
   {
-    if (!Board_AfeOn())
-    {
-      board_thermal_s.holding = false;
-    }
-    else if ((now - board_thermal_s.held_ms) >= board_thermal_s.settle_ms)
-    {
-      sense_read(out);
+    sense_read(out);
+  }
+  if (reads && holding)
+  {
+    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
+  }
+  const bool borrowed = asks && Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
 
-      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
-      board_thermal_s.holding = false;
-      board_thermal_s.sampled_ms = clock;
-    }
-    else
-    {
-      /* The reference still settling. */
-    }
-  }
-  else if (due)
-  {
-    if (Board_AfeOn())
-    {
-      /* The rail up by another: read once it has settled, borrow nothing. */
-      if ((now - board_thermal_s.afe_up_ms) >= board_thermal_s.settle_ms)
-      {
-        sense_read(out);
-        board_thermal_s.sampled_ms = clock;
-      }
-    }
-    else if (Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_THERMAL))
-    {
-      board_thermal_s.holding = true;
-      board_thermal_s.held_ms = now;    /* the reference has not come up yet */
-    }
-    else
-    {
-      /* Armed. Back off a whole interval rather than retrying at 10 Hz. */
-      board_thermal_s.sampled_ms = clock;
-    }
-  }
-  else
-  {
-    /* Nothing due. */
-  }
+  board_thermal_s.held_ms = borrowed ? now : board_thermal_s.held_ms;   /* the reference has not come up yet */
+  board_thermal_s.holding = borrowed || (holding && up && !settled);
+  /* Refused, armed: back off a whole interval rather than retrying at 10 Hz. */
+  board_thermal_s.sampled_ms = (reads || (asks && !borrowed)) ? clock : board_thermal_s.sampled_ms;
 }
 
 /** The rotor's mechanical speed, rpm, off the estimate the loop runs on: its electrical rad/s
@@ -171,6 +147,49 @@ static float speed_now(void)
   return rpm;
 }
 
+/** The phases' currents and their mean squares, the model's where the drive runs on it, else the synced triple's: none
+    where neither is. */
+static void phases_now(thermal_load_t *load)
+{
+  const drive_t *d = Board_Drive();
+  const bool     model = (d != NULL) && (d->source == DRIVE_SOURCE_MODEL);
+  const bool     armed = Board_SyncArmed();
+
+  if (model && armed)
+  {
+    float drain[BOARD_PWM_PHASES];
+
+    (void)Board_SyncMeanSquare(drain);
+  }
+  if (model)
+  {
+    for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+    {
+      load->phase_amps[i] = d->model.i_abc[i];
+    }
+    (void)Board_DriveModelMeanSquare(load->phase_sq);
+  }
+  else if (armed)
+  {
+    board_sync_sample_t sample;
+
+    Board_SyncLatest(&sample);
+    for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+    {
+      /* Through Board_PhaseAmps, so the shunt and gain stay in the
+         calibration record. */
+      load->phase_amps[i] = Board_PhaseAmps(i, sample.phase[i]);
+    }
+
+    /* The mean square, which is what the conduction is made of. */
+    (void)Board_SyncMeanSquare(load->phase_sq);
+  }
+  else
+  {
+    /* Neither the model nor the synced triple: no phase current. */
+  }
+}
+
 /** What heats the board this step: the duties, the synced triple's currents, the link
     while the AFE reads it, the record's dead time, the drive's speed. */
 static void load_now(thermal_load_t *load)
@@ -187,40 +206,7 @@ static void load_now(thermal_load_t *load)
                     ? ((float)Board_PwmGetDuty(i) / (float)period) : 0.0f;
   }
 
-  const drive_t *d = Board_Drive();
-  if ((d != NULL) && (d->source == DRIVE_SOURCE_MODEL))
-  {
-    float drain[BOARD_PWM_PHASES];
-
-    if (Board_SyncArmed())
-    {
-      (void)Board_SyncMeanSquare(drain);
-    }
-    for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
-    {
-      load->phase_amps[i] = d->model.i_abc[i];
-    }
-    (void)Board_DriveModelMeanSquare(load->phase_sq);
-  }
-  else if (Board_SyncArmed())
-  {
-    board_sync_sample_t sample;
-
-    Board_SyncLatest(&sample);
-    for (uint8_t i = 0U; i < 3U; i++)
-    {
-      /* Through Board_PhaseAmps, so the shunt and gain stay in the
-         calibration record. */
-      load->phase_amps[i] = Board_PhaseAmps(i, sample.phase[i]);
-    }
-
-    /* The mean square, which is what the conduction is made of. */
-    (void)Board_SyncMeanSquare(load->phase_sq);
-  }
-  else
-  {
-    /* Neither the model nor the synced triple: no phase current. */
-  }
+  phases_now(load);
 
   int32_t dc_raw = 0;
   int32_t millivolt = 0;
@@ -306,10 +292,10 @@ static void poll_step(uint32_t now, uint32_t span)
     board_thermal_s.last_seen = seen;
     board_thermal_s.seen_ms = board_thermal_s.millis;
     board_thermal_s.seen = true;
-    if (isfinite(seen.ntc_c) != 0)
-    {
-      Board_DriveSetPcbTemp(seen.ntc_c);
-    }
+  }
+  if (isfinite(seen.ntc_c) != 0)
+  {
+    Board_DriveSetPcbTemp(seen.ntc_c);
   }
 
   /* In slices, the envelope on every one and the STO chain's pump fed between them. */
@@ -336,19 +322,16 @@ static void poll_step(uint32_t now, uint32_t span)
 
 void Board_ThermalPoll(void)
 {
-  if (board_thermal_s.ready)
-  {
-    const uint32_t now = HAL_GetTick();
-    const uint32_t since = now - board_thermal_s.last_ms;      /* unsigned: the wrap is free */
+  const uint32_t now = HAL_GetTick();
+  const uint32_t since = now - board_thermal_s.last_ms;      /* unsigned: the wrap is free */
 
-    /* A step of the observer's clock, not the wall's: the envelope acts as often on a hasted
-       world as on a bench, or the clamp lags a leg's constant (FINDINGS). */
-    if ((since * board_thermal_s.haste) >= THERMAL_STEP_MS)
-    {
-      board_thermal_s.last_ms = now;
-      /* The observer's clock: the wall's, or a world's hasted (op 13). */
-      poll_step(now, since * board_thermal_s.haste);
-    }
+  /* A step of the observer's clock, not the wall's: the envelope acts as often on a hasted
+     world as on a bench, or the clamp lags a leg's constant (FINDINGS). */
+  if (board_thermal_s.ready && ((since * board_thermal_s.haste) >= THERMAL_STEP_MS))
+  {
+    board_thermal_s.last_ms = now;
+    /* The observer's clock: the wall's, or a world's hasted (op 13). */
+    poll_step(now, since * board_thermal_s.haste);
   }
 }
 
@@ -443,18 +426,17 @@ bool Board_ThermalBudget(board_budget_t *out)
 
 bool Board_ThermalSetSample(uint32_t every_ms, uint32_t settle_ms)
 {
-  bool set = false;
+  const bool set = board_thermal_s.ready;
 
-  if (board_thermal_s.ready)
+  if (set && (every_ms == 0U) && board_thermal_s.holding)
   {
-    if ((every_ms == 0U) && board_thermal_s.holding)
-    {
-      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
-      board_thermal_s.holding = false;
-    }
+    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
+    board_thermal_s.holding = false;
+  }
+  if (set)
+  {
     board_thermal_s.every_ms = every_ms;
     board_thermal_s.settle_ms = settle_ms;
-    set = true;
   }
   return set;
 }
@@ -467,17 +449,16 @@ void Board_ThermalSampling(uint32_t *every_ms, uint32_t *settle_ms)
 
 bool Board_ThermalWep(uint32_t ms)
 {
-  bool set = false;
+  const bool set = board_thermal_s.ready && (ms <= THERMAL_WEP_MAX_MS);
 
-  if (board_thermal_s.ready && (ms <= THERMAL_WEP_MAX_MS))
+  if (set)
   {
     board_thermal_s.wep_until = HAL_GetTick() + ms;
     wep_to(ms > 0U);
-    if (board_thermal_s.wep)
-    {
-      Board_DriveDerate(1.0f);
-    }
-    set = true;
+  }
+  if (set && board_thermal_s.wep)
+  {
+    Board_DriveDerate(1.0f);
   }
   return set;
 }

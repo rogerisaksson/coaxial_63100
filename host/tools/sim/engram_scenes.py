@@ -103,9 +103,9 @@ def record_step(g, w, hands_id, rows, track, told_at, prev_at=None, *, jump=0.0,
     from tools.sim import look, scenarios
     if track_jump:
         p = g.get('played')
-        if p is not None and p.get('at') != prev_at and p.get('at') is not None:
-            prev_at = p['at']
-            jump = max(jump, float(np.max(np.abs(p['cmd'] - np.degrees(g['sense'][edge.Q])))))
+    if track_jump and p is not None and p.get('at') != prev_at and p.get('at') is not None:
+        prev_at = p['at']
+        jump = max(jump, float(np.max(np.abs(p['cmd'] - np.degrees(g['sense'][edge.Q])))))
     track.append(w.data.xpos[hands_id].ravel().tolist())
     if rows is not None and g['t'] - told_at >= 1.0 / look.RATE_HZ:
         told_at = g['t']
@@ -253,11 +253,12 @@ def _sat_down(s, seat, moved, max_s):
         sR = seat.seat_turn()
         if t_hold is None and sprung.doing(g) == 'seated' and g.get('played') is None:
             t_hold = float(g['t'])
-        if t_hold is not None:
-            if g['t'] >= t_hold + hold_s:
-                break
-            if g['n'] % 10 == 0:
-                seat.note_hold(sR, g['t'] >= t_hold + 0.5)
+        if t_hold is None:
+            continue
+        if g['t'] >= t_hold + hold_s:
+            break
+        if g['n'] % 10 == 0:
+            seat.note_hold(sR, g['t'] >= t_hold + 0.5)
     return t_hold
 
 
@@ -271,9 +272,9 @@ def _rose_up(s, seat, moved):
         worker.stepped(s)
         moved.note_pass(rows=False)
         seat.seat_turn()
-        if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
-            if g['t'] >= t_r0 + 1.0 and sum(g['loads']) / seat.weight >= RISEN:
-                return True
+        if (sprung.doing(g) in ('stand', 'rest') and g.get('played') is None and g['t'] >= t_r0 + 1.0
+                and sum(g['loads']) / seat.weight >= RISEN):
+            return True
     return False
 
 
@@ -317,11 +318,12 @@ def eval_bed(s, combo, wobble):
     while g['t'] < t0 + 15.0 and running(s):
         worker.stepped(s)
         moved.note_pass()
-        if g['n'] % 10 == 0:
-            now, _ = scenarios.borne(w, robot_own, kinds, force)
-            ended_bed, ended_soles = now.get('bed', 0.0), now.get('soles', 0.0)
-            if ended_bed > ended_soles:
-                bore_bed += 0.01
+        if g['n'] % 10 != 0:
+            continue
+        now, _ = scenarios.borne(w, robot_own, kinds, force)
+        ended_bed, ended_soles = now.get('bed', 0.0), now.get('soles', 0.0)
+        if ended_bed > ended_soles:
+            bore_bed += 0.01
     qw, qx, qy, qz = (float(v) for v in d.qpos[3:7])
     rolled = abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
                                          math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy)))))

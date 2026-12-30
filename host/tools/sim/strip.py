@@ -101,11 +101,13 @@ def errand(verb, at, rise=False, seconds=60.0):
         t, doing = g['t'] - t0, sprung.doing(g)
         if state['there'] is None and doing == there and float(g['y'][modal.PROP]) > PROPPED:
             state['there'] = t
-        if state['there'] is not None and state['risen'] is None and t > state['there'] + 3.0:
-            if not rise:
-                return True
-            worker.apply(w.s, {'say': said})
-            state['risen'] = t
+        if state['there'] is None or state['risen'] is not None or not t > state['there'] + 3.0:
+            return (state['risen'] is not None and doing == 'rest' and t > state['risen'] + 2.0
+                    and float(g['world'].data.qpos[1]) > RISEN * float(g['fr'][modal.H0]))
+        if not rise:
+            return True
+        worker.apply(w.s, {'say': said})
+        state['risen'] = t
         return (state['risen'] is not None and doing == 'rest' and t > state['risen'] + 2.0
                 and float(g['world'].data.qpos[1]) > RISEN * float(g['fr'][modal.H0]))
     return followed(w.s, seconds, then=then)

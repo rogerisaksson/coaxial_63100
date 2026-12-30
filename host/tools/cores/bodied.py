@@ -123,39 +123,54 @@ class Compiled(_PART):
             raise trace.Untraced("%s: its constants not the body's" % self.name)
         return self.c
 
-    def _advance(self, args, paced):
-        due = time.perf_counter() - _LAST[0] >= SPREAD_S or not paced
-        if self.made is None:
-            if self._taken(args, paced):
-                return
-            if due:
-                self._trace(args)
-                _LAST[0] = time.perf_counter()
+    def _first_traced(self, args, paced, due):
+        """The core off the store where that has it, else traced where a trace is due."""
+        if self._taken(args, paced):
             return
-        prog, info, twin, specs = self.made
+        if due:
+            self._trace(args)
+            _LAST[0] = time.perf_counter()
+        return
+
+    def _taken_in(self, job, made, args, paced):
+        """The compiled core bound and held on these arguments, its trace let go and its program kept."""
+        (prog, info, twin, specs), (lib, cfn) = made, job['lib']
+        c = Bound(lib, cfn, prog, info, specs, self.body, self.sources)
+        self._hold(c, args, twin)
+        self.c, _LAST[0] = c, time.perf_counter()
+        for e in prog.externs:
+            e.root = None
+        self.made = (prog, info, None, specs)
+        kept.store(self, prog, info, specs, lib, cfn, async_disk=paced, source=self._source)
+        return c
+
+    def _let_go(self):
+        """The program let go, its body's constants another's now: traced anew at the next call."""
+        self.made = self.job = self.c = self._source = None
+
+    def _built(self, made, args, paced, due):
+        """The core built aside of what was `made`, taken in once it is `due`; None till then. What broke its building raised."""
         job = self.job or {}
-        if self.c is None:
-            if not job['done'].is_set():
-                return
-            if 'why' in job:
-                raise job['why']
-            if not due:
-                return
-            lib, cfn = job['lib']
-            c = Bound(lib, cfn, prog, info, specs, self.body, self.sources)
-            self._hold(c, args, twin)
-            self.c, _LAST[0] = c, time.perf_counter()
-            for e in prog.externs:
-                e.root = None
-            self.made = (prog, info, None, specs)
-            kept.store(self, prog, info, specs, lib, cfn, async_disk=paced, source=self._source)
+        if not job['done'].is_set():
+            return None
+        if 'why' in job:
+            raise job['why']
+        return self._taken_in(job, made, args, paced) if due else None
+
+    def _advance(self, args, paced):
+        due, made = time.perf_counter() - _LAST[0] >= SPREAD_S or not paced, self.made
+        if made is None:
+            return self._first_traced(args, paced, due)
+        c = self.c if self.c is not None else self._built(made, args, paced, due)
+        if c is None:
+            return
+        b = None if self.body is None else args[self.body]
+        if self.body is not None and any(getattr(b, k, None) is not v for k, v in made[0].consts.items()):
+            self._let_go()
+            return
         if self.body is not None:
-            b = args[self.body]
-            if any(getattr(b, k, None) is not v for k, v in prog.consts.items()):
-                self.made = self.job = self.c = self._source = None
-                return
-            self.c.bind(b)
-        if self.c.fits(args) is None:
+            c.bind(b)
+        if c.fits(args) is None:
             raise trace.Untraced('%s given what it was not traced on' % self.name)
 
     def _taken(self, args, paced=True):
@@ -386,29 +401,37 @@ class Bound:
             walk = self.walks[self.matched] = glue.walk(self, todo)
         return walk
 
+    def _number_laid(self, written, shape, a, j, seen, words, i):
+        """A number in its own word: False where the core writes there or was traced on an array."""
+        if written or shape:
+            return False
+        self.scalars[j] = a
+        if seen[j] is not None:
+            seen[j] = None
+            words[i] = self.own_at[j]
+        return True
+
+    def _copied_in(self, j, a, shape, seen, words, i):
+        """A leaf of another kind copied into the core's own array: False where it has none of that shape."""
+        own = self.own[j]
+        if own is None or np.shape(a) != shape:
+            return False
+        own[...] = a
+        seen[j] = None
+        words[i] = self.own_at[j]
+        return True
+
     def leaf(self, j, a):
         """Leaf `j`'s `a` laid off the walk's quick path: a float a scalar of its own, an array of
         another layout copied into its own; False where it does not fit."""
         _j, i, _k, _path, written, shape = self.all_args[j]
         seen, words = self.seen, self.words
         if type(a) is float:
-            if written or shape:
-                return False
-            self.scalars[j] = a
-            if seen[j] is not None:
-                seen[j] = None
-                words[i] = self.own_at[j]
-            return True
+            return self._number_laid(written, shape, a, j, seen, words, i)
         if a is seen[j] and a.shape == shape:
             return True
         if type(a) is not np.ndarray or (a.dtype is not F64 and a.dtype != F64) or not a.flags.c_contiguous:
-            own = self.own[j]
-            if own is None or np.shape(a) != shape:
-                return False
-            own[...] = a
-            seen[j] = None
-            words[i] = self.own_at[j]
-            return True
+            return self._copied_in(j, a, shape, seen, words, i)
         if a.shape != shape:
             return False
         seen[j] = a
@@ -458,9 +481,10 @@ class Bound:
         return set(places), np.array(slots, dtype=np.intp), np.array(offs, dtype=np.uint64)
 
     def __call__(self, args):
-        if not self.total:
-            if self.call(None, None, *self.fixed):
-                raise np.linalg.LinAlgError('Singular matrix')
+        bare = not self.total
+        if bare and self.call(None, None, *self.fixed):
+            raise np.linalg.LinAlgError('Singular matrix')
+        if bare:
             self.last = (None, None)
             return None
         turn = int(self.turns[0])

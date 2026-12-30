@@ -214,7 +214,7 @@ def yoke(low, back):
     known(form: the collar's and the ribs' outlines (x, z), their corners and the heights they are lofted through, m and
     rad)"""
     import numpy as np
-    from tools.render import csg
+    from tools.render import csg_flat
     floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.crown(), hl.CHEEK, hl.bore(), hl.slot()
     z_cheek, a0 = -0.001, 0.15 * math.pi
 
@@ -232,7 +232,7 @@ def yoke(low, back):
         return np.array([(x, y, z) for x, z in pts], float)
 
     r_fl = ring_xz(floor)
-    r_fl_in = csg.inset2d(r_fl, EDGE_IN_M, outer=True)
+    r_fl_in = csg_flat.inset2d(r_fl, EDGE_IN_M, outer=True)
     ys_lo = [floor, floor + EDGE_UP_M] + list(np.linspace(floor + 0.003, low, 4))
     yoke_lo = _lofted([xz_y(r_fl_in if k == 0 else ring_xz(y), y) for k, y in enumerate(ys_lo)])
     bore = [(bore_r * math.cos(a), bore_r * math.sin(a)) for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
@@ -247,17 +247,17 @@ def yoke(low, back):
             start = math.atan2(front, fore) if fore < outer_x else -math.acos(outer_x / reach)
             run = ([(bore_r, back), (outer_x, back)] + ([(outer_x, front)] if fore < outer_x else [])
                    + [(reach * math.cos(a), reach * math.sin(a)) for a in np.linspace(start, -math.acos(bore_r / reach), 9)])
-            return csg.oriented(np.array([(s * x, z) for x, z in run]), ccw=True, clean=False)
+            return csg_flat.oriented(np.array([(s * x, z) for x, z in run]), ccw=True, clean=False)
         ys = list(np.linspace(low, top_y - EDGE_UP_M, 5))
         for s in (1.0, -1.0):
             out += _lofted([xz_y(rib(y, s), y) for y in ys]
-                           + [xz_y(csg.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
+                           + [xz_y(csg_flat.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
     else:
         ys_hi = [low, top_y - TOP_M, top_y]
         out += _lofted([xz_y(ring_xz(y), y) for y in ys_hi],
                        [[xz_y(bore, low), xz_y(bore, top_y - TOP_M), xz_y(bore_hi, top_y)]])
     for s in (-1.0, 1.0):
-        fin = csg.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
+        fin = csg_flat.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
         out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, FIN_EDGE_M, chamfer_hi=FIN_EDGE_M, slope=0.85)
     return {'yoke': out, 'hub screws': _sunk(_ring(), floor, -1.0, 1, em.HEAD)}
 
@@ -269,7 +269,7 @@ def block(stack, wall, low):
     down to its gearbox's - and the bearings' through both. One print, grown off its front face. known(form: the A-frame's and the
     rear saddle's outlines (x, y) and the heights they are lofted through, m and rad)"""
     import numpy as np
-    from tools.render import csg
+    from tools.render import csg_flat
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']
     at, outside, floor, rear = (hl.ROLL_AT[0], hl.ROLL_AT[1], 0.0), can + wall, low - hl.crown(), g1 - hl.EAR_M
     cone = m1 + max(can - r_g - 0.001, 0.0)
@@ -283,14 +283,14 @@ def block(stack, wall, low):
                for a in np.linspace(0.20 * math.pi, 0.80 * math.pi, 15)]
     af_poly = ([(-0.052, 0.002), (-0.028, -0.018)] + low_semi + [(0.018, 0.040), (outer_x, 0.046), (outer_x, hl.FIN[0])]
                + top_arc + [(-outer_x, hl.FIN[0]), (-outer_x, 0.024)])
-    frame, edge = csg.oriented(csg.filleted2d(af_poly, r=0.0022), ccw=True), FRAME_EDGE_M
+    frame, edge = csg_flat.oriented(csg_flat.filleted2d(af_poly, r=0.0022), ccw=True), FRAME_EDGE_M
 
     def bored(z, r):                                      # the drive's bore's ring and the bearings', at `z`
-        return [csg.lay2d(csg.oriented(csg.circle2d(q, ROUND_N, c), ccw=False), z, 2)
+        return [csg_flat.lay2d(csg_flat.oriented(csg_flat.circle2d(q, ROUND_N, c), ccw=False), z, 2)
                 for q, c in ((r, at[:2]), (hl.NEEDLE[0], (0.0, 0.0)))]
     stops = [(m0 + 0.002, edge, can), (m0 + 0.002 + STEEP * edge, 0.0, can), (m1, 0.0, can),
              (cone, 0.0, r_g + 0.001), (g1 - STEEP * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
-    out += _lofted([csg.lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
+    out += _lofted([csg_flat.lay2d(csg_flat.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
                    [list(run) for run in zip(*[bored(z, r) for z, _c, r in stops])])
     round_r, over = hl.BLOCK_AT[0][0], hl.ROLL_AT[1]                    # the rear ring's arc, through the screws
     rg_arc = [(round_r * math.sin(a), over - round_r * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
@@ -302,7 +302,7 @@ def block(stack, wall, low):
                              (-outer_x + SADDLE_RISE * dz, 0.024 - SADDLE_RISE * dz)],
                           float)
 
-    r_b0 = csg.inset2d(rear_ring(b0), EDGE_IN_M, outer=True)
+    r_b0 = csg_flat.inset2d(rear_ring(b0), EDGE_IN_M, outer=True)
     zs_blk = [b0, b0 + EDGE_UP_M] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
     out += _lofted([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)] for k, z in enumerate(zs_blk)],
                    [[bored(z, can)[1] for z in zs_blk]])

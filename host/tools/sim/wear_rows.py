@@ -60,7 +60,7 @@ def main(argv=None):
     from machine.world import physics
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('joint', help='a driven joint (`figure.JOINTS`)')
-    p.add_argument('--every', type=int, default=4, help='a row every this many steps (`wear.EVERY`)')
+    p.add_argument('--every', type=int, default=4, help='a row every this many steps (`wear_movers.EVERY`)')
     args = p.parse_args(argv)
     ys, taus, boxes, j = walked(args.joint)
     body = wbc.Body(identified=False)

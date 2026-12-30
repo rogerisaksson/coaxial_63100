@@ -3,7 +3,7 @@ import glob
 import os
 
 from machine.body import mechatronics
-from machine.texts import ortho, patch
+from machine.texts import ortho_read, patch
 from machine.errors import MachineError
 
 #: The packages of the language itself a module may use.
@@ -33,4 +33,4 @@ def ordered(paths):
 
 def modules(folder):
     """`folder`'s modules under the robot's lisp (`mechatronics.HUMANOID`), each after those it uses."""
-    return ordered(sorted(ortho.key(p) for p in glob.glob(os.path.join(mechatronics.HUMANOID, folder, '*.lisp'))))
+    return ordered(sorted(ortho_read.key(p) for p in glob.glob(os.path.join(mechatronics.HUMANOID, folder, '*.lisp'))))

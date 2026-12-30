@@ -271,6 +271,27 @@ static cmd_status_t h_thermal_set_limit(rd_t *in, wr_t *out)
   return st;
 }
 
+/** Node `i`'s row told: false, nothing told, where the board has none. */
+static bool node_told(wr_t *out, uint8_t i)
+{
+  float capacity = 0.0f;
+  float to_ambient = 0.0f;
+  float share = 0.0f;
+  float rth = 0.0f;
+  float forced = 0.0f;
+  const bool ok = Board_ThermalNodeCfg(i, &capacity, &to_ambient, &share, &rth, &forced);
+
+  if (ok)
+  {
+    wr_i32(out, sat_i32(capacity * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(to_ambient * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(share * PPM_PER_UNIT));
+    wr_i32(out, sat_i32(rth * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(forced * MILLI_PER_UNIT));
+  }
+  return ok;
+}
+
 /** op 7 - the node table from `first`, NODES_A_PAGE at most: capacity in
     milli J/K, the air path in milli K/W (0: none), the area share in ppm,
     R_th in milli K/W, the forced-convection gain in milli. */
@@ -292,30 +313,13 @@ static cmd_status_t h_thermal_nodes(rd_t *in, wr_t *out)
   {
     uint8_t count = (uint8_t)((uint8_t)BOARD_THERMAL_NODES - first);
 
-    if (count > NODES_A_PAGE)
-    {
-      count = NODES_A_PAGE;
-    }
+    count = (count > NODES_A_PAGE) ? NODES_A_PAGE : count;
     wr_u8(out, (uint8_t)BOARD_THERMAL_NODES);
     wr_u8(out, first);
     wr_u8(out, count);
     for (uint8_t i = first; ok && (i < (uint8_t)(first + count)); i++)
     {
-      float capacity = 0.0f;
-      float to_ambient = 0.0f;
-      float share = 0.0f;
-      float rth = 0.0f;
-      float forced = 0.0f;
-
-      ok = Board_ThermalNodeCfg(i, &capacity, &to_ambient, &share, &rth, &forced);
-      if (ok)
-      {
-        wr_i32(out, sat_i32(capacity * MILLI_PER_UNIT));
-        wr_i32(out, sat_i32(to_ambient * MILLI_PER_UNIT));
-        wr_i32(out, sat_i32(share * PPM_PER_UNIT));
-        wr_i32(out, sat_i32(rth * MILLI_PER_UNIT));
-        wr_i32(out, sat_i32(forced * MILLI_PER_UNIT));
-      }
+      ok = node_told(out, i);
     }
     st = ok ? CMD_OK : CMD_ERR_DEVICE;
   }

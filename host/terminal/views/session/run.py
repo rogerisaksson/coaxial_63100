@@ -204,19 +204,25 @@ def sweep(rig):
     return done
 
 
+def _ended_with_it(port):
+    """Whether the board at `port` ended with the page that ran it: this host's own firmware or an emulator."""
+    if port.startswith('native:'):
+        from tools.cores import native
+        return not native.opened(port)
+    if port.startswith('emulator:'):
+        from tools.emu import protocol_emulator
+        return not protocol_emulator.running(port)
+    return False
+
+
 def leave(port, simulated):
     """Stop whatever the terminal left running, and say so - or say nothing. A native board is this process's own
     (`native.limb_for`): none opened, nothing on it was left running, and it is not built to be swept. An emulated
     one alike (`protocol_emulator.running`): none running here, none to sweep - opened to be swept, the terminal's
     way out started a Renode of its own for 20 s, the pages' own each stopped with its page."""
-    if str(port).startswith('native:'):
-        from tools.cores import native
-        if not native.opened(str(port)):
-            return 0
-    if str(port).startswith('emulator:'):
-        from tools.emu import protocol_emulator
-        if not protocol_emulator.running(str(port)):
-            return 0
+    if _ended_with_it(str(port)):
+        return 0
+
     try:
         with Coaxial63100(port=port, execution_mode=SIMULATED if simulated else HARDWARE,
                           power_afe=False) as rig:

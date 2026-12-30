@@ -41,9 +41,25 @@
 #define RI_NEEDLE_ROOT 0.75
 #define RI_NEEDLE_TIP  0.35
 #define RI_TRAIL_BINS  720
-/* The classes of dial_face.py the needle never takes: a notch's and the hub's (NOTCH_MARK, HUB). */
+/* What a sample of the dial is on, dial_face.py's classes: the crosshair, the bezel's ring, the rim's line and its ticks;
+ * and the two the needle never takes, a notch's and the hub's (NOTCH_MARK, HUB). */
+#define RI_CROSS      0
+#define RI_BEZEL      1
+#define RI_FACE       2
+#define RI_MICRO      3
+#define RI_MINOR      4
+#define RI_MAJOR      5
 #define RI_NOTCH_MARK 7
 #define RI_HUB        21
+/* ... or on none of those: nothing drawn, a sub-dial's ground, the sweep's band; a sub-dial's segments from RI_SEG_FROM
+ * on, the second dial's after the first's. */
+#define RI_NOTHING    (-10)
+#define RI_SUB_GROUND (-2)
+#define RI_SWEEP_BAND (-3)
+#define RI_SEG_FROM   100
+/* The crosshair's gap to the hub and to the sweep, and half its line's width, dots. */
+#define RI_CROSS_GAP  2.0
+#define RI_CROSS_HALF 0.5
 
 extern void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha);
 
@@ -80,36 +96,43 @@ static inline bool ri_dial_notched(double turned, double sr, double r, const dou
   return on;
 }
 
+/* A sub-dial's code at `sr` from its middle, within its notches: its ground, a notch or a segment. */
+static int ri_dial_sub_arc(double sy, double sx, double rad2deg, double sr, double r, const double *notch2,
+                           double deg2rad, int which)
+{
+  const double turned = ri_mod_pos(RI_SUB_FROM - (atan2(sy, sx) * rad2deg), 360.0);
+  int          code = RI_SUB_GROUND;
+  if (!((sr >= (r - RI_SEG_DEPTH)) && (turned <= RI_SUB_ARC)))
+  {
+    /* Off the sub-dial's arc. */
+  }
+  else if (sr > r)
+  {
+    code = ri_dial_notched(turned, sr, r, notch2, deg2rad) ? RI_NOTCH_MARK : RI_SUB_GROUND;
+  }
+  else
+  {
+    int k = (int)(turned / RI_SEG_PITCH);
+    k = (k > (RI_SEGMENTS - 1)) ? (RI_SEGMENTS - 1) : k;
+    code = ((turned - ((double)k * RI_SEG_PITCH)) <= (RI_SEG_FILL * RI_SEG_PITCH))
+             ? (RI_SEG_FROM + (which * RI_SEGMENTS) + k)
+             : RI_SUB_GROUND;
+  }
+  return code;
+}
+
 static int ri_dial_sub_fixed(double sx, double sy, double r, const double *notch2, double rad2deg,
                              double deg2rad, int which)
 {
   const double sr = hypot(sx, sy);
-  int          code = -2;
+  int          code = RI_SUB_GROUND;
   if (sr > (r + RI_NOTCH_END))
   {
-    code = -10;
+    code = RI_NOTHING;
   }
   else
   {
-    const double turned = ri_mod_pos(RI_SUB_FROM - (atan2(sy, sx) * rad2deg), 360.0);
-    if ((sr >= (r - RI_SEG_DEPTH)) && (turned <= RI_SUB_ARC))
-    {
-      if (sr > r)
-      {
-        code = ri_dial_notched(turned, sr, r, notch2, deg2rad) ? RI_NOTCH_MARK : -2;
-      }
-      else
-      {
-        int k = (int)(turned / RI_SEG_PITCH);
-        if (k > (RI_SEGMENTS - 1))
-        {
-          k = RI_SEGMENTS - 1;
-        }
-        code = ((turned - ((double)k * RI_SEG_PITCH)) <= (RI_SEG_FILL * RI_SEG_PITCH))
-                 ? (100 + (which * RI_SEGMENTS) + k)
-                 : -2;
-      }
-    }
+    code = ri_dial_sub_arc(sy, sx, rad2deg, sr, r, notch2, deg2rad, which);
   }
   return code;
 }
@@ -120,9 +143,9 @@ static int ri_dial_tick_code(double radius, double phi, double rim, double line,
   const double t_p[3] = {p30, p6, p3};
   const double t_d[3] = {RI_MAJOR_TICK, RI_MINOR_TICK, RI_MICRO_TICK};
   const double t_w[3] = {RI_MAJOR_WIDE, 0.0, 0.0};
-  const int    t_c[3] = {5, 4, 3};
+  const int    t_c[3] = {RI_MAJOR, RI_MINOR, RI_MICRO};
   const int    nt = has_micro ? 3 : 2;
-  int          fcode = -10;
+  int          fcode = RI_NOTHING;
   for (int ti = 0; ti < nt; ti++)
   {
     const double pitch = t_p[ti];
@@ -134,43 +157,69 @@ static int ri_dial_tick_code(double radius, double phi, double rim, double line,
       break;
     }
   }
-  if (fcode == -10)
+  if (fcode != RI_NOTHING)
   {
-    if (fabs(radius - rim) <= line)
-    {
-      fcode = 2;
-    }
-    else if (fabs((radius - rim) - RI_BEZEL_GAP) <= (line * RI_BEZEL_HALF))
-    {
-      fcode = 1;
-    }
-    else if (((rim - RI_SWEEP_IN) <= radius) && (radius <= (rim - RI_SWEEP_OUT)))
-    {
-      fcode = -3;
-    }
-    else
-    {
-      /* Outer ring clear: inspect sub-dials and cardinal spokes next. */
-    }
+    /* Laid already. */
+  }
+  else if (fabs(radius - rim) <= line)
+  {
+    fcode = RI_FACE;
+  }
+  else if (fabs((radius - rim) - RI_BEZEL_GAP) <= (line * RI_BEZEL_HALF))
+  {
+    fcode = RI_BEZEL;
+  }
+  else if (((rim - RI_SWEEP_IN) <= radius) && (radius <= (rim - RI_SWEEP_OUT)))
+  {
+    fcode = RI_SWEEP_BAND;
+  }
+  else
+  {
+    /* Outer ring clear: inspect sub-dials and cardinal spokes next. */
   }
   return fcode;
 }
 
-/* What the two sub-dials put at (`dxp`, `dyp`) off the hub, the field's in the upper half, the die's in the lower: -10
- * off both. */
+/* What the two sub-dials put at (`dxp`, `dyp`) off the hub, the field's in the upper half, the die's in the lower:
+ * RI_NOTHING off both. */
 static inline int ri_dial_subs(double dxp, double dyp, const double *restrict pars12)
 {
   static const double NOTCHES[2][2] = {{RI_SUB_ARC * 0.25, RI_SUB_ARC * (1000.0 / 1200.0)},
                                        {RI_SUB_ARC * (55.0 / 190.0), RI_SUB_ARC * (105.0 / 190.0)}};
   const double        sub_r = pars12[2] * RI_SUB_R;
   const double        sub_off = pars12[2] * RI_SUB_OFF;
-  int                 sc = -10;
-  for (int w = 0; (w < 2) && (sc == -10); w++)
+  int                 sc = RI_NOTHING;
+  for (int w = 0; (w < 2) && (sc == RI_NOTHING); w++)
   {
     const double oy = (w == 0) ? sub_off : -sub_off;
     sc = ri_dial_sub_fixed(dxp, dyp - oy, sub_r, NOTCHES[w], pars12[6], pars12[7], w);
   }
   return sc;
+}
+
+/* The dial's code off its ticks: a sub-dial's, a dot of its cross, or nothing. */
+static int ri_dial_plain(double radius, double phi, bool has_subs, const double *restrict pars12, double rim)
+{
+  const double dxp = radius * cos(phi);
+  const double dyp = radius * sin(phi);
+  const int    sub = has_subs ? ri_dial_subs(dxp, dyp, pars12) : RI_NOTHING;
+  const bool between = ((RI_HUB_R + RI_CROSS_GAP) < radius) && (radius < ((rim - RI_SWEEP_IN) - RI_CROSS_GAP));
+  const bool dotted = (((int)radius) % RI_CROSS_PITCH) == 0;
+  const bool on_line = (fabs(dyp) <= RI_CROSS_HALF) || ((!has_subs) && (fabs(dxp) <= RI_CROSS_HALF));
+  return ((sub == RI_NOTHING) && between && dotted && on_line) ? RI_CROSS : sub;
+}
+
+/* The dial's code outside its hub: a tick's, else what stands off them. */
+static int ri_dial_face(double radius, double phi, double rim, double line, bool has_micro,
+                        const double *restrict pars12, bool has_subs)
+{
+  int fcode = ri_dial_tick_code(radius, phi, rim, line, has_micro, pars12[8], pars12[9], pars12[10]);
+
+  if (fcode == RI_NOTHING)
+  {
+    fcode = ri_dial_plain(radius, phi, has_subs, pars12, rim);
+  }
+  return fcode;
 }
 
 static int ri_dial_fcode(double radius, double phi, const double *restrict pars12)
@@ -179,31 +228,14 @@ static int ri_dial_fcode(double radius, double phi, const double *restrict pars1
   const double line = pars12[3];
   const bool   has_subs = rim >= RI_SUB_RIM;
   const bool   has_micro = rim >= RI_MICRO_RIM;
-  int          fcode = -10;
+  int          fcode = RI_NOTHING;
   if (radius <= RI_HUB_R)
   {
-    fcode = (radius >= (RI_HUB_R - RI_RING)) ? RI_HUB : -10;
+    fcode = (radius >= (RI_HUB_R - RI_RING)) ? RI_HUB : RI_NOTHING;
   }
   else
   {
-    fcode = ri_dial_tick_code(radius, phi, rim, line, has_micro, pars12[8], pars12[9], pars12[10]);
-    if (fcode == -10)
-    {
-      const double dxp = radius * cos(phi);
-      const double dyp = radius * sin(phi);
-      if (has_subs)
-      {
-        fcode = ri_dial_subs(dxp, dyp, pars12);
-      }
-      if ((fcode == -10) && ((RI_HUB_R + 2.0) < radius) && (radius < ((rim - RI_SWEEP_IN) - 2.0))
-          && ((((int)radius) % RI_CROSS_PITCH) == 0))
-      {
-        if ((fabs(dyp) <= 0.5) || ((!has_subs) && (fabs(dxp) <= 0.5)))
-        {
-          fcode = 0;
-        }
-      }
-    }
+    fcode = ri_dial_face(radius, phi, rim, line, has_micro, pars12, has_subs);
   }
   return fcode;
 }
@@ -256,9 +288,9 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
         dot_has = true;
         const double  phi = ri_mod_pos(atan2(dy, dx), tau);
         const int     fcode = ri_dial_fcode(radius, phi, pars12);
-        const int64_t seg = (fcode >= 100) ? ((int64_t)fcode - 100) : -1;
-        const bool    plain = !((seg >= 0) || (fcode == -2) || (fcode == -3) || (fcode == -10));
-        const bool    is_n = (seg < 0) && (fcode != -2) && (fcode != RI_HUB) && (fcode != RI_NOTCH_MARK);
+        const int64_t seg = (fcode >= RI_SEG_FROM) ? ((int64_t)fcode - RI_SEG_FROM) : -1;
+        const bool    plain = (fcode >= 0) && (seg < 0);
+        const bool    is_n = (seg < 0) && (fcode != RI_SUB_GROUND) && (fcode != RI_HUB) && (fcode != RI_NOTCH_MARK);
         out_dot[ns] = nd;
         out_dx[ns] = dx;
         out_dy[ns] = dy;
@@ -266,7 +298,7 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
         out_seg[ns] = seg;
         out_base[ns] = plain ? (int64_t)fcode : -1;
         out_needle[ns] = is_n ? 1u : 0u;
-        out_sweep[ns] = (fcode == -3) ? 1u : 0u;
+        out_sweep[ns] = (fcode == RI_SWEEP_BAND) ? 1u : 0u;
         ns++;
       }
       if (dot_has)
@@ -287,6 +319,47 @@ static inline bool ri_on_needle(double along, double across, double needle_len, 
          && (across <= (RI_NEEDLE_ROOT + ((RI_NEEDLE_TIP - RI_NEEDLE_ROOT) * (along * inv_len))));
 }
 
+/* The codes a sample of the dial takes over its ground: the needle, and the sweep's trail from its dimmest to its brightest. */
+#define RI_NEEDLE_CODE 16
+#define RI_TRAIL_FROM  8
+#define RI_TRAIL_STEPS 7.0
+
+/* Whether the needle, its axis (`nc`, `ns_v`), covers a sample. */
+static inline bool ri_needle_over(double dx_i, double dy_i, double nc, double ns_v, double needle_len, double inv_len)
+{
+  const double along = (dx_i * nc) + (dy_i * ns_v);
+  const double across = fabs((-dx_i * ns_v) + (dy_i * nc));
+
+  return ri_on_needle(along, across, needle_len, inv_len);
+}
+
+/* How bright the sweep's trail is at `phi_i`, 0 to 1: by how far behind the needle, or by the `glow` kept of it; under 0
+   where there is none. */
+static inline double ri_trail(double phi_i, double span, double sweep_fade, double tau, const double *restrict glow)
+{
+  double bright = -1.0;
+
+  if (glow == NULL)
+  {
+    const bool behind = (0.0 < phi_i) && (phi_i <= span) && ((span - phi_i) < sweep_fade);
+
+    bright = behind ? (1.0 - ((span - phi_i) / sweep_fade)) : -1.0;
+  }
+  else if ((isfinite(phi_i) != 0) && (tau > 0.0))
+  {
+    const double bin_f = (phi_i / tau) * (double)RI_TRAIL_BINS;
+    const int    bin = ((int)bin_f) % RI_TRAIL_BINS;
+    const double g = glow[(bin < 0) ? (bin + RI_TRAIL_BINS) : bin];
+
+    bright = (g > 0.0) ? ((g > 1.0) ? 1.0 : g) : -1.0;
+  }
+  else
+  {
+    /* Non-finite phase or zero tau leaves background code. */
+  }
+  return bright;
+}
+
 static inline int64_t ri_dial_sample_c(double dx_i, double dy_i, double phi_i, int64_t base_i,
                                        uint8_t needle_i, uint8_t sweep_i, int64_t seg_i,
                                        int has_needle, double nc, double ns_v, double needle_len,
@@ -294,55 +367,14 @@ static inline int64_t ri_dial_sample_c(double dx_i, double dy_i, double phi_i, i
                                        double sweep_fade, double tau, const double *restrict glow,
                                        const int64_t *restrict seg_lut)
 {
-  int64_t c = base_i;
-  bool    hit = false;
-  if ((has_needle != 0) && (needle_i != 0u))
-  {
-    const double along = (dx_i * nc) + (dy_i * ns_v);
-    const double across = fabs((-dx_i * ns_v) + (dy_i * nc));
-    if (ri_on_needle(along, across, needle_len, inv_len))
-    {
-      hit = true;
-      c = 16;
-    }
-  }
-  if ((has_span != 0) && (sweep_i != 0u) && (!hit))
-  {
-    if (glow == NULL)
-    {
-      if ((0.0 < phi_i) && (phi_i <= span) && ((span - phi_i) < sweep_fade))
-      {
-        const double bright = 1.0 - ((span - phi_i) / sweep_fade);
-        const double q = (bright * 7.0) + 0.5;
-        c = 8 + (int64_t)q;
-      }
-    }
-    else if ((isfinite(phi_i) != 0) && (tau > 0.0))
-    {
-      const double bin_f = (phi_i / tau) * (double)RI_TRAIL_BINS;
-      int          bin = ((int)bin_f) % RI_TRAIL_BINS;
-      if (bin < 0)
-      {
-        bin += RI_TRAIL_BINS;
-      }
-      const double g = glow[bin];
-      if (g > 0.0)
-      {
-        const double gc = (g > 1.0) ? 1.0 : g;
-        const double q = (gc * 7.0) + 0.5;
-        c = 8 + (int64_t)q;
-      }
-    }
-    else
-    {
-      /* Non-finite phase or zero tau leaves background code. */
-    }
-  }
-  if ((seg_i >= 0) && (seg_i < (2 * RI_SEGMENTS)) && (seg_lut != NULL))
-  {
-    c = seg_lut[seg_i];
-  }
-  return c;
+  const bool   hit = (has_needle != 0) && (needle_i != 0u)
+                   && ri_needle_over(dx_i, dy_i, nc, ns_v, needle_len, inv_len);
+  const double bright = ((has_span != 0) && (sweep_i != 0u) && !hit) ? ri_trail(phi_i, span, sweep_fade, tau, glow) : -1.0;
+  const double q = (bright * RI_TRAIL_STEPS) + 0.5;
+  const int64_t c = hit ? RI_NEEDLE_CODE : ((bright >= 0.0) ? (RI_TRAIL_FROM + (int64_t)q) : base_i);
+  const bool   segment = (seg_i >= 0) && (seg_i < (2 * RI_SEGMENTS)) && (seg_lut != NULL);
+
+  return segment ? seg_lut[seg_i] : c;
 }
 
 static void ri_dial_resolve(int n_cells, const uint8_t *restrict cell_cov,
@@ -355,21 +387,20 @@ static void ri_dial_resolve(int n_cells, const uint8_t *restrict cell_cov,
     int bits = 0;
     int alpha = 0;
     rs_l2_cell(&cell_cov[(size_t)cl * 8u], &bits, &alpha);
-    if (bits != 0)
+    if (bits == 0)
     {
-      out_bits[cl] = (int64_t)bits;
-      out_alpha[cl] = alpha;
-      int64_t best = -1;
-      for (int k = 0; k < 8; k++)
-      {
-        const size_t slot = ((size_t)cl * 8u) + (size_t)k;
-        if (((bits & (int)RD_BFLAT[k]) != 0) && (cell_own[slot] > best))
-        {
-          best = cell_own[slot];
-        }
-      }
-      out_owners[cl] = best;
+      continue;
     }
+    out_bits[cl] = (int64_t)bits;
+    out_alpha[cl] = alpha;
+    int64_t best = -1;
+    for (int k = 0; k < 8; k++)
+    {
+      const size_t slot = ((size_t)cl * 8u) + (size_t)k;
+
+      best = (((bits & (int)RD_BFLAT[k]) != 0) && (cell_own[slot] > best)) ? cell_own[slot] : best;
+    }
+    out_owners[cl] = best;
   }
 }
 
@@ -413,10 +444,7 @@ void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restri
     {
       const int d = (int)dot[i];
       dot_cnt[d] += 1;
-      if (c > dot_top[d])
-      {
-        dot_top[d] = c;
-      }
+      dot_top[d] = (c > dot_top[d]) ? c : dot_top[d];
     }
   }
   for (int d = 0; d < n_dots; d++)

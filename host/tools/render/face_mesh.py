@@ -38,9 +38,10 @@ def _ear(v2, pts):
         if _ccw2(v2[a], v2[b], v2[c]) <= 1e-7:
             continue
         pa, pb, pc = v2[a], v2[b], v2[c]
-        if not any(_ccw2(pa, pb, v2[k]) >= -1e-7 and _ccw2(pb, pc, v2[k]) >= -1e-7 and _ccw2(pc, pa, v2[k]) >= -1e-7 for k in pts if k not in (a, b, c)):
-            if (q := _q2d(v2, a, b, c)) > best_q:
-                best_q, best_i = q, i
+        if any(_ccw2(pa, pb, v2[k]) >= -1e-7 and _ccw2(pb, pc, v2[k]) >= -1e-7 and _ccw2(pc, pa, v2[k]) >= -1e-7 for k in pts if k not in (a, b, c)):
+            continue
+        if (q := _q2d(v2, a, b, c)) > best_q:
+            best_q, best_i = q, i
     return best_i
 
 
@@ -174,15 +175,17 @@ def _crossed(v2, tris, lck, u, v):
     pu, pv, xe, bt = v2[u], v2[v], set(), set()
     for ti, (a, b, c) in enumerate(tris):
         for ea, eb in ((a, b), (b, c), (c, a)):
-            if u not in (ea, eb) and v not in (ea, eb) and _seg_hit(pu, pv, v2[ea], v2[eb]) is not None:
-                if _ek(ea, eb) in lck:
-                    return set()
-                xe.add(_ek(ea, eb))
-                bt.add(ti)
-    if bt:
-        for ti, (a, b, c) in enumerate(tris):
-            if any(_ek(ea, eb) in xe for ea, eb in ((a, b), (b, c), (c, a))):
-                bt.add(ti)
+            if u in (ea, eb) or v in (ea, eb) or _seg_hit(pu, pv, v2[ea], v2[eb]) is None:
+                continue
+            if _ek(ea, eb) in lck:
+                return set()
+            xe.add(_ek(ea, eb))
+            bt.add(ti)
+    if not bt:
+        return bt
+    for ti, (a, b, c) in enumerate(tris):
+        if any(_ek(ea, eb) in xe for ea, eb in ((a, b), (b, c), (c, a))):
+            bt.add(ti)
     return bt
 
 
@@ -225,9 +228,10 @@ def _refilled(v2, nv, u, v):
 
 def _recover_edge(v2, tris, lck, u, v):
     """`tris` with an edge from `u` to `v`, locked: the triangles between cut out and the two sides filled anew."""
-    if u == v or any({u, v} <= {a, b, c} for a, b, c in tris):
-        if u != v:
-            lck.add(_ek(u, v))
+    there = u == v or any({u, v} <= {a, b, c} for a, b, c in tris)
+    if there and u != v:
+        lck.add(_ek(u, v))
+    if there:
         return tris
     if math.hypot(v2[v][0] - v2[u][0], v2[v][1] - v2[u][1]) < 1e-6:
         return tris
@@ -284,11 +288,12 @@ def _relax(v2, tris, held, quality):
                 inc.setdefault(u, []).append(ti)
         for u, nb in adj.items():
             nb.discard(u)
-            if u not in held and len(nb) > 2:
-                p0, n = v2[u], len(nb)
-                v2[u] = (KEEP * p0[0] + DRAWN * sum(v2[w][0] for w in nb) / n, KEEP * p0[1] + DRAWN * sum(v2[w][1] for w in nb) / n)
-                if any(quality(*tris[ti]) <= 1e-4 for ti in inc[u]):
-                    v2[u] = p0
+            if u in held or len(nb) <= 2:
+                continue
+            p0, n = v2[u], len(nb)
+            v2[u] = (KEEP * p0[0] + DRAWN * sum(v2[w][0] for w in nb) / n, KEEP * p0[1] + DRAWN * sum(v2[w][1] for w in nb) / n)
+            if any(quality(*tris[ti]) <= 1e-4 for ti in inc[u]):
+                v2[u] = p0
 
 
 def _d2(v2, a, b):
@@ -337,12 +342,13 @@ def _halved(v2, tris, out_uv, b_chain, lck, hole_ce, lims):
 
     def _mid(u, v):
         key = _ek(u, v)
-        if key not in mids:
-            mids[key] = len(v2)
-            v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
-            if key in nlck:
-                nlck.discard(key)
-                nlck.update((_ek(u, mids[key]), _ek(mids[key], v)))
+        if key in mids:
+            return mids[key]
+        mids[key] = len(v2)
+        v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
+        if key in nlck:
+            nlck.discard(key)
+            nlck.update((_ek(u, mids[key]), _ek(mids[key], v)))
         return mids[key]
     for k in range(nb):
         u, v = b_chain[k], b_chain[(k + 1) % nb]
@@ -374,18 +380,25 @@ def _clipped(v2, tris, b_chain, crease_segs):
     return out
 
 
+def _creased(v2, cap, crease_segs, lck, hole_ce, quality):
+    """The creases cut into the `cap` (its triangles, its rim's chain, its points' uv), each an edge of its triangles."""
+    tris, b_chain, out_uv = cap
+    for a_pt, b_pt in _clipped(v2, tris, b_chain, crease_segs):
+        ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, snap_r=CREASE_PX)
+        ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, snap_r=CREASE_PX)
+        if ia >= 0 and ib >= 0 and ia != ib:
+            tris = _recover_edge(v2, tris, lck, ia, ib)
+    _flip(tris, lck | _rim(b_chain), quality, FLIPS)
+    return tris, b_chain, out_uv
+
+
 def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, *, rim_edge=5.2):
     """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip."""
     lims, lck = (float(max_edge) ** 2, float(rim_edge) ** 2), set(hole_ce) | _rim(b_chain)
     quality = lambda a, b, c: _q2d(v2, a, b, c)
     _flip(tris, lck | _rim(b_chain), quality, FLIPS)
     if crease_segs:
-        for a_pt, b_pt in _clipped(v2, tris, b_chain, crease_segs):
-            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, snap_r=CREASE_PX)
-            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, snap_r=CREASE_PX)
-            if ia >= 0 and ib >= 0 and ia != ib:
-                tris = _recover_edge(v2, tris, lck, ia, ib)
-        _flip(tris, lck | _rim(b_chain), quality, FLIPS)
+        tris, b_chain, out_uv = _creased(v2, (tris, b_chain, out_uv), crease_segs, lck, hole_ce, quality)
     for _ in range(3):
         mids, b_chain, out_uv, nlck = _halved(v2, tris, out_uv, b_chain, lck, hole_ce, lims)
         if not mids:

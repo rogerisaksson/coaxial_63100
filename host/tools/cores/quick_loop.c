@@ -1,164 +1,18 @@
 /** quick_loop.c - hot 1 kHz and law-pass loop glue in CPython C-API:
- * observer beside gather, motion.drives direct call + sync, motion._told copies, seat_f sum, and worker post-step. */
+ * motion.drives direct call + sync, motion._told copies, seat_f sum, and worker post-step. */
 #define NO_IMPORT_ARRAY
 #include "quick.h"
 
 #include <stdbool.h>
 #include <string.h>
 
-/* How many arguments quick_beside_fill and quick_post take. */
-#define BESIDE_ARGS 14
-#define POST_ARGS   20
+/* How many arguments quick_post takes. */
+#define POST_ARGS 20
 
 /* A guard the hot path passes is told to gcc as expected (__builtin_expect): its call heuristic else takes a
  * guarded block of calls for cold, as an early return's own prediction did not. */
 
 /* ---- quick_beside_fill: fill hips/arms/elbows/qp + grip_xmat + v_act in one C call -- */
-
-/* vbuf[i] = sv[act[i]] for the `na` indices of `act_a` (int64 or int32): false at the first one outside `sv`'s `nsv`,
- * and for another index type. */
-static bool picked(PyArrayObject *act_a, npy_intp na, const double *sv, npy_intp nsv, double *vbuf)
-{
-  const int tnum = PyArray_DESCR(act_a)->type_num;
-  bool      ok = true;
-
-  if (tnum == (int)NPY_INT64)
-  {
-    const npy_int64 *act = quick_arr_ci64(act_a);
-
-    for (npy_intp i = 0; ok && (i < na); i++)
-    {
-      ok = (act[i] >= 0) && (act[i] < nsv);
-      if (ok)
-      {
-        vbuf[i] = sv[act[i]];
-      }
-    }
-  }
-  else if (tnum == (int)NPY_INT32)
-  {
-    const npy_int32 *act = quick_arr_ci32(act_a);
-
-    for (npy_intp i = 0; ok && (i < na); i++)
-    {
-      ok = (act[i] >= 0) && (act[i] < nsv);
-      if (ok)
-      {
-        vbuf[i] = sv[act[i]];
-      }
-    }
-  }
-  else
-  {
-    ok = false;
-  }
-  return ok;
-}
-
-/* Whether the two hips' indices lie within `nxp` positions' triples and the four arm joints' within `nsq`. */
-static bool joints_within(const Py_ssize_t idx[6], npy_intp nxp, npy_intp nsq)
-{
-  return (idx[0] >= 0) && (idx[1] >= 0) && (idx[0] <= ((nxp - 3) / 3)) && (idx[1] <= ((nxp - 3) / 3)) && (nxp >= 3)
-         && (idx[2] >= 0) && (idx[3] >= 0) && (idx[4] >= 0) && (idx[5] >= 0) && (idx[2] < nsq) && (idx[3] < nsq)
-         && (idx[4] < nsq) && (idx[5] < nsq);
-}
-
-/* Whether the four bodies' indices lie within `nxm` rotations' nines. */
-static bool bodies_within(const Py_ssize_t bids[4], npy_intp nxm)
-{
-  return (bids[0] >= 0) && (bids[1] >= 0) && (bids[2] >= 0) && (bids[3] >= 0) && (nxm >= 9)
-         && (bids[0] <= ((nxm - 9) / 9)) && (bids[1] <= ((nxm - 9) / 9)) && (bids[2] <= ((nxm - 9) / 9))
-         && (bids[3] <= ((nxm - 9) / 9));
-}
-
-/* Read and validate the 6 joint indices `idx` and 4 body indices `bids` for `quick_beside_fill`. */
-static bool beside_indices(PyObject *t3, PyObject *t9, npy_intp nxp, npy_intp nsq, npy_intp nxm,
-                           Py_ssize_t idx[6], Py_ssize_t bids[4])
-{
-  bool ok = false;
-
-  for (int i = 0; i < 6; i++)
-  {
-    idx[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(t3, i));
-  }
-  for (int i = 0; i < 4; i++)
-  {
-    bids[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(t9, i));
-  }
-  if (__builtin_expect((PyErr_Occurred() == NULL) && joints_within(idx, nxp, nsq) && bodies_within(bids, nxm), 1))
-  {
-    ok = true;
-  }
-  else
-  {
-    PyErr_Clear();
-  }
-  return ok;
-}
-
-/* Whether `quick_beside_fill`'s index tuples and its act array are of their kinds and lengths. */
-static bool beside_shaped(PyObject *const *args)
-{
-  return PyTuple_Check(args[3]) && (PyTuple_GET_SIZE(args[3]) == 6) && PyTuple_Check(args[9])
-         && (PyTuple_GET_SIZE(args[9]) == 4) && PyArray_Check(args[12]);
-}
-
-PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
-{
-  PyObject *done = Py_False;
-
-  (void)self;
-  if (__builtin_expect(n == BESIDE_ARGS, 1))
-  {
-    const double  *xpos = quick_cf64(args[0], 0);
-    const double  *sq = quick_cf64(args[1], 0);
-    const double  *qpos = quick_cf64(args[2], 0);
-    double        *hips = quick_wf64(args[4], 6);
-    double        *arms = quick_wf64(args[5], 2);
-    double        *elbows = quick_wf64(args[6], 2);
-    const npy_intp nq = (qpos != NULL) ? PyArray_SIZE(quick_as_arr(args[2])) : 0;
-    double        *qp = quick_wf64(args[7], nq);
-    const double  *xmat = quick_cf64(args[8], 0);
-    double        *gbuf = quick_wf64(args[10], 36);
-    const double  *sv = quick_cf64(args[11], 0);
-    double        *vbuf = quick_wf64(args[13], 0);
-
-    if (__builtin_expect((xpos != NULL) && (sq != NULL) && (qpos != NULL) && (hips != NULL) && (arms != NULL)
-                             && (elbows != NULL) && (qp != NULL) && (xmat != NULL) && (gbuf != NULL) && (sv != NULL)
-                             && (vbuf != NULL) && beside_shaped(args),
-                         1))
-    {
-      const npy_intp nxp = PyArray_SIZE(quick_as_arr(args[0]));
-      const npy_intp nsq = PyArray_SIZE(quick_as_arr(args[1]));
-      const npy_intp nxm = PyArray_SIZE(quick_as_arr(args[8]));
-      const npy_intp nsv = PyArray_SIZE(quick_as_arr(args[11]));
-      Py_ssize_t     idx[6];
-      Py_ssize_t     bids[4];
-      PyArrayObject *act_a = quick_as_arr(args[12]);
-      const npy_intp na = PyArray_SIZE(act_a);
-
-      if (__builtin_expect(beside_indices(args[3], args[9], nxp, nsq, nxm, idx, bids)
-                               && PyArray_IS_C_CONTIGUOUS(act_a) && (PyArray_SIZE(quick_as_arr(args[13])) == na)
-                               && picked(act_a, na, sv, nsv, vbuf),
-                           1))
-      {
-        (void)memcpy(hips, &xpos[3 * idx[0]], 3U * sizeof(double));
-        (void)memcpy(&hips[3], &xpos[3 * idx[1]], 3U * sizeof(double));
-        arms[0] = sq[idx[2]];
-        arms[1] = sq[idx[3]];
-        elbows[0] = sq[idx[4]];
-        elbows[1] = sq[idx[5]];
-        (void)memcpy(qp, qpos, (size_t)nq * sizeof(double));
-        for (int i = 0; i < 4; i++)
-        {
-          (void)memcpy(&gbuf[9 * i], &xmat[9 * bids[i]], 9U * sizeof(double));
-        }
-        done = Py_True;
-      }
-    }
-  }
-  return done;
-}
 
 /* ---- quick_drives: motion.drives direct C call + g dict sync at 1 kHz --------------- */
 
@@ -172,34 +26,63 @@ static bool synced(PyObject *g, const double *td)
   PyObject *nv = PyTuple_New(4);
   bool      ok = (ns != NULL) && (nl != NULL) && (np_ != NULL) && (nv != NULL);
 
-  if (ok)
+  for (int i = 0; ok && (i < 4); i++)
   {
-    for (int i = 0; ok && (i < 4); i++)
-    {
-      PyObject *vi = PyFloat_FromDouble(td[2 + i]);
+    PyObject *vi = PyFloat_FromDouble(td[2 + i]);
 
-      ok = vi != NULL;
-      if (ok)
-      {
-        PyTuple_SET_ITEM(nv, i, vi);
-      }
+    ok = vi != NULL;
+    if (ok)
+    {
+      PyTuple_SET_ITEM(nv, i, vi);
     }
-    ok = ok && (PyDict_SetItem(g, quick_lk[LK_SURETY], ns) >= 0) && (PyDict_SetItem(g, quick_lk[LK_LEFT], nl) >= 0)
-         && (PyDict_SetItem(g, quick_lk[LK_SURETY_PROBE], np_) >= 0)
-         && (PyDict_SetItem(g, quick_lk[LK_SURETY_VEC], nv) >= 0);
-    Py_DECREF(ns);
-    Py_DECREF(nl);
-    Py_DECREF(np_);
-    Py_DECREF(nv);
+  }
+  ok = ok && (PyDict_SetItem(g, quick_lk[LK_SURETY], ns) >= 0) && (PyDict_SetItem(g, quick_lk[LK_LEFT], nl) >= 0)
+       && (PyDict_SetItem(g, quick_lk[LK_SURETY_PROBE], np_) >= 0)
+       && (PyDict_SetItem(g, quick_lk[LK_SURETY_VEC], nv) >= 0);
+  Py_XDECREF(ns);
+  Py_XDECREF(nl);
+  Py_XDECREF(np_);
+  Py_XDECREF(nv);
+  return ok;
+}
+
+/* The drives' tick called by quick_drives's arguments, its surety and what is left read of `g` and set there again: None,
+ * or NULL with an error. */
+static PyObject *drives_beat(PyObject *const *args)
+{
+  const quick_beat_fn_t fn = quick_fn_beat(args[0]);
+  void                 *at = PyLong_AsVoidPtr(args[1]);
+  double               *td = quick_long_f64(args[2]);
+  const double          dt = PyFloat_AsDouble(args[3]);
+  const double          now = PyFloat_AsDouble(args[4]);
+  const double          wo = PyFloat_AsDouble(args[5]);
+  const double          limp = PyFloat_AsDouble(args[6]);
+  PyObject             *g = args[7];
+  PyObject             *os = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_SURETY]) : NULL;
+  PyObject             *ol = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_LEFT]) : NULL;
+  const bool            read = PyErr_Occurred() == NULL;
+  const bool            given = read && (fn != NULL) && (at != NULL) && (td != NULL) && (os != NULL) && (ol != NULL);
+  bool                  beats = false;
+
+  if (__builtin_expect(given, 1))
+  {
+    td[0] = PyFloat_AsDouble(os);
+    td[1] = PyFloat_AsDouble(ol);
+    beats = PyErr_Occurred() == NULL;
+  }
+  else if (read)
+  {
+    PyErr_SetString(PyExc_ValueError, "drives: null pointer or missing surety/left key");
   }
   else
   {
-    Py_XDECREF(ns);
-    Py_XDECREF(nl);
-    Py_XDECREF(np_);
-    Py_XDECREF(nv);
+    /* an argument's or a key's error stands */
   }
-  return ok;
+  if (__builtin_expect(beats, 1))
+  {
+    fn(at, dt, now, wo, limp);
+  }
+  return (beats && synced(g, td)) ? Py_NewRef(Py_None) : NULL;
 }
 
 PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -209,40 +92,7 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (__builtin_expect((n == 8) && PyDict_Check(args[7]), 1))
   {
-    const quick_beat_fn_t fn = quick_fn_beat(args[0]);
-    void                 *at = PyLong_AsVoidPtr(args[1]);
-    double               *td = quick_long_f64(args[2]);
-    const double    dt = PyFloat_AsDouble(args[3]);
-    const double    now = PyFloat_AsDouble(args[4]);
-    const double    wo = PyFloat_AsDouble(args[5]);
-    const double    limp = PyFloat_AsDouble(args[6]);
-    PyObject       *g = args[7];
-    PyObject       *os = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_SURETY]) : NULL;
-    PyObject       *ol = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_LEFT]) : NULL;
-
-    const bool      failed = PyErr_Occurred() != NULL;
-
-    if (__builtin_expect(!failed && (fn != NULL) && (at != NULL) && (td != NULL) && (os != NULL) && (ol != NULL), 1))
-    {
-      td[0] = PyFloat_AsDouble(os);
-      td[1] = PyFloat_AsDouble(ol);
-      if (__builtin_expect(PyErr_Occurred() == NULL, 1))
-      {
-        fn(at, dt, now, wo, limp);
-        if (synced(g, td))
-        {
-          done = Py_NewRef(Py_None);
-        }
-      }
-    }
-    else if (!failed)
-    {
-      PyErr_SetString(PyExc_ValueError, "drives: null pointer or missing surety/left key");
-    }
-    else
-    {
-      /* an argument's or a key's error stands */
-    }
+    done = drives_beat(args);
   }
   else
   {
@@ -268,6 +118,41 @@ static bool flags_laid(PyArrayObject *so, PyArrayObject *do_, npy_intp nt)
          && (PyArray_DESCR(do_)->type_num == (int)NPY_BOOL);
 }
 
+/* motion._told's copies of what the state in args[0] holds: True made, False where one is not as laid. */
+static PyObject *told_kept(PyObject *const *args)
+{
+  PyObject     *done = Py_False;
+  PyObject     *gq = PyDict_GetItemWithError(args[0], quick_lk[LK_QACC]);
+  PyObject     *gt = PyDict_GetItemWithError(args[0], quick_lk[LK_TAU]);
+  PyObject     *go = PyDict_GetItemWithError(args[0], quick_lk[LK_OVER]);
+  const double *sq = quick_cf64(gq, 0);
+  const double *st = quick_cf64(gt, 0);
+  const double *sj = quick_cf64(args[5], 0);
+  double       *dq = quick_wf64(args[1], 0);
+  double       *dt = quick_wf64(args[2], 0);
+  double       *dj = quick_wf64(args[3], 0);
+  const npy_intp nq = (sq != NULL) ? PyArray_SIZE(quick_as_arr(gq)) : 0;
+  const npy_intp nt = (st != NULL) ? PyArray_SIZE(quick_as_arr(gt)) : 0;
+
+  if (__builtin_expect((PyErr_Occurred() == NULL) && (sq != NULL) && (st != NULL) && (sj != NULL) && (dq != NULL)
+                           && (dt != NULL) && (dj != NULL) && (go != NULL) && PyArray_Check(go)
+                           && PyArray_Check(args[4]) && told_sized(args, nq, nt)
+                           && flags_laid(quick_as_arr(go), quick_as_arr(args[4]), nt),
+                       1))
+  {
+    (void)memcpy(dq, sq, (size_t)nq * sizeof(double));
+    (void)memcpy(dt, st, (size_t)nt * sizeof(double));
+    (void)memcpy(dj, sj, (size_t)nt * sizeof(double));
+    (void)memcpy(PyArray_DATA(quick_as_arr(args[4])), PyArray_DATA(quick_as_arr(go)), (size_t)nt * sizeof(npy_bool));
+    done = Py_NewRef(Py_True);
+  }
+  else
+  {
+    PyErr_Clear();
+  }
+  return done;
+}
+
 PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *done = Py_False;
@@ -275,44 +160,52 @@ PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (__builtin_expect((n == 6) && PyDict_Check(args[0]), 1))
   {
-    PyObject     *gq = PyDict_GetItemWithError(args[0], quick_lk[LK_QACC]);
-    PyObject     *gt = PyDict_GetItemWithError(args[0], quick_lk[LK_TAU]);
-    PyObject     *go = PyDict_GetItemWithError(args[0], quick_lk[LK_OVER]);
-    const double *sq = quick_cf64(gq, 0);
-    const double *st = quick_cf64(gt, 0);
-    const double *sj = quick_cf64(args[5], 0);
-    double       *dq = quick_wf64(args[1], 0);
-    double       *dt = quick_wf64(args[2], 0);
-    double       *dj = quick_wf64(args[3], 0);
-
-    if (__builtin_expect((PyErr_Occurred() == NULL) && (sq != NULL) && (st != NULL) && (sj != NULL) && (dq != NULL)
-                             && (dt != NULL) && (dj != NULL) && (go != NULL) && PyArray_Check(go)
-                             && PyArray_Check(args[4]),
-                         1))
-    {
-      PyArrayObject *so = quick_as_arr(go);
-      PyArrayObject *do_ = quick_as_arr(args[4]);
-      const npy_intp nq = PyArray_SIZE(quick_as_arr(gq));
-      const npy_intp nt = PyArray_SIZE(quick_as_arr(gt));
-
-      if (told_sized(args, nq, nt) && flags_laid(so, do_, nt))
-      {
-        (void)memcpy(dq, sq, (size_t)nq * sizeof(double));
-        (void)memcpy(dt, st, (size_t)nt * sizeof(double));
-        (void)memcpy(dj, sj, (size_t)nt * sizeof(double));
-        (void)memcpy(PyArray_DATA(do_), PyArray_DATA(so), (size_t)nt * sizeof(npy_bool));
-        done = Py_NewRef(Py_True);
-      }
-    }
-    else
-    {
-      PyErr_Clear();
-    }
+    done = told_kept(args);
   }
   return done;
 }
 
 /* ---- quick_seat_f: sum seat corner vertical forces in C ----------------------------- */
+
+/* Contact `i`'s borne force into its corner `co`'s place of `out`: 1, 0 where that is none of its `nf`. */
+static int corner_borne(PyObject *co, npy_intp nf, double *out, const double *bf, Py_ssize_t i, Py_ssize_t cols)
+{
+  int              at = 1;
+  const Py_ssize_t idx = PyLong_AsSsize_t(co);
+
+  if ((PyErr_Occurred() == NULL) && (idx >= 0) && (idx < nf))
+  {
+    out[idx] += bf[(i * cols) + 1];
+  }
+  else
+  {
+    PyErr_Clear();
+    at = 0;
+  }
+  return at;
+}
+
+/* Contact `c`, the `i`th, its borne force summed into its corner's: 1, 0 where the corner is not as laid, -1 where
+   its lookup fails. */
+static int contact_summed(PyObject *c, npy_intp nf, double *out, const double *bf, Py_ssize_t i, Py_ssize_t cols)
+{
+  int       at = 1;
+  PyObject *co = PyDict_GetItemWithError(c, quick_lk[LK_CORNER]);
+
+  if (PyErr_Occurred() != NULL)
+  {
+    at = -1;
+  }
+  else if (co != NULL)
+  {
+    at = corner_borne(co, nf, out, bf, i, cols);
+  }
+  else
+  {
+    /* a contact of no corner bears on none */
+  }
+  return at;
+}
 
 /* Each of the first `m` contacts' borne force (bf[i][1], rows of `cols`) summed into its corner's out[idx]: 1 summed, 0
  * where a contact or its corner is not as laid, -1 where a corner's lookup fails. */
@@ -326,30 +219,7 @@ static int summed(PyObject *contacts, Py_ssize_t m, const double *bf, Py_ssize_t
 
     if (PyDict_Check(c) != 0)
     {
-      PyObject *co = PyDict_GetItemWithError(c, quick_lk[LK_CORNER]);
-
-      if (PyErr_Occurred() != NULL)
-      {
-        at = -1;
-      }
-      else if (co != NULL)
-      {
-        const Py_ssize_t idx = PyLong_AsSsize_t(co);
-
-        if ((PyErr_Occurred() == NULL) && (idx >= 0) && (idx < nf))
-        {
-          out[idx] += bf[(i * cols) + 1];
-        }
-        else
-        {
-          PyErr_Clear();
-          at = 0;
-        }
-      }
-      else
-      {
-        /* a contact of no corner bears on none */
-      }
+      at = contact_summed(c, nf, out, bf, i, cols);
     }
     else
     {
@@ -357,6 +227,67 @@ static int summed(PyObject *contacts, Py_ssize_t m, const double *bf, Py_ssize_t
     }
   }
   return at;
+}
+
+/* The first `nc` contacts' rows of `borne` summed (`summed`): True, False where they are not as laid, NULL on an
+   error. */
+static PyObject *borne_summed(PyObject *borne, PyObject *contacts, Py_ssize_t nc, double *out, npy_intp nf)
+{
+  PyObject      *sum = Py_False;
+  const double  *bf = quick_cf64(borne, 0);
+  PyArrayObject *a = quick_as_arr(borne);
+
+  if ((bf != NULL) && (PyArray_NDIM(a) == 2) && (PyArray_DIM(a, 1) >= 2))
+  {
+    const Py_ssize_t nb = PyArray_DIM(a, 0);
+    const Py_ssize_t cols = PyArray_DIM(a, 1);
+    const int        at = summed(contacts, (nc < nb) ? nc : nb, bf, cols, out, nf);
+
+    sum = (at > 0) ? Py_NewRef(Py_True) : ((at == 0) ? Py_False : NULL);
+  }
+  else
+  {
+    sum = Py_NewRef(Py_False);
+  }
+  return sum;
+}
+
+/* The contacts' borne forces into their corners': True summed or none to sum, False where they are not as laid, NULL
+   on an error. */
+static PyObject *seat_borne(PyObject *contacts, PyObject *borne, double *out, npy_intp nf)
+{
+  PyObject *sum = Py_False;
+  const Py_ssize_t nc = PyList_Check(contacts) ? PyList_GET_SIZE(contacts) : PyTuple_GET_SIZE(contacts);
+
+  if (nc == 0)
+  {
+    sum = Py_True;
+  }
+  else if (PyArray_Check(borne) || PyList_Check(borne) || PyTuple_Check(borne))
+  {
+    sum = borne_summed(borne, contacts, nc, out, nf);
+  }
+  else
+  {
+    /* borne neither an array nor a sequence: not as laid */
+  }
+  return sum;
+}
+
+/* The seat's corners' forces into `out`: True summed, False where the contacts are not as laid, NULL on an error. */
+static PyObject *seat_summed(PyObject *const *args, double *out)
+{
+  PyObject *sum = Py_False;
+  const npy_intp nf = PyArray_SIZE(quick_as_arr(args[2]));
+  PyObject      *contacts = args[0];
+  PyObject      *borne = args[1];
+
+  (void)memset(out, 0, (size_t)nf * sizeof(double));
+  if (PyList_Check(contacts) || PyTuple_Check(contacts))
+  {
+    sum = seat_borne(contacts, borne, out, nf);
+  }
+  return sum;
 }
 
 PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -367,47 +298,33 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (out != NULL)
   {
-    const npy_intp nf = PyArray_SIZE(quick_as_arr(args[2]));
-    PyObject      *contacts = args[0];
-    PyObject      *borne = args[1];
-
-    (void)memset(out, 0, (size_t)nf * sizeof(double));
-    if (PyList_Check(contacts) || PyTuple_Check(contacts))
-    {
-      const Py_ssize_t nc = PyList_Check(contacts) ? PyList_GET_SIZE(contacts) : PyTuple_GET_SIZE(contacts);
-
-      if (nc == 0)
-      {
-        sum = Py_True;
-      }
-      else if (PyArray_Check(borne) || PyList_Check(borne) || PyTuple_Check(borne))
-      {
-        const double  *bf = quick_cf64(borne, 0);
-        PyArrayObject *a = quick_as_arr(borne);
-
-        if ((bf != NULL) && (PyArray_NDIM(a) == 2) && (PyArray_DIM(a, 1) >= 2))
-        {
-          const Py_ssize_t nb = PyArray_DIM(a, 0);
-          const Py_ssize_t cols = PyArray_DIM(a, 1);
-          const int        at = summed(contacts, (nc < nb) ? nc : nb, bf, cols, out, nf);
-
-          sum = (at > 0) ? Py_NewRef(Py_True) : ((at == 0) ? Py_False : NULL);
-        }
-        else
-        {
-          sum = Py_NewRef(Py_False);
-        }
-      }
-      else
-      {
-        /* borne neither an array nor a sequence: not as laid */
-      }
-    }
+    sum = seat_summed(args, out);
   }
   return sum;
 }
 
 /* ---- quick_post: 1 kHz worker post-step (paired + averaged + drawn) in one C call --- */
+
+/* (fallen, watts): NULL on an error. */
+static PyObject *posted_told(double watts, int fallen)
+{
+  PyObject    *r = NULL;
+  PyObject    *pair = PyTuple_New(2);
+  PyObject    *fw = PyFloat_FromDouble(watts);
+
+  if ((pair != NULL) && (fw != NULL))
+  {
+    PyTuple_SET_ITEM(pair, 0, Py_NewRef((fallen != 0) ? Py_True : Py_False));
+    PyTuple_SET_ITEM(pair, 1, fw);
+    r = pair;
+  }
+  else
+  {
+    Py_XDECREF(pair);
+    Py_XDECREF(fw);
+  }
+  return r;
+}
 
 /* The post-step's calls (paired, averaged, drawn) on post's arguments: (fallen, watts), or NULL with an error set. */
 static PyObject *posted(PyObject *const *args, int check_fall)
@@ -440,20 +357,7 @@ static PyObject *posted(PyObject *const *args, int check_fall)
 
     a_fn(pass_at, k, t_at, p_at);
     const double watts = d_fn(pass_at, dm, dv, d0, d1, d2, d3, hk, sw);
-    PyObject    *pair = PyTuple_New(2);
-    PyObject    *fw = PyFloat_FromDouble(watts);
-
-    if ((pair != NULL) && (fw != NULL))
-    {
-      PyTuple_SET_ITEM(pair, 0, Py_NewRef((fallen != 0) ? Py_True : Py_False));
-      PyTuple_SET_ITEM(pair, 1, fw);
-      r = pair;
-    }
-    else
-    {
-      Py_XDECREF(pair);
-      Py_XDECREF(fw);
-    }
+    r = posted_told(watts, fallen);
   }
   else if (!failed)
   {
@@ -475,10 +379,7 @@ PyObject *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n)
   {
     const int check_fall = PyObject_IsTrue(args[0]);
 
-    if (check_fall >= 0)
-    {
-      r = posted(args, check_fall);
-    }
+    r = (check_fall >= 0) ? posted(args, check_fall) : NULL;
   }
   else
   {
@@ -489,6 +390,32 @@ PyObject *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_stalest: edge.held SIL bus stalest check in C ---------------------------- */
 
+/* The bus the longest behind asked for: None within args[1] passes, else (passes, bus); NULL on an error. */
+static PyObject *stalest_asked(PyObject *const *args)
+{
+  PyObject *got = NULL;
+  const quick_stalest_fn_t fn = quick_fn_stalest(args[0]);
+  const double       passes = PyFloat_AsDouble(args[1]);
+  const bool         failed = PyErr_Occurred() != NULL;
+
+  if (!failed && (fn != NULL))
+  {
+    int       bus = -1;
+    const int run = fn(&bus);
+
+    got = ((double)run <= passes) ? Py_None : Py_BuildValue("(ii)", run, bus);
+  }
+  else if (!failed)
+  {
+    PyErr_SetString(PyExc_ValueError, "stalest: null function pointer");
+  }
+  else
+  {
+    /* the arguments' error stands */
+  }
+  return got;
+}
+
 PyObject *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *got = NULL;
@@ -496,25 +423,7 @@ PyObject *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == 2)
   {
-    const quick_stalest_fn_t fn = quick_fn_stalest(args[0]);
-    const double       passes = PyFloat_AsDouble(args[1]);
-    const bool         failed = PyErr_Occurred() != NULL;
-
-    if (!failed && (fn != NULL))
-    {
-      int       bus = -1;
-      const int run = fn(&bus);
-
-      got = ((double)run <= passes) ? Py_None : Py_BuildValue("(ii)", run, bus);
-    }
-    else if (!failed)
-    {
-      PyErr_SetString(PyExc_ValueError, "stalest: null function pointer");
-    }
-    else
-    {
-      /* the arguments' error stands */
-    }
+    got = stalest_asked(args);
   }
   else
   {
@@ -525,6 +434,40 @@ PyObject *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_field_due: field.due table scan in C ------------------------------------- */
 
+/* field.due's scan of the table args[0]: 1.0 where a contact's row falls due, 0.0 none, args[5] where the table is
+   not as laid. */
+static PyObject *due_scanned(PyObject *const *args)
+{
+  PyObject        *due = NULL;
+  const double    *tab = quick_cf64(args[0], 0);
+  const Py_ssize_t c_col = PyLong_AsSsize_t(args[1]);
+  const Py_ssize_t a_col = PyLong_AsSsize_t(args[2]);
+  const double     lo = PyFloat_AsDouble(args[3]);
+  const double     hi = PyFloat_AsDouble(args[4]);
+  PyArrayObject   *a = quick_as_arr(args[0]);
+  const bool       laid = (PyErr_Occurred() == NULL) && (tab != NULL) && (PyArray_NDIM(a) == 2);
+  const npy_intp   rows = laid ? PyArray_DIM(a, 0) : 0;
+  const npy_intp   cols = laid ? PyArray_DIM(a, 1) : 0;
+
+  if (__builtin_expect(laid && (c_col >= 0) && (c_col < cols) && (a_col >= 0) && (a_col < cols), 1))
+  {
+    npy_intp r = 0;
+
+    while ((r < rows) && !((tab[(r * cols) + c_col] > 0.5) && (tab[(r * cols) + a_col] > lo)
+                           && (tab[(r * cols) + a_col] <= hi)))
+    {
+      r++;
+    }
+    due = PyFloat_FromDouble((r < rows) ? 1.0 : 0.0);
+  }
+  else
+  {
+    PyErr_Clear();
+    due = Py_NewRef(args[5]);
+  }
+  return due;
+}
+
 PyObject *quick_field_due(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *due = NULL;
@@ -532,46 +475,7 @@ PyObject *quick_field_due(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (__builtin_expect(n == 6, 1))
   {
-    const double    *tab = quick_cf64(args[0], 0);
-    const Py_ssize_t c_col = PyLong_AsSsize_t(args[1]);
-    const Py_ssize_t a_col = PyLong_AsSsize_t(args[2]);
-    const double     lo = PyFloat_AsDouble(args[3]);
-    const double     hi = PyFloat_AsDouble(args[4]);
-    PyArrayObject   *a = quick_as_arr(args[0]);
-
-    if (__builtin_expect((PyErr_Occurred() == NULL) && (tab != NULL) && (PyArray_NDIM(a) == 2), 1))
-    {
-      const npy_intp rows = PyArray_DIM(a, 0);
-      const npy_intp cols = PyArray_DIM(a, 1);
-
-      if (__builtin_expect((c_col >= 0) && (c_col < cols) && (a_col >= 0) && (a_col < cols), 1))
-      {
-        npy_intp r = 0;
-
-        while ((r < rows) && !((tab[(r * cols) + c_col] > 0.5) && (tab[(r * cols) + a_col] > lo)
-                               && (tab[(r * cols) + a_col] <= hi)))
-        {
-          r++;
-        }
-        if (r < rows)
-        {
-          due = PyFloat_FromDouble(1.0);
-        }
-        else
-        {
-          due = PyFloat_FromDouble(0.0);
-        }
-      }
-      else
-      {
-        due = Py_NewRef(args[5]);
-      }
-    }
-    else
-    {
-      PyErr_Clear();
-      due = Py_NewRef(args[5]);
-    }
+    due = due_scanned(args);
   }
   else
   {

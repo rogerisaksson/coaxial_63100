@@ -14,6 +14,7 @@
 #include "wbc.h"
 #include "wbc_solve.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -47,21 +48,19 @@ static double clip(double x, double lo, double hi)
 static void lay(wbc_wrench_t *restrict w, const double *restrict r, double c, double none, double weight)
 {
   const double ww = weight * weight;
+  const int    rows = (ww != 0.0) ? NU : 0;
 
-  if (ww != 0.0)
+  for (int i = 0; i < rows; i++)
   {
-    for (int i = 0; i < NU; i++)
-    {
-      const double ri = ww * r[i];
+    const double ri = ww * r[i];
 
-      w->g[i] += ri * c;
-      w->gn[i] += ri * none;
-      if (ri != 0.0)
+    w->g[i] += ri * c;
+    w->gn[i] += ri * none;
+    if (ri != 0.0)
+    {
+      for (int j = 0; j <= i; j++)
       {
-        for (int j = 0; j <= i; j++)
-        {
-          w->h[i][j] += ri * r[j];
-        }
+        w->h[i][j] += ri * r[j];
       }
     }
   }
@@ -192,10 +191,7 @@ static int solve_round(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const w
   const double mass = wbc_total_mass;
   double       x[NU];
   double       moved[NU];
-  double       ay;
-  double       past;
   double       clipped = 0.0;
-  int          done = 0;
 
   if (round == 0)
   {
@@ -207,14 +203,17 @@ static int solve_round(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const w
   {
     *ok = solve_pinned(w, g, part, pinned, at, x);
   }
-  if (*ok != 0)
+  const bool solved = *ok != 0;
+
+  if (solved && (*band > 0.0))
   {
-    if (*band > 0.0)
-    {
-      solve_height(w, stance, mass, *edge, x);
-    }
-    ay = (((stance[0] * x[4]) + (stance[1] * x[10])) / mass) - G;
-    past = clip(ay, lo, hi) + G;
+    solve_height(w, stance, mass, *edge, x);
+  }
+  if (solved)
+  {
+    const double ay = (((stance[0] * x[4]) + (stance[1] * x[10])) / mass) - G;
+    const double past = clip(ay, lo, hi) + G;
+
     *edge += (1.0 - (*band)) * (past - (*edge));
     *band = ((grounded > 0.0) && (fabs((past - G) - ay) > 1e-9)) ? 1.0 : (*band);
     wbc_cone_bounded(b, w, ask, stance, x, at, moved);
@@ -223,24 +222,21 @@ static int solve_round(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const w
       pinned[c] = (moved[c] > pinned[c]) ? moved[c] : pinned[c];
       clipped += pinned[c];
     }
-    /* an answer past the robot's height's band after the rounds is held to its edge
-     * (machine/stack/wrench.py) */
-    ay = (((stance[0] * at[4]) + (stance[1] * at[10])) / mass) - G;
-    if ((round == ((*rounds) - 1)) && ((*rounds) < (WBC_ROUNDS + WBC_PAST)) && (ask->strides == 0.0)
-        && (grounded > 0.0) && (fabs(clip(ay, lo, hi) - ay) > 1e-9))
-    {
-      *band = 1.0;
-      *edge = clip(ay, lo, hi) + G;
-      *rounds += 1;
-    }
-    *bent = clipped + (*band);
-    if (((*bent) == 0.0) || (ask->strides >= 1.0))
-    {
-      done = 1;                   /* nothing clipped: the rounds to come would solve the same;
-                                     striding whole, their answer is not the robot's own */
-    }
   }
-  return done;
+  /* an answer past the robot's height's band after the rounds is held to its edge
+   * (machine/stack/wrench.py) */
+  const double ay = (((stance[0] * at[4]) + (stance[1] * at[10])) / mass) - G;
+  const bool   last = (round == ((*rounds) - 1)) && ((*rounds) < (WBC_ROUNDS + WBC_PAST));
+
+  if (solved && last && (ask->strides == 0.0) && (grounded > 0.0) && (fabs(clip(ay, lo, hi) - ay) > 1e-9))
+  {
+    *band = 1.0;
+    *edge = clip(ay, lo, hi) + G;
+    *rounds += 1;
+  }
+  *bent = solved ? (clipped + (*band)) : (*bent);
+  /* nothing clipped: the rounds to come would solve the same; striding whole, their answer is not the robot's own */
+  return (solved && (((*bent) == 0.0) || (ask->strides >= 1.0))) ? 1 : 0;
 }
 
 /** The unknowns for the rows' right-hand side g, the robot's height's band lo to hi: WBC_ROUNDS
@@ -271,17 +267,18 @@ static int solved(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const wbc_as
       break;
     }
   }
-  if ((ok != 0) && (ask->strides > 0.0) && (bent > 0.0))
+  /* striding: what the floor cannot give the robot's inertia takes, as far as it strides */
+  const bool strides = (ok != 0) && (ask->strides > 0.0) && (bent > 0.0);
+
+  if (strides)
   {
-    /* striding: what the floor cannot give the robot's inertia takes, as far as it strides */
     ok = wbc_cone_taken(b, w, ask, stance, lo, hi, mbt, own, u0, way);
-    if (ok != 0)
-    {
-      for (int c = 0; c < NU; c++)
-      {
-        at[c] += ask->strides * (way[c] - at[c]);
-      }
-    }
+  }
+  const int taken = (strides && (ok != 0)) ? NU : 0;
+
+  for (int c = 0; c < taken; c++)
+  {
+    at[c] += ask->strides * (way[c] - at[c]);
   }
   return ok;
 }
@@ -378,21 +375,17 @@ static void lay_trunk_axis(wbc_wrench_t *w, const double row[NU], double err_ful
   const double s1_base = (axis == 1) ? none_rhs : base_rhs;
 
   lay(w, row, (kp * err_ref) + s1_base, none_rhs, wt1);
-  (void)memcpy(w->r_t1[axis], row, (size_t)NU * sizeof(double));
+  (void)memcpy(w->r_t1[axis], row, sizeof(w->r_t1[axis]));
   w->c_t1[axis] = (kp * err_full) + base_rhs;
   w->dc_t1[axis] = (kp * (err_full - err_ref)) - damp_y;
 }
 
-/** Lay COM acceleration and orientation rows into `w`; return trunk turn weight and rows in `w`. */
-static double step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const double *restrict u,
-                         const wbc_ask_t *restrict ask, const double *restrict stance, double grounded)
-{ /* measured(FN_AOS): a link's frame is one value (R, p): as a structure of arrays its centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1 (30 links, gcc -O3) */
-  const double origin[3] = {0.0, 0.0, 0.0};
+/** The normal equations begun: the rows of the centre of mass's acceleration, the ask's right-hand side and nothing's. */
+static void step_com(wbc_wrench_t *restrict w, const wbc_ask_t *restrict ask, const double *restrict stance, double grounded)
+{
   const double mass = wbc_total_mass;
   double       row[NU];
-  double       wt1 = 0.0;
 
-  /* the rows, onto the normal equations: the ask's right-hand side, and nothing's */
   (void)memset(w->h, 0, sizeof(w->h));
   (void)memset(w->g, 0, sizeof(w->g));
   (void)memset(w->gn, 0, sizeof(w->gn));
@@ -405,6 +398,16 @@ static double step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const
     row[9 + axis] = stance[1] / mass;
     lay(w, row, ask->com_acc[axis] + borne, borne, grounded * ((axis == 1) ? W_HEIGHT : W_COM));
   }
+}
+
+/** The pelvis's and the trunk's orientation rows into `w`, the trunk's own kept there; the weight of its turn. */
+static double step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const double *restrict u,
+                         const wbc_ask_t *restrict ask, double grounded)
+{ /* measured(FN_AOS): a link's frame is one value (R, p): as a structure of arrays its centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1 (30 links, gcc -O3) */
+  const double origin[3] = {0.0, 0.0, 0.0};
+  double       row[NU];
+  double       wt1 = 0.0;
+
   for (int t = 0; t < 2; t++)
   {
     const int    link = (t != 0) ? wbc_trunk : 0;
@@ -592,6 +595,19 @@ static int step_polish_trunk(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_
   return ok;
 }
 
+/** The posture's acceleration asked of each driven joint: its spring and its damping. */
+static void posture_asked(const wbc_body_t *restrict b, const double *restrict u, const wbc_ask_t *restrict ask,
+                          double *restrict want)
+{
+  for (int j = 0; j < WBC_DRIVEN; j++)
+  {
+    const int dof = 5 + wbc_driven[j];
+
+    want[j] = (wbc_loop[WBC_LOOP_POSTURE_KP] * (ask->posture[j] - b->q[dof - 6]))
+              - (wbc_loop[WBC_LOOP_POSTURE_KD] * u[dof]);
+  }
+}
+
 void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,
                      const double q[WBC_N - 6], const double u[WBC_N], const wbc_ask_t *ask,
                      wbc_out_t *out)
@@ -616,38 +632,41 @@ void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,
   wbc_body_mass(b);
   wbc_body_bias(b, u);
   wbc_body_com(b, com, w->jcom);
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    const int dof = 5 + wbc_driven[j];
-
-    want[j] = (wbc_loop[WBC_LOOP_POSTURE_KP] * (ask->posture[j] - b->q[dof - 6]))
-              - (wbc_loop[WBC_LOOP_POSTURE_KD] * u[dof]);
-  }
+  posture_asked(b, u, ask, want);
   wbc_wrench_maps(b, w, u, ask, want, a6, asked);
   step_base_mats(b, w, stance, a, mbt, d);
-  if (step_base_inv(w, a, d) != 0)
-  {
-    const double wt1 = step_turns(b, w, u, ask, stance, grounded);
+  const bool based = step_base_inv(w, a, d) != 0;
+  double     wt1 = 0.0;
 
+  if (based)
+  {
+    step_com(w, ask, stance, grounded);
+    wt1 = step_turns(b, w, u, ask, grounded);
     step_knees(b, w, u, ask, stance, grounded, want, a6, asked);
     step_stops(b, w, u, ask, com, stance, grounded, part, own, asked);
     (void)memcpy(w->h_fac, w->h, sizeof(w->h_fac));
-    if (wbc_cholesky(NU, NU, &w->h_fac[0][0]) != 0)
-    {
-      w->kin_ready = 0;
-      if ((solved(b, w, ask, stance, grounded, lo, hi, w->g, part, own, mbt, w->whole) != 0)
-          && (solved(b, w, ask, stance, grounded, -hband, hband, w->gn, part, own, mbt, w->stood) != 0))
-      {
-        if ((wbc_wrench_trunk(b, w, ask, stance, wt1, part, own, mbt, w->whole) != 0)
-            && (step_polish_trunk(b, w, u, ask, stance, want, wt1, a6, asked, a, mbt, d) != 0))
-        {
-          wbc_wrench_out_com(b, w, ask, stance, w->whole, w->stood, out);
-        }
-        else
-        {
-          wbc_wrench_out(b, w, ask, stance, w->whole, w->stood, out);
-        }
-      }
-    }
+  }
+  const bool factored = based && (wbc_cholesky(NU, NU, &w->h_fac[0][0]) != 0);
+
+  w->kin_ready = factored ? WBC_KIN_NONE : w->kin_ready;
+  /* the ask's answer, and nothing's: every acceleration 0, the robot's weight borne, by the same
+   * rows */
+  const bool answered = factored && (solved(b, w, ask, stance, grounded, lo, hi, w->g, part, own, mbt, w->whole) != 0)
+                        && (solved(b, w, ask, stance, grounded, -hband, hband, w->gn, part, own, mbt, w->stood) != 0);
+  /* then the trunk's turn about the world's up, in what the centre of mass's acceleration leaves free */
+  const bool turned = answered && (wbc_wrench_trunk(b, w, ask, stance, wt1, part, own, mbt, w->whole) != 0)
+                      && (step_polish_trunk(b, w, u, ask, stance, want, wt1, a6, asked, a, mbt, d) != 0);
+
+  if (turned)
+  {
+    wbc_wrench_out_com(b, w, ask, stance, w->whole, w->stood, out);
+  }
+  else if (answered)
+  {
+    wbc_wrench_out(b, w, ask, stance, w->whole, w->stood, out);
+  }
+  else
+  {
+    /* no answer: `out` stays empty */
   }
 }

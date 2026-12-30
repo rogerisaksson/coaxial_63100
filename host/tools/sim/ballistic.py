@@ -118,6 +118,25 @@ def _set_mod_attr(mod, attr, val):
         _set_mod_attr(stride, 'PHI_W', math.pi * float(val))
 
 
+def _module_put(m, val):
+    """A knob of a module set: the whole of it, or one place of a row."""
+    mod, attr, idx = MODULES[m.group(1)], m.group(2), m.group(3)
+    cur = getattr(mod, attr)
+    if idx is None:
+        _set_mod_attr(mod, attr, val)
+        return
+    i = int(idx)
+    if isinstance(cur, tuple):
+        lst = list(cur)
+        lst[i] = val
+        _set_mod_attr(mod, attr, tuple(lst))
+    else:
+        arr = np.array(cur, float, copy=True)
+        arr[i] = val
+        _set_mod_attr(mod, attr, arr)
+    return
+
+
 def put(plan, values):
     """Return a new `plan` with `values` `{key: float}` applied to module constants and wire rows."""
     mutated = [list(item) for item in plan]
@@ -125,20 +144,7 @@ def put(plan, values):
         val = float(val)
         m = _MOD_IDX_RE.match(key)
         if m and m.group(1) in MODULES:
-            mod, attr, idx = MODULES[m.group(1)], m.group(2), m.group(3)
-            cur = getattr(mod, attr)
-            if idx is not None:
-                i = int(idx)
-                if isinstance(cur, tuple):
-                    lst = list(cur)
-                    lst[i] = val
-                    _set_mod_attr(mod, attr, tuple(lst))
-                else:
-                    arr = np.array(cur, float, copy=True)
-                    arr[i] = val
-                    _set_mod_attr(mod, attr, arr)
-            else:
-                _set_mod_attr(mod, attr, val)
+            _module_put(m, val)
             continue
         e_idx, r_idx, col, scale = _wire_coord(mutated, key)
         rows = [list(r) for r in ortho.rows(mutated[e_idx][2])]

@@ -13,6 +13,9 @@ import os
 import re
 import unicodedata
 
+#: What `clusters` tells of a character twice as broad as the rest.
+WIDE_CELLS = 2
+
 try:
     from rich.cells import get_character_cell_size as _rich_char_width
 except ImportError:
@@ -289,17 +292,22 @@ def _system_locale() -> str:
     return os_locale()
 
 
+def _windows_locale():
+    """The user's locale as Windows names it, '' where it does not say."""
+    try:
+        buf = ctypes.create_unicode_buffer(LOCALE_NAME_MAX)
+        return buf.value if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX) else ''
+    except (AttributeError, OSError):
+        return ''
+
+
 @functools.cache
 def os_locale() -> str:
     """The OS's own locale tag, asked once a process: asked each frame (`pack`), its buffer made a ctypes array
     type a frame for the collector to free."""
-    if os.name == 'nt':
-        try:
-            buf = ctypes.create_unicode_buffer(LOCALE_NAME_MAX)
-            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX) and buf.value:
-                return buf.value
-        except (AttributeError, OSError):
-            pass
+    told = _windows_locale() if os.name == 'nt' else None
+    if told:
+        return told
     try:
         loc = locale.getlocale()[0]
         if loc:
@@ -319,6 +327,13 @@ def _region_lang(parts, low):
     return None
 
 
+def _chinese_of(low):
+    """Which Chinese a locale's parts name: the traditional script's where they say so."""
+    if any(p in ('hant', 'tw', 'hk', 'mo', 'taiwan', 'hongkong', 'traditional') for p in low[1:]):
+        return 'zh_hant'
+    return 'zh_hans'
+
+
 def resolve_lang(tag: str) -> str:
     """Map a BCP-47 / POSIX locale tag to its Asian pack key, or `'ja'` on non-Asian locales."""
     raw = (tag or '').split('.', 1)[0].split('@', 1)[0].strip()
@@ -327,9 +342,7 @@ def resolve_lang(tag: str) -> str:
     parts = [p for p in raw.replace('-', '_').split('_') if p]
     low = [p.lower() for p in parts]
     if low[0] in ('zh', 'zho', 'chinese'):
-        if any(p in ('hant', 'tw', 'hk', 'mo', 'taiwan', 'hongkong', 'traditional') for p in low[1:]):
-            return 'zh_hant'
-        return 'zh_hans'
+        return _chinese_of(low)
     of_region = _region_lang(parts, low)
     if of_region is not None:
         return of_region
@@ -369,10 +382,10 @@ def clusters(text: str) -> list:
     out = []
     for ch in text:
         w = _char_width(ch)
+        if w <= 0 and out:
+            base, bw = out[-1]
+            out[-1] = (base + ch, bw)
         if w <= 0:
-            if out:
-                base, bw = out[-1]
-                out[-1] = (base + ch, bw)
             continue
         out.append((ch, w))
     return out
@@ -394,6 +407,14 @@ def pad_cells(text: str, width: int) -> str:
     return ''.join(out) + ' ' * max(0, width - used)
 
 
+def _glyph_put(g, text, row, col, shade, inks, cw):
+    """A letter as drawn, with an empty place after one that is two wide."""
+    text[row][col] = g
+    inks[(row, col)] = shade
+    if cw == WIDE_CELLS:
+        text[row][col + 1] = ''
+
+
 def place_centered(text, inks, dots, row: int, cx: float, words: str, shade, *, dots_x: int, cell_fn):
     """Place `words` centred at dot column `cx` on `row`, keeping wide clusters un-sheared."""
     height, width = len(text), len(text[0]) if text else 0
@@ -405,8 +426,5 @@ def place_centered(text, inks, dots, row: int, cx: float, words: str, shade, *, 
     for g, cw in items:
         col = cell_fn((lx + off * dots_x) / dots_x - 0.5)
         if 0 <= col and col + cw <= width and not any(dots[row][col + k] for k in range(cw)):
-            text[row][col] = g
-            inks[(row, col)] = shade
-            if cw == 2:
-                text[row][col + 1] = ''
+            _glyph_put(g, text, row, col, shade, inks, cw)
         off += cw

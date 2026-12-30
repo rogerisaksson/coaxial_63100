@@ -75,16 +75,17 @@ uint32_t native_cycles_per_us(void)
 
 static void native_clock_to(uint64_t at)
 {
-  if (at > native_n.cycles)
+  const bool     on = at > native_n.cycles;
+  const uint64_t us = on ? (at / native_cycles_per_us()) : 0U;
+
+  if (on)
   {
     __atomic_store_n(&native_n.cycles, at, __ATOMIC_RELAXED);
-    const uint64_t us = at / native_cycles_per_us();
-
-    if (us > native_n.told_us)
-    {
-      fake_clock_step((uint32_t)(us - native_n.told_us));
-      native_n.told_us = us;
-    }
+  }
+  if (us > native_n.told_us)
+  {
+    fake_clock_step((uint32_t)(us - native_n.told_us));
+    native_n.told_us = us;
   }
 }
 
@@ -99,7 +100,6 @@ static bool native_driven(void)
          && (native_afe_state.gate >= WORLD_STO_UVLO);
 }
 
-/** Whether the bridge follows the compares now, for the host: no op tells an armed stage's open bridge. */
 int native_bridge(void)
 {
   return native_driven() ? 1 : 0;
@@ -135,10 +135,7 @@ static uint32_t native_sto_dma_edges(uint64_t elapsed)
     got = (want < (uint64_t)ndtr) ? (uint32_t)want : ndtr;
     native_n.sto_dma_rem = (got < ndtr) ? (tot - ((uint64_t)got * per)) : 0U;
     DMA1_Stream2->NDTR = ndtr - got;
-    if (DMA1_Stream2->NDTR == 0U)
-    {
-      DMA1_Stream2->CR &= ~DMA_SxCR_EN;
-    }
+    DMA1_Stream2->CR &= (got < ndtr) ? UINT32_MAX : ~DMA_SxCR_EN;
   }
   else
   {
@@ -163,10 +160,8 @@ void native_sto_to(void)
     world_sto_out_t out;
 
     world_sto_step(&native_n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
-    if ((dma_edges & 1U) != 0U)
-    {
-      native_n.keepalive = !native_n.keepalive;
-    }
+    /* an odd count leaves PA10 turned */
+    native_n.keepalive = ((dma_edges & 1U) != 0U) ? !native_n.keepalive : native_n.keepalive;
     native_n.sto_at = native_n.cycles;
     native_afe_state.cinj = out.cinj;
     native_afe_state.clevel = out.clevel;
@@ -224,6 +219,39 @@ static void native_heat(void)
   native_afe_state.die_c = native_n.seen.mcu_c;
 }
 
+/* The legs' currents and the link, A and V, `ts` s on over the compares in force: the body's, or the world's; false, and
+   `got` as it was, where there is no plant: no current flows. */
+static bool native_stage_on(float ts, float got[4])
+{
+  const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
+  bool        plant = true;
+
+  if (native_body_is_attached())
+  {
+    native_body_step((float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                     (float)native_n.active[2] / arr, native_driven(), ts, got);
+  }
+  else if (native_w.step != NULL)
+  {
+    float shaft[3];
+
+    native_w.step(native_w.node, (float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                  (float)native_n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
+    native_w.shaft(native_w.node, shaft);
+    double turned = (double)shaft[0] - native_w.electrical;
+
+    turned -= TAU_D * floor((turned / TAU_D) + 0.5);
+    native_w.electrical = (double)shaft[0];
+    native_w.mechanical += turned / native_w.pole_pairs;
+    native_w.speed = (double)shaft[1];
+  }
+  else
+  {
+    plant = false;
+  }
+  return plant;
+}
+
 /* The plant on to `at` on the compares in force, the front end's inputs after it. */
 static void native_plant_to(uint64_t at)
 {
@@ -231,32 +259,9 @@ static void native_plant_to(uint64_t at)
   {
     const uint64_t span = at - native_n.plant_at;
     const float ts = (float)span / (float)SystemCoreClock;
-    const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
     float got[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const bool plant = native_stage_on(ts, got);
 
-    if (native_body_is_attached())
-    {
-      native_body_step((float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
-                       (float)native_n.active[2] / arr, native_driven(), ts, got);
-    }
-    else if (native_w.step != NULL)
-    {
-      float shaft[3];
-
-      native_w.step(native_w.node, (float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
-                    (float)native_n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
-      native_w.shaft(native_w.node, shaft);
-      double turned = (double)shaft[0] - native_w.electrical;
-
-      turned -= TAU_D * floor((turned / TAU_D) + 0.5);
-      native_w.electrical = (double)shaft[0];
-      native_w.mechanical += turned / native_w.pole_pairs;
-      native_w.speed = (double)shaft[1];
-    }
-    else
-    {
-      /* No plant: no current flows. */
-    }
     for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
     {
       native_afe_state.amps[leg] = got[leg];
@@ -268,10 +273,7 @@ static void native_plant_to(uint64_t at)
       native_n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
     }
     native_n.window[BOARD_PWM_PHASES] += (double)ts;
-    if (native_body_is_attached() || (native_w.step != NULL))
-    {
-      native_afe_state.dc = got[3];
-    }
+    native_afe_state.dc = plant ? (double)got[3] : native_afe_state.dc;
     native_n.plant_at = at;
     const double per_step = (double)SystemCoreClock / ((double)HEAT_HZ * native_n.haste);
     const uint64_t raw_step = (uint64_t)per_step;
@@ -296,6 +298,22 @@ void native_reconcile(void)
   native_break();
 }
 
+/* The update: the compares taken up, UIF set, the interrupt where DIER lets it. */
+static void native_taken_up(void)
+{
+  native_n.rep = TIM1->RCR;
+  native_n.active[0] = TIM1->CCR1;
+  native_n.active[1] = TIM1->CCR2;
+  native_n.active[2] = TIM1->CCR3;
+  native_reconcile();
+  native_n.sr |= TIM_SR_UIF;
+  TIM1->SR = native_n.sr;
+  if ((TIM1->DIER & TIM_DIER_UIE) != 0U)
+  {
+    native_irq(TIM1_UP_IRQn, TIM1_UP_IRQHandler);
+  }
+}
+
 /* An overflow or an underflow: DIR turns, and the update if the repetition counter is out. */
 static void native_update(bool overflow)
 {
@@ -307,17 +325,7 @@ static void native_update(bool overflow)
   }
   else
   {
-    native_n.rep = TIM1->RCR;
-    native_n.active[0] = TIM1->CCR1;
-    native_n.active[1] = TIM1->CCR2;
-    native_n.active[2] = TIM1->CCR3;
-    native_reconcile();
-    native_n.sr |= TIM_SR_UIF;
-    TIM1->SR = native_n.sr;
-    if ((TIM1->DIER & TIM_DIER_UIE) != 0U)
-    {
-      native_irq(TIM1_UP_IRQn, TIM1_UP_IRQHandler);
-    }
+    native_taken_up();
   }
 }
 
@@ -371,6 +379,18 @@ uint64_t native_cycles_per_ms(void)
   return SystemCoreClock / 1000U;
 }
 
+/* SysTick's millisecond: the BNO085's, and the chain's where main() stalls - a stalled main() steps none of its own, and
+   the burst's lapse drops MOE within one as on the board. */
+static void native_millisecond(void)
+{
+  native_n.tick_at += native_cycles_per_ms();
+  bno085_tick();
+  if (native_n.cycles < native_stalled_to)
+  {
+    native_sto_to();
+  }
+}
+
 /* The clock on to `target`: the timer's edges and the parts' milliseconds before it run. */
 static void native_until(uint64_t target)
 {
@@ -386,14 +406,7 @@ static void native_until(uint64_t target)
     native_clock_to(next);
     if (next == native_n.tick_at)
     {
-      native_n.tick_at += native_cycles_per_ms();
-      bno085_tick();
-      /* A stalled main() steps no chain of its own: SysTick's millisecond steps it, the burst's
-         lapse dropping MOE within one as the chain does it on the board. */
-      if (native_n.cycles < native_stalled_to)
-      {
-        native_sto_to();
-      }
+      native_millisecond();
     }
     else
     {

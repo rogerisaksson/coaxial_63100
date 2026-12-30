@@ -65,9 +65,9 @@ def flown(job):
         if stage == 'lap':
             lap_s += PASS_S
             miss = crossed(was, at, gate, sky.hit == 'gate%d' % gate) if was else None
-            if miss is not None:
-                misses.setdefault(gate, []).append(miss)
-                gate = (gate + 1) % len(grounds.GATES)
+        if stage == 'lap' and miss is not None:
+            misses.setdefault(gate, []).append(miss)
+            gate = (gate + 1) % len(grounds.GATES)
         was = at
         if sky.hit is not None or (before == 'land' and stage == 'idle'):
             break

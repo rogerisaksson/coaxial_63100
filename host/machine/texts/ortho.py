@@ -23,12 +23,11 @@ A row is little-endian numbers (`ROW`, `ortho_row_t`); unsaid parameters are NaN
 """
 import math
 import os
-import re
 import struct
-from machine.body import gait, mechatronics, peripherals
-from machine.texts.curves import QUINTICS
 
-FILE = os.path.join(mechatronics.HUMANOID, mechatronics.ROBOT + '.lisp')
+from machine.body import mechatronics
+from machine.texts.curves import QUINTICS
+from machine.texts.ortho_read import CLEAR, FILE, forms, key, said, source
 
 #: The robot's latent coordinates, a row's vectors in `mechatronics.MODES` order.
 MODES = mechatronics.MODES
@@ -68,17 +67,7 @@ SHARED = ('soles', 'palmar-l', 'palmar-r')
 #: unsaid, linear.
 SHAPES = tuple(QUINTICS)
 SHAPE_BIT = 4
-_CLEAR = float('nan')
-#: A name that is a number (or `none` / `unsaid` to clear an inherited parameter back to NaN).
-SYMBOLS = {'MAX_SYS_K': peripherals.bus()['max_sys_k'], 'true': 1.0, 'false': 0.0,
-           'support_polygon': 1.0, 'dynamic_footprint': 2.0,
-           'none': _CLEAR, 'unsaid': _CLEAR, 'nan': _CLEAR}
 
-_UNIT = re.compile(r'(-?\d+(?:\.\d+)?)(ms|s|Hz|deg)')
-_SCALE = {'ms': ('s', 1e-3), 's': ('s', 1.0), 'Hz': ('Hz', 1.0), 'deg': ('rad', math.pi / 180.0)}
-#: A text's time goes as the root of the robot's build's leg, its rate as its inverse root
-#: (`machine.body.gait`).
-_SIMILAR = {'s': math.sqrt(gait.SIMILAR), 'Hz': 1.0 / math.sqrt(gait.SIMILAR), 'rad': 1.0}
 _WANTS = {'s': 'ms or s', 'Hz': 'Hz', 'rad': 'deg'}
 _MODE = {'mode_' + m: (i,) for i, m in enumerate(MODES)}
 _SPRUNG = {**_MODE, 'global': tuple(range(N))}
@@ -92,60 +81,17 @@ _HAS = ('(sequence_id N), (blend_duration 800ms), (duration 400ms) a phase, (lat
         '(attack 12ms) (release 280ms))')
 
 
-def read(text):
-    """`text` as nested lists: a name a str, a number or a SYMBOLS name a float, `400ms`
-    ('s', 0.4), `1.1Hz` ('Hz', 1.1), `90deg` ('rad', 1.57..); ';' to a line's end a remark."""
-    stack = [[]]
-    for token in re.findall(r'[()]|"[^"]*"|[^\s()]+', re.sub(r';[^\n]*', '', text)):
-        if token == '(':
-            stack.append([])
-        elif token != ')':
-            stack[-1].append(_atom(token))
-        elif len(stack) < 2:
-            raise SyntaxError('a ) with no ( before it')
-        else:
-            done = stack.pop()
-            stack[-1].append(done)
-    if len(stack) != 1:
-        raise SyntaxError('a ( never closed: (%s ..' % ' '.join(said(f) for f in stack[-1][:2]))
-    return stack[0]
-
-
-def _atom(token):
-    if len(token) >= 2 and token[0] == '"' and token[-1] == '"':
-        return token[1:-1]
-    unit = _UNIT.fullmatch(token)
-    if unit:
-        kind, scale = _SCALE[unit.group(2)]
-        return (kind, float(unit.group(1)) * scale * _SIMILAR[kind])
-    if token in SYMBOLS:
-        return SYMBOLS[token]
-    try:
-        return float(token)
-    except ValueError:
-        return token
-
-
-def said(form) -> str:
-    """A form back as text."""
-    if isinstance(form, list):
-        return '(%s)' % ' '.join(said(f) for f in form)
-    if isinstance(form, tuple):
-        return '%g %s' % (form[1], form[0])
-    return '%g' % form if isinstance(form, float) else str(form)
-
-
 def _number(v, low=-math.inf, high=math.inf):
-    if v is _CLEAR:
-        return _CLEAR
+    if v is CLEAR:
+        return CLEAR
     if not isinstance(v, float) or not low <= v <= high or not math.isfinite(v):
         raise ValueError('%s is no number from %g to %g' % (said(v), low, high))
     return v
 
 
 def _in(v, unit):
-    if v is _CLEAR:
-        return _CLEAR
+    if v is CLEAR:
+        return CLEAR
     if not isinstance(v, tuple) or v[0] != unit:
         raise ValueError('%s wants %s' % (said(v), _WANTS[unit]))
     return v[1]
@@ -154,7 +100,7 @@ def _in(v, unit):
 def _head(at, unit=None):
     def lay(r, v):
         val = _in(v, unit) if unit else _number(v, 0.0)
-        r[at] = 0 if val is _CLEAR else int(round((1e3 if unit else 1.0) * val))
+        r[at] = 0 if val is CLEAR else int(round((1e3 if unit else 1.0) * val))
     return lay
 
 
@@ -195,7 +141,7 @@ def _waits(r, v, *share):
 def _offset(r, mode, of, v):
     lead = r[HEAD + PHASE + _MODE[of][0]]
     rad = _in(v, 'rad')
-    r[HEAD + PHASE + _MODE[mode][0]] = _CLEAR if rad is _CLEAR else (0.0 if math.isnan(lead) else lead) + rad
+    r[HEAD + PHASE + _MODE[mode][0]] = CLEAR if rad is CLEAR else (0.0 if math.isnan(lead) else lead) + rad
 
 
 #: How far a mode's target goes, units either way: past 1 is past the robot's soles' own reach (a seat
@@ -290,6 +236,34 @@ def _packed(r, at, flags=0):
     return ROW.pack(r[_ID], at, r[BLEND], r[_FLAGS] | flags, *r[HEAD:])
 
 
+def _phases_over(raw, p, pre_traits, base, post_traits):
+    """A base behavior's phases over those so far, the traits before and after them laid on each."""
+    b_list = []
+    for i, (b_name, b_row) in enumerate(raw[p]):
+        r = [0, 0, 0, 0] + [math.nan] * P
+        for tr in pre_traits:
+            _merge(r, tr, _PHASE)
+        if i < len(base):
+            _merge(r, base[i][1], _PHASE)
+        for tr in post_traits:
+            _merge(r, tr, _PHASE)
+        _merge(r, b_row, _PHASE)
+        r[_FLAGS] = b_row[_FLAGS] or r[_FLAGS]
+        b_list.append((b_name, r))
+    base, pre_traits, post_traits = b_list, pre_traits + post_traits, []
+    return base, pre_traits, post_traits
+
+
+def _trait_over(base, traits, p, post_traits, pre_traits):
+    """A trait laid on the phases so far, or kept for those to come."""
+    if base:
+        for _b_name, b_row in base:
+            _merge(b_row, traits[p], _PHASE)
+        post_traits.append(traits[p])
+    else:
+        pre_traits.append(traits[p])
+
+
 def _parents(name, spec, raw, traits):
     """(base_phases, row_traits) resolved left-to-right from `(extends BASE ..)` on a behaviour."""
     if len(spec) < 2 or not all(isinstance(x, str) for x in spec[1:]):
@@ -297,26 +271,9 @@ def _parents(name, spec, raw, traits):
     base, pre_traits, post_traits = [], [], []
     for p in spec[1:]:
         if p in raw:
-            b_list = []
-            for i, (b_name, b_row) in enumerate(raw[p]):
-                r = [0, 0, 0, 0] + [math.nan] * P
-                for tr in pre_traits:
-                    _merge(r, tr, _PHASE)
-                if i < len(base):
-                    _merge(r, base[i][1], _PHASE)
-                for tr in post_traits:
-                    _merge(r, tr, _PHASE)
-                _merge(r, b_row, _PHASE)
-                r[_FLAGS] = b_row[_FLAGS] or r[_FLAGS]
-                b_list.append((b_name, r))
-            base, pre_traits, post_traits = b_list, pre_traits + post_traits, []
+            base, pre_traits, post_traits = _phases_over(raw, p, pre_traits, base, post_traits)
         elif p in traits:
-            if base:
-                for _b_name, b_row in base:
-                    _merge(b_row, traits[p], _PHASE)
-                post_traits.append(traits[p])
-            else:
-                pre_traits.append(traits[p])
+            _trait_over(base, traits, p, post_traits, pre_traits)
         else:
             raise SyntaxError('(defbehavior %s (extends %s) ..): unknown base %s' % (name, p, p))
     return tuple(base), tuple(pre_traits + post_traits)
@@ -369,66 +326,6 @@ def _behavior(body, base=(), traits=None, row_traits=()):
                            *[math.nan] * P), tuple(names), raw
 
 
-def key(path):
-    """A text's key among the robot's texts: its absolute path, its case folded where the system folds it."""
-    return os.path.normcase(os.path.abspath(path))
-
-
-def source(path, texts=None):
-    """`path`'s text: `texts`' ({key: text}) where given - none there refused -, else its file's,
-    its line ends kept."""
-    if texts is None:
-        with open(key(path), encoding='utf-8', newline='') as f:
-            return f.read()
-    if key(path) not in texts:
-        raise SyntaxError('no text of %s among the robot\'s texts' % os.path.basename(path))
-    return texts[key(path)]
-
-
-def _included(form):
-    """The file names an `(include FILE ..)` or `(extends FILE ..)` form names, else none."""
-    head = form[0] if isinstance(form, list) and form else None
-    if head not in ('include', 'extends'):
-        return ()
-    if len(form) < 2 or not all(isinstance(x, str) and x for x in form[1:]):
-        raise SyntaxError('%s: (%s FILE ..) wants a .lisp file name' % (said(form)[:60], head))
-    return tuple(name if name.endswith('.lisp') else name + '.lisp' for name in form[1:])
-
-
-def forms(text, here, seen=(), done=None, texts=None):
-    """Top-level forms of `text`, expanding `(include FILE ..)` and `(extends FILE ..)` once, each
-    file's text `texts`' where given (`source`)."""
-    if done is None:
-        done = set(seen)
-    for form in read(text):
-        names = _included(form)
-        for rel in names:
-            path = key(os.path.join(here, rel))
-            if path in seen:
-                raise SyntaxError('(%s %s): circular include' % (form[0], rel))
-            if path in done:
-                continue
-            if texts is None and not os.path.isfile(path):
-                raise SyntaxError('(%s %s): no file %s' % (form[0], rel, rel))
-            done.add(path)
-            yield from forms(source(path, texts), os.path.dirname(path), seen + (path,), done, texts)
-        if not names:
-            yield form
-
-
-def sources(path=None):
-    """{key: text} of the robot's gym's file (`FILE`) or `path`, and every file it includes, as on disk: its
-    texts as its gym's compile reads them."""
-    out, todo = {}, [key(path or FILE)]
-    while todo:
-        at = todo.pop()
-        with open(at, encoding='utf-8', newline='') as f:
-            out[at] = f.read()
-        todo += [p for p in (key(os.path.join(os.path.dirname(at), rel)) for form in read(out[at]) for rel in _included(form))
-                 if p not in out and p not in todo]
-    return out
-
-
 def robot_form(form):
     """{name, body, modes, drives} of a (defrobot NAME (body (KEY N) ..) (mode MODE (KEY N) ..) ..
     (drive JOINT (KEY V ..) ..) ..): the robot's manifest's numbers (tools/cores/manifest.py)."""
@@ -475,9 +372,10 @@ def _based(form, held, raw, traits):
     """(its phases, its base's, its traits' rows) of a (derive NAME BASE ..) or a (defbehavior NAME ..); refused where it is
     neither, or its name is `held`."""
     head = form[0] if isinstance(form, list) and form else None
-    if head == 'derive' and len(form) >= 3 and isinstance(form[1], str) and isinstance(form[2], str):
-        if form[1] in held and form[1] != form[2]:
-            raise SyntaxError('(derive %s ..): said twice' % form[1])
+    derived = head == 'derive' and len(form) >= 3 and isinstance(form[1], str) and isinstance(form[2], str)
+    if derived and form[1] in held and form[1] != form[2]:
+        raise SyntaxError('(derive %s ..): said twice' % form[1])
+    if derived:
         return (form[3:], *_parents(form[1], ['extends', form[2]], raw, traits))
     if head != 'defbehavior' or len(form) < 3 or not isinstance(form[1], str):
         raise SyntaxError('%s: a form is (include FILE ..), (defrobot NAME ..), (deftrait NAME ..), '
@@ -509,4 +407,3 @@ def compiled(text=None, here=None, texts=None):
             tables[form[1]], phases[form[1]], raw[form[1]] = _behavior(body, base, traits, t_rows)
     tables[''] = b''.join(_packed(r, 0) for r in streams)
     return tables, phases
-

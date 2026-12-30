@@ -120,41 +120,51 @@ class Body:
         got = getattr(self.raw, name)
         if callable(got):
             raise Untraced("the robot's body's %s called at %s: its reads not traced" % (name, trace.where()))
-        if isinstance(got, np.ndarray) and got.dtype == np.float64:
-            found = _in_data(self.d.raw, got)
-            if found is not None:
-                attr, off = found
-                ext = getattr(self.d, attr)
-                return Traced(self.prog, ext.buffer,
-                              np.ndarray(got.shape, np.float64, buffer=ext.view, offset=off, strides=got.strides))
+        found = _in_data(self.d.raw, got) if isinstance(got, np.ndarray) and got.dtype == np.float64 else None
+        if found is not None:
+            attr, off = found
+            ext = getattr(self.d, attr)
+            return Traced(self.prog, ext.buffer,
+                          np.ndarray(got.shape, np.float64, buffer=ext.view, offset=off, strides=got.strides))
         self.prog.consts[name] = got
         return got
 
 
+def _numbers_of(name, a, const):
+    """A traced array handed to `name` for its numbers, `const` where that only reads them."""
+    r = a.ref()
+    if not _contiguous(r):
+        raise Untraced('%s given a view not C-ordered at %s' % (name, trace.where()))
+    if not const and r.buffer.role == 'in':
+        raise Untraced('%s writes the robot\'s input at %s' % (name, trace.where()))
+    return ('buf', r, const)
+
+
+def _param(param):
+    """What a parameter of mujoco.h's is: a model, a data, numbers by a pointer or an array of them, a whole number; None
+    any other."""
+    if 'mjModel' in param:
+        return 'model'
+    if 'mjData' in param:
+        return 'data'
+    if 'mjtNum' in param and ('*' in param or '[' in param):
+        return 'numbers'
+    return 'whole' if re.fullmatch(r'int\s+\w+', param) else None
+
+
 def _kind(a, param, name):
     """An argument as the C passes it, checked against its parameter in mujoco.h."""
-    if 'mjModel' in param:
-        if isinstance(a, Model):
-            return ('model',)
-    elif 'mjData' in param:
-        if isinstance(a, Data):
-            return ('data',)
-    elif 'mjtNum' in param and ('*' in param or '[' in param):
-        const = param.startswith('const')
-        if a is None:
-            return ('null',)
-        if isinstance(a, Traced):
-            r = a.ref()
-            if not _contiguous(r):
-                raise Untraced('%s given a view not C-ordered at %s' % (name, trace.where()))
-            if not const and r.buffer.role == 'in':
-                raise Untraced('%s writes the robot\'s input at %s' % (name, trace.where()))
-            return ('buf', r, const)
-    elif re.fullmatch(r'int\s+\w+', param):
-        if isinstance(a, (bool, int, np.integer)):
-            return ('int', int(a))
-    else:
+    of = _param(param)
+    if of is None:
         raise Untraced('%s: a parameter of %r' % (name, param))
+    if (of == 'model' and isinstance(a, Model)) or (of == 'data' and isinstance(a, Data)):
+        return (of,)
+    if of == 'numbers' and a is None:
+        return ('null',)
+    if of == 'numbers' and isinstance(a, Traced):
+        return _numbers_of(name, a, param.startswith('const'))
+    if of == 'whole' and isinstance(a, (bool, int, np.integer)):
+        return ('int', int(a))
     raise Untraced('%s given a %s for %r at %s' % (name, type(a).__name__, param, trace.where()))
 
 
@@ -190,12 +200,13 @@ def twin(b):
         if hasattr(b, name):
             setattr(t, name, np.zeros_like(getattr(b, name)))
     for name, val in list(vars(b).items()):
-        if isinstance(val, np.ndarray) and val.dtype == np.float64:
-            found = _in_data(d, val)
-            if found is not None:
-                attr, off = found
-                setattr(t, name, np.ndarray(val.shape, np.float64, buffer=getattr(td, attr),
-                                            offset=off, strides=val.strides))
+        if not isinstance(val, np.ndarray) or val.dtype != np.float64:
+            continue
+        found = _in_data(d, val)
+        if found is not None:
+            attr, off = found
+            setattr(t, name, np.ndarray(val.shape, np.float64, buffer=getattr(td, attr),
+                                        offset=off, strides=val.strides))
     return t
 
 

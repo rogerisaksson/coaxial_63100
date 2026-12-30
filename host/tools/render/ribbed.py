@@ -257,11 +257,12 @@ def _crossed(k, ribs_):
     along, meets = (b - a) / long, []
     for j, (_w, c, d, other) in enumerate(ribs_):
         cross = np.array([along, -(d - c)]).T                     # a + t along = c + u (d - c)
-        if j != k and abs(np.linalg.det(cross)) > 1e-9:
-            t, u = np.linalg.solve(cross, c - a)
-            reach = 0.5 * other / long
-            if -0.5 * thick <= t <= long + 0.5 * thick and -reach <= u <= 1.0 + reach:
-                meets.append(float(np.clip(t, 0.0, long)))
+        if j == k or not abs(np.linalg.det(cross)) > 1e-9:
+            continue
+        t, u = np.linalg.solve(cross, c - a)
+        reach = 0.5 * other / long
+        if -0.5 * thick <= t <= long + 0.5 * thick and -reach <= u <= 1.0 + reach:
+            meets.append(float(np.clip(t, 0.0, long)))
     return meets
 
 

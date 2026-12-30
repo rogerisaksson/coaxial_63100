@@ -33,10 +33,11 @@ def _trusting():
     """The authorities a server's certificate is held to: this python's own, or the system's where a python built
     elsewhere looks for them in a folder this system has not."""
     context = ssl.create_default_context()
-    if not context.cert_store_stats()['x509_ca']:
-        named = next((path for path in AUTHORITIES if os.path.isfile(path)), None)
-        if named is not None:
-            context.load_verify_locations(named)
+    if context.cert_store_stats()['x509_ca']:
+        return context
+    named = next((path for path in AUTHORITIES if os.path.isfile(path)), None)
+    if named is not None:
+        context.load_verify_locations(named)
     return context
 
 

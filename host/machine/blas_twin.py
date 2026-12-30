@@ -250,14 +250,15 @@ def lstsq(a, b, rcond=None, floor=0.0) -> tuple[np.ndarray, int, np.ndarray]:
         raise ValueError('lstsq: a %s matrix and a right side %s' % (a.shape, given.shape))
     rhs = np.array(given.reshape(m, -1)[perm], dtype=np.float64, order='C')
     x = np.zeros((n, rhs.shape[1]))
-    if rank:
-        lf, taus, p2 = _factored(r[:rank].T)
-        for k in range(rank):
-            if taus[k] != 0.0:
-                _reflect(lf, k, taus[k], rhs, 0)
-        w = np.zeros((rank, rhs.shape[1]))
-        w[p2] = _back(lf[:rank, :rank], rhs[:rank])
-        x = np.asarray(mm(q[:, :rank], w))
+    if not rank:
+        return (x[:, 0] if given.ndim == 1 else x), rank, q[:, rank:]
+    lf, taus, p2 = _factored(r[:rank].T)
+    for k in range(rank):
+        if taus[k] != 0.0:
+            _reflect(lf, k, taus[k], rhs, 0)
+    w = np.zeros((rank, rhs.shape[1]))
+    w[p2] = _back(lf[:rank, :rank], rhs[:rank])
+    x = np.asarray(mm(q[:, :rank], w))
     return (x[:, 0] if given.ndim == 1 else x), rank, q[:, rank:]
 
 

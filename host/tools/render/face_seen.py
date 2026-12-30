@@ -40,12 +40,13 @@ def pictures(ref_dir):
     from tools.render import face_seams as fse, face_shots as fs
     lum = {}
     for name, _preset, file in fs.views():
-        if name in ('front', 'persp'):
-            with Image.open(pathlib.Path(ref_dir) / file) as im:
-                rgb = np.asarray(im.convert('RGB'), float)
-            lum[name] = rgb @ np.array([0.299, 0.587, 0.114])
-            if name == 'front':
-                plates = fse.split(rgb, fse.traced(rgb.shape[:2]))
+        if name not in ('front', 'persp'):
+            continue
+        with Image.open(pathlib.Path(ref_dir) / file) as im:
+            rgb = np.asarray(im.convert('RGB'), float)
+        lum[name] = rgb @ np.array([0.299, 0.587, 0.114])
+        if name == 'front':
+            plates = fse.split(rgb, fse.traced(rgb.shape[:2]))
     dark = nd.gaussian_filter(lum['persp'], fse.SOFT_PX) < fse.DARK
     res: Any = nd.label(dark)
     small = np.isin(res[0], 1 + np.nonzero(nd.sum(dark, res[0], range(1, int(res[1]) + 1)) <= HOLE_PX[1])[0])

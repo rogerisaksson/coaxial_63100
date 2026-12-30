@@ -128,26 +128,29 @@ def counted():
     out = collections.defaultdict(dict)
     for folder, _, files in os.walk(PYTHON):
         for name in sorted(files):
-            if name.endswith('.py'):
-                path = os.path.join(folder, name)
-                rel = os.path.relpath(path, PYTHON).replace(os.sep, '/')
-                with open(path, encoding='utf-8') as f:
-                    found = python(f.read())
-                if found:
-                    out[rel.split('/')[0] if '/' in rel else rel][rel] = found
+            if not name.endswith('.py'):
+                continue
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, PYTHON).replace(os.sep, '/')
+            with open(path, encoding='utf-8') as f:
+                found = python(f.read())
+            if found:
+                out[rel.split('/')[0] if '/' in rel else rel][rel] = found
     for folder, _, files in os.walk(SIM):
         for name in sorted(files):
-            if name.endswith('.py'):
-                with open(os.path.join(folder, name), encoding='utf-8') as f:
-                    found = python(f.read())
-                if found:
-                    out['sim'][os.path.relpath(os.path.join(folder, name), SIM).replace(os.sep, '/')] = found
-    for name in sorted(os.listdir(CORES)):
-        if name.endswith('.py'):
-            with open(os.path.join(CORES, name), encoding='utf-8') as f:
-                found = bindings(f.read())
+            if not name.endswith('.py'):
+                continue
+            with open(os.path.join(folder, name), encoding='utf-8') as f:
+                found = python(f.read())
             if found:
-                out['cores'][name] = found
+                out['sim'][os.path.relpath(os.path.join(folder, name), SIM).replace(os.sep, '/')] = found
+    for name in sorted(os.listdir(CORES)):
+        if not name.endswith('.py'):
+            continue
+        with open(os.path.join(CORES, name), encoding='utf-8') as f:
+            found = bindings(f.read())
+        if found:
+            out['cores'][name] = found
     return dict(out)
 
 

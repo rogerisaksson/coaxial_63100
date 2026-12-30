@@ -46,9 +46,10 @@ def hint_tab(now=None):
 def tab_hint_lit(now=None) -> bool:
     """True during the active lit half of the main-menu TAB side-panel discovery blinks."""
     at = HINT['at']
-    if at < 0.0 or bindings.UX.get('column'):
-        if bindings.UX.get('column'):
-            HINT['at'] = -10.0
+    stands = bindings.UX.get('column')
+    if stands:
+        HINT['at'] = -10.0
+    if at < 0.0 or stands:
         return False
     t = time.monotonic() if now is None else float(now)
     age = t - at - HINT_DELAY_S
@@ -110,11 +111,12 @@ def footer(pairs, width=0, now=None):
     lit_k = _lit_key(now)
     shown = _shown(pairs, width, lit_k)
     bar = _BARS.get(shown)
-    if bar is None:
-        if len(_BARS) >= BARS_KEPT:
-            _BARS.clear()
-        bar = _BARS[shown] = _laid(pairs, width, lit_k)
-        setattr(bar, '_fast_key', shown)
+    if bar is not None:
+        return bar
+    if len(_BARS) >= BARS_KEPT:
+        _BARS.clear()
+    bar = _BARS[shown] = _laid(pairs, width, lit_k)
+    setattr(bar, '_fast_key', shown)
     return bar
 
 

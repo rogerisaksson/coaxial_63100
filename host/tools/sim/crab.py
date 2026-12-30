@@ -63,12 +63,12 @@ class Crab(Regime):
             return 'set_' + s if el > FOLD_S else None
         self.ramp(s + '_hip', SET_HIP, SET_DEG_S, sense['dt'])
         self.trunk((other,), sense)
-        if sense[s + '_foot'] >= FOOT_N or el > 1.0:
-            if self.end_at is not None and self.scene.along(s + '_foot') < self.end_at + OVER_M and self.retry[s] < 2:
-                self.retry[s] += 1
-                return 'lift_' + s
-            return 'lift_right' if s == 'left' else 'push'
-        return None
+        if not (sense[s + '_foot'] >= FOOT_N or el > 1.0):
+            return None
+        if self.end_at is not None and self.scene.along(s + '_foot') < self.end_at + OVER_M and self.retry[s] < 2:
+            self.retry[s] += 1
+            return 'lift_' + s
+        return 'lift_right' if s == 'left' else 'push'
 
     def __getattr__(self, name):
         if name.startswith('p_') and name[2:].split('_')[0] in ('lift', 'fold', 'set') and name.count('_') == 2:
@@ -85,12 +85,12 @@ class Crab(Regime):
     def p_setdown(self, el, sense):
         self.set(**both(knee=min(KNEE_DEG, float(self.cmd[JI['left_knee']]) + 15.0)))
         self.trunk(SIDES, sense)
-        if el > SETDOWN_S:
-            self.strokes += 1
-            if sense['pelvis'] >= self.params['mark'] or self.strokes >= 6:
-                return 'lie'
-            return 'rehand' if sense['hands'] < HANDS_N else 'draw'
-        return None
+        if not el > SETDOWN_S:
+            return None
+        self.strokes += 1
+        if sense['pelvis'] >= self.params['mark'] or self.strokes >= 6:
+            return 'lie'
+        return 'rehand' if sense['hands'] < HANDS_N else 'draw'
 
     def p_rehand(self, el, sense):
         self.set(**both(shoulder=self.params['hands'] - BEHIND_DEG, elbow=60.0))

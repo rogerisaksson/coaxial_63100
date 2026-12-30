@@ -78,10 +78,11 @@ def opened(tree) -> dict[str, Any]:
 
 def _memo(state, key, make):
     memo = state['memo']
-    if key not in memo:
-        if len(memo) > 64:
-            memo.clear()
-        memo[key] = make()
+    if key in memo:
+        return memo[key]
+    if len(memo) > 64:
+        memo.clear()
+    memo[key] = make()
     return memo[key]
 
 

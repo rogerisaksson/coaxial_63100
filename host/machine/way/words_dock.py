@@ -44,13 +44,13 @@ def scan_points(g, stops):
 
 
 def _faces(g, kind, box):
-    """Headings `kind` goes to `box` from among the robot's things (`furniture.GOES`), cached on identity."""
-    from machine.way import furniture
+    """Headings `kind` goes to `box` from among the robot's things (`furniture_boxes.GOES`), cached on identity."""
+    from machine.way import furniture_boxes
     things = g['things']
     kept = g.get('_faces')
     if (kept is None or kept[0] != kind or kept[1] is not box or len(kept[2]) != len(things)
             or not all(map(operator.is_, kept[2], things))):
-        kept = g['_faces'] = (kind, box, tuple(things), furniture.GOES.get(kind, furniture.NONE)[2](box, things))
+        kept = g['_faces'] = (kind, box, tuple(things), furniture_boxes.GOES.get(kind, furniture_boxes.NONE)[2](box, things))
     return kept[3]
 
 
@@ -132,27 +132,34 @@ def _look_at(er):
     return er.get('at')
 
 
+def _turned_to(g, gym, er, heard_fn, in_hold):
+    """The robot turned to what it is to look at: held still a while from the first, then its eyes let go of it; whether it
+    is held yet."""
+    from machine.eyes import gaze
+    begun = er.get('look_hold_t0') is not None
+    if not begun:
+        er['look_hold_t0'] = float(g['t'])
+    if in_hold or not begun:
+        tell(g, gym, heard_fn, {'twist': STOP})
+        return True
+    if gaze_on(g) and (g.get('_gaze') or {}).get('fix') is not None:
+        gaze.rest(g)
+    return False
+
+
 def look_toward(g, gym, er, c, heard_fn) -> bool:
     """Turn toward and hold facing `er['box_at']` or `er['at']` with centered gimbals while confirming dock clearance."""
-    from machine.eyes import gaze, sight
+    from machine.eyes import gaze, sight_eyes
     from machine.law import modal, se2
     pt = _look_at(er)
     if pt is None:
         return False
     da = se2.wrap_angle(libm.arctan2(float(pt[0]) - c['gx'], float(pt[1]) - c['gz']) - c['pyaw'])
     t_now, t0 = float(g['t']), er.get('look_hold_t0')
-    hold_s = (gaze.HELD + 1) * sight.LOOK_S
+    hold_s = (gaze.HELD + 1) * sight_eyes.LOOK_S
     in_hold = t0 is not None and (t_now < er.get('retry_at', 0.0) or t_now - t0 <= hold_s)
     if abs(da) <= (HOLD_LIST_X if in_hold else ENTER_LIST_X) * modal.LIST_RAD:
-        if t0 is None:
-            er['look_hold_t0'] = t_now
-            in_hold = True
-        if in_hold:
-            tell(g, gym, heard_fn, {'twist': STOP})
-            return True
-        if gaze_on(g) and (g.get('_gaze') or {}).get('fix') is not None:
-            gaze.rest(g)
-        return False
+        return _turned_to(g, gym, er, heard_fn, in_hold)
     if t0 is None or in_hold or t_now < er.get('retry_at', 0.0):
         wz_dir = math.copysign(1.0, da) if abs(da) > 1e-6 else 1.0
         er['look_dir'] = wz_dir

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""No commit takes a function past an aerospace limit: its paths, depth, length, parameters.
+"""No commit takes a function past an aerospace limit, nor lays an `if` inside an `if`.
 
     from tools.dev import measured
     hits = measured.staged_hits()                        # what the index worsens on HEAD: the pre-commit's
@@ -13,6 +13,13 @@ Own C and Python, function by function, and the Lisp texts' defining forms by th
 - FN_PATHS: a Python function's cyclomatic complexity - the decisions that fork its path and one - past PATHS; C's are
   misra_rows' p10.cc.
 - FN_DEPTH: control statements inside one another past DEPTH.
+- FN_NESTED: an `if` in a branch of another, whatever loops stand between; an `else if` or an `elif` is on its `if`'s own
+  level, an inner function apart. The ways out: return or `continue` at once, join the two conditions, pick the value
+  (`?:`, a mask), or lay the states and their moves in a machine (a `switch`, a table), whose moves a log can tell.
+- FN_MOVES: the moves of a state kept from call to call, or from turn to turn of a loop, that a function's branches both
+  ask and set by a constant, past MOVES: a state machine nobody has written down (tools/dev/moves.py). The ways out: the
+  next state reckoned in one place (`state = a if held else b`), a machine told as one (a `switch`, a `match`, a table of
+  its moves), or no state at all where what is there says it.
 - FN_LINES: a Python function past power10.PAGE lines, its docstring aside; C's are misra_rows' p10.4.
 - FN_PARAMS: parameters given by their place past PARAMS: one a Python call must name (after `*`) tells itself. A kernel's
   are not counted: its arrays come a `restrict` pointer each, as it vectorises; nor are those of a Python function the
@@ -39,11 +46,12 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs, hot_numpy, misra, power10, token_budget
+from tools.dev import blobs, hot_numpy, misra, moves, power10, token_budget
 from tools.dev.module_names import module
 
-#: NASA NPR 7150.2D SWE-220's complexity, HIS's nesting level and JSF AV rule 110's parameters, each the most.
-PATHS, DEPTH, PARAMS = 15, 4, 7
+#: NASA NPR 7150.2D SWE-220's complexity, HIS's nesting level and JSF AV rule 110's parameters, each the most; and the
+#: moves of a state a function may lay in its branches: one, a latch.
+PATHS, DEPTH, PARAMS, MOVES = 15, 4, 7, 1
 #: The C that runs in a pass or a sample, array work alone: the cores and the filters, not the wire's and the board's.
 KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host/tools/cores/(raster|sound|vision|way|identify|mppi)\w*\.c$')
 #: What opens a level in a C function, what a loop is, and what branches inside one.
@@ -65,6 +73,8 @@ LISP_CLAUSED = frozenset(CLAUSES_FROM)
 #: Python's forks, and what opens a level in it.
 PY_FORKS = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.comprehension, ast.match_case)
 PY_LEVELS = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith, ast.Match)
+#: What opens a branch in C.
+C_BRANCHES = ('if', 'else')
 
 
 def owned(path):
@@ -86,8 +96,7 @@ def _blocks(body):
             last = at + 1
         elif ch == '}' and stack:
             word, begun, depth = stack.pop()
-            if word:
-                out.append((word, begun, at, depth))
+            out += [(word, begun, at, depth)] if word else []
             last = at + 1
         elif ch == ';' and body.count('(', last, at) == body.count(')', last, at):
             last = at + 1
@@ -131,6 +140,12 @@ def _walked(body, blocks):
     return sum(not name.isupper() for text in outer for name in ELEMENT.findall(text))
 
 
+def _ifs_inside(blocks):
+    """How many of a C function's `blocks` open an `if` in a branch of another."""
+    branches = [b for b in blocks if b[0] in C_BRANCHES]
+    return sum(any(b[1] < begun and end < b[2] for b in branches) for word, begun, end, _depth in blocks if word == 'if')
+
+
 def of_c(path, text):
     """[name, line, {rule: how much}] of each function of `path`'s C `text`."""
     functions = [(*row[:4], DIRECTIVE.sub('', row[4])) for row in power10.functions(text)]
@@ -140,7 +155,8 @@ def of_c(path, text):
         blocks = _blocks(body)
         past = ({'FN_LOOP': _branching(body, blocks, looping), 'FN_AOS': _walked(body, blocks)} if kernel
                 else {'FN_PARAMS': _parameters(head)})
-        out.append([name, first, dict(past, FN_DEPTH=max([b[3] for b in blocks], default=0))])
+        out.append([name, first, dict(past, FN_DEPTH=max([b[3] for b in blocks], default=0), FN_NESTED=_ifs_inside(blocks),
+                                      FN_MOVES=moves.in_c(head, body, blocks))])
     return out
 
 
@@ -161,12 +177,33 @@ def _depth(body, level=0):
         if isinstance(node, DEFS + (ast.ClassDef,)):
             continue
         opens = isinstance(node, PY_LEVELS)
-        for part in ('body', 'orelse', 'finalbody', 'handlers', 'cases'):
+        for part in moves.PARTS:
             under = getattr(node, part, [])
             chained = part == 'orelse' and isinstance(node, ast.If) and len(under) == 1 and isinstance(under[0], ast.If)
             deepest = max(deepest, _depth(under, level + (opens and not chained))) if under else deepest
         deepest = max(deepest, level + opens)
     return deepest
+
+
+def _branches(node):
+    """The bodies of the `if` `node` and its `elif`s, the last `else`'s with them: one level, all of them."""
+    out = [node.body]
+    while len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If) and node.orelse[0].col_offset == node.col_offset:
+        node = node.orelse[0]
+        out.append(node.body)
+    return out + [node.orelse]
+
+
+def _nested(body, within=False):
+    """How many `if`s under `body` stand in a branch of another; `within` whether `body` does already."""
+    count = 0
+    for node in body:
+        if isinstance(node, DEFS + (ast.ClassDef,)):
+            continue
+        forks = isinstance(node, ast.If)
+        under = _branches(node) if forks else [getattr(node, part, []) for part in moves.PARTS]
+        count += (forks and within) + sum(_nested(part, within or forks) for part in under)
+    return count
 
 
 def _forks(nodes):
@@ -180,7 +217,8 @@ def _of_function(node):
     args = node.args.posonlyargs + node.args.args
     said = node.body[0] if ast.get_docstring(node) is not None else None
     told = (said.end_lineno or said.lineno) - said.lineno + 1 if said else 0
-    return {'FN_PATHS': 1 + _forks(list(_inside(node))), 'FN_DEPTH': _depth(node.body),
+    return {'FN_PATHS': 1 + _forks(list(_inside(node))), 'FN_DEPTH': _depth(node.body), 'FN_NESTED': _nested(node.body),
+            'FN_MOVES': moves.in_python(node),
             'FN_LINES': (node.end_lineno or node.lineno) - node.lineno + 1 - told,
             'FN_PARAMS': len(args) - (bool(args) and args[0].arg in ('self', 'cls'))}
 
@@ -199,6 +237,18 @@ def of_python(text):
     return sorted(out, key=lambda row: row[1])
 
 
+def _form_opened(stack, row, line):
+    """A form opened: its place in the one round it counted, a row begun where it is the outermost."""
+    if stack:
+        head, _level, seen = stack[-1]
+        stack[-1][0], stack[-1][2] = head or '(', seen + 1
+        row[2]['FN_PATHS'] += head in LISP_CLAUSED and seen >= CLAUSES_FROM[head]
+    else:
+        row = ['', line, {'FN_PATHS': 1, 'FN_DEPTH': 0}]
+    stack.append(['', stack[-1][1] if stack else 0, 0])
+    return row
+
+
 def of_lisp(text):
     """[name, line, {rule: how much}] of each form a Lisp `text` defines at its top (its head opens on `def`): its paths
     and its levels, comments and strings aside."""
@@ -208,16 +258,9 @@ def of_lisp(text):
     for m in LISP.finditer(text):
         line, at, word = line + text.count('\n', at, m.start()), m.start(), m.group(0)
         if word == '(':
-            if stack:
-                head, _level, seen = stack[-1]
-                stack[-1][0], stack[-1][2] = head or '(', seen + 1
-                row[2]['FN_PATHS'] += head in LISP_CLAUSED and seen >= CLAUSES_FROM[head]
-            else:
-                row = ['', line, {'FN_PATHS': 1, 'FN_DEPTH': 0}]
-            stack.append(['', stack[-1][1] if stack else 0, 0])
+            row = _form_opened(stack, row, line)
         elif word == ')':
-            if stack and len(stack) == 1 and row[0]:
-                out.append(row)
+            out += [row] if len(stack) == 1 and row[0] else []
             stack = stack[:-1]
         elif stack and word[0] not in ';"' and not word.startswith('#|'):
             _lisp_word(stack, row, word.lower())
@@ -238,7 +281,8 @@ def _lisp_word(stack, row, word):
 
 
 #: Each rule's limit: what a function may hold of it.
-LIMITS = {'FN_PATHS': PATHS, 'FN_DEPTH': DEPTH, 'FN_LINES': power10.PAGE, 'FN_PARAMS': PARAMS, 'FN_LOOP': 0, 'FN_AOS': 0}
+LIMITS = {'FN_PATHS': PATHS, 'FN_DEPTH': DEPTH, 'FN_NESTED': 0, 'FN_MOVES': MOVES, 'FN_LINES': power10.PAGE, 'FN_PARAMS': PARAMS, 'FN_LOOP': 0,
+          'FN_AOS': 0}
 
 
 def read(path, text):
@@ -311,7 +355,7 @@ def _placed(tree, traced):
 def _read(refs):
     trees = [{p: b for p, b in blobs.listed(ref, ('.py', '.c', '.lisp'), '.').items() if owned(p)} for ref in refs]
     return [_placed(tree, traced) for tree, traced in zip(
-        blobs.read('measured', [__file__, power10.__file__], read, trees), hot_numpy.traced(refs))]
+        blobs.read('measured', [__file__, moves.__file__, power10.__file__], read, trees), hot_numpy.traced(refs))]
 
 
 def staged_hits():

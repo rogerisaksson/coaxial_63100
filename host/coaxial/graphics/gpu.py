@@ -278,14 +278,15 @@ class GpuCrew:
             if self.rasters is None:
                 raise RigError('the crew is closed')
             got = self.rasters.get(id(solid))
-            if got is None or got[0] is not solid:
-                if got is not None:
-                    got[1].close()
-                if len(self.rasters) >= SOLIDS_KEPT:
-                    for _solid, raster in self.rasters.values():
-                        raster.close()
-                    self.rasters.clear()
-                got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
+            if got is not None and got[0] is solid:
+                return got[1]
+            if got is not None:
+                got[1].close()
+            if len(self.rasters) >= SOLIDS_KEPT:
+                for _solid, raster in self.rasters.values():
+                    raster.close()
+                self.rasters.clear()
+            got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
             return got[1]
 
     def holds(self, solid):

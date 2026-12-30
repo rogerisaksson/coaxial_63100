@@ -117,9 +117,10 @@ class Report:
     def _taken(self, text):
         """One line of a step run by another python: a row, a head, what it leaves, or its program's words."""
         told = read(text)
+        if told is None and not text:
+            return
         if told is None:
-            if text:
-                print(text, flush=True)
+            print(text, flush=True)
         elif told[0] == HEAD:
             self.head(told[1])
         elif told[0] in (LEFT, LATER):

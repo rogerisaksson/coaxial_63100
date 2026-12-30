@@ -25,21 +25,24 @@ _HDR_U32 = struct.Struct('>I')
 _ALLOWED_CHARS = frozenset('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]')
 
 
+def _bracketed(raw, target):
+    """(host, its port's digits) of an IPv6 endpoint in brackets."""
+    end = raw.find(']')
+    if end <= 1:
+        raise ValueError('invalid IPv6 endpoint %r' % (target,))
+    host, rest = raw[1:end], raw[end + 1:]
+    if rest and not rest.startswith(':'):
+        raise ValueError('invalid port suffix in %r' % (target,))
+    return host, rest[1:] if rest else str(DEFAULT_PORT)
+
+
 def parse_endpoint(target: str) -> tuple[str, int]:
     """Parse `target` (`localhost`, `192.168.1.50`, `host:port`, `[::1]:port`) into `(host, port)`."""
     raw = str(target or '').strip()
     if not raw or any(ch not in _ALLOWED_CHARS for ch in raw):
         raise ValueError('invalid FuSta endpoint %r' % (target,))
     if raw.startswith('['):
-        end = raw.find(']')
-        if end <= 1:
-            raise ValueError('invalid IPv6 endpoint %r' % (target,))
-        host, rest = raw[1:end], raw[end + 1:]
-        if not rest:
-            return host, DEFAULT_PORT
-        if not rest.startswith(':'):
-            raise ValueError('invalid port suffix in %r' % (target,))
-        port_s = rest[1:]
+        host, port_s = _bracketed(raw, target)
     elif raw.count(':') == 1:
         host, port_s = raw.split(':', 1)
     elif raw.count(':') > 1:
@@ -115,17 +118,17 @@ def encode_frame(msg: dict) -> bytes:
 def _unpack_val(obj: Any, blobs: list[bytes]) -> Any:
     if isinstance(obj, list):
         return [_unpack_val(v, blobs) for v in obj]
-    if isinstance(obj, dict):
-        if '__t__' in obj and len(obj) == 1:
-            return tuple(_unpack_val(v, blobs) for v in obj['__t__'])
-        if '__f__' in obj and len(obj) == 1:
-            return float(obj['__f__'])
-        if '__nd__' in obj and len(obj) == 1:
-            import numpy as np
-            dtype_s, shape, idx = obj['__nd__']
-            return np.frombuffer(blobs[idx], dtype=np.dtype(dtype_s)).reshape(shape).copy()
-        return {k: _unpack_val(v, blobs) for k, v in obj.items()}
-    return obj
+    if not isinstance(obj, dict):
+        return obj
+    if '__t__' in obj and len(obj) == 1:
+        return tuple(_unpack_val(v, blobs) for v in obj['__t__'])
+    if '__f__' in obj and len(obj) == 1:
+        return float(obj['__f__'])
+    if '__nd__' in obj and len(obj) == 1:
+        import numpy as np
+        dtype_s, shape, idx = obj['__nd__']
+        return np.frombuffer(blobs[idx], dtype=np.dtype(dtype_s)).reshape(shape).copy()
+    return {k: _unpack_val(v, blobs) for k, v in obj.items()}
 
 
 def decode_payload(raw: bytes) -> Any:
@@ -216,11 +219,11 @@ class Reassembler:
         than the one gathered, or than the last handed out, is dropped: taken, a datagram late by a frame cost that
         frame and the newer one it took the place of."""
         held = self.pending
-        if held is None or seq != held[0]:
-            newest = self.last if held is None else held[0]
-            if newest is not None and not fusa.ingest_seq_py(newest, True, seq):
-                self.drops += 1
-                return None
+        fresh = held is None or seq != held[0]
+        newest = (self.last if held is None else held[0]) if fresh else None
+        if newest is not None and not fusa.ingest_seq_py(newest, True, seq):
+            self.drops += 1
+            return None
         if held is None or (seq, cnt) != held[:2]:
             held = self.pending = (seq, cnt, {})
         parts = held[2]

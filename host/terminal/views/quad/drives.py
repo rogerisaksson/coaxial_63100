@@ -90,10 +90,11 @@ def fallen(rotor, volts, dt):
 
 def rested(rotor, volts, dt):
     """A rotor on its pad a pass: at rest, or let run down to it."""
-    if rotor['run'] != REST:
-        fallen(rotor, volts, dt)
-        if abs(rotor['w']) <= STILL_RAD_S:
-            put(rotor)
+    if rotor['run'] == REST:
+        return
+    fallen(rotor, volts, dt)
+    if abs(rotor['w']) <= STILL_RAD_S:
+        put(rotor)
 
 
 def start_s(rotor):

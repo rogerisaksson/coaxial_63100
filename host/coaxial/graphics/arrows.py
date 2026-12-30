@@ -53,12 +53,13 @@ def pelvis_yaw(now, fallback=0.0):
     """Physical horizontal pelvis yaw (rad) from `now` dict or `(qw, qx, qy, qz)` quaternion."""
     hd = float(now.get('heading', fallback)) if isinstance(now, dict) else float(fallback)
     turn = now.get('turn') if isinstance(now, dict) else now
-    if turn is not None and len(turn) >= 4:
-        qw, qx, qy, qz = float(turn[0]), float(turn[1]), float(turn[2]), float(turn[3])
-        n2 = qw * qw + qx * qx + qy * qy + qz * qz
-        if n2 > 1e-12:
-            s = 2.0 / n2
-            return math.atan2(s * (qx * qz + qw * qy), 1.0 - s * (qx * qx + qy * qy))
+    if turn is None or len(turn) < 4:
+        return hd
+    qw, qx, qy, qz = float(turn[0]), float(turn[1]), float(turn[2]), float(turn[3])
+    n2 = qw * qw + qx * qx + qy * qy + qz * qz
+    if n2 > 1e-12:
+        s = 2.0 / n2
+        return math.atan2(s * (qx * qz + qw * qy), 1.0 - s * (qx * qx + qy * qy))
     return hd
 
 
@@ -328,10 +329,11 @@ def _asked(now, se2_st, intent, any_key):
     if any_key:
         return (se2_st or {}).get('setpoint') or (0.0, 0.0, 0.0)
     tw_cmd = now.get('twist')
-    if tw_cmd is not None:
-        twist = float(tw_cmd[0]), float(tw_cmd[1]), float(tw_cmd[2])
-        if math.hypot(twist[0], twist[1]) > STILL_MS or abs(twist[2]) > STILL_RAD_S:
-            return twist
+    if tw_cmd is None:
+        return GAIT_TWIST.get(intent, (0.0, 0.0, 0.0))
+    twist = float(tw_cmd[0]), float(tw_cmd[1]), float(tw_cmd[2])
+    if math.hypot(twist[0], twist[1]) > STILL_MS or abs(twist[2]) > STILL_RAD_S:
+        return twist
     return GAIT_TWIST.get(intent, (0.0, 0.0, 0.0))
 
 

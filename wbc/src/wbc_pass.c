@@ -9,6 +9,7 @@
 #include "board_joint_law.h"
 #include "board_units.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -94,6 +95,17 @@ static void drives_eso(wbc_drives_t *p, int i, double dt, double wo, double wo3,
   p->hold[i] = (p->over[i] != 0U) ? (p->wep_hold_s * ys) : npmax(0.0, (p->hold[i] * (1.0 - bleed)) - dt);
 }
 
+/** Joint `i`'s setpoint `q` as a hop holds it: a knee never past straight, the neck and the head in the hop's bounds. */
+static double hop_held(const wbc_drives_t *p, int i, double q)
+{
+  const bool knee = (i == p->knee[0]) || (i == p->knee[1]);
+  const bool necked = (p->cervical[0] >= 0) && (p->cervical[1] >= 0);
+  double     held = knee ? npmax(0.0, q) : q;
+
+  held = (necked && (i == p->cervical[0])) ? npclip(held, p->hop_neck_lo, p->hop_neck_hi) : held;
+  return (necked && (i == p->cervical[1])) ? npclip(held, -p->hop_head_lim, p->hop_head_lim) : held;
+}
+
 /** Propagate setpoint, feed-forward torque, and release clamp for joint `i`. */
 static void drives_setpoint(wbc_drives_t *p, int i, double dt, double ys, double leak, int in_hop, int wb,
                             double qpos, double qvel, double asked, double qa)
@@ -110,28 +122,14 @@ static void drives_setpoint(wbc_drives_t *p, int i, double dt, double ys, double
   p->ref_q[i] += (p->ref_v[i] * dt) + (leak * (qpos - p->ref_q[i]));
   if (in_hop != 0)
   {
-    if ((i == p->knee[0]) || (i == p->knee[1]))
-    {
-      p->ref_q[i] = npmax(0.0, p->ref_q[i]);
-    }
-    if ((p->cervical[0] >= 0) && (p->cervical[1] >= 0))
-    {
-      if (i == p->cervical[0])
-      {
-        p->ref_q[i] = npclip(p->ref_q[i], p->hop_neck_lo, p->hop_neck_hi);
-      }
-      if (i == p->cervical[1])
-      {
-        p->ref_q[i] = npclip(p->ref_q[i], -p->hop_head_lim, p->hop_head_lim);
-      }
-    }
+    p->ref_q[i] = hop_held(p, i, p->ref_q[i]);
   }
   else
   {
-    if (((p->ref_q[i] <= p->q_lo[i]) && (p->ref_v[i] < 0.0)) || ((p->ref_q[i] >= p->q_hi[i]) && (p->ref_v[i] > 0.0)))
-    {
-      p->ref_v[i] = 0.0;
-    }
+    const bool stopped = ((p->ref_q[i] <= p->q_lo[i]) && (p->ref_v[i] < 0.0))
+                         || ((p->ref_q[i] >= p->q_hi[i]) && (p->ref_v[i] > 0.0));
+
+    p->ref_v[i] = stopped ? 0.0 : p->ref_v[i];
     p->ref_q[i] = npclip(p->ref_q[i], p->q_lo[i], p->q_hi[i]);
   }
   /* less its inertia's share of what the jerk's clip cut: its observer, told the clipped ask,

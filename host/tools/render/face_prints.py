@@ -252,6 +252,19 @@ def build_all(out_dir, printer='corexy_256', jobs=None, shaped=None, hardware=No
     return summary
 
 
+def _converged(args):
+    """The face converged on the pictures told, its tuning, hull and contours baked into the source."""
+    from tools.render import face_contours as fcon, face_converge, face_hull as fhull
+    conv_res, hist = face_converge.converge(args.ref_dir, os.path.join(args.out_dir, 'deltas'), args.rounds, args.jobs)
+    bake_tuning_into_source(conv_res['tuning'])
+    fhull.bake_hull_into_source(conv_res['hull'])
+    if conv_res.get('loops'):
+        fcon.bake_contours_into_source(conv_res['loops'], conv_res.get('holes'))
+    fin_s = hist[-1]['summary']
+    print(f'[converged] stages={len(hist) - 1} view_match={fin_s["mean_view_match"] * 100:.4f}% '
+          f'panel_match={fin_s["mean_panel_match"] * 100:.4f}% obj={fin_s["objective"]:.5f}')
+
+
 def main(argv=None):
     """Run automated full-res convergence loop then generate all panel STLs, assembly and FDM plates."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -266,15 +279,7 @@ def main(argv=None):
 
     os.environ.setdefault(ROBOT_VAR, fcal.HEAD_BUILD)
     if args.converge and args.ref_dir:
-        from tools.render import face_contours as fcon, face_converge, face_hull as fhull
-        conv_res, hist = face_converge.converge(args.ref_dir, os.path.join(args.out_dir, 'deltas'), args.rounds, args.jobs)
-        bake_tuning_into_source(conv_res['tuning'])
-        fhull.bake_hull_into_source(conv_res['hull'])
-        if conv_res.get('loops'):
-            fcon.bake_contours_into_source(conv_res['loops'], conv_res.get('holes'))
-        fin_s = hist[-1]['summary']
-        print(f'[converged] stages={len(hist) - 1} view_match={fin_s["mean_view_match"] * 100:.4f}% '
-              f'panel_match={fin_s["mean_panel_match"] * 100:.4f}% obj={fin_s["objective"]:.5f}')
+        _converged(args)
 
     chk = face_built.checked()
     if not chk['ok']:

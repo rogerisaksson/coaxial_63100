@@ -13,7 +13,7 @@ import ctypes
 import math
 
 from machine.body import drives, peripherals
-from tools.cores import native, sil_plane
+from tools.cores import native, native_library, sil_plane
 from tools.cores.native_board import SEED
 
 _BUS = peripherals.bus()
@@ -91,7 +91,7 @@ def serve(name, nodes, buses, k, unit, flags, joint_idx, *, joint, vdc, go, done
     `done` each - a tick, or laid anew on its shaft (RESET) -, gone at STOP or once its world is
     (`sil_plane.orphaned`)."""
     plane = sil_plane.Plane(nodes, buses, name)
-    board_path, _ = native.libraries()
+    board_path, _ = native_library.libraries()
     lib = bound(ctypes.CDLL(board_path))
     plane.armed[k] = 1 if arm(lib, unit, flags, joint_idx, joint, vdc, native.afe_values()) == 0 else -1
     plane.clock[k] = lib.native_seconds()

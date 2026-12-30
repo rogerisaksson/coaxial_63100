@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """What the robot's things afford it, told anew in C as a look moves them, beside its numpy twins. The C is
-`tools.cores.afford` (wbc_afford.c), the twins `furniture.near_twin` and `affordance.covers`: looks drawn with rows crept, turned, renamed or
-left, each row's nearness bit for bit; boxes' tops drawn under things of every height and turn, each top's clear area
-bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
+`tools.cores.afford` (wbc_afford.c), the twins `furniture_boxes.near_twin` and `affordance.covers`: looks drawn with
+rows crept, turned, renamed or left, each row's nearness bit for bit; boxes' tops drawn under things of every height
+and turn, each top's clear area bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
 turn; a look's time beside numpy's. The robot's squint's tiles matched and followed (`vision_squint.c`) beside
 `squint`'s twins, bit for bit; a look's kept pixels gathered off its lattice (`vision_voxel.c`) beside `sight`'s twin; a map's tops
 (`vision_tops.c`) beside `tops`' twin."""
@@ -56,7 +56,7 @@ def test_a_looks_rows_told_anew_in_c_as_in_numpy(report, _c):
     """Rows of a look drawn and the next look's crept by a hair, moved a cell, renamed or left: whether each is told
     anew, C's and the twin's alike."""
     from machine.eyes.voxels import CELL_M
-    from machine.way import affordance, furniture
+    from machine.way import affordance, furniture_boxes
     from tools.cores import afford
     rng = np.random.default_rng(SEED)
     apart, rows, moved_draws = 0, 0, 0
@@ -71,7 +71,7 @@ def test_a_looks_rows_told_anew_in_c_as_in_numpy(report, _c):
                 now[2][k] = _turn(rng).ravel()
         told = rng.random(n) < (0.05 if draw % 5 == 0 else 0.0)
         got, twin = (afford.near(now, was, told, CELL_M, affordance.ROOT2),
-                     furniture.near_twin(now, was, told, CELL_M, affordance.ROOT2))
+                     furniture_boxes.near_twin(now, was, told, CELL_M, affordance.ROOT2))
         apart += got.shape != twin.shape or bool((got != twin).any())
         rows, moved_draws = rows + n, moved_draws + bool(twin.any())
     report.check('%d looks of %d rows, %d of them moving: each row told anew in C as in numpy' % (DRAWS, rows, moved_draws),
@@ -115,7 +115,7 @@ def test_the_lodges_things_told_in_c_as_in_numpy(report, _c):
     from machine.eyes.voxels import CELL_M
     from machine.process import worker
     from machine.world import physics
-    from machine.way import affordance, furniture
+    from machine.way import affordance, furniture_boxes
     from tools.cores import afford
     was = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = 1.0, 0.0
@@ -124,7 +124,7 @@ def test_the_lodges_things_told_in_c_as_in_numpy(report, _c):
         g = s['g']
         while g['t'] < 0.1:
             worker.stepped(s)
-        boxes = furniture.boxes_at(g['things'], range(len(g['things'])))
+        boxes = furniture_boxes.boxes_at(g['things'], range(len(g['things'])))
     finally:
         physics.ROOM, physics.SIGHT = was
     apart = sum(np.float64(a).tobytes() != np.float64(b).tobytes()
@@ -136,10 +136,10 @@ def test_the_lodges_things_told_in_c_as_in_numpy(report, _c):
         now = [a.copy() for a in rows]
         now[0][k] += (1e-4, 0.0, -1e-4)
         got, twin = (afford.near(now, rows, told, CELL_M, affordance.ROOT2),
-                     furniture.near_twin(now, rows, told, CELL_M, affordance.ROOT2))
+                     furniture_boxes.near_twin(now, rows, told, CELL_M, affordance.ROOT2))
         crept += bool((got != twin).any())
     pace = []
-    for fn in (afford.near, furniture.near_twin):
+    for fn in (afford.near, furniture_boxes.near_twin):
         t0 = time.perf_counter()
         for _ in range(200):
             fn(now, rows, told, CELL_M, affordance.ROOT2)
@@ -184,17 +184,17 @@ def test_a_bridged_surface_split_in_c_as_in_numpy(report, _c):
 
 def test_a_looks_lattice_gathered_in_c_as_in_numpy(report, _c):
     """Pictures drawn kept here and there, of sizes a stride divides and does not: the kept pixels on every stride's
-    rows and columns (`vision.lattice`, `vision_voxel.c`) `sight._lattice_twin`'s - rows, columns, disparities and
+    rows and columns (`vision_regions.lattice`, `vision_voxel.c`) `sight_eyes._lattice_twin`'s - rows, columns, disparities and
     colours, bit for bit -, all kept and none kept among them."""
-    from machine.eyes import sight
-    from tools.cores import vision
+    from machine.eyes import sight_eyes
+    from tools.cores import vision_regions
     rng = np.random.default_rng(SEED + 4)
     apart, told = 0, 0
     for draw in range(SURFACES):
         shape, every = tuple(int(v) for v in rng.integers(1, 70, 2)), int(rng.integers(1, 6))
         kept = rng.random(shape) < (0.0, 0.5, 1.0)[draw % 3]
         disp, rgb = rng.random(shape) * 70.0, rng.integers(0, 256, shape + (3,)).astype(np.uint8)
-        got, twin = vision.lattice(kept, disp, rgb, every), sight._lattice_twin(kept, disp, rgb, every)
+        got, twin = vision_regions.lattice(kept, disp, rgb, every), sight_eyes._lattice_twin(kept, disp, rgb, every)
         apart += got is None or not _same(got, twin)
         told += len(twin[0])
     report.check('%d pictures: each kept pixel of the lattice C\'s as numpy\'s, %d of them' % (SURFACES, told),
@@ -203,11 +203,11 @@ def test_a_looks_lattice_gathered_in_c_as_in_numpy(report, _c):
 
 def test_a_maps_tops_told_in_c_as_in_numpy(report, _c):
     """Maps drawn - voxels occupied in stacks and slabs, points in some and none in others, level and scattered,
-    seen through above here and there -, small ones and one the room's size: the tops `vision.topped`
+    seen through above here and there -, small ones and one the room's size: the tops `vision_regions.topped`
     (`vision_tops.c`) tells `tops.topped_twin`'s, voxel for voxel; tops grown through level neighbours in
     some of them (more tops than with no spread counted level); the room's map's time beside numpy's."""
     from machine.eyes import tops, voxels
-    from tools.cores import vision
+    from tools.cores import vision_regions
     rng = np.random.default_rng(SEED + 5)
     apart, told, grew, pace = 0, 0, 0, (0.0, 0.0)
     for draw in range(SURFACES):
@@ -221,10 +221,10 @@ def test_a_maps_tops_told_in_c_as_in_numpy(report, _c):
         moments[..., 0], moments[..., 5], moments[..., 6] = count, count * mean, count * (mean * mean + sd * sd)
         free = (rng.integers(0, 3, shape) * (rng.random(shape) < 0.8)).astype(np.int32)
         lim = (0.5 * voxels.CELL_M, voxels.CELL_M / math.sqrt(12.0))
-        t_c, got = _paced(lambda: vision.topped(occ, moments, free, lim))
+        t_c, got = _paced(lambda: vision_regions.topped(occ, moments, free, lim))
         t_n, twin = _paced(lambda: tops.topped_twin(occ, moments, free, voxels.CELL_M))
         apart += got is None or got.dtype != twin.dtype or not np.array_equal(got, twin)
-        bare = vision.topped(occ, moments, free, (lim[0], 0.0))
+        bare = vision_regions.topped(occ, moments, free, (lim[0], 0.0))
         told, grew = told + int(twin.sum()), grew + int(bare is not None and int(bare.sum()) < int(twin.sum()))
         pace = (t_c, t_n) if room else pace
     report.check('%d maps: each top C\'s as numpy\'s, %d tops among them, grown through level neighbours in %d maps '

@@ -66,6 +66,8 @@ void vs_box_i64(const int64_t *restrict src, int64_t *restrict dst, int64_t *res
   }
 }
 
+/* A disparity no pixel may take: its cost, no number. */
+#define VS_NO_COST 255U
 #define VS_CENSUS_TILE 256
 
 static inline void vs_census_clamp(const int64_t *restrict rrow, int32_t width, int32_t xb, int32_t dx,
@@ -180,7 +182,7 @@ static inline void vs_sgm_step_u8(const uint8_t *restrict c_row, const float *re
   for (int32_t d = 0; d < d_stride; d++)
   {
     const uint8_t cu = c_row[d];
-    const float   c = (cu == 255U) ? INFINITY : (float)cu;
+    const float   c = (cu == VS_NO_COST) ? INFINITY : (float)cu;
     const float   p0 = p_pad[d + 1];
     const float   dn = p_pad[d] + p1;
     const float   up = p_pad[d + 2] + p1;
@@ -266,7 +268,7 @@ void vs_cost_task(void *raw, int32_t tid, int32_t nt)
       }
       for (int32_t d = d_lim; d < d_stride; d++)
       {
-        crow[d] = 255U;
+        crow[d] = VS_NO_COST;
       }
     }
   }
@@ -292,7 +294,7 @@ void vs_horiz_task(void *raw, int32_t tid, int32_t nt)
       for (int32_t d = 0; d < c->d_stride; d++)
       {
         const uint8_t cu = c->cost_u8[b0 + (size_t)d];
-        const float   cv = (cu == 255U) ? INFINITY : (float)cu;
+        const float   cv = (cu == VS_NO_COST) ? INFINITY : (float)cu;
         prev[d + 1] = cv;
         c->total_hwd[b0 + (size_t)d] += cv;
       }
@@ -340,7 +342,7 @@ static inline void vs_chain_opened(const vs_sgm_ctx_t *c, size_t base, float *sl
   for (int32_t d = 0; d < c->d_stride; d++)
   {
     const uint8_t cu = c->cost_u8[base + (size_t)d];
-    const float   cv = (cu == 255U) ? INFINITY : (float)cu;
+    const float   cv = (cu == VS_NO_COST) ? INFINITY : (float)cu;
     slot[d + 1] = cv;
     c->total_hwd[base + (size_t)d] += cv;
   }
@@ -360,30 +362,31 @@ void vs_chain_task(void *raw, int32_t tid, int32_t nt)
   float              *chains = &c->wave_buf[(size_t)ca * pad_w];
   float               next_pad[VS_MAX_D_STRIDE + 2] = {0};
 
-  if ((ca < cb) && (c->d_count > 0) && (c->d_stride >= c->d_count) && (c->d_stride <= VS_MAX_D_STRIDE))
+  /* no row where the task has no chain, or the volume is not as this pass strides it */
+  const int32_t rows = ((ca < cb) && (c->d_count > 0) && (c->d_stride >= c->d_count) && (c->d_stride <= VS_MAX_D_STRIDE))
+                       ? c->height : 0;
+
+  for (int32_t step = 0; step < rows; step++)
   {
-    for (int32_t step = 0; step < c->height; step++)
+    const int32_t y = (c->dy > 0) ? step : (c->height - 1 - step);
+    const size_t  rbase = (size_t)y * (size_t)c->width;
+    const int32_t xa = vs_chain_edge(c, ca, step);
+    const int32_t xb = vs_chain_edge(c, cb, step);
+    for (int32_t x = xa; x < xb; x++)
     {
-      const int32_t y = (c->dy > 0) ? step : (c->height - 1 - step);
-      const size_t  rbase = (size_t)y * (size_t)c->width;
-      const int32_t xa = vs_chain_edge(c, ca, step);
-      const int32_t xb = vs_chain_edge(c, cb, step);
-      for (int32_t x = xa; x < xb; x++)
+      const int32_t cid = (c->dx == 0) ? x : ((c->dx > 0) ? (x - step + (c->height - 1)) : (x + step));
+      const int32_t chain = cid - ca;
+      float        *slot = &chains[(size_t)chain * pad_w];
+      const size_t  base = (rbase + (size_t)x) * (size_t)c->d_stride;
+      const int32_t px = x - c->dx;
+      if ((step == 0) || (px < 0) || (px >= c->width))
       {
-        const int32_t cid = (c->dx == 0) ? x : ((c->dx > 0) ? (x - step + (c->height - 1)) : (x + step));
-        const int32_t chain = cid - ca;
-        float        *slot = &chains[(size_t)chain * pad_w];
-        const size_t  base = (rbase + (size_t)x) * (size_t)c->d_stride;
-        const int32_t px = x - c->dx;
-        if ((step == 0) || (px < 0) || (px >= c->width))
-        {
-          vs_chain_opened(c, base, slot);
-        }
-        else
-        {
-          vs_sgm_step_u8(&c->cost_u8[base], slot, next_pad, &c->total_hwd[base], c->d_count, c->d_stride, c->p1, c->p2);
-          (void)memcpy(slot, next_pad, pad_w * sizeof(float));
-        }
+        vs_chain_opened(c, base, slot);
+      }
+      else
+      {
+        vs_sgm_step_u8(&c->cost_u8[base], slot, next_pad, &c->total_hwd[base], c->d_count, c->d_stride, c->p1, c->p2);
+        (void)memcpy(slot, next_pad, pad_w * sizeof(float));
       }
     }
   }
@@ -417,19 +420,14 @@ static inline float vs_select_second(const float *trow, int32_t d_count, int32_t
   float sec = INFINITY;
   for (int32_t d = 0; d < d_count; d++)
   {
-    if (((d - b) > 2) || ((b - d) > 2))
+    const float v = (((d - b) > 2) || ((b - d) > 2)) ? trow[d] : INFINITY;   /* near the best: none */
+
+    if (v != v)
     {
-      const float v = trow[d];
-      if (v != v)
-      {
-        sec = v;
-        break;
-      }
-      if (v < sec)
-      {
-        sec = v;
-      }
+      sec = v;
+      break;
     }
+    sec = (v < sec) ? v : sec;
   }
   return sec;
 }
@@ -546,6 +544,56 @@ static void vs_window_slide(const vs_sgm_ctx_t *c, int32_t d, int32_t wd, int32_
   }
 }
 
+/* The rows `ya` to `yb` selected, then their window's costs at the disparities any of them took. */
+static void vs_select_window_rows(int32_t ya, int32_t yb, const vs_sgm_ctx_t *c, int32_t min_b_was, int32_t max_b_was,
+                                  float inf, int32_t tid)
+{
+  int32_t min_b = min_b_was;
+  int32_t max_b = max_b_was;
+
+  for (int32_t y = ya; y < yb; y++)
+  {
+    const size_t rbase = (size_t)y * (size_t)c->width;
+    for (int32_t x = 0; x < c->width; x++)
+    {
+      const size_t  i = rbase + (size_t)x;
+      const float  *trow = &c->total_hwd[i * (size_t)c->d_stride];
+      const int32_t b = vs_select_best(trow, c->d_count);
+      min_b = (b < min_b) ? b : min_b;
+      max_b = (b > max_b) ? b : max_b;
+      c->best_out[i] = (int64_t)b;
+      c->tbest_out[i] = trow[b];
+      c->second_out[i] = vs_select_second(trow, c->d_count, b);
+      c->c0_out[i] = inf;
+      c->lo_out[i] = inf;
+      c->hi_out[i] = inf;
+      c->seen_out[i] = vs_select_seen(c, rbase, x);
+    }
+  }
+  const int32_t ring_rows = (2 * c->rad) + 2;
+  int64_t      *ring_buf = &c->ring_all[(size_t)tid * (size_t)ring_rows * (size_t)c->width];
+  int64_t      *vsum_buf = &c->vsum_all[(size_t)tid * (size_t)c->width];
+  const int32_t d_first = (min_b > 1) ? (min_b - 1) : 0;
+  const int32_t d_last = ((max_b + 1) < c->d_count) ? (max_b + 1) : (c->d_count - 1);
+  for (int32_t d = d_first; d <= d_last; d++)
+  {
+    const int32_t wd = c->width - d;
+    if (wd <= 0)
+    {
+      continue;
+    }
+    vs_window_open(c, d, wd, ya, ring_rows, ring_buf, vsum_buf);
+    for (int32_t y = ya; y < yb; y++)
+    {
+      vs_window_take(c, d, wd, (size_t)y * (size_t)c->width, vsum_buf);
+      if ((y + 1) < yb)
+      {
+        vs_window_slide(c, d, wd, y, ring_rows, ring_buf, vsum_buf);
+      }
+    }
+  }
+}
+
 void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
 {
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
@@ -556,46 +604,6 @@ void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
   int32_t             max_b = -1;
   if (ya < yb)
   {
-    for (int32_t y = ya; y < yb; y++)
-    {
-      const size_t rbase = (size_t)y * (size_t)c->width;
-      for (int32_t x = 0; x < c->width; x++)
-      {
-        const size_t  i = rbase + (size_t)x;
-        const float  *trow = &c->total_hwd[i * (size_t)c->d_stride];
-        const int32_t b = vs_select_best(trow, c->d_count);
-        min_b = (b < min_b) ? b : min_b;
-        max_b = (b > max_b) ? b : max_b;
-        c->best_out[i] = (int64_t)b;
-        c->tbest_out[i] = trow[b];
-        c->second_out[i] = vs_select_second(trow, c->d_count, b);
-        c->c0_out[i] = inf;
-        c->lo_out[i] = inf;
-        c->hi_out[i] = inf;
-        c->seen_out[i] = vs_select_seen(c, rbase, x);
-      }
-    }
-    const int32_t ring_rows = (2 * c->rad) + 2;
-    int64_t      *ring_buf = &c->ring_all[(size_t)tid * (size_t)ring_rows * (size_t)c->width];
-    int64_t      *vsum_buf = &c->vsum_all[(size_t)tid * (size_t)c->width];
-    const int32_t d_first = (min_b > 1) ? (min_b - 1) : 0;
-    const int32_t d_last = ((max_b + 1) < c->d_count) ? (max_b + 1) : (c->d_count - 1);
-    for (int32_t d = d_first; d <= d_last; d++)
-    {
-      const int32_t wd = c->width - d;
-      if (wd <= 0)
-      {
-        continue;
-      }
-      vs_window_open(c, d, wd, ya, ring_rows, ring_buf, vsum_buf);
-      for (int32_t y = ya; y < yb; y++)
-      {
-        vs_window_take(c, d, wd, (size_t)y * (size_t)c->width, vsum_buf);
-        if ((y + 1) < yb)
-        {
-          vs_window_slide(c, d, wd, y, ring_rows, ring_buf, vsum_buf);
-        }
-      }
-    }
+    vs_select_window_rows(ya, yb, c, min_b, max_b, inf, tid);
   }
 }

@@ -2,6 +2,7 @@
 #include "wbc.h"
 #include "wbc_solve.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -105,7 +106,7 @@ void wbc_wrench_init(wbc_wrench_t *w)
       }
     }
     /* an arm's first drive, off the trunk: held where it is asked, none of the arm's own */
-    w->stilled[i] = w->armed[i] * (double)(wbc_parent[arm] == wbc_trunk);
+    w->stilled[i] = w->armed[i] * ((wbc_parent[arm] == wbc_trunk) ? 1.0 : 0.0);
     w->armed[i] = w->armed[i] - w->stilled[i];
   }
   for (int link = 1; link < WBC_LINKS; link++)
@@ -408,6 +409,31 @@ static double clip_val(double x, double lo, double hi)
   return (x < lo) ? lo : ((x > hi) ? hi : x);
 }
 
+/** The step along `f1 + a * df`, no longer than `out`, where it meets `muk`'s round cone. */
+static double cone_met(const double f1[3], const double df[3], double muk, double out)
+{
+  const double df1m = muk * df[1];
+  const double f11m = muk * f1[1];
+  const double qa = ((df[0] * df[0]) + (df[2] * df[2])) - (df1m * df1m);
+  const double qb = 2.0 * (((f1[0] * df[0]) + (f1[2] * df[2])) - (((muk * muk) * f1[1]) * df[1]));
+  const double qc_raw = ((f1[0] * f1[0]) + (f1[2] * f1[2])) - (f11m * f11m);
+  const double qc = (qc_raw > 0.0) ? qc_raw : 0.0;
+  double       met;
+
+  if (fabs(qa) <= 1e-15)
+  {
+    met = (qb > 1e-15) ? clip_val(qc / qb, 0.0, out) : out;
+  }
+  else
+  {
+    const double disc = (qb * qb) + ((4.0 * qa) * qc);
+    const double root = sqrt((disc > 0.0) ? disc : 0.0);
+
+    met = clip_val((qa > 0.0) ? (((-qb) + root) / (2.0 * qa)) : (((-qb) - root) / (2.0 * qa)), 0.0, out);
+  }
+  return met;
+}
+
 /** Largest ray step `<= alpha` keeping `f1 + a * df` pressing and inside `muk`'s round cone. */
 static double cone_sole_alpha(const double f1[3], const double df[3], double muk, double alpha)
 {
@@ -430,25 +456,7 @@ static double cone_sole_alpha(const double f1[3], const double df[3], double muk
   mf_e = muk * fy_e;
   if (((fe[0] * fe[0]) + (fe[2] * fe[2])) > ((mf_e * mf_e) + 1e-12))
   {
-    const double df1m = muk * df[1];
-    const double f11m = muk * f1[1];
-    const double qa = ((df[0] * df[0]) + (df[2] * df[2])) - (df1m * df1m);
-    const double qb = 2.0 * (((f1[0] * df[0]) + (f1[2] * df[2])) - (((muk * muk) * f1[1]) * df[1]));
-    const double qc_raw = ((f1[0] * f1[0]) + (f1[2] * f1[2])) - (f11m * f11m);
-    const double qc = (qc_raw > 0.0) ? qc_raw : 0.0;
-
-    if (fabs(qa) <= 1e-15)
-    {
-      out = (qb > 1e-15) ? clip_val(qc / qb, 0.0, out) : out;
-    }
-    else
-    {
-      const double disc = (qb * qb) + ((4.0 * qa) * qc);
-      const double root = sqrt((disc > 0.0) ? disc : 0.0);
-      const double r = (qa > 0.0) ? (((-qb) + root) / (2.0 * qa)) : (((-qb) - root) / (2.0 * qa));
-
-      out = clip_val(r, 0.0, out);
-    }
+    out = cone_met(f1, df, muk, out);
   }
   return clip_val(out, 0.0, 1.0);
 }
@@ -467,34 +475,47 @@ double wbc_cone_alpha(const wbc_ask_t *ask, const double stance[2], const double
   return alpha;
 }
 
+void wbc_cone_drawn(const double stance[2], double alpha, const double u1[NU], double at[NU])
+{
+  const int soles = (alpha < 1.0) ? 2 : 0;
+
+  for (int k = 0; k < soles; k++)
+  {
+    for (int i = 0; i < 3; i++)
+    {
+      const int idx = (6 * k) + 3 + i;
+
+      at[idx] = (stance[k] > 0.0) ? (u1[idx] + (alpha * (at[idx] - u1[idx]))) : at[idx];
+    }
+  }
+}
+
 /** Clip one standing sole's moment into its room at its push, forces untouched. */
 static void cone_sole_moment(const double r[9], const double room[2], double e, double mu, double on, double uk[6])
 {
-  if (on > 0.0)
-  {
-    const double fy = (uk[4] > 0.0) ? uk[4] : 0.0;
-    const double c0 = room[1] * fy;
-    const double c1 = (mu * YAW_M) * fy;
-    const double c2 = room[0] * fy;
-    const double lo0 = (-c0) * (1.0 - (2.0 * ((e < 0.0) ? (-e) : 0.0)));
-    const double hi0 = c0 * (1.0 - (2.0 * ((e > 0.0) ? e : 0.0)));
-    double       ml[3];
-    double       mc[3];
+  const double fy = (uk[4] > 0.0) ? uk[4] : 0.0;
+  const double c0 = room[1] * fy;
+  const double c1 = (mu * YAW_M) * fy;
+  const double c2 = room[0] * fy;
+  const double lo0 = (-c0) * (1.0 - (2.0 * ((e < 0.0) ? (-e) : 0.0)));
+  const double hi0 = c0 * (1.0 - (2.0 * ((e > 0.0) ? e : 0.0)));
+  double       ml[3];
+  double       mc[3];
+  bool         past;
 
-    for (int i = 0; i < 3; i++)
-    {
-      ml[i] = ((r[i] * uk[0]) + (r[3 + i] * uk[1])) + (r[6 + i] * uk[2]);
-    }
-    mc[0] = clip_val(ml[0], lo0, hi0);
-    mc[1] = clip_val(ml[1], -c1, c1);
-    mc[2] = clip_val(ml[2], -c2, c2);
-    if ((fabs(mc[0] - ml[0]) > 1e-12) || (fabs(mc[1] - ml[1]) > 1e-12) || (fabs(mc[2] - ml[2]) > 1e-12))
-    {
-      for (int i = 0; i < 3; i++)
-      {
-        uk[i] = ((r[3 * i] * mc[0]) + (r[(3 * i) + 1] * mc[1])) + (r[(3 * i) + 2] * mc[2]);
-      }
-    }
+  for (int i = 0; i < 3; i++)
+  {
+    ml[i] = ((r[i] * uk[0]) + (r[3 + i] * uk[1])) + (r[6 + i] * uk[2]);
+  }
+  mc[0] = clip_val(ml[0], lo0, hi0);
+  mc[1] = clip_val(ml[1], -c1, c1);
+  mc[2] = clip_val(ml[2], -c2, c2);
+  past = (fabs(mc[0] - ml[0]) > 1e-12) || (fabs(mc[1] - ml[1]) > 1e-12) || (fabs(mc[2] - ml[2]) > 1e-12);
+  const int turned = ((on > 0.0) && past) ? 3 : 0;
+
+  for (int i = 0; i < turned; i++)
+  {
+    uk[i] = ((r[3 * i] * mc[0]) + (r[(3 * i) + 1] * mc[1])) + (r[(3 * i) + 2] * mc[2]);
   }
 }
 

@@ -11,7 +11,7 @@ from coaxial.errors import RigError
 from machine.rig import rtu
 from machine.rig.parts import PI
 import walked_image_kit as imaged
-from tools.cores import native, native_board, sil_master
+from tools.cores import native, native_board, native_library, sil_master
 from walked_kit import Machine, walked
 
 #: A request's answer is looked for a pass at a time, us, this many passes; the console's port; how long a word is let work, s.
@@ -181,7 +181,7 @@ class BoardC(Machine):
 
     def __init__(self):
         """The board powered on, its chain charged, a pair's current told its joint and its loop wired to ask one."""
-        self.lib = native._copy(native.libraries()[0])
+        self.lib = native_library.copied(native_library.libraries()[0])
         native_board.Board(self.lib, native.afe_values(), 1)
         self.lib.Board_DriveWep.restype = ctypes.c_float
         self.board = b = Board(Wire(self.lib))
@@ -219,7 +219,7 @@ class BoardC(Machine):
         self.image.load(kept)
 
     def close(self):
-        native.unload(self.lib)
+        native_library.unload(self.lib)
 
 
 #: What the joint is told of the board's words, and its own two.

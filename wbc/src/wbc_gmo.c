@@ -10,6 +10,10 @@
 #include <string.h>
 
 #define NF WBC_GMO_F
+/** A push's state in the split (`pushes`): out of its set, felt or gated, PUSH_IN more while in it. */
+#define PUSH_FELT  0
+#define PUSH_GATED 1
+#define PUSH_IN    2
 #define NH (WBC_N - 6)
 /* The observer's struct on its 64-byte lines and its indices as laid: held in wbc_gmo_laid.c. */
 
@@ -89,14 +93,52 @@ static void accelerations(const wbc_gmo_t *o, const wbc_frame_t *base, const dou
   out[5] = own[2] - ((u[0] * u[4]) - (u[1] * u[3]));
 }
 
-/** The push of the `m` that joins the set this round (`pushes`), -1 none: of those out of it (`set`) whose
-    gradient, lessened by the pushing ones (`on`), passes rounding, the steepest felt, else the steepest gated. */
-static int joining(wbc_gmo_t *restrict o, int m, const int *set, const int *gate, const double *g, const double *f,
-                   int *on, double most)
+/** The first steepest of the `m` pushes in state `of` (`pushes`), -1 where no gradient of theirs passes `tol`: a
+    lane's own first in each of WBC_GMO_LANES at once, then the first of the lanes' steepest. */
+static int steepest(const double *restrict w, const int *restrict state, int m, int of, double tol)
 {
-  int free_ = -1;
-  int held = -1;
-  int pushing = 0;
+  double  top[WBC_GMO_LANES];
+  int64_t at[WBC_GMO_LANES];
+  double  most = tol;
+  int64_t first = INT64_MAX;
+
+  for (int j = 0; j < WBC_GMO_LANES; j++)
+  {
+    top[j] = tol;
+    at[j] = -1;
+  }
+  for (int x0 = 0; x0 < m; x0 += WBC_GMO_LANES)
+  {
+    for (int j = 0; j < WBC_GMO_LANES; j++)
+    {
+      const double wx = w[x0 + j];
+      const bool   won = (state[x0 + j] == of) & (wx > top[j]);
+
+      top[j] = won ? wx : top[j];
+      at[j] = won ? ((int64_t)x0 + j) : at[j];
+    }
+  }
+  for (int j = 0; j < WBC_GMO_LANES; j++)
+  {
+    most = (top[j] > most) ? top[j] : most;
+  }
+  for (int j = 0; j < WBC_GMO_LANES; j++)
+  {
+    const int64_t own_at = at[j];
+    const bool    won = (top[j] >= most) & (own_at < first);
+
+    first = won ? own_at : first;
+  }
+  return (int)first;
+}
+
+/** The push of the `m` that joins the set this round (`pushes`), -1 none: of those out of it (`state`) whose
+    gradient, lessened by the pushing ones (`on`), passes rounding, the steepest felt, else the steepest gated. */
+static int joining(wbc_gmo_t *restrict o, int m, const int *state, const double *g, const double *f, int *on,
+                   double most)
+{
+  const double tol = (DBL_EPSILON * (double)NF) * most;
+  int          pushing = 0;
 
   for (int y = 0; y < m; y++)
   {
@@ -104,28 +146,15 @@ static int joining(wbc_gmo_t *restrict o, int m, const int *set, const int *gate
     pushing += (f[y] != 0.0) ? 1 : 0;
   }
   wbc_gmo_lessened(o, m, pushing, on, g, f);
-  const double tol = (DBL_EPSILON * (double)NF) * most;
-  double       free_w = 0.0;
-  double       held_w = 0.0;
 
-  for (int x = 0; x < m; x++)
-  {
-    const double wx = o->w[x];
-    const int    fits = ((set[x] == 0) && (wx > tol)) ? 1 : 0;
-    const int    freed = ((fits != 0) && (gate[x] == 0) && ((free_ < 0) || (wx > free_w))) ? 1 : 0;
-    const int    kept = ((fits != 0) && (gate[x] != 0) && ((held < 0) || (wx > held_w))) ? 1 : 0;
+  const int felt = steepest(o->w, state, m, PUSH_FELT, tol);
 
-    free_ = (freed != 0) ? x : free_;
-    free_w = (freed != 0) ? wx : free_w;
-    held = (kept != 0) ? x : held;
-    held_w = (kept != 0) ? wx : held_w;
-  }
-  return (free_ >= 0) ? free_ : held;
+  return (felt >= 0) ? felt : steepest(o->w, state, m, PUSH_GATED, tol);
 }
 
-/** Collect weighed rows, build working gate flags, zero primal/dual arrays, and gather `o->ag`. */
+/** Collect weighed rows, lay each push's state, zero primal/dual arrays, and gather `o->ag`. */
 static int pushes_rows(wbc_gmo_t *restrict o, const double *restrict weight, int same_h, int m, int *restrict rows,
-                       int *restrict gate, double *restrict g, double *restrict f, int *restrict set)
+                       int *restrict state, double *restrict g, double *restrict f)
 {
   int gated[NF];
   int weighed = 0;
@@ -141,19 +170,19 @@ static int pushes_rows(wbc_gmo_t *restrict o, const double *restrict weight, int
   {
     for (int e = 0; e < o->edges[p]; e++)
     {
-      gated[o->col[p] + e] = ((o->gated[p] != 0) || (o->speed[p] > o->still)) ? 1 : 0;
+      gated[o->col[p] + e] = ((o->gated[p] != 0) || (o->speed[p] > o->still)) ? PUSH_GATED : PUSH_FELT;
     }
   }
   for (int x = 0; x < m; x++)
   {
-    gate[x] = gated[o->live[x]];
+    state[x] = gated[o->live[x]];
     g[x] = 0.0;
     f[x] = 0.0;
-    set[x] = 0;
   }
   for (int x = m; x < WBC_GMO_LD; x++)
   {
     g[x] = 0.0;
+    state[x] = PUSH_IN;
   }
   if (same_h == 0)
   {
@@ -211,7 +240,7 @@ static double pushes_grad(wbc_gmo_t *restrict o, const double *restrict weight, 
 }
 
 /** Run inner Lawson-Hanson nonnegative step loop after joining one push into `at`. */
-static int pushes_inner(wbc_gmo_t *restrict o, const double *restrict g, int *restrict at, int *restrict set,
+static int pushes_inner(wbc_gmo_t *restrict o, const double *restrict g, int *restrict at, int *restrict state,
                         double *restrict f, double *restrict sub, double *restrict forward, double *restrict z,
                         int n_in, int *restrict solved_io)
 {
@@ -250,7 +279,7 @@ static int pushes_inner(wbc_gmo_t *restrict o, const double *restrict g, int *re
       const int drop = ((x == out) || (f[at[x]] <= 0.0)) ? 1 : 0;
 
       f[at[x]] = (drop != 0) ? 0.0 : f[at[x]];
-      set[at[x]] = (drop == 0) ? 1 : 0;
+      state[at[x]] -= (drop != 0) ? PUSH_IN : 0;
       solved = ((drop != 0) && (x < solved)) ? x : solved;
       n = (drop != 0) ? wbc_gmo_left(o, at, n, x) : n;
     }
@@ -276,13 +305,12 @@ static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const d
   _Alignas(64) double sub[NF];
   _Alignas(64) double f[NF];
   _Alignas(64) double forward[NF];
-  int                 set[NF];
   int                 at[NF];
-  int                 gate[NF];
+  int                 state[WBC_GMO_LD];
   int                 on[NF];
   int                 rows[WBC_N];
   const int           m = o->lives;
-  const int           weighed = pushes_rows(o, weight, same_h, m, rows, gate, g, f, set);
+  const int           weighed = pushes_rows(o, weight, same_h, m, rows, state, g, f);
   const double        most = pushes_grad(o, weight, shift, same_h, m, weighed, rows, top_io, g);
   int                 n = 0;
   int                 solved = 0;
@@ -294,15 +322,15 @@ static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const d
   (void)memset(on, 0, sizeof(on));
   for (int round = 0; round < (3 * NF); round++)
   {
-    const int best = joining(o, m, set, gate, g, f, on, most);
+    const int best = joining(o, m, state, g, f, on, most);
 
     if (best < 0)
     {
       break;
     }
-    set[best] = 1;
+    state[best] += PUSH_IN;
     n = wbc_gmo_joined(o, at, n, best, o->eps * (*top_io));
-    n = pushes_inner(o, g, at, set, f, sub, forward, z, n, &solved);
+    n = pushes_inner(o, g, at, state, f, sub, forward, z, n, &solved);
   }
   (void)memset(o->f, 0, sizeof(o->f));
   for (int x = 0; x < m; x++)

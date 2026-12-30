@@ -125,6 +125,14 @@ def _edit_behaviors(texts, edits, behaviors):
             edits[(path, j, z)] = float(val)
 
 
+def _put(of, name, value):
+    """A knob set, a dict's key or a module's name."""
+    if isinstance(of, dict):
+        of[name] = float(value)
+    else:
+        setattr(of, name, float(value))
+
+
 def _apply_gait_map(gmap: dict[str, Any]) -> None:
     """Apply `gait` overrides (`{'rhythm': {'turn_sway': 0.4}}` or `{'stride.HEEL_RAD': 0.5}`)."""
     from machine.law import poise, rhythm, rocker, se2, stride, vault
@@ -133,17 +141,11 @@ def _apply_gait_map(gmap: dict[str, Any]) -> None:
         if isinstance(v, dict) and k in mods:
             tgt = mods[k]
             for sk, sv in v.items():
-                if isinstance(tgt, dict):
-                    tgt[sk] = float(sv)
-                else:
-                    setattr(tgt, sk, float(sv))
+                _put(tgt, sk, sv)
         elif '.' in k and not isinstance(v, dict):
             mname, attr = k.split('.', 1)
             tgt = mods[mname]
-            if isinstance(tgt, dict):
-                tgt[attr] = float(v)
-            else:
-                setattr(tgt, attr, float(v))
+            _put(tgt, attr, v)
 
 
 #: The knobs that are the texts': every other sets a number of the law's modules, and its law is its own (`kept.told`).

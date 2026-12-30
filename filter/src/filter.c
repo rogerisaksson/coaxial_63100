@@ -110,25 +110,26 @@ bool filter_push_value(const filter_design_t *design, filter_channel_t *ch,
 bool filter_push(const filter_design_t *design, filter_channel_t *ch,
                  int32_t sample, float *out)
 {
+  const bool taken = (ch != NULL) && (out != NULL) && filter_valid(design);
   bool emitted = false;
 
-  if ((ch != NULL) && (out != NULL) && filter_valid(design))
+  if (taken)
   {
     ch->taken++;
 
     /* STAGE 1, the only thing that can run at the converter's rate: one add. */
     ch->box_sum += sample;
     ch->box_n++;
-    if (ch->box_n >= design->boxcar)
-    {
-      const float x = (float)ch->box_sum / (float)design->boxcar;
+  }
+  if (taken && (ch->box_n >= design->boxcar))
+  {
+    const float x = (float)ch->box_sum / (float)design->boxcar;
 
-      ch->box_sum = 0;
-      ch->box_n = 0U;
+    ch->box_sum = 0;
+    ch->box_n = 0U;
 
-      /* STAGE 2, on the thinned stream where there is time for it. */
-      emitted = shaped(design, ch, x, out);
-    }
+    /* STAGE 2, on the thinned stream where there is time for it. */
+    emitted = shaped(design, ch, x, out);
   }
   return emitted;
 }

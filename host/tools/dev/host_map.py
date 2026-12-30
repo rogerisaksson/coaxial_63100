@@ -113,11 +113,11 @@ def show_graph(dirs, by_layer):
         if not any(rel.startswith(d.rstrip('/') + '/') or rel == d for d in dirs):
             continue
         found = imports(rel, dotted, tree, known)
+        if not by_layer and found:
+            own = dotted.rpartition('.')[0] + '.'
+            print('%s: %s' % (rel, ' '.join(d[len(own) - 1:] if d.startswith(own) else d
+                                            for d in found)))
         if not by_layer:
-            if found:
-                own = dotted.rpartition('.')[0] + '.'
-                print('%s: %s' % (rel, ' '.join(d[len(own) - 1:] if d.startswith(own) else d
-                                                for d in found)))
             continue
         for dep in found:
             if group(known[dep]) != group(rel):

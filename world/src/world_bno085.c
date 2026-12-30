@@ -6,6 +6,14 @@
 #include <string.h>
 
 #define BNO_HEADER            4U
+/* Where each reading starts in the table of WORLD_BNO_READINGS, the accelerometer's three axes first: the gyroscope's,
+   the magnetometer's, then the attitude's quaternion, i j k and the real part last. */
+#define READ_GYRO             3
+#define READ_MAG              6
+#define READ_QUAT             9
+#define READ_QUAT_REAL        12
+/* A report's timebase record: its id and four bytes of delay, none here. */
+#define TIMEBASE_BYTES        5U
 #define BNO_TICK_HZ           1000U
 /* The tumble's turn, s; the part and build the product ids tell; the rotation's told accuracy, rad; the bytes a
    report may take. */
@@ -27,6 +35,13 @@
 #define GET_FEATURE           0xFEU
 #define GET_FEATURE_RESPONSE  0xFCU
 #define COMMAND_REQUEST       0xF2U
+#define NO_REQUEST            0x00U
+#define SET_FEATURE_LEAST     9U       /* the bytes a request is read of */
+#define GET_FEATURE_LEAST     2U
+#define COMMAND_REQUEST_LEAST 3U
+#define EXECUTABLE_RESET      0x01U
+#define PRODUCT_ID_ENTRIES    4U
+#define BNO_LENGTH_MASK       0x7FFFU  /* a header's length, the bit of a cargo's continuation off */
 #define COMMAND_RESPONSE      0xF1U
 #define TIMEBASE              0xFBU
 #define ACCELEROMETER         0x01U
@@ -145,72 +160,90 @@ static void bno_set_feature(world_bno085_t *b, uint8_t id, uint32_t us)
 {
   if (id < WORLD_BNO_FEATURES)
   {
-    const bool was = b->feature[id].on;
+    const bool     was = b->feature[id].on;
+    const bool     on = us != 0U;
+    const uint64_t raw_ticks = ((uint64_t)us * (uint64_t)BNO_TICK_HZ) / BNO_US_PER_S;
+    const uint32_t ticks = (raw_ticks > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_ticks;
+    const uint32_t every = (ticks > 0U) ? ticks : 1U;
 
-    if (us == 0U)
-    {
-      b->feature[id].on = false;
-      b->features -= was ? 1U : 0U;
-    }
-    else
-    {
-      const uint64_t raw_ticks = ((uint64_t)us * (uint64_t)BNO_TICK_HZ) / BNO_US_PER_S;
-      const uint32_t ticks = (raw_ticks > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_ticks;
-
-      b->feature[id].on = true;
-      b->feature[id].interval = (ticks > 0U) ? ticks : 1U;
-      b->feature[id].elapsed = 0U;
-      b->features += was ? 0U : 1U;
-    }
+    b->feature[id].on = on;
+    b->feature[id].interval = on ? every : b->feature[id].interval;
+    b->feature[id].elapsed = on ? 0U : b->feature[id].elapsed;
+    b->features += (on ? 1U : 0U) - (was ? 1U : 0U);
     bno_feature_response(b, id, us);
+  }
+}
+
+/** Feature `id`'s interval as the host reads it, us: none where it is off, or the part has no such. */
+static uint32_t bno_interval_us(const world_bno085_t *b, uint8_t id)
+{
+  uint32_t us = 0U;
+
+  if ((id < WORLD_BNO_FEATURES) && b->feature[id].on)
+  {
+    const uint64_t raw_us = ((uint64_t)b->feature[id].interval * BNO_US_PER_S) / (uint64_t)BNO_TICK_HZ;
+
+    us = (raw_us > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_us;
+  }
+  return us;
+}
+
+/** The request a control cargo of `length` bytes is: NO_REQUEST where it is empty or cut short of what is read of it. */
+static uint8_t bno_request(const uint8_t *cargo, uint32_t length)
+{
+  const uint8_t id = (length != 0U) ? cargo[0] : NO_REQUEST;
+  uint32_t      least = 1U;
+
+  switch (id)
+  {
+    case SET_FEATURE:
+      least = SET_FEATURE_LEAST;
+      break;
+    case GET_FEATURE:
+      least = GET_FEATURE_LEAST;
+      break;
+    case COMMAND_REQUEST:
+      least = COMMAND_REQUEST_LEAST;
+      break;
+    default:
+      break;
+  }
+  return (length >= least) ? id : NO_REQUEST;
+}
+
+/** A control channel's request answered. */
+static void bno_controlled(world_bno085_t *b, const uint8_t *cargo, uint32_t length)
+{
+  switch (bno_request(cargo, length))
+  {
+    case PRODUCT_ID_REQUEST:
+      for (uint8_t entry = 0U; entry < PRODUCT_ID_ENTRIES; entry++)
+      {
+        bno_product_id(b, entry);
+      }
+      break;
+    case SET_FEATURE:
+      bno_set_feature(b, cargo[1], bno_get_u32(&cargo[5]));
+      break;
+    case GET_FEATURE:
+      bno_feature_response(b, cargo[1], bno_interval_us(b, cargo[1]));
+      break;
+    case COMMAND_REQUEST:
+      bno_command_response(b, cargo[2]);
+      break;
+    default:
+      break;
   }
 }
 
 static void bno_received(world_bno085_t *b, uint8_t channel, const uint8_t *cargo, uint32_t length,
                          bool powered)
 {
-  if ((channel == CHANNEL_CONTROL) && (length != 0U))
+  if (channel == CHANNEL_CONTROL)
   {
-    switch (cargo[0])
-    {
-      case PRODUCT_ID_REQUEST:
-        for (uint8_t entry = 0U; entry < 4U; entry++)
-        {
-          bno_product_id(b, entry);
-        }
-        break;
-      case SET_FEATURE:
-        if (length >= 9U)
-        {
-          bno_set_feature(b, cargo[1], bno_get_u32(&cargo[5]));
-        }
-        break;
-      case GET_FEATURE:
-        if (length >= 2U)
-        {
-          const uint8_t  id = cargo[1];
-          uint32_t       us = 0U;
-
-          if ((id < WORLD_BNO_FEATURES) && b->feature[id].on)
-          {
-            const uint64_t raw_us = ((uint64_t)b->feature[id].interval * BNO_US_PER_S)
-                                    / (uint64_t)BNO_TICK_HZ;
-            us = (raw_us > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_us;
-          }
-          bno_feature_response(b, id, us);
-        }
-        break;
-      case COMMAND_REQUEST:
-        if (length >= 3U)
-        {
-          bno_command_response(b, cargo[2]);
-        }
-        break;
-      default:
-        break;
-    }
+    bno_controlled(b, cargo, length);
   }
-  else if ((channel == CHANNEL_EXECUTABLE) && (length > 0U) && (cargo[0] == 0x01U))
+  else if ((channel == CHANNEL_EXECUTABLE) && (length > 0U) && (cargo[0] == EXECUTABLE_RESET))
   {
     bno_boot(b, powered);
   }
@@ -247,14 +280,13 @@ static void bno_deselect(world_bno085_t *b, bool powered)
   }
   b->outgoing = NULL;
   b->out_length = 0U;
-  if (powered && (b->in >= BNO_HEADER))
-  {
-    const uint32_t length = ((uint32_t)b->incoming[0] | ((uint32_t)b->incoming[1] << 8)) & 0x7FFFU;
+  const bool     headed = powered && (b->in >= BNO_HEADER);
+  const uint32_t length = headed ? (((uint32_t)b->incoming[0] | ((uint32_t)b->incoming[1] << 8)) & BNO_LENGTH_MASK)
+                                 : 0U;
 
-    if ((length > BNO_HEADER) && (length <= WORLD_BNO_INCOMING) && (b->in >= length))
-    {
-      bno_received(b, b->incoming[2], &b->incoming[BNO_HEADER], length - BNO_HEADER, powered);
-    }
+  if ((length > BNO_HEADER) && (length <= WORLD_BNO_INCOMING) && (b->in >= length))
+  {
+    bno_received(b, b->incoming[2], &b->incoming[BNO_HEADER], length - BNO_HEADER, powered);
   }
 }
 
@@ -294,20 +326,15 @@ void world_bno085_pin(world_bno085_t *b, uint8_t which, bool level, bool powered
 
 uint8_t world_bno085_transmit(world_bno085_t *b, uint8_t byte)
 {
-  uint8_t out = 0U;
+  const uint32_t at = b->in;
+  const bool     told = b->selected && (b->outgoing != NULL) && (at < b->out_length);
 
-  if (b->selected)
+  if (b->selected && (at < WORLD_BNO_INCOMING))
   {
-    const uint32_t at = b->in;
-
-    if (b->in < WORLD_BNO_INCOMING)
-    {
-      b->incoming[b->in] = byte;
-    }
-    b->in++;
-    out = ((b->outgoing != NULL) && (at < b->out_length)) ? b->outgoing[at] : 0U;
+    b->incoming[at] = byte;
   }
-  return out;
+  b->in += b->selected ? 1U : 0U;
+  return told ? b->outgoing[at] : 0U;
 }
 
 bool world_bno085_interrupt(const world_bno085_t *b, bool powered)
@@ -397,44 +424,48 @@ double world_bno085_read(const world_bno085_t *b, int index)
   static const double FIELD[3] = { 22.0, -3.0, 41.0 };
   double              value = 0.0;
 
-  if ((index >= 0) && (index < 13))
+  if ((index < 0) || (index >= WORLD_BNO_READINGS))
   {
-    if (b->piped)
-    {
-      value = b->readings[index];
-    }
-    else if (index < 3)
-    {
-      value = bno_to_body(b, 0.0, 0.0, STANDARD_GRAVITY_D, index);
-    }
-    else if (index < 6)
-    {
-      value = b->body[index - 3];
-    }
-    else if (index < 9)
-    {
-      value = bno_to_body(b, FIELD[0], FIELD[1], FIELD[2], index - 6);
-    }
-    else
-    {
-      value = (index == 12) ? b->attitude[0] : b->attitude[index - 8];
-    }
+    /* Past the table. */
+  }
+  else if (b->piped)
+  {
+    value = b->readings[index];
+  }
+  else if (index < READ_GYRO)
+  {
+    value = bno_to_body(b, 0.0, 0.0, STANDARD_GRAVITY_D, index);
+  }
+  else if (index < READ_MAG)
+  {
+    value = b->body[index - READ_GYRO];
+  }
+  else if (index < READ_QUAT)
+  {
+    value = bno_to_body(b, FIELD[0], FIELD[1], FIELD[2], index - READ_MAG);
+  }
+  else
+  {
+    value = (index == READ_QUAT_REAL) ? b->attitude[0] : b->attitude[1 + (index - READ_QUAT)];
   }
   return value;
 }
 
 void world_bno085_pipe(world_bno085_t *b, int index, double value)
 {
-  if ((index >= 0) && (index < 13))
+  const bool one = (index >= 0) && (index < WORLD_BNO_READINGS);
+
+  /* the first piped: the others stay at what the part reads by itself */
+  if (one && !b->piped)
   {
-    if (!b->piped)
+    for (int i = 0; i < WORLD_BNO_READINGS; i++)
     {
-      for (int i = 0; i < 13; i++)
-      {
-        b->readings[i] = world_bno085_read(b, i);
-      }
-      b->piped = true;
+      b->readings[i] = world_bno085_read(b, i);
     }
+    b->piped = true;
+  }
+  if (one)
+  {
     b->readings[index] = value;
   }
 }
@@ -481,7 +512,7 @@ static uint32_t bno_report(world_bno085_t *b, uint8_t id, uint8_t *out)
     }
     case ROTATION_VECTOR:
     case GAME_ROTATION_VECTOR:
-      for (int k = 9; k < 13; k++)
+      for (int k = READ_QUAT; k < WORLD_BNO_READINGS; k++)
       {
         n += bno_q(&out[n], world_bno085_read(b, k), 16384.0);
       }
@@ -500,44 +531,48 @@ static uint32_t bno_report(world_bno085_t *b, uint8_t id, uint8_t *out)
   return n;
 }
 
+/** The features due this tick, reported behind the packet's time base: the count of its bytes. */
+static uint32_t bno_due(world_bno085_t *b, uint8_t reports[WORLD_BNO_PACKET - BNO_HEADER])
+{
+  uint32_t n = TIMEBASE_BYTES;
+
+  (void)memset(reports, 0, TIMEBASE_BYTES);
+  reports[0] = TIMEBASE;
+  for (uint8_t id = 0U; id < WORLD_BNO_FEATURES; id++)
+  {
+    if (!b->feature[id].on)
+    {
+      continue;
+    }
+    b->feature[id].elapsed++;
+    if ((b->feature[id].elapsed < b->feature[id].interval)
+        || ((n + BNO_REPORT_MARGIN) > (WORLD_BNO_PACKET - BNO_HEADER)))
+    {
+      continue;
+    }
+    b->feature[id].elapsed = 0U;
+    n += bno_report(b, id, &reports[n]);
+  }
+  return n;
+}
+
 void world_bno085_tick(world_bno085_t *b, bool powered)
 {
-  uint8_t reports[WORLD_BNO_PACKET - BNO_HEADER];
+  uint8_t    reports[WORLD_BNO_PACKET - BNO_HEADER];
+  const bool on = b->features != 0U;
+  uint32_t   n = 0U;
 
-  if (b->features != 0U)
+  if (on && !powered)
   {
-    if (powered)
-    {
-      uint32_t n = 5U;
-
-      bno_turn(b, 1.0 / (double)BNO_TICK_HZ);
-      reports[0] = TIMEBASE;
-      reports[1] = 0U;
-      reports[2] = 0U;
-      reports[3] = 0U;
-      reports[4] = 0U;
-      for (uint8_t id = 0U; id < WORLD_BNO_FEATURES; id++)
-      {
-        if (!b->feature[id].on)
-        {
-          continue;
-        }
-        b->feature[id].elapsed++;
-        if ((b->feature[id].elapsed < b->feature[id].interval) || ((n + BNO_REPORT_MARGIN) > sizeof reports))
-        {
-          continue;
-        }
-        b->feature[id].elapsed = 0U;
-        n += bno_report(b, id, &reports[n]);
-      }
-      if (n > 5U)
-      {
-        bno_send(b, CHANNEL_INPUT, reports, n);
-      }
-    }
-    else
-    {
-      world_bno085_reset(b);
-    }
+    world_bno085_reset(b);
+  }
+  if (on && powered)
+  {
+    bno_turn(b, 1.0 / (double)BNO_TICK_HZ);
+    n = bno_due(b, reports);
+  }
+  if (n > TIMEBASE_BYTES)
+  {
+    bno_send(b, CHANNEL_INPUT, reports, n);
   }
 }

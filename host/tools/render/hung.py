@@ -53,18 +53,19 @@ class _Swept:
     def lie(self, flex):
         """The links' ends (k, 3) at `flex` deg - a link in each fitting too - reached from straight a step at a
         time."""
-        if flex not in self.lies:
-            k = int(flex / STEP_DEG + math.copysign(1e-9, flex))     # the step before it, toward straight
-            way = 1 if k > 0 else -1
-            for j in range(way, k + way, way):
-                if j not in self.grid:
-                    self.world.restore(self.grid[j - way])
-                    self._turned(j * STEP_DEG)
-                    self.grid[j] = self.world.kept()
-            self.world.restore(self.grid[k])
-            if abs(flex - k * STEP_DEG) > 1e-9:
-                self._turned(flex)
-            self.lies[flex] = self.world.lines(inside=True)[0]
+        if flex in self.lies:
+            return self.lies[flex]
+        k = int(flex / STEP_DEG + math.copysign(1e-9, flex))     # the step before it, toward straight
+        way = 1 if k > 0 else -1
+        for j in range(way, k + way, way):
+            if j not in self.grid:
+                self.world.restore(self.grid[j - way])
+                self._turned(j * STEP_DEG)
+                self.grid[j] = self.world.kept()
+        self.world.restore(self.grid[k])
+        if abs(flex - k * STEP_DEG) > 1e-9:
+            self._turned(flex)
+        self.lies[flex] = self.world.lines(inside=True)[0]
         return self.lies[flex]
 
 

@@ -10,6 +10,26 @@
 #define TONE_RENORM_MASK 1023U
 #define TONE_TINY        1e-6f
 
+/** What the generator turns by: a ramp's step and its top, or a sine's step round the circle, from its start. */
+static void tone_shaped(daq_tone_t *t, const daq_tone_ask_t *ask)
+{
+  if (ask->kind == DAQ_TONE_RAMP)
+  {
+    t->step = ask->hz;
+    t->mod = ask->amplitude;
+  }
+  else
+  {
+    const float step = TWO_PI_F * (float)ask->hz / (float)ask->rate_hz;
+
+    t->cos_step = cosf(step);
+    t->sin_step = sinf(step);
+    t->x = 1.0f;
+    t->y = 0.0f;
+    t->amp = (float)ask->amplitude;
+  }
+}
+
 const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
                          uint32_t cycles_per_second, uint32_t now)
 {
@@ -40,21 +60,7 @@ const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
   else
   {
     t->kind = ask->kind;
-    if (ask->kind == DAQ_TONE_RAMP)
-    {
-      t->step = ask->hz;
-      t->mod = ask->amplitude;
-    }
-    else
-    {
-      const float step = TWO_PI_F * (float)ask->hz / (float)ask->rate_hz;
-
-      t->cos_step = cosf(step);
-      t->sin_step = sinf(step);
-      t->x = 1.0f;
-      t->y = 0.0f;
-      t->amp = (float)ask->amplitude;
-    }
+    tone_shaped(t, ask);
     t->offset = (float)ask->offset;
     t->cycles = cycles_per_second / ask->rate_hz;
     t->at = now;
@@ -76,59 +82,39 @@ static void tone_renormalise(daq_tone_t *t, float x, float y)
   }
 }
 
-/** One tone sample: the unit vector turned by one step, renormalised every
-    1024 so the rotation's magnitude cannot creep; or the ramp, integer all
-    the way so a host computes the same value rather than something within a
+/** One of the ramp's samples: integer all the way, so a host computes the same value rather than something within a
     tolerance of it. */
+static int32_t ramp_next(daq_tone_t *t)
+{
+  const uint32_t n = t->n;
+  const uint64_t step_val = ((uint64_t)n * (uint64_t)t->step) % (uint64_t)(uint32_t)t->mod;
+  const int64_t  sum = (int64_t)t->offset + (int64_t)step_val;
+
+  t->n++;
+  return (sum >= INT32_MAX) ? INT32_MAX : ((sum <= INT32_MIN) ? INT32_MIN : (int32_t)sum);
+}
+
+/** One of the sine's: the unit vector turned by one step, renormalised every 1024 so the rotation's magnitude cannot
+    creep. */
+static int32_t sine_next(daq_tone_t *t)
+{
+  const float x = (t->x * t->cos_step) - (t->y * t->sin_step);
+  const float y = (t->x * t->sin_step) + (t->y * t->cos_step);
+
+  t->x = x;
+  t->y = y;
+  t->n++;
+  if ((t->n & TONE_RENORM_MASK) == 0U)
+  {
+    tone_renormalise(t, x, y);
+  }
+  return daq_sum_of(t->offset + (t->amp * t->y));
+}
+
+/** One of the generator's samples. */
 static int32_t tone_next(daq_tone_t *t)
 {
-  int32_t out = 0;
-
-  if (t->kind == DAQ_TONE_RAMP)
-  {
-    const uint32_t n = t->n;
-    const uint64_t step_val = ((uint64_t)n * (uint64_t)t->step) % (uint64_t)(uint32_t)t->mod;
-    const int64_t  sum = (int64_t)t->offset + (int64_t)step_val;
-
-    t->n++;
-    if (sum >= INT32_MAX)
-    {
-      out = INT32_MAX;
-    }
-    else if (sum <= INT32_MIN)
-    {
-      out = INT32_MIN;
-    }
-    else
-    {
-      out = (int32_t)sum;
-    }
-  }
-  else
-  {
-    const float x = (t->x * t->cos_step) - (t->y * t->sin_step);
-    const float y = (t->x * t->sin_step) + (t->y * t->cos_step);
-
-    t->x = x;
-    t->y = y;
-    t->n++;
-    if ((t->n & TONE_RENORM_MASK) == 0U)
-    {
-      tone_renormalise(t, x, y);
-    }
-    const float val = t->offset + (t->amp * t->y);
-
-    /* Not a number, or past every float: 0. */
-    if (isfinite(val) != 0)
-    {
-      const float clamped = (val < DAQ_SUM_MIN_F)
-                            ? DAQ_SUM_MIN_F
-                            : ((val > DAQ_SUM_MAX_F) ? DAQ_SUM_MAX_F : val);
-
-      out = (int32_t)nearbyintf(clamped);
-    }
-  }
-  return out;
+  return (t->kind == DAQ_TONE_RAMP) ? ramp_next(t) : sine_next(t);
 }
 
 void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
@@ -151,10 +137,7 @@ void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
     /* A burst is bounded so one long gap cannot hold the caller's loop past
        what it can afford; what the clamp drops is dropped rather than owed, or
        the debt would burst again next turn. */
-    if (owed > burst)
-    {
-      owed = burst;
-    }
+    owed = (owed > burst) ? burst : owed;
     for (uint32_t i = 0U; i < owed; i++)
     {
       const int32_t sample = tone_next(t);

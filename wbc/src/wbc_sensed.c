@@ -3,6 +3,8 @@
 #include "wbc_move.h"
 #include "wbc_np.h"
 
+#include <stdbool.h>
+
 void wbc_sensed_laid(double *state)
 {
   for (int i = 0; i < WBC_SENSED_SLOTS; i++)
@@ -30,30 +32,31 @@ typedef struct
 } ended_t;
 
 /** Whether phase `k` is due: the end its table names, of the ends this pass holds. */
-static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *senses)
+static bool due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *senses)
 {
   const double soles = senses[WBC_SENSED_SOLES];
   const double pitch = senses[WBC_SENSED_PITCH];
   const int    over = (int)b->over[k];
-  const int    still = e->stopped && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
-  int          kinds[15];
+  const bool   reached = e->reached != 0;
+  const bool   still = (e->stopped != 0) && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
+  bool         kinds[15];
 
-  kinds[0] = e->reached;
-  kinds[1] = e->reached || (soles >= b->plant);
+  kinds[0] = reached;
+  kinds[1] = reached || (soles >= b->plant);
   kinds[2] = ((senses[WBC_SENSED_HALF] - e->remaining) >= b->pull_in) || still;
-  kinds[3] = e->reached && (pitch <= b->lain);
+  kinds[3] = reached && (pitch <= b->lain);
   kinds[4] = still;
-  kinds[5] = e->reached || (e->remaining <= b->brief) || e->lost;
-  kinds[6] = e->reached || (senses[WBC_SENSED_OVER] >= 0.0);
+  kinds[5] = reached || (e->remaining <= b->brief) || (e->lost != 0);
+  kinds[6] = reached || (senses[WBC_SENSED_OVER] >= 0.0);
   kinds[7] = (senses[WBC_SENSED_HANDS] >= b->hands) || (pitch <= b->leant);
   kinds[8] = (pitch <= b->tipped) || still;
-  kinds[9] = e->reached || (soles >= b->bear);
-  kinds[10] = e->reached || (senses[WBC_SENSED_POISE] <= b->poised);
-  kinds[11] = e->reached || (senses[WBC_SENSED_CHEST] <= b->sided);
-  kinds[12] = e->reached || (senses[WBC_SENSED_UP] <= b->flat);
-  kinds[13] = e->reached || ((senses[WBC_SENSED_FOREFEET] >= b->fore) && (senses[WBC_SENSED_BALLS] >= b->ball));
-  kinds[14] = e->reached || ((soles >= b->plant) && (senses[WBC_SENSED_HEELS] >= b->heel));
-  return ((over >= 0) && (over < 15)) ? kinds[over] : 0;
+  kinds[9] = reached || (soles >= b->bear);
+  kinds[10] = reached || (senses[WBC_SENSED_POISE] <= b->poised);
+  kinds[11] = reached || (senses[WBC_SENSED_CHEST] <= b->sided);
+  kinds[12] = reached || (senses[WBC_SENSED_UP] <= b->flat);
+  kinds[13] = reached || ((senses[WBC_SENSED_FOREFEET] >= b->fore) && (senses[WBC_SENSED_BALLS] >= b->ball));
+  kinds[14] = reached || ((soles >= b->plant) && (senses[WBC_SENSED_HEELS] >= b->heel));
+  return ((over >= 0) && (over < 15)) ? kinds[over] : false;
 }
 
 /** A joint's command a pass on: its speed carried where the move has a ramp, else at its rate. */
@@ -233,6 +236,15 @@ static int side_of(const wbc_sensed_t *b, const double *state, const double *sen
   return (b->topmost > 0.0) ? side : kept;
 }
 
+/** Whether another stroke is due: fewer done than asked, and nearer with `remaining` left than the last one was. */
+static int more_of(const wbc_sensed_t *b, const double *state, double remaining)
+{
+  const int fewer = (state[WBC_SENSED_COUNT] < b->strokes) ? 1 : 0;
+  const int nearer = ((state[WBC_SENSED_WAS] == 0.0) || (remaining < state[WBC_SENSED_WAS])) ? 1 : 0;
+
+  return fewer * nearer;
+}
+
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,
                        const double *senses)
 {
@@ -262,13 +274,12 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   e.stopped = (free <= b->within[k]) ? 1 : 0;
   e.lost = ((gripped > 0.0) && (soles < b->grip_lo)) ? 1 : 0;
   e.remaining = (b->outward > 0.0) ? senses[WBC_SENSED_AHEAD] : (way * along);
-  const int due = due_of(b, k, &e, senses);
+  const int due = due_of(b, k, &e, senses) ? 1 : 0;
   state[WBC_SENSED_WAY] = way;
   state[WBC_SENSED_HAD] = gripped * (1.0 - (double)due);
   const double counted = (double)b->counts[k] * (double)due;
   state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + counted;
-  const int more = ((state[WBC_SENSED_COUNT] < b->strokes)
-                    && ((state[WBC_SENSED_WAS] == 0.0) || (e.remaining < state[WBC_SENSED_WAS]))) ? 1 : 0;
+  const int more = more_of(b, state, e.remaining);
   state[WBC_SENSED_WAS] = state[WBC_SENSED_WAS] + (counted * (e.remaining - state[WBC_SENSED_WAS]));
   const int near = ((due != 0) && (b->swaps[k] > 0)) ? (1 - side) : side;
   state[WBC_SENSED_SIDE] = (double)near;

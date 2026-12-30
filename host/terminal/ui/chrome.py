@@ -51,22 +51,26 @@ class Chrome:
     def __init__(self, inner, title, lock=True, tags=True, corner='', now=None):
         self.inner, self.title, self.lock, self.tags, self.corner, self.now = inner, title, lock, tags, corner, now
 
+    def _dressed(self, options, console):
+        """The picture's rows with its title and its corner laid in them."""
+        t = time.monotonic() if self.now is None else self.now
+        if (getattr(self.inner, 'plain', False) and getattr(self.inner, 'centred', False)
+                and hasattr(self.inner, 'rows')):
+            raw_lines = self.inner.rows(options)
+        else:
+            raw_lines = console.render_lines(self.inner, options, pad=True)
+        rows = [Row(line) for line in raw_lines]
+        if rows:
+            dress(rows, self.title if self.tags else None, self.lock, t,
+                  reserve=_reserve(self.corner))
+        return [row.segments() for row in rows]
+
     def __rich_console__(self, console, options):
         newline = Segment.line()
         if options.height is None:                     # piped: no region to dress
             lines = console.render_lines(self.inner, options, pad=True)
         else:
-            t = time.monotonic() if self.now is None else self.now
-            if (getattr(self.inner, 'plain', False) and getattr(self.inner, 'centred', False)
-                    and hasattr(self.inner, 'rows')):
-                raw_lines = self.inner.rows(options)
-            else:
-                raw_lines = console.render_lines(self.inner, options, pad=True)
-            rows = [Row(line) for line in raw_lines]
-            if rows:
-                dress(rows, self.title if self.tags else None, self.lock, t,
-                      reserve=_reserve(self.corner))
-            lines = [row.segments() for row in rows]
+            lines = self._dressed(options, console)
         wide = cell_len(self.corner)
         if lines and 0 < wide < options.max_width:
             cut = list(Segment.divide(lines[0], [wide, options.max_width]))
@@ -96,12 +100,13 @@ def _footed(console, options, ftr, width, height):
     if by_con is None:
         by_con = _FTR_CACHE[console] = {}
     cached = by_con.get((width, height, key))
-    if cached is None:
-        if len(by_con) >= 16:
-            by_con.clear()
-        cached = tuple((r.segs, r.text, r.bg, r.single)
-                       for r in (Row(line) for line in console.render_lines(ftr, wanted, pad=True)))
-        by_con[(width, height, key)] = cached
+    if cached is not None:
+        return _copied(cached)
+    if len(by_con) >= 16:
+        by_con.clear()
+    cached = tuple((r.segs, r.text, r.bg, r.single)
+                   for r in (Row(line) for line in console.render_lines(ftr, wanted, pad=True)))
+    by_con[(width, height, key)] = cached
     return _copied(cached)
 
 

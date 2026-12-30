@@ -1,7 +1,7 @@
 """The neck's armour: vertebrae, side blades, throat hoses with their holders, and the bust's shells."""
 import math
 
-from tools.render import csg, face_cranium as fc, face_honeycomb as fh, face_hull as fhull, face_ray as fr
+from tools.render import csg, csg_flat, face_cranium as fc, face_honeycomb as fh, face_hull as fhull, face_ray as fr
 from tools.render.face_honeycomb import (
     BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID, HEX_DARK, curved_honeycomb_bay, mirror_x,
     np_mod, socket_bolt,
@@ -23,13 +23,13 @@ def throat_bellows_hoses(to_neck_fn):
     """Build 3 corrugated throat hoses; known(form: the hoses' paths, bellows and upper clamp, canonical mm)."""
     np, zf = np_mod(), lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
     ys = np.linspace(-8.0, 56.0, 15)
-    hc = csg.sweep(csg.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
-    hl = csg.sweep(csg.circle2d(2.45, fn=14), [(8.4 + 1.3 * (float(y) + 8.0) / 64.0, float(y), zf(y) - 1.15) for y in ys], chamfer_ends=0.38, colour=CHASSIS_CF).tris()
+    hc = csg.sweep(csg_flat.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
+    hl = csg.sweep(csg_flat.circle2d(2.45, fn=14), [(8.4 + 1.3 * (float(y) + 8.0) / 64.0, float(y), zf(y) - 1.15) for y in ys], chamfer_ends=0.38, colour=CHASSIS_CF).tris()
     for k, ry in enumerate(np.linspace(-3.0, 53.0, 19)):
         fy, rc, z0, u0 = float(ry), CHASSIS_CF if (k & 1) == 0 else FRAME_VOID, zf(ry), (float(ry) + 8.0) / 64.0
-        hc += csg.extrude(csg.circle2d(4.05, fn=16, at=(z0, 0.0)), a=fy - 0.74, b=fy + 0.74, axis=1, colour=rc, chamfer=0.28).tris()
-        hl += csg.extrude(csg.circle2d(3.22, fn=14, at=(z0 - 1.15, 8.4 + 1.3 * u0)), a=fy - 0.68, b=fy + 0.68, axis=1, colour=rc, chamfer=0.25).tris()
-    hc += csg.extrude(csg.filleted2d(csg.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CHASSIS_CF, chamfer=0.45).tris()
+        hc += csg.extrude(csg_flat.circle2d(4.05, fn=16, at=(z0, 0.0)), a=fy - 0.74, b=fy + 0.74, axis=1, colour=rc, chamfer=0.28).tris()
+        hl += csg.extrude(csg_flat.circle2d(3.22, fn=14, at=(z0 - 1.15, 8.4 + 1.3 * u0)), a=fy - 0.68, b=fy + 0.68, axis=1, colour=rc, chamfer=0.25).tris()
+    hc += csg.extrude(csg_flat.filleted2d(csg_flat.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CHASSIS_CF, chamfer=0.45).tris()
     nl = to_neck_fn(hl)
     return {'neck_conduit_center': to_neck_fn(hc), 'neck_conduits_L': nl, 'neck_conduits_R': mirror_x(nl)}
 
@@ -46,12 +46,12 @@ def _spine_segment_neck(idx):
     hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
     top_y = 9.4 if idx == 3 else 9.0
     core_p = [(-hw_t, top_y), (-6.6, top_y), (-4.8, 3.6), (4.8, 3.6), (6.6, top_y), (hw_t, top_y), (hw_b, -8.2), (7.8, tail_y), (-7.8, tail_y), (-hw_b, -8.2)]
-    ex, fl, sc_d = csg.extrude, csg.filleted2d, (46, 48, 52)
+    ex, fl, sc_d = csg.extrude, csg_flat.filleted2d, (46, 48, 52)
     core = ex(fl(core_p, 1.1, 3), (), -22.0, 6.0, 2, FRAME_VOID, 0.55).tris()
     wing_l = ex(fl([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], 1.1, 3), (), 2.4, 7.8, 2, sc_d, 0.55).tris()
-    knuck = (ex(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, sc_d, 0.45).tris()
-             + ex(csg.circle2d(3.4, 14, (top_y - 0.8, 4.0)), (), -6.0, 6.0, 0, BOLT_RIM, 0.35).tris()
-             + ex(csg.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, sc_d, 0.40).tris())
+    knuck = (ex(csg_flat.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, sc_d, 0.45).tris()
+             + ex(csg_flat.circle2d(3.4, 14, (top_y - 0.8, 4.0)), (), -6.0, 6.0, 0, BOLT_RIM, 0.35).tris()
+             + ex(csg_flat.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, sc_d, 0.40).tris())
     ct, st = math.cos((0.26, 0.18, 0.09, 0.03)[idx]), math.sin((0.26, 0.18, 0.09, 0.03)[idx])
     rm, pos = np.array([[-1.0, 0.0, 0.0], [0.0, ct, st], [0.0, st, -ct]], float), np.array([0.0, (-3.0, 24.5, 51.5, 77.5)[idx], (-89.2, -81.4, -76.5, -73.0)[idx] + p['spine_dz']], float)
     xform = lambda ts: [((np.asarray(t, float) @ rm.T) + pos, c) for t, c in ts]
@@ -80,8 +80,8 @@ def neck_hull_panels():
     """Return `{panel_name: tris}` for neck sleeve, clavicles, trapezius and conduits; known(form: the struts, hose
     holders and clips, canonical mm, the bolts' heads m)."""
     slv_l, slv_r, clav_l, clav_r, trap_l, trap_r = fhull.build_neck_and_bust_shells(fc.cfg()['bust_rx'])
-    strut_l = (_canon_to_neck(csg.sweep(csg.circle2d(3.0, fn=12), [(12.5, 72.0, -40.5), (14.0, 84.5, -38.5)], chamfer_ends=0.4, colour=CRANIUM_DARK).tris()
-                              + csg.extrude(csg.circle2d(4.4, fn=16, at=(84.5, -25.5)), a=19.5, b=24.2, axis=0, colour=CRANIUM_DARK, chamfer=0.45).tris())
+    strut_l = (_canon_to_neck(csg.sweep(csg_flat.circle2d(3.0, fn=12), [(12.5, 72.0, -40.5), (14.0, 84.5, -38.5)], chamfer_ends=0.4, colour=CRANIUM_DARK).tris()
+                              + csg.extrude(csg_flat.circle2d(4.4, fn=16, at=(84.5, -25.5)), a=19.5, b=24.2, axis=0, colour=CRANIUM_DARK, chamfer=0.45).tris())
                + socket_bolt(fr.canon_to_head((24.3, 84.5, -25.5)) + fr.HEAD_ON_NECK_M, (1.0, 0.0, 0.0), r_out=0.00250, h_out=0.00046))
     out = {'neck_sleeve_L': slv_l + strut_l, 'neck_sleeve_R': slv_r + mirror_x(strut_l),
            'neck_clavicle_L': clav_l, 'neck_clavicle_R': clav_r, 'neck_trapezius_L': trap_l,
@@ -89,9 +89,9 @@ def neck_hull_panels():
     for tag, yh in (('upper', 40.5), ('lower', 18.5)):
         zf, x1 = -0.6 + 2.9 * (((yh - 26.0) / 30.0) ** 2), 8.4 + 1.3 * ((yh + 8.0) / 64.0)
         holder, rise, seat, way = _saddle(yh, zf, x1, clav_l)
-        kc = csg.extrude(csg.filleted2d(csg.oriented([(-3.0, yh - 2.0), (3.0, yh - 2.0), (3.5, yh + 0.9), (0.0, yh + 2.4), (-3.5, yh + 0.9)], ccw=True, clean=True), r=0.45),
+        kc = csg.extrude(csg_flat.filleted2d(csg_flat.oriented([(-3.0, yh - 2.0), (3.0, yh - 2.0), (3.5, yh + 0.9), (0.0, yh + 2.4), (-3.5, yh + 0.9)], ccw=True, clean=True), r=0.45),
                          a=zf + 3.45 + rise, b=zf + 4.65 + rise, axis=2, colour=CRANIUM_RIM, chamfer=0.32).tris()
-        kt = _canon_to_neck(csg.extrude(csg.filleted2d(csg.box2d((x1 - 2.0, x1 + 2.0), (yh - 1.9, yh + 1.9)), r=0.45), a=zf + 2.35, b=zf + 3.55, axis=2, colour=CRANIUM_RIM, chamfer=0.30).tris())
+        kt = _canon_to_neck(csg.extrude(csg_flat.filleted2d(csg_flat.box2d((x1 - 2.0, x1 + 2.0), (yh - 1.9, yh + 1.9)), r=0.45), a=zf + 2.35, b=zf + 3.55, axis=2, colour=CRANIUM_RIM, chamfer=0.30).tris())
         bolt = socket_bolt(fr.canon_to_head(seat) + fr.HEAD_ON_NECK_M, way, r_out=0.00264, h_out=0.00048)
         out[f'neck_hose_holder_{tag}'] = _canon_to_neck(csg.extrude(holder, a=yh - 2.5, b=yh + 2.5, axis=1, colour=FRAME_VOID, chamfer=0.50).tris()) + bolt + mirror_x(bolt)
         out[f'neck_hose_amber_clip_{tag}'] = _canon_to_neck(kc) + kt + mirror_x(kt)
@@ -157,7 +157,7 @@ def _saddle(yh, zf, x1, clav_l):
     whole = [(z, -x) for z, x in half[:len(xs)][::-1]] + half[:len(xs)] + half[len(xs):] + [(z, -x) for z, x in half[len(xs):][::-1]]
     n = _slope(clav, SADDLE_SCREW, yh)[1]
     seat = (SADDLE_SCREW, yh, float(np.interp(SADDLE_SCREW, xs, front)))
-    return csg.oriented(whole, ccw=True, clean=True), float(front[0] - (zf + BUILT_Z_OFF[0])), seat, tuple(float(q) for q in n)
+    return csg_flat.oriented(whole, ccw=True, clean=True), float(front[0] - (zf + BUILT_Z_OFF[0])), seat, tuple(float(q) for q in n)
 
 
 def neck_armor_panels():

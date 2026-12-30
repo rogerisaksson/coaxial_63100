@@ -238,10 +238,10 @@ class Line:
         cost, hard, band, right, self.windows = self._equations(points, calm)
         was = hard
         for k in range(steps):
-            if k and k % LOOK == 0:                    # what is broken falls by a share a look: at that rate, too late
-                if hard * (hard / was) ** ((steps - k) / LOOK) > hope * until:
-                    break
-                was = hard
+            looks = k and k % LOOK == 0                # what is broken falls by a share a look: at that rate, too late
+            if looks and hard * (hard / was) ** ((steps - k) / LOOK) > hope * until:
+                break
+            was = hard if looks else was
             if hard < until or damp > STIFFEST:
                 break
             step = self._newton(band, right, damp)
@@ -310,11 +310,12 @@ class Line:
         shrink = [SHRINK] * len(groups)
         while max(shrink, default=0.0) > LEAST_SHRINK:
             for g, by in enumerate(shrink):
-                if by > LEAST_SHRINK:
-                    points, held, hard = self._shrink(points, groups[g], by, hope)
-                    shrink[g] = by if held else FINER * by
-                    if told is not None:
-                        told(groups[g], by, hard, self.line_seconds())
+                if not by > LEAST_SHRINK:
+                    continue
+                points, held, hard = self._shrink(points, groups[g], by, hope)
+                shrink[g] = by if held else FINER * by
+                if told is not None:
+                    told(groups[g], by, hard, self.line_seconds())
         return points
 
     def least_seconds(self, points, told=None, hope=math.inf):
@@ -341,9 +342,10 @@ class Line:
         shake = SHAKEN_M / math.sqrt(WAVES) * (1.0 if self.round else np.sin(math.pi * u)) * waves
         kept, windows, was = list(self.pieces), list(self.windows), self.line_seconds()
         there, hard = self.settle_nodes(self._retimed(points, which, GROWN_AGAIN) + shake, STEPS, hope)
-        if hard < self.kept:
+        short = hard < self.kept
+        if short:
             there = self._shrunk(self.pin_ends(there), [[k] for k in which], None, hope)
-            if self.line_seconds() < was:
-                return there
+        if short and self.line_seconds() < was:
+            return there
         self.pieces, self.windows = kept, windows
         return points

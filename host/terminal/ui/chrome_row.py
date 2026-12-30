@@ -29,10 +29,11 @@ BEAM_ROWS, CREST_ROWS = 1.85, 0.85
 
 def zero_bg(n: int) -> bytes:
     got = _ZERO_BG.get(n)
-    if got is None:
-        if len(_ZERO_BG) >= 64:
-            _ZERO_BG.clear()
-        got = _ZERO_BG[n] = bytes(n)
+    if got is not None:
+        return got
+    if len(_ZERO_BG) >= 64:
+        _ZERO_BG.clear()
+    got = _ZERO_BG[n] = bytes(n)
     return got
 
 
@@ -105,7 +106,7 @@ class Row:
             return False
         chars, self.bg, self.single = [], bytearray(), False
         for (width, items), seg in zip(parsed, segs):
-            chars.append(seg.text if items is None else ''.join(g[-1] + WIDE if cw == 2 else g[-1] for g, cw in items))
+            chars.append(seg.text if items is None else ''.join(g[-1] + WIDE if cw == hud_locale.WIDE_CELLS else g[-1] for g, cw in items))
             self.bg += (b'\x01' if seg.style is not None and seg.style.bgcolor is not None else b'\x00') * width
         self.text = ''.join(chars)
         return True
@@ -169,7 +170,7 @@ class Row:
     def _splice_wide(self, out, seg, at, here, items):
         """`seg` of clusters `items` [(its text, its cells)] from column `at` on, into `out` with the put cells `here` in
         their places."""
-        cells = [piece for g, cw in items for piece in ((g, '') if cw == 2 else (g,))]
+        cells = [piece for g, cw in items for piece in ((g, '') if cw == hud_locale.WIDE_CELLS else (g,))]
         prev = 0
         for c in here:
             if c - at > prev:
@@ -196,6 +197,16 @@ def _stacked(spans, a, b):
     return sty
 
 
+def _spanned_segs(lo, end_c, active, plain, ellip):
+    """The line cut where its styles begin and end, an ellipsis after it where it was cut short."""
+    # The cut boundaries on [lo, end_c] (exact Rich span-stack semantics).
+    cuts = sorted({lo, end_c, *(c for s0, s1, _st in active for c in (s0, s1) if lo < c < end_c)})
+    segs = [Segment(plain[a:b], _stacked(active, a, b)) for a, b in zip(cuts, cuts[1:])]
+    if ellip:
+        segs.append(Segment('\u2026', _stacked(active, end_c, end_c + 1)))
+    return segs
+
+
 def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
     """Slice `plain[lo:hi]` with resolved `(start, end, Style)` spans into Rich-exact Segments."""
     ellip = hi - lo > inner_w
@@ -205,11 +216,7 @@ def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
     if not active:
         segs = [Segment(vis, None)] if vis else []
     else:
-        # The cut boundaries on [lo, end_c] (exact Rich span-stack semantics).
-        cuts = sorted({lo, end_c, *(c for s0, s1, _st in active for c in (s0, s1) if lo < c < end_c)})
-        segs = [Segment(plain[a:b], _stacked(active, a, b)) for a, b in zip(cuts, cuts[1:])]
-        if ellip:
-            segs.append(Segment('\u2026', _stacked(active, end_c, end_c + 1)))
+        segs = _spanned_segs(lo, end_c, active, plain, ellip)
     if pad:
         segs.append(Segment(pad, None))
     return segs, vis + pad

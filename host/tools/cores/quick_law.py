@@ -29,11 +29,12 @@ def given_laid(orig_g, knees, bend, fr, pitched_fn):
     k0, k1, run, miss = int(knees[0]), int(knees[1]), q.given, quick.MISS
 
     def given(g, a, y, posed):
-        if g is orig_g and g['pitched'] is pitched_fn:
-            sw_at, pose, turns, tips = posed
-            got = run(ctx, a, y, sw_at, pose, turns, tips, k0, k1, bend, fr, pitched_fn)
-            if got is not miss:
-                return got
+        if g is not orig_g or g['pitched'] is not pitched_fn:
+            return modal.given(a, y, posed, g['body'].knees, g['bend'], g['fr'], g['pitched'])
+        sw_at, pose, turns, tips = posed
+        got = run(ctx, a, y, sw_at, pose, turns, tips, k0, k1, bend, fr, pitched_fn)
+        if got is not miss:
+            return got
         return modal.given(a, y, posed, g['body'].knees, g['bend'], g['fr'], g['pitched'])
     return carrying(given, ctx=ctx)
 
@@ -48,11 +49,12 @@ def shielded_laid(orig_g, body, shield_fn):
     run, miss = q.shielded, quick.MISS
 
     def shielded(g, near, s, ask, volts):
-        if g is orig_g and g['shield'] is shield_fn:
-            got = run(near['d'], near['J'], s['M'], s['v'], s['q'], ask['posture'], volts, act, thresh,
-                      shield_fn, miss)
-            if got is not miss:
-                return got
+        if g is not orig_g or g['shield'] is not shield_fn:
+            return schema.shielded(g['body'], near, s, ask, volts, g['shield'])
+        got = run(near['d'], near['J'], s['M'], s['v'], s['q'], ask['posture'], volts, act, thresh,
+                  shield_fn, miss)
+        if got is not miss:
+            return got
         return schema.shielded(g['body'], near, s, ask, volts, g['shield'])
     return shielded
 
@@ -78,12 +80,13 @@ def held_laid(orig_g):
 
     def held(g, s, unfelt):
         ld = g['loads']
-        if g is orig_g:
-            feet, o = s['feet'], g['observer']
-            got = run(ld[0], ld[1], touch_n, g['emancipation']['iota'], o['latched'], plan, o['f'], o['points'],
-                      feet[0]['pts'], feet[1]['pts'], buf, float(g['a'][strides_idx]), unfelt, miss)
-            if got is not miss:
-                return got
+        if g is not orig_g:
+            return emancipation.held(g, s, (ld[0] >= touch_n, ld[1] >= touch_n), unfelt)
+        feet, o = s['feet'], g['observer']
+        got = run(ld[0], ld[1], touch_n, g['emancipation']['iota'], o['latched'], plan, o['f'], o['points'],
+                  feet[0]['pts'], feet[1]['pts'], buf, float(g['a'][strides_idx]), unfelt, miss)
+        if got is not miss:
+            return got
         return emancipation.held(g, s, (ld[0] >= touch_n, ld[1] >= touch_n), unfelt)
     return held
 
@@ -224,19 +227,22 @@ def drives_laid(orig_g):
         return drives_py
     td_ptr, run, limp_fn, fn_cache = orig_g['tick'][0] + off_s, q.drives, se2.limp, {}
 
+    def addressed(fn):
+        """The address of the step `fn` in C, 0 where it has none, kept by its identity."""
+        try:
+            fp = ctypes.cast(fn, ctypes.c_void_p).value or 0
+        except (TypeError, ctypes.ArgumentError):
+            fp = 0
+        fn_cache[id(fn)] = (fn, fp)
+        return fp
+
     def drives(g, dt, step):
         at, fn = step
-        if g is orig_g:
-            entry = fn_cache.get(id(fn))
-            if entry is None or entry[0] is not fn:
-                try:
-                    fp = ctypes.cast(fn, ctypes.c_void_p).value or 0
-                except (TypeError, ctypes.ArgumentError):
-                    fp = 0
-                fn_cache[id(fn)] = entry = (fn, fp)
-            if entry[1]:
-                run(entry[1], at, td_ptr, dt, g['t'], g['wo'], limp_fn(g), g)
-                return
+        held = fn_cache.get(id(fn)) if g is orig_g else (fn, 0)
+        fp = held[1] if held is not None and held[0] is fn else addressed(fn)
+        if fp:
+            run(fp, at, td_ptr, dt, g['t'], g['wo'], limp_fn(g), g)
+            return
         _at, _tick, t_s, vec = g['tick']
         t_s.surety, t_s.left = g['surety'], g['left']
         fn(at, dt, g['t'], g['wo'], limp_fn(g))
@@ -310,16 +316,15 @@ def post_laid(s, k_avg):
         check_fall = False
         steps_at = a_at = b_at = 0
         below = 0.0
-        if s['fallen_at'] is None:
-            st = g.get('_ref_st')
-            w_steps = world._steps
-            if (st is not None and st[0] is model and g['told'] is st[6]
-                    and g.get('active_entry') is st[8] and not st[9] and w_steps is not None):
-                check_fall = True
-                steps_at, a_at, b_at = w_steps[0], st[2], st[3]
-                below = below_of(g, world)
-            elif fallen_py(g, world):
-                s['fallen_at'] = g['t']
+        stands, w_steps = s['fallen_at'] is None, world._steps
+        st = g.get('_ref_st') if stands else None
+        if (st is not None and st[0] is model and g['told'] is st[6]
+                and g.get('active_entry') is st[8] and not st[9] and w_steps is not None):
+            check_fall = True
+            steps_at, a_at, b_at = w_steps[0], st[2], st[3]
+            below = below_of(g, world)
+        elif stands and fallen_py(g, world):
+            s['fallen_at'] = g['t']
         fallen, watts = run(check_fall, p_fn_ptr, steps_at, a_at, b_at, below,
                             a_fn_ptr, pass_at, k_avg, t_at, p_at,
                             d_fn_ptr, dm, dv, d0, d1, d2, d3, hk, sw)

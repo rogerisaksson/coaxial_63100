@@ -114,9 +114,9 @@ def test_the_runner_here_is_gate_yml_s(report):
                  and arm['QEMU_CPU'] == 'max,sve-default-vector-length=64' and own == info['env']
                  and linux.tagged(info, '3.12') != linux.tagged(info, '3.12', 'arm64') and '"${ARCH}"' in image,
                  '%s | %s' % (arm, linux.tagged(info, '3.12', 'arm64')))
-    from tools.dev import focus, linux_pool, run_tests
-    presets = [linux_pool.resolved('linux'), linux_pool.resolved('avx512'), linux_pool.resolved('sve2'),
-               linux_pool.resolved('sme2'), linux_pool.resolved(isa='sme2')]
+    from tools.dev import focus, linux_targets, run_tests
+    presets = [linux_targets.resolved('linux'), linux_targets.resolved('avx512'), linux_targets.resolved('sve2'),
+               linux_targets.resolved('sme2'), linux_targets.resolved(isa='sme2')]
     opts = run_tests.options(['--container', 'sme2', '--bare', '--jobs', '2', '--file', 'test_se3_core.py'])
     bare = run_tests.asked_suites(opts)
     seen = []
@@ -125,15 +125,15 @@ def test_the_runner_here_is_gate_yml_s(report):
     report.check('container relay presets resolve arch, ISA and QEMU CPU; --bare skips prepended suites; focus.relay '
                  'drives a custom container runner under locks',
                  presets == [('amd64', None, None), ('amd64', 'avx512', None),
-                             ('arm64', 'sve2', linux_pool.ARM_CPUS['sve2']),
-                             ('arm64', 'sme2', linux_pool.ARM_CPUS['sme2']),
-                             ('arm64', 'sme2', linux_pool.ARM_CPUS['sme2'])]
+                             ('arm64', 'sve2', linux_targets.ARM_CPUS['sve2']),
+                             ('arm64', 'sme2', linux_targets.ARM_CPUS['sme2']),
+                             ('arm64', 'sme2', linux_targets.ARM_CPUS['sme2'])]
                  and opts.container == 'sme2' and bare == ['test_se3_core.py']
                  and len(ran_pool) == 3 and seen[0] == 'a' and set(seen) == {'a', 'b', 'c'},
                  '%s | %s | %s' % (presets, bare, seen))
     from tools.dev import arithmetic
-    x86_env = linux_pool.environment(info, 'amd64', None, None)
-    arm_env = linux_pool.environment(info, 'arm64', 'sve2', linux_pool.ARM_CPUS['sve2'])
+    x86_env = linux_targets.environment(info, 'amd64', None, None)
+    arm_env = linux_targets.environment(info, 'arm64', 'sve2', linux_targets.ARM_CPUS['sve2'])
     report.check('warm container jobs pin OpenBLAS on x86-64 and leave arm64 unpinned',
                  x86_env.get('OPENBLAS_CORETYPE') == arithmetic.CORE and 'OPENBLAS_CORETYPE' not in arm_env,
                  '%s | %s' % (x86_env.get('OPENBLAS_CORETYPE'), arm_env.get('OPENBLAS_CORETYPE')))
@@ -213,7 +213,7 @@ def test_a_sharded_suite_builds_and_splits_soundly(report):
 
 def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     """`build.compile_workers` honours OS CPU affinity on Windows and Linux so pinned relay batons spawn only their
-    core's C compilers; `build.claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
+    core's C compilers; `build_claimed.claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
     builder without unlinking a live 0-byte marker."""
     import subprocess
     import tempfile
@@ -240,15 +240,15 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     finally:
         placed.free(held)
     claim_script = (
-        'import os, sys, time; from tools.cores import build, kept_libs\n'
+        'import os, sys, time; from tools.cores import build, build_claimed, kept_libs\n'
         'build.OUT = sys.argv[1]; lib = os.path.join(sys.argv[1], "probe.dll")\n'
-        'got = build.claimed(lib)\n'
+        'got = build_claimed.claimed(lib)\n'
         'if got:\n'
         '    time.sleep(0.35)\n'
         '    kept_libs.told(lib, [])\n'           # laid as `build.cached` lays one: its warnings, then itself
         '    with open(lib, "wb") as f:\n'
         '        f.write(b"ok")\n'
-        '    build.unmarked(lib + ".building")\n'
+        '    build_claimed.unmarked(lib + ".building")\n'
         'print("1" if got else "0", flush=True)\n'
     )
     with tempfile.TemporaryDirectory() as tmp:

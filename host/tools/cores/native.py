@@ -19,11 +19,8 @@ process, it runs on across sessions. Not the Cortex-M: validation is Renode's (e
 """
 import contextlib
 import ctypes
-import glob
-import itertools
 import os
 import re
-import shutil
 import threading
 import time
 import urllib.parse
@@ -33,37 +30,15 @@ import serial
 from coaxial.model.thermal_app import APPLICATIONS
 from coaxial.simulated.sto import PILOT_HZ
 from tools import REPO
-from tools.cores import fakeboard
-from tools.cores.build import FAST, OUT, cached, find_cc, is_built
-from tools.cores.model import built
 from tools.cores.native_board import Board, World
 from tools.cores.native_trace import TRACE, make_limbs, track_limbs, traced
 from tools.emu import world as worlds
 from tools.emu.protocol_emulator import BODIES
 from machine.rig.links import NATIVE_URL
+from tools.cores.native_library import LOCK, copied, libraries, unload
 
 #: A body's limbs, started once, whichever of its buses is asked.
 BODY_URL = NATIVE_URL + '?body=%s'
-
-SOURCES = fakeboard.SHARED + [
-    os.path.join(REPO, 'board', 'src', name)
-    for name in ('board_pwm.c', 'board_pwm_dt.c', 'board_sync.c', 'board_adc.c',
-                 'board_adc_burst.c', 'board_io.c', 'board_power.c',
-                 'board_sto.c', 'board_angle.c', 'board_imu.c', 'board_imu_record.c', 'board_drive.c', 'board_ctrl.c',
-                 'board_log.c')] + [
-    os.path.join(REPO, 'board', 'native', name)
-    for name in ('native.c', 'native_host.c', 'native_adc.c', 'native_io.c', 'native_a1335.c',
-                 'native_bno085.c', 'native_body.c')] + [
-    os.path.join(REPO, 'world', 'src', name)
-    for name in ('world_heat.c', 'world_sto.c', 'world_parts.c', 'world_bno085.c')]
-
-#: board/native first - its stm32h7xx.h, main.h and board_irq.h stand in for the part's - then
-#: board/inc, whose board_hw.h the board layer takes over board/fake's.
-INCLUDES = ([os.path.join(REPO, 'board', 'native'), os.path.join(REPO, 'board', 'inc')]
-            + fakeboard.INCLUDES + [os.path.join(REPO, 'world', 'inc')])
-
-#: A DMA stream holds a buffer's low 32 bits (board_angle.c): native_io.c restores the rest.
-EXTRA = ('-Wno-pointer-to-int-cast',)
 
 #: How often a limb's thread brings its boards' clocks up to the wall's, and the most it runs
 #: under one hold of the lock an exchange waits behind, s: one C call, the interpreter let go.
@@ -102,82 +77,8 @@ AFE_REPL = os.path.join(REPO, 'board', 'emu', 'coaxial_63100_afe.repl')
 AFE_KEYS = ('PhaseVoltsPerAmp', 'PhaseZeroVolts', 'PhaseGainSigma', 'PhaseZeroSigmaVolts',
             'BusGainSigma')
 
-_BUILT = {}
-_COPIES = itertools.count()
 LIMBS = {}
-_LOCK = threading.RLock()
 track_limbs(LIMBS)
-
-
-def current():
-    """Whether the native board and world shared libraries are already compiled for this tree."""
-    if 'board' in _BUILT and 'world' in _BUILT:
-        return True
-    from machine.body import mechatronics
-    b_name = ('native_board' if mechatronics.ROBOT == mechatronics.STOCK
-              else 'native_board_' + mechatronics.cache_id())
-    return (is_built(built(SOURCES), INCLUDES, b_name, EXTRA + tuple(FAST))
-            and is_built(worlds.SOURCES, worlds.INCLUDES, 'native_world', FAST))
-
-
-def ensure():
-    """Ensure the native board and world shared libraries are built."""
-    return libraries()
-
-
-def libraries():
-    """(the board's library, the world's), built at the first call for these sources."""
-    with _LOCK:
-        if not _BUILT:
-            if find_cc() is None:
-                raise RuntimeError('no C compiler for the native board')
-            from tools.dev.census import alive
-            for stale in glob.glob(os.path.join(OUT, 'native_copy_*')):
-                owner = re.match(r'native_copy_(\d+)_', os.path.basename(stale))
-                if owner and alive(int(owner.group(1))):
-                    continue             # a live process's own: loaded, or copied and about to be
-                try:
-                    os.remove(stale)
-                except OSError:
-                    pass                 # a live process holds it
-            from machine.body import mechatronics
-            b_name = ('native_board' if mechatronics.ROBOT == mechatronics.STOCK
-                      else 'native_board_' + mechatronics.cache_id())
-            board = cached(built(SOURCES), INCLUDES, b_name, EXTRA + tuple(FAST))[0]
-            world = cached(worlds.SOURCES, worlds.INCLUDES, 'native_world', FAST)[0]
-            _BUILT['board'], _BUILT['world'] = board, world
-        return _BUILT['board'], _BUILT['world']
-
-
-def _copy(path):
-    """A library loaded under a name of its own: its statics its own."""
-    ext = os.path.splitext(path)[1]
-    copy = os.path.join(OUT, 'native_copy_%d_%d%s' % (os.getpid(), next(_COPIES), ext))
-    shutil.copyfile(path, copy)
-    return ctypes.CDLL(copy)
-
-
-def unload(lib):
-    """Unload a copied `ctypes.CDLL` from `_copy` and remove its temporary shared library file."""
-    import _ctypes
-    path = getattr(lib, '_name', None)
-    handle = getattr(lib, '_handle', None)
-    if handle:
-        try:
-            if os.name == 'nt':
-                _ctypes.FreeLibrary(handle)
-            else:
-                preload = os.environ.get('LD_PRELOAD', '')
-                if ('ASAN_OPTIONS' not in os.environ and 'TSAN_OPTIONS' not in os.environ
-                        and 'libasan' not in preload and 'libtsan' not in preload):
-                    _ctypes.dlclose(handle)
-        except OSError:
-            pass
-    if path and os.path.basename(path).startswith('native_copy_'):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
 
 
 @contextlib.contextmanager
@@ -219,13 +120,13 @@ class Limb:
         self.boards = []
         self._closed = False
         try:
-            self.world = World(world, _copy(world_path)) if world else None
+            self.world = World(world, copied(world_path)) if world else None
             self.mounting = worlds.mounted(self.world.spec if self.world else None)
             self.lock = threading.RLock()
             afe = afe_values()
             for unit in range(1, max(1, nodes) + 1):
                 self.boards.append(Board(
-                    _copy(board_path), afe, unit, self.world, unit - 1,
+                    copied(board_path), afe, unit, self.world, unit - 1,
                     None if self.console else (unit, TERMINATE if unit == nodes else 0),
                     lock=self.lock))
             self.port = CONSOLE_PORT if self.console else BUS_PORT
@@ -253,14 +154,16 @@ class Limb:
         self._wake.set()
         if self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(timeout=timeout)
-        if not self._thread.is_alive():
-            with self.lock:
-                if not self._closed:
-                    self._closed = True
-                    for board in self.boards:
-                        unload(board.lib)
-                    if self.world is not None:
-                        unload(self.world.lib)
+        if self._thread.is_alive():
+            return
+        with self.lock:
+            if self._closed:
+                return
+            self._closed = True
+            for board in self.boards:
+                unload(board.lib)
+            if self.world is not None:
+                unload(self.world.lib)
 
     def attach(self):
         """Mark one serial handle open on this limb and wake the real-time pacer if parked."""
@@ -415,12 +318,13 @@ class Limb:
             park = self._open <= 0 and (self._us - self._line) > quiet_us
             if park:
                 self._wake.clear()
-        if TRACE:
-            ran = time.perf_counter()
-            if max(woke - last, held - woke, ran - held) > BURST_S:
-                traced('pace', gap_s=round(woke - last, 3), lock_s=round(held - woke, 3),
-                       run_s=round(ran - held, 3), board_s=self._us / 1e6)
-            last = ran
+        if not TRACE:
+            return park, last
+        ran = time.perf_counter()
+        if max(woke - last, held - woke, ran - held) > BURST_S:
+            traced('pace', gap_s=round(woke - last, 3), lock_s=round(held - woke, 3),
+                   run_s=round(ran - held, 3), board_s=self._us / 1e6)
+        last = ran
         return park, last
 
     def _pace(self):
@@ -433,14 +337,15 @@ class Limb:
                 park, last = self._caught_up(last, quiet_us)
                 if park is None:
                     return
-                if park:
-                    timer.close()
-                    while not self._stop.is_set() and not self._wake.wait(0.25):
-                        pass
-                    if self._stop.is_set():
-                        return
-                    timer.enter_context(_fine_timer())
-                    last = time.perf_counter()
+                if not park:
+                    continue
+                timer.close()
+                while not self._stop.is_set() and not self._wake.wait(0.25):
+                    pass
+                if self._stop.is_set():
+                    return
+                timer.enter_context(_fine_timer())
+                last = time.perf_counter()
 
     def send(self, data):
         """`data` onto the limb's port at the line's pace, every board hearing it, the wall
@@ -462,9 +367,9 @@ class Limb:
             self._run_to(start)
             if TRACE:
                 ran = time.perf_counter()
-                if past > 0 or max(held - asked, ran - held, (start - was) / 1e6) > BURST_S:
-                    traced('send', lock_s=round(held - asked, 3), run_s=round(ran - held, 3), board_s=was / 1e6,
-                           caught_s=(start - was) / 1e6, forgiven_s=max(past, 0) / 1e6, bytes=len(data))
+            if TRACE and (past > 0 or max(held - asked, ran - held, (start - was) / 1e6) > BURST_S):
+                traced('send', lock_s=round(held - asked, 3), run_s=round(ran - held, 3), board_s=was / 1e6,
+                       caught_s=(start - was) / 1e6, forgiven_s=max(past, 0) / 1e6, bytes=len(data))
             for byte in data:
                 for board in self.boards:
                     board.lib.fake_hear(self.port, byte)
@@ -504,22 +409,25 @@ class Limb:
             self.boards[unit - 1].lib.native_imu((ctypes.c_double * 13)(*vals[:13]))
 
 
+def _body_limb(q):
+    """The limb on the `bus` a URL's `q` names of its `body`, its first without: all of that body's powered at the first."""
+    from coaxial.simulated.link import bus_nodes
+    kind = q['body'][0]
+    key = BODY_URL % kind
+    if key not in LIMBS:
+        LIMBS[key] = make_limbs(BODIES[kind].items(), lambda n, w: Limb(len(bus_nodes(n)), w))
+    limbs = LIMBS[key]
+    return limbs[q.get('bus', [sorted(limbs)[0]])[0]]
+
+
 def limb_for(url):
     """The limb a URL names, powered at its first open in the process: a body's, its first
     without `bus`; a bus of `nodes`; else one board on `world` (bench unless named, none by
     `world=none`)."""
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
-    with _LOCK:
+    with LOCK:
         if 'body' in q:
-            from coaxial.simulated.link import bus_nodes
-
-            kind = q['body'][0]
-            key = BODY_URL % kind
-            if key not in LIMBS:
-                LIMBS[key] = make_limbs(BODIES[kind].items(),
-                                         lambda n, w: Limb(len(bus_nodes(n)), w))
-            limbs = LIMBS[key]
-            return limbs[q.get('bus', [sorted(limbs)[0]])[0]]
+            return _body_limb(q)
         if url not in LIMBS:
             nodes = int(q.get('nodes', ['0'])[0])
             world = q.get('world', [None if nodes else 'bench'])[0]

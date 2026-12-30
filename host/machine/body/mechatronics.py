@@ -25,6 +25,7 @@ from machine.body import stamped
 from machine.errors import MachineError
 from machine.solver import drivetrain
 from motor import constants
+from machine.body.mechatronics_merged import build_stacks, celled, merged_table, resolve_linkage
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -88,9 +89,9 @@ def _to_json(v):
 
 
 def _from_json(v) -> Any:
+    if isinstance(v, dict) and '__tuple__' in v and len(v) == 1:
+        return tuple(_from_json(x) for x in v['__tuple__'])
     if isinstance(v, dict):
-        if '__tuple__' in v and len(v) == 1:
-            return tuple(_from_json(x) for x in v['__tuple__'])
         return {k: _from_json(x) for k, x in v.items()}
     if isinstance(v, list):
         return [_from_json(x) for x in v]
@@ -103,14 +104,14 @@ def library_sources():
 
 
 def _robot_path(name: str = ROBOT, near: str | None = None) -> str:
-    if name.endswith('.toml') or '/' in name or os.sep in name:
-        p = os.path.abspath(os.path.join(near, name) if near and not os.path.isabs(name) else name)
-        if os.path.isfile(p):
-            return p
+    pathed = name.endswith('.toml') or '/' in name or os.sep in name
+    p = os.path.abspath(os.path.join(near, name) if near and not os.path.isabs(name) else name) if pathed else ''
+    if pathed and os.path.isfile(p):
+        return p
     if near:
         sib = os.path.join(near, name + '.toml')
-        if os.path.isfile(sib):
-            return os.path.abspath(sib)
+    if near and os.path.isfile(sib):
+        return os.path.abspath(sib)
     p = os.path.join(ROBOTS, name + '.toml')
     if os.path.isfile(p):
         return p
@@ -260,25 +261,26 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
 
 
 def _scale_inverter(base, over, merged):
-    if 'amps' in over and float(base.get('amps', 0.0)) > 0.0:
-        s_i = float(over['amps']) / float(base['amps'])
-        if 'switch_q_c' not in over and 'switch_q_c' in base:
-            merged['switch_q_c'] = round(float(base['switch_q_c']) * s_i, 12)
-        if 'switch_j_k' not in over and 'switch_j_k' in base:
-            merged['switch_j_k'] = round(float(base['switch_j_k']) * s_i, 6)
-        if 'flight_amps' not in over and 'flight_amps' in base:
-            merged['flight_amps'] = round(float(base['flight_amps']) * s_i, 2)
-        if 'wep_amps' not in over and 'wep_amps' in base:
-            merged['wep_amps'] = min(float(merged['amps']), round(float(base['wep_amps']) * s_i, 2))
-        if 'input' not in over and isinstance(base.get('input'), dict):
-            inp = dict(base['input'])
-            inp['c_bulk_f'] = round(float(inp['c_bulk_f']) * s_i, 12)
-            inp['c_damp_f'] = round(float(inp['c_damp_f']) * s_i, 12)
-            inp['r_bulk_ohm'] = round(float(inp['r_bulk_ohm']) / s_i, 9)
-            inp['r_damp_ohm'] = round(float(inp['r_damp_ohm']) / s_i, 9)
-            inp['r_sense_ohm'] = round(float(inp['r_sense_ohm']) / s_i, 9)
-            inp['r_cmc_ohm'] = round(float(inp['r_cmc_ohm']) / s_i, 9)
-            merged['input'] = inp
+    if not ('amps' in over and float(base.get('amps', 0.0)) > 0.0):
+        return merged
+    s_i = float(over['amps']) / float(base['amps'])
+    if 'switch_q_c' not in over and 'switch_q_c' in base:
+        merged['switch_q_c'] = round(float(base['switch_q_c']) * s_i, 12)
+    if 'switch_j_k' not in over and 'switch_j_k' in base:
+        merged['switch_j_k'] = round(float(base['switch_j_k']) * s_i, 6)
+    if 'flight_amps' not in over and 'flight_amps' in base:
+        merged['flight_amps'] = round(float(base['flight_amps']) * s_i, 2)
+    if 'wep_amps' not in over and 'wep_amps' in base:
+        merged['wep_amps'] = min(float(merged['amps']), round(float(base['wep_amps']) * s_i, 2))
+    if 'input' not in over and isinstance(base.get('input'), dict):
+        inp = dict(base['input'])
+        inp['c_bulk_f'] = round(float(inp['c_bulk_f']) * s_i, 12)
+        inp['c_damp_f'] = round(float(inp['c_damp_f']) * s_i, 12)
+        inp['r_bulk_ohm'] = round(float(inp['r_bulk_ohm']) / s_i, 9)
+        inp['r_damp_ohm'] = round(float(inp['r_damp_ohm']) / s_i, 9)
+        inp['r_sense_ohm'] = round(float(inp['r_sense_ohm']) / s_i, 9)
+        inp['r_cmc_ohm'] = round(float(inp['r_cmc_ohm']) / s_i, 9)
+        merged['input'] = inp
     return merged
 
 
@@ -386,108 +388,18 @@ def robots():
     return sorted(f[:-5] for f in os.listdir(ROBOTS) if f.endswith('.toml'))
 
 
-_EXCLUSIVE = {
-    'mounts': ({'at'}, {'z_m'}, {'x_m', 'dy_m'}, {'along_m'}),
-    'boards': ({'stack_on', 'gap_m'}, {'on', 'at', 'face', 'twin_m'}),
-}
-
-
-def _clean_modes(base, over, groups):
-    chosen = [g for g in groups if over.keys() & g]
-    if not chosen:
-        return base
-    drop = set().union(*(g for g in groups if g not in chosen))
-    return {k: v for k, v in base.items() if k not in drop}
-
-
-def merged_table(base, over, section=None):
-    """`base` with `over` laid on it: a table merged key by key, a key `over` sets to false gone, anything else
-    `over`'s; mutually exclusive placement keys in `[mounts]` and `[boards]` replace cleanly."""
-    out = dict(base)
-    groups = _EXCLUSIVE.get(section or '')
-    for k, v in over.items():
-        if v is False:
-            out.pop(k, None)
-            continue
-        if isinstance(v, dict) and isinstance(base.get(k), dict):
-            b_sub = _clean_modes(base[k], v, groups) if groups else base[k]
-            out[k] = merged_table(b_sub, v, k if section is None else None)
-        else:
-            out[k] = v
-    return out
-
-
-def build_stacks(base, drives):
-    """A build's stacks, {kind: [motor, gearbox, inverter]}: `base`'s with its `[drives]` laid on them - a
-    motor the kinds' it names (`motors`), a kind new to the build in its place there; the gearbox and the
-    inverter it states every stack's; then a gearbox or an inverter the kinds' named under it (`gearboxes`,
-    `inverters`)."""
-    out = {kind: list(stack) for kind, stack in base.items()}
-    for motor, kinds in drives.get('motors', {}).items():
-        for kind in kinds:
-            out.setdefault(kind, [motor, None, None])[0] = motor
-    for at, one, table in ((1, 'gearbox', 'gearboxes'), (2, 'inverter', 'inverters')):
-        if one in drives:
-            for stack in out.values():
-                stack[at] = drives[one]
-        for part, kinds in drives.get(table, {}).items():
-            for kind in kinds:
-                out[kind][at] = part
-    return out
-
-
-def _resolve_linkage(link: dict) -> dict:
-    """Resolve paired and default rod attributes (`[linkage.rods]` + `[linkage.pairs]`)."""
-    pairs = {str(k): str(v) for k, v in link.get('pairs', {}).items()}
-    rods_in = link.get('rods', {})
-    rods = {}
-    for k, r in rods_in.items():
-        if isinstance(r, dict):
-            rods[k] = {'joint': k, 'ahead': 0.0, **r}
-    for pri, sec in pairs.items():
-        if pri not in rods:
-            continue
-        p = rods[pri]
-        if sec not in rods:
-            s_rod = {**p, 'joint': p['joint'], 'crank_x': -float(p['crank_x']), 'ball_x': -float(p['ball_x'])}
-            if 'bend' in p:
-                b = p['bend']
-                s_rod['bend'] = [-float(b[0]), float(b[1]), float(b[2])]
-            rods[sec] = s_rod
-        else:
-            raw_s = rods_in[sec]
-            s_rod = dict(rods[sec])
-            s_rod['joint'] = str(raw_s.get('joint', p['joint']))
-            for k_inh in ('crank_deg', 'ball_deg', 'stroke'):
-                if k_inh not in raw_s and k_inh in p:
-                    s_rod[k_inh] = p[k_inh]
-            if 'crank_x' not in raw_s:
-                s_rod['crank_x'] = -float(p['crank_x'])
-            if 'ball_x' not in raw_s:
-                s_rod['ball_x'] = -float(p['ball_x'])
-            rods[sec] = s_rod
-    return {**link, 'rods': rods}
-
-
-def _celled(name, pack, cells):
-    """A `[pack]` that names its `cell`: the library's cell's mass, charge, ohms, limits and rest curve are its
-    `cell_*`, in place of what cell a build under it carried."""
-    if pack['cell'] not in cells:
-        raise MachineError('%s: %s is no cell in the library (%s)' % (name, pack['cell'], ', '.join(cells)))
-    return {**pack, **{'cell_' + k: v for k, v in cells[pack['cell']].items()}}
-
-
 def _extended(raw, path):
     """(the build `raw`, read at `path`, laid on the one it `extends`, that one's stacks with the motors it swaps)."""
     base, swap = robot(raw['extends'], os.path.dirname(path)), raw.get('swap', {})
     stacks = {kind: [swap.get(stack[0], stack[0])] + list(stack[1:]) for kind, stack in base['stacks'].items()}
     merged = merged_table(base, {k: v for k, v in raw.items() if k not in ('extends', 'swap')})
-    if 'linkage' in raw and isinstance(raw['linkage'].get('rods'), dict):
-        for k, v in raw['linkage']['rods'].items():
-            if v is False:
-                merged['linkage']['rods'].pop(k, None)
-            elif isinstance(v, dict) and v.get('bend') is False:
-                merged['linkage']['rods'][k].pop('bend', None)
+    if 'linkage' not in raw or not isinstance(raw['linkage'].get('rods'), dict):
+        return merged, stacks
+    for k, v in raw['linkage']['rods'].items():
+        if v is False:
+            merged['linkage']['rods'].pop(k, None)
+        elif isinstance(v, dict) and v.get('bend') is False:
+            merged['linkage']['rods'][k].pop('bend', None)
     return merged, stacks
 
 
@@ -506,9 +418,9 @@ def robot(name=ROBOT, near: str | None = None) -> dict:
         fig_d.setdefault('scale', 1.0)
         build['figure'] = fig_d
     if 'linkage' in build:
-        build['linkage'] = _resolve_linkage(build['linkage'])
+        build['linkage'] = resolve_linkage(build['linkage'])
     if 'cell' in build.get('pack', {}):
-        build['pack'] = _celled(name, build['pack'], lib['cells'])
+        build['pack'] = celled(name, build['pack'], lib['cells'])
     for kind, stack in build['stacks'].items():
         for part, named in zip(PARTS, stack):
             if named not in lib[part]:

@@ -7,28 +7,33 @@ to its roof, the runs fused in one boolean (CadQuery, kept as `primitives` keeps
 """
 
 
-def _runs(solid, h, fine, blur):
-    """[(z0, z1, rings [(k, 2) (deep, across) mm, the solid on their left])]: each run of like layers up the bed with
-    its outlines, a smoothed field's at half."""
+def _rings(layer, h, fine, blur):
+    """The outline of a `layer` of the bed as its rings, mm, its cells `h`: a field `fine` times finer, blurred, at half."""
     import contourpy
     import numpy as np
     from scipy import ndimage
+    field = ndimage.gaussian_filter(np.kron(np.pad(layer, 2).astype(float), np.ones((fine, fine))), blur * fine)
+    across, deep = ((np.arange(n) + 0.5) / fine - 2.0 for n in field.shape)
+    rings = []
+    for line in contourpy.contour_generator(x=deep, y=across, z=field).lines(0.5):
+        pts = h * np.asarray(line, float)
+        ring = pts[:-1] if len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6 else pts
+        if len(ring) >= 3:
+            rings.append(ring)
+    return rings
+
+
+def _runs(solid, h, fine, blur):
+    """[(z0, z1, rings [(k, 2) (deep, across) mm, the solid on their left])]: each run of like layers up the bed with
+    its outlines, a smoothed field's at half."""
+    import numpy as np
     layers, runs, k = solid.transpose(1, 0, 2), [], 0
     while k < len(layers):
         j = k + 1
         while j < len(layers) and np.array_equal(layers[j], layers[k]):
             j += 1
         if layers[k].any():
-            field = ndimage.gaussian_filter(np.kron(np.pad(layers[k], 2).astype(float), np.ones((fine, fine))),
-                                            blur * fine)
-            across, deep = ((np.arange(n) + 0.5) / fine - 2.0 for n in field.shape)
-            rings = []
-            for line in contourpy.contour_generator(x=deep, y=across, z=field).lines(0.5):
-                pts = h * np.asarray(line, float)
-                ring = pts[:-1] if len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6 else pts
-                if len(ring) >= 3:
-                    rings.append(ring)
-            runs.append((k * h, j * h, rings))
+            runs.append((k * h, j * h, _rings(layers[k], h, fine, blur)))
         k = j
     return runs
 

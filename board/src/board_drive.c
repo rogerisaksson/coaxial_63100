@@ -78,6 +78,7 @@ float Board_DriveClamp(void)
 #define CODES_PER_TURN      65536.0f   /* the wire's angle: a turn in 65536 */
 #define LOG_EPS_SCALE       10000.0f   /* the log's eps: tenths of a milliradian */
 #define DRIVE_ARR_MAX_F     65535.0f
+#define DRIVE_ARR_MIN       64U        /* a period laid: under it none has been */
 #define DRIVE_SAT_I16_MIN_F (-32768.0f)
 #define DRIVE_SAT_I16_MAX_F 32767.0f
 #define DRIVE_SAT_I32_MIN_F (-2147483648.0f)
@@ -243,16 +244,15 @@ static void period_back(void)
 {
   const uint16_t arr_nom = (uint16_t)s.arr;
 
-  if ((s.arr >= 64.0f) && (s.arr_active != arr_nom))
+  const bool     back = (s.arr >= (float)DRIVE_ARR_MIN) && (s.arr_active != arr_nom) && Board_PwmSetPeriod(arr_nom);
+
+  if (back)
   {
-    if (Board_PwmSetPeriod(arr_nom))
-    {
-      s.arr_active = arr_nom;
-      if (arr_nom > s.trig_lead)
-      {
-        (void)Board_SyncSetTrigger((uint16_t)(arr_nom - s.trig_lead));
-      }
-    }
+    s.arr_active = arr_nom;
+  }
+  if (back && (arr_nom > s.trig_lead))
+  {
+    (void)Board_SyncSetTrigger((uint16_t)(arr_nom - s.trig_lead));
   }
 }
 
@@ -267,6 +267,24 @@ static void let_go(void)
   }
 }
 
+/* The mode laid under the record's parameters: the record may have been edited since the last mode change, and a drive
+   running yesterday's gains after today's calibration is the stale copy the record's one home for scaling exists to
+   prevent. NULL, or the reason. */
+static const char *mode_laid(drive_mode_t asked)
+{
+  Board_DriveParamsFromCal();
+
+  const uint32_t masked = Board_IrqHold();
+  const char    *why = drive_set_mode(&s.drive, asked, Board_PwmIsEnabled(), Board_AfeOn());
+
+  if (s.drive.mode == DRIVE_OFF)
+  {
+    let_go();                /* now, not at a sample that may not come */
+  }
+  Board_IrqRelease(masked);
+  return why;
+}
+
 const char *Board_DriveSetMode(uint8_t mode)
 {
   const drive_mode_t asked = (drive_mode_t)mode;
@@ -278,23 +296,7 @@ const char *Board_DriveSetMode(uint8_t mode)
   {
     why = Board_SyncArm();     /* no triple, no loop: the sync's own words; armed already is no refusal */
   }
-  if (why == NULL)
-  {
-    /* The record may have been edited since the last mode change; a drive
-       running yesterday's gains after today's calibration is the stale copy
-       the record's one home for scaling exists to prevent. */
-    Board_DriveParamsFromCal();
-
-    const uint32_t masked = Board_IrqHold();
-
-    why = drive_set_mode(&s.drive, asked, Board_PwmIsEnabled(), Board_AfeOn());
-    if (s.drive.mode == DRIVE_OFF)
-    {
-      let_go();                /* now, not at a sample that may not come */
-    }
-    Board_IrqRelease(masked);
-  }
-  return why;
+  return (why == NULL) ? mode_laid(asked) : why;
 }
 
 const char *Board_DriveSetpoint(uint8_t id, int32_t value)
@@ -305,9 +307,9 @@ const char *Board_DriveSetpoint(uint8_t id, int32_t value)
 
   switch (id)
   {
-    case 0U: sp->id_ref = f / MILLI_PER_UNIT; break;
-    case 1U: sp->iq_ref = f / MILLI_PER_UNIT; break;
-    case 2U:
+    case DRIVE_SP_ID_REF: sp->id_ref = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_IQ_REF: sp->iq_ref = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_THETA:
     {
       /* In a command frame the frame moves with it, against the ISR's own step. */
       const uint32_t masked = Board_IrqHold();
@@ -316,12 +318,12 @@ const char *Board_DriveSetpoint(uint8_t id, int32_t value)
       Board_IrqRelease(masked);
       break;
     }
-    case 3U: sp->omega_target = f / MILLI_PER_UNIT; break;
-    case 4U: sp->accel = f / MILLI_PER_UNIT; break;
-    case 5U: sp->vd = f / MILLI_PER_UNIT; break;
-    case 6U: sp->vq = f / MILLI_PER_UNIT; break;
-    case 7U: sp->pol_volts = f / MILLI_PER_UNIT; break;
-    case 8U:
+    case DRIVE_SP_OMEGA: sp->omega_target = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_ACCEL: sp->accel = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_VD: sp->vd = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_VQ: sp->vq = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_POL_VOLTS: sp->pol_volts = f / MILLI_PER_UNIT; break;
+    case DRIVE_SP_POL_PERIODS:
       if ((value <= 0) || (value > (int32_t)UINT16_MAX))
       {
         why = "pol_periods is 1..65535 PWM periods";
@@ -331,7 +333,7 @@ const char *Board_DriveSetpoint(uint8_t id, int32_t value)
         sp->pol_periods = (uint16_t)value;
       }
       break;
-    case 9U:
+    case DRIVE_SP_POL_GAP:
       if ((value < 0) || (value > (int32_t)UINT16_MAX))
       {
         why = "pol_gap is 0..65535 PWM periods";
@@ -401,43 +403,49 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
 
   switch (id)
   {
-    case 0U:  p->r = f / MICRO_PER_UNIT; break;
-    case 1U:  if (value <= 0) { why = "ld is nanohenry, above zero"; }
-              else { p->ld = f / NANO_PER_UNIT; }
-              break;
-    case 2U:  if (value <= 0) { why = "lq is nanohenry, above zero"; }
-              else { p->lq = f / NANO_PER_UNIT; }
-              break;
-    case 3U:  p->lambda = f / MICRO_PER_UNIT; break;
-    case 4U:  if (value <= 0) { why = "pole pairs is a count above zero"; }
-              else { p->pole_pairs = f; }
-              break;
-    case 5U:  if ((value < 0) || (value >= (int32_t)MICRO_PER_UNIT))
-              {
-                why = "sat is ppm below one million";
-              }
-              else { p->sat = f / MICRO_PER_UNIT; }
-              break;
-    case 6U:  if (value <= 0) { why = "i_sat is milliamperes, above zero"; }
-              else { p->i_sat = f / MILLI_PER_UNIT; }
-              break;
-    case 7U:  if (value <= 0) { why = "J is nano kg m2, above zero"; }
-              else { p->j = f / NANO_PER_UNIT; }
-              break;
-    case 8U:  p->b = f / NANO_PER_UNIT; break;
-    case 9U:  p->load = f / MICRO_PER_UNIT; break;
-    case 10U: p->v_dt = f / MILLI_PER_UNIT; break;
-    case 11U: if (value <= 0) { why = "i_knee is milliamperes, above zero"; }
-              else { p->i_knee = f / MILLI_PER_UNIT; }
-              break;
-    case 12U: if (value <= 0) { why = "vdc is millivolts, above zero"; }
-              else { p->vdc = f / MILLI_PER_UNIT; }
-              break;
-    case 13U: p->noise = f / MICRO_PER_UNIT; break;
-    case 14U: p->theta0 = f / MICRO_PER_UNIT; break;
-    case 15U: if ((value < 1) || (value > 16)) { why = "substeps is 1..16"; }
-              else { p->sub = (uint8_t)value; }
-              break;
+    case DRIVE_MP_R: p->r = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_LD:
+      if (value <= 0) { why = "ld is nanohenry, above zero"; }
+      else { p->ld = f / NANO_PER_UNIT; }
+      break;
+    case DRIVE_MP_LQ:
+      if (value <= 0) { why = "lq is nanohenry, above zero"; }
+      else { p->lq = f / NANO_PER_UNIT; }
+      break;
+    case DRIVE_MP_LAMBDA: p->lambda = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_POLE_PAIRS:
+      if (value <= 0) { why = "pole pairs is a count above zero"; }
+      else { p->pole_pairs = f; }
+      break;
+    case DRIVE_MP_SAT:
+      if ((value < 0) || (value >= (int32_t)MICRO_PER_UNIT)) { why = "sat is ppm below one million"; }
+      else { p->sat = f / MICRO_PER_UNIT; }
+      break;
+    case DRIVE_MP_I_SAT:
+      if (value <= 0) { why = "i_sat is milliamperes, above zero"; }
+      else { p->i_sat = f / MILLI_PER_UNIT; }
+      break;
+    case DRIVE_MP_J:
+      if (value <= 0) { why = "J is nano kg m2, above zero"; }
+      else { p->j = f / NANO_PER_UNIT; }
+      break;
+    case DRIVE_MP_B: p->b = f / NANO_PER_UNIT; break;
+    case DRIVE_MP_LOAD: p->load = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_V_DT: p->v_dt = f / MILLI_PER_UNIT; break;
+    case DRIVE_MP_I_KNEE:
+      if (value <= 0) { why = "i_knee is milliamperes, above zero"; }
+      else { p->i_knee = f / MILLI_PER_UNIT; }
+      break;
+    case DRIVE_MP_VDC:
+      if (value <= 0) { why = "vdc is millivolts, above zero"; }
+      else { p->vdc = f / MILLI_PER_UNIT; }
+      break;
+    case DRIVE_MP_NOISE: p->noise = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_THETA0: p->theta0 = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_SUBSTEPS:
+      if ((value < 1) || (value > 16)) { why = "substeps is 1..16"; }
+      else { p->sub = (uint8_t)value; }
+      break;
     default:
       why = "no such model parameter - 0 r uohm, 1 ld nH, 2 lq nH, 3 lambda "
             "uVs, 4 pole pairs, 5 sat ppm, 6 i_sat mA, 7 J nkgm2, 8 B nNms, "
@@ -475,20 +483,13 @@ bool Board_DriveModelMeanSquare(float *out)
     s.model_sq_sum[0] = 0.0f;
     s.model_sq_n = 0U;
     Board_IrqRelease(masked);
-    if (n == 0U)
+    taken = n != 0U;
+
+    const float inv = taken ? (1.0f / (float)n) : 0.0f;
+
+    for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
     {
-      out[2] = 0.0f;
-      out[1] = 0.0f;
-      out[0] = 0.0f;
-    }
-    else
-    {
-      const float inv = 1.0f / (float)n;
-      for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
-      {
-        out[k] = sum[k] * inv;
-      }
-      taken = true;
+      out[k] = taken ? (sum[k] * inv) : 0.0f;
     }
   }
   return taken;
@@ -561,6 +562,47 @@ void Board_DriveSetPcbTemp(float t_ntc)
   drive_set_pcb_temp(&s.drive, t_ntc);
 }
 
+/** The period the law asks for, landed where another runs: the ticks this period's duties are of. */
+static inline float period_laid(void)
+{
+  const float f_nom = fmaxf(s.drive.tp.f_sw_nom, DRIVE_TH_FSW_NOM_FLOOR_HZ);
+  const float f_act = fminf(fmaxf(s.drive.th.f_sw, DRIVE_TH_FSW_MIN_FLOOR_HZ), f_nom);
+  const float arr_raw = s.arr * (f_nom / f_act);
+  const float arr_clamped = !isfinite(arr_raw)
+                            ? s.arr : fminf(fmaxf(arr_raw, 0.0f), DRIVE_ARR_MAX_F);
+  const uint16_t arr_dyn = (uint16_t)rounded(arr_clamped);
+
+  if ((arr_dyn >= DRIVE_ARR_MIN) && (arr_dyn != s.arr_active) && Board_PwmSetPeriod(arr_dyn))
+  {
+    const uint16_t lead = s.trig_lead;
+    const uint16_t trig = (arr_dyn > lead) ? (uint16_t)(arr_dyn - lead) : 1U;
+
+    s.arr_active = arr_dyn;
+    (void)Board_SyncSetTrigger(trig);
+  }
+  return (float)((arr_dyn >= DRIVE_ARR_MIN) ? arr_dyn : (uint16_t)s.arr);
+}
+
+/** The law's next triple into the compares of an armed stage. */
+static inline void duties_laid(const drive_out_t *out)
+{
+  const float arr = period_laid();
+  uint16_t ticks[BOARD_PWM_PHASES];
+
+  for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
+  {
+    const float duty = !(out->duty[k] >= 0.0f)
+                       ? 0.0f : ((out->duty[k] > 1.0f) ? 1.0f : out->duty[k]);
+
+    ticks[k] = (uint16_t)rounded(duty * arr);
+  }
+  if (!Board_PwmDriveOwns())
+  {
+    Board_PwmDriveOwn(true);
+  }
+  Board_PwmSetNext(ticks);
+}
+
 /** What the law's duties do to the compares this period: nothing while the
     stage is down, the next triple while the law drives an armed stage, and
     the bridge let go, open, once it stops - polarity finishing, a stage
@@ -569,37 +611,7 @@ static void commit_duties(const drive_out_t *out, bool enabled)
 {
   if (enabled && out->driven)
   {
-    uint16_t ticks[BOARD_PWM_PHASES];
-    const float f_nom = fmaxf(s.drive.tp.f_sw_nom, DRIVE_TH_FSW_NOM_FLOOR_HZ);
-    const float f_act = fminf(fmaxf(s.drive.th.f_sw, DRIVE_TH_FSW_MIN_FLOOR_HZ), f_nom);
-    const float arr_raw = s.arr * (f_nom / f_act);
-    const float arr_clamped = !isfinite(arr_raw)
-                              ? s.arr : fminf(fmaxf(arr_raw, 0.0f), DRIVE_ARR_MAX_F);
-    const uint16_t arr_dyn = (uint16_t)rounded(arr_clamped);
-
-    if ((arr_dyn >= 64U) && (arr_dyn != s.arr_active) && Board_PwmSetPeriod(arr_dyn))
-    {
-      const uint16_t lead = s.trig_lead;
-      const uint16_t trig = (arr_dyn > lead) ? (uint16_t)(arr_dyn - lead) : 1U;
-
-      s.arr_active = arr_dyn;
-      (void)Board_SyncSetTrigger(trig);
-    }
-
-    const float arr = (float)((arr_dyn >= 64U) ? arr_dyn : (uint16_t)s.arr);
-
-    for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
-    {
-      const float duty = !(out->duty[k] >= 0.0f)
-                         ? 0.0f : ((out->duty[k] > 1.0f) ? 1.0f : out->duty[k]);
-
-      ticks[k] = (uint16_t)rounded(duty * arr);
-    }
-    if (!Board_PwmDriveOwns())
-    {
-      Board_PwmDriveOwn(true);
-    }
-    Board_PwmSetNext(ticks);
+    duties_laid(out);
   }
   else
   {

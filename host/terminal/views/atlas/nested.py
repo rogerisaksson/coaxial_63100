@@ -80,12 +80,13 @@ def scale(level, node, boxes):
     two frames meet; a zoom key's step at least, inf where it never does."""
     spot, box, need = level['marks'][node], boxes[node], [scene.ZOOM]
     for m, at in level['marks'].items():
-        if m != node and m >= 0:
-            dx, dy = level['named'].get(m, (2, 0))
-            need += [_clear(spot, box, (at, at)),
-                     _clear(spot, box, (at, at), ((dx, dy), (dx + len(level['own'][m]) - 1, dy)))]
-            if m in boxes:
-                need.append(_halfway((at[0] - spot[0], at[1] - spot[1]), box, boxes[m]))
+        if m == node or m < 0:
+            continue
+        dx, dy = level['named'].get(m, (2, 0))
+        need += [_clear(spot, box, (at, at)),
+                 _clear(spot, box, (at, at), ((dx, dy), (dx + len(level['own'][m]) - 1, dy)))]
+        if m in boxes:
+            need.append(_halfway((at[0] - spot[0], at[1] - spot[1]), box, boxes[m]))
     need += _of_lanes(level, node, box)
     if level.get('frame'):
         x0, y0, x1, y1 = level['frame']

@@ -198,9 +198,9 @@ def _fixed(radius, phi, geom):
         cls = _sub_fixed(dx, dy - oy, r, span, band, which)
         if cls is not None:
             return cls
-    if HUB_R + 2.0 < radius < geom.rim - SWEEP_IN - 2.0 and int(radius) % CROSS_PITCH == 0:
-        if abs(dy) <= 0.5 or (not geom.subs and abs(dx) <= 0.5):
-            return CROSS
+    if (HUB_R + 2.0 < radius < geom.rim - SWEEP_IN - 2.0 and int(radius) % CROSS_PITCH == 0
+            and (abs(dy) <= 0.5 or (not geom.subs and abs(dx) <= 0.5))):
+        return CROSS
     return None
 
 
@@ -219,15 +219,15 @@ def _sub_fixed(sx, sy, r, span, band, which):
     turned = (90.0 + SUB_ARC / 2.0 - math.degrees(math.atan2(sy, sx))) % 360.0
     if sr < r - SEG_DEPTH or turned > SUB_ARC:
         return _UNDER
-    if sr > r:
-        for value in band:
-            off = math.radians(abs(turned - SUB_ARC * sub_share(value, span)))
-            if off * sr <= NOTCH_HALF and sr >= r + 1.0:
-                return NOTCH_MARK
-        return _UNDER
-    pitch = SUB_ARC / SEGMENTS
-    k = min(SEGMENTS - 1, int(turned / pitch))
-    return ('seg', which, k) if turned - k * pitch <= SEG_FILL * pitch else _UNDER
+    if not sr > r:
+        pitch = SUB_ARC / SEGMENTS
+        k = min(SEGMENTS - 1, int(turned / pitch))
+        return ('seg', which, k) if turned - k * pitch <= SEG_FILL * pitch else _UNDER
+    for value in band:
+        off = math.radians(abs(turned - SUB_ARC * sub_share(value, span)))
+        if off * sr <= NOTCH_HALF and sr >= r + 1.0:
+            return NOTCH_MARK
+    return _UNDER
 
 
 def dot_samples(width, height, aspect):

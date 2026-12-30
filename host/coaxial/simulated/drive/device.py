@@ -34,6 +34,22 @@ LAW = {'motor_r': 'r', 'motor_ld': 'ld', 'motor_lq': 'lq', 'motor_lambda': 'lamb
        'drv_dt_step': 'dt_step'}
 
 
+def _duties(gates, mode, rbuf):
+    """The three legs' duties with the stage on: the timer's compares with the drive off, else those the law asked."""
+    p_int = gates.PERIOD
+    period = float(p_int or 1)
+    if mode == 0.0:
+        c0, c1, c2 = gates.compares
+        du, dv, dw = c0 / period, c1 / period, c2 / period
+    elif rbuf[3]:
+        du = int(round(rbuf[4] * p_int)) / period
+        dv = int(round(rbuf[5] * p_int)) / period
+        dw = int(round(rbuf[6] * p_int)) / period
+    else:
+        du = dv = dw = 0.0
+    return du, dv, dw
+
+
 class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     """The control law's device without a board: drive.c's law, a PWM period at a time, on
     drive_model.c's motor - the bench motor below, free on its bearings behind the stage -, so
@@ -157,9 +173,8 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         whole = self._owed + dt * self.FS
         periods = int(whole)
         self._owed = whole - periods
-        if periods and self._lib.world_drive_run(self._slot, periods, *self._stage()):
-            if self.drop is not None:
-                self.drop()
+        if periods and self._lib.world_drive_run(self._slot, periods, *self._stage()) and self.drop is not None:
+            self.drop()
 
     def _clock_now(self):
         """Current timestamp in board virtual seconds when paced, else wall seconds."""
@@ -245,18 +260,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             if not gates.enabled:
                 du = dv = dw = 0.0
             else:
-                p_int = gates.PERIOD
-                period = float(p_int or 1)
-                if mode != 0.0:
-                    if rbuf[3]:
-                        du = int(round(rbuf[4] * p_int)) / period
-                        dv = int(round(rbuf[5] * p_int)) / period
-                        dw = int(round(rbuf[6] * p_int)) / period
-                    else:
-                        du = dv = dw = 0.0
-                else:
-                    c0, c1, c2 = gates.compares
-                    du, dv, dw = c0 / period, c1 / period, c2 / period
+                du, dv, dw = _duties(gates, mode, rbuf)
             pairs = self._params.get('motor_pole_pairs') or self.DEFAULTS['motor_pole_pairs']
             rpm = 0.0 if mode == 0.0 else abs(omega_hat) / pairs / RAD_S_PER_RPM
             buf[0], buf[1] = float(bool(afe.powered)), float(on)
@@ -331,9 +335,9 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         why = self._law.refused(MODES[name], self._stage()[0], self.afe_on())
         if why:
             raise RigError('%s (simulated)' % why)
+        if name != 'off' and self.arm_sync is not None:
+            self.arm_sync()
         if name != 'off':
-            if self.arm_sync is not None:
-                self.arm_sync()
             self.taken()
         self._load()
         self._law.mode(MODES[name], self._stage()[0], self.afe_on())

@@ -153,14 +153,14 @@ def for_blank(rig):
     answer, want = parsed(os.environ.get(ANSWER_ENV, '') if asked is True or callable(asked) else asked)
     if answer == NO:
         return None
-    if answer == BASELINE:
-        row = want or baselines.newest()
-        found = baselines.cached(row)
-        if found is None:
-            raise RigError(baseline_words((UNBUILT, row), want is not None))
-        return found + (images.of_baseline(row, found[1]), BASELINE, row)
-    found = bootmod.host_image()
-    return None if found is None else found + (images.of_build(*found), YES, None)
+    if answer != BASELINE:
+        found = bootmod.host_image()
+        return None if found is None else found + (images.of_build(*found), YES, None)
+    row = want or baselines.newest()
+    found = baselines.cached(row)
+    if found is None:
+        raise RigError(baseline_words((UNBUILT, row), want is not None))
+    return found + (images.of_baseline(row, found[1]), BASELINE, row)
 
 
 def _named(rig):

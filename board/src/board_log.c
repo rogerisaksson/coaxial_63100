@@ -52,6 +52,33 @@ uint8_t Board_LogSources(void)
   return s.sources;
 }
 
+/* The sample into the ring, stamped and numbered, where its source is due again; dropped where the ring has no room.
+   Short on purpose: rate-limit, sequence and ring advance atomically. */
+static void pushed(board_sample_t *rec)
+{
+  const uint32_t masked = Board_IrqHold();
+  const uint32_t now = Board_Cycles();
+  const bool     due = (s.min_gap == 0U) || ((now - s.last_at[rec->source]) >= s.min_gap);
+  const uint16_t next = next_of(s.head);
+  const bool     fits = due && (next != s.tail);
+
+  if (due)
+  {
+    s.last_at[rec->source] = now;
+    rec->at = now;
+    rec->seq = s.seq[rec->source];
+    s.seq[rec->source]++;
+  }
+  if (fits)
+  {
+    s.ring[s.head] = *rec;
+    s.head = next;
+  }
+  s.dropped += (due && !fits) ? 1U : 0U;
+  s.thinned += due ? 0U : 1U;
+  Board_IrqRelease(masked);
+}
+
 void Board_LogPush(uint8_t source, const int16_t *v, uint8_t n)
 {
   if ((source < BOARD_LOG_SOURCES) &&
@@ -67,35 +94,7 @@ void Board_LogPush(uint8_t source, const int16_t *v, uint8_t n)
     {
       rec.v[i] = v[i];
     }
-
-    /* Short on purpose: rate-limit, sequence and ring advance atomically. */
-    const uint32_t masked = Board_IrqHold();
-    const uint32_t now = Board_Cycles();
-
-    if ((s.min_gap == 0U) || ((now - s.last_at[source]) >= s.min_gap))
-    {
-      s.last_at[source] = now;
-      rec.at = now;
-      rec.seq = s.seq[source];
-      s.seq[source]++;
-
-      const uint16_t next = next_of(s.head);
-
-      if (next == s.tail)
-      {
-        s.dropped++;
-      }
-      else
-      {
-        s.ring[s.head] = rec;
-        s.head = next;
-      }
-    }
-    else
-    {
-      s.thinned++;
-    }
-    Board_IrqRelease(masked);
+    pushed(&rec);
   }
 }
 
@@ -118,25 +117,29 @@ uint32_t Board_LogDropped(void)
   return s.dropped;
 }
 
+/* The oldest sample out of the ring into `out`: false where it holds none. */
+static bool popped(board_sample_t *out)
+{
+  const uint32_t masked = Board_IrqHold();
+  const bool     holds = s.tail != s.head;
+
+  if (holds)
+  {
+    *out = s.ring[s.tail];
+    s.tail = next_of(s.tail);
+  }
+  Board_IrqRelease(masked);
+  return holds;
+}
+
 uint16_t Board_LogTake(board_sample_t *out, uint16_t max)
 {
+  const uint16_t most = (out != NULL) ? max : 0U;
   uint16_t taken = 0U;
 
-  if (out != NULL)
+  while ((taken < most) && popped(&out[taken]))
   {
-    while (taken < max)
-    {
-      const uint32_t masked = Board_IrqHold();
-      if (s.tail == s.head)
-      {
-        Board_IrqRelease(masked);
-        break;
-      }
-      out[taken] = s.ring[s.tail];
-      s.tail = next_of(s.tail);
-      Board_IrqRelease(masked);
-      taken++;
-    }
+    taken++;
   }
   return taken;
 }

@@ -105,12 +105,13 @@ def blown(air, dt):
     air['way'] = way + (air['to'] - way) * ease
     air['swing'] += math.tau * dt / veer_s if veer_s else 0.0
     way = air['way'] + math.radians(veer) * math.sin(air['swing'])
-    if air['gust'] is None:
+    calm = air['gust'] is None
+    if calm:
         air['next'] -= dt
-        if every and air['next'] <= 0.0:
-            air['gust'] = (0.0, sown.uniform(dice, *GUST_S), sown.uniform(dice, *GUST_SHARE),
-                           math.radians(sown.uniform(dice, -GUST_DEG, GUST_DEG)))
-            air['next'] = every * sown.uniform(dice, 0.5, 1.5)
+    if calm and every and air['next'] <= 0.0:
+        air['gust'] = (0.0, sown.uniform(dice, *GUST_S), sown.uniform(dice, *GUST_SHARE),
+                       math.radians(sown.uniform(dice, -GUST_DEG, GUST_DEG)))
+        air['next'] = every * sown.uniform(dice, 0.5, 1.5)
     blows, off = 0.0, 0.0
     if air['gust'] is not None:
         into, of, share, off = air['gust']

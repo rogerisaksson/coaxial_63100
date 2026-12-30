@@ -134,8 +134,9 @@ TABLES_KEPT = 8
 def table(kept, key, build):
     """The table for `key` in `kept`, built by `build()` on first ask."""
     got = kept.get(key)
-    if got is None:
-        if len(kept) > TABLES_KEPT:
-            kept.clear()
-        got = kept[key] = build()
+    if got is not None:
+        return got
+    if len(kept) > TABLES_KEPT:
+        kept.clear()
+    got = kept[key] = build()
     return got

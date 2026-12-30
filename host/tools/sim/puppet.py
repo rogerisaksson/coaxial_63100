@@ -291,10 +291,10 @@ def play(scene, say, regime, prop='prop_bed', start=None, settle=0.1, until=30.0
             regime.armed = gg['t'] + settle  # the robot's text's program plays: the regime follows its end, settled
         if gg.get('played') is not None or regime.ended:
             return played(gg, w)
+        due = regime.on or gg['t'] >= (start if start is not None else getattr(regime, 'armed', math.inf))
+        if not due:
+            return played(gg, w)
         if not regime.on:
-            due = gg['t'] >= (start if start is not None else getattr(regime, 'armed', math.inf))
-            if not due:
-                return played(gg, w)
             regime.begin(gg)
             w.gains[:, 1] = KD
         regime.tick(gg, sc)

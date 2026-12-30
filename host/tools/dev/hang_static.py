@@ -175,10 +175,11 @@ def _hs_while_in_try_except(tree):
     """Set of `while` node IDs directly wrapped by a `try ... except` handler that can exit them."""
     guarded = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Try) and node.handlers:
-            for stmt in node.body:
-                if isinstance(stmt, ast.While):
-                    guarded.add(id(stmt))
+        if not isinstance(node, ast.Try) or not node.handlers:
+            continue
+        for stmt in node.body:
+            if isinstance(stmt, ast.While):
+                guarded.add(id(stmt))
     return guarded
 
 
@@ -198,18 +199,18 @@ def _hs_post_kill_comm(tree, rel):
     """Find unbounded `.communicate()` inside `except TimeoutExpired` or directly after `kill`."""
     hits = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ExceptHandler):
-            exc_name = _hs_unparse(node.type) if node.type is not None else ''
-            if 'TimeoutExpired' in exc_name:
-                hits.extend(_hs_unbounded_comm_in(node, rel, 'communicate() without timeout inside TimeoutExpired handler'))
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            saw_kill = False
-            for stmt in node.body:
-                seg = _hs_unparse(stmt)
-                if 'kill_tree(' in seg or '.kill(' in seg or "'taskkill'" in seg:
-                    saw_kill = True
-                elif saw_kill:
-                    hits.extend(_hs_unbounded_comm_in(stmt, rel, 'communicate() without timeout after process kill'))
+        caught = node.type if isinstance(node, ast.ExceptHandler) else None
+        if caught is not None and 'TimeoutExpired' in _hs_unparse(caught):
+            hits.extend(_hs_unbounded_comm_in(node, rel, 'communicate() without timeout inside TimeoutExpired handler'))
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        saw_kill = False
+        for stmt in node.body:
+            seg = _hs_unparse(stmt)
+            if 'kill_tree(' in seg or '.kill(' in seg or "'taskkill'" in seg:
+                saw_kill = True
+            elif saw_kill:
+                hits.extend(_hs_unbounded_comm_in(stmt, rel, 'communicate() without timeout after process kill'))
     return hits
 
 
@@ -375,22 +376,23 @@ def scan_c(rel, src):
         s = line.strip()
         if uns_re.search(s):
             hits.append({'rule': 'C_UNSIGNED_GE_ZERO', 'path': rel, 'line': idx, 'detail': s[:100]})
-        if 'pthread_cond_wait' in s or 'pthread_cond_timedwait' in s:
-            prev = '\n'.join(lines[max(0, idx - 5):idx - 1])
-            if re.search(r'\bif\s*\(', prev) and not re.search(r'\bwhile\s*\(', prev):
-                hits.append({
-                    'rule': 'C_COND_WAIT_IF', 'path': rel, 'line': idx,
-                    'detail': 'pthread_cond_wait guarded by if instead of while',
-                })
-        if re.search(r'\b(?:for\s*\(\s*;\s*;\s*\)|while\s*\(\s*(?:1|true)\s*\))', s):
-            if rel.endswith(BOOT_MAIN):
-                continue
-            window = '\n'.join(lines[idx - 1:min(len(lines), idx + LOOP_LINES)])
-            if not re.search(r'\b(break|return|goto|exit|_Exit|abort)\b', window):
-                hits.append({
-                    'rule': 'C_UNBOUNDED_SPIN', 'path': rel, 'line': idx,
-                    'detail': 'unbounded loop without visible break/return/goto: %s' % s[:80],
-                })
+        waits = 'pthread_cond_wait' in s or 'pthread_cond_timedwait' in s
+        prev = '\n'.join(lines[max(0, idx - 5):idx - 1]) if waits else ''
+        if re.search(r'\bif\s*\(', prev) and not re.search(r'\bwhile\s*\(', prev):
+            hits.append({
+                'rule': 'C_COND_WAIT_IF', 'path': rel, 'line': idx,
+                'detail': 'pthread_cond_wait guarded by if instead of while',
+            })
+        if not re.search(r'\b(?:for\s*\(\s*;\s*;\s*\)|while\s*\(\s*(?:1|true)\s*\))', s):
+            continue
+        if rel.endswith(BOOT_MAIN):
+            continue
+        window = '\n'.join(lines[idx - 1:min(len(lines), idx + LOOP_LINES)])
+        if not re.search(r'\b(break|return|goto|exit|_Exit|abort)\b', window):
+            hits.append({
+                'rule': 'C_UNBOUNDED_SPIN', 'path': rel, 'line': idx,
+                'detail': 'unbounded loop without visible break/return/goto: %s' % s[:80],
+            })
     return hits
 
 

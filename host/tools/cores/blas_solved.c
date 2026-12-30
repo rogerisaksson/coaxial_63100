@@ -56,6 +56,38 @@ static PyObject *laid_out(const double *from, npy_intp rows, npy_intp cols)
   return quick_arr_as_obj(o);
 }
 
+/* (q, r, perm) of the matrix `a` by `wbc_fx_qrp`: NULL with an error. */
+static PyObject *qrp_here(npy_intp da[2], wbc_view_t a)
+{
+  PyObject       *out = NULL;
+  const int      m = (int)da[0];
+  const int      c = (int)da[1];
+  npy_intp       dq[2] = {da[0], da[0]};
+  npy_intp       dp[1] = {da[1]};
+  int           *perm = NULL;
+  PyArrayObject *q = bq_made(2, dq);
+  PyArrayObject *r = (q != NULL) ? bq_made(2, da) : NULL;
+  PyArrayObject *p = (r != NULL) ? quick_as_arr(PyArray_SimpleNew(1, dp, NPY_INTP)) : NULL;
+  PyArrayObject *work = (p != NULL) ? doubles(wbc_fx_qrp_work(m, c)) : NULL;
+  PyArrayObject *iw = (work != NULL) ? ints(c, &perm) : NULL;
+
+  if (iw != NULL)
+  {
+    wbc_fx_qrp(a, m, c, quick_arr_f64(q), quick_arr_f64(r), perm, quick_arr_f64(work));
+    for (int j = 0; j < c; j++)
+    {
+      quick_arr_intp(p)[j] = (npy_intp)perm[j];
+    }
+    out = PyTuple_Pack(3, quick_arr_as_obj(q), quick_arr_as_obj(r), quick_arr_as_obj(p));
+  }
+  Py_XDECREF(iw);
+  Py_XDECREF(work);
+  Py_XDECREF(p);
+  Py_XDECREF(r);
+  Py_XDECREF(q);
+  return out;
+}
+
 /* qrp(a): (q, r, perm) of a float64 matrix `wbc_fx_qrp` takes; else Python's. */
 static PyObject *bq_qrp(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
@@ -65,38 +97,37 @@ static PyObject *bq_qrp(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject  *out = NULL;
 
   (void)self;
-  if (ka == 2)
+  if (ka == BQ_MATRIX)
   {
-    const int      m = (int)da[0];
-    const int      c = (int)da[1];
-    npy_intp       dq[2] = {da[0], da[0]};
-    npy_intp       dp[1] = {da[1]};
-    int           *perm = NULL;
-    PyArrayObject *q = bq_made(2, dq);
-    PyArrayObject *r = (q != NULL) ? bq_made(2, da) : NULL;
-    PyArrayObject *p = (r != NULL) ? quick_as_arr(PyArray_SimpleNew(1, dp, NPY_INTP)) : NULL;
-    PyArrayObject *work = (p != NULL) ? doubles(wbc_fx_qrp_work(m, c)) : NULL;
-    PyArrayObject *iw = (work != NULL) ? ints(c, &perm) : NULL;
-
-    if (iw != NULL)
-    {
-      wbc_fx_qrp(a, m, c, quick_arr_f64(q), quick_arr_f64(r), perm, quick_arr_f64(work));
-      for (int j = 0; j < c; j++)
-      {
-        quick_arr_intp(p)[j] = (npy_intp)perm[j];
-      }
-      out = PyTuple_Pack(3, quick_arr_as_obj(q), quick_arr_as_obj(r), quick_arr_as_obj(p));
-    }
-    Py_XDECREF(iw);
-    Py_XDECREF(work);
-    Py_XDECREF(p);
-    Py_XDECREF(r);
-    Py_XDECREF(q);
+    out = qrp_here(da, a);
   }
   else
   {
     out = (PyErr_Occurred() != NULL) ? NULL : bq_elsewhere("qrp", args, n);
   }
+  return out;
+}
+
+/* The null space of the matrix `a` by `wbc_fx_null`: NULL with an error. */
+static PyObject *null_here(npy_intp da[2], wbc_view_t a, double rcond, double floor_)
+{
+  PyObject       *out = NULL;
+  const int      m = (int)da[0];
+  const int      c = (int)da[1];
+  int           *iwork = NULL;
+  PyArrayObject *null = doubles((npy_intp)c * c);
+  PyArrayObject *work = (null != NULL) ? doubles(wbc_fx_lstsq_work(m, c, 0)) : NULL;
+  PyArrayObject *iw = (work != NULL) ? ints(m, &iwork) : NULL;
+
+  if (iw != NULL)
+  {
+    const int rank = wbc_fx_null(a, m, c, rcond, floor_, quick_arr_f64(null), quick_arr_f64(work), iwork);
+
+    out = laid_out(quick_arr_f64(null), da[1], (npy_intp)c - rank);
+  }
+  Py_XDECREF(iw);
+  Py_XDECREF(work);
+  Py_XDECREF(null);
   return out;
 }
 
@@ -113,24 +144,9 @@ static PyObject *bq_null(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject  *out = NULL;
 
   (void)self;
-  if (ka == 2)
+  if (ka == BQ_MATRIX)
   {
-    const int      m = (int)da[0];
-    const int      c = (int)da[1];
-    int           *iwork = NULL;
-    PyArrayObject *null = doubles((npy_intp)c * c);
-    PyArrayObject *work = (null != NULL) ? doubles(wbc_fx_lstsq_work(m, c, 0)) : NULL;
-    PyArrayObject *iw = (work != NULL) ? ints(m, &iwork) : NULL;
-
-    if (iw != NULL)
-    {
-      const int rank = wbc_fx_null(a, m, c, rcond, floor_, quick_arr_f64(null), quick_arr_f64(work), iwork);
-
-      out = laid_out(quick_arr_f64(null), da[1], (npy_intp)c - rank);
-    }
-    Py_XDECREF(iw);
-    Py_XDECREF(work);
-    Py_XDECREF(null);
+    out = null_here(da, a, rcond, floor_);
   }
   else
   {
@@ -201,11 +217,11 @@ static PyObject *bq_lstsq(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const int  given = ((n >= 2) && (n <= 4) && (scalar(args, n, 2, -1.0, &rcond) == 0)
                      && (scalar(args, n, 3, 0.0, &floor_) == 0)) ? 1 : 0;
   const int  ka = (given != 0) ? bq_taken(args[0], &a, da) : 0;
-  const int  kb = (ka == 2) ? bq_taken(args[1], &b, db) : 0;
+  const int  kb = (ka == BQ_MATRIX) ? bq_taken(args[1], &b, db) : 0;
   PyObject  *out = NULL;
 
   (void)self;
-  if ((ka == 2) && (kb != 0) && (db[0] == da[0]))
+  if ((ka == BQ_MATRIX) && (kb != 0) && (db[0] == da[0]))
   {
     asked_t k;
 
@@ -238,7 +254,7 @@ static PyObject *bq_pinv(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject  *out = NULL;
 
   (void)self;
-  if (ka == 2)
+  if (ka == BQ_MATRIX)
   {
     const asked_t k = {a, {NULL, 0, 0}, (int)da[0], (int)da[1], (int)da[0], 0, rcond, 0.0};
 
@@ -251,6 +267,26 @@ static PyObject *bq_pinv(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return out;
 }
 
+/* (w, v) of the square matrix `a` by `wbc_fx_eigh`: NULL with an error. */
+static PyObject *eigh_here(npy_intp da[2], wbc_view_t a)
+{
+  PyObject       *out = NULL;
+  npy_intp       dw[1] = {da[0]};
+  PyArrayObject *w = bq_made(1, dw);
+  PyArrayObject *v = (w != NULL) ? bq_made(2, da) : NULL;
+  PyArrayObject *work = (v != NULL) ? doubles(wbc_fx_eigh_work((int)da[0])) : NULL;
+
+  if (work != NULL)
+  {
+    wbc_fx_eigh(a, (int)da[0], quick_arr_f64(w), quick_arr_f64(v), quick_arr_f64(work));
+    out = PyTuple_Pack(2, quick_arr_as_obj(w), quick_arr_as_obj(v));
+  }
+  Py_XDECREF(work);
+  Py_XDECREF(v);
+  Py_XDECREF(w);
+  return out;
+}
+
 /* eigh(a): (w, v) of a square float64 matrix `wbc_fx_eigh` takes; else Python's. */
 static PyObject *bq_eigh(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
@@ -260,21 +296,9 @@ static PyObject *bq_eigh(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject  *out = NULL;
 
   (void)self;
-  if ((ka == 2) && (da[0] == da[1]))
+  if ((ka == BQ_MATRIX) && (da[0] == da[1]))
   {
-    npy_intp       dw[1] = {da[0]};
-    PyArrayObject *w = bq_made(1, dw);
-    PyArrayObject *v = (w != NULL) ? bq_made(2, da) : NULL;
-    PyArrayObject *work = (v != NULL) ? doubles(wbc_fx_eigh_work((int)da[0])) : NULL;
-
-    if (work != NULL)
-    {
-      wbc_fx_eigh(a, (int)da[0], quick_arr_f64(w), quick_arr_f64(v), quick_arr_f64(work));
-      out = PyTuple_Pack(2, quick_arr_as_obj(w), quick_arr_as_obj(v));
-    }
-    Py_XDECREF(work);
-    Py_XDECREF(v);
-    Py_XDECREF(w);
+    out = eigh_here(da, a);
   }
   else
   {

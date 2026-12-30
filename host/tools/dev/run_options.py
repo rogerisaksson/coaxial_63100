@@ -177,9 +177,10 @@ def options(argv, doc=''):
     args.words = {name: tuple(filter(None, words.split(',')))
                   for name, _, words in (f.partition(':') for f in args.file)}
     args.file = list(args.words)
-    if args.part:
-        m = re.fullmatch(r'(\d+)/(\d+)', args.part)
-        if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
-            parser.error('--part k/n, 1 <= k <= n: %s' % args.part)
-        args.part = (int(m.group(1)), int(m.group(2)))
+    if not args.part:
+        return args
+    m = re.fullmatch(r'(\d+)/(\d+)', args.part)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        parser.error('--part k/n, 1 <= k <= n: %s' % args.part)
+    args.part = (int(m.group(1)), int(m.group(2)))
     return args

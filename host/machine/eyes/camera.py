@@ -1,7 +1,7 @@
 """The robot's fake camera: its eye's frames shot and its map kept in a process of its own.
 
-A look's frame (`sight.Eyes.stereo`) the robot's two eyes drawn and matched on the card - its stereo's
-disparity, not the renderer's depth (`sight.Eyes.shot`'s) -; its map and its things (`sight.Keep`);
+A look's frame (`sight_eyes.Eyes.stereo`) the robot's two eyes drawn and matched on the card - its stereo's
+disparity, not the renderer's depth (`sight_eyes.Eyes.shot`'s) -; its map and its things (`sight.Keep`);
 both off the robot's loop, in `python -m machine.eyes.camera` - a process beside its own
 (`machine.process.aside`) -, on its model as its world holds it (MuJoCo's binary, sent as the
 robot's camera starts: its renderer laid beside the robot's laying) posed as its world's last step
@@ -13,7 +13,7 @@ on the camera only when it is slower than that.
     cam = Camera(world)                  # the robot's eyes and its map apart, its model sent them as they boot
     cam.ready()                          # its renderer laid: waited for once, before the robot's first pass (`worker.readied`)
     cam.look(world, t, head)             # LOOK_S apart: the last look's things taken, this one's world sent
-    things = cam.told()                  # [(kind, centre, half, turn, id, clear)] as `sight.told`'s
+    things = cam.told()                  # [(kind, centre, half, turn, id, clear)] as `sight_eyes.told`'s
     t, head, gz = cam.shown              # the time, its head and its gaze they were shot at, a look before
     view = cam.view()                    # (thumbnail, hulls) of the last look told (`sight.Keep.view`)
     cam.close()
@@ -21,13 +21,14 @@ on the camera only when it is slower than that.
 from contextlib import suppress
 import queue
 import threading
+from typing import NoReturn
 
 from machine import libm_bound
 from machine.process import aside
-from machine.eyes import sight
+from machine.eyes import sight, sight_eyes
 from machine.errors import MachineError
 
-#: What MuJoCo's scene reads of the robot's world's data as its eyes draw it (`sight.Eyes`): the robot's
+#: What MuJoCo's scene reads of the robot's world's data as its eyes draw it (`sight_eyes.Eyes`): the robot's
 #: bodies', geoms', sites', cameras', lights' and tendons' poses as its world's last step left them -
 #: copied into a data of their own, the same pixels.
 POSES = ('xpos', 'xquat', 'xmat', 'geom_xpos', 'geom_xmat', 'site_xpos', 'site_xmat', 'cam_xpos', 'cam_xmat',
@@ -49,12 +50,12 @@ class _Posed:
         mujoco = libm_bound.mujoco()
         self.model = mujoco.MjModel.from_binary_path('robot.mjb', {'robot.mjb': binary})
         self.data = mujoco.MjData(self.model)
-        self.eyes = sight.Eyes(self)
+        self.eyes = sight_eyes.Eyes(self)
 
     def shot(self, poses, placed, head, gz=(0.0, 0.0), held=None):
         """A look's frame of the robot's world posed and laid so: its two eyes drawn and matched on the
         card, laid by its servos' gaze `gz` as it holds its eyes at it (`held`,
-        `sight.Eyes.stereo`) - the robot's stereo's own disparity, the renderer's depth never its own
+        `sight_eyes.Eyes.stereo`) - the robot's stereo's own disparity, the renderer's depth never its own
         (`truth`)."""
         for name, a in poses.items():
             getattr(self.data, name)[...] = a
@@ -65,7 +66,7 @@ class _Posed:
 
 def main():
     """The robot's eyes and its map apart (`aside.serve`): its model first - its renderer laid and the
-    robot's stereo's card started on blank pictures (`sight.Eyes.warmed`), no frame drawn - and READY said, then each
+    robot's stereo's card started on blank pictures (`sight_eyes.Eyes.warmed`), no frame drawn - and READY said, then each
     look's world - its poses and its laying - shot (`_Posed.shot`) and taken into the robot's map (`sight.Keep.took`),
     its things, its view and its looks said back. No frame before the robot's first look: the card's multisampling
     tells a frame's pixels by the frames drawn before it and the wall's time between them - 6 to 17 of a frame's a
@@ -77,9 +78,9 @@ def main():
 
     def took(ask):
         binary, poses, placed, head, gz, held, unfloor, lane = ask
+        if binary is not None and 'world' in kept:
+            kept['world'].eyes.close()
         if binary is not None:
-            if 'world' in kept:
-                kept['world'].eyes.close()
             kept['world'] = _Posed(binary)
         if poses is None:
             kept['world'].eyes.warmed()
@@ -87,7 +88,8 @@ def main():
         if unfloor:
             keep.forget()
         keep.took(*kept['world'].shot(poses, placed, head, gz, held), drift=head.get('drift'))
-        return sight.told(keep), keep.view(), keep.map.looks, keep.fix, None if lane is None else (lane,) + keep.relief.told(lane)
+        seen = None if lane is None else (lane,) + keep.relief.told(lane)
+        return sight_eyes.told(keep), keep.view(), keep.map.looks, keep.fix, seen
     try:
         aside.serve(took)
     finally:
@@ -135,7 +137,7 @@ class Camera:
 
     def due(self, now):
         """Whether a look is due at `now`: the robot's first, or LOOK_S after its last."""
-        return self.looked_at is None or not now - self.looked_at < sight.LOOK_S
+        return self.looked_at is None or not now - self.looked_at < sight_eyes.LOOK_S
 
     def look(self, world, now, head, gz=(0.0, 0.0), held=None, waited=True, unfloor=False):
         """A look LOOK_S after the last at `now`: the last one's things taken - waited for while the robot's
@@ -173,10 +175,7 @@ class Camera:
             except queue.Empty:
                 return self.sent
             if told is None:
-                self._ready, self.sent = False, False
-                why = self._aside.ended()
-                self.close()
-                raise MachineError(why)
+                self._gone()
             if self._ready:
                 self._ready = False
                 continue
@@ -188,11 +187,15 @@ class Camera:
         ended without them."""
         told = self._told_q.get()
         if told is None:
-            self._ready, self.sent = False, False
-            why = self._aside.ended()
-            self.close()
-            raise MachineError(why)
+            self._gone()
         return told
+
+    def _gone(self) -> NoReturn:
+        """The robot's map apart ended without its answer: nothing is in flight any more, all of it closed, why raised."""
+        self._ready, self.sent = False, False
+        why = self._aside.ended()
+        self.close()
+        raise MachineError(why)
 
     def _said(self, frame):
         self._warmed()

@@ -46,6 +46,18 @@ def _image(libc, folder):
     raise RuntimeError('no %s of %s is loaded' % (IMAGE, folder))
 
 
+def _segment_read(at, sections, linkedit):
+    """A segment's pointers' sections, and where the link edit lies where this is that one."""
+    name, address, _vmsize, offset, _filesize, _most, _first, count, _flags = _read('<16sQQQQiiII', at + 8)
+    if name.rstrip(b'\0') == b'__LINKEDIT':
+        linkedit = (address, offset)
+    for k in range(count):
+        section = _read('<16s16sQQIIIIIIII', at + SEGMENT_BYTES + SECTION_BYTES * k)
+        if section[8] & KIND in POINTERS:
+            sections.append((section[2], section[3], section[9]))
+    return linkedit
+
+
 def _laid(header):
     """([(a pointer section's address, bytes, first indirect symbol)], __LINKEDIT's (address, file offset), the
     symbols' and the strings' file offsets, the indirect symbols') of the image at `header`."""
@@ -56,13 +68,7 @@ def _laid(header):
     for _ in range(commands):
         command, size = _read('<II', at)
         if command == SEGMENT:
-            name, address, _vmsize, offset, _filesize, _most, _first, count, _flags = _read('<16sQQQQiiII', at + 8)
-            if name.rstrip(b'\0') == b'__LINKEDIT':
-                linkedit = (address, offset)
-            for k in range(count):
-                section = _read('<16s16sQQIIIIIIII', at + SEGMENT_BYTES + SECTION_BYTES * k)
-                if section[8] & KIND in POINTERS:
-                    sections.append((section[2], section[3], section[9]))
+            linkedit = _segment_read(at, sections, linkedit)
         elif command == SYMTAB:
             symbols, _count, strings, _strsize = _read('<IIII', at + 8)
         elif command == DYSYMTAB:

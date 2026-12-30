@@ -6,8 +6,8 @@ them to it).
 import functools
 
 from coaxial.graphics.creases import outline_source
-from coaxial.graphics.lines import (EDGE, EDGE_HOLE_CELLS, OUTLINE_CELLS, OUTLINE_GRACE,
-                                    OUTLINE_MIN_EDGE, OUTLINE_SLOPE, STEREO_FACING)
+from coaxial.graphics.lines import (EDGE, EDGE_HOLE_CELLS, OUTLINE_CELLS, OUTLINE_GRACE, OUTLINE_MIN_EDGE,
+                                    OUTLINE_SLOPE, OUTSIDE, PINHOLE, STEREO_FACING)
 from coaxial.graphics.paint import edge_tone
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS
 from coaxial.graphics.shading import OUTLINE_BASE
@@ -30,12 +30,13 @@ def _segments(m, camx, camy, min_extent):
             continue
         if kind == 'drum':
             out += drum_segments(data, camx, camy)
-        elif kind in ('block', 'ring', 'stroke'):
+            continue
+        if kind in ('block', 'ring', 'stroke'):
             out += data
-        else:
-            segs, (nx, ny) = data
-            if not abs(nx * m[6] + ny * m[7]) < STEREO_FACING:
-                out += segs
+            continue
+        segs, (nx, ny) = data
+        if not abs(nx * m[6] + ny * m[7]) < STEREO_FACING:
+            out += segs
     return out
 
 
@@ -203,7 +204,7 @@ def edge(glyph, tone, reached, cam, colour, heat):
     if heat is not None:
         reached = np.where(heat != 0.0, reached, 0)
     region = _regions(reached, width, height)
-    kept = np.pad((region == 2).reshape(height, width), 1)
+    kept = np.pad((region == OUTSIDE).reshape(height, width), 1)
     near = np.zeros((height, width), bool)
     for dr in (0, 1, 2):
         for dc in (0, 1, 2):
@@ -217,7 +218,7 @@ def edge(glyph, tone, reached, cam, colour, heat):
     for ok, j in ((c > 0, at - 1), (c < width - 1, at + 1), (r > 0, at - width),
                   (r < height - 1, at + width)):
         j = np.clip(j, 0, n - 1)
-        beside.append(np.where(ok & (region[j] != 3), reached[j], 0xFF))
+        beside.append(np.where(ok & (region[j] != PINHOLE), reached[j], 0xFF))
     mask = bits & (left[bits] | right[bits] | up[bits] | down[bits] | from_left[beside[0]]
                    | from_right[beside[1]] | from_up[beside[2]] | from_down[beside[3]])
     drawn = mask != 0

@@ -110,6 +110,16 @@ def _manifold_rows(plan, bus_map, h_rows, in_row, mid_w, wide, spine_sty):
     return out
 
 
+def _node_lines(plan, wide, tall):
+    """The one board's lines and the style of the wire to it."""
+    tag, sty, wire_s = node_runtime(plan, wide)
+    part = 'MAIN 63100' if plan.name == 'helicopter' else ('PROP 63100' if plan.name == 'aerobat' else 'COAX 63100')
+    lines = [(' ' + part + ' ' + ROTOR, sty), (' STM32H753 #1' if wide else ' H753 #1', sty)]
+    if tall:
+        lines.append((' ' + tag, sty))
+    return wire_s, lines
+
+
 def _single_node_rows(plan, h_rows, in_row, mid_w, wide):
     out = [[(' ' * mid_w, '')] for _ in range(h_rows)]
     title, box_b, box_t = tier_box_title(plan)
@@ -118,11 +128,7 @@ def _single_node_rows(plan, h_rows, in_row, mid_w, wide):
         lines = [(' 0 MCU NODES', 'label'), (' LOCAL ONLY', 'label')] + ([(' FILES', 'label')] if tall else [])
         wire_s = 'frame.hud'
     else:
-        tag, sty, wire_s = node_runtime(plan, wide)
-        part = 'MAIN 63100' if plan.name == 'helicopter' else ('PROP 63100' if plan.name == 'aerobat' else 'COAX 63100')
-        lines = [(' ' + part + ' ' + ROTOR, sty), (' STM32H753 #1' if wide else ' H753 #1', sty)]
-        if tall:
-            lines.append((' ' + tag, sty))
+        wire_s, lines = _node_lines(plan, wide, tall)
     rows = make_box(title, box_in, box_b, box_t, lines, rows_n=len(lines) + 2)
     top = max(0, min(h_rows - len(rows), in_row - len(rows) // 2))
     for i, row in enumerate(rows):
@@ -193,28 +199,39 @@ def _loading_rows(width, height, now):
     return out
 
 
+def _emulated_told(parts, plan):
+    """How many boards are emulated, and how many of the rest stand in."""
+    parts.append(('%d RENODE' % plan.emu, 'node.emu'))
+    if plan.sim:
+        parts.extend([(' + ', 'label'), ('%d SW' % plan.sim, 'node.sim')])
+
+
+def _chain_parts(plan, is_local, f_host):
+    """The caption's words from the terminal to the drives, each with its style."""
+    head = ([('Terminal (PC)', 'name'), (' -ETH:' + f_host + '-> ', 'frame.hud'), ('Soft RT FuSta', 'node.nat'),
+             (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')] if (plan.mode == 'NAT' or not is_local)
+            else [('Terminal+FuSta (PC)', 'name'), (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')])
+    bus_top, bus_bot = _bus_labels(plan)
+    parts = [*head, (' -> ', 'frame.hud'), (bus_top + ' ' + bus_bot, 'label'), (' -> ', 'frame.hud')]
+    if plan.mode == 'EMU' and plan.emu:
+        _emulated_told(parts, plan)
+    elif plan.mode == 'NAT':
+        note = ' LIVE' if plan.link == 'live' else (' (NO BOARD)' if plan.link == 'none' else '')
+        parts.append(('%d HW%s' % (plan.nat, note), 'node.nat'))
+    else:
+        suf = 'FALLBACK' if plan.mode == 'EMU' else ('(STAND-IN)' if plan.mode == 'STAND-IN' else 'SIL')
+        parts.append(('%d SW %s' % (plan.sim, suf), 'node.sim'))
+    parts.extend([(' -> ', 'frame.hud'), (_actuator_footer(plan), 'label')])
+    return parts
+
+
 def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
     from terminal import fusta_link
     f_host, is_local = fusta_link.active()
     if plan.total == 0:
         parts: list[tuple[str, str]] = [('Terminal (this PC)', 'name'), (' -> ', 'frame.hud'), ('HOST LOCAL (0 MCU NODES)', 'label')]
     else:
-        head = ([('Terminal (PC)', 'name'), (' -ETH:' + f_host + '-> ', 'frame.hud'), ('Soft RT FuSta', 'node.nat'),
-                 (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')] if (plan.mode == 'NAT' or not is_local)
-                else [('Terminal+FuSta (PC)', 'name'), (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')])
-        bus_top, bus_bot = _bus_labels(plan)
-        parts = [*head, (' -> ', 'frame.hud'), (bus_top + ' ' + bus_bot, 'label'), (' -> ', 'frame.hud')]
-        if plan.mode == 'EMU' and plan.emu:
-            parts.append(('%d RENODE' % plan.emu, 'node.emu'))
-            if plan.sim:
-                parts.extend([(' + ', 'label'), ('%d SW' % plan.sim, 'node.sim')])
-        elif plan.mode == 'NAT':
-            note = ' LIVE' if plan.link == 'live' else (' (NO BOARD)' if plan.link == 'none' else '')
-            parts.append(('%d HW%s' % (plan.nat, note), 'node.nat'))
-        else:
-            suf = 'FALLBACK' if plan.mode == 'EMU' else ('(STAND-IN)' if plan.mode == 'STAND-IN' else 'SIL')
-            parts.append(('%d SW %s' % (plan.sim, suf), 'node.sim'))
-        parts.extend([(' -> ', 'frame.hud'), (_actuator_footer(plan), 'label')])
+        parts = _chain_parts(plan, is_local, f_host)
     out = Text(' ' * (max(0, (box_w - sum(len(t) for t, _s in parts)) // 2) if box_w else 0),
                no_wrap=True, overflow='ellipsis')
     for text, sty in parts:

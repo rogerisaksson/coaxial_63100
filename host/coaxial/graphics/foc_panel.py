@@ -13,6 +13,9 @@ from coaxial.graphics.bezel import Dotted, crowded, flanked, framed
 from coaxial.graphics.callouts import packed
 from coaxial.graphics.raster import BRAILLE, DOTS_X
 
+#: The ranks of a chart's two curves: the lower one's, and the one drawn over it, its ink by its value.
+BELOW, LEAD = 2, 4
+
 #: Outer instrument width matches gimbal (`36 + 2 = 38`), adaptive height 6 (or 5 on short terminals).
 FOC_W, FOC_H_FULL, FOC_H_COMPACT = 36, 6, 5
 TUBE_W, PANEL_W = 14, 21
@@ -210,8 +213,8 @@ def _render_wave(wave_rows: int, i_max: float, full_a: float):
         dots.put(gx, low, AXIS_INK, 1)
     with _WAVE_LOCK:
         below, lead = tuple(_WAVE['b']), tuple(_WAVE['a'])
-    for vals, rank in ((below, 2), (lead, 4)):
-        inks = ([_state_ink(v, WARN_OF * wep_frac, wep_frac, WAVE_A_INK) for v in vals] if rank == 4
+    for vals, rank in ((below, BELOW), (lead, LEAD)):
+        inks = ([_state_ink(v, WARN_OF * wep_frac, wep_frac, WAVE_A_INK) for v in vals] if rank == LEAD
                 else [WAVE_B_INK] * len(vals))
         _traced(dots, [max(0, min(low, int(round((1.0 - max(0.0, min(1.0, v))) * low)))) for v in vals], inks, rank)
     return dots
@@ -344,9 +347,9 @@ def _render_rotor_wave(wave_rows: int, i_max: float):
 
     with _WAVE_LOCK:
         below, lead = tuple(_ROTOR_WAVE['id']), tuple(_ROTOR_WAVE['iq'])
-    for vals, rank in ((below, 2), (lead, 4)):
+    for vals, rank in ((below, BELOW), (lead, LEAD)):
         held = [max(-1.0, min(1.0, v)) for v in vals]
-        inks = ([_state_ink(abs(v), WARN_OF, CRIT_OF, WAVE_A_INK) for v in held] if rank == 4
+        inks = ([_state_ink(abs(v), WARN_OF, CRIT_OF, WAVE_A_INK) for v in held] if rank == LEAD
                 else [WAVE_B_INK] * len(held))
         _traced(dots, [max(0, min(low, int(round(mid - v * mid)))) for v in held], inks, rank)
     return dots

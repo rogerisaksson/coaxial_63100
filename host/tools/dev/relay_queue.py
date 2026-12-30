@@ -158,9 +158,10 @@ class Waiting:
         if why == self.said:
             return
         held = '; '.join('relay %d (%s): %d jobs, %.1f GB' % h for h in holders(self.ledger)) or 'no relay'
-        if why is None:
-            if job is not None:             # else none is left to wait: refused, all of them
-                print('relay: waited %.0f s, a job let in' % (time.time() - self.idle_since_said), flush=True)
+        if why is None and job is None:
+            pass                            # none is left to wait: refused, all of them
+        elif why is None:
+            print('relay: waited %.0f s, a job let in' % (time.time() - self.idle_since_said), flush=True)
         elif why[0] == 'commit':
             print('relay: %d jobs wait for commit: the least asks %.1f GB, %.1f free over the reserve (%.1f GB); the '
                   'desk held by %s' % (len(self.jobs), least, room, self.commit.reserve(), held), flush=True)

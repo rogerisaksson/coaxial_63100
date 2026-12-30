@@ -251,11 +251,11 @@ def _borne(rs):
     for side in ('left_load', 'right_load'):
         for k in range(1, len(rs)):
             t = ts[k]
-            if (float(rs[k - 1][side]) <= BEARS_N < float(rs[k][side])
-                    and ts[0] <= t - DIP_S and t + LOADED_S[1] <= ts[-1]):
-                got = _about(ts, sums, ys, t)
-                if got is not None:
-                    out.append((got[0] / weight, got[1] / weight, 1e3 * got[2]))
+            lands = (float(rs[k - 1][side]) <= BEARS_N < float(rs[k][side])
+                     and ts[0] <= t - DIP_S and t + LOADED_S[1] <= ts[-1])
+            got = _about(ts, sums, ys, t) if lands else None
+            if got is not None:
+                out.append((got[0] / weight, got[1] / weight, 1e3 * got[2]))
     return tuple(_mean(o[k] for o in out) for k in range(3)) if out else (math.nan,) * 3
 
 
@@ -287,14 +287,15 @@ def _slips(rs):
     20 ms came after the slide and the measure said 0 of 93 mm."""
     out, alone = [], {id(r) for r in _alone(rs)}
     for k, r in enumerate(rs[:-1]):
-        if id(r) in alone and id(rs[k + 1]) not in alone:
-            z0, back = p(r, 'left_toes')[2], 0.0
-            for n in rs[k + 1:]:
-                z = p(n, 'left_toes')[2] - z0
-                if z > AHEAD_M or float(n['t']) - float(r['t']) > SLID_S:
-                    break
-                back = min(back, z)
-            out.append(-back)
+        if id(r) not in alone or id(rs[k + 1]) in alone:
+            continue
+        z0, back = p(r, 'left_toes')[2], 0.0
+        for n in rs[k + 1:]:
+            z = p(n, 'left_toes')[2] - z0
+            if z > AHEAD_M or float(n['t']) - float(r['t']) > SLID_S:
+                break
+            back = min(back, z)
+        out.append(-back)
     return out
 
 

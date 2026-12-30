@@ -141,18 +141,23 @@ def _read_raster(cc, path, flg):
 UX_VECTOR_REQUIRED = {
     'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid'),
     'raster_prop.c': ('rs_prop_blk',),
-    'raster_rim.c': ('rs_braille_runs', 'rs_swept_rings'),
+    'raster_rim.c': ('rr_pack_plain', 'rs_swept_rings'),
     'raster_crt.c': ('rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_braille_stamp_ov'),
     'raster_retro.c': ('rs_flir_grade', 'rs_crt_degauss_grid', 'rs_radar_p7_trail', 'rs_gimbal_rf_glitch'),
     'raster_cells.c': ('rs_braille_cell',),
-    'raster_fsaa.c': ('rf_project_lit', 'rf_scan_px'),
-    'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',
-                         'rs_ground_step'),
-    'raster_board.c': ('rs_shadow_cast', 'rs_edge'),
-    'raster_draw.c': ('rs_ascii3d_resolve',),
+    'raster_fsaa.c': ('rf_project_lit',),
+    'raster_fsaa_scan.c': ('rf_scan_rooks',),
+    'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts'),
+    'raster_ground_step.c': ('rs_fan_steps', 'rs_flush_run', 'rs_ground_step'),
+    'raster_board.c': ('rs_shadow_cast',),
+    'raster_shade.c': ('rs_edge',),
     'raster_inst.c': ('rs_csec_body',),
-    'raster_thermal.c': ('rt_thermal_rgb',),
+    'raster_thermal.c': ('rt_thermal_past',),
     'raster_drape.c': ('rs_drape_row', 'rs_drape_finish'),
+}
+#: ... and those one kind of target runs side by side: a loop left early, a gather under a mask.
+UX_VECTOR_OF = {
+    'raster_draw_cells.c': {'rd_drawn': ('avx', 'fma3', 'avx2', 'avx512', 'neon'), 'rd_row_shaded': ('sve2', 'sme2')},
 }
 
 
@@ -163,13 +168,13 @@ CORE_VECTOR_REQUIRED = {
     'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_centre', 'vs_census_shift', 'vs_sgm_step_u8',
                  'vs_horiz_task', 'vs_chain_opened', 'vs_window_open', 'vs_window_slide'),
     'vision_voxel.c': ('vs_vox_tally', 'vs_voxel_add'),
-    'vision_grid.c': ('vs_offs_box', 'vs_grid_cc'),
+    'vision_grid.c': ('vs_offs_box', 'vs_grid_labelled'),
     'vision_squint.c': ('vs_sq_dot', 'vs_sq_square'),
 }
 
 
 #: UX raster sources allowed to emit hardware FMA3 / ARM FMA via explicit `fma()` under `-ffp-contract=off`.
-UX_FMA_ALLOWED = frozenset({'raster_prop.c', 'raster_fsaa.c'})
+UX_FMA_ALLOWED = frozenset({'raster_prop.c', 'raster_fsaa.c', 'raster_fsaa_scan.c'})
 #: Targets whose ISA provides hardware FMA instructions (x86 FMA3/AVX2/AVX-512, ARM SVE2/SME2, and ARM's family
 #: alone: AArch64's own set holds fused multiply-adds, NEON's among them).
 FMA_ISAS = frozenset({'fma3', 'avx2', 'avx512', 'sve2', 'sme2', 'neon'})
@@ -202,9 +207,8 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
         total_loops += sum(loops.values())
         if warn:
             warns.append('%s@%s(%d)' % (name, isa, warn))
-        for fn in UX_VECTOR_REQUIRED.get(name, ()):
-            if loops.get(fn, 0) < 1:
-                missing.append('%s:%s@%s' % (name, fn, isa))
+        wanted = [*UX_VECTOR_REQUIRED.get(name, ()), *(fn for fn, isas in UX_VECTOR_OF.get(name, {}).items() if isa in isas)]
+        missing += ['%s:%s@%s' % (name, fn, isa) for fn in wanted if loops.get(fn, 0) < 1]
         if name in UX_FMA_ALLOWED and isa in FMA_ISAS:
             total_fma += fma
             if fma < 1:
@@ -249,8 +253,9 @@ def test_workstation_ux_builds_native_simd(report, _c):
     live_flags = _raster_flags(None)
     r_loops, r_fma, r_warn, r_asm = _read_raster(cc, raster.SOURCE, live_flags)
     f_loops, f_fma, f_warn, f_asm = _read_raster(cc, raster.FSAA_SOURCE, live_flags)
+    s_loops, s_fma, s_warn, s_asm = _read_raster(cc, raster.FSAA_SCAN_SOURCE, live_flags)
     _c_loops, c_fma, c_warn, _c_asm = _read_raster(cc, raster.CELLS_SOURCE, live_flags)
-    asm = r_asm + '\n' + f_asm
+    asm = '\n'.join((r_asm, f_asm, s_asm))
     isa_env = os.environ.get('COAXIAL_ISA', '')
     want_fma = False
     if mach == 'x86_64':
@@ -277,14 +282,15 @@ def test_workstation_ux_builds_native_simd(report, _c):
     else:
         simd_re, label = r'.', mach
     simd_hits = len(re.findall(simd_re, asm))
-    fma_hits = r_fma + f_fma
+    fma_hits = r_fma + f_fma + s_fma
     fma_ok = (fma_hits > 0 if want_fma else fma_hits == 0) and (c_fma == 0)
     need_live = (all(r_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster.c'])
-                 and all(f_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster_fsaa.c']))
+                 and all(f_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster_fsaa.c'])
+                 and all(s_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster_fsaa_scan.c']))
     report.check('workstation UX native build emits %s SIMD + FMA with 0 warnings and 0 unintended FMA' % label,
-                 simd_hits > 0 and need_live and fma_ok and (r_warn + f_warn + c_warn == 0),
+                 simd_hits > 0 and need_live and fma_ok and (r_warn + f_warn + s_warn + c_warn == 0),
                  '%s hits=%d fma=%d (cells_fma=%d) r_loops=%s f_loops=%s warn=%d'
-                 % (label, simd_hits, fma_hits, c_fma, r_loops, f_loops, r_warn + f_warn + c_warn))
+                 % (label, simd_hits, fma_hits, c_fma, r_loops, {**f_loops, **s_loops}, r_warn + f_warn + s_warn + c_warn))
 
 
 def test_way_and_vision_cores_vectorize_across_targets(report, _c):

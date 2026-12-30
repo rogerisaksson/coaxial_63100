@@ -103,6 +103,27 @@ static void sd_geared(const sd_engine_t *e, const float *restrict s, const float
   }
 }
 
+/* A hub's motor heard, and its gear where it has one. */
+static void sd_toned_orders(const double *laid, sd_engine_t *e, double whole, float s[SD_STRETCH], float c[SD_STRETCH],
+                            const double *from, const double *to, float *out)
+{
+  if (laid[SD_L_SLOWS] > 0.0)
+  {
+    sd_swung(e, laid);
+  }
+  else
+  {
+    sd_even(e, laid);
+  }
+  sd_sung(e->turn, laid[SD_L_ORDERS], whole, s, c);
+  sd_motor(e, s, c, from, to, out);
+  if (laid[SD_L_ORDERS + 1U] > 0.0)
+  {
+    sd_sung(e->turn, laid[SD_L_ORDERS + 1U], whole, s, c);
+    sd_geared(e, s, c, from, to, out);
+  }
+}
+
 /** Hub `hub`'s tones a stretch from end `a` along way `way`, its turn past its `whole` ones: each its Pa at 1 m over how far it is. */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole)
 {
@@ -114,20 +135,6 @@ void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double who
   float         c[SD_STRETCH];
   if (laid[SD_L_ORDERS] > 0.0)
   {
-    if (laid[SD_L_SLOWS] > 0.0)
-    {
-      sd_swung(e, laid);
-    }
-    else
-    {
-      sd_even(e, laid);
-    }
-    sd_sung(e->turn, laid[SD_L_ORDERS], whole, s, c);
-    sd_motor(e, s, c, from, to, out);
-    if (laid[SD_L_ORDERS + 1U] > 0.0)
-    {
-      sd_sung(e->turn, laid[SD_L_ORDERS + 1U], whole, s, c);
-      sd_geared(e, s, c, from, to, out);
-    }
+    sd_toned_orders(laid, e, whole, s, c, from, to, out);
   }
 }

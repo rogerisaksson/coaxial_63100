@@ -69,12 +69,11 @@ class Rolling:
         """One `line` of setup's, said at `at` s: a head, a row, a row's own words, what is left to do."""
         line = ESCAPE.sub('', line).rstrip()
         read = said.read(line)
-        if read is None:
-            numbered = _NUMBERED.match(line) if self.head == NEXT else None
-            if numbered:
-                self.left.append(numbered.group(1))
-            else:
-                self._words(None, line.strip())
+        numbered = _NUMBERED.match(line) if read is None and self.head == NEXT else None
+        if numbered:
+            self.left.append(numbered.group(1))
+        elif read is None:
+            self._words(None, line.strip())
         elif read[0] == said.HEAD:
             self.head = read[1]
         elif read[0] == said.SAID:
@@ -89,11 +88,12 @@ class Rolling:
             # whole, and words of something else: what comes after a download says no share of its own
             row.share = None if share is None and words and row.share == 1.0 else row.share if share is None else share
             row.words = words or row.words
-        if words:                                       # one that says how far it is says so again in its own place
-            name, counts = row.name if row else '', share is not None
-            if counts and self.words and self.words[-1][::2] == (name, counts):
-                self.words.pop()
-            self.words.append((name, words, counts))
+        if not words:  # one that says how far it is says so again in its own place
+            return
+        name, counts = row.name if row else '', share is not None
+        if counts and self.words and self.words[-1][::2] == (name, counts):
+            self.words.pop()
+        self.words.append((name, words, counts))
 
     def _said(self, state, name, detail, at):
         """A row said in a state: one said missing waits, but where nothing here needs it."""
@@ -102,10 +102,10 @@ class Rolling:
             row = self._by_name[name] = Row(name, self.head)
             self.rows.append(row)
         row.detail = detail or row.detail
+        if state == said.DOING and row.state != RUNS:
+            row.state, row.began, row.took, row.words, row.share = RUNS, at, None, '', None
+            self.begun = True
         if state == said.DOING:
-            if row.state != RUNS:
-                row.state, row.began, row.took, row.words, row.share = RUNS, at, None, '', None
-                self.begun = True
             return
         if state in (said.MISSING, said.WAITING):
             row.state = APART if detail.startswith(said.OPTIONAL) else WAITS

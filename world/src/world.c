@@ -71,6 +71,25 @@ void world_init(world_t *w)
   w->velocity = 0.0f;
 }
 
+/** A wheel rigid on the road: its share of the vehicle's resistance and of its mass, through its gear `g`, at the
+    motor's speed `wm`. */
+static void wheel_load(const world_t *w, const world_load_t *l, float wm, float g, float *torque, float *inertia)
+{
+  const float n = (float)wheels(w);
+  const float v = wm / g * l->radius;
+
+  if (n > 0.0f)
+  {
+    *torque = (resistance(w, v) * l->radius / (g * n)) + (l->damping * wm / (g * g));
+    *inertia = (l->inertia + (w->body.mass * l->radius * l->radius / n)) / (g * g);
+  }
+  else
+  {
+    *torque = l->damping * wm / (g * g);
+    *inertia = l->inertia / (g * g);
+  }
+}
+
 void world_load(const world_t *w, uint8_t i, float *torque, float *inertia)
 {
   *torque = 0.0f;
@@ -96,24 +115,8 @@ void world_load(const world_t *w, uint8_t i, float *torque, float *inertia)
         *inertia = l->inertia;
         break;
       case WORLD_WHEEL:
-      {
-        /* Rigid on the road: each wheel carries its share of the vehicle's resistance and of
-           its mass, through its gear. */
-        const float n = (float)wheels(w);
-        const float v = wm / g * l->radius;
-
-        if (n > 0.0f)
-        {
-          *torque = (resistance(w, v) * l->radius / (g * n)) + (l->damping * wm / (g * g));
-          *inertia = (l->inertia + (w->body.mass * l->radius * l->radius / n)) / (g * g);
-        }
-        else
-        {
-          *torque = l->damping * wm / (g * g);
-          *inertia = l->inertia / (g * g);
-        }
+        wheel_load(w, l, wm, g, torque, inertia);
         break;
-      }
       default:
         break;
     }
@@ -154,52 +157,57 @@ static float vehicle_speed(const world_t *w)
   return (n > 0U) ? (sum / (float)n) : 0.0f;
 }
 
+/** The lifted body's climb over `dt`: on the ground, the ground holds the weight until the thrust lifts it. */
+static void body_lifted(world_t *w, float dt)
+{
+  const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
+  float         up = 0.0f;
+
+  for (uint8_t i = 0U; i < nm; i++)
+  {
+    up += thrust(w, i);
+  }
+  const float a = ((w->body.mass > 0.0f) ? (up / w->body.mass) : 0.0f) - w->body.gravity;
+
+  w->climb += a * dt;
+  w->height += w->climb * dt;
+  if (w->height <= 0.0f)
+  {
+    w->height = 0.0f;
+    w->climb = (w->climb > 0.0f) ? w->climb : 0.0f;
+  }
+}
+
+/** The body moved over `dt`, by its kind: of a body on the ground nothing moves but the loads. */
+static void body_moved(world_t *w, float dt)
+{
+  if (w->body.kind == (uint8_t)WORLD_LIFT)
+  {
+    body_lifted(w, dt);
+  }
+  else if (w->body.kind == (uint8_t)WORLD_VEHICLE)
+  {
+    w->velocity = vehicle_speed(w);
+    w->distance += w->velocity * dt;
+  }
+  else
+  {
+    /* a ground body */
+  }
+}
+
 void world_advance(world_t *w, double t)
 {
-  if (isfinite(t) != 0)
+  const bool told = isfinite(t) != 0;
+
+  while (told && (w->t < t))
   {
-    while (w->t < t)
-    {
-      const double left = t - w->t;
-      const double step = (left < (double)WORLD_STEP_S) ? left : (double)WORLD_STEP_S;
-      const float dt = (float)step;
+    const double left = t - w->t;
+    const double step = (left < (double)WORLD_STEP_S) ? left : (double)WORLD_STEP_S;
 
-      if (w->body.kind == (uint8_t)WORLD_LIFT)
-      {
-        const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
-        float         up = 0.0f;
-
-        for (uint8_t i = 0U; i < nm; i++)
-        {
-          up += thrust(w, i);
-        }
-        const float a = ((w->body.mass > 0.0f) ? (up / w->body.mass) : 0.0f) - w->body.gravity;
-
-        w->climb += a * dt;
-        w->height += w->climb * dt;
-        if (w->height <= 0.0f)
-        {
-          /* On the ground: it holds the weight until the thrust lifts it. */
-          w->height = 0.0f;
-          w->climb = (w->climb > 0.0f) ? w->climb : 0.0f;
-        }
-      }
-      else if (w->body.kind == (uint8_t)WORLD_VEHICLE)
-      {
-        w->velocity = vehicle_speed(w);
-        w->distance += w->velocity * dt;
-      }
-      else
-      {
-        /* a ground body: nothing moves but the loads */
-      }
-      if (!((w->t + step) > w->t))
-      {
-        w->t = t;
-        break;
-      }
-      w->t += step;
-    }
+    body_moved(w, (float)step);
+    /* a step under the clock's own resolution: there at once */
+    w->t = ((w->t + step) > w->t) ? (w->t + step) : t;
   }
 }
 

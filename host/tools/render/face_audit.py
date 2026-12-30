@@ -11,6 +11,9 @@ from scipy import ndimage  # noqa: E402
 
 from tools.render import face_cap as fcap, face_contours as fcon, face_cranium as fc, face_laid as fl, face_ray as fr  # noqa: E402
 
+#: Two of the classes a pixel is told by (`mat_classes`).
+AMBER, PORCELAIN = 3, 4
+
 
 #: How a pixel's material is told (channels 0 to 255), ours and the reference's, lit otherwise: amber's red and its red
 #: over its blue, porcelain's and graphite's luminance; amber's green and its red over its green, porcelain's red over
@@ -21,7 +24,7 @@ AMBER_G, AMBER_RATIO, WHITE_RB = 24.0, 1.08, 38.0
 
 
 def mat_classes(rgb, fg, is_cad=False):
-    """Classify pixels into `0=bg`, `1=dark_seam/hex`, `2=graphite/crown`, `3=amber`, `4=porcelain`."""
+    """Classify pixels into `0=bg`, `1=dark_seam/hex`, `2=graphite/crown`, `3=amber`, `4=porcelain` (AMBER, PORCELAIN)."""
     r, g, b = rgb[..., 0].astype(float), rgb[..., 1].astype(float), rgb[..., 2].astype(float)
     lum = 0.299 * r + 0.587 * g + 0.114 * b
     am_lo, wh_lo, gr_lo = (CAD_AMBER, CAD_WHITE, CAD_GREY) if is_cad else (REF_AMBER, REF_WHITE, REF_GREY)
@@ -236,7 +239,7 @@ def _bezels(look, vname, seg, aux):
         if ref is None or vname == 'BACK':
             continue
         roi = _bd(ref, 3)
-        ra_h, ca_h = roi & (look.rc == 3), roi & (look.cc == 3)
+        ra_h, ca_h = roi & (look.rc == AMBER), roi & (look.cc == AMBER)
         wrong |= (ra_h ^ ca_h) & (~look.edge)
         told[hp] = {'bezel_iou': round(float((ra_h & ca_h).sum() / max(1, (ra_h | ca_h).sum())), 4),
                     'thickness_ratio': round(float(ca_h.sum()) / max(1.0, float(ra_h.sum())), 3)}
@@ -260,12 +263,12 @@ def _intruding(look, vname, seg, aux):
     the jaw's, the jaw over white, the crown's seams closed."""
     faults, off = {}, ~look.edge
     if 'temple-hex-bezels' in seg:
-        faults['white_in_temple_px'] = _bd(seg['temple-hex-bezels'], 2) & (look.cc == 4) & off
+        faults['white_in_temple_px'] = _bd(seg['temple-hex-bezels'], 2) & (look.cc == PORCELAIN) & off
     front = aux.get('mandible') if vname == 'FRONT' else seg.get('jaw-front-hex')
     if front is not None and 'face-oled-mouth' in seg:
-        faults['jaw_folded_under_mouth_px'] = front & (look.rc == 3) & look.shown('face-oled-mouth') & off
+        faults['jaw_folded_under_mouth_px'] = front & (look.rc == AMBER) & look.shown('face-oled-mouth') & off
     if vname != 'BACK':
-        faults['jaw_over_porcelain_px'] = (look.rc == 4) & (look.shown('jaw-front-hex') | look.shown('jaw-rear-hex')) & off
+        faults['jaw_over_porcelain_px'] = (look.rc == PORCELAIN) & (look.shown('jaw-front-hex') | look.shown('jaw-rear-hex')) & off
     if aux.get('crown') is not None:
         hull = fr.fill_interior_holes(np.asarray(ndimage.binary_closing(aux['crown'], iterations=6), bool), CROWN_HOLES)
         faults['crown_fused_seam_px'] = hull & (~aux['crown']) & (look.rlum < SEAM_LUM) & look.shown('crown-top-plates') & off
@@ -318,7 +321,7 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
     tiara_m, gaps = _tiara_gaps(look, seg.get('forehead-wings', aux.get('forehead-wings')), seg.get('face-brows', aux.get('face-brows')), aux.get('crown'))
     gap_m = (core & _bd(p_borders, 5) & (rc >= 3) & (cc <= 1)) | tiara_m
     over_m, faults = _intruding(look, vname, seg, aux)
-    intr_m = (core & (((cc == 4) & (rc == 3)) | ((cc == 3) & (rc == 4)))) | over_m
+    intr_m = (core & (((cc == PORCELAIN) & (rc == AMBER)) | ((cc == AMBER) & (rc == PORCELAIN)))) | over_m
     step_mm, bulge_mm = _steps()
     feat: dict[str, Any] = {'seam_step_max_mm': round(float(step_mm), 3), 'temple_convexity_mm': round(float(bulge_mm), 2),
                             'jaw_over_porcelain_px': faults.pop('jaw_over_porcelain_px')}

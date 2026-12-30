@@ -1,5 +1,6 @@
 /** raster_tty.c - SIMD C11 terminal frame planes: each cell's look graded by a table, a row's changed cells against
  * the frame before, and the frame written as UTF-8 and SGR - whole, or its changed spans alone. */
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -74,18 +75,27 @@ static inline int64_t tt_move_len(int32_t from, int32_t to, const tt_looks_t *s)
   return moved * ((4 * reset) + (int64_t)s->len[to]);
 }
 
+/* From one look to another: a reset where the one before leaves something the next does not set, then the next's. */
+static inline uint8_t *tt_moved(int32_t from, const tt_looks_t *s, int32_t to, uint8_t *p_was)
+{
+  uint8_t *p = p_was;
+
+  if (((from != 0) & ((s->len[to] == 0) | (s->plain[from] == 0u))) != 0)
+  {
+    (void)memcpy(p, TT_RESET, sizeof TT_RESET);
+    p = &p[sizeof TT_RESET];
+  }
+  (void)memcpy(p, &s->blob[s->at[to]], (size_t)s->len[to]);
+  p = &p[s->len[to]];
+  return p;
+}
+
 static inline uint8_t *tt_move(uint8_t *o, int32_t from, int32_t to, const tt_looks_t *s)
 {
   uint8_t *p = o;
   if (from != to)
   {
-    if (((from != 0) & ((s->len[to] == 0) | (s->plain[from] == 0u))) != 0)
-    {
-      (void)memcpy(p, TT_RESET, sizeof TT_RESET);
-      p = &p[sizeof TT_RESET];
-    }
-    (void)memcpy(p, &s->blob[s->at[to]], (size_t)s->len[to]);
-    p = &p[s->len[to]];
+    p = tt_moved(from, s, to, p);
   }
   return p;
 }
@@ -149,6 +159,60 @@ static uint8_t *tt_whole(uint8_t *o, const uint32_t *g, const int32_t *k, int32_
   return tt_left(p, cur);
 }
 
+/* Row `r`'s changed cells from the first, `c`. */
+static uint8_t *tt_spans_from(int32_t r, int32_t c_was, int32_t w, const uint8_t *changed, const uint32_t *g,
+                              const int32_t *k, const tt_looks_t *s, uint8_t *p_was)
+{
+  uint8_t *p = p_was;
+  int32_t c = c_was;
+
+  p = tt_cursor(p, r, c);
+  int32_t cur = 0;
+  for (;;)
+  {
+    while ((c < w) && (changed[c] != 0u))
+    {
+      p = tt_cell(p, &cur, g[c], k[c], s);
+      c++;
+    }
+    int32_t e = c;
+    while ((e < w) && (changed[e] == 0u))
+    {
+      e++;
+    }
+    if (e == w)
+    {
+      break;
+    }
+    const int64_t jump = ((cur != 0) ? 4 : 0) + TT_CURSOR + tt_digits(r + 1) + tt_digits(e + 1)
+                         + tt_move_len(0, k[e], s);
+    int64_t       bridge = 0;
+    int32_t       was = cur;
+    for (int32_t i = c; (i < e) && (bridge <= jump); i++)
+    {
+      bridge += tt_move_len(was, k[i], s) + tt_utf8_len(g[i]);
+      was = k[i];
+    }
+    bridge += tt_move_len(was, k[e], s);
+    if (bridge <= jump)
+    {
+      for (; c < e; c++)
+      {
+        p = tt_cell(p, &cur, g[c], k[c], s);
+      }
+    }
+    else
+    {
+      p = tt_left(p, cur);
+      cur = 0;
+      p = tt_cursor(p, r, e);
+    }
+    c = e;
+  }
+  p = tt_left(p, cur);
+  return p;
+}
+
 /* Row `r`'s changed cells (`changed`), a span from each cursor: an unchanged gap between two is sent as it is or
  * stepped over by the cursor, whichever is fewer bytes. Each span starts at no style and is left at none. */
 static uint8_t *tt_spans(uint8_t *o, int32_t r, const uint32_t *g, const int32_t *k, const uint8_t *changed,
@@ -162,50 +226,7 @@ static uint8_t *tt_spans(uint8_t *o, int32_t r, const uint32_t *g, const int32_t
   }
   if (c < w)
   {
-    p = tt_cursor(p, r, c);
-    int32_t cur = 0;
-    for (;;)
-    {
-      while ((c < w) && (changed[c] != 0u))
-      {
-        p = tt_cell(p, &cur, g[c], k[c], s);
-        c++;
-      }
-      int32_t e = c;
-      while ((e < w) && (changed[e] == 0u))
-      {
-        e++;
-      }
-      if (e == w)
-      {
-        break;
-      }
-      const int64_t jump = ((cur != 0) ? 4 : 0) + TT_CURSOR + tt_digits(r + 1) + tt_digits(e + 1)
-                           + tt_move_len(0, k[e], s);
-      int64_t       bridge = 0;
-      int32_t       was = cur;
-      for (int32_t i = c; (i < e) && (bridge <= jump); i++)
-      {
-        bridge += tt_move_len(was, k[i], s) + tt_utf8_len(g[i]);
-        was = k[i];
-      }
-      bridge += tt_move_len(was, k[e], s);
-      if (bridge <= jump)
-      {
-        for (; c < e; c++)
-        {
-          p = tt_cell(p, &cur, g[c], k[c], s);
-        }
-      }
-      else
-      {
-        p = tt_left(p, cur);
-        cur = 0;
-        p = tt_cursor(p, r, e);
-      }
-      c = e;
-    }
-    p = tt_left(p, cur);
+    p = tt_spans_from(r, c, w, changed, g, k, s, p);
   }
   return p;
 }
@@ -292,42 +313,39 @@ int64_t rs_tty_encode(int32_t width, int32_t height, const uint32_t *restrict gl
 {
   /* The cursor's home (tty_out.CURSOR_HOME). */
   static const uint8_t TT_HOME[3] = {0x1Bu, 0x5Bu, 0x48u};
-  int64_t              told = -1;
-  if ((width > 0) && (height > 0) && (room > 0) && ((full != 0) || ((was_glyph != NULL) && (was_look != NULL))))
+  const bool           sized = (width > 0) && (height > 0) && (room > 0) && ((full != 0) || ((was_glyph != NULL) && (was_look != NULL)));
+  const int32_t        rows = sized ? height : 0;
+  const tt_looks_t s = {blob, at, len, plain};
+  const int64_t    row_room = (int64_t)width * (int64_t)room + (2 * (TT_CURSOR + 10)) + 1;
+  uint8_t         *o = out;
+  int64_t          n = 0;
+  int32_t          r = 0;
+  if (sized && (full != 0))
   {
-    const tt_looks_t s = {blob, at, len, plain};
-    const int64_t    row_room = (int64_t)width * (int64_t)room + (2 * (TT_CURSOR + 10)) + 1;
-    uint8_t         *o = out;
-    int64_t          n = 0;
-    int32_t          r = 0;
-    if (full != 0)
-    {
-      (void)memcpy(o, TT_HOME, sizeof TT_HOME);
-      o = &o[sizeof TT_HOME];
-      n = (int64_t)sizeof TT_HOME;
-    }
-    for (; r < height; r++)
-    {
-      if ((cap - n) < row_room)
-      {
-        break;
-      }
-      if ((full != 0) && (r > 0))
-      {
-        o[0] = 0x0Au;
-        o = &o[1];
-      }
-      if (mode[r] != TT_TWIN)
-      {
-        const size_t base = (size_t)r * (size_t)width;
-        o = tt_row(o, r, &glyph[base], &look[base], was_glyph, was_look, base, mode, full, changed, width, &s);
-      }
-      /* The payload's length is how far its writer moved: an index carried beside the writer cost tt_whole 11
-       * instructions of 109 and rs_tty_encode 61 of 1211. misra-deviation(18.4): the pointers' distance. */
-      n = o - out;
-      ends[r] = n;
-    }
-    told = (r == height) ? n : -1;
+    (void)memcpy(o, TT_HOME, sizeof TT_HOME);
+    o = &o[sizeof TT_HOME];
+    n = (int64_t)sizeof TT_HOME;
   }
-  return told;
+  for (; r < rows; r++)
+  {
+    if ((cap - n) < row_room)
+    {
+      break;
+    }
+    if ((full != 0) && (r > 0))
+    {
+      o[0] = 0x0Au;
+      o = &o[1];
+    }
+    if (mode[r] != TT_TWIN)
+    {
+      const size_t base = (size_t)r * (size_t)width;
+      o = tt_row(o, r, &glyph[base], &look[base], was_glyph, was_look, base, mode, full, changed, width, &s);
+    }
+    /* The payload's length is how far its writer moved: an index carried beside the writer cost tt_whole 11
+     * instructions of 109 and rs_tty_encode 61 of 1211. misra-deviation(18.4): the pointers' distance. */
+    n = o - out;
+    ends[r] = n;
+  }
+  return (sized && (r == height)) ? n : -1;
 }

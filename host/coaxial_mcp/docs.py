@@ -4,6 +4,9 @@ import re
 
 from .detail import TERSE
 
+#: The heading a page's chapter stands under, by its marks.
+CHAPTER = 2
+
 # The documents a bench question can reach.
 NAMES = ('README', 'CLAUDE', 'ARCHITECTURE', 'PROTOCOL', 'HARDWARE',
          'FINDINGS', 'MODELS')
@@ -175,7 +178,7 @@ def find(needle, level=None):
             for depth, title, head_line in heads:
                 if head_line > number:
                     break
-                if depth == 2:
+                if depth == CHAPTER:
                     chapter, entry = title, ''
                 else:
                     entry = title

@@ -62,15 +62,16 @@ def _begins(g, e, ctx):
     ctx['ready'] = ctx['still'] and (ctx['even'] or ctx['off'] and near and slow and not e['through'])
     ctx['away'], ctx['turns'], ctx['far'] = abs(ctx['err_yaw']) < dock.ARRIVALS[1], 0.0, None
     ctx['astray'] = not corridor.staged(e, ctx['s_par'], ctx['s_perp'])
-    if ctx['ready'] and ctx['off'] and ctx['idle']:         # asked in the pass it is taken in alone
-        at = ctx['gx'], ctx['gz']
-        ctx['turns'] = dock.turns(g, at, ctx['pyaw'], e['hdd'], math.copysign(1.0, ctx['err_yaw']))
-        if not ctx['turns'] and not ctx['away']:
-            # along the dock's normal, from its stage in to a stride past it out, and past where it stands either way
-            lo = min(-3, math.floor((e['d_stage'] - ctx['s_par']) / NEAR_M) - 1)
-            hi = max(3, math.ceil((e['d_stage'] + stride.STRIDE_M - ctx['s_par']) / NEAR_M))
-            clear = dock.turned_from(g, at, ctx['pyaw'], e['hdd'], (e['nx'], e['nz']), [k * NEAR_M for k in range(lo, hi + 1)])
-            ctx['far'] = clearing(clear, lo, (e['d_stage'] - ctx['s_par']) / NEAR_M)
+    if not ctx['ready'] or not ctx['off'] or not ctx['idle']:  # asked in the pass it is taken in alone
+        return
+    at = ctx['gx'], ctx['gz']
+    ctx['turns'] = dock.turns(g, at, ctx['pyaw'], e['hdd'], math.copysign(1.0, ctx['err_yaw']))
+    if not ctx['turns'] and not ctx['away']:
+        # along the dock's normal, from its stage in to a stride past it out, and past where it stands either way
+        lo = min(-3, math.floor((e['d_stage'] - ctx['s_par']) / NEAR_M) - 1)
+        hi = max(3, math.ceil((e['d_stage'] + stride.STRIDE_M - ctx['s_par']) / NEAR_M))
+        clear = dock.turned_from(g, at, ctx['pyaw'], e['hdd'], (e['nx'], e['nz']), [k * NEAR_M for k in range(lo, hi + 1)])
+        ctx['far'] = clearing(clear, lo, (e['d_stage'] - ctx['s_par']) / NEAR_M)
 
 
 def clearing(clear, lo, stage):

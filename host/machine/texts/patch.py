@@ -85,9 +85,9 @@ def heads(text):
         if tok in ('(', '['):
             stack.append([] if tok == '(' else ['[]'])
             continue
+        if tok in (')', ']') and len(stack) == 1:
+            raise SyntaxError('a %s closes nothing' % tok)
         if tok in (')', ']'):
-            if len(stack) == 1:
-                raise SyntaxError('a %s closes nothing' % tok)
             done = stack.pop()
             _put(stack[-1], tuple(done[1:]) if done[:1] == ['[]'] else done)
         elif tok[0] in QUOTES and len(tok) > 1:

@@ -8,17 +8,7 @@
 #include <math.h>
 
 /* Python's max(a, b): the first unless the second is greater. */
-static double pymax(double a, double b)
-{
-  return (b > a) ? b : a;
-}
-
 /* Python's min(a, b): the first unless the second is less. */
-static double pymin(double a, double b)
-{
-  return (b < a) ? b : a;
-}
-
 /* numpy's maximum.reduce of a column from its initial: a nan kept once met. */
 static double column_max(const double *tab, int rows, int cols, int col, double initial)
 {

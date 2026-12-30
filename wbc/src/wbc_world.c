@@ -239,17 +239,18 @@ static int step_gather(const wbc_steps_t *restrict s, wbc_step_buf_t *restrict s
       step_pack(b, p, st, i, na, ti, fi, ki, qi, ri, trki);
       na++;
     }
+    else if (subs > 0)
+    {
+      const double bw_last = (subs > 1) ? qi : b->w[i];
+
+      b->p_int[i] = 0.0;
+      b->hat[i] = b->observe[i] * (0.0 - (1.0 * bw_last));
+      b->drive[i] = p->ctrl[i];
+      b->w[i] = qi;
+    }
     else
     {
-      if (subs > 0)
-      {
-        const double bw_last = (subs > 1) ? qi : b->w[i];
-
-        b->p_int[i] = 0.0;
-        b->hat[i] = b->observe[i] * (0.0 - (1.0 * bw_last));
-        b->drive[i] = p->ctrl[i];
-        b->w[i] = qi;
-      }
+      /* No substep. */
     }
   }
   return na;
@@ -527,13 +528,10 @@ static void switched(wbc_steps_t *s)
 {
   double since = s->switched + s->step_s;
 
-  if ((since >= s->switch_s) && (s->d->ncon > 0))
+  if ((since >= s->switch_s) && (s->d->ncon > 0) && (wbc_world_paired(s, s->switch_geom, s->hands, INFINITY) != 0))
   {
-    if (wbc_world_paired(s, s->switch_geom, s->hands, INFINITY) != 0)
-    {
-      s->lamp = (s->lamp != 0) ? 0 : 1;
-      since = 0.0;
-    }
+    s->lamp = (s->lamp != 0) ? 0 : 1;
+    since = 0.0;
   }
   s->switched = since;
 }

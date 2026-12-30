@@ -80,6 +80,15 @@ def base(folder, guest, digest):
     return os.path.join(folder, BASE % (guest, digest[:DIGITS]))
 
 
+def _half_moved(half, names, kept):
+    """What is kept moved to where it is laid from, what lay there gone."""
+    shutil.rmtree(half, ignore_errors=True)
+    os.makedirs(half)
+    for name in names:
+        if os.path.exists(os.path.join(kept, name)):
+            shutil.move(os.path.join(kept, name), os.path.join(half, name))
+
+
 def laid(kept, folder, guest, digest, names):
     """The machine an installer laid in the folder `kept` - its files `names`, those there are - kept under
     `folder` for the guest named `guest` by `digest`, whole or not at all: gathered under its name and HALF, where
@@ -89,11 +98,7 @@ def laid(kept, folder, guest, digest, names):
     whole = base(folder, guest, digest)
     half = whole + HALF
     if os.path.abspath(kept) != os.path.abspath(half):
-        shutil.rmtree(half, ignore_errors=True)
-        os.makedirs(half)
-        for name in names:
-            if os.path.exists(os.path.join(kept, name)):
-                shutil.move(os.path.join(kept, name), os.path.join(half, name))
+        _half_moved(half, names, kept)
     for left in set(os.listdir(half)) - set(names):
         os.remove(os.path.join(half, left))
     os.replace(half, whole)

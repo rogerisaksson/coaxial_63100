@@ -193,13 +193,12 @@ def faced(got, c):
 def surfaced_margin(got, c):
     """Post-cone FEM stress margin (`_margin`) on the <=45-deg surfaced field of `got`."""
     import numpy as np
-    if c.get('extruded'):
-        active = [ly for ly in got['solid'].transpose(1, 0, 2) if ly.any()]
-        if active and all(np.array_equal(ly, active[0]) for ly in active[1:]):
-            return float(got['margin'])
-        s_but, phi0, phi1 = kt.sdf(got['solid'], c['kept'], got['h'], sigma=0.85)
-    else:
-        s_but, phi0, phi1 = kt.sdf(got['solid'], c['kept'], got['h'], room=c.get('room'))
+    extruded = c.get('extruded')
+    active = [ly for ly in got['solid'].transpose(1, 0, 2) if ly.any()] if extruded else []
+    if active and all(np.array_equal(ly, active[0]) for ly in active[1:]):
+        return float(got['margin'])
+    s_but, phi0, phi1 = (kt.sdf(got['solid'], c['kept'], got['h'], sigma=0.85) if extruded
+                         else kt.sdf(got['solid'], c['kept'], got['h'], room=c.get('room')))
     nx, ny, nz = s_but.shape
     sub0 = (phi0[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))
     sub1 = (phi1[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))

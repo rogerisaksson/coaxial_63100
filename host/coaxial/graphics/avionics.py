@@ -193,12 +193,13 @@ def _pass_sides(field):
     if not pts:
         return res
     for idx, (place, s) in enumerate(zip(gates, s_gates or ())):
-        if len(place) >= 5 and float(place[4]) <= PYLON_MAX_W:
-            tp = pts[int(s) % len(pts)]
-            dx, dz = float(tp[0]) - float(place[0]), float(tp[2]) - float(place[2])
-            d = math.hypot(dx, dz)
-            if d > 0.25:
-                res[idx] = (dx / d, dz / d)
+        if not (len(place) >= 5 and float(place[4]) <= PYLON_MAX_W):
+            continue
+        tp = pts[int(s) % len(pts)]
+        dx, dz = float(tp[0]) - float(place[0]), float(tp[2]) - float(place[2])
+        d = math.hypot(dx, dz)
+        if d > 0.25:
+            res[idx] = (dx / d, dz / d)
     return res
 
 
@@ -234,14 +235,27 @@ def _record_radar_trail(ax: float, az: float, clk: float):
     """Append craft `(x, z, clock)` sample to P7 trail; auto-clear on time rewind or scene jump."""
     with _RADAR_LOCK:
         prev = _RADAR_PREV[0]
-        if prev is not None:
-            px, pz, pt = prev
-            if clk < pt - REWIND_S or math.hypot(ax - px, az - pz) > JUMP_M:
-                _RADAR_TRAIL.clear()
-            elif clk - pt < SAMPLE_S and math.hypot(ax - px, az - pz) < SAMPLE_M:
-                return
+        px, pz, pt = (ax, az, -math.inf) if prev is None else prev      # the first: no jump, and none too soon
+        if clk < pt - REWIND_S or math.hypot(ax - px, az - pz) > JUMP_M:
+            _RADAR_TRAIL.clear()
+        elif clk - pt < SAMPLE_S and math.hypot(ax - px, az - pz) < SAMPLE_M:
+            return
         _RADAR_TRAIL.append((ax, az, clk))
         _RADAR_PREV[0] = (ax, az, clk)
+
+
+def _trail_painted(got, prio, bits, inks):
+    """The trail's dots as the C core laid them, each cell in its level's ink where nothing nearer is drawn."""
+    t_bits, t_lvls = got
+    for r in range(RADAR_H):
+        base = r * RADAR_W
+        for c in range(RADAR_W):
+            lv = t_lvls[base + c]
+            if lv > 0 and prio[r][c] <= 3:
+                bits[r][c] |= t_bits[base + c]
+                inks[r][c] = RADAR_P7_INKS[lv - 1]
+                prio[r][c] = 3
+    return
 
 
 def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float,
@@ -265,16 +279,7 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
         pts_x, pts_z, ages, ax, az, fx, fz, rx=rx, rz=rz, range_m=range_m,
         cx=cx, cy=cy, lim_x=lim_x, lim_y=lim_y, max_age=RADAR_P7_MAX_S, w_cells=RADAR_W, h_cells=RADAR_H)
     if got is not None:
-        t_bits, t_lvls = got
-        for r in range(RADAR_H):
-            base = r * RADAR_W
-            for c in range(RADAR_W):
-                lv = t_lvls[base + c]
-                if lv > 0 and prio[r][c] <= 3:
-                    bits[r][c] |= t_bits[base + c]
-                    inks[r][c] = RADAR_P7_INKS[lv - 1]
-                    prio[r][c] = 3
-        return
+        return _trail_painted(got, prio, bits, inks)
     w_px, h_px = RADAR_W * DOTS_X, RADAR_H * DOTS_Y
     for tx, tz, age in zip(pts_x, pts_z, ages):
         dx, dz = tx - ax, tz - az
@@ -284,14 +289,15 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
             continue
         sc = min(1.0, d / range_m) / max(d, 1e-6)
         ix, iy = int(round(cx + side * sc * lim_x)), int(round(cy - fwd * sc * lim_y))
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            if prio[rr][cc] <= 3:
-                u_a = max(0.0, min(1.0, 1.0 - age / RADAR_P7_MAX_S))
-                lv = max(1, min(4, int(u_a * u_a * CRUMB_LEVELS) + 1))
-                bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-                inks[rr][cc] = RADAR_P7_INKS[lv - 1]
-                prio[rr][cc] = 3
+        if not (0 <= ix < w_px and 0 <= iy < h_px):
+            continue
+        rr, cc = iy // DOTS_Y, ix // DOTS_X
+        if prio[rr][cc] <= 3:
+            u_a = max(0.0, min(1.0, 1.0 - age / RADAR_P7_MAX_S))
+            lv = max(1, min(4, int(u_a * u_a * CRUMB_LEVELS) + 1))
+            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+            inks[rr][cc] = RADAR_P7_INKS[lv - 1]
+            prio[rr][cc] = 3
 
 
 #: The sweep's soft spoke behind its beam, rad, and the spokes' dots: tenths of the radius from the second to before this.

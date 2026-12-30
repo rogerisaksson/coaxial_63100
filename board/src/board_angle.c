@@ -15,6 +15,8 @@
 #define ANGLE_CS_PIN  GPIO_PIN_4
 
 /* Registers. */
+/* All ones: what an absent or unpowered part clocks out. */
+#define ANGLE_SILENT    0xFFFFU
 #define ANGLE_REG_ANG   0x20U
 #define ANGLE_REG_STA   0x22U
 #define ANGLE_REG_ERR   0x24U
@@ -237,27 +239,16 @@ static bool read_due(void)
 {
   static uint32_t last;
   const uint32_t now = Board_Cycles();
-  bool due = true;
+  const uint32_t period = SystemCoreClock / ANGLE_IDLE_HZ;
+  const uint32_t since = now - last;
+  const bool     idle = !Board_PwmIsEnabled() && !Board_DaqRunning();
+  const bool     beat = idle && (since >= period);
 
-  if (!Board_PwmIsEnabled() && !Board_DaqRunning())
+  if (beat)
   {
-    const uint32_t period = SystemCoreClock / ANGLE_IDLE_HZ;
-    const uint32_t since = now - last;
-
-    if (since < period)
-    {
-      due = false;
-    }
-    else if (since < (2U * period))
-    {
-      last += period;
-    }
-    else
-    {
-      last = now - period;
-    }
+    last = (since < (2U * period)) ? (last + period) : (now - period);
   }
-  return due;
+  return beat || !idle;
 }
 
 /* The 20 bits the last packet brought back. */
@@ -316,60 +307,59 @@ static void read_abort(void)
   }
 }
 
+/* A packet's hold over. The first's reply comes back on the second, a gap behind it; the second's is taken, but where
+   it is still another register's. */
+static void hold_over(uint32_t *got, bool *in)
+{
+  const bool first = r.packet == 0U;
+  const bool stale = !first && (r.stale > 0U);
+
+  if (first)
+  {
+    r.packet = 1U;
+    r.at = Board_Cycles();
+  }
+  r.step = first ? STEP_GAP : STEP_IDLE;
+  r.stale = stale ? (uint8_t)(r.stale - 1U) : r.stale;
+  if (!first && !stale)
+  {
+    *got = word_in();
+    *in = true;
+  }
+}
+
 static bool step_hold(uint32_t *got, bool *in)
 {
-  bool idle = false;
+  const bool idle = !waited(settle_cycles());
 
-  if (!waited(settle_cycles()))
-  {
-    idle = true;
-  }
-  else
+  if (!idle)
   {
     cs(false);
-    if (r.packet == 0U)
-    {
-      r.packet = 1U;            /* the reply comes back on the second */
-      r.at = Board_Cycles();
-      r.step = STEP_GAP;
-    }
-    else
-    {
-      r.step = STEP_IDLE;
-      if (r.stale > 0U)
-      {
-        r.stale--;
-      }
-      else
-      {
-        *got = word_in();
-        *in = true;
-      }
-    }
+    hold_over(got, in);
   }
   return idle;
 }
 
 static bool step_xfer(bool *failed)
 {
-  bool idle = false;
+  const bool done = s_done;
 
-  if (!s_done)
-  {
-    if (waited(timeout_cycles()))
-    {
-      read_abort();
-      *failed = true;
-    }
-    idle = true;
-  }
-  else
+  if (done)
   {
     xfer_close();
     r.at = Board_Cycles();
     r.step = STEP_HOLD;
   }
-  return idle;
+  else if (waited(timeout_cycles()))
+  {
+    read_abort();
+    *failed = true;
+  }
+  else
+  {
+    /* Still clocking. */
+  }
+  return !done;
 }
 
 static bool step_idle(void)
@@ -478,23 +468,20 @@ bool Board_AngleInit(void)
 
   /* Re-init rather than patch: HAL latches the mode into CFG1/CFG2 at
      HAL_SPI_Init, so changing the struct alone would configure nothing. */
-  if (HAL_SPI_DeInit(&hspi4) == HAL_OK)
+  if ((HAL_SPI_DeInit(&hspi4) == HAL_OK) && spi_init())
   {
-    if (spi_init())
-    {
-      dma_init();
+    dma_init();
 
-      gpio.Pin = ANGLE_CS_PIN;
-      gpio.Mode = GPIO_MODE_OUTPUT_PP;
-      gpio.Pull = GPIO_NOPULL;
-      gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-      gpio.Alternate = 0U;
-      HAL_GPIO_Init(ANGLE_CS_PORT, &gpio);
-      cs(false);
+    gpio.Pin = ANGLE_CS_PIN;
+    gpio.Mode = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio.Alternate = 0U;
+    HAL_GPIO_Init(ANGLE_CS_PORT, &gpio);
+    cs(false);
 
-      s.ready = true;
-      ready = true;
-    }
+    s.ready = true;
+    ready = true;
   }
   return ready;
 }
@@ -517,56 +504,59 @@ void Board_AngleClock(uint32_t *kernel_hz, uint32_t *bitrate_hz)
   if (bitrate_hz != NULL) { *bitrate_hz = s.bitrate_hz; }
 }
 
-/* One packet, waited for: the host's reads and writes. A poll's read in
-   flight gives the bus up first. */
-static bool packet(uint32_t out, uint32_t *in)
+/* The transfer awaited, the pump fed meanwhile: whether it was done within its time. */
+static bool xfer_ended(void)
 {
-  bool sent = false;
+  const uint32_t t0 = Board_Cycles();
+  bool late = false;
 
-  if (s.ready)
+  while (!s_done && !late)
   {
-    read_abort();
-    r.stale = ANGLE_STALE;
-    while (!up_a_settle())
+    late = (uint32_t)(Board_Cycles() - t0) >= timeout_cycles();
+    if (!late)
     {
-    }
-
-    cs(true);
-    settle();
-    xfer_start(out);
-
-    const uint32_t t0 = Board_Cycles();
-    bool timed_out = false;
-
-    while (!s_done)
-    {
-      if ((uint32_t)(Board_Cycles() - t0) >= timeout_cycles())
-      {
-        timed_out = true;
-        break;
-      }
       Board_StoKeepalive();
     }
-    if (timed_out)
-    {
-      xfer_abort();
-      cs(false);
-    }
-    else
-    {
-      xfer_close();
-
-      settle();
-      cs(false);
-
-      if (in != NULL)
-      {
-        *in = word_in();
-      }
-      sent = true;
-    }
   }
-  return sent;
+  return !late;
+}
+
+/* One packet, waited for: the host's reads and writes. A poll's read in
+   flight gives the bus up first. */
+static bool packet_sent(uint32_t out, uint32_t *in)
+{
+  read_abort();
+  r.stale = ANGLE_STALE;
+  while (!up_a_settle())
+  {
+  }
+
+  cs(true);
+  settle();
+  xfer_start(out);
+
+  const bool ended = xfer_ended();
+
+  if (ended)
+  {
+    xfer_close();
+    settle();
+  }
+  else
+  {
+    xfer_abort();
+  }
+  cs(false);
+  if (ended && (in != NULL))
+  {
+    *in = word_in();
+  }
+  return ended;
+}
+
+static bool packet(uint32_t out, uint32_t *in)
+{
+  return s.ready && packet_sent(out, in);
 }
 
 bool Board_AngleRead(uint8_t reg, uint16_t *value, uint8_t *crc)
@@ -576,25 +566,18 @@ bool Board_AngleRead(uint8_t reg, uint16_t *value, uint8_t *crc)
 
   const uint32_t frame = read_frame(reg);
 
-  for (uint8_t ask = 0U; ask < ANGLE_ASKS; ask++)
+  for (uint8_t ask = 0U; read && (ask < ANGLE_ASKS); ask++)
   {
-    if (!packet(frame, (ask == (ANGLE_ASKS - 1U)) ? &got : NULL))
-    {
-      read = false;
-      break;
-    }
+    read = packet(frame, (ask == (ANGLE_ASKS - 1U)) ? &got : NULL);
   }
 
-  if (read)
+  if (read && (value != NULL))
   {
-    if (value != NULL)
-    {
-      *value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
-    }
-    if (crc != NULL)
-    {
-      *crc = (uint8_t)(got & ANGLE_CRC_MASK);
-    }
+    *value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
+  }
+  if (read && (crc != NULL))
+  {
+    *crc = (uint8_t)(got & ANGLE_CRC_MASK);
   }
   return read;
 }
@@ -605,19 +588,16 @@ bool Board_AngleDie(int32_t *centidegc)
   uint16_t counts = 0U;
   bool     read = false;
 
-  if ((centidegc != NULL) && Board_AfeOn())
+  if ((centidegc != NULL) && Board_AfeOn() && Board_AngleRead(ANGLE_REG_TSEN, &counts, NULL) &&
+      ((counts >> ANGLE_ID_SHIFT) == ANGLE_ID_TSEN))
   {
     /* Another register's reply is no temperature. */
-    if (Board_AngleRead(ANGLE_REG_TSEN, &counts, NULL)
-        && ((counts >> ANGLE_ID_SHIFT) == ANGLE_ID_TSEN))
-    {
-      const uint32_t eighths = (uint32_t)counts & ANGLE_TEMP_MASK;
-      const float    kelvin = (float)eighths / ANGLE_TEMP_LSB_PER_K;
-      const float    centi = (kelvin - KELVIN_AT_ZERO_C) * CENTI_PER_UNIT;
+    const uint32_t eighths = (uint32_t)counts & ANGLE_TEMP_MASK;
+    const float    kelvin = (float)eighths / ANGLE_TEMP_LSB_PER_K;
+    const float    centi = (kelvin - KELVIN_AT_ZERO_C) * CENTI_PER_UNIT;
 
-      *centidegc = (int32_t)centi;
-      read = true;
-    }
+    *centidegc = (int32_t)centi;
+    read = true;
   }
   return read;
 }
@@ -669,9 +649,8 @@ static void took(uint32_t got)
   const uint16_t value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
   const uint8_t  crc = (uint8_t)(got & ANGLE_CRC_MASK);
 
-  /* All ones is what an absent or unpowered part clocks out, and it is not a
-     reading: the low twelve bits would be a plausible angle. */
-  if (value == 0xFFFFU)
+  /* Silence is not a reading: its low twelve bits would be a plausible angle. */
+  if (value == ANGLE_SILENT)
   {
     const uint32_t masked = Board_IrqHold();
 
@@ -690,10 +669,7 @@ static void took(uint32_t got)
       s.state.crc   = crc;
       s.state.have  = true;
       s.state.updates++;
-      if (bad_crc)
-      {
-        s.state.crc_errors++;
-      }
+      s.state.crc_errors += bad_crc ? 1U : 0U;
       Board_IrqRelease(masked);
     }
 
@@ -702,6 +678,21 @@ static void took(uint32_t got)
     Board_LogPush(BOARD_LOG_SOURCE_ANGLE, logged, 3U);
     note(BOARD_ANGLE_ERR_NONE);
   }
+}
+
+/* The part brought up and its reads begun; one that does not come up is tried again next time round. */
+static void reads_begun(void)
+{
+  const bool up = Board_AngleInit();
+
+  if (up)
+  {
+    const uint32_t masked = Board_IrqHold();
+
+    s.state.loop = BOARD_ANGLE_LOOP_RUN;
+    Board_IrqRelease(masked);
+  }
+  note(up ? BOARD_ANGLE_ERR_NONE : BOARD_ANGLE_ERR_INIT);
 }
 
 void Board_AnglePoll(void)
@@ -726,29 +717,19 @@ void Board_AnglePoll(void)
   }
   else if (s.state.loop == BOARD_ANGLE_LOOP_OFF)
   {
-    if (!Board_AngleInit())
-    {
-      note(BOARD_ANGLE_ERR_INIT);  /* try again next time round */
-    }
-    else
-    {
-      const uint32_t masked = Board_IrqHold();
-
-      s.state.loop = BOARD_ANGLE_LOOP_RUN;
-      Board_IrqRelease(masked);
-      note(BOARD_ANGLE_ERR_NONE);
-    }
+    reads_begun();
   }
-  else if (!read_step(&got, &failed))
+  else if (read_step(&got, &failed))
   {
-    if (failed)
-    {
-      note(BOARD_ANGLE_ERR_READ);
-    }
+    took(got);
+  }
+  else if (failed)
+  {
+    note(BOARD_ANGLE_ERR_READ);
   }
   else
   {
-    took(got);
+    /* Still reading. */
   }
 }
 

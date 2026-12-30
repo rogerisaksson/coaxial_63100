@@ -25,6 +25,7 @@
  * circle's flattening too -; an axis's length and the rotation's, shares of the rim; the least turn an axis is drawn
  * for, its half angle's sine. */
 #define RQ_RIM_DOTS   36
+#define RQ_LAST       3             /* the last of the four channels a trace is plotted of */
 #define RQ_RIM_Y      1.2
 #define RQ_TILT_Z     0.94
 #define RQ_TILT_Y     0.30
@@ -85,10 +86,7 @@ static inline void rr_plot_dot(int ix, int iy, int w_px, int h_px, int w_cells, 
     const size_t   cc = (size_t)ux;
     const size_t idx = (rr * (size_t)w_cells) + cc;
     bits[idx] |= BBIT[(uint32_t)ix & 1u][(uint32_t)iy & 3u];
-    if (k >= kind[idx])
-    {
-      kind[idx] = k;
-    }
+    kind[idx] = (k >= kind[idx]) ? k : kind[idx];
   }
 }
 
@@ -208,14 +206,12 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
       const int     yr = (int)floor((mid - (rc * amp)) + 0.5);
       const double  diff = (lc >= rc) ? (lc - rc) : (rc - lc);
       const uint8_t dk = (diff >= (thr * RV_SYNC_CRIT_OF)) ? 5u : ((diff >= thr) ? 4u : 0u);
-      if (dk > 0u)
+      const int     y_lo = (yl < yr) ? yl : yr;
+      const int     y_hi = (yl > yr) ? yl : yr;
+      /* the two apart: all between them plotted */
+      for (int y = y_lo; (dk > 0u) && (y <= y_hi); y++)
       {
-        const int y_lo = (yl < yr) ? yl : yr;
-        const int y_hi = (yl > yr) ? yl : yr;
-        for (int y = y_lo; y <= y_hi; y++)
-        {
-          rr_plot_dot(x, y, w_px, h_px, w_cells, dk, bits, kind);
-        }
+        rr_plot_dot(x, y, w_px, h_px, w_cells, dk, bits, kind);
       }
       rr_plot_dot(x, yl, w_px, h_px, w_cells, (dk > 0u) ? dk : 2u, bits, kind);
       rr_plot_dot(x, yr, w_px, h_px, w_cells, (dk > 0u) ? dk : 3u, bits, kind);
@@ -251,6 +247,27 @@ static void rq_sphere_grid(int w_px, int h_px, int w_cells, double cx, double cy
       rr_plot_dot((int)floor((cx + (rx * wake_x[i])) + 0.5), (int)floor((cy - (ry * wake_y[i])) + 0.5),
                   w_px, h_px, w_cells, 3u, bits, kind);
     }
+  }
+}
+
+/* The turn's own axis plotted from the middle, a dot at its end; the middle's dot alone where it is hardly a turn. */
+static void rq_turn_plotted(double w, double x, double y, double z, double cx, double rx, double cy, double ry,
+                            int w_px, int h_px, int w_cells, uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  const double sgn = (w >= 0.0) ? 1.0 : -1.0;
+  const double vx = sgn * x;
+  const double vy = sgn * y;
+  const double vz = sgn * z;
+  if (sqrt(((vx * vx) + (vy * vy)) + (vz * vz)) >= RQ_TURN_LEAST)
+  {
+    const double tx = cx + (rx * (vx * RQ_TURN_LONG));
+    const double ty = cy - (ry * (((vz * RQ_TILT_Z) - (vy * RQ_TILT_Y)) * RQ_TURN_LONG));
+    rr_plot_seg(cx, cy, tx, ty, 8, w_px, h_px, w_cells, 7u, bits, kind);
+    rr_plot_dot((int)floor(tx + 0.5), (int)floor(ty + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
+  }
+  else
+  {
+    rr_plot_dot((int)floor(cx + 0.5), (int)floor(cy + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
   }
 }
 
@@ -294,21 +311,7 @@ void rs_quat_sphere(int w_cells, int h_cells, double qi, double qj, double qk, d
       const double py = ((ax_v[a][2] * RQ_TILT_Z) - (ax_v[a][1] * RQ_TILT_Y)) * RQ_AXIS_LONG;
       rr_plot_seg(cx, cy, cx + (rx * px), cy - (ry * py), 6, w_px, h_px, w_cells, ax_k[a], bits, kind);
     }
-    const double sgn = (w >= 0.0) ? 1.0 : -1.0;
-    const double vx = sgn * x;
-    const double vy = sgn * y;
-    const double vz = sgn * z;
-    if (sqrt(((vx * vx) + (vy * vy)) + (vz * vz)) >= RQ_TURN_LEAST)
-    {
-      const double tx = cx + (rx * (vx * RQ_TURN_LONG));
-      const double ty = cy - (ry * (((vz * RQ_TILT_Z) - (vy * RQ_TILT_Y)) * RQ_TURN_LONG));
-      rr_plot_seg(cx, cy, tx, ty, 8, w_px, h_px, w_cells, 7u, bits, kind);
-      rr_plot_dot((int)floor(tx + 0.5), (int)floor(ty + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
-    }
-    else
-    {
-      rr_plot_dot((int)floor(cx + 0.5), (int)floor(cy + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
-    }
+    rq_turn_plotted(w, x, y, z, cx, rx, cy, ry, w_px, h_px, w_cells, bits, kind);
   }
 }
 
@@ -323,6 +326,29 @@ static inline void rr_plot_rise(int x, int prev_y, int y, int w_px, int h_px, in
     {
       rr_plot_dot(x, sy, w_px, h_px, w_cells, k, bits, kind);
     }
+  }
+}
+
+/* Channel `c`'s trace plotted, the last's end marked. */
+static void rq_wave_plotted(const double *ch[4], int c, const uint8_t ck[4], int n_draw, double mid, int h_px,
+                            int x_off, int w_px, int w_cells, uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  const double *src = ch[c];
+  const uint8_t k = ck[c];
+  int           prev_y = -1;
+  for (int i = 0; i < n_draw; i++)
+  {
+    const double vc = rr_scope_clamp_unit(src[i]);
+    const int    iy = (int)floor((mid - (vc * mid)) + 0.5);
+    const int    cl_y = (iy < 0) ? 0 : ((iy >= h_px) ? (h_px - 1) : iy);
+    const int    x = x_off + i;
+    rr_plot_rise(x, prev_y, cl_y, w_px, h_px, w_cells, k, bits, kind);
+    rr_plot_dot(x, cl_y, w_px, h_px, w_cells, k, bits, kind);
+    prev_y = cl_y;
+  }
+  if ((prev_y >= 0) && (c == RQ_LAST))
+  {
+    rr_plot_dot(w_px - 1, prev_y, w_px, h_px, w_cells, 6u, bits, kind);
   }
 }
 
@@ -359,23 +385,7 @@ void rs_quat_waves(int w_cells, int h_cells, const double *restrict qi_h,
     const uint8_t ck[4] = {2u, 3u, 4u, 5u};
     for (int c = 0; c < 4; c++)
     {
-      const double *src = ch[c];
-      const uint8_t k = ck[c];
-      int           prev_y = -1;
-      for (int i = 0; i < n_draw; i++)
-      {
-        const double vc = rr_scope_clamp_unit(src[i]);
-        const int    iy = (int)floor((mid - (vc * mid)) + 0.5);
-        const int    cl_y = (iy < 0) ? 0 : ((iy >= h_px) ? (h_px - 1) : iy);
-        const int    x = x_off + i;
-        rr_plot_rise(x, prev_y, cl_y, w_px, h_px, w_cells, k, bits, kind);
-        rr_plot_dot(x, cl_y, w_px, h_px, w_cells, k, bits, kind);
-        prev_y = cl_y;
-      }
-      if ((prev_y >= 0) && (c == 3))
-      {
-        rr_plot_dot(w_px - 1, prev_y, w_px, h_px, w_cells, 6u, bits, kind);
-      }
+      rq_wave_plotted(ch, c, ck, n_draw, mid, h_px, x_off, w_px, w_cells, bits, kind);
     }
   }
 }

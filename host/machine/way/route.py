@@ -85,12 +85,12 @@ def _joined(pieces):
     rows = []
     for samples, caps, bends in pieces:
         for (x, z), cap, bend in zip(samples, caps, bends):
-            if rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9:
-                rows[-1][2] = min(rows[-1][2], cap)
-                if abs(bend) > abs(rows[-1][3]):
-                    rows[-1][3] = bend
-            else:
+            if not (rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9):
                 rows.append([x, z, cap, bend])
+                continue
+            rows[-1][2] = min(rows[-1][2], cap)
+            if abs(bend) > abs(rows[-1][3]):
+                rows[-1][3] = bend
     return rows
 
 
@@ -166,26 +166,32 @@ def costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
     return out
 
 
+def _trimmed(t, floor, relief):
+    """[thing `t` as a squeezed way passes it]: none where the robot ducks under it, narrower by `relief` over the knees."""
+    from machine.way import affordance, wayfinder
+    if len(t) < 4 or len(t[1]) < 3 or sight.numpy_once().size(t[2]) < 3:
+        return [t]
+    bot = affordance.bottom(t)
+    if t[0] != 'door' and bot >= floor + wayfinder.DUCK_MIN_M:
+        return []
+    if not (relief > 0.0 and bot >= floor + wayfinder.BAND[0]):
+        return [t]
+    slot_t = t[4] if len(t) > 4 else -1
+    clear_t = t[5] if len(t) > 5 else 1.0
+    sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
+    return [(t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:])]
+
+
 def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
     """Fallback `(nx, nz)` costmap opening chest-band narrow gaps via axial trunk slicing (`wayfinder.sliced`) and
     low overhead beams (`bottom >= floor + wayfinder.DUCK_MIN_M`) via crouch ducking at `+_SQUEEZE_COST` per metre."""
-    from machine.way import affordance, wayfinder
+    from machine.way import wayfinder
     np = sight.numpy_once()
     base = costs(things, floor, seen, slot, face, crowd, ditch)
     relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
     trimmed = []
     for t in things:
-        if len(t) >= 4 and len(t[1]) >= 3 and np.size(t[2]) >= 3:
-            bot = affordance.bottom(t)
-            if t[0] != 'door' and bot >= floor + wayfinder.DUCK_MIN_M:
-                continue
-            if relief > 0.0 and bot >= floor + wayfinder.BAND[0]:
-                slot_t = t[4] if len(t) > 4 else -1
-                clear_t = t[5] if len(t) > 5 else 1.0
-                sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
-                trimmed.append((t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:]))
-                continue
-        trimmed.append(t)
+        trimmed += _trimmed(t, floor, relief)
     sliced = costs(trimmed, floor, seen, slot, face, crowd, ditch)
     return np.where(np.isinf(base) & ~np.isinf(sliced), sliced + _SQUEEZE_COST, base)
 
@@ -228,6 +234,12 @@ def _graded(v_c: float, ux: float, uz: float, slope) -> float:
                - _ISO_GAIN * (gx_s * gx_s + gz_s * gz_s))
 
 
+def _stood(cost, grad, at, ux, uz) -> float:
+    """A free cell `at`'s cost a metre walked along (`ux`, `uz`), over its slope where the costs have one (`grad`)."""
+    v_c = float(cost[at])
+    return v_c if grad is None else _graded(v_c, ux, uz, grad[at])
+
+
 def line_cost(cost, cells, pad, a, b, lead, allow_end):
     """(integrated cost, interior-padded) along `line(a, b)`, `(inf, False)` where `cells` bar the leg: any of them past a
     free one, and before the first no further than `lead` m on - the way out of what the robot stands too near to (`way`).
@@ -245,16 +257,13 @@ def line_cost(cost, cells, pad, a, b, lead, allow_end):
         ci = int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M))
         cj = int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M))
         free = 0 <= ci < nx and 0 <= cj < nz and not cells[ci, cj]
+        if k < hi_chk and not free and (seen_free or k * ds >= lead):
+            return math.inf, False
         if k < hi_chk:
-            if not free and (seen_free or k * ds >= lead):
-                return math.inf, False
             seen_free |= free
         if 2 <= k < hi_pad and not (free and pad[ci, cj]):
             ok_pad = False
-        v_c = float(cost[ci, cj]) if free else 1.0
-        if free and grad is not None:
-            v_c = _graded(v_c, ux, uz, grad[ci, cj])
-        vals.append(v_c)
+        vals.append(_stood(cost, grad, (ci, cj), ux, uz) if free else 1.0)
     return ds * (sum(vals) - 0.5 * (vals[0] + vals[-1])), ok_pad
 
 

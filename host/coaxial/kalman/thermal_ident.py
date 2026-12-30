@@ -329,15 +329,11 @@ class Identifier:
             self._doubt_whole()
 
     def _judge_converging(self, ratio):
+        self.stable_runs = self.stable_runs + 1 if self._known(SIGMA_STABLE) and ratio < RATIO_STABLE else 0
         if ratio > RATIO_UNCERTAIN:
-            self.state, self.stable_runs = UNCERTAIN, 0
+            self.state = UNCERTAIN
             self._room_reset()
-            return
-        if not (self._known(SIGMA_STABLE) and ratio < RATIO_STABLE):
-            self.stable_runs = 0
-            return
-        self.stable_runs += 1
-        if self.stable_runs >= STABLE_RUNS:
+        elif self.stable_runs >= STABLE_RUNS:
             self.state = STABLE
 
     def _judge_uncertain(self, ratio):
@@ -423,6 +419,26 @@ class Identifier:
                 left -= slice_s
             self._pending = 0.0
 
+    def _routed(self, temps, ntc, base, power, speed_rpm, seen, any_seen):
+        """A step on what the thermometers said, `ident_sample_route`'s twin: the shadow seated where a blind run ends and
+        while it settles, else judged; seated anew past the horizon with nothing read."""
+        blind = any_seen and self.since_sample_s > BLIND_S
+        self.since_sample_s = 0.0 if any_seen else self.since_sample_s
+        ripe = any_seen and self.horizon_s >= MIN_HORIZON_S
+        if blind:
+            self._reseat(temps, ntc, base, power, speed_rpm, None)
+            self.settle_left = SETTLE_SAMPLES
+            return False
+        if ripe and self.settle_left > 0:
+            self.settle_left -= 1
+            self._reseat(temps, ntc, base, power, speed_rpm, seen)
+            return False
+        if ripe:
+            return self._sample(temps, ntc, base, power, speed_rpm, seen)
+        if self.horizon_s >= MAX_HORIZON_S:
+            self._reseat(temps, ntc, base, power, speed_rpm, None)
+        return False
+
     def step(self, temps, ntc, base, power, speed_rpm, seen, dt):
         """The observer's state after its own step, the record's base, this
         slice's power and speed, the thermometers (`{'ntc', 'afe',
@@ -433,24 +449,9 @@ class Identifier:
             self._reseat(temps, ntc, base, power, speed_rpm, seen)
             self.primed = True
             return False
-        any_seen = any(seen.get(k) is not None for k in ('ntc', 'afe', 'mcu'))
         self._pending += dt
         self.horizon_s += dt
         self.since_sample_s += dt
+        any_seen = any(seen.get(k) is not None for k in ('ntc', 'afe', 'mcu'))
         self._advance(base, power, speed_rpm, any_seen)
-        blind = any_seen and self.since_sample_s > BLIND_S
-        if any_seen:
-            self.since_sample_s = 0.0
-        if blind:
-            self._reseat(temps, ntc, base, power, speed_rpm, None)
-            self.settle_left = SETTLE_SAMPLES
-            return False
-        if any_seen and self.settle_left > 0 and self.horizon_s >= MIN_HORIZON_S:
-            self.settle_left -= 1
-            self._reseat(temps, ntc, base, power, speed_rpm, seen)
-            return False
-        if any_seen and self.horizon_s >= MIN_HORIZON_S:
-            return self._sample(temps, ntc, base, power, speed_rpm, seen)
-        if self.horizon_s >= MAX_HORIZON_S:
-            self._reseat(temps, ntc, base, power, speed_rpm, None)
-        return False
+        return self._routed(temps, ntc, base, power, speed_rpm, seen, any_seen)

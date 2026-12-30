@@ -91,12 +91,10 @@ def under_way(t) -> tuple[int, float, float, str] | None:
     """The pass under way at `t`: (its number, k along it, its side +-1, 'corner' or 'by'),
     or None."""
     n = int(t // SLOT)
-    if n:
-        if hashed(n, PASS_DRAW) % 100 >= PASS_CHANCE * 100:
-            return None
-        kinds = (('by' if hashed(n, KIND_DRAW) % 2 else 'corner', None),)
-    else:
-        kinds = (('corner', FIRST), ('by', FIRST_BY))
+    if n and hashed(n, PASS_DRAW) % 100 >= PASS_CHANCE * 100:
+        return None
+    kinds = ((('by' if hashed(n, KIND_DRAW) % 2 else 'corner', None),) if n
+             else (('corner', FIRST), ('by', FIRST_BY)))
     for i, (kind, start) in enumerate(kinds):
         least, most = CROSS if kind == 'corner' else BY
         length = least + (most - least) * (hashed(n, LENGTH_DRAW, i) % 100) / 100.0
@@ -271,12 +269,13 @@ def craft(width, height, t, board=None):
 
     def mark(x, y, rgb, rank):
         """A dot at the screen point (x, y); a cell's ink the highest rank's."""
-        if 0.0 <= x < width and 0.0 <= y < height:
-            at = int(y) * width + int(x)
-            cells[at] = cells.get(at, 0) | BRAILLE_BITS[1 if x - int(x) >= 0.5 else 0][
-                min(3, int((y - int(y)) * 4.0))]
-            if rank >= inks.get(at, (-9, None))[0]:
-                inks[at] = (rank, rgb)
+        if not (0.0 <= x < width and 0.0 <= y < height):
+            return
+        at = int(y) * width + int(x)
+        cells[at] = cells.get(at, 0) | BRAILLE_BITS[1 if x - int(x) >= 0.5 else 0][
+            min(3, int((y - int(y)) * 4.0))]
+        if rank >= inks.get(at, (-9, None))[0]:
+            inks[at] = (rank, rgb)
 
     def steel(f):
         return tuple(int(ch * f * now['fade']) for ch in HULL)

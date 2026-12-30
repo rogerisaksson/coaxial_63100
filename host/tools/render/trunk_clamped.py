@@ -189,13 +189,13 @@ def _stood():
             (ARM_X, BASE_Y), (0.0, BASE_Y - ARM_X), (-ARM_X, BASE_Y), (-ARM_X - ARM_M, BASE_Y),
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
     pin = m.cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + PIN_PAST_M, em.CARBON, at=(ball[1], ball[2]))
-    from tools.render import csg
+    from tools.render import csg_flat
     if tm.stated():                                      # a frame out of the room: the pins one rod through it
         far = ball[0] + tr.COLLAR_X + PIN_PAST_M
         return {**tm.parts(), 'pins': m.cylinder_x(tr.PIN_R[0], -far, far, em.CARBON, at=(ball[1], ball[2]))}
     out = {'web': hf.prism(hf.box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
             'yoke': (side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
-                     + _bar(csg.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
+                     + _bar(csg_flat.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
 

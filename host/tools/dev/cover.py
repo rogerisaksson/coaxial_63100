@@ -118,11 +118,12 @@ def gcov_tool(cc=None):
     """The gcov of the compiler the cores are built with (`compiler.find_cc`, `cc` where told): beside it, named as it
     is - gcc-15's gcov-15, where macOS's own gcov is LLVM's and reads none of GNU's conditions -; 'gcov' else."""
     cc = cc or find_cc()
-    if cc:
-        folder, name = os.path.split(cc)
-        own = os.path.join(folder, name.replace('gcc', 'gcov', 1)) if name.startswith('gcc') else ''
-        if own and os.path.isfile(own):
-            return own
+    if not cc:
+        return 'gcov'
+    folder, name = os.path.split(cc)
+    own = os.path.join(folder, name.replace('gcc', 'gcov', 1)) if name.startswith('gcc') else ''
+    if own and os.path.isfile(own):
+        return own
     return 'gcov'
 
 

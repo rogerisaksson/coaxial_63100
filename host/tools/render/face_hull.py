@@ -14,7 +14,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
-from tools.render.face_calibration import BYTE  # noqa: E402
+from tools.render.face_calibration import BYTE, IN_TWO  # noqa: E402
 from tools.render.face_hull_packed import CAM_DELTAS, HULL_PACKED  # noqa: E402
 
 
@@ -139,8 +139,8 @@ def _ints_of(raw, pos, tot):
     ints = []
     while len(ints) < tot and pos < len(raw):
         b0 = struct.unpack_from('<b', raw, pos)[0]
-        ints.append(int(struct.unpack_from('<h', raw, pos + 1)[0]) if b0 == -128 else int(b0))
-        pos += 3 if b0 == -128 else 1
+        ints.append(int(struct.unpack_from('<h', raw, pos + 1)[0]) if b0 == IN_TWO else int(b0))
+        pos += 3 if b0 == IN_TWO else 1
     return ints
 
 

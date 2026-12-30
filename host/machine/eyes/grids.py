@@ -34,8 +34,8 @@ def grown(cells, r, join=None):
 def joined(on, offsets) -> list[tuple[Any, ...]]:
     """The connected groups of the set voxels of `on` (any rank), neighbours by `offsets` (one of each
     pair): each a tuple of index arrays, union-find on the flat indices with pointer jumping."""
-    from tools.cores import vision
-    got = vision.grid_joined(on, offsets)
+    from tools.cores import vision_regions
+    got = vision_regions.grid_joined(on, offsets)
     if got is not None:
         return got
     import numpy as np
@@ -61,20 +61,31 @@ def joined_if(on, offsets, meets):
     return _grouped(idx, label, np.argsort(label, kind='stable'))
 
 
+def _parts_told(got, np):
+    """The parts as C tells them: each one's value and its cells, by their label."""
+    if not got:
+        return []
+    idx, label, value = got
+    order = np.lexsort((label, value))
+    return list(zip(value[order][_starts(label, order)].tolist(), _grouped(idx, label, order)))
+
+
+def _met(pts, a, b, gap, flat=None):
+    """Whether each pair's points, `a` and `b` of `pts` (n, 3), lie within `gap` of each other, m, or one of them is `flat`."""
+    import numpy as np
+    near = np.linalg.norm(pts[a] - pts[b], axis=1) <= gap
+    return near if flat is None else flat[a] | flat[b] | near
+
+
 def joined_by(codes, offsets, xyz=None, gap=0.0, flat=None):
     """[(value, index arrays)] the connected groups of each value's cells of `codes` (integers, -1 none), value by
     value and each value's lowest first - `joined(codes == value)` a value at a time, in one union-find: a full grid's
     a value was most of the robot's picture's lumps."""
     import numpy as np
-    if xyz is None or gap <= 0.0:
-        from tools.cores import vision
-        got = vision.grid_cc_codes(codes, offsets)
-        if got is not None:
-            if not got:
-                return []
-            idx, label, value = got
-            order = np.lexsort((label, value))
-            return list(zip(value[order][_starts(label, order)].tolist(), _grouped(idx, label, order)))
+    from tools.cores import vision_regions
+    got = vision_regions.grid_cc_codes(codes, offsets) if xyz is None or gap <= 0.0 else None
+    if got is not None:
+        return _parts_told(got, np)
     at = np.flatnonzero(codes >= 0)
     if not len(at):
         return []
@@ -82,12 +93,7 @@ def joined_by(codes, offsets, xyz=None, gap=0.0, flat=None):
     value = codes.reshape(-1)[at]
     same = value[a] == value[b]
     if xyz is not None and gap > 0.0:
-        pts = xyz.reshape(-1, 3)[at]
-        ok = np.linalg.norm(pts[a] - pts[b], axis=1) <= gap
-        if flat is not None:
-            fl = flat.reshape(-1)[at]
-            ok = fl[a] | fl[b] | ok
-        same = same & ok
+        same = same & _met(xyz.reshape(-1, 3)[at], a, b, gap, None if flat is None else flat.reshape(-1)[at])
     label = _unioned(np.arange(len(at)), a[same], b[same])
     order = np.lexsort((label, value))
     return list(zip(value[order][_starts(label, order)].tolist(), _grouped(idx, label, order)))
@@ -163,8 +169,8 @@ def rim(cols, rows):
 def convex_xy(at):
     """`(m, 2)` float64 convex hull of `(n, 2)` array `at`."""
     import numpy as np
-    from tools.cores import vision
-    got = vision.convex_f64(at)
+    from tools.cores import vision_regions
+    got = vision_regions.convex_f64(at)
     if got is not None:
         return got
     return np.array(convex(list(map(tuple, np.asarray(at).tolist()))), float).reshape(-1, 2)
@@ -184,7 +190,7 @@ def _alike(pts):
 
 
 def _chain(pts):
-    """The hull's points from the first of `pts` to its last, the turn at each left (`vision.convex_f64` in C)."""
+    """The hull's points from the first of `pts` to its last, the turn at each left (`vision_regions.convex_f64` in C)."""
     out = []
     for p in pts:
         while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
@@ -198,10 +204,10 @@ def convex(pts):
     """The convex hull of (x, y) points, counter-clockwise (Andrew's monotone chain)."""
     kind = _alike(pts) if isinstance(pts, (list, tuple)) and len(pts) >= 8 else None
     if kind is not None:
-        from tools.cores import vision
-        got = vision.convex_f64(pts)
-        if got is not None:
-            return [(kind(x), kind(y)) for x, y in got.tolist()]
+        from tools.cores import vision_regions
+        got = vision_regions.convex_f64(pts)
+    if kind is not None and got is not None:
+        return [(kind(x), kind(y)) for x, y in got.tolist()]
     pts = sorted(set(pts))
     return pts if len(pts) < 3 else _chain(pts)[:-1] + _chain(reversed(pts))[:-1]
 

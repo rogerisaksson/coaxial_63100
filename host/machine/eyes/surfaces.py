@@ -6,7 +6,7 @@ window took both surfaces: its disparities run from one to the other, no two bes
 it is turned; the disparities round a point of a ramp lie on none. Against the world's own range along each ray (twelve
 looks of the lodge), the points told between the chair and the block behind it fell to one in seven, and one right
 point in twenty-four with them; the block's face, 2.00 m, stood at 1.978 where it had at 1.939. A look no window
-matched - the renderer's own depth (`sight.Eyes.shot`) - has none smeared, and is not asked.
+matched - the renderer's own depth (`sight_eyes.Eyes.shot`) - has none smeared, and is not asked.
 Told in the vision's C (`tools.cores.vision_plane`), numpy's own (`kept_twin`) where it is not built.
 
     kept = surfaces.kept(disp, kept, every)     # (H, W) bool, of every `every`th pixel's points those to lay

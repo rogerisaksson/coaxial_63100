@@ -100,19 +100,12 @@ def _filled_py(fields, flags, corners, near, box, width, first):
         inside = False
         for px in range(lo_x, hi_x + 1):
             w0 = (r0 - e0y * (px - x1)) * inv
-            if w0 < 0.0:
-                if inside:
-                    break
-                continue
             w1 = (r1 - e1y * (px - x2)) * inv
-            if w1 < 0.0:
-                if inside:
-                    break
-                continue
             w2 = 1.0 - w0 - w1
-            if w2 < 0.0:
-                if inside:
-                    break
+            missed = w0 < 0.0 or w1 < 0.0 or w2 < 0.0
+            if missed and inside:
+                break
+            if missed:
                 continue
             inside = True
             here = w0 * oa + w1 * ob + w2 * og
@@ -282,6 +275,26 @@ def _shadowed(shadow, point, can, step, bias):
     return np.where(cast & (occluder > tx * bx + ty * by + tz * bz + bias), step, 0.0)
 
 
+def _dense_kept(dense, np):
+    """The art's ink as an array, laid once an art and kept with it, sixteen of them at the most."""
+    if len(_DENSE) >= 16:
+        _DENSE.clear()
+    ink_of = _DENSE[id(dense)] = (dense, np.asarray(dense))
+    return ink_of
+
+
+def _art_inked(dense, hit, art_at, cell_at):
+    """The art where the lid shows it (`hit`): each sample's ink, -1 off it, and the point and the rise it is shaded at -
+    the art's own (`art_at`: column, row, rise), its cell's (`cell_at`) with no rise elsewhere."""
+    from coaxial.model.blocks import numpy as np
+    ink_of = _DENSE.get(id(dense))
+    if ink_of is None or ink_of[0] is not dense:
+        ink_of = _dense_kept(dense, np)
+    (aix, aiy, arise), (px, py) = art_at, cell_at
+    ink = np.where(hit, ink_of[1][aiy, aix], -1)
+    return ink, np.where(hit, aix, px), np.where(hit, aiy, py), np.where(hit, arise, 0.0)
+
+
 def shade(depth, top, sun, cam, m, pivot, slope, *, floor,
           art=None, shadow=None, shadow_step=0.0, bias=0.0, levels=None,
           bare=None, seed=None, planes=None):
@@ -314,15 +327,8 @@ def shade(depth, top, sun, cam, m, pivot, slope, *, floor,
     ink = np.full(len(at), -1)
     ix, iy, rise = px, py, np.zeros(len(at))
     if art_w:
-        ink_of = _DENSE.get(id(dense))
-        if ink_of is None or ink_of[0] is not dense:
-            if len(_DENSE) >= 16:
-                _DENSE.clear()
-            ink_of = _DENSE[id(dense)] = (dense, np.asarray(dense))
         aix, aiy, arise, inside = art_hit(m, u, v, distance, tz, back, art_w, art_h=art_h, plane=plane)
-        hit = lid & inside
-        ink = np.where(hit, ink_of[1][aiy, aix], -1)
-        ix, iy, rise = np.where(hit, aix, px), np.where(hit, aiy, py), np.where(hit, arise, 0.0)
+        ink, ix, iy, rise = _art_inked(dense, lid & inside, (aix, aiy, arise), (px, py))
     level = pivot + slope * tz / reach
     if bare is not None:
         bare[:] = _written(bare, at, level)

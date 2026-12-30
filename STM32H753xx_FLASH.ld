@@ -79,6 +79,8 @@ SECTIONS
     *(.text.Board_AfeOn)
     *(.text.Board_CalApply)
     *(.text.Board_AngleState)
+    *(.text.Board_JointTick)
+    *(.text.Board_IrqRelease)
     *stm32h7xx_hal_adc.c.obj(.text .text.*)
     *stm32h7xx_hal_adc_ex.c.obj(.text .text.*)
     . = ALIGN(4);

@@ -167,6 +167,37 @@ def _snapped(pose, cam, m, centre, yaw, clock, *, chased):
     }
 
 
+def _motion_between(prev, now, dt, chased, behind, craft_vel):
+    """What moved between two frames a usable time apart: a cut settles anew, else where the shutter opened and the
+    craft's speed."""
+    jumps = _jumps(prev, now)
+    if _cut(prev, now, jumps):
+        now['settle'] = 1
+        return behind, craft_vel
+    if prev.get('settle', 0) > 0:
+        now['settle'] = prev['settle'] - 1
+        return behind, craft_vel
+    dt_e = max(dt, DT_LEAST_S)
+    _told(prev, now, jumps, dt_e)
+    shutter = _shutter(prev, now, dt_e)
+    if shutter is not None:
+        behind = (prev['m'], prev['centre'], shutter)
+    if not chased:
+        craft_vel = _craft_vel(now, prev, dt)
+    return behind, craft_vel
+
+
+def _since(now, prev, chased, behind, craft_vel):
+    """What the frame before says of this one: where the shutter opened behind it, the craft's speed, and whether
+    it settles."""
+    dt, same = now['t'] - prev['t'], prev.get('chased') == chased
+    if not same:
+        now['settle'] = 1
+    elif MIN_DT_S < dt < MAX_DT_S:
+        behind, craft_vel = _motion_between(prev, now, dt, chased, behind, craft_vel)
+    return behind, craft_vel
+
+
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`."""
     chased = gate is not None
@@ -175,23 +206,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
         prev = _STATE.get('last')
     craft_vel, behind = None, (now['m'], now['centre'], 0.0)
     if prev is not None:
-        dt, same = now['t'] - prev['t'], prev.get('chased') == chased
-        if not same:
-            now['settle'] = 1
-        elif MIN_DT_S < dt < MAX_DT_S:
-            jumps = _jumps(prev, now)
-            if _cut(prev, now, jumps):
-                now['settle'] = 1
-            elif prev.get('settle', 0) > 0:
-                now['settle'] = prev['settle'] - 1
-            else:
-                dt_e = max(dt, DT_LEAST_S)
-                _told(prev, now, jumps, dt_e)
-                shutter = _shutter(prev, now, dt_e)
-                if shutter is not None:
-                    behind = (prev['m'], prev['centre'], shutter)
-                if not chased:
-                    craft_vel = _craft_vel(now, prev, dt)
+        behind, craft_vel = _since(now, prev, chased, behind, craft_vel)
     with _LOCK:
         _STATE['last'] = now
     return craft_vel, behind
@@ -228,6 +243,8 @@ def reset_motion():
 #: the airfield after; the drives parked and turning fast (angle, rad/s, temperatures) and as the panels take them; the
 #: craft's speed, m/s, the pack's voltage and its share of power; the window's columns and rows; s from frame to frame.
 WARM_COURSE = ((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))
+#: Which pose of WARM_COURSE is drawn with its inset.
+INSET_AT = 2
 WARM_FIELD = ((0.0, 30.0), (0.6, 36.0))
 WARM_PARKED, WARM_FAST, WARM_LITE = (0.0, 0.0, 35.0, 32.0, 28.0), (0.0, 200.0, 35.0, 32.0, 28.0), (0.1, 200.0, 12.0)
 WARM_MS, WARM_V, WARM_SOA, WARM_W, WARM_H, WARM_AFTER_S, WARM_DT_S = 14.0, 58.0, 0.3, 76, 26, 0.2, 0.033
@@ -254,7 +271,7 @@ def warm_craft(render_fn, rotor_count, lit=None, ways: bool | tuple[Any, ...] = 
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
         render_fn(pose, rot_parked if k == 0 else rot_fast, WARM_W, WARM_H, yaw=yaw, centre=(x, 2.0, 0.0),
                   lit=lit, world=True, gate=1, line_=ways, field=course_field,
-                  inset=spec if k == 2 else None, clock=k * WARM_DT_S)
+                  inset=spec if k == INSET_AT else None, clock=k * WARM_DT_S)
     # Pre-cache every course gate's scenery edges, gimbal scene, and GPU WorldBlur VB so gate cuts never stall.
     ways_key = ways if isinstance(ways, tuple) else None
     for g in range(len(course_field.GATES)):

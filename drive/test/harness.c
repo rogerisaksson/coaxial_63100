@@ -460,6 +460,7 @@ API void drv_thermal_params_set(drive_t *d, const float *v, int n)
     tp->f_sw_nom = v[13];
     tp->f_sw_min = v[14];
     tp->omega_sw_knee = v[15];
+    drive_thermal_lay(d);
     d->th.tj_limit = tp->tj_nom + (d->th.gamma_wep * (tp->tj_max - tp->tj_nom));
     d->th.r_dson = tp->r_ds0
                    * (1.0f + (tp->alpha_r * (d->th.t_node[0] - tp->t_ref)));

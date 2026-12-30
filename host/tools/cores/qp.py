@@ -13,6 +13,9 @@ import numpy as np
 
 from tools.cores import held, wbc
 
+#: How a solve ends short of its answer (wbc_qp.h): what is asked cannot be met, or numpy would raise.
+UNMET, FAILED = 1, 2
+
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 _F64, _I32 = np.float64, np.int32
 _ZERO_1 = np.zeros(1, dtype=_F64)
@@ -72,9 +75,9 @@ def solve(H, g, A, b, warm=(), most=None):
     ptr = wbc.pointer
     got = fn(blas_at, ptr(h_rows), ptr(g), ptr(a_rows), ptr(b_use), n, m, ptr(rows, _I32), nwarm, int(most or 0),
              ptr(x), ptr(act, _I32), nact_ref, ptr(u), ptr(work))
-    if got == 2:
+    if got == FAILED:
         raise np.linalg.LinAlgError('wbc_qp_solve: numpy would raise')
-    if got == 1:
+    if got == UNMET:
         return None, (), _EMPTY_F64.copy()
     k = nact.value
     return x, tuple(act[:k].tolist()), u[:k].copy()

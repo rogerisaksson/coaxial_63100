@@ -1,7 +1,7 @@
 """A panel's cap outline as built: trace simplified, eased, filleted, holes looped, fold inset."""
 import math
 
-from tools.render import csg, face_fold as fold, face_honeycomb as fh
+from tools.render import csg_flat, face_fold as fold, face_honeycomb as fh
 
 
 def _rdp_open(pts, eps):
@@ -31,14 +31,14 @@ def hole_loops_uv(holes_px, fn=20):
     ang, ang_s = np.linspace(0, 2 * math.pi, fn, endpoint=False), np.linspace(0, 2 * math.pi, 32, endpoint=False)
     for h in holes_px:
         if len(h) >= 3 and isinstance(h[0], (tuple, list)):
-            out.append(csg.oriented([(float(px), -float(py)) for px, py in h], ccw=False, clean=True)); m2_f.append(True)
+            out.append(csg_flat.oriented([(float(px), -float(py)) for px, py in h], ccw=False, clean=True)); m2_f.append(True)
         elif len(h) >= 6:
             cx, cy, rx, ry, th, is_m2 = (*map(float, h[:5]), bool(h[5]))
             a = ang if is_m2 else ang_s
             ca, sa, ct, st = np.cos(a), np.sin(a), math.cos(th), math.sin(th)
-            out.append(csg.oriented(np.c_[cx + rx * ca * ct - ry * sa * st, -(cy + rx * ca * st + ry * sa * ct)], ccw=False, clean=False)); m2_f.append(is_m2)
+            out.append(csg_flat.oriented(np.c_[cx + rx * ca * ct - ry * sa * st, -(cy + rx * ca * st + ry * sa * ct)], ccw=False, clean=False)); m2_f.append(is_m2)
         else:
-            out.append(csg.oriented(csg.circle2d(float(h[2]), fn=fn, at=(float(h[0]), -float(h[1]))), ccw=False, clean=False)); m2_f.append(True)
+            out.append(csg_flat.oriented(csg_flat.circle2d(float(h[2]), fn=fn, at=(float(h[0]), -float(h[1]))), ccw=False, clean=False)); m2_f.append(True)
     return out, m2_f
 
 
@@ -104,14 +104,15 @@ def _smooth_arcs(pts, passes=2, min_seg=4.4):
         return out
     for _ in range(passes):
         out = _eased(out)
-    if min_seg > 0 and n > 24:
-        res = [out[0]]
-        for i in range(1, n):
-            l0, l1, c = _corner(res[-1], out[i], out[(i + 1) % n])
-            if (l0 > KEPT_PX and l1 > KEPT_PX and c > STRAIGHT) or l0 >= float(min_seg):
-                res.append(out[i])
-        if len(res) >= 8:
-            out = res
+    if not (min_seg > 0 and n > 24):
+        return out
+    res = [out[0]]
+    for i in range(1, n):
+        l0, l1, c = _corner(res[-1], out[i], out[(i + 1) % n])
+        if (l0 > KEPT_PX and l1 > KEPT_PX and c > STRAIGHT) or l0 >= float(min_seg):
+            res.append(out[i])
+    if len(res) >= 8:
+        out = res
     return out
 
 
@@ -132,7 +133,7 @@ CAP_LEAST, NEAR_EDGE_PX, SHRUNK, NO_FOLD_PX = 12.0, 1.8, 0.65, -0.30
 
 def _clean(ps, eps=CLEAN_PX):
     """Ring `ps` turning left, its points nearer than `eps` (px) to each other one."""
-    return csg.oriented(csg.clean2d(ps, eps=eps), ccw=True, clean=True)
+    return csg_flat.oriented(csg_flat.clean2d(ps, eps=eps), ccw=True, clean=True)
 
 
 def _sound(ps):
@@ -153,10 +154,11 @@ def _outline(raw_uv, r_try, corner_r_px):
         uv_outer = _clean(base)
     if not _sound(uv_outer):
         return None
-    if float(corner_r_px) > 0.1 and len(uv_outer) >= 4:
-        fil = _clean(_fillet_sharp_corners(uv_outer, corner_r_px), CLEAN_ROUND_PX)
-        if len(fil) >= 4 and _sound(fil):
-            return fil
+    if not (float(corner_r_px) > 0.1 and len(uv_outer) >= 4):
+        return uv_outer
+    fil = _clean(_fillet_sharp_corners(uv_outer, corner_r_px), CLEAN_ROUND_PX)
+    if len(fil) >= 4 and _sound(fil):
+        return fil
     return uv_outer
 
 
@@ -173,7 +175,7 @@ def _cap_at(uv_outer, ins, dist, h_loops):
         ha = np.asarray(hl, float)
         hc, dm = ha.mean(0), float(np.sqrt(((ca_np[:, None] - ha[None]) ** 2).sum(2)).min())
         hl_safe.append((hc + SHRUNK * (ha - hc)) if dm < NEAR_EDGE_PX else ha)
-    tp, te = csg.bridge_holes(cand, holes=hl_safe, clean=False)
+    tp, te = csg_flat.bridge_holes(cand, holes=hl_safe, clean=False)
     if len(te) != len(tp) - 2:
         return uv_outer, None
     return uv_outer, ((uv_outer if ins > 0.0 else fold.miter_inset_same_len(cand, NO_FOLD_PX)), cand, tp, te, hl_safe)
@@ -197,5 +199,5 @@ def prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px, 
             if got is not None:
                 return (*got, m2_flags)
     uv_outer = _clean(simplify_closed_rdp(raw_uv, PLAIN_PX), CLEAN_PLAIN_PX)
-    tp, te = csg.bridge_holes(uv_outer, holes=(), clean=False)
+    tp, te = csg_flat.bridge_holes(uv_outer, holes=(), clean=False)
     return fold.miter_inset_same_len(uv_outer, NO_FOLD_PX), uv_outer, tp, te, [], []

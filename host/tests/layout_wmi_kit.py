@@ -9,7 +9,7 @@ import os
 #: on. Asked by a builds' thread that had ended by then, that stack was gone and the process died as it ended: 0xC0000005
 #: at `_wmi+0x1650`, 83 of 240 runs of test_ballistic bound to a core of an arm64 Windows runner, and its gate red.
 ASKS = frozenset(('machine', 'node', 'platform', 'processor', 'release', 'system', 'uname', 'version', 'win32_ver'))
-#: The host's folders whose modules those processes load. The machine is `arithmetic.machine()`, the host `build.HOST`.
+#: The host's folders whose modules those processes load. The machine is `arithmetic.machine()`, the host `build_claimed.HOST`.
 LOADED = ('coaxial', 'machine', 'terminal', 'tools/cores', 'tools/emu', 'tools/render', 'tools/sim')
 
 

@@ -38,6 +38,9 @@ from rich.text import Text
 from coaxial.graphics import engine, shading, wireframe
 from tools.render import facecheck
 
+#: A PNG's bits a channel and its kinds of colour, those read here (its IHDR's).
+PNG_BITS, PNG_RGB, PNG_RGBA = 8, 2, 6
+
 PHOTOS = ('x0y45z0', 'x45y45z45')
 TURNS = ('x0y0z0', 'x0y15z0', 'x0y30z0', 'x0y60z0', 'x30y0z0')
 
@@ -157,10 +160,10 @@ def png(path):
             width, height, depth, kind, _c, _f, lace = struct.unpack('>IIBBBBB', body)
         elif tag == b'IDAT':
             idat.append(body)
-    if depth != 8 or kind not in (2, 6) or lace:
+    if depth != PNG_BITS or kind not in (PNG_RGB, PNG_RGBA) or lace:
         raise ValueError('%s: only 8-bit RGB/RGBA, not interlaced' % path)
     raw = zlib.decompress(b''.join(idat))
-    step = 3 if kind == 2 else 4
+    step = 3 if kind == PNG_RGB else 4
     stride = width * step
     rows, prior = [], bytearray(stride)
     for r in range(height):

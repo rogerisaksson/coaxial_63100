@@ -30,10 +30,11 @@ from tools.cores.compiler import OWN_TAG, interpreter
 #: (`tools.cores.step`).
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'quick.c')
 SOURCES = tuple(os.path.join(os.path.dirname(SOURCE), name)
-                for name in ('quick.c', 'quick_mod.c', 'quick_run.c', 'quick_runner.c', 'quick_step.c',
-                             'quick_step_ask.c', 'quick_part.c', 'quick_law.c', 'quick_held.c', 'quick_loop.c',
-                             'quick_substep.c', 'quick_glue.c', 'quick_em.c', 'quick_tty.c', 'quick_tty_runs.c',
-                             'quick_crt.c', 'quick_looks.c'))
+                 for name in ('quick.c', 'quick_mod.c', 'quick_run.c', 'quick_run_made.c', 'quick_runner.c',
+                              'quick_step.c', 'quick_step_ask.c', 'quick_part.c', 'quick_law.c', 'quick_held.c',
+                              'quick_loop.c', 'quick_beside.c', 'quick_substep.c', 'quick_glue.c', 'quick_em.c',
+                              'quick_em_open.c', 'quick_tty.c', 'quick_tty_runs.c', 'quick_crt.c', 'quick_crt_lit.c',
+                              'quick_looks.c'))
 #: What its build is named by, this Python's own.
 NAMED = 'quick' + OWN_TAG
 #: What a runner gives back where a call's arguments are not as traced, and where Python's walk must say why.
@@ -224,10 +225,11 @@ class Called:
     def __call__(self, *args, **kw):
         c = self.c
         run = None if c is None else c.runner
-        if run is not None:
-            got = run(args)
-            if got is not MISS and got is not SLOW:
-                return got
+        if run is None:
+            return self.slow(*args, **kw)
+        got = run(args)
+        if got is not MISS and got is not SLOW:
+            return got
         return self.slow(*args, **kw)
 
     def slow(self, *args, **kw):

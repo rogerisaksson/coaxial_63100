@@ -134,11 +134,11 @@ QUATERNION = frozenset(('i', 'j', 'k', 'real'))
 def hemisphere(value):
     """`value` with every quaternion on the real >= 0 side: q and -q are one attitude, and
     a range over either sign says nothing."""
-    if isinstance(value, dict):
-        if frozenset(value) == QUATERNION and number(value['real']) and value['real'] < 0:
-            return {key: -item for key, item in value.items()}
-        return {key: hemisphere(item) for key, item in value.items()}
-    return value
+    if not isinstance(value, dict):
+        return value
+    if frozenset(value) == QUATERNION and number(value['real']) and value['real'] < 0:
+        return {key: -item for key, item in value.items()}
+    return {key: hemisphere(item) for key, item in value.items()}
 
 
 def argument(value):

@@ -121,8 +121,7 @@ class _Hops:
             acc[1] = max(-leap.G, min(self.push, let)) if self.spring else self.push
             ask['posture'] = crouched(st['posture'], sim.driven_names,
                                       self.knee * (1.0 - _eased((t - load_s) / push_s)))
-            if self.free:
-                ask['turns'] = ()
+            ask.update({'turns': ()} if self.free else {})
         ask['com_acc'] = acc
         return ask
 

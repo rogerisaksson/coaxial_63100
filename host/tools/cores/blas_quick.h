@@ -16,6 +16,9 @@
  * *v (a vector's along s0, its s1 0) and its dimensions into d: 1 or 2, else 0. */
 int bq_taken(PyObject *x, wbc_view_t *v, npy_intp d[2]);
 
+/* What `bq_taken` answers for a matrix: its dimensions; a vector one, none where `x` is not as C takes it. */
+#define BQ_MATRIX 2
+
 /** A new float64 array of `nd` dimensions `dims`, or NULL. */
 PyArrayObject *bq_made(int nd, npy_intp *dims);
 

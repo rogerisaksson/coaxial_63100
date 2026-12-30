@@ -245,7 +245,7 @@ STREAMS = (
     Stream('surety', 'machine.law.motion:surety', _at('law'), None, _surety_take, law),
     Stream('drives', 'machine.law.motion:drives', _at('passed'), _drives, _drives_take, _pass),
     Stream('world', 'machine.world.physics:World.advance', _at('moved', end=True), _world, _world_take, _pass),
-    Stream('wear', 'machine.identify.wear:told', _wear, None, lambda s, lay, row: s['wear_told'], None),
+    Stream('wear', 'machine.identify.wear_told:told', _wear, None, lambda s, lay, row: s['wear_told'], None),
     Stream('events', 'machine.process.watch:Watch.step', pushed, None, None, None),
 )
 NAMES = tuple(r.name for r in STREAMS)

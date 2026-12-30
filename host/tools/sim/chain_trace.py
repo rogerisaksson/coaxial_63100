@@ -20,6 +20,9 @@ import numpy as np
 
 from machine import blas
 
+#: A contact's mode (`chain_qp.unknowns`): a sled at rest; one that slides, its friction along its way.
+STATIC, SLIDING = 1, 2
+
 #: The joints a line shows: the robot's left hip, left knee and spine.
 SHOWN = ('left_hip', 'left_knee', 'spine')
 
@@ -118,7 +121,7 @@ def _level1(g, got, contacts, driven):
     pyramid where its tangents are unknown, a static sled's 2; `chain_qp.level1`), then the robot's torques' bounds (nd
     each way): which drives sit on a bound. `holds` of each contact."""
     holds, modes = got.get('holds') or [True] * len(contacts), got.get('modes') or [0] * len(contacts)
-    laws = sum((2 if holds[i] else 3) + (0 if modes[i] == 2 else 8) + (2 if modes[i] == 1 else 0) for i in range(len(contacts)))
+    laws = sum((2 if holds[i] else 3) + (0 if modes[i] == SLIDING else 8) + (2 if modes[i] == STATIC else 0) for i in range(len(contacts)))
     held1, nd = (got.get('held') or ((), ()))[0], len(g['body'].act)
     bound = sorted((i - laws) % nd for i in held1 if laws <= i < laws + 2 * nd)
     print("       kin    level 1 held %d rows (%d of the contacts' laws), torque bounds on %s" % (

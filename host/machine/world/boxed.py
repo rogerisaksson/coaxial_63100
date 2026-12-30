@@ -29,6 +29,15 @@ def _gone(live, xp, xq):
     return moved
 
 
+def _pose_taken(live, xp, xq, lit, pose, world):
+    """The world's pose as it is now, the boxes drawn at the last one moved with what moved."""
+    moved = _gone(live, xp, xq)
+    out, at = live[3].get(lit), live[7].get(lit)
+    live[2], live[3], live[7] = pose, {}, {}
+    if out is not None and _moved_in(world, live, lit, out, at, moved):
+        live[3][lit], live[7][lit] = out, at
+
+
 def props(world):
     """The lodge's boxes for the page: [(kind, centre, half sizes, turn 3x3)], the door where it swings, the lamp
     'lit' while it is on; a still box told by the same tuple each call (`_told_props`), what moves - the door, the
@@ -44,22 +53,19 @@ def props(world):
     xp, xq = d.xpos[live[1]], d.xquat[live[1]]
     pose = xp.tobytes() + xq.tobytes()
     if live[2] != pose:
-        moved = _gone(live, xp, xq)
-        out, at = live[3].get(lit), live[7].get(lit)
-        live[2], live[3], live[7] = pose, {}, {}
-        if out is not None and _moved_in(world, live, lit, out, at, moved):
-            live[3][lit], live[7][lit] = out, at
-    if lit not in live[3]:
-        out, at = [], {}
-        for still, g, _kinds in told:
-            out += still[lit]
-            if g < 0:
-                continue
-            box = _built(world, live, g, lit)
-            if box:
-                at[g] = len(out)
-                out.append(box)
-        live[3][lit], live[7][lit] = out, at
+        _pose_taken(live, xp, xq, lit, pose, world)
+    if lit in live[3]:
+        return list(live[3][lit])
+    out, at = [], {}
+    for still, g, _kinds in told:
+        out += still[lit]
+        if g < 0:
+            continue
+        box = _built(world, live, g, lit)
+        if box:
+            at[g] = len(out)
+            out.append(box)
+    live[3][lit], live[7][lit] = out, at
     return list(live[3][lit])
 
 
@@ -93,17 +99,18 @@ def _told_props(world):
     changed things alone (`vision.Apart._changed`), each still one the same object."""
     laid = _laid_props(world)
     told = getattr(world, '_room_told', None)
-    if told is None or told[0] is not laid:
-        runs, still = [], ([], [])
-        for g, kind, box, _round in laid:
-            kinds = (kind, 'lit' if kind == 'lamp' else kind)
-            if box:
-                still[0].append((kinds[0],) + box)
-                still[1].append((kinds[1],) + box)
-            else:
-                runs.append((still, g, kinds))
-                still = ([], [])
-        told = world._room_told = (laid, runs + [(still, -1, None)])
+    if told is not None and told[0] is laid:
+        return told[1]
+    runs, still = [], ([], [])
+    for g, kind, box, _round in laid:
+        kinds = (kind, 'lit' if kind == 'lamp' else kind)
+        if box:
+            still[0].append((kinds[0],) + box)
+            still[1].append((kinds[1],) + box)
+        else:
+            runs.append((still, g, kinds))
+            still = ([], [])
+    told = world._room_told = (laid, runs + [(still, -1, None)])
     return told[1]
 
 
@@ -111,17 +118,18 @@ def _laid_props(world):
     """(geom, kind, its box if it is still, whether it is round) of each lodge geom the page draws, in the model's
     order: a box welded to the world laid once off the model's own kinematics, the door's read each call."""
     laid = getattr(world, '_room_props', None)
-    if laid is None:
-        m, mj = world.model, world._mj
-        still = mj.MjData(m)
-        mj.mj_kinematics(m, still)
-        laid = world._room_props = []
-        for g in range(m.ngeom):
-            kind, body = KINDS.get(m.geom(g).name.split('_')[0].rstrip('0123456789')), m.geom_bodyid[g]
-            boxed = m.geom_type[g] == mj.mjtGeom.mjGEOM_BOX
-            box = _box_of(m, still, g, boxed) if m.body_weldid[body] == 0 else None
-            if kind is not None and m.body_mocapid[body] < 0 and (box or m.body_weldid[body] != 0):
-                laid.append((g, kind, box, not boxed))
+    if laid is not None:
+        return laid
+    m, mj = world.model, world._mj
+    still = mj.MjData(m)
+    mj.mj_kinematics(m, still)
+    laid = world._room_props = []
+    for g in range(m.ngeom):
+        kind, body = KINDS.get(m.geom(g).name.split('_')[0].rstrip('0123456789')), m.geom_bodyid[g]
+        boxed = m.geom_type[g] == mj.mjtGeom.mjGEOM_BOX
+        box = _box_of(m, still, g, boxed) if m.body_weldid[body] == 0 else None
+        if kind is not None and m.body_mocapid[body] < 0 and (box or m.body_weldid[body] != 0):
+            laid.append((g, kind, box, not boxed))
     return laid
 
 

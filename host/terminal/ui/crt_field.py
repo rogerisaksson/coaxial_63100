@@ -155,13 +155,14 @@ def _crest(row, r, sub, rng, clear, inks, *, width):
     (even, odd), (bright, faint), put = SCAN_SINGLE[sub], inks, row.put
     pair_bit, ghost_bit = SCAN_PAIR[sub], SCAN_PAIR[sub - 1] if sub > 0 else 0
     for c in range(width):
-        if clear(r, c):
-            roll = rng.random()
-            if roll < HAIR_PAIR:
-                bits = pair_bit | (ghost_bit if roll < HAIR_GHOST else 0)
-                put[c] = (chr(0x2800 + bits), bright if roll < HAIR_BRIGHT else faint)
-            elif roll < HAIR_DOT:
-                put[c] = (chr(0x2800 + (odd if c & 1 else even)), faint)
+        if not clear(r, c):
+            continue
+        roll = rng.random()
+        if roll < HAIR_PAIR:
+            bits = pair_bit | (ghost_bit if roll < HAIR_GHOST else 0)
+            put[c] = (chr(0x2800 + bits), bright if roll < HAIR_BRIGHT else faint)
+        elif roll < HAIR_DOT:
+            put[c] = (chr(0x2800 + (odd if c & 1 else even)), faint)
 
 
 def _ghost(row, r, sub, rng, clear, inks, *, width):
@@ -177,13 +178,14 @@ def _snowed(rows, rng, clear, free, stride, share, *, pal, swell):
     height, width = len(rows), len(rows[0].text)
     for _ in range(int(share * width * height)):
         r, c = rng.randrange(height), rng.randrange(width)
-        if clear(r, c):
-            bits = 1 << rng.randrange(8)
-            if swell > TWO_DOTS_FROM and rng.random() < TWO_DOTS * swell:
-                bits |= 1 << rng.randrange(8)
-            palette = pal['swell'] if rng.random() < swell else pal['snow']
-            rows[r].put[c] = (chr(0x2800 + bits), rng.choice(palette))
-            free[(r + 1) * stride + c + 1] = 0
+        if not clear(r, c):
+            continue
+        bits = 1 << rng.randrange(8)
+        if swell > TWO_DOTS_FROM and rng.random() < TWO_DOTS * swell:
+            bits |= 1 << rng.randrange(8)
+        palette = pal['swell'] if rng.random() < swell else pal['snow']
+        rows[r].put[c] = (chr(0x2800 + bits), rng.choice(palette))
+        free[(r + 1) * stride + c + 1] = 0
 
 
 def _wake(rows, rng, clear, free, stride, beam, *, inks, swell):

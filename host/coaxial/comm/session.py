@@ -203,12 +203,12 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
         found, kind = _found(port, baud, unit, only, named)
         simulated = found is None
         fell_back = simulated
-        # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.
-        if fell_back and emulator_here():
-            return _on_emulator(port, baud, unit)
         port = port if found is None else found
     elif not simulated:
         kind = ports.kind_of(port)
+    # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.
+    if fell_back and emulator_here():
+        return _on_emulator(port, baud, unit)
 
     if simulated:
         return (SimulatedSession(port, baud, unit),

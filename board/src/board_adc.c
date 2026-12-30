@@ -57,12 +57,13 @@ float board_adc_code_to_volts(int32_t code, uint32_t single_diff)
          : ((float)code / ADC_HALF_CODES) * board_adc_cal_vref();
 }
 
+#define ADC_POLL_MS 10U   /* a conversion's time at the most */
+
 /* One blocking read: rank 1 reconfigured, Start/PollForConversion/GetValue/Stop. */
 static bool ADC_ReadOneChannel(ADC_HandleTypeDef *hadc, uint32_t channel, uint32_t singleDiff,
                                int32_t *outRaw, float *outVolts, uint32_t sampleTime)
 {
   ADC_ChannelConfTypeDef sConfig = {0};
-  bool read = false;
 
   *outRaw = 0;
   *outVolts = 0.0f;
@@ -80,29 +81,35 @@ static bool ADC_ReadOneChannel(ADC_HandleTypeDef *hadc, uint32_t channel, uint32
      configured on this ADC stays preselected and connected to the sampling
      network (measured on target: ADC3 PCSEL = 0xC03, i.e. */
   /* Not while the current loop owns the converters. */
-  if (!Board_SyncArmed())
+  const bool ours = !Board_SyncArmed();
+
+  if (ours)
   {
     hadc->Instance->PCSEL = 0U;
+  }
+  const bool started = ours && (HAL_ADC_ConfigChannel(hadc, &sConfig) == HAL_OK) && (HAL_ADC_Start(hadc) == HAL_OK);
 
-    if ((HAL_ADC_ConfigChannel(hadc, &sConfig) == HAL_OK) && (HAL_ADC_Start(hadc) == HAL_OK))
-    {
-      /* The STO chain's pump fed while the converter works: a host's read of many samples
-         blocks main() for milliseconds, and the pump starves past about 120 us. */
-      Board_StoKeepalive();
+  if (started)
+  {
+    /* The STO chain's pump fed while the converter works: a host's read of many samples
+       blocks main() for milliseconds, and the pump starves past about 120 us. */
+    Board_StoKeepalive();
+  }
+  /* A timed-out conversion fails rather than leaving *outRaw at 0. */
+  const bool read = started && (HAL_ADC_PollForConversion(hadc, ADC_POLL_MS) == HAL_OK);
 
-      /* A timed-out conversion fails rather than leaving *outRaw at 0. */
-      if (HAL_ADC_PollForConversion(hadc, 10) == HAL_OK)
-      {
-        const uint32_t raw = HAL_ADC_GetValue(hadc);
+  if (read)
+  {
+    const uint32_t raw = HAL_ADC_GetValue(hadc);
 
-        *outRaw = (singleDiff == ADC_SINGLE_ENDED)
-                  ? (int32_t)raw                  /* 0..65535, 0 = 0 V */
-                  : Board_AdcDifferential(raw);
-        *outVolts = board_adc_code_to_volts(*outRaw, singleDiff);
-        read = true;
-      }
-      (void)HAL_ADC_Stop(hadc);
-    }
+    *outRaw = (singleDiff == ADC_SINGLE_ENDED)
+              ? (int32_t)raw                  /* 0..65535, 0 = 0 V */
+              : Board_AdcDifferential(raw);
+    *outVolts = board_adc_code_to_volts(*outRaw, singleDiff);
+  }
+  if (started)
+  {
+    (void)HAL_ADC_Stop(hadc);
   }
   return read;
 }
@@ -227,12 +234,13 @@ int32_t Board_AdcPhaseSlot(uint8_t index, const int16_t *phase)
      SYNC_V, SYNC_W - and so is the channel table's first three rows. */
   int32_t slot = 0;
 
-  if (phase != NULL)
+  if (phase == NULL)
   {
-    if (index == CH_PHASE_U)      { slot = phase[0]; }
-    else if (index == CH_PHASE_V) { slot = phase[1]; }
-    else                          { slot = phase[2]; }
+    /* No sample: 0. */
   }
+  else if (index == CH_PHASE_U) { slot = phase[0]; }
+  else if (index == CH_PHASE_V) { slot = phase[1]; }
+  else                          { slot = phase[2]; }
   return slot;
 }
 
@@ -248,13 +256,14 @@ int32_t Board_AdcInjectedSlot(uint8_t index,
 {
   int32_t slot = 0;
 
-  if (sample != NULL)
+  if (sample == NULL)
   {
-    if (index == CH_DCBUS)        { slot = (int32_t)sample->dcbus; }
-    else if (index == CH_NTC)     { slot = (int32_t)sample->ntc; }
-    else if (index == CH_MCU_DIE) { slot = (int32_t)sample->mcu_die; }
-    else                          { slot = Board_AdcPhaseSlot(index, sample->phase); }
+    /* No sample: 0. */
   }
+  else if (index == CH_DCBUS) { slot = (int32_t)sample->dcbus; }
+  else if (index == CH_NTC)     { slot = (int32_t)sample->ntc; }
+  else if (index == CH_MCU_DIE) { slot = (int32_t)sample->mcu_die; }
+  else                          { slot = Board_AdcPhaseSlot(index, sample->phase); }
   return slot;
 }
 
@@ -419,14 +428,11 @@ bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *sc
   float v;
   bool  read = false;
 
-  if ((index < Board_AdcCount()) && (raw != NULL) && (microvolts != NULL) &&
-      (scaled != NULL))
+  if ((index < Board_AdcCount()) && (raw != NULL) && (microvolts != NULL) && (scaled != NULL) &&
+      board_adc_read_index(index, raw, &v))
   {
-    if (board_adc_read_index(index, raw, &v))
-    {
-      scale_reading(&s_adcTable[index], v, *raw, microvolts, scaled);
-      read = true;
-    }
+    scale_reading(&s_adcTable[index], v, *raw, microvolts, scaled);
+    read = true;
   }
   return read;
 }
@@ -486,15 +492,12 @@ bool Board_DcBus(int32_t *raw, int32_t *millivolts)
   float v;
   bool  read = false;
 
-  if ((raw != NULL) && (millivolts != NULL))
+  if ((raw != NULL) && (millivolts != NULL) && board_adc_read_index(CH_DCBUS, raw, &v))
   {
-    if (board_adc_read_index(CH_DCBUS, raw, &v))
-    {
-      const float mv = board_adc_dcbus_volts(v) * MILLI_PER_UNIT;
+    const float mv = board_adc_dcbus_volts(v) * MILLI_PER_UNIT;
 
-      *millivolts = (int32_t)mv;
-      read = true;
-    }
+    *millivolts = (int32_t)mv;
+    read = true;
   }
   return read;
 }
@@ -514,22 +517,15 @@ bool Board_McuDie(int32_t *raw, int32_t *centidegc)
 
 bool Board_Ntc(int32_t *raw, int32_t *centidegc)
 {
-  float v;
-  bool  read = false;
+  float       v = 0.0f;
+  const bool  converted = (raw != NULL) && (centidegc != NULL) && board_adc_read_index(CH_NTC, raw, &v);
+  const float c = converted ? NTC_VoltsToCelsius(v) : NAN;
+  /* NAN/Inf at the divider rails, where the resistance is not recoverable. */
+  const bool  read = isfinite(c) != 0;
 
-  if ((raw != NULL) && (centidegc != NULL))
+  if (read)
   {
-    if (board_adc_read_index(CH_NTC, raw, &v))
-    {
-      const float c = NTC_VoltsToCelsius(v);
-
-      /* NAN/Inf at the divider rails, where the resistance is not recoverable. */
-      if (isfinite(c) != 0)
-      {
-        *centidegc = (int32_t)(c * CENTI_PER_UNIT);
-        read = true;
-      }
-    }
+    *centidegc = (int32_t)(c * CENTI_PER_UNIT);
   }
   return read;
 }

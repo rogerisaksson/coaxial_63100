@@ -34,6 +34,30 @@ SPARK_LEVELS = 3.99
 _RATES = weakref.WeakKeyDictionary()
 
 
+#: What a level of the CRT's work does after a frame: a cheaper one, a trial held for good, a richer one on trial, none.
+CHEAPER, PROVEN, RICHER, STAYS = 'cheaper', 'proven', 'richer', 'stays'
+
+
+def move_of(level, wait, trying, held, over):
+    """The move of `level` `held` for so many frames, `over` its budget or not: judged once HOLD_FRAMES have passed, the
+    richer tried after `wait` of them, `trying` whether this level is such a trial."""
+    if held < HOLD_FRAMES:
+        return STAYS
+    if over and level < len(EFFECTS) - 1:
+        return CHEAPER
+    if trying:
+        return PROVEN
+    return RICHER if not over and level > 0 and held >= wait else STAYS
+
+
+def moved(move, level, wait, trying):
+    """(level, wait, trying) after `move`: a trial that ran over doubles the wait, to PROBE_MOST; one that held resets it."""
+    return {CHEAPER: (level + 1, min(PROBE_MOST, 2 * wait) if trying else wait, False),
+            PROVEN: (level, HOLD_FRAMES, False),
+            RICHER: (level - 1, wait, True),
+            STAYS: (level, wait, trying)}[move]
+
+
 def _eased(was, now):
     return now if was is None else was + RATE_WEIGHT * (now - was)
 
@@ -68,22 +92,17 @@ class Rate:
         doubled - to PROBE_MOST - where that trial runs over, HOLD_FRAMES again where it holds. Each
         window size keeps its own level, wait and trial: a window resized is tuned anew, one met before from where it
         was - a trial forgotten there had its overrun leave `wait` as it stood."""
-        if size != self.size:
-            if self.size is not None:
-                self.sizes[self.size] = (self.level, self.wait, self.trying)
+        resized = size != self.size
+        if resized and self.size is not None:
+            self.sizes[self.size] = (self.level, self.wait, self.trying)
+        if resized:
             self.size, (self.level, self.wait, self.trying) = size, self.sizes.get(size, (0, HOLD_FRAMES, False))
-            self.cost, self.held = None, 0
-        self.cost, self.held = _eased(self.cost, sample_ms), self.held + 1
-        if self.held < HOLD_FRAMES:
-            return self.level
-        over = self.cost > BUDGET_SHARE * WARN_MS
-        if over and self.level < len(EFFECTS) - 1:
-            self.wait = (self.wait, min(PROBE_MOST, 2 * self.wait))[self.trying]
-            self.level, self.cost, self.held, self.trying = self.level + 1, None, 0, False
-        elif self.trying:
-            self.wait, self.trying = HOLD_FRAMES, False
-        elif not over and self.level > 0 and self.held >= self.wait:
-            self.level, self.cost, self.held, self.trying = self.level - 1, None, 0, True
+        cost, held = (None, 0) if resized else (self.cost, self.held)
+        cost, held = _eased(cost, sample_ms), held + 1
+        move = move_of(self.level, self.wait, self.trying, held, cost > BUDGET_SHARE * WARN_MS)
+        self.level, self.wait, self.trying = moved(move, self.level, self.wait, self.trying)
+        # another level's work is measured anew
+        self.cost, self.held = (None, 0) if move in (CHEAPER, RICHER) else (cost, held)
         return self.level
 
     def sparkline(self):

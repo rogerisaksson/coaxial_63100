@@ -347,16 +347,16 @@ def main(argv=None):
                                        "(run_tests.py --measure) - read for the runner's work, GitHub not asked")
     parser.add_argument('--jobs', type=int, help='the width measured at: the physical cores unless told')
     args = parser.parse_args(argv)
-    if args.keep:
-        from tools.dev import ci
-        if args.tail:
-            with open(args.tail, encoding='utf-8', errors='replace') as f:
-                got = (os.path.basename(args.tail), f.read())
-        else:
-            got = ci.last()
-        print(_kept(got))
+    if not args.keep:
+        print(said(host(args.jobs)))
         return 0
-    print(said(host(args.jobs)))
+    from tools.dev import ci
+    if args.tail:
+        with open(args.tail, encoding='utf-8', errors='replace') as f:
+            got = (os.path.basename(args.tail), f.read())
+    else:
+        got = ci.last()
+    print(_kept(got))
     return 0
 
 

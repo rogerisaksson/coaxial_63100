@@ -191,23 +191,30 @@ def _shared(report, steps, args):
     report.took([PYTHON, '-X', 'utf8', SHARED, *steps, *words])
 
 
+def _ollama_laid(report):
+    """Whether ollama is here, laid where it was not."""
+    found = shutil.which('ollama')
+    if found is not None:
+        report.row(said.OK, 'ollama', found)
+        return True
+    report.row(said.MISSING, 'ollama', OLLAMA[1])
+    if report.check:
+        report.left('ollama   (%s)' % OLLAMA[1])
+        return False
+    run = (['brew', 'install', 'ollama'] if MAC else
+           ['sh', '-c', 'curl -fsSL %s | sh' % OLLAMA[0]])
+    code = subprocess.call(run, stdin=subprocess.DEVNULL)
+    report.row(said.FAILED if code else said.DONE, 'ollama', 'exit %d' % code if code else 'installed')
+    if code:
+        report.left('ollama   (%s)' % OLLAMA[1])
+    return not code
+
+
 def _ollama(report, args):
     """ollama's server by its own installer (brew's on macOS) and the model this machine carries, pulled."""
     report.head('ollama')
-    if shutil.which('ollama') is None:
-        report.row(said.MISSING, 'ollama', OLLAMA[1])
-        if report.check:
-            report.left('ollama   (%s)' % OLLAMA[1])
-            return
-        run = (['brew', 'install', 'ollama'] if MAC else
-               ['sh', '-c', 'curl -fsSL %s | sh' % OLLAMA[0]])
-        code = subprocess.call(run, stdin=subprocess.DEVNULL)
-        report.row(said.FAILED if code else said.DONE, 'ollama', 'exit %d' % code if code else 'installed')
-        if code:
-            report.left('ollama   (%s)' % OLLAMA[1])
-            return
-    else:
-        report.row(said.OK, 'ollama', shutil.which('ollama'))
+    if not _ollama_laid(report):
+        return
     if os.access(PYTHON, os.X_OK):
         _shared(report, ['model'], args)
 
@@ -341,11 +348,12 @@ def main(argv=None):
         return 0
     report = said.Report(check=True)
     names = _looked(report, args)
-    if not args.check and (not names or _approved(report, args.yes)):
+    lays = not args.check and (not names or _approved(report, args.yes))
+    if lays:
         report = said.Report(changes=True)
         _laid(report, args, names)
-        if not report.todo:                             # whole: the launcher asks nothing till an input moves
-            _shared(report, ['kept'], args)
+    if lays and not report.todo:                        # whole: the launcher asks nothing till an input moves
+        _shared(report, ['kept'], args)
     _summary(report)
     return 1 if report.todo else 0
 

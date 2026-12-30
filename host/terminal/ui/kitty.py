@@ -45,6 +45,21 @@ def _text(code, shifted, mods):
     return chr(ord(ch.lower()) & 0x1F) if mods & CTRL and ch.isalpha() else ch
 
 
+def _typed_key(m, events, interrupt, out):
+    """A key told by its code: held or let go, and what it types; whether Ctrl+C was pressed so far."""
+    code, mods = int(m.group(1)), int(m.group(3) or 1) - 1
+    event = int(m.group(4) or PRESS)
+    if code in HELD:
+        events.append((HELD[code], event != RELEASE))
+    if event == RELEASE:
+        return interrupt
+    typed = _text(code, int(m.group(2) or 0), mods)
+    interrupt = interrupt or typed == '\x03'
+    out.append('' if typed == '\x03' else typed)
+    return interrupt
+    return interrupt
+
+
 def decoded(text):
     """`text` read off the terminal: (the text with each of the protocol's sequences as a tty would have sent it -
     a release none -, [(held key, pressed)] in order, the window's focus last told or None, whether Ctrl+C was
@@ -57,15 +72,7 @@ def decoded(text):
             focus = m.group(9) == 'I'
             continue
         if m.group(1) is not None:
-            code, mods = int(m.group(1)), int(m.group(3) or 1) - 1
-            event = int(m.group(4) or PRESS)
-            if code in HELD:
-                events.append((HELD[code], event != RELEASE))
-            if event == RELEASE:
-                continue
-            typed = _text(code, int(m.group(2) or 0), mods)
-            interrupt = interrupt or typed == '\x03'
-            out.append('' if typed == '\x03' else typed)
+            interrupt = _typed_key(m, events, interrupt, out)
             continue
         if int(m.group(7)) != RELEASE:
             form = m.group(8)

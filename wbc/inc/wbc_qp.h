@@ -13,10 +13,15 @@
 /** The doubles `wbc_qp_solve` carves for n unknowns and m rows, each carve rounded up to eight. */
 #define WBC_QP_WORK(n, m) ((3 * (m) * (n)) + (16 * (m)) + (20 * (n) * (n)) + (96 * (n)) + 1024)
 
+/** What a solve comes to: every row met; none meets them all (python's None); no factor, where numpy would raise. */
+#define WBC_QP_MET    0
+#define WBC_QP_UNMET  1
+#define WBC_QP_FAILED 2
+
 /** machine.stack.qp.solve: x (n) minimising 1/2 x'Hx + g'x under A x <= b, H (n, n) and A (m, n) C-ordered, the
     rows scaled to unit norm; `warm` (nwarm) the rows the last solve ended on, tried first; `most` the dual's steps
     (0: 10 (n + m)). Into x, the rows held `act` (their count into *nact) and their multipliers u (each at least n + m
-    long): 0, 1 where none meets it (python's None), 2 where numpy would raise. `work` WBC_QP_WORK(n, m) doubles. */
+    long): WBC_QP_MET, WBC_QP_UNMET or WBC_QP_FAILED. `work` WBC_QP_WORK(n, m) doubles. */
 int wbc_qp_solve(const wbc_blas_t *given, const double *H, const double *g, const double *A, const double *b, int n,
                  int m, const int *warm, int nwarm, int most, double *x, int *act, int *nact, double *u, double *work);
 

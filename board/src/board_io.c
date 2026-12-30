@@ -160,17 +160,10 @@ bool Board_DigitalSampledChan(uint8_t slot, board_dchan_t *info)
   uint8_t n = 0U;
   bool    found = false;
 
-  for (uint8_t i = 0U; i < Board_DigitalCount(); i++)
+  for (uint8_t i = 0U; !found && (i < Board_DigitalCount()); i++)
   {
-    if (s_digital[i].sampled)
-    {
-      if (n == slot)
-      {
-        found = Board_DigitalChan(i, info);
-        break;
-      }
-      n++;
-    }
+    found = s_digital[i].sampled && (n == slot) && Board_DigitalChan(i, info);
+    n = s_digital[i].sampled ? (uint8_t)(n + 1U) : n;
   }
   return found;
 }

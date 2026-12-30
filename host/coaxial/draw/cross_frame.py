@@ -241,9 +241,9 @@ def level(dots, owner, row, lo, hi, start, end, *, cls):
             else set())
     for x in range(lo, hi):
         col = x // DOTS_X
+        if start <= x < end and (x - start) % LED_PITCH == LED_PITCH - 1:
+            continue
         if start <= x < end:
-            if (x - start) % LED_PITCH == LED_PITCH - 1:
-                continue
             for y in GAUGE_Y:
                 dots[row][col] |= BRAILLE_BITS[x % DOTS_X][y]
             owner[row][col] = max(owner[row][col], cls)
@@ -298,9 +298,9 @@ def tube(dots, owner, col, top, tall, share, cls):
         row = y // DOTS_Y
         if not (0 <= row < len(dots)):
             continue
+        if step < filled and step % LED_PITCH == LED_PITCH - 1:
+            continue
         if step < filled:
-            if step % LED_PITCH == LED_PITCH - 1:
-                continue
             for lane in range(DOTS_X):
                 dots[row][col] |= BRAILLE_BITS[lane][y % DOTS_Y]
             owner[row][col] = max(owner[row][col], cls)

@@ -72,12 +72,12 @@ def unpasted(text, pasting):
     page in thousands of them."""
     kept = []
     while True:
+        end = text.find(PASTE_END) if pasting else 0
+        if end < 0:
+            cut = next((n for n in range(min(len(PASTE_END) - 1, len(text)), 0, -1)
+                        if PASTE_END.startswith(text[-n:])), 0)
+            return ''.join(kept), True, text[len(text) - cut:] if cut else ''
         if pasting:
-            end = text.find(PASTE_END)
-            if end < 0:
-                cut = next((n for n in range(min(len(PASTE_END) - 1, len(text)), 0, -1)
-                            if PASTE_END.startswith(text[-n:])), 0)
-                return ''.join(kept), True, text[len(text) - cut:] if cut else ''
             text, pasting = text[end + len(PASTE_END):], False
         start = text.find(PASTE_START)
         if start < 0:
@@ -166,10 +166,11 @@ class Keys(Mouse, Reads):
                 self._saved = None
         else:
             self._was_mode = set_console_mode(mouse=False)
-        if self.mouse:
-            Keys.holder = self
-            if not self._select:
-                self.grab(True)
+        if not self.mouse:
+            return
+        Keys.holder = self
+        if not self._select:
+            self.grab(True)
 
     def __exit__(self, *exc_info):
         """The terminal as it was, each step taken though an interrupt cut one before it: a second Ctrl+C at
@@ -236,30 +237,34 @@ class Keys(Mouse, Reads):
         if tail != self._pending:
             self._buffer, self._pending_at = head, now
             return tail
-        if len(tail) > 1:
-            self._buffer = head
-            if now - getattr(self, '_pending_at', 0.0) < PARTIAL_S:
-                return tail
+        if len(tail) <= 1:
+            return ''
+        self._buffer = head
+        if now - getattr(self, '_pending_at', 0.0) < PARTIAL_S:
+            return tail
         return ''
+
+    def _hold_seen_to(self):
+        """A button held long asked of the mouse itself: held on, or let go where it is up."""
+        if self._async_keys and self._hw_buttons():
+            self._held_at = time.monotonic()
+        else:
+            self._holding = self._dragging = False
+            self._buttons, self._pressed = 0, None
+            self._hold()
 
     def poll(self):
         """(leave, zoom) for everything that arrived since the last frame."""
         if not self.console:
             return None, 0.0
         if self._grabbed and time.monotonic() - self._held_at >= HOLD_S:
-            if self._async_keys and self._hw_buttons():
-                self._held_at = time.monotonic()
-            else:
-                self._holding = self._dragging = False
-                self._buttons, self._pressed = 0, None
-                self._hold()
+            self._hold_seen_to()
         keys, zoom = self._strip_sequences()
         leave = None
         for key in keys:
-            if leave is None and key in self._quits:
-                leave = 'quit'
-            elif leave is None and key in self._menus:
-                leave = 'menu'
+            asks = 'quit' if key in self._quits else 'menu' if key in self._menus else None
+            if leave is None and asks is not None:
+                leave = asks
             elif self.mouse and key in self._select:
                 self.grab(not self._grabbed)
             else:
@@ -276,8 +281,7 @@ class Keys(Mouse, Reads):
             return self._grabbed
         if on:
             was = set_console_mode(mouse=True)
-            if self._was_mode is None:
-                self._was_mode = was
+            self._was_mode = was if self._was_mode is None else self._was_mode
             _wrote(MOUSE_ON + PASTE_ON)
             self._held_at = self._reassert_at = time.monotonic()
         else:

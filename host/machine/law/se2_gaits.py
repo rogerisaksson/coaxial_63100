@@ -264,11 +264,12 @@ def _steered(g, asked, way, ae, was_tw):
 
 def _kept_still(g, errand, target):
     """The twist held at none while the robot brakes into a sidestep or a spin."""
-    if (target if errand is None else g.get('active_entry')) in _LAT_SPIN and (
-            doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels'])):
+    still = (target if errand is None else g.get('active_entry')) in _LAT_SPIN and (
+        doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels']))
+    if still:
         g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
-        if errand is not None:
-            g['_twist_active'] = False
+    if still and errand is not None:
+        g['_twist_active'] = False
 
 
 def _waits(g, cur_d, target):
@@ -295,11 +296,12 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
     if target is None:
         return
     g['_twist_active'], g['_twist_stop_until'] = active, g['t'] + _SE2_G['twist_hold_s']
-    if not has_say:
-        by = {e[0]: e for e in gym}
-        if target in by:
-            heard_say_fn(g, gym, by[target])
-        _kept_still(g, errand, target)
+    if has_say:
+        return
+    by = {e[0]: e for e in gym}
+    if target in by:
+        heard_say_fn(g, gym, by[target])
+    _kept_still(g, errand, target)
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')

@@ -278,10 +278,11 @@ def rasterise(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
         # A triangle inside one pixel needs no weights, and 74% of what this
         # mesh draws at a terminal's size is that small.
         at, near = (first - top) * cols + left, max(tri[6:])
-        if near > depth[at]:
-            depth[at], value[at] = near, lit
-            if who is not None and wear is not None:
-                who[at] = wear
+        if not near > depth[at]:
+            continue
+        depth[at], value[at] = near, lit
+        if who is not None and wear is not None:
+            who[at] = wear
 
     return depth, value
 
@@ -335,8 +336,8 @@ def render(model, matrix, width, height, distance=None, ramp=CHARACTERS,
         res = raster_draw.ascii3d_resolve(ras[0], ras[1], width, height, cols, cell_rows,
                                           supersample, ramp=ramp, invert=invert, ink=ink, who=ras[2],
                                           ink_colour=ink_colour, shades=shades, wire=wire)
-        if res is not None:
-            return res
+    if ras is not None and res is not None:
+        return res
 
     who = [0] * (rows * cols) if tints is not None else None
     depth, value = rasterise(model, matrix, distance, scale, cx, cy, cols,

@@ -24,6 +24,9 @@ import tempfile
 import time
 import urllib.request
 
+#: A frame's kind (RFC 6455): a piece of what is told - going on, text, bytes -, the end, a ping and its answer.
+DATA, CLOSE, PING, PONG = (0, 1, 2), 8, 9, 10
+
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CODE = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Microsoft VS Code', 'Code.exe')
 #: The instance's user settings: nothing of its own in the way, its terminal drawn in the DOM.
@@ -152,14 +155,14 @@ class Socket:
             n = struct.unpack('>H', self._take(2))[0] if n == 126 else (       # known(RFC 6455: a length in two bytes)
                 struct.unpack('>Q', self._take(8))[0] if n == 127 else n)
             data, opcode = self._take(n), first & 0x0F
-            if opcode == 8:
+            if opcode == CLOSE:
                 raise OSError('the websocket closed')
-            if opcode == 9:
-                self._frame(10, data)
-            elif opcode in (0, 1, 2):
+            if opcode == PING:
+                self._frame(PONG, data)
+            elif opcode in DATA:
                 parts.append(data)
-                if first & 0x80:
-                    return b''.join(parts).decode('utf-8')
+            if opcode in DATA and first & 0x80:
+                return b''.join(parts).decode('utf-8')
 
 
 class Cdp:
@@ -173,10 +176,11 @@ class Cdp:
         self.ws.send(json.dumps({'id': self.n, 'method': method, 'params': params}))
         while True:
             told = json.loads(self.ws.recv())
-            if told.get('id') == self.n:
-                if 'error' in told:
-                    raise RuntimeError('%s: %s' % (method, told['error']))
-                return told.get('result', {})
+            if told.get('id') != self.n:
+                continue
+            if 'error' in told:
+                raise RuntimeError('%s: %s' % (method, told['error']))
+            return told.get('result', {})
 
     def js(self, expression):
         return self('Runtime.evaluate', expression=expression, returnByValue=True)['result'].get('value')
@@ -363,19 +367,25 @@ def _told(cdp, home):
         print('%.3f  %r%s' % (t, text, '  ' + str(other) if other else ''))
 
 
+def _browser_closed(cdp, proc):
+    """The browser asked to close, its process ended where it does not answer."""
+    try:
+        cdp('Browser.close')
+    except (RuntimeError, OSError):
+        if proc is not None:
+            proc.kill()
+    cdp.close()
+
+
 def _closed(proc, cdp):
     """The instance closed and its process ended, where each was begun."""
     if cdp is not None:
-        try:
-            cdp('Browser.close')
-        except (RuntimeError, OSError):
-            if proc is not None:
-                proc.kill()
-        cdp.close()
-    if proc is not None:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait(END_S)
+        _browser_closed(cdp, proc)
+    if proc is None:
+        return
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait(END_S)
 
 
 def main():

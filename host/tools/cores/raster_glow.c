@@ -6,6 +6,9 @@
 
 #include "raster_blend.h"
 
+/* A cell the board covers whole, each of its eight dots: no rim of it. */
+#define RG_WHOLE 0xFFLL
+
 /* The board's rig, coaxial.graphics.shading's numbers by their names there (paint._glow, its twin). First the relief's
  * gain into tanh and its most, a share of the ramp (RELIEF, RELIEF_CAP). */
 #define RG_RELIEF 9.0
@@ -76,6 +79,43 @@ static inline double rg_ridge(const uint8_t *restrict cls, const double *restric
   return rel;
 }
 
+/* The light's way at a cell of some depth, a unit long. */
+static inline void rg_light_way(const double *restrict buf, size_t at, const double *restrict rig6,
+                                const double *restrict colf, int px, const double *restrict rowf, int py, double *dx,
+                                double *dy, double *dz)
+{
+  const double inv = 1.0 / buf[at];
+  *dx = rig6[2] - (colf[px] * inv);
+  *dy = rig6[3] - (rowf[py] * inv);
+  *dz = (rig6[4] - rig6[5]) + inv;
+  double dn = sqrt(((*dx * *dx) + (*dy * *dy)) + (*dz * *dz));
+  dn = (dn == 0.0) ? 1.0 : dn;
+  *dx /= dn;
+  *dy /= dn;
+  *dz /= dn;
+}
+
+/* The key light's share on a cell drawn on all sides: its slope there against the light's way, RG_LIGHT_X... at no
+   depth. */
+static inline double rg_key_faced(const double *restrict bare, size_t at, const double *restrict rig6, size_t w,
+                                  const double *restrict buf, const double *restrict colf, int px,
+                                  const double *restrict rowf, int py)
+{
+  const double gx = (bare[at + 1u] - bare[at - 1u]) * rig6[0];
+  const double gy = (bare[at - w] - bare[at + w]) * rig6[1];
+  double       dx = RG_LIGHT_X;
+  double       dy = RG_LIGHT_Y;
+  double       dz = RG_KEY_REST;
+  if (buf[at] != 0.0)
+  {
+    rg_light_way(buf, at, rig6, colf, px, rowf, py, &dx, &dy, &dz);
+  }
+  double klit = ((dz - (gx * dx)) - (gy * dy)) / sqrt(((gx * gx) + (gy * gy)) + 1.0);
+
+  klit = (klit < 0.0) ? 0.0 : klit;
+  return klit;
+}
+
 /* The key light's share on cell `at`, RG_KEY_REST where a side of it is not drawn: the light's way off the cell's depth
  * `buf` and the rig `rig6`, against the slope of `bare` across the cell. */
 static inline double rg_key(const uint8_t *restrict cls, const double *restrict bare, const double *restrict buf,
@@ -86,31 +126,7 @@ static inline double rg_key(const uint8_t *restrict cls, const double *restrict 
   if ((bare != NULL) && (px > 0) && (px < (width - 1)) && (py > 0) && (py < (height - 1)) &&
       (cls[at - 1u] != 0u) && (cls[at + 1u] != 0u) && (cls[at - w] != 0u) && (cls[at + w] != 0u))
   {
-    const double gx = (bare[at + 1u] - bare[at - 1u]) * rig6[0];
-    const double gy = (bare[at - w] - bare[at + w]) * rig6[1];
-    double       dx = RG_LIGHT_X;
-    double       dy = RG_LIGHT_Y;
-    double       dz = RG_KEY_REST;
-    if (buf[at] != 0.0)
-    {
-      const double inv = 1.0 / buf[at];
-      dx = rig6[2] - (colf[px] * inv);
-      dy = rig6[3] - (rowf[py] * inv);
-      dz = (rig6[4] - rig6[5]) + inv;
-      double dn = sqrt(((dx * dx) + (dy * dy)) + (dz * dz));
-      if (dn == 0.0)
-      {
-        dn = 1.0;
-      }
-      dx /= dn;
-      dy /= dn;
-      dz /= dn;
-    }
-    klit = ((dz - (gx * dx)) - (gy * dy)) / sqrt(((gx * gx) + (gy * gy)) + 1.0);
-    if (klit < 0.0)
-    {
-      klit = 0.0;
-    }
+    klit = rg_key_faced(bare, at, rig6, w, buf, colf, px, rowf, py);
   }
   return klit;
 }
@@ -210,10 +226,7 @@ static inline void rg_rim(const double *restrict heat, int colour, const int64_t
     const double lift = (has && ((ebits & (ebits - 1LL)) == 0LL)) ? 1.5 : 3.0;
     const int    last = n_glow - 1;
     double       eh = base + (lift * (0.5 + (0.5 * base / top_heat)));
-    if (eh > (double)last)
-    {
-      eh = (double)last;
-    }
+    eh = (eh > (double)last) ? (double)last : eh;
     tone[at] = rs_blend_glow(eh, glow_rgb, n_glow - 2);
   }
 }
@@ -271,7 +284,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
       {
         continue;
       }
-      const int64_t reach = (reached[at] != 0u) ? (int64_t)reached[at] : 0xFFLL;
+      const int64_t reach = (reached[at] != 0u) ? (int64_t)reached[at] : RG_WHOLE;
       if (colour != 0)
       {
         const double h0 = heat[at];
@@ -285,7 +298,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
         const int64_t mask = rg_dots(px, py, reach, base, gx, gy, gain, noise64);
         glyph[at] = 0x2800LL + ((mask != 0) ? mask : 0x01LL);
       }
-      if (reach != 0xFFLL)
+      if (reach != RG_WHOLE)
       {
         rg_rim(heat, colour, rim_glyph, glow_rgb, n_glow, top_heat, at, reach, glyph, tone);
       }

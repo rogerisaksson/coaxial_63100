@@ -110,12 +110,13 @@ def chased(state, heading, going, now, dt=None):
     k = 1.0 - math.exp(-step_dt / LAG_S)
     off = (math.degrees(heading) + YAW - state['yaw'] + 180.0) % 360.0 - 180.0
     state['yaw'] += off * k
-    if returning:
-        phosphor.hold_trail()
-        dp = PITCH - state.get('pitch', PITCH)
-        state['pitch'] = state.get('pitch', PITCH) + dp * k
-        if abs(off) < 0.5 and abs(dp) < 0.5:
-            state['returning'] = False
+    if not returning:
+        return
+    phosphor.hold_trail()
+    dp = PITCH - state.get('pitch', PITCH)
+    state['pitch'] = state.get('pitch', PITCH) + dp * k
+    if abs(off) < 0.5 and abs(dp) < 0.5:
+        state['returning'] = False
 
 
 def shouldered(state):

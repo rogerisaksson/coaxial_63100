@@ -121,19 +121,17 @@ class _Pace:
         """The world's time to run to from wall time `began`: the wall's, a slice on at the most - what it is later than
         that let go -, no later than the page has shown of it by LEAD_FLOOR of its lead, no further than its lead."""
         world, slice_s = self.world, self.slice_s
-        if not self.realtime:
+        due = self.sim0 + (began - self.wall0) if self.realtime else world.t + slice_s
+        if self.realtime and due - world.t > slice_s:
             due = world.t + slice_s
-        else:
-            due = self.sim0 + (began - self.wall0)
-            if due - world.t > slice_s:
-                due = world.t + slice_s
-                self.wall0, self.sim0 = began - slice_s, world.t
-        if self.shown is not None:
-            floor_lead = self.shown.value + LEAD_FLOOR * self.lead_s
-            if self.realtime and world.t < floor_lead and due < floor_lead:
-                due = min(floor_lead, world.t + slice_s)
-                self.wall0, self.sim0 = began, due
-            due = min(due, self.shown.value + self.lead_s)
+            self.wall0, self.sim0 = began - slice_s, world.t
+        if self.shown is None:
+            return due
+        floor_lead = self.shown.value + LEAD_FLOOR * self.lead_s
+        if self.realtime and world.t < floor_lead and due < floor_lead:
+            due = min(floor_lead, world.t + slice_s)
+            self.wall0, self.sim0 = began, due
+        due = min(due, self.shown.value + self.lead_s)
         return due
 
     def run(self, due, began, epoch):
@@ -187,8 +185,8 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
         while True:
             if parent is not None:
                 turn = (turn + 1) % PARENT_TURNS
-                if not turn and not parent.is_alive():
-                    return
+            if parent is not None and not turn and not parent.is_alive():
+                return
             epoch = world.epoch
             heard, ended = _heeded(world, commands)
             if ended:
@@ -204,10 +202,11 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
                 put(states, world.said(None))
                 continue
             rest = rest_s - (last_wall - began) if realtime else 0.0
-            if rest > 0.0:
-                time.sleep(rest)
-                if wake is not None:
-                    wake()
+            if not rest > 0.0:
+                continue
+            time.sleep(rest)
+            if wake is not None:
+                wake()
     finally:
         gc_let(prev_gc)
 

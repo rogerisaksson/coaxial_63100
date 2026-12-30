@@ -5,7 +5,7 @@ axis' turn off the prop's; the robot's registry's slots; its way to the chair's 
 robot's things against the props'.
 
     python -X utf8 tools/sim/eyes.py [--looks 25]       # a look round standing, the robot's things against the props
-    python -X utf8 tools/sim/eyes.py --camera           # its fake camera's frames (`sight.Eyes.shot`), not its stereo's
+    python -X utf8 tools/sim/eyes.py --camera           # its fake camera's frames (`sight_eyes.Eyes.shot`), not its stereo's
     python -X utf8 tools/sim/eyes.py --at 0 0 --at 1.5 0.3 --column 0.55 -0.8   # round from where it walks
     python -X utf8 tools/sim/eyes.py --objects --near 1.5 0.8                    # its segmenter's objects in its things
     python -X utf8 tools/sim/eyes.py --errand           # its loop: a turn in place, then told to sit, then to lie
@@ -41,7 +41,7 @@ def _stood(world, heading, at=(0.0, 0.0)):
 
 def _looked(world, sights, keep, slots, a, k):
     """One look at step `k` of `a.looks` in `eyes.py`, at `a.gaze` and the downward row where `a.gaze` is at rest."""
-    from machine.eyes import gaze, registry, sight
+    from machine.eyes import gaze, registry, sight_eyes
     _stood(world, math.tau * k / a.looks + math.radians(a.turn), (a.at or [(0.0, 0.0)])[k // a.looks])
     hb = world.model.body('head').id
     head = {'pos': np.array(world.data.xpos[hb]), 'quat': np.array(world.data.xquat[hb])}
@@ -53,8 +53,8 @@ def _looked(world, sights, keep, slots, a, k):
         t0 = time.perf_counter()
         keep.took(*(sights.shot(world, head) if a.camera else sights.stereo(world, head, gz)))
         took += time.perf_counter() - t0
-        registry.seen(slots, sight.told(keep), head, (2 * k + r_idx) * sight.LOOK_S)
-    return took, sight.eye_pose(head)[0]
+        registry.seen(slots, sight_eyes.told(keep), head, (2 * k + r_idx) * sight_eyes.LOOK_S)
+    return took, sight_eyes.eye_pose(head)[0]
 
 
 def axis(half, R):
@@ -245,7 +245,7 @@ def _dock_why(at, things, floor, sc, box, standoff):
     from machine.body import footprint
     from machine.law import poise, se2
     from machine.moves import seated
-    from machine.way import affordance, dock, furniture, route
+    from machine.way import affordance, dock, furniture_boxes, route
     from machine.eyes import voxels
     across = dock.docks()[sc][0]
     over = sc == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
@@ -259,7 +259,8 @@ def _dock_why(at, things, floor, sc, box, standoff):
 
     def gaps(poses, h):
         return footprint.gaps(poses, h, things, floor).min(axis=1, initial=math.inf)
-    out = [_Face(box, hn, outs, s_dock, gaps).tell_face(box, across, cells, far) for hn in furniture.GOES[sc][2](box, things)]
+    out = [_Face(box, hn, outs, s_dock, gaps).tell_face(box, across, cells, far)
+           for hn in furniture_boxes.GOES[sc][2](box, things)]
     print_ = affordance.footprint(box)
     return out or 'no face', 'its floor %.3f, its bottom %.3f top %.3f, its footprint %s' % (
         floor, float(box[1][1]) - float(box[2][1]), float(box[1][1]) + float(box[2][1]),
@@ -269,14 +270,14 @@ def _dock_why(at, things, floor, sc, box, standoff):
 def _looks(a):
     """`--looks`: the robot looks round, and what its map and its buses then hold is told beside the world's props."""
     from machine.way import affordance
-    from machine.eyes import registry, sight, voxels
+    from machine.eyes import registry, sight, sight_eyes, voxels
     body, world = _room()
     try:
-        sights, keep, slots = sight.Eyes(world), sight.Keep(), registry.laid()
+        sights, keep, slots = sight_eyes.Eyes(world), sight.Keep(), registry.laid()
         looks = [_looked(world, sights, keep, slots, a, k) for k in range(a.looks * len(a.at or [None]))]
         took, eyes = [dt for dt, _eye in looks], [eye for _dt, eye in looks]
         props = visible(world.props(), np.mean(eyes, axis=0), voxels.FLOOR_M, voxels.CEIL_M, voxels.FAR_M)
-        told, boxes = sight.told(keep), registry.boxes(slots)
+        told, boxes = sight_eyes.told(keep), registry.boxes(slots)
         _told_near(a, keep, eyes, (('its map', told), ('its buses', boxes)))
         print('%d looks, %.1f ms each hot, the first %.1f cold; %d props the robot\'s eyes could take in, %d things told, '
               '%d slots taken by its buses (%d live)'

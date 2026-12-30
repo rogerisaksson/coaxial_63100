@@ -77,10 +77,9 @@ class _Meter:
             self.lifts += 1
         for i, side in enumerate(('left', 'right')):
             on = loads[i] > TOUCH_N
-            if self.was_on[side] is not None and on != self.was_on[side]:
-                if t - self.last_flip[side] <= BOUNCE_S:
-                    self.bounces += 1
-                self.last_flip[side] = t
+            flips = self.was_on[side] is not None and on != self.was_on[side]
+            self.bounces += int(flips and t - self.last_flip[side] <= BOUNCE_S)
+            self.last_flip[side] = t if flips else self.last_flip[side]
             self.was_on[side] = on
 
     def _swayed(self, t, snap, over):
@@ -144,10 +143,11 @@ class _Meter:
         if over_m is not None:
             self._swayed(t, snap, over_m[1])
         for j in ANKLES:
-            if j in boxes:
-                self._geared(j, boxes[j])
-                if j in eso_d and j in jeff_map:
-                    self.eso[j].append(-jeff_map[j] * float(eso_d[j]))
+            if j not in boxes:
+                continue
+            self._geared(j, boxes[j])
+            if j in eso_d and j in jeff_map:
+                self.eso[j].append(-jeff_map[j] * float(eso_d[j]))
         if self.trace and self.trace[0] <= t <= self.trace[1] and t >= self.next_trace - 1e-6:
             self._traced(t, snap, boxes, self.trace[2])
 

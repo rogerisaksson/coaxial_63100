@@ -55,13 +55,14 @@ def _while_rising(g, gym, verb, command):
     er = g.get('_errand')
     if verb == 'sit_chair' and g.get('active_entry') == 'rise_chair':
         return False
-    if verb != 'hop':
-        gaits.queue_post_rise(g, gym, (0.0, 0.0, 0.0))
-        after = None if verb == 'stand' or verb in se2.RISE_OF.values() else command
-        if er is not None and er['kind'] == 'leave':
-            er['said'] = after
-        else:
-            g['_errand'] = after and dict(words.looking(g, verb, command.get('at')), phase='down', said=after)
+    if verb == 'hop':
+        return True
+    gaits.queue_post_rise(g, gym, (0.0, 0.0, 0.0))
+    after = None if verb == 'stand' or verb in se2.RISE_OF.values() else command
+    if er is not None and er['kind'] == 'leave':
+        er['said'] = after
+    else:
+        g['_errand'] = after and dict(words.looking(g, verb, command.get('at')), phase='down', said=after)
     return True
 
 
@@ -77,12 +78,13 @@ def keeps(g, gym, command):
         return _while_rising(g, gym, verb, command)
     if not rest:
         return _to_the_floor(g, gym, command) if verb == 'lie_floor' else _steps_clear(g, verb, command)
-    if verb == 'stand':
+    stands = verb == 'stand'
+    if stands:
         verb = se2.RISE_OF[rest]
         command = {'say': verb}
-        if _at_once(verb, rest, still):
-            worker_heard.heard(g, gym, command)
-            return True
+    if stands and _at_once(verb, rest, still):
+        worker_heard.heard(g, gym, command)
+        return True
     if _at_once(verb, rest, still):
         return False
     there = verb == 'hop' or RESTS.get(verb) == rest
@@ -218,9 +220,10 @@ def told(g, gym, er, heard_fn, way=None):
     """The robot's leave of the thing risen from over: what it kept meanwhile (`keeps`) said from where it stands, to lie
     down on the floor once it stands still; facing `way` instead of the heading it chose for that and no floor free there,
     refused."""
-    if er.get('said'):
-        errors.require(way is None or fits(g, er, way), 'no floor free about the robot to lie down on')
-        if er['said'].get('say') == 'lie_floor':
-            g['_errand'] = dict(er, phase='poised')
-        else:
-            heard_fn(g, gym, er['said'])
+    if not er.get('said'):
+        return
+    errors.require(way is None or fits(g, er, way), 'no floor free about the robot to lie down on')
+    if er['said'].get('say') == 'lie_floor':
+        g['_errand'] = dict(er, phase='poised')
+    else:
+        heard_fn(g, gym, er['said'])

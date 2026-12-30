@@ -243,13 +243,15 @@ class TaskStream:
                 seen, left = seen + 1, max(-1, left - 1)
                 yield block
                 continue
-            if not self._reader.running:
+            stopped = not self._reader.running
+            if stopped:
                 self._reader.raise_if_failed()
-                tail = self._reader.take()
-                if tail:
-                    seen += 1
-                    yield tail
-                    continue
+            tail = self._reader.take() if stopped else None
+            if tail:
+                seen += 1
+                yield tail
+                continue
+            if stopped:
                 return                    # the link is gone, or stopped
             if self._ended(self._reader):
                 return

@@ -16,9 +16,10 @@ def _met(eye, way, half):
     """How far along a ray from `eye` its `way` meets a box `half` a side from its middle on each axis, None past it."""
     t0, t1 = 0.0, 1e9
     for e, d, h in zip(eye, way, half):
-        if abs(d) < 1e-12:
-            if abs(e) > h:
-                return None
+        along = abs(d) < 1e-12
+        if along and abs(e) > h:
+            return None
+        if along:
             continue
         ta, tb = sorted(((-h - e) / d, (h - e) / d))
         t0, t1 = max(t0, ta), min(t1, tb)

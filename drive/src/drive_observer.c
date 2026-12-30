@@ -61,18 +61,18 @@ void drive_observer_sync(drive_obs_t *o, const drive_params_t *p,
     o->flux_omega = omega;
     o->theta = theta;
     o->omega = omega;
-    if (p != NULL)
-    {
-      const float lam = (p->lambda > 0.0f) ? p->lambda : DRIVE_LAM_FLOOR_VS;
-      float sn;
-      float cs;
-
-      drive_sincos(theta, &sn, &cs);
-      o->psi_a = lam * cs;
-      o->psi_b = lam * sn;
-      o->lambda_hat = lam;
-    }
     o->valid = (fabsf(omega) > o->wc);
+  }
+  if ((o != NULL) && (p != NULL))
+  {
+    const float lam = (p->lambda > 0.0f) ? p->lambda : DRIVE_LAM_FLOOR_VS;
+    float sn;
+    float cs;
+
+    drive_sincos(theta, &sn, &cs);
+    o->psi_a = lam * cs;
+    o->psi_b = lam * sn;
+    o->lambda_hat = lam;
   }
 }
 
@@ -144,6 +144,33 @@ static void step_flux(drive_obs_t *o, const drive_params_t *p,
   }
 }
 
+/** The angle `g` of the way from the dual's to the flux model's: round the circle between them, each its own at its end. */
+static float blended(const drive_obs_t *o, float g)
+{
+  float theta;
+
+  if (g <= 0.0f)
+  {
+    theta = o->dual_theta;
+  }
+  else if (g >= 1.0f)
+  {
+    theta = o->flux_only;
+  }
+  else
+  {
+    float sd;
+    float cd;
+    float sf;
+    float cf;
+
+    drive_sincos(o->dual_theta, &sd, &cd);
+    drive_sincos(o->flux_only, &sf, &cf);
+    theta = drive_atan2(((1.0f - g) * sd) + (g * sf), ((1.0f - g) * cd) + (g * cf));
+  }
+  return theta;
+}
+
 void drive_observer_step(drive_obs_t *o, const drive_params_t *p,
                          float va, float vb, float ia, float ib, float ts)
 {
@@ -161,26 +188,7 @@ void drive_observer_step(drive_obs_t *o, const drive_params_t *p,
 
     g = fminf(fmaxf(g, 0.0f), 1.0f);
     o->blend = g;
-
-    if (g <= 0.0f)
-    {
-      o->theta = o->dual_theta;
-    }
-    else if (g >= 1.0f)
-    {
-      o->theta = o->flux_only;
-    }
-    else
-    {
-      float sd;
-      float cd;
-      float sf;
-      float cf;
-
-      drive_sincos(o->dual_theta, &sd, &cd);
-      drive_sincos(o->flux_only, &sf, &cf);
-      o->theta = drive_atan2(((1.0f - g) * sd) + (g * sf), ((1.0f - g) * cd) + (g * cf));
-    }
+    o->theta = blended(o, g);
     o->omega = ((1.0f - g) * o->pll_omega) + (g * o->flux_omega);
     /* Below the leak's own corner neither model has a back-EMF to work with,
        whatever either of them is reporting. */

@@ -44,6 +44,19 @@ ACTIVE_MIN, CLEAR_PERCENTILE = 20, 95
 FRAMES_MIN = 30
 
 
+def _landed_apart(sig, clr_max, lifted, leg):
+    """How far apart the ankles have come at the first landing past the first lift, in legs; inf where there is none."""
+    if not len(lifted):
+        return float('inf')
+    k0 = int(lifted[0])
+    landed = np.flatnonzero(clr_max[k0:] < LANDED * leg)
+    if not len(landed):
+        return float('inf')
+    k_land = k0 + int(landed[0])
+    sep_0 = float(sig['ankleLeft'][0] - sig['ankleRight'][0])
+    return float(abs((sig['ankleLeft'][k_land] - sig['ankleRight'][k_land]) - sep_0) / leg)
+
+
 def _first_step_star(times, joints_places, xi_star):
     """Dimensionless step length (ankle separation / L0) at the very first foot landing."""
     if not joints_places or 'LeftUpLeg' not in joints_places or len(times) < 10:
@@ -54,15 +67,9 @@ def _first_step_star(times, joints_places, xi_star):
     ry = np.asarray(joints_places['RightFoot'], float)[:, 1]
     clr_max = np.maximum(ly - np.min(ly), ry - np.min(ry))
     lifted = np.flatnonzero(clr_max > LIFTED * leg)
-    if len(lifted):
-        k0 = int(lifted[0])
-        landed = np.flatnonzero(clr_max[k0:] < LANDED * leg)
-        if len(landed):
-            k_land = k0 + int(landed[0])
-            sep_0 = float(sig['ankleLeft'][0] - sig['ankleRight'][0])
-            sep_land = float(abs((sig['ankleLeft'][k_land] - sig['ankleRight'][k_land]) - sep_0) / leg)
-            if sep_land < IN_PLACE:
-                return sep_land
+    sep_land = _landed_apart(sig, clr_max, lifted, leg)
+    if sep_land < IN_PLACE:
+        return sep_land
     soft = 2 * max(1, int(rate / normal.SOFT_HZ)) + 1
     w = max(2, int(0.25 * rate))
     candidates = []
@@ -123,9 +130,8 @@ def _violated(metrics, has_joints):
     violations = []
     for name, (lo, hi) in GATE_BOUNDS.items():
         val = metrics.get(name, math.nan)
-        if val != val:
-            if has_joints:
-                violations.append((name, -1.0, lo))
+        if val != val and has_joints:
+            violations.append((name, -1.0, lo))
         elif val < lo or val > hi:
             violations.append((name, val, lo if val < lo else hi))
     return violations
@@ -257,6 +263,18 @@ def evaluate_recording(record_path, ref_path, joints=EVAL_JOINTS, tolerance=MAX_
     return report_and_gate(gvs, gps, tolerance, metrics=metrics, violations=violations)
 
 
+def _metrics_told(metrics):
+    """Each metric of the walk beside the bounds it is held to."""
+    print("-" * 60)
+    for k in ('init_tau', 'first_step_star', 'step_star', 'walk_ratio', 'arm_deg', 'heel_deg',
+              'knee_min_deg', 'lift_asym', 'stall_share'):
+        if k in metrics:
+            lo, hi = GATE_BOUNDS.get(k, (0.0, 0.0))
+            val = metrics[k]
+            v_str = f"{val:.3f}" if val == val else "NaN"
+            print(f"{k:<20} {v_str:<15} [{lo:.2f} .. {hi:.2f}]")
+
+
 def report_and_gate(gvs, gps, tolerance=MAX_TOLERANCE_RAD, metrics=None, violations=None):
     """Print GVS table, aggregate GPS, capture gates, and enforce the CI guillotine gate."""
     print("=" * 60)
@@ -270,28 +288,21 @@ def report_and_gate(gvs, gps, tolerance=MAX_TOLERANCE_RAD, metrics=None, violati
     print(f"{'GAIT PROFILE SCORE':<20} {gps:<15.4f} {math.degrees(gps):<15.2f}")
     print(f"{'MAX TOLERANCE':<20} {tolerance:<15.4f} {math.degrees(tolerance):<15.2f}")
     if metrics:
-        print("-" * 60)
-        for k in ('init_tau', 'first_step_star', 'step_star', 'walk_ratio', 'arm_deg', 'heel_deg',
-                  'knee_min_deg', 'lift_asym', 'stall_share'):
-            if k in metrics:
-                lo, hi = GATE_BOUNDS.get(k, (0.0, 0.0))
-                val = metrics[k]
-                v_str = f"{val:.3f}" if val == val else "NaN"
-                print(f"{k:<20} {v_str:<15} [{lo:.2f} .. {hi:.2f}]")
+        _metrics_told(metrics)
     print("=" * 60)
 
     gate_fails = [v for v in (violations or ()) if v[0] != 'gps_deg']
-    if gps > tolerance or gate_fails:
-        if gps > tolerance:
-            print(f"\n[CI GUILLOTINE TRIPPED] GPS ({math.degrees(gps):.2f} deg) > MAX_TOLERANCE ({math.degrees(tolerance):.2f} deg).")
-        if gate_fails:
-            print("\n[CI GUILLOTINE TRIPPED] INVARIANT GATES BROKEN: "
-                  + ", ".join(f"{n}={v:.2f} (bound {b:.2f})" for n, v, b in gate_fails))
-        print("TERMINATING BUILD WITH STATUS 1.\n")
-        return 1
-    print(f"\n[CI PASSED] GPS ({math.degrees(gps):.2f} deg) <= MAX_TOLERANCE ({math.degrees(tolerance):.2f} deg).")
-    print("KINEMATIC CONVERGENCE CERTIFIED.\n")
-    return 0
+    if not (gps > tolerance or gate_fails):
+        print(f"\n[CI PASSED] GPS ({math.degrees(gps):.2f} deg) <= MAX_TOLERANCE ({math.degrees(tolerance):.2f} deg).")
+        print("KINEMATIC CONVERGENCE CERTIFIED.\n")
+        return 0
+    if gps > tolerance:
+        print(f"\n[CI GUILLOTINE TRIPPED] GPS ({math.degrees(gps):.2f} deg) > MAX_TOLERANCE ({math.degrees(tolerance):.2f} deg).")
+    if gate_fails:
+        print("\n[CI GUILLOTINE TRIPPED] INVARIANT GATES BROKEN: "
+              + ", ".join(f"{n}={v:.2f} (bound {b:.2f})" for n, v, b in gate_fails))
+    print("TERMINATING BUILD WITH STATUS 1.\n")
+    return 1
 
 
 DEFAULT_MOCAP = r"C:\sources\Projects\electronics\Mocaps\02-walkforward.fbx"

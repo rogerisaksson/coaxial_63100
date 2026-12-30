@@ -36,10 +36,10 @@ def twist_with_rise(g, gym, tw, has_say=False):
         g['active_entry'] = g.pop('_post_stunt', 'stand')
     still_start = not g.get('_twist_active') or sprung.doing(g) in ('rest', 'stand', 'brake', 'init_walk')
     se2.heard_twist(g, gym, tw, has_say, heard_say)
-    if still_start and g.get('_twist_active'):
-        gov = cocoon.governed(g, g['governed'])
-        if gov != g['governed']:
-            g['governed'], g['twist'] = gov, tuple(touch.against(g, gov))
+    active = still_start and g.get('_twist_active')
+    gov = cocoon.governed(g, g['governed']) if active else None
+    if active and gov != g['governed']:
+        g['governed'], g['twist'] = gov, tuple(touch.against(g, gov))
     if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not cocoon.clear_of_rise(g):
         g['_post_stunt'], g['active_entry'] = g['active_entry'], rise_ae
 
@@ -432,15 +432,17 @@ def slowed(g):
     pending = braking.of(g).slows
     if pending is None:
         return
-    if _going(g) > pending[2]:
-        if pending[0][0] == 'walk':
-            _run_braked(g, _heard(g, pending[0]))
-    else:
-        g[braking.KEY] = braking.of(g)._replace(slows=None)
-        h = _heard(g, pending[0])
-        if pending[0][0] in TURN_GAITS[:2] + ('walk',) and h.doing == 'brake':
-            return _splice_fwd(g, None, h)
-        sprung.said(g, *pending[0], at=g['t'] + TICK_S, reset=pending[1])
+    going = _going(g) > pending[2]
+    if going and pending[0][0] == 'walk':
+        _run_braked(g, _heard(g, pending[0]))
+    if going:
+        return None
+    g[braking.KEY] = braking.of(g)._replace(slows=None)
+    h = _heard(g, pending[0])
+    if pending[0][0] in TURN_GAITS[:2] + ('walk',) and h.doing == 'brake':
+        return _splice_fwd(g, None, h)
+    sprung.said(g, *pending[0], at=g['t'] + TICK_S, reset=pending[1])
+    return None
 
 
 def halted(g, gym):
@@ -453,10 +455,11 @@ def halted(g, gym):
     leap = _mods()[0]
     spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
     borne = min(float(g['loads'][0]), float(g['loads'][1])) > leap.TOUCH_N
-    if (spd < HALT_M_S and borne) or g['t'] >= at[1]:
-        g[braking.KEY] = braking.Brake(slows=brake.slows)
-        by = {e[0]: e for e in gym}
-        gait_rows.cut(g, g['t'] + TICK_S)
-        sprung.said(g, *by['stand'], at=g['t'] + TICK_S, reset=True)
-        if after is not None:
-            start_mode(g, by, after[0], at=g['t'] + TICK_S + after[1])
+    if not ((spd < HALT_M_S and borne) or g['t'] >= at[1]):
+        return
+    g[braking.KEY] = braking.Brake(slows=brake.slows)
+    by = {e[0]: e for e in gym}
+    gait_rows.cut(g, g['t'] + TICK_S)
+    sprung.said(g, *by['stand'], at=g['t'] + TICK_S, reset=True)
+    if after is not None:
+        start_mode(g, by, after[0], at=g['t'] + TICK_S + after[1])

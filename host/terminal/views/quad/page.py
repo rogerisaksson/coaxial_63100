@@ -113,12 +113,13 @@ def _craft_flight(craft, flown_mod, labels, args):
     """Return local `Flying` or remote TCP+UDP `FuStaClient` adapter when `--fusta` points off-host."""
     fusta_target = getattr(args, 'fusta', None)
     spec = flying.flight_spec(craft.__name__, flown_mod.__name__, len(labels), args)
-    if fusta_target:
-        from machine.process import fusta_net
-        if not fusta_net.is_local(fusta_target):
-            cli = fusta_net.FuStaClient(fusta_target, spec={'craft': craft.__name__, 'flown': flown_mod.__name__},
-                                        spawn_local=False)
-            return _RemoteFlight(cli)
+    if not fusta_target:
+        return _worlds.take(craft.__name__.rpartition('.')[2], spec) or flying.made_flight(spec)
+    from machine.process import fusta_net
+    if not fusta_net.is_local(fusta_target):
+        cli = fusta_net.FuStaClient(fusta_target, spec={'craft': craft.__name__, 'flown': flown_mod.__name__},
+                                    spawn_local=False)
+        return _RemoteFlight(cli)
     return _worlds.take(craft.__name__.rpartition('.')[2], spec) or flying.made_flight(spec)
 
 
@@ -350,11 +351,12 @@ class CraftPage:
     def _cut(self, shown):
         """The screen's trails cleared and its sync lost where the state `shown` is past a cut from the last."""
         cut = (shown['epoch'], shown['lined'])
-        if self.held.get('shown_cut') != cut:
-            if self.held.get('shown_cut') is not None:
-                chrome.crt_fx.trigger_sync(burn=True, hsync=False)
-            self.held['shown_cut'] = cut
-            _reset_view_fx()
+        if self.held.get('shown_cut') == cut:
+            return
+        if self.held.get('shown_cut') is not None:
+            chrome.crt_fx.trigger_sync(burn=True, hsync=False)
+        self.held['shown_cut'] = cut
+        _reset_view_fx()
 
     def _traced(self, until):
         """The trace's rows up to the time `until`."""

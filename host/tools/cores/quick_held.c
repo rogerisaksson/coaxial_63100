@@ -12,6 +12,46 @@
 
 /* ---- quick_shielded: fast path for schema.shielded ---------------------------------- */
 
+/* The weights `h` of the `nw` pairs `idx`, an array of their own: NULL on an error. */
+static PyObject *weights_at(npy_intp nw, const double *h, const npy_intp *idx)
+{
+  PyObject *hw_arr = PyArray_SimpleNew(1, &nw, NPY_DOUBLE);
+
+  if (hw_arr != NULL)
+  {
+    double *hwo = quick_arr_f64(quick_as_arr(hw_arr));
+
+    for (npy_intp k = 0; k < nw; k++)
+    {
+      hwo[k] = h[idx[k]];
+    }
+  }
+  return hw_arr;
+}
+
+/* The pairs' weights of the part's two arrays `res`, none of them shielded: `miss` where one is or an array is not as
+   traced. */
+static PyObject *shielded_read(PyObject *res, npy_intp nd_pair, const double **posture, PyObject *const *args,
+                               npy_intp nw, const npy_intp *idx, PyObject *miss)
+{
+  const double *h = quick_cf64_at(PyTuple_GET_ITEM(res, 0), nd_pair);
+  const double *sh = quick_cf64_at(PyTuple_GET_ITEM(res, 1), nd_pair);
+  bool          clear = false;
+
+  *posture = quick_cf64_at(args[5], 1);
+  if ((h != NULL) && (sh != NULL) && (*posture != NULL))
+  {
+    npy_intp k = 0;
+
+    while ((k < nw) && !(sh[idx[k]] > 0.0))
+    {
+      k++;
+    }
+    clear = k == nw;
+  }
+  return clear ? weights_at(nw, h, idx) : miss;
+}
+
 /* The shield part's results `res` at the `nw` pairs `idx` under their thresholds: its weights `h` there in a new
  * array where none of them is shielded (`sh`), `*posture` read again after its Python. The array, `miss` (args[10],
  * not taken) where one is not as traced, NULL on an error. */
@@ -22,34 +62,23 @@ static PyObject *shielded_h(PyObject *const *args, PyObject *res, const npy_intp
 
   if (PyTuple_Check(res) && (PyTuple_GET_SIZE(res) == 2))
   {
-    const double *h = quick_cf64_at(PyTuple_GET_ITEM(res, 0), nd_pair);
-    const double *sh = quick_cf64_at(PyTuple_GET_ITEM(res, 1), nd_pair);
-    bool          clear = false;
+    hw_arr = shielded_read(res, nd_pair, posture, args, nw, idx, hw_arr);
+  }
+  return hw_arr;
+}
 
-    *posture = quick_cf64_at(args[5], 1);
-    if ((h != NULL) && (sh != NULL) && (*posture != NULL))
-    {
-      npy_intp k = 0;
+/* The shield's part called for the weights of the pairs `idx`: NULL on an error. */
+static PyObject *weights_asked(PyObject *const *args, const npy_intp *idx, npy_intp nw, npy_intp nd_pair,
+                               const double **posture)
+{
+  PyObject *hw_arr = NULL;
+  PyObject *res = PyObject_CallFunctionObjArgs(args[9], args[0], args[1], args[2], args[3], args[4], args[5],
+                                               args[6], args[7], NULL);
 
-      while ((k < nw) && !(sh[idx[k]] > 0.0))
-      {
-        k++;
-      }
-      clear = k == nw;
-    }
-    if (clear)
-    {
-      hw_arr = PyArray_SimpleNew(1, &nw, NPY_DOUBLE);
-      if (hw_arr != NULL)
-      {
-        double *hwo = quick_arr_f64(quick_as_arr(hw_arr));
-
-        for (npy_intp k = 0; k < nw; k++)
-        {
-          hwo[k] = h[idx[k]];
-        }
-      }
-    }
+  if (res != NULL)
+  {
+    hw_arr = shielded_h(args, res, idx, nw, nd_pair, posture);
+    Py_DECREF(res);
   }
   return hw_arr;
 }
@@ -63,14 +92,7 @@ static PyObject *shielded_weights(PyObject *const *args, const npy_intp *idx, np
 
   if (nw > 0)
   {
-    PyObject *res = PyObject_CallFunctionObjArgs(args[9], args[0], args[1], args[2], args[3], args[4], args[5],
-                                                 args[6], args[7], NULL);
-
-    if (res != NULL)
-    {
-      hw_arr = shielded_h(args, res, idx, nw, nd_pair, posture);
-      Py_DECREF(res);
-    }
+    hw_arr = weights_asked(args, idx, nw, nd_pair, posture);
   }
   else
   {
@@ -93,42 +115,30 @@ static PyObject *shielded_made(PyObject *const *args, const double *posture, con
   PyObject *info = (held_list != NULL) ? PyDict_New() : NULL;
   PyObject *pair = (info != NULL) ? PyTuple_New(2) : NULL;
 
-  if (pair != NULL)
-  {
-    bool bad;
+  bool ok = pair != NULL;
 
-    if (nw > 0)
-    {
-      (void)memcpy(PyArray_DATA(quick_as_arr(which_arr)), idx, (size_t)nw * sizeof(npy_intp));
-    }
-    bad = (PyDict_SetItem(info, quick_lk[LK_D], args[0]) < 0) || (PyDict_SetItem(info, quick_lk[LK_H], hw_arr) < 0)
-          || (PyDict_SetItem(info, quick_lk[LK_WHICH], which_arr) < 0)
-          || (PyDict_SetItem(info, quick_lk[LK_SPILL], spill_arr) < 0)
-          || (PyDict_SetItem(info, quick_lk[LK_HELD], held_list) < 0);
-    Py_DECREF(hw_arr);
-    Py_DECREF(which_arr);
-    Py_DECREF(spill_arr);
-    Py_DECREF(held_list);
-    if (bad)
-    {
-      Py_DECREF(post_out);
-      Py_DECREF(info);
-      Py_CLEAR(pair);
-    }
-    else
-    {
-      PyTuple_SET_ITEM(pair, 0, post_out);
-      PyTuple_SET_ITEM(pair, 1, info);
-    }
+  if (ok && (nw > 0))
+  {
+    (void)memcpy(PyArray_DATA(quick_as_arr(which_arr)), idx, (size_t)nw * sizeof(npy_intp));
+  }
+  ok = ok && (PyDict_SetItem(info, quick_lk[LK_D], args[0]) >= 0) && (PyDict_SetItem(info, quick_lk[LK_H], hw_arr) >= 0)
+       && (PyDict_SetItem(info, quick_lk[LK_WHICH], which_arr) >= 0)
+       && (PyDict_SetItem(info, quick_lk[LK_SPILL], spill_arr) >= 0)
+       && (PyDict_SetItem(info, quick_lk[LK_HELD], held_list) >= 0);
+  Py_XDECREF(hw_arr);
+  Py_XDECREF(which_arr);
+  Py_XDECREF(spill_arr);
+  Py_XDECREF(held_list);
+  if (ok)
+  {
+    PyTuple_SET_ITEM(pair, 0, post_out);
+    PyTuple_SET_ITEM(pair, 1, info);
   }
   else
   {
-    Py_XDECREF(hw_arr);
     Py_XDECREF(post_out);
-    Py_XDECREF(which_arr);
-    Py_XDECREF(spill_arr);
-    Py_XDECREF(held_list);
     Py_XDECREF(info);
+    Py_CLEAR(pair);
   }
   return pair;
 }
@@ -149,6 +159,26 @@ static npy_intp shielded_pairs(const double *d, const double *thresh, npy_intp n
   return nw;
 }
 
+/* The shield's answer on `nd_pair` distances: `miss` where an array is not as traced, NULL on an error. */
+static PyObject *shielded_pairs_told(const double *d, const double *thresh, npy_intp nd_pair, PyObject *const *args,
+                                     const double *posture)
+{
+  PyObject       *ret = NULL;
+  npy_intp       idx[128];
+  const npy_intp nw = shielded_pairs(d, thresh, nd_pair, idx);
+  PyObject      *hw_arr = shielded_weights(args, idx, nw, nd_pair, &posture);
+
+  if (hw_arr == args[10])
+  {
+    ret = Py_NewRef(hw_arr);
+  }
+  else
+  {
+    ret = (hw_arr != NULL) ? shielded_made(args, posture, idx, nw, hw_arr) : NULL;
+  }
+  return ret;
+}
+
 /* schema.shielded's call: the pairs its distances `d` put under their thresholds, their weights, its answer. The answer,
  * `miss` (args[10]) where an array is not as traced, NULL on an error. */
 static PyObject *shielded_called(PyObject *const *args)
@@ -163,18 +193,7 @@ static PyObject *shielded_called(PyObject *const *args)
 
   if ((nd_pair >= 0) && (nd_pair <= 128) && (PyArray_SIZE(quick_as_arr(args[8])) == nd_pair))
   {
-    npy_intp       idx[128];
-    const npy_intp nw = shielded_pairs(d, thresh, nd_pair, idx);
-    PyObject      *hw_arr = shielded_weights(args, idx, nw, nd_pair, &posture);
-
-    if (hw_arr == args[10])
-    {
-      ret = Py_NewRef(hw_arr);
-    }
-    else
-    {
-      ret = (hw_arr != NULL) ? shielded_made(args, posture, idx, nw, hw_arr) : NULL;
-    }
+    ret = shielded_pairs_told(d, thresh, nd_pair, args, posture);
   }
   else
   {
@@ -218,11 +237,26 @@ typedef struct
   double       *buf;
 } held_t;
 
+/* The hits a scan keeps at the most. */
+#define HITS_MOST 64
+
+/* The forces of the contacts `c0` to `c1`, summed in their order. */
+static double forces_sum(const double *obs_f, npy_int32 c0, npy_int32 c1)
+{
+  double s = 0.0;
+
+  for (npy_int32 c = c0; c < c1; c++)
+  {
+    s += obs_f[c];
+  }
+  return s;
+}
+
 /* The observer's bearing scan of plan `plan_a` (point, row, first, past a row): a point whose row `h->lat` holds and
  * whose forces `h->obs_f` sum above none into `hits`, 64 at most. False where a row is out of its arrays, `nlat`, `nf`
  * and `npts_obs` long, or the hits overflow. */
 static bool held_hits(PyArrayObject *plan_a, const held_t *h, npy_intp nlat, npy_intp nf, npy_intp npts_obs,
-                      npy_intp hits[64], npy_intp *nhits)
+                      npy_intp hits[HITS_MOST], npy_intp *nhits)
 {
   const double    *lat = h->lat;
   const double    *obs_f = h->obs_f;
@@ -238,23 +272,14 @@ static bool held_hits(PyArrayObject *plan_a, const held_t *h, npy_intp nlat, npy
     const npy_int32 c1 = plan[(4 * j) + 3];
 
     ok = (r >= 0) && (r < nlat) && (c0 >= 0) && (c1 <= nf) && (p >= 0) && (p < npts_obs);
-    if (ok && (lat[r] > 0.5))
-    {
-      double s = 0.0;
 
-      for (npy_int32 c = c0; c < c1; c++)
-      {
-        s += obs_f[c];
-      }
-      if (s > 0.0)
-      {
-        ok = *nhits < 64;
-        if (ok)
-        {
-          hits[*nhits] = p;
-          (*nhits)++;
-        }
-      }
+    const bool hit = ok && (lat[r] > 0.5) && (forces_sum(obs_f, c0, c1) > 0.0);
+
+    ok = ok && (!hit || (*nhits < HITS_MOST));
+    if (hit && ok)
+    {
+      hits[*nhits] = p;
+      (*nhits)++;
     }
   }
   return ok;
@@ -273,6 +298,41 @@ static bool held_shaped(PyObject *const *args)
          && (PyArray_DIM(ab, 0) == (PyArray_DIM(a0, 0) + PyArray_DIM(a1, 0)));
 }
 
+/* The doubles of the two feet's points, of the one kept alone: none of a foot let go. */
+typedef struct
+{
+  npy_intp w0;
+  npy_intp w1;
+} feet_t;
+
+/* The feet kept, then the points hit, into the array `pts`. */
+static void points_laid(PyObject *pts, const held_t *h, const feet_t *kept, const npy_intp *hits, npy_intp nhits)
+{
+  double  *dst = quick_arr_f64(quick_as_arr(pts));
+  npy_intp at = kept->w0 + kept->w1;
+
+  (void)memcpy(dst, h->f0, (size_t)kept->w0 * sizeof(double));
+  (void)memcpy(&dst[kept->w0], h->f1, (size_t)kept->w1 * sizeof(double));
+  for (npy_intp j = 0; j < nhits; j++)
+  {
+    (void)memcpy(&dst[at], &h->obs_pts[3 * hits[j]], 3U * sizeof(double));
+    at += 3;
+  }
+}
+
+/* The feet kept and the points hit, an array of their own: NULL on an error. */
+static PyObject *points_hit(const held_t *h, const feet_t *kept, const npy_intp *hits, npy_intp nhits)
+{
+  npy_intp dims[2] = {((kept->w0 + kept->w1) / 3) + nhits, 3};
+  PyObject *pts = PyArray_SimpleNew(2, dims, NPY_DOUBLE);
+
+  if (pts != NULL)
+  {
+    points_laid(pts, h, kept, hits, nhits);
+  }
+  return pts;
+}
+
 /* The held points with the scan's `nhits` hits: the feet kept (`k0` the first's `n0`, `k1` the second's `n1`), then
  * the points hit - in the buffer (args[10]) where both feet are kept and none was hit. A new reference, NULL on an
  * error. */
@@ -283,49 +343,46 @@ static PyObject *held_points(PyObject *const *args, const held_t *h, bool k0, bo
   const npy_intp n1 = PyArray_DIM(quick_as_arr(args[9]), 0);
   const npy_intp w0 = 3 * n0;
   const npy_intp w1 = 3 * n1;
+  const feet_t   kept = {k0 ? w0 : 0, k1 ? w1 : 0};
   PyObject      *pts = NULL;
 
-  if (nhits == 0)
+  if (nhits != 0)
   {
-    if (k0 && k1)
-    {
-      (void)memcpy(h->buf, h->f0, (size_t)w0 * sizeof(double));
-      (void)memcpy(&h->buf[w0], h->f1, (size_t)w1 * sizeof(double));
-      pts = Py_NewRef(args[10]);
-    }
-    else
-    {
-      pts = k0 ? quick_f64_copy2(h->f0, n0, 3) : (k1 ? quick_f64_copy2(h->f1, n1, 3) : quick_f64_copy2(h->f0, 0, 3));
-    }
+    pts = points_hit(h, &kept, hits, nhits);
+  }
+  else if (k0 && k1)
+  {
+    (void)memcpy(h->buf, h->f0, (size_t)w0 * sizeof(double));
+    (void)memcpy(&h->buf[w0], h->f1, (size_t)w1 * sizeof(double));
+    pts = Py_NewRef(args[10]);
   }
   else
   {
-    npy_intp dims[2] = {(k0 ? n0 : 0) + (k1 ? n1 : 0) + nhits, 3};
-
-    pts = PyArray_SimpleNew(2, dims, NPY_DOUBLE);
-    if (pts != NULL)
-    {
-      double  *dst = quick_arr_f64(quick_as_arr(pts));
-      npy_intp at = 0;
-
-      if (k0)
-      {
-        (void)memcpy(dst, h->f0, (size_t)w0 * sizeof(double));
-        at = w0;
-      }
-      if (k1)
-      {
-        (void)memcpy(&dst[at], h->f1, (size_t)w1 * sizeof(double));
-        at += w1;
-      }
-      for (npy_intp j = 0; j < nhits; j++)
-      {
-        (void)memcpy(&dst[at], &h->obs_pts[3 * hits[j]], 3U * sizeof(double));
-        at += 3;
-      }
-    }
+    pts = k0 ? quick_f64_copy2(h->f0, n0, 3) : (k1 ? quick_f64_copy2(h->f1, n1, 3) : quick_f64_copy2(h->f0, 0, 3));
   }
   return pts;
+}
+
+/* (points, rest), `pts` taken: NULL, it let go, on an error. */
+static PyObject *held_told(bool b0, bool b1, const held_t *h, double i1, double i0, PyObject *pts)
+{
+  const double u = ((b0 || b1) ? 1.0 : 0.0) * h->unfelt;
+  const double im = (i1 > i0) ? i1 : i0;
+  const double rest = (1.0 - h->strides) * ((im > u) ? im : u);
+  PyObject    *r = PyFloat_FromDouble(rest);
+  PyObject *pair = (r != NULL) ? PyTuple_New(2) : NULL;
+
+  if (pair != NULL)
+  {
+    PyTuple_SET_ITEM(pair, 0, pts);
+    PyTuple_SET_ITEM(pair, 1, r);
+  }
+  else
+  {
+    Py_DECREF(pts);
+    Py_XDECREF(r);
+  }
+  return pair;
 }
 
 /* The held points and the rest the strides leave: (points, rest), NULL on an error. */
@@ -343,22 +400,7 @@ static PyObject *held_made(PyObject *const *args, const held_t *h, const npy_int
 
   if (pts != NULL)
   {
-    const double u = ((b0 || b1) ? 1.0 : 0.0) * h->unfelt;
-    const double im = (i1 > i0) ? i1 : i0;
-    const double rest = (1.0 - h->strides) * ((im > u) ? im : u);
-    PyObject    *r = PyFloat_FromDouble(rest);
-
-    pair = (r != NULL) ? PyTuple_New(2) : NULL;
-    if (pair != NULL)
-    {
-      PyTuple_SET_ITEM(pair, 0, pts);
-      PyTuple_SET_ITEM(pair, 1, r);
-    }
-    else
-    {
-      Py_DECREF(pts);
-      Py_XDECREF(r);
-    }
+    pair = held_told(b0, b1, h, i1, i0, pts);
   }
   return pair;
 }
@@ -383,6 +425,38 @@ static PyObject *held_scanned(PyObject *const *args, const held_t *h)
   return (ok && held_shaped(args)) ? held_made(args, h, hits, nhits) : Py_NewRef(args[13]);
 }
 
+/* The held points by the arguments: args[13] where one is not as traced, NULL on an error. */
+static PyObject *held_called(PyObject *const *args)
+{
+  PyObject *ret = NULL;
+  held_t h;
+  int    ok = 1;
+
+  h.l0 = quick_float(args[0], &ok);
+  h.l1 = quick_float(args[1], &ok);
+  h.touch_n = quick_float(args[2], &ok);
+  h.iota = quick_cf64_at(args[3], 2);
+  h.lat = quick_cf64_at(args[4], 1);
+  h.obs_f = quick_cf64_at(args[6], 1);
+  h.obs_pts = quick_cf64_at(args[7], 3);
+  h.f0 = quick_cf64_at(args[8], 12);
+  h.f1 = quick_cf64_at(args[9], 12);
+  h.buf = quick_wf64_at(args[10], 24);
+  h.strides = quick_float(args[11], &ok);
+  h.unfelt = quick_float(args[12], &ok);
+  if ((ok != 0) && (h.iota != NULL) && (h.lat != NULL) && (h.obs_f != NULL) && (h.obs_pts != NULL)
+      && (h.f0 != NULL) && (h.f1 != NULL) && (h.buf != NULL) && PyArray_Check(args[5]))
+  {
+    ret = held_scanned(args, &h);
+  }
+  else
+  {
+    PyErr_Clear();
+    ret = Py_NewRef(args[13]);
+  }
+  return ret;
+}
+
 PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *ret = NULL;
@@ -390,31 +464,7 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == HELD_ARGS)
   {
-    held_t h;
-    int    ok = 1;
-
-    h.l0 = quick_float(args[0], &ok);
-    h.l1 = quick_float(args[1], &ok);
-    h.touch_n = quick_float(args[2], &ok);
-    h.iota = quick_cf64_at(args[3], 2);
-    h.lat = quick_cf64_at(args[4], 1);
-    h.obs_f = quick_cf64_at(args[6], 1);
-    h.obs_pts = quick_cf64_at(args[7], 3);
-    h.f0 = quick_cf64_at(args[8], 12);
-    h.f1 = quick_cf64_at(args[9], 12);
-    h.buf = quick_wf64_at(args[10], 24);
-    h.strides = quick_float(args[11], &ok);
-    h.unfelt = quick_float(args[12], &ok);
-    if ((ok != 0) && (h.iota != NULL) && (h.lat != NULL) && (h.obs_f != NULL) && (h.obs_pts != NULL)
-        && (h.f0 != NULL) && (h.f1 != NULL) && (h.buf != NULL) && PyArray_Check(args[5]))
-    {
-      ret = held_scanned(args, &h);
-    }
-    else
-    {
-      PyErr_Clear();
-      ret = Py_NewRef(args[13]);
-    }
+    ret = held_called(args);
   }
   else
   {

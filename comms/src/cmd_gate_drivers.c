@@ -92,6 +92,26 @@ static cmd_status_t h_gate_drivers_state(wr_t *out)
   return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
 }
 
+/** The master output laid `on` or off: NULL, or the reason. */
+static const char *pwm_laid(bool on)
+{
+  const char *refusal = NULL;
+
+  if (on)
+  {
+    refusal = Board_PwmEnable()
+                ? NULL
+                : "the gate drivers would not enable - a latched break outranks "
+                  "the request, and clearing it does not help while nFAULT "
+                  "is low; bypass the break for bench work";
+  }
+  else
+  {
+    Board_PwmDisable();
+  }
+  return refusal;
+}
+
 /** op 1 - master output enable. Enabling always arms at zero duty. */
 static cmd_status_t h_gate_drivers_pwm(rd_t *in, wr_t *out)
 {
@@ -100,22 +120,7 @@ static cmd_status_t h_gate_drivers_pwm(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    const char *refusal = NULL;
-
-    if (on != 0U)
-    {
-      refusal = Board_PwmEnable()
-                  ? NULL
-                  : "the gate drivers would not enable - a latched break outranks "
-                    "the request, and clearing it does not help while nFAULT "
-                    "is low; bypass the break for bench work";
-    }
-    else
-    {
-      Board_PwmDisable();
-    }
-
-    wr_took(out, refusal);
+    wr_took(out, pwm_laid(on != 0U));
     st = CMD_OK;
   }
   return st;
@@ -242,18 +247,7 @@ static cmd_status_t h_gate_drivers_sync(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    const char *refusal = NULL;
-
-    if (on != 0U)
-    {
-      refusal = Board_SyncArm();
-    }
-    else
-    {
-      refusal = Board_SyncDisarm();
-    }
-
-    wr_took(out, refusal);
+    wr_took(out, (on != 0U) ? Board_SyncArm() : Board_SyncDisarm());
     st = CMD_OK;
   }
   return st;
@@ -303,6 +297,28 @@ static cmd_status_t h_gate_drivers_clear(wr_t *out)
   return CMD_OK;
 }
 
+/** The dead time and its skew laid, both or neither: NULL, or the reason and the ones before them back. */
+static const char *deadtime_laid(uint32_t ns, int8_t skew)
+{
+  const uint32_t prev_ns = Board_PwmDeadTimeNs();
+  const int8_t prev_skew = Board_PwmDeadTimeSkew();
+
+  /* Skew to zero first: the new dead time is checked against the skew that
+     will be in force, not the one being replaced. */
+  (void)Board_PwmSetDeadTimeSkew(0);
+
+  const char *refusal = Board_PwmSetDeadTime(ns);
+
+  refusal = (refusal == NULL) ? Board_PwmSetDeadTimeSkew(skew) : refusal;
+  if (refusal != NULL)
+  {
+    (void)Board_PwmSetDeadTimeSkew(0);
+    (void)Board_PwmSetDeadTime(prev_ns);
+    (void)Board_PwmSetDeadTimeSkew(prev_skew);
+  }
+  return refusal;
+}
+
 /** op 9 - the dead time, in nanoseconds, and its skew in DTG counts. */
 static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
 {
@@ -312,27 +328,7 @@ static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    const uint32_t prev_ns = Board_PwmDeadTimeNs();
-    const int8_t prev_skew = Board_PwmDeadTimeSkew();
-
-    /* Skew to zero first: the new dead time is checked against the skew that
-       will be in force, not the one being replaced. */
-    (void)Board_PwmSetDeadTimeSkew(0);
-
-    const char *refusal = Board_PwmSetDeadTime(ns);
-
-    if (refusal == NULL)
-    {
-      refusal = Board_PwmSetDeadTimeSkew(skew);
-    }
-    if (refusal != NULL)
-    {
-      (void)Board_PwmSetDeadTimeSkew(0);
-      (void)Board_PwmSetDeadTime(prev_ns);
-      (void)Board_PwmSetDeadTimeSkew(prev_skew);
-    }
-
-    wr_took(out, refusal);
+    wr_took(out, deadtime_laid(ns, skew));
     wr_u32(out, Board_PwmDeadTimeNs());
     wr_i8(out, Board_PwmDeadTimeSkew());
     wr_u8(out, Board_PwmDeadTimeFloor());

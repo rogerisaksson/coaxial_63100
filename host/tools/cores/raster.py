@@ -13,15 +13,19 @@ SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster.c')
 CELLS_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_cells.c')
 FOLD_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fold.c')
 STROKES_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_strokes.c')
+GROUND_STEP_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_ground_step.c')
 GROUND_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_ground.c')
 BOARD_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_board.c')
+SHADE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_shade.c')
 GLOW_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_glow.c')
 DRAW_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_draw.c')
+DRAW_CELLS_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_draw_cells.c')
 WIN_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_win.c')
 INST_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_inst.c')
 DIAL_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_dial.c')
 THERMAL_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_thermal.c')
 FSAA_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa.c')
+FSAA_SCAN_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa_scan.c')
 FSAA_SHADE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa_shade.c')
 RIM_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_rim.c')
 CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_crt.c')
@@ -33,10 +37,11 @@ UNDER_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_
 TTY_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_tty.c')
 PROP_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_prop.c')
 AIR_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_air.c')
-SOURCES = [SOURCE, CELLS_SOURCE, FOLD_SOURCE, STROKES_SOURCE, GROUND_SOURCE, BOARD_SOURCE, GLOW_SOURCE,
-           DRAW_SOURCE, WIN_SOURCE, INST_SOURCE, DIAL_SOURCE, THERMAL_SOURCE, FSAA_SOURCE, FSAA_SHADE_SOURCE,
-           RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE, RETRO_SCOPES_SOURCE, DRAPE_SOURCE, CLOTH_SOURCE, UNDER_SOURCE,
-           TTY_SOURCE, PROP_SOURCE, AIR_SOURCE]
+SOURCES = [SOURCE, CELLS_SOURCE, FOLD_SOURCE, STROKES_SOURCE, GROUND_STEP_SOURCE, GROUND_SOURCE, BOARD_SOURCE,
+           SHADE_SOURCE, GLOW_SOURCE, DRAW_SOURCE, DRAW_CELLS_SOURCE, WIN_SOURCE, INST_SOURCE, DIAL_SOURCE,
+           THERMAL_SOURCE, FSAA_SOURCE, FSAA_SCAN_SOURCE, FSAA_SHADE_SOURCE, RIM_SOURCE, CRT_SOURCE,
+           RETRO_SOURCE, RETRO_SCOPES_SOURCE, DRAPE_SOURCE, CLOTH_SOURCE, UNDER_SOURCE, TTY_SOURCE, PROP_SOURCE,
+           AIR_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
@@ -59,13 +64,18 @@ def deferred():
             DEFER[0] = max(0, DEFER[0] - 1)
 
 
+def deferring():
+    """Whether a warmup holds the callers off the compiler (`deferred`)."""
+    with DEFER_LOCK:
+        return DEFER[0] > 0
+
+
 def ready():
     """Return loaded `raster` CDLL without blocking the UI thread if warmup is compiling it."""
     if library.cache_info().currsize > 0:
         return library()
-    with DEFER_LOCK:
-        deferring = DEFER[0] > 0
-    if deferring and not build.is_built(SOURCES, [], 'raster', FLAGS):
+
+    if deferring() and not build.is_built(SOURCES, [], 'raster', FLAGS):
         return None
     return library()
 
@@ -84,10 +94,11 @@ def kept(attr: str, of: tuple, laid):
     cache = _tls_dict(attr)
     key = tuple(map(id, of))
     hit = cache.get(key)
-    if hit is None:
-        if len(cache) >= SCRATCH_SLOTS * 2:
-            cache.clear()
-        hit = cache[key] = (of, laid())
+    if hit is not None:
+        return hit[1]
+    if len(cache) >= SCRATCH_SLOTS * 2:
+        cache.clear()
+    hit = cache[key] = (of, laid())
     return hit[1]
 
 
@@ -224,14 +235,15 @@ def project(points, m, cam, centre):
     sx = np.empty(n, dtype=np.float64)
     sy = np.empty(n, dtype=np.float64)
     w = np.empty(n, dtype=np.float64)
-    if n > 0:
-        m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
-        ctr = np.ascontiguousarray(centre, dtype=np.float64).ravel()
-        if len(m9) < 9 or len(ctr) < 3 or pts.size < n * 3:
-            return None
-        lib.rs_project(n, pts.ctypes.data, m9.ctypes.data, ctr.ctypes.data,
-                       float(cam['distance']), float(cam['scale']), float(cam['cx']), float(cam['cy']),
-                       float(cam.get('aspect', 0.5)), sx.ctypes.data, sy.ctypes.data, w.ctypes.data)
+    if not n > 0:
+        return sx, sy, w
+    m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
+    ctr = np.ascontiguousarray(centre, dtype=np.float64).ravel()
+    if len(m9) < 9 or len(ctr) < 3 or pts.size < n * 3:
+        return None
+    lib.rs_project(n, pts.ctypes.data, m9.ctypes.data, ctr.ctypes.data,
+                   float(cam['distance']), float(cam['scale']), float(cam['cx']), float(cam['cy']),
+                   float(cam.get('aspect', 0.5)), sx.ctypes.data, sy.ctypes.data, w.ctypes.data)
     return sx, sy, w
 
 
@@ -326,12 +338,14 @@ def fold(depth, top, sun, width: int, height: int):
     out_s = np.empty(ncells, dtype=np.uint8)
     out_cov = np.empty(ncells, dtype=np.float64)
     out_r = np.empty(ncells, dtype=np.uint8)
-    if ncells > 0:
-        if d_c.size < ncells * 8 or t_c.size < ncells * 8 or s_c.size < ncells * 8:
-            return None
-        lib.rs_fold(d_c.ctypes.data, t_c.ctypes.data, s_c.ctypes.data, int(width), int(height),
-                    out_d.ctypes.data, out_t.ctypes.data, out_s.ctypes.data,
-                    out_cov.ctypes.data, out_r.ctypes.data)
+    if not ncells > 0:
+        return (out_d.tolist(), bytearray(out_t.tobytes()), bytearray(out_s.tobytes()),
+                out_cov.tolist(), bytearray(out_r.tobytes()))
+    if d_c.size < ncells * 8 or t_c.size < ncells * 8 or s_c.size < ncells * 8:
+        return None
+    lib.rs_fold(d_c.ctypes.data, t_c.ctypes.data, s_c.ctypes.data, int(width), int(height),
+                out_d.ctypes.data, out_t.ctypes.data, out_s.ctypes.data,
+                out_cov.ctypes.data, out_r.ctypes.data)
     return (out_d.tolist(), bytearray(out_t.tobytes()), bytearray(out_s.tobytes()),
             out_cov.tolist(), bytearray(out_r.tobytes()))
 

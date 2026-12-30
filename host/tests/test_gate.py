@@ -32,13 +32,13 @@ def _harnessed(s):
     from machine.senses import edge
     from machine.law import motion
     from machine.process import sprung
-    from machine.identify import wear
+    from machine.identify import wear_told
     got = {k: [] for k in ('felt', 'read', 'law', 'drives', 'world', 'things', 'wear', 'heard')}
     def copied(v):   # this pass's: arrays copied in its tuples, lists and dicts too (the robot's turns are a compiled block's)
         return (v.copy() if isinstance(v, np.ndarray) else {k: copied(x) for k, x in v.items()} if isinstance(v, dict)
                 else type(v)(copied(x) for x in v) if isinstance(v, (tuple, list)) else v)
     was = {(edge, 'felt'): edge.felt, (edge, 'contacted'): edge.contacted, (motion, 'control'): motion.control,
-           (motion, 'drives'): motion.drives, (sprung, 'looked'): sprung.looked, (wear, 'told'): wear.told,
+           (motion, 'drives'): motion.drives, (sprung, 'looked'): sprung.looked, (wear_told, 'told'): wear_told.told,
            (physics.World, 'advance'): physics.World.advance}
     t = lambda: float(s['g']['t'])
 
@@ -73,7 +73,7 @@ def _harnessed(s):
         return out
 
     def told(w):
-        out = was[wear, 'told'](w)
+        out = was[wear_told, 'told'](w)
         got['wear'].append((t(), out))
         return out
 

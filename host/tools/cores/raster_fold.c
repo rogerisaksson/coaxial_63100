@@ -43,36 +43,33 @@ void rs_fold(const double *restrict depth, const uint8_t *restrict top, const ui
              int width, int height, double *restrict out_depth, uint8_t *restrict out_top,
              uint8_t *restrict out_sun, double *restrict out_cov, uint8_t *restrict out_reach)
 {
-  if ((width > 0) && (height > 0))
+  const size_t fine_w = (size_t)width * 2u;
+  for (int cy = 0; cy < height; cy++)
   {
-    const size_t fine_w = (size_t)width * 2u;
-    for (int cy = 0; cy < height; cy++)
+    const size_t base_y = (size_t)cy * 4u;
+    const size_t cell_row = (size_t)cy * (size_t)width;
+    for (int cx = 0; cx < width; cx++)
     {
-      const size_t base_y = (size_t)cy * 4u;
-      const size_t cell_row = (size_t)cy * (size_t)width;
-      for (int cx = 0; cx < width; cx++)
+      const size_t base_x = (size_t)cx * 2u;
+      const size_t cell = cell_row + (size_t)cx;
+      const rf_cell_t dots = rf_dots(&depth[(base_y * fine_w) + base_x], fine_w);
+      if (dots.hits > 0)
       {
-        const size_t base_x = (size_t)cx * 2u;
-        const size_t cell = cell_row + (size_t)cx;
-        const rf_cell_t dots = rf_dots(&depth[(base_y * fine_w) + base_x], fine_w);
-        if (dots.hits > 0)
-        {
-          const size_t near_idx =
-            ((base_y + ((size_t)dots.best_k >> 1u)) * fine_w) + (base_x + ((size_t)dots.best_k & 1u));
-          out_depth[cell] = dots.best_d;
-          out_top[cell] = top[near_idx];
-          out_sun[cell] = sun[near_idx];
-          out_cov[cell] = (double)dots.hits / 8.0;
-          out_reach[cell] = dots.mask;
-        }
-        else
-        {
-          out_depth[cell] = 0.0;
-          out_top[cell] = 0u;
-          out_sun[cell] = 0u;
-          out_cov[cell] = 0.0;
-          out_reach[cell] = 0u;
-        }
+        const size_t near_idx =
+          ((base_y + ((size_t)dots.best_k >> 1u)) * fine_w) + (base_x + ((size_t)dots.best_k & 1u));
+        out_depth[cell] = dots.best_d;
+        out_top[cell] = top[near_idx];
+        out_sun[cell] = sun[near_idx];
+        out_cov[cell] = (double)dots.hits / 8.0;
+        out_reach[cell] = dots.mask;
+      }
+      else
+      {
+        out_depth[cell] = 0.0;
+        out_top[cell] = 0u;
+        out_sun[cell] = 0u;
+        out_cov[cell] = 0.0;
+        out_reach[cell] = 0u;
       }
     }
   }

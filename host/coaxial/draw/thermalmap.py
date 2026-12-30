@@ -237,19 +237,20 @@ _GRID_GEOM: dict = {}
 def _cached_grid_geom(np, cells: int, down: int, per_cell: float, per_row: float, bore: float):
     key = (cells, down, per_cell, per_row, bore)
     got = _GRID_GEOM.get(key)
-    if got is None:
-        if len(_GRID_GEOM) >= 16:
-            _GRID_GEOM.pop(next(iter(_GRID_GEOM)), None)
-        x, y = np.meshgrid((np.arange(cells) - (cells - 1) / 2.0) * per_cell,
-                           ((down - 1) / 2.0 - np.arange(down)) * per_row)
-        on = (np.hypot(x, y) <= OUTER_MM) & (np.hypot(x, y) >= bore)
-        wide, high = 2 * cells, 2 * down
-        dx, dy = per_cell / 2.0, per_row / 2.0
-        xd, yd = np.meshgrid((np.arange(wide) - (wide - 1) / 2.0) * dx,
-                             ((high - 1) / 2.0 - np.arange(high)) * dy)
-        for arr in (x, y, on, xd, yd):
-            arr.setflags(write=False)
-        got = _GRID_GEOM[key] = (x, y, on, on.tolist(), bool(on.any()), xd, yd)
+    if got is not None:
+        return got
+    if len(_GRID_GEOM) >= 16:
+        _GRID_GEOM.pop(next(iter(_GRID_GEOM)), None)
+    x, y = np.meshgrid((np.arange(cells) - (cells - 1) / 2.0) * per_cell,
+                       ((down - 1) / 2.0 - np.arange(down)) * per_row)
+    on = (np.hypot(x, y) <= OUTER_MM) & (np.hypot(x, y) >= bore)
+    wide, high = 2 * cells, 2 * down
+    dx, dy = per_cell / 2.0, per_row / 2.0
+    xd, yd = np.meshgrid((np.arange(wide) - (wide - 1) / 2.0) * dx,
+                         ((high - 1) / 2.0 - np.arange(high)) * dy)
+    for arr in (x, y, on, xd, yd):
+        arr.setflags(write=False)
+    got = _GRID_GEOM[key] = (x, y, on, on.tolist(), bool(on.any()), xd, yd)
     return got
 
 

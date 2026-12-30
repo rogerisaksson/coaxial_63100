@@ -102,13 +102,13 @@ def _is_trivial_num(v):
     av = abs(v)
     if isinstance(v, int) and not isinstance(v, bool):
         return av in TRIVIAL_INTS or _is_pow2_or_mask(av) or _is_pow10(float(av))
-    if isinstance(v, float):
-        if av in TRIVIAL_FLOATS or _is_pow10(av):
-            return True
-        if math.isfinite(av) and av == int(av) and _is_pow2_or_mask(int(av)):
-            return True
-        return False
-    return True
+    if not isinstance(v, float):
+        return True
+    if av in TRIVIAL_FLOATS or _is_pow10(av):
+        return True
+    if math.isfinite(av) and av == int(av) and _is_pow2_or_mask(int(av)):
+        return True
+    return False
 
 
 #: Textbook formulas' numbers, each allowed beside what its line then holds, any of these: 20 in decibels, the golden
@@ -120,7 +120,8 @@ TEXTBOOK = {20.0: ('log10', 'LN10', 'power(10.0', 'exp'), 5.0: ('sqrt(5.0)',), 2
 def _is_math_context(line, v):
     """Whether `v` is a textbook formula's number on its `line` (TEXTBOOK); 17 the xorshift's beside both its marks."""
     av = abs(v)
-    return any(mark in line for mark in TEXTBOOK.get(av, ())) or (av == 17 and '^=' in line and '>>' in line)
+    return any(mark in line for mark in TEXTBOOK.get(av, ())) or (
+        av == 17 and '^=' in line and '>>' in line)                             # known(Marsaglia's xorshift)
 
 
 def _text(rel):
@@ -283,10 +284,9 @@ def breaches():
     for root in C_ROOTS:
         parts = root.split('/')
         full_root = os.path.join(REPO, *parts)
-        if not os.path.isdir(full_root):
-            alt = os.path.join(REPO, parts[0].capitalize(), *parts[1:])
-            if os.path.isdir(alt):
-                full_root = alt
+        alt = os.path.join(REPO, parts[0].capitalize(), *parts[1:])
+        if not os.path.isdir(full_root) and os.path.isdir(alt):
+            full_root = alt
         for top, _dirs, names in os.walk(full_root):
             for name in sorted(names):
                 if not name.endswith('.c'):

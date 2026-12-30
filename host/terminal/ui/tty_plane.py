@@ -186,16 +186,17 @@ class Plane:
             return 0
         sgr = opened.encode('utf-8')
         got = self.looks.get((sgr, plain))
-        if got is None:
-            got = self.looks[(sgr, plain)] = self.count
-            if got == self.at.size:
-                self.at, self.lens, self.plain = (np.concatenate((a, np.zeros_like(a))) for a in
-                                                  (self.at, self.lens, self.plain))
-            if self.used + len(sgr) > self.blob.size:
-                self.blob = np.concatenate((self.blob, np.zeros_like(self.blob)))
-            self.blob[self.used:self.used + len(sgr)] = np.frombuffer(sgr, np.uint8)
-            self.at[got], self.lens[got], self.plain[got] = self.used, len(sgr), plain
-            self.used, self.count, self.longest = self.used + len(sgr), got + 1, max(self.longest, len(sgr))
+        if got is not None:
+            return got
+        got = self.looks[(sgr, plain)] = self.count
+        if got == self.at.size:
+            self.at, self.lens, self.plain = (np.concatenate((a, np.zeros_like(a))) for a in
+                                              (self.at, self.lens, self.plain))
+        if self.used + len(sgr) > self.blob.size:
+            self.blob = np.concatenate((self.blob, np.zeros_like(self.blob)))
+        self.blob[self.used:self.used + len(sgr)] = np.frombuffer(sgr, np.uint8)
+        self.at[got], self.lens[got], self.plain[got] = self.used, len(sgr), plain
+        self.used, self.count, self.longest = self.used + len(sgr), got + 1, max(self.longest, len(sgr))
         return got
 
     def _mixed(self, console, rows, prof, payload, twin, diff):

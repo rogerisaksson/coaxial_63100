@@ -238,10 +238,10 @@ def profile_tint(rgb: tuple, prof: str) -> tuple:
     r, g, b = rgb
     if prof == 'spinner':
         return r, g, b
+    if r >= ALARM_R_MIN and g <= ALARM_GB_MAX and b <= ALARM_GB_MAX and prof == 'nostromo':
+        return (min(255, int(r * P39_ALARM_R)), min(255, int(g * P39_ALARM_G + P39_ALARM_G_UP)),
+                min(255, int(b * 0.5 + P39_ALARM_B_UP)))
     if r >= ALARM_R_MIN and g <= ALARM_GB_MAX and b <= ALARM_GB_MAX:
-        if prof == 'nostromo':
-            return (min(255, int(r * P39_ALARM_R)), min(255, int(g * P39_ALARM_G + P39_ALARM_G_UP)),
-                    min(255, int(b * 0.5 + P39_ALARM_B_UP)))
         return min(255, int(r)), min(255, int(g * ALARM_G + 32)), min(255, int(b * ALARM_B + 12))
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     if prof == 'nostromo':
@@ -310,17 +310,23 @@ def heartbeat(t: float, active: bool, alarm: bool, pal: dict) -> tuple:
 HAS_LIT_BR = re.compile(r'[\u2801-\u28ff]').search
 
 
+def _classify_ground(bg):
+    """A style with a ground of its own: no trail, and a halo where that is an alarm's red."""
+    if bg.type not in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
+        return False, False
+    btc = bg.get_truecolor()
+    if btc.red >= ALARM_R_MIN and btc.green <= ALARM_GB_MAX and btc.blue <= ALARM_GB_MAX:
+        return False, (btc.red & 0xF0, btc.green & 0xF0, btc.blue & 0xF0)
+    return False, False
+
+
 def _classify_hot(style):
     """`(trail_qrgb, halo_qrgb)` for fused persistence + halation scanning."""
     if style is None:
         return False, False
     bg = style.bgcolor
     if bg is not None:
-        if bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
-            btc = bg.get_truecolor()
-            if btc.red >= ALARM_R_MIN and btc.green <= ALARM_GB_MAX and btc.blue <= ALARM_GB_MAX:
-                return False, (btc.red & 0xF0, btc.green & 0xF0, btc.blue & 0xF0)
-        return False, False
+        return _classify_ground(bg)
     fg = style.color
     if fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
         return False, False
@@ -373,10 +379,11 @@ def recorded(nxt, r, at, text, single, rgb, width, *, most):
     """The lit Braille cells of `text`, from column `at` of row `r`, into the trail `nxt`, `most` in all: whether it has
     room left."""
     for g, cw in zip(text, itertools.repeat(1)) if single else hud_locale.clusters(text):
-        if cw == 1 and len(g) == 1 and 0x2801 <= ord(g) <= 0x28FF and at < width:
+        lit = cw == 1 and len(g) == 1 and 0x2801 <= ord(g) <= 0x28FF and at < width
+        if lit:
             nxt[(r, at)] = (ord(g) - 0x2800, rgb, 0)
-            if len(nxt) >= most:
-                return False
+        if lit and len(nxt) >= most:
+            return False
         at += cw
     return True
 
@@ -386,7 +393,7 @@ def scan_py(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, 
     """`scan_trail_and_halo`'s scan in Python, quick_crt.c's twin: `wanted` its (want_trail, want_halo, width,
     hug_l, hug_r)."""
     want_trail, want_halo, width, hug_l, hug_r = wanted
-    height = len(rows)
+    nxt, want_trail, height = {} if nxt is None else nxt, want_trail and nxt is not None, len(rows)
     hot_c, classify, placed = _HOT_CACHE, _classify_hot, 0
     has_wide, has_br, len_, id_, ord_ = HAS_WIDE, HAS_LIT_BR, len, id, ord
     for r, row in enumerate(rows):
@@ -419,41 +426,30 @@ def scan_py(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, 
             else:
                 single = hud_locale.is_single_cell(text)
                 w = n if single else hud_locale.display_width(text)
-            if t_rgb and want_trail and nxt is not None and not text.isascii() and has_br(text) is not None:
-                col = at
-                if single:
-                    for ch in text:
-                        oc = ord_(ch)
-                        if 0x2801 <= oc <= 0x28FF and col < width:
-                            nxt[(r, col)] = (oc - 0x2800, t_rgb, 0)
-                            if len_(nxt) >= max_trail:
-                                want_trail = False
-                                break
-                        col += 1
-                else:
-                    for g, cw in hud_locale.clusters(text):
-                        if cw == 1 and len_(g) == 1 and 0x2801 <= ord_(g) <= 0x28FF and col < width:
-                            nxt[(r, col)] = (ord_(g) - 0x2800, t_rgb, 0)
-                            if len_(nxt) >= max_trail:
-                                want_trail = False
-                                break
-                        col += cw
-            if h_rgb and row_halo and not text.isspace() and text.strip(' \u2800'):
-                lead = (n - len_(text.lstrip(' \u2800'))) if (row_s or text.isascii()) else 0
-                tail = (n - len_(text.rstrip(' \u2800'))) if (row_s or text.isascii()) else 0
-                c_lo, c_hi = at + lead - 1, at + w - tail
-                if c_lo >= 1 and free[base + c_lo] and free[base + c_lo - 1] and row.blank(c_lo):
-                    row.put[c_lo] = (hug_l, _halo_style(h_rgb, prof))
-                    free[base + c_lo] = 0
-                    placed += 1
-                    if placed >= MAX_HALO:
-                        want_halo = row_halo = False
-                if row_halo and c_hi < width - 1 and free[base + c_hi] and free[base + c_hi + 1] and row.blank(c_hi):
-                    row.put[c_hi] = (hug_r, _halo_style(h_rgb, prof))
-                    free[base + c_hi] = 0
-                    placed += 1
-                    if placed >= MAX_HALO:
-                        want_halo = row_halo = False
+            lit = t_rgb and want_trail and not text.isascii() and has_br(text) is not None
+            room = lit and single and len_(nxt) + n < max_trail
+            for oc, col in zip(map(ord_, text), range(at, width)) if room else ():
+                if 0x2801 <= oc <= 0x28FF:
+                    nxt[(r, col)] = (oc - 0x2800, t_rgb, 0)
+            if lit and not room:
+                want_trail = recorded(nxt, r, at, text, single, t_rgb, width, most=max_trail)
+            if not h_rgb or not row_halo or text.isspace() or not text.strip(' \u2800'):
+                at += w
+                continue
+            # a dot of halation on either side of what is drawn, till the frame has its most
+            whole = row_s or text.isascii()
+            c_lo = at - 1 + (n - len_(text.lstrip(' \u2800')) if whole else 0)
+            c_hi = at + w - (n - len_(text.rstrip(' \u2800')) if whole else 0)
+            if c_lo >= 1 and free[base + c_lo] and free[base + c_lo - 1] and row.blank(c_lo):
+                row.put[c_lo] = (hug_l, _halo_style(h_rgb, prof))
+                free[base + c_lo] = 0
+                placed += 1
+                want_halo = row_halo = placed < MAX_HALO
+            if row_halo and c_hi < width - 1 and free[base + c_hi] and free[base + c_hi + 1] and row.blank(c_hi):
+                row.put[c_hi] = (hug_r, _halo_style(h_rgb, prof))
+                free[base + c_hi] = 0
+                placed += 1
+                want_halo = row_halo = placed < MAX_HALO
             at += w
     return placed
 

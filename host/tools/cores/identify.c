@@ -245,6 +245,28 @@ static bool id_pair_near(int m, const double ma[3][ID_LANES], const double mb[3]
   return any_near != 0U;
 }
 
+/* The drives a row's mask holds a bit each of. */
+#define ID_MASK_DRIVES 64
+
+/* Pair `p`'s drives marked in row `l`: in its mask up to ID_MASK_DRIVES of them, else in its bytes. */
+static void id_drives_marked(int ndrv, uint64_t masks[ID_LANES], int l, const uint64_t *pdrv_mask, int p,
+                             uint8_t *out_blk, const uint8_t *pdrv)
+{
+  if (ndrv <= ID_MASK_DRIVES)
+  {
+    masks[l] |= pdrv_mask[p];
+  }
+  else
+  {
+    uint8_t       *dst = &out_blk[(size_t)l * (size_t)ndrv];
+    const uint8_t *src = &pdrv[(size_t)p * (size_t)ndrv];
+    for (int d = 0; d < ndrv; d++)
+    {
+      dst[d] |= src[d];
+    }
+  }
+}
+
 /* Pair `p`'s drives marked in each row where its capsules overlap: in the row's mask up to 64 drives, else in
  * its bytes. */
 static void id_pair_mark(int m, const double dm2[ID_LANES], double rsq, double csq, const double pa_a[3][ID_LANES],
@@ -258,19 +280,7 @@ static void id_pair_mark(int m, const double dm2[ID_LANES], double rsq, double c
         && id_segment_over(pa_a[0][l], pa_a[1][l], pa_a[2][l], pb_a[0][l], pb_a[1][l], pb_a[2][l],
                            pa_b[0][l], pa_b[1][l], pa_b[2][l], pb_b[0][l], pb_b[1][l], pb_b[2][l], csq))
     {
-      if (ndrv <= 64)
-      {
-        masks[l] |= pdrv_mask[p];
-      }
-      else
-      {
-        uint8_t       *dst = &out_blk[(size_t)l * (size_t)ndrv];
-        const uint8_t *src = &pdrv[(size_t)p * (size_t)ndrv];
-        for (int d = 0; d < ndrv; d++)
-        {
-          dst[d] |= src[d];
-        }
-      }
+      id_drives_marked(ndrv, masks, l, pdrv_mask, p, out_blk, pdrv);
     }
   }
 }
@@ -313,55 +323,48 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
 {
   const bool bad = id_self_bad(nb, nj_tot, ncaps, ndrv, stride, quat_at, q_at);
   const bool any = (!bad) && (n > 0) && (ndrv != 0);
-  int        done = -1;
+  const int  posed = (any && (npairs > 0)) ? n : 0;
 
-  if (!bad)
+  if (any)
   {
-    done = 0;
-    if (any)
-    {
-      (void)memset(out, 0, (size_t)n * (size_t)ndrv);
-    }
+    (void)memset(out, 0, (size_t)n * (size_t)ndrv);
   }
-  if (any && (npairs > 0))
+  _Alignas(64) double xpos[ID_MAX_BODIES][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double xmat[ID_MAX_BODIES][9][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double pa[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double pb[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double mid[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+
+  for (int base_t = 0; base_t < posed; base_t += ID_LANES)
   {
-    _Alignas(64) double xpos[ID_MAX_BODIES][3][ID_LANES] = {{{0.0}}};
-    _Alignas(64) double xmat[ID_MAX_BODIES][9][ID_LANES] = {{{0.0}}};
-    _Alignas(64) double pa[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
-    _Alignas(64) double pb[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
-    _Alignas(64) double mid[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+    const int     m = ((n - base_t) < ID_LANES) ? (n - base_t) : ID_LANES;
+    const double *ys_blk = &ys[(size_t)base_t * (size_t)stride];
+    uint8_t      *out_blk = &out[(size_t)base_t * (size_t)ndrv];
+    uint64_t      masks[ID_LANES] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 
-    for (int base_t = 0; base_t < n; base_t += ID_LANES)
+    id_pose_block(m, stride, quat_at, q_at, ys_blk, nb, parent, b_pos, b_rot, j_span,
+                  nj_tot, j_idx, j_ax, j_pos, j_has_pos, xpos, xmat);
+    id_caps_block(ncaps, nb, ck, ca, cb, xpos, xmat, pa, pb, mid);
+
+    for (int p = 0; p < npairs; p++)
     {
-      const int     m = ((n - base_t) < ID_LANES) ? (n - base_t) : ID_LANES;
-      const double *ys_blk = &ys[(size_t)base_t * (size_t)stride];
-      uint8_t      *out_blk = &out[(size_t)base_t * (size_t)ndrv];
-      uint64_t      masks[ID_LANES] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-
-      id_pose_block(m, stride, quat_at, q_at, ys_blk, nb, parent, b_pos, b_rot, j_span,
-                    nj_tot, j_idx, j_ax, j_pos, j_has_pos, xpos, xmat);
-      id_caps_block(ncaps, nb, ck, ca, cb, xpos, xmat, pa, pb, mid);
-
-      for (int p = 0; p < npairs; p++)
+      const int ia = (int)pair_a[p];
+      const int ib = (int)pair_b[p];
+      double    dm2[ID_LANES];
+      if ((ia < 0) || (ia >= ncaps) || (ib < 0) || (ib >= ncaps))
       {
-        const int ia = (int)pair_a[p];
-        const int ib = (int)pair_b[p];
-        double    dm2[ID_LANES];
-        if ((ia < 0) || (ia >= ncaps) || (ib < 0) || (ib >= ncaps))
-        {
-          continue;
-        }
-        if (id_pair_near(m, mid[ia], mid[ib], reach_sq[p], dm2))
-        {
-          id_pair_mark(m, dm2, reach_sq[p], rad_sq[p], pa[ia], pb[ia], pa[ib], pb[ib], ndrv, p, pdrv, pdrv_mask,
-                       masks, out_blk);
-        }
+        continue;
       }
-      if (ndrv <= 64)
+      if (id_pair_near(m, mid[ia], mid[ib], reach_sq[p], dm2))
       {
-        id_masks_out(m, ndrv, masks, out_blk);
+        id_pair_mark(m, dm2, reach_sq[p], rad_sq[p], pa[ia], pb[ia], pa[ib], pb[ib], ndrv, p, pdrv, pdrv_mask,
+                     masks, out_blk);
       }
     }
+    if (ndrv <= ID_MASK_DRIVES)
+    {
+      id_masks_out(m, ndrv, masks, out_blk);
+    }
   }
-  return done;
+  return bad ? -1 : 0;
 }

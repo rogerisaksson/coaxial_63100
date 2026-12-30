@@ -281,8 +281,9 @@ def test_fusa_realtime_loops_structural_guard(report):
     from tools import REPO
     boards = os.path.join(REPO, 'host', 'terminal', 'boards.py')
     mirrored = os.path.join(REPO, 'host', 'terminal', 'views', 'quad', 'emulated.py')
-    pump_calls = _calls_in_method(os.path.join(REPO, 'host', 'machine', 'process', 'fusta_net.py'),
-                                  'FuStaServer', '_pump_loop')
+    server = os.path.join(REPO, 'host', 'machine', 'process', 'fusta_net.py')
+    pumped = '_pumped' in _calls_in_method(server, 'FuStaServer', '_pump_loop')
+    pump_calls = _calls_in_method(server, 'FuStaServer', '_pumped') if pumped else set()
     limb_calls = _calls_in_method(boards, 'EmulatedLimb', '_passes')
     mir_calls = _calls_in_method(mirrored, 'Mirrored', '_passes')
     disarm_calls = _calls_in_method(boards, 'EmulatedLimb', 'disarm')

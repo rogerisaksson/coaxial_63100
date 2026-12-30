@@ -5,6 +5,7 @@
 #include "wbc_np.h"
 #include "wbc_step.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -158,19 +159,13 @@ static void masses(const wbc_step_t *p, const int *P, const int *given, int np_,
 /** The twist told the robot: its sled's way, level, into `slide` (machine.stack.chain.step). */
 static void slid(const wbc_step_t *p, double slide[3])
 {
-  if (p->chain_vx != 0.0)
-  {
-    const double *q = p->tquat[0];
-    const double  hx = 2.0 * ((q[1] * q[3]) + (q[0] * q[2]));
-    const double  hz = 1.0 - (2.0 * ((q[1] * q[1]) + (q[2] * q[2])));
-    const double  level = sqrt((hx * hx) + (hz * hz));
-    const double  sign = (p->chain_vx > 0.0) ? 1.0 : -1.0;
+  const double sign = (p->chain_vx > 0.0) ? 1.0 : -1.0;
+  double       way[2];
 
-    if (level > 0.0)
-    {
-      slide[0] = sign * (hx / level);
-      slide[2] = sign * (hz / level);
-    }
+  if (wbc_chain_way(p, way) != 0)
+  {
+    slide[0] = sign * way[0];
+    slide[2] = sign * way[1];
   }
 }
 
@@ -409,27 +404,27 @@ static double shrink_chain(const wbc_step_t *p, const chain_ws_t *c, int met, co
     {
       c->qdd1[i] = c->qdd0[i] + (scale * (c->qdd1[i] - c->qdd0[i]));
     }
-    if (over0 != 0)
-    {
-      const double s0j = wbc_step_shrunk(nd, c->tau, c->zeros, c->nlimit, c->limit);
-      const double s0m = wbc_step_shrunk(nd, ptau, c->zeros, nplim, plim);
-
-      s0 = (s0m < s0j) ? s0m : s0j;
-    }
-    if (s0 < 1.0)
-    {
-      for (int i = 0; i < nd; i++)
-      {
-        c->tau[i] = s0 * c->tau[i];
-      }
-      for (int i = 0; i < n; i++)
-      {
-        c->qdd1[i] = s0 * c->qdd1[i];
-      }
-    }
-    scale = s0 * scale;
   }
-  return scale;
+  /* what it stands with is past its limits too: the whole toward none */
+  if (over0 != 0)
+  {
+    const double s0j = wbc_step_shrunk(nd, c->tau, c->zeros, c->nlimit, c->limit);
+    const double s0m = wbc_step_shrunk(nd, ptau, c->zeros, nplim, plim);
+
+    s0 = (s0m < s0j) ? s0m : s0j;
+  }
+  if (s0 < 1.0)
+  {
+    for (int i = 0; i < nd; i++)
+    {
+      c->tau[i] = s0 * c->tau[i];
+    }
+    for (int i = 0; i < n; i++)
+    {
+      c->qdd1[i] = s0 * c->qdd1[i];
+    }
+  }
+  return s0 * scale;
 }
 
 /** Finalize chain torques, overloads, paired flags, and output fields on `p`. */
@@ -481,14 +476,14 @@ static void store_chain(wbc_step_t *p, const chain_ws_t *c, int met)
   p->scale = scale;
 }
 
-int wbc_chain(wbc_step_t *p)
+/** The pass of a robot whose contacts have room: 0, or 1 where its passive joints' inertia or its QP has no answer. */
+static int chain_stepped(wbc_step_t *p)
 {
   int        P[WBC_STEP_N];
   int        given[WBC_STEP_D + WBC_STEP_N];
   int        np_;
-  int        m1;
+  int        m1 = 0;
   int        met = 0;
-  int        failed = 1;
   /* misra-deviation(11.4): the workspace's first cache line, its address's low bits: the carve's rows load aligned */
   double    *base = (double *)(((uintptr_t)p->work + 63u) & ~(uintptr_t)63u);
   double    *w = base;
@@ -496,36 +491,44 @@ int wbc_chain(wbc_step_t *p)
   double     ways[3 * WBC_STEP_C];
   chain_ws_t c;
 
-  if (p->nc <= WBC_STEP_C)
+  np_ = build_indices(p, P, given);
+  carve_ws(&w, p->n, p->nd, p->nheld, p->nc, np_, &c);
+  for (int i = 0; i < p->nd; i++)
   {
-    np_ = build_indices(p, P, given);
-    carve_ws(&w, p->n, p->nd, p->nheld, p->nc, np_, &c);
-    for (int i = 0; i < p->nd; i++)
-    {
-      c.zeros[i] = 0.0;
-    }
-    for (int i = 0; i < p->nheld; i++)
-    {
-      c.held[i] = (-p->held_k) * p->v[p->held[i]];
-    }
-    jacobians(p, P, given, np_, c.J, c.Q, c.Jp, c.Jg, c.JA, c.dJv, c.Jv);
-    masses(p, P, given, np_, c.Mpp, c.Mpg, c.rhsh, c.MA, c.hA, c.limit, c.nlimit, c.lo, c.hi);
-    if (wbc_inv(&p->blas, VIEW(c.Mpp, np_, 1), np_, c.Minv, w) == 0)
-    {
-      m1 = wbc_chain_tasks(p, c.R, c.r, c.want, c.jv6);
-      chain_prep(p, np_, P, given, &c, m1);
-      slid(p, slide);
-      spun(p, slide, ways);
-      if ((wbc_chain_qp(p, np_, p->nd + p->nheld, 3 * p->nc, c.held, c.Minv, c.Mpg, c.rhsh, c.Jp, c.Jg, c.Jv, c.dJv,
-                        c.Q, c.RP, c.RG, c.r, m1, c.want, ways, c.MA, c.hA, c.JA, c.lo, c.hi, c.x, c.qddP, c.z,
-                        c.tau1, &p->residual, &met, c.qddP0, c.tau0, &w) == 0)
-          && (w <= &base[WBC_STEP_WORK - 64]))
-      {
-        scatter_qdd(p, np_, P, &c);
-        store_chain(p, &c, met);
-        failed = 0;
-      }
-    }
+    c.zeros[i] = 0.0;
   }
-  return failed;
+  for (int i = 0; i < p->nheld; i++)
+  {
+    c.held[i] = (-p->held_k) * p->v[p->held[i]];
+  }
+  jacobians(p, P, given, np_, c.J, c.Q, c.Jp, c.Jg, c.JA, c.dJv, c.Jv);
+  masses(p, P, given, np_, c.Mpp, c.Mpg, c.rhsh, c.MA, c.hA, c.limit, c.nlimit, c.lo, c.hi);
+
+  /* its passive joints' inertia inverted; then an answer within the workspace */
+  const bool inverted = wbc_inv(&p->blas, VIEW(c.Mpp, np_, 1), np_, c.Minv, w) == 0;
+
+  if (inverted)
+  {
+    m1 = wbc_chain_tasks(p, c.R, c.r, c.want, c.jv6);
+    chain_prep(p, np_, P, given, &c, m1);
+    slid(p, slide);
+    spun(p, slide, ways);
+  }
+  const bool solved = inverted
+                      && (wbc_chain_qp(p, np_, p->nd + p->nheld, 3 * p->nc, c.held, c.Minv, c.Mpg, c.rhsh, c.Jp, c.Jg, c.Jv,
+                                       c.dJv, c.Q, c.RP, c.RG, c.r, m1, c.want, ways, c.MA, c.hA, c.JA, c.lo, c.hi, c.x,
+                                       c.qddP, c.z, c.tau1, &p->residual, &met, c.qddP0, c.tau0, &w) == 0)
+                      && (w <= &base[WBC_STEP_WORK - 64]);
+
+  if (solved)
+  {
+    scatter_qdd(p, np_, P, &c);
+    store_chain(p, &c, met);
+  }
+  return solved ? 0 : 1;
+}
+
+int wbc_chain(wbc_step_t *p)
+{
+  return (p->nc <= WBC_STEP_C) ? chain_stepped(p) : 1;
 }

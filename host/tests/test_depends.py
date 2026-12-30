@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from depends_commit_kit import test_the_ledger_holds_the_machines_commit
 from depends_hooks_kit import test_hooks_rules
+from depends_magic_kit import test_magic_rules
 from depends_measured_kit import test_function_measures
 from depends_misra_kit import test_misra_rows
 from depends_names_kit import test_a_file_outside_the_tree_is_named_whole
@@ -350,7 +351,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_round7_py, test_the_hot_loops_rules_bite_and_the_tree_stands,
           test_an_it_the_terminal_shows_stops_the_commit, test_a_string_declared_twice_stops_the_commit,
           test_the_ledger_holds_the_machines_commit,
-          test_misra_rows, test_typed_rows, test_hooks_rules, test_function_measures,
+          test_misra_rows, test_typed_rows, test_hooks_rules, test_magic_rules, test_function_measures,
           test_a_file_outside_the_tree_is_named_whole, test_a_red_end_says_so, test_dependencies_stay_quiet)
 
 

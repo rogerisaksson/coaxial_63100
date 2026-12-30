@@ -2,7 +2,7 @@
 
     broken = gate.held(texts)     # [(suite, check)] failing with them alone: none, write
 
-The texts' files that differ from the tree's (`ortho.source`) pick their suites by the path map
+The texts' files that differ from the tree's (`ortho_read.source`) pick their suites by the path map
 (`scope.pick`); a detached worktree at HEAD runs them on the relay as the files are, then with
 `texts` written there: a check failing with them alone breaks the write. The shared tree is never
 written to try one - its suites read the robot's files from disk (its viewport's bed was broken by a
@@ -25,9 +25,9 @@ FAILED = re.compile(r'^  (test_[^:\s]+): ([^:]+)', re.M)
 
 def changed(texts):
     """{repository path: text} of `texts` unlike their files."""
-    from machine.texts import ortho
+    from machine.texts import ortho_read
     return {os.path.relpath(path, ROOT).replace(os.sep, '/'): text for path, text in texts.items()
-            if text != ortho.source(path)}
+            if text != ortho_read.source(path)}
 
 
 def failed(host, suites):

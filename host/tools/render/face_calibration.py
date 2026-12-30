@@ -4,6 +4,9 @@ import os
 import pathlib
 from typing import Any
 
+#: Which of a hole's numbers is a whole one where told so, its place in the row.
+HOLE_COUNT = 5
+
 CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
 
 
@@ -12,6 +15,8 @@ CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
 MID_PX, TRACE_PX = 450.0, 0.62
 #: The greatest difference one byte carries in a packed table or outline (-128 marks a wider one).
 BYTE = 126
+#: The byte that says the number after it takes two bytes, too long for one: a hull's, or a contour's step.
+IN_TWO = -128
 #: The build whose head this is, named before the body is read (`mechatronics.COAX`, read with it).
 HEAD_BUILD = 'gynoid_mesomorph_medium_coax'
 
@@ -21,7 +26,7 @@ def load_calibration() -> dict[str, Any]:
     raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
     holes = {
         k: tuple(
-            tuple(int(v) if i == 5 and float(v).is_integer() else float(v) for i, v in enumerate(h))
+            tuple(int(v) if i == HOLE_COUNT and float(v).is_integer() else float(v) for i, v in enumerate(h))
             for h in vs
         )
         for k, vs in raw['panel_holes_px'].items()
@@ -34,16 +39,21 @@ def load_calibration() -> dict[str, Any]:
     }
 
 
+def _tuning_merged(raw, tuning):
+    """The tuning told over the one held, its knobs in the order they stood."""
+    ks = list(raw['tuning'])
+    merged = {k: round(float(tuning[k]), 4) for k in ks if k in tuning}
+    for k, v in tuning.items():
+        if k not in merged:
+            merged[k] = round(float(v), 4)
+    raw['tuning'] = merged
+
+
 def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None, seam_gaps_mm=None) -> None:
     """Atomically update one or more sections of `face_calibration.json`."""
     raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
     if tuning is not None:
-        ks = list(raw['tuning'])
-        merged = {k: round(float(tuning[k]), 4) for k in ks if k in tuning}
-        for k, v in tuning.items():
-            if k not in merged:
-                merged[k] = round(float(v), 4)
-        raw['tuning'] = merged
+        _tuning_merged(raw, tuning)
     if contours_packed is not None:
         raw['contours_packed'] = str(contours_packed)
     if panel_holes_px is not None:

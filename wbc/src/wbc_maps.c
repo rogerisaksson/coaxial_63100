@@ -6,6 +6,7 @@
 #include "wbc_step.h"
 #include "wbc_libm_arc.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
 
@@ -234,6 +235,23 @@ static void leg_stance(const wbc_step_t *p, const double *twist, const double *i
   }
 }
 
+/** A leg's columns `cols` of T by its sole's inverse `inv`: what its joints answer the pelvis's six by; `neg` its negative. */
+static void leg_columns(const wbc_step_t *p, const double *J6, const double inv[36], const int cols[6], double neg[36],
+                        double *T)
+{
+  double TT[36];
+
+  for (int i = 0; i < 36; i++)
+  {
+    neg[i] = -inv[i];
+  }
+  wbc_matmul(&p->blas, VIEW(neg, 6, 1), VIEW(J6, p->n, 1), TT, 6, 1, 6, 6, 6);
+  for (int i = 0; i < 6; i++)
+  {
+    (void)memcpy(&T[6 * cols[i]], &TT[6 * i], 6U * sizeof(double));
+  }
+}
+
 /** Populate map blocks for leg `k` in stance, swing, or open-chain mode. */
 static int leg_map(const wbc_step_t *p, double stance_damp2, const double *want, double *T, double *E, double *t0,
                    double *a6, double asked[2], int nu, double *rest, int k)
@@ -246,7 +264,6 @@ static int leg_map(const wbc_step_t *p, double stance_damp2, const double *want,
   double            A[36];
   double            inv[36];
   double            neg[36];
-  double            TT[36];
   int               failed = 0;
 
   for (int i = 0; i < 6; i++)
@@ -254,11 +271,10 @@ static int leg_map(const wbc_step_t *p, double stance_damp2, const double *want,
     cols[i] = p->act[p->legs[k][i]];
   }
   wbc_matmul(l, VIEW(J6, n, 1), VIEW(p->v, 1, 0), twist, 1, 0, 6, n, 1);
-  if (!p->stance[k] && !p->swing[k])
-  {
-    leg_free(p, want, E, t0, a6, asked, nu, k, cols);
-  }
-  else
+  /* told by its sole, on the floor or swung: then through the sole's inverse, where there is one */
+  const bool told = (p->stance[k] != 0) || (p->swing[k] != 0);
+
+  if (told)
   {
     const double damp2 = (p->stance[k] != 0) ? stance_damp2 : p->damp2;
 
@@ -270,26 +286,28 @@ static int leg_map(const wbc_step_t *p, double stance_damp2, const double *want,
       }
     }
     failed = inv6(p, A, damp2, inv, rest);
-    if (failed == 0)
-    {
-      for (int i = 0; i < 36; i++)
-      {
-        neg[i] = -inv[i];
-      }
-      wbc_matmul(l, VIEW(neg, 6, 1), VIEW(J6, n, 1), TT, 6, 1, 6, 6, 6);
-      for (int i = 0; i < 6; i++)
-      {
-        (void)memcpy(&T[6 * cols[i]], &TT[6 * i], 6U * sizeof(double));
-      }
-      if (p->stance[k] != 0)
-      {
-        leg_stance(p, twist, inv, cols, t0, k);
-      }
-      else
-      {
-        leg_swing(p, twist, inv, neg, cols, E, t0, a6, asked, nu, k);
-      }
-    }
+  }
+  const bool inverted = told && (failed == 0);
+
+  if (inverted)
+  {
+    leg_columns(p, J6, inv, cols, neg, T);
+  }
+  if (!told)
+  {
+    leg_free(p, want, E, t0, a6, asked, nu, k, cols);
+  }
+  else if (!inverted)
+  {
+    /* no inverse: the pass fails */
+  }
+  else if (p->stance[k] != 0)
+  {
+    leg_stance(p, twist, inv, cols, t0, k);
+  }
+  else
+  {
+    leg_swing(p, twist, inv, neg, cols, E, t0, a6, asked, nu, k);
   }
   return failed;
 }

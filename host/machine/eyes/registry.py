@@ -7,7 +7,7 @@
 
 A look's things are the robot's eyes' or their stand-in (`world.props()`), each a box: a kind - its class
 (`classes.of`, the text's `:semantic-class`), a matched slot taking the look's -, a centre, half sizes, a
-rotation, and the robot's eyes' an id and whether the space over it is seen clear (`sight.told`: a thing's id
+rotation, and the robot's eyes' an id and whether the space over it is seen clear (`sight_eyes.told`: a thing's id
 the look before's where they share voxels; a surface's top clear, a structure's unknown, a prop's clear) - a
 look's thing with a live slot's id is its, the slot's box the look's; of them those the robot's eyes' frustum
 shows any of (`sight`'s: NEAR_M to FAR_M, FOVY_DEG high and W / H as wide, DOWN_DEG under its head's
@@ -203,11 +203,10 @@ def _seen_np(slots, look, live, t, eye, turn):
     pairs = _pairs(slots, look, live, t)
     d2, known, matched, touched = pairs['d2'], pairs['known'], pairs['matched'], pairs['touched']
     coded = (pairs['codes'], pairs['slot_codes'])
-    if len(live) and len(names):
-        best = d2.argmin(axis=1)
-        if (d2[np.arange(len(names)), best] <= GATE).all() and len(np.unique(best)) == len(best):
-            return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye,
-                            turn=turn, coded=coded)
+    best = d2.argmin(axis=1) if len(live) and len(names) else None
+    if best is not None and (d2[np.arange(len(names)), best] <= GATE).all() and len(np.unique(best)) == len(best):
+        return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye,
+                        turn=turn, coded=coded)
     free, slot_of = iter(np.flatnonzero(r['on'] == 0.0)), []
     for k, name in enumerate(names):
         best = int(d2[k].argmin()) if len(live) else -1
@@ -371,11 +370,11 @@ def boxes(slots, least=TAKEN):
 def boxed(slots, least=TAKEN):
     """`boxed_twin`, its gather in C (quick_looks.c's map_boxed) where the map's fields and its kinds are as laid, the
     twin's own where not: the same parts to the bit, each slot's floor speed the robot's own hypot's as the twin's."""
-    from machine.eyes import sight
+    from machine.eyes import sight_eyes
     from tools.cores import quick
     r, in_c = slots['rows'], quick.looks()[2]
     got = None if in_c is None else in_c(
-        slots['kinds'], float(least), sight.LOOK_S, libm.hypot(r['vel'][:, 0], r['vel'][:, 2]), r['on'], r['salience'],
+        slots['kinds'], float(least), sight_eyes.LOOK_S, libm.hypot(r['vel'][:, 0], r['vel'][:, 2]), r['on'], r['salience'],
         r['shown'], r['swell'], r['vel'], r['moving'], r['clear'], r['centre'], r['half'], r['R'])
     return boxed_twin(slots, least) if got is None else got
 
@@ -383,11 +382,11 @@ def boxed(slots, least=TAKEN):
 def boxed_twin(slots, least=TAKEN):
     """`boxes`' parts as arrays and lists - kinds, centres, half sizes, rotations, slots, clears, swells, floor vels -:
     what the robot's vision process sends (`machine.eyes.vision`), laid as things there (`things`)."""
-    from machine.eyes import sight
+    from machine.eyes import sight_eyes
     r, kinds = slots['rows'], slots['kinds']
     taken = np.flatnonzero((r['on'] > 0.0) & (r['salience'] >= least))
     wake = np.array([kinds[i] == 'door' for i in taken], float) * r['shown'][taken]
-    swell = r['swell'][taken] + sight.LOOK_S * wake * libm.hypot(r['vel'][taken, 0], r['vel'][taken, 2])
+    swell = r['swell'][taken] + sight_eyes.LOOK_S * wake * libm.hypot(r['vel'][taken, 0], r['vel'][taken, 2])
     vel_xz = (r['moving'][taken, None] * r['vel'][taken][:, ::2]).tolist()
     return ([kinds[i] for i in taken], r['centre'][taken], r['half'][taken], r['R'][taken], taken.tolist(),
             r['clear'][taken].tolist(), swell.tolist(), [tuple(v) for v in vel_xz])

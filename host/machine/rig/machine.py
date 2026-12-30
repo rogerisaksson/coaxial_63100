@@ -122,9 +122,9 @@ class Machine:
 
     def __init__(self, nodes, actuators=None, type=None, rate_hz=25.0, arming=None,
                  routines=None, failsafe=None, *, node_hz=None):
+        if type is not None and type not in TYPES:
+            raise MachineError('no machine type %r - there are %s' % (type, ', '.join(TYPES)))
         if type is not None:
-            if type not in TYPES:
-                raise MachineError('no machine type %r - there are %s' % (type, ', '.join(TYPES)))
             actuators = fit(nodes, TYPES[type].body, arming)
             routines = dict(TYPES[type].routines, **(routines or {}))
             failsafe = failsafe or TYPES[type].failsafe

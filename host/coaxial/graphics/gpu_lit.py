@@ -114,16 +114,21 @@ class LitRaster:
     """A mesh posed anew each frame, lit on the GPU with 16x Super-RGSS sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
 
+    def _opened(self, found):
+        """The device of the GPU `found`, or of the first there is, its name kept."""
+        found = found or adapter()
+        if found is None:
+            raise RigError('no GPU to draw on')
+        device = device_of(found)
+        self.name = found.info.get('device', 'GPU')
+        return device
+
     def __init__(self, device=None, found=None, fsaa=True):
         import wgpu
         self.name = 'GPU'
         self.fsaa = bool(fsaa)
         if device is None:
-            found = found or adapter()
-            if found is None:
-                raise RigError('no GPU to draw on')
-            device = device_of(found)
-            self.name = found.info.get('device', 'GPU')
+            device = self._opened(found)
         self.device = device
         layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
@@ -165,6 +170,41 @@ class LitRaster:
             if resource in self._extras:
                 self._extras.remove(resource)
 
+    def _next_place(self, reuse_slot, buffers):
+        """The corners' next place of the three first among the buffers, or the one just written again."""
+        if not reuse_slot:
+            self._pos_slot = (self._pos_slot + 1) % 3
+        buffers[0] = self._pos_ring[self._pos_slot]
+        self._state[5] = tuple(b for i, b in enumerate(self._pos_ring) if i != self._pos_slot)
+
+    def _laid_anew(self, buffers, indices, wgpu, pos_c, arrays, index):
+        """A mesh's buffers made for these sizes, three places to write its corners in turn, the old ones let go."""
+        old_buffers, old_indices, old_ring = buffers, indices, self._pos_ring
+        v_use = wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST
+        created: list = []
+        try:
+            for _ in range(3):
+                created.append(self.device.create_buffer(size=pos_c.nbytes, usage=v_use))
+            ring = tuple(created[:3])
+            rest = []
+            for a in arrays[1:]:
+                b = self.device.create_buffer(size=a.nbytes, usage=v_use)
+                created.append(b)
+                rest.append(b)
+            buffers = [ring[0]] + rest
+            indices = self.device.create_buffer(
+                size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
+            created.append(indices)
+        except BaseException:
+            destroy(*created)
+            raise
+        count = len(index)
+        self._pos_ring, self._pos_slot, self._mesh_hist = ring, 0, []
+        self._mesh = self._state[1] = (buffers, indices, count)
+        self._state[5] = ring[1:]
+        destroy(*old_buffers[1:], old_indices, *old_ring)
+        return buffers, indices, count
+
     def _upload(self, arrays, index, reuse_slot: bool = False):
         import wgpu
         buffers, indices, count = self._mesh
@@ -172,35 +212,9 @@ class LitRaster:
         if (not buffers or len(buffers) != len(arrays)
                 or any(b.size != a.nbytes for b, a in zip(buffers, arrays))
                 or len(index) != count):
-            old_buffers, old_indices, old_ring = buffers, indices, self._pos_ring
-            v_use = wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST
-            created: list = []
-            try:
-                for _ in range(3):
-                    created.append(self.device.create_buffer(size=pos_c.nbytes, usage=v_use))
-                ring = tuple(created[:3])
-                rest = []
-                for a in arrays[1:]:
-                    b = self.device.create_buffer(size=a.nbytes, usage=v_use)
-                    created.append(b)
-                    rest.append(b)
-                buffers = [ring[0]] + rest
-                indices = self.device.create_buffer(
-                    size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
-                created.append(indices)
-            except BaseException:
-                destroy(*created)
-                raise
-            count = len(index)
-            self._pos_ring, self._pos_slot, self._mesh_hist = ring, 0, []
-            self._mesh = self._state[1] = (buffers, indices, count)
-            self._state[5] = ring[1:]
-            destroy(*old_buffers[1:], old_indices, *old_ring)
+            buffers, indices, count = self._laid_anew(buffers, indices, wgpu, pos_c, arrays, index)
         else:
-            if not reuse_slot:
-                self._pos_slot = (self._pos_slot + 1) % 3
-            buffers[0] = self._pos_ring[self._pos_slot]
-            self._state[5] = tuple(b for i, b in enumerate(self._pos_ring) if i != self._pos_slot)
+            self._next_place(reuse_slot, buffers)
         for buffer, a in zip(buffers, arrays):
             self.device.queue.write_buffer(buffer, 0, a)
         self.device.queue.write_buffer(indices, 0, index)
@@ -368,10 +382,10 @@ class LitRaster:
                 c_val, pos_c[:held:stride].copy())
         if self._mesh_hist and abs(c_val - self._mesh_hist[-1][9]) <= 1e-6:
             self._mesh_hist[-1] = snap
-        else:
-            self._mesh_hist.append(snap)
-            if len(self._mesh_hist) > 3:
-                del self._mesh_hist[:-3]
+            return
+        self._mesh_hist.append(snap)
+        if len(self._mesh_hist) > 3:
+            del self._mesh_hist[:-3]
 
 
     def raster(self, positions, normals, uv, material, index, m, cam, *, centre, reach,

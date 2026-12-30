@@ -131,11 +131,12 @@ def _render_atlas(width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
     kind_grid = [[0] * width for _ in range(height)]
 
     def plot(px: int, py: int, role: int) -> None:
-        if 0 <= px < pw and 0 <= py < ph:
-            cx_i, cy_i = px >> 1, py >> 2
-            grid[cy_i][cx_i] |= _DOT_BIT[px & 1][py & 3]
-            if role > kind_grid[cy_i][cx_i]:
-                kind_grid[cy_i][cx_i] = role
+        if not (0 <= px < pw and 0 <= py < ph):
+            return
+        cx_i, cy_i = px >> 1, py >> 2
+        grid[cy_i][cx_i] |= _DOT_BIT[px & 1][py & 3]
+        if role > kind_grid[cy_i][cx_i]:
+            kind_grid[cy_i][cx_i] = role
 
     for idx, (_x, _y, _z, par) in enumerate(_ATLAS_NODES):
         if par < 0:
@@ -273,15 +274,14 @@ def _worker_loop() -> None:
             key = _QUEUE.pop(0)
         try:
             existing = CACHE.get(key)
-            if existing is None:
-                coarse = _bake(key, steps=N_COARSE, stop_check=True)
-                if coarse is not None:
-                    _store(key, coarse)
-                    existing = coarse
-            if existing is not None and len(existing) < N_FRAMES and not _STOP.is_set():
-                fine = _bake(key, steps=N_FRAMES, seed=existing, stop_check=True)
-                if fine is not None:
-                    _store(key, fine)
+            coarse = _bake(key, steps=N_COARSE, stop_check=True) if existing is None else None
+            if coarse is not None:
+                _store(key, coarse)
+                existing = coarse
+            wants = existing is not None and len(existing) < N_FRAMES and not _STOP.is_set()
+            fine = _bake(key, steps=N_FRAMES, seed=existing, stop_check=True) if wants else None
+            if fine is not None:
+                _store(key, fine)
         except (OSError, RuntimeError, ValueError):
             pass
         finally:
@@ -305,13 +305,14 @@ def frame(kind: str, width: int, height: int, now: float = 0.0,
     if cached is not None:
         phase = (now / SPIN_PERIOD_S) % 1.0
         return cached[int(phase * len(cached)) % len(cached)]
-    if request_warm and not _STOP.is_set():
-        with _WAKE:
-            if key not in CACHE and key not in _PENDING:
-                _PENDING.add(key)
-                _QUEUE.insert(0, key)
-                _ensure_worker()
-                _WAKE.notify()
+    if not request_warm or _STOP.is_set():
+        return None
+    with _WAKE:
+        if key not in CACHE and key not in _PENDING:
+            _PENDING.add(key)
+            _QUEUE.insert(0, key)
+            _ensure_worker()
+            _WAKE.notify()
     return None
 
 

@@ -21,13 +21,14 @@ class Dotted:
     def put(self, px, py, rgb, rank):
         """The dot nearest (`px`, `py`), its cell in `rgb` where no higher `rank` holds it; none off the panel."""
         ix, iy = round(px), round(py)
-        if 0 <= ix < self.w_px and 0 <= iy < self.h_px:
-            r, c = iy // DOTS_Y, ix // DOTS_X
-            self.bits[r][c] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            ranks = self.prio[r]
-            if rank >= ranks[c]:
-                self.inks[r][c] = rgb
-                ranks[c] = rank
+        if not (0 <= ix < self.w_px and 0 <= iy < self.h_px):
+            return
+        r, c = iy // DOTS_Y, ix // DOTS_X
+        self.bits[r][c] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+        ranks = self.prio[r]
+        if rank >= ranks[c]:
+            self.inks[r][c] = rgb
+            ranks[c] = rank
 
     def laid(self, out, top, left, ground):
         """The panel's cells into the overlay `out` from (`top`, `left`), on `ground`."""

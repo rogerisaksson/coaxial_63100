@@ -81,10 +81,11 @@ _ANSI = {}
 
 def _ansi(raw):
     got = _ANSI.get(raw)
-    if got is None:
-        if len(_ANSI) > 512:
-            _ANSI.clear()
-        _ANSI[raw] = got = marquee.ansi_text(raw)
+    if got is not None:
+        return got
+    if len(_ANSI) > 512:
+        _ANSI.clear()
+    _ANSI[raw] = got = marquee.ansi_text(raw)
     return got
 
 

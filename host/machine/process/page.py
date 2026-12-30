@@ -38,11 +38,12 @@ def named(g):
     anew only as they change: the page names none - 59 things took 12 ms a scan there; keyed by `registry.keyed`."""
     registry = _state_mods()[2]
     things = g['things']
-    if g.get('_named_of') is not things:     # the same list the robot's things are as last keyed: nothing writes into them
-        key = registry.keyed(things)
-        if g.get('_named', (None,))[0] != key:
-            g['_named'] = (key,) + wholes.read(things)
-        g['_named_of'] = things
+    if g.get('_named_of') is things:  # the same list the robot's things are as last keyed: nothing writes into them
+        return g['_named'][1:]
+    key = registry.keyed(things)
+    if g.get('_named', (None,))[0] != key:
+        g['_named'] = (key,) + wholes.read(things)
+    g['_named_of'] = things
     return g['_named'][1:]
 
 
@@ -140,16 +141,21 @@ def _report_emu_info(info, say):
         say('warn', 'renode', '%s on the stand-in: %s' % (bus, str(why)[:60]))
 
 
+def _emu_told(body, state, say):
+    """The emulated boards as the body's process tells them."""
+    emu = getattr(body, 'emu', None)
+    state['emu'] = emu
+    if emu is not None:
+        state['origin'] = emu.origin
+    _report_emu_info(body.emu_info, say)
+    return
+
+
 def _sync_emu_state(state, step, span, say, limb_cls):
     """Ensure the FuSta server owns the RS-485/Renode buses and report their status to the terminal."""
     body = state.get('body')
     if body is not None and getattr(body, 'emu_info', None) is not None:
-        emu = getattr(body, 'emu', None)
-        state['emu'] = emu
-        if emu is not None:
-            state['origin'] = emu.origin
-        _report_emu_info(body.emu_info, say)
-        return
+        return _emu_told(body, state, say)
     if body is not None and not getattr(body, 'local_spawned', True):
         return
     lo, hi = span

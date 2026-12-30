@@ -56,17 +56,22 @@ def heard(argv, said=True, within=None, own=False, **kw):
     return run.returncode, words
 
 
+def _ended(run):
+    """A run and those it began ended."""
+    if sys.platform == 'win32':
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True, check=False)
+    else:
+        from tools.dev import census                # here, not at the top: each shell's check imports this file
+        for pid in census.Snapshot().tree([run.pid]):
+            with contextlib.suppress(OSError):      # ended by itself, or an administrator's
+                os.kill(pid, signal.SIGTERM)
+    run.kill()
+
+
 def stopped(run):
     """The program `run` (a Popen) and all it began ended, where it still runs: on macOS its own `ps` says what that is."""
     if run.poll() is None:
-        if sys.platform == 'win32':
-            subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True, check=False)
-        else:
-            from tools.dev import census                # here, not at the top: each shell's check imports this file
-            for pid in census.Snapshot().tree([run.pid]):
-                with contextlib.suppress(OSError):      # ended by itself, or an administrator's
-                    os.kill(pid, signal.SIGTERM)
-        run.kill()
+        _ended(run)
     run.wait()
 
 

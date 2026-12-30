@@ -62,16 +62,17 @@ def _bound(scope, home):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             for name, told in _imports(node, home):
                 names.setdefault(name, set()).add(told)
-        elif isinstance(node, (*SCOPES, ast.ClassDef)):
+            continue
+        if isinstance(node, (*SCOPES, ast.ClassDef)):
             names.setdefault(getattr(node, 'name', ''), set()).add(None)
             left += getattr(node, 'decorator_list', [])
-        else:
-            name = (node.arg if isinstance(node, ast.arg)
-                    else node.id if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-                    else node.name if isinstance(node, ast.ExceptHandler) else None)
-            if name:
-                names.setdefault(name, set()).add(None)
-            left += list(ast.iter_child_nodes(node))
+            continue
+        name = (node.arg if isinstance(node, ast.arg)
+                else node.id if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+                else node.name if isinstance(node, ast.ExceptHandler) else None)
+        if name:
+            names.setdefault(name, set()).add(None)
+        left += list(ast.iter_child_nodes(node))
     return names
 
 

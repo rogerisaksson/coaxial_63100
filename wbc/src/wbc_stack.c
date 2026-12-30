@@ -98,6 +98,43 @@ static inline void corner_torques(wbc_stack_t *s, int x, int d, int k)
   }
 }
 
+/** Sole `k` at the pose: its middle's place; where it stands (`stands`), its Jacobian and drift there and its corners'
+    places and linear Jacobians, its number `nst` among those standing, else -1. The next's number. */
+static int sole_laid(wbc_body_t *b, wbc_stack_t *s, int k, int stands, int nst)
+{
+  s->standing[k] = (stands != 0) ? nst : -1;
+  wbc_body_point(b, wbc_sole[k], wbc_sole_at, s->sole_p[k]);
+  if (stands != 0)
+  {
+    wbc_body_jacobian(b, wbc_sole[k], wbc_sole_at, s->jsole[k]);
+    wbc_body_drift(b, wbc_sole[k], wbc_sole_at, s->dsole[k]);
+    for (int c = 0; c < 4; c++)
+    {
+      wbc_body_point(b, wbc_sole[k], wbc_sole_corner[c], s->pcorner[k][c]);
+      wbc_body_jacobian(b, wbc_sole[k], wbc_sole_corner[c], s->jac);
+      (void)memcpy(s->jcorner[k][c], s->jac[3], sizeof(s->jcorner[k][c]));
+    }
+  }
+  return nst + ((stands != 0) ? 1 : 0);
+}
+
+/** Drive `x`'s torque over the variables: tau_x = M[d] . udot + h[d] - sum_c Jc_c[d] . f_c, d the drive's dof. */
+static void drive_row(const wbc_body_t *b, wbc_stack_t *s, int x)
+{
+  const int d = 5 + wbc_driven[x];
+
+  (void)memset(s->tc[x], 0, sizeof(s->tc[x]));
+  (void)memcpy(s->tc[x], b->m[d], (size_t)WBC_N * sizeof(double));
+  s->toff[x] = b->h[d];
+  for (int k = 0; k < 2; k++)
+  {
+    if (s->standing[k] >= 0)
+    {
+      corner_torques(s, x, d, k);
+    }
+  }
+}
+
 /** The contacts at the pose: each standing sole's Jacobian and drift at its middle, each
     corner's place and linear Jacobian; each drive's torque over the variables, from its row
     of the dynamics; M factored for each drive's inertia alone. 0 where M is not positive. */
@@ -114,37 +151,12 @@ static int prepare(wbc_body_t *b, wbc_stack_t *s, const wbc_ask_t *ask)
 
     for (int k = 0; k < 2; k++)
     {
-      s->standing[k] = (ask->stance[k] != 0) ? nst : -1;
-      wbc_body_point(b, wbc_sole[k], wbc_sole_at, s->sole_p[k]);
-      if (ask->stance[k] != 0)
-      {
-        wbc_body_jacobian(b, wbc_sole[k], wbc_sole_at, s->jsole[k]);
-        wbc_body_drift(b, wbc_sole[k], wbc_sole_at, s->dsole[k]);
-        for (int c = 0; c < 4; c++)
-        {
-          wbc_body_point(b, wbc_sole[k], wbc_sole_corner[c], s->pcorner[k][c]);
-          wbc_body_jacobian(b, wbc_sole[k], wbc_sole_corner[c], s->jac);
-          (void)memcpy(s->jcorner[k][c], s->jac[3], sizeof(s->jcorner[k][c]));
-        }
-        nst++;
-      }
+      nst = sole_laid(b, s, k, ask->stance[k], nst);
     }
     s->nst = nst;
-    /* tau_x = M[d] . udot + h[d] - sum_c Jc_c[d] . f_c, d the drive's dof. */
     for (int x = 0; x < WBC_DRIVEN; x++)
     {
-      const int d = 5 + wbc_driven[x];
-
-      (void)memset(s->tc[x], 0, sizeof(s->tc[x]));
-      (void)memcpy(s->tc[x], b->m[d], (size_t)WBC_N * sizeof(double));
-      s->toff[x] = b->h[d];
-      for (int k = 0; k < 2; k++)
-      {
-        if (s->standing[k] >= 0)
-        {
-          corner_torques(s, x, d, k);
-        }
-      }
+      drive_row(b, s, x);
     }
   }
   return ok;
@@ -226,15 +238,16 @@ static void stack_bounds_active(wbc_stack_t *s, wbc_out_t *out)
       v += s->ga[i][m] * s->total[m];
     }
     out->residual = (v > out->residual) ? v : out->residual;
-    if ((v > -ACTIVE_BOUND) && (s->gid[i] < GID_STANCE))
+    if (!((v > -ACTIVE_BOUND) && (s->gid[i] < GID_STANCE)))
     {
-      out->guarded[s->gkind[i]]++;
-      if (active < WBC_EXTRA)
-      {
-        out->ids[active] = s->gid[i];
-      }
-      active++;
+      continue; /* off its edge, or slack of the stack's own */
     }
+    out->guarded[s->gkind[i]]++;
+    if (active < WBC_EXTRA)
+    {
+      out->ids[active] = s->gid[i];
+    }
+    active++;
   }
   out->held = active;
   out->passes = s->iterations;
@@ -298,26 +311,14 @@ static void stack_clamp_load(wbc_stack_t *s, const double before[WBC_DRIVEN], wb
     s->load[j] = out->load[j];
     out->jeff[j] = (col[d] > 1e-9) ? (1.0 / col[d]) : 0.0;
   }
-  for (int i = 0; i < WBC_LINKS; i++)
-  {
-    map[i] = -1;
-  }
+  wbc_drive_of_link(map);
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    map[wbc_driven[j]] = j;
-  }
-  for (int j = 0; j < WBC_DRIVEN; j++)
-  {
-    const int pair = wbc_pair[wbc_driven[j]];
+    const int k = wbc_rods_other(map, j);
 
-    if (pair != 0)
+    if (k >= 0)
     {
-      const int k = map[((pair > 0) ? pair : -pair) - 1];
-
-      if (k >= 0)
-      {
-        out->over[j] = ((out->over[j] != 0) || (out->over[k] != 0)) ? 1 : 0;
-      }
+      out->over[j] = ((out->over[j] != 0) || (out->over[k] != 0)) ? 1 : 0;
     }
   }
 }

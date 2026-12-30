@@ -159,14 +159,14 @@ class FuSaBridge:
     def _clamp_angles(self, angles: dict[str, Any]) -> dict[str, float]:
         """Return a copy of `angles` with supervised board slots replaced by FuSa `out_pos` (deg)."""
         raw = self.sup.raw
-        if self.joint_names is not None:
-            clamped = dict(angles)
-            for i, name in enumerate(self.joint_names):
-                if name in clamped:
-                    clamped[name] = math.degrees(float(raw.out_pos[i]))
-            return clamped
-        return {name: (math.degrees(float(raw.out_pos[i])) if i < self.n_nodes else float(val))
-                for i, (name, val) in enumerate(angles.items())}
+        if self.joint_names is None:
+            return {name: (math.degrees(float(raw.out_pos[i])) if i < self.n_nodes else float(val))
+                    for i, (name, val) in enumerate(angles.items())}
+        clamped = dict(angles)
+        for i, name in enumerate(self.joint_names):
+            if name in clamped:
+                clamped[name] = math.degrees(float(raw.out_pos[i]))
+        return clamped
 
     def _clamp_rotors(self, rotors: Any, sto: int) -> Any:
         """Return a copy of `rotors` with supervised rotor `ask`s replaced by FuSa `out_pos` (0 on STO)."""
@@ -249,6 +249,23 @@ def for_buses(buses: Any = BUS_ORDER, *, watchdog_s: float = DEFAULT_WATCHDOG_S,
                       pos_lo=pos_lo, pos_hi=pos_hi, slew_max=slew_max, kp_max=kp_max, lim_max=lim_max)
 
 
+def _targets_by_name(joint_names, out, angles):
+    """The targets of the joints the angles name, in the joints' own order."""
+    for i, name in enumerate(tuple(joint_names)[:len(out)]):
+        if name in angles:
+            out[i] = math.radians(float(angles[name]))
+    return out
+
+
+def _targets_told(joint_names, out, angles):
+    """The joints' targets off a dict of angles, by the joints' names or in its own order, rad."""
+    if joint_names is not None:
+        return _targets_by_name(joint_names, out, angles)
+    for i, val in enumerate(list(angles.values())[:len(out)]):
+        out[i] = math.radians(float(val))
+    return out
+
+
 def extract_targets(state: Any, n_nodes: int, joint_names: Any = None) -> list[float]:
     """Extract up to `n_nodes` target values (rad or rad/s) from a FuSta world state dict."""
     out = [0.0] * max(0, int(n_nodes))
@@ -256,19 +273,13 @@ def extract_targets(state: Any, n_nodes: int, joint_names: Any = None) -> list[f
         return out
     angles = state.get('angles')
     if isinstance(angles, dict) and angles:
-        if joint_names is not None:
-            for i, name in enumerate(tuple(joint_names)[:len(out)]):
-                if name in angles:
-                    out[i] = math.radians(float(angles[name]))
-            return out
-        for i, val in enumerate(list(angles.values())[:len(out)]):
-            out[i] = math.radians(float(val))
-        return out
+        return _targets_told(joint_names, out, angles)
     rotors = state.get('rotors')
-    if isinstance(rotors, (list, tuple)) and rotors:
-        for i, row in enumerate(rotors[:len(out)]):
-            if isinstance(row, dict):
-                out[i] = float(row.get('ask', row.get('w', 0.0)))
+    if not isinstance(rotors, (list, tuple)) or not rotors:
+        return out
+    for i, row in enumerate(rotors[:len(out)]):
+        if isinstance(row, dict):
+            out[i] = float(row.get('ask', row.get('w', 0.0)))
     return out
 
 

@@ -70,16 +70,16 @@ class CompiledCCore:
                 continue
             val = args[pos]
             pos += 1
-            if token in ARRAYS:
-                dt = np.int32 if token == 'i32*' else np.float64
-                arr = val if (isinstance(val, np.ndarray) and val.dtype == dt
-                              and val.flags.c_contiguous) else np.ascontiguousarray(val, dtype=dt)
-                if arr is not val and isinstance(val, np.ndarray) and val.flags.writeable:
-                    writeback.append((val, arr))
-                keep_alive.append(arr)
-                c_vals.append(arr.ctypes.data)
-            else:
+            if token not in ARRAYS:
                 c_vals.append(float(val) if token in DOUBLES else int(val))
+                continue
+            dt = np.int32 if token == 'i32*' else np.float64
+            arr = val if (isinstance(val, np.ndarray) and val.dtype == dt
+                          and val.flags.c_contiguous) else np.ascontiguousarray(val, dtype=dt)
+            if arr is not val and isinstance(val, np.ndarray) and val.flags.writeable:
+                writeback.append((val, arr))
+            keep_alive.append(arr)
+            c_vals.append(arr.ctypes.data)
         return c_vals, keep_alive, writeback
 
     def __call__(self, *args):

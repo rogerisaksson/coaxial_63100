@@ -92,28 +92,50 @@ def _laid_struct(b, blas):
     return t
 
 
+def _seating(t, at, sat):
+    """What the robot's seat bears, read in C (`sat`) into the contacts `t` (at `at`): a call of the robot's `g` and its
+    rates `v`, with what the feet were freed by; the observer's rows kept as the C reads them."""
+    from machine.errors import MachineError
+    from machine.law import modal
+    from machine.moves import emancipation
+    (row,), floor_idx, i64, ptr, kept = emancipation.SEAT_ROWS, modal.FLOOR, np.int64, wbc.pointer, {}
+
+    def seated(g, v):
+        obs = g['observer']
+        obs_row = obs['row']
+        rows = kept.get(id(obs_row))
+        if rows is None or rows[0] is not obs_row:
+            kept.clear()
+            rows = kept[id(obs_row)] = (obs_row, np.ascontiguousarray(obs_row, dtype=i64))
+        em = g.get('emancipated')
+        em_max = max(float(em[0]), float(em[1])) if em is not None else 0.0
+        if sat(at, ptr(obs['points']), ptr(rows[1], i64), len(rows[1]), row, float(g['told'][row]),
+               float(g['fr'][floor_idx]), em_max, float(g['sat']),
+               ptr(g['seat_f']), ptr(v)) < 0:
+            raise MachineError('the robot\'s skin and its seat bear it at more than %d points (wbc_borne.h)' % CONTACTS)
+        g['seat_on'], g['seat_near'] = t.seat_on, t.seat_near
+    return seated
+
+
 def laid(b):
     """`borne.read` in C on the robot's law's body `b` (`wbc.Body`), laid once - its skin, capsules and constants, the
     robot's model's posed arrays, MuJoCo's Jacobians and numpy's OpenBLAS -: a read of borne.read's arguments, its
     result."""
     from machine.errors import MachineError
-    from machine.law import modal
-    from machine.moves import emancipation
     from tools.cores import held
     blas = held.blas()
-    t, (row,) = _laid_struct(b, blas), emancipation.SEAT_ROWS
+    t = _laid_struct(b, blas)
     (step, sat), at, n = _typed(), ctypes.byref(t), b.n
+    seated = _seating(t, at, sat)
     views = {name: np.ctypeslib.as_array(getattr(t, name)) for name in
              ('p', 'f', 'nrm', 'dJv', 'J', 'carpal_of', 'room', 'give', 'side', 'patch', 'body', 'low', 'high', 'palms',
               'corner')}
-    kept: dict = {}
     z3 = np.zeros(3)
-    f64, i64, ptr = np.float64, np.int64, wbc.pointer
+    f64, ptr = np.float64, wbc.pointer
     wp, wf, wnrm, wdJv, wJ = views['p'], views['f'], views['nrm'], views['dJv'], views['J']
     w_carpal, w_side, w_patch, w_room = views['carpal_of'], views['side'], views['patch'], views['room']
     w_body, w_corner, w_give = views['body'], views['corner'], views['give']
     w_low, w_high, w_palms = views['low'], views['high'], views['palms']
-    floor_idx = modal.FLOOR
     isfinite = math.isfinite
 
     def read(_b, s, y, weight, hands=0.0, let_go=(0.0, 0.0), g=None):
@@ -121,19 +143,7 @@ def laid(b):
         if step(at, ptr(y), ptr(v), hands, ptr(go)) < 0:
             raise MachineError('the robot\'s skin bears it at more than %d points (wbc_borne.h)' % CONTACTS)
         if g is not None:
-            obs = g['observer']
-            obs_row = obs['row']
-            rows = kept.get(id(obs_row))
-            if rows is None or rows[0] is not obs_row:
-                kept.clear()
-                rows = kept[id(obs_row)] = (obs_row, np.ascontiguousarray(obs_row, dtype=i64))
-            em = g.get('emancipated')
-            em_max = max(float(em[0]), float(em[1])) if em is not None else 0.0
-            if sat(at, ptr(obs['points']), ptr(rows[1], i64), len(rows[1]), row, float(g['told'][row]),
-                   float(g['fr'][floor_idx]), em_max, float(g['sat']),
-                   ptr(g['seat_f']), ptr(v)) < 0:
-                raise MachineError('the robot\'s skin and its seat bear it at more than %d points (wbc_borne.h)' % CONTACTS)
-            g['seat_on'], g['seat_near'] = t.seat_on, t.seat_near
+            seated(g, v)
         nc = t.nc
         if nc == 0:
             return (t.up / weight, z3.copy(), z3.copy()), [], w_palms / weight

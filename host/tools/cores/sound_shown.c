@@ -38,6 +38,23 @@ static void sd_run(sd_shown_t *s, double seen, double scene)
   (void)memmove(s->run[0], s->run[past], (size_t)s->runs * sizeof(s->run[0]));
 }
 
+/* The pace the craft's time is shown at, by the run of frames kept: none while it stands. */
+static void sd_paced(double seen, sd_shown_t *s, double t)
+{
+  const double over = seen - s->run[0][0];
+  const double pace = (t - s->run[0][1]) / over;
+  const bool   goes = pace >= SD_CRAWLS;
+  if (goes)
+  {
+    s->pace = fmin(SD_RACES, pace);
+    s->apart = over / (double)s->runs;
+    s->behind = SD_BEHIND_S + (SD_STANDING * s->apart);
+  }
+  /* slower than the least pace for long enough, and till it goes again, it stands: its run begins anew */
+  s->stands = !goes && (s->stands || (over > SD_STOOD_S));
+  s->runs = s->stands ? 0U : s->runs;
+}
+
 /** A frame told. */
 void sd_showed(sd_shown_t *s, const double *frame)
 {
@@ -54,24 +71,7 @@ void sd_showed(sd_shown_t *s, const double *frame)
   s->scene = frame[SD_S_SCENE];
   if (s->runs > 0U)
   {
-    const double over = seen - s->run[0][0];
-    const double pace = (t - s->run[0][1]) / over;
-    if (pace >= SD_CRAWLS)
-    {
-      s->pace = fmin(SD_RACES, pace);
-      s->stands = false;
-      s->apart = over / (double)s->runs;
-      s->behind = SD_BEHIND_S + (SD_STANDING * s->apart);
-    }
-    else if (s->stands || (over > SD_STOOD_S))
-    {
-      s->runs = 0U;
-      s->stands = true;
-    }
-    else
-    {
-      /* slower than the least pace, not for long enough to stand */
-    }
+    sd_paced(seen, s, t);
   }
   if (s->runs == SD_RUN)
   {

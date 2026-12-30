@@ -13,6 +13,9 @@ from coaxial.graphics.shading import OUTLINE_BASE, edge_tone
 from coaxial.graphics.solids import slab_planes
 from coaxial.graphics.stereotype import drum_segments, stereotypes
 
+#: What an empty cell is of (`_regions`): outside the board or a hole of it, or a pinhole.
+OUTSIDE, PINHOLE = 2, 3
+
 
 #: An edge shorter than this on screen, in cells, is not drawn: a QFP's
 #: hundred pin creases and a can's facets are a third of a cell each at
@@ -85,12 +88,13 @@ def _behind(buf, at, we, width, slope):
     and `slope` of the cell's own depth span, to its four neighbours."""
     here, span = 1.0 / buf[at], 0.0
     for j in (at - 1, at + 1, at - width, at + width):
-        if 0 <= j < len(buf) and buf[j]:
-            d = 1.0 / buf[j] - here
-            if d < 0.0:
-                d = -d
-            if d > span:
-                span = d
+        if not (0 <= j < len(buf) and buf[j]):
+            continue
+        d = 1.0 / buf[j] - here
+        if d < 0.0:
+            d = -d
+        if d > span:
+            span = d
     return 1.0 / we - here > OUTLINE_GRACE + span * slope
 
 
@@ -106,15 +110,16 @@ def _drawn(prims, m, distance, least):
             continue
         if kind == 'drum':
             yield from drum_segments(data, camx, camy)
-        elif kind in ('block', 'ring', 'stroke'):
+            continue
+        if kind in ('block', 'ring', 'stroke'):
             yield from data
-        else:
-            # A wall's feature - an arch, a hole - seen edge-on is a dash:
-            # face-on, the screw terminals' openings lay as short bright
-            # strokes along the rim.
-            segs, (nx, ny) = data
-            if not abs(nx * m6 + ny * m7) < STEREO_FACING:
-                yield from segs
+            continue
+        # A wall's feature - an arch, a hole - seen edge-on is a dash:
+        # face-on, the screw terminals' openings lay as short bright
+        # strokes along the rim.
+        segs, (nx, ny) = data
+        if not abs(nx * m6 + ny * m7) < STEREO_FACING:
+            yield from segs
 
 
 def _strays(masks, width, height):
@@ -253,8 +258,8 @@ EDGE = _edge_tables()
 
 
 def _regions(reached, width, height):
-    """Per cell: 0 covered, 2 empty and joined to the frame's edge or to
-    a hole of EDGE_HOLE_CELLS or more, 3 a pinhole."""
+    """Per cell: 0 covered, OUTSIDE empty and joined to the frame's edge or to
+    a hole of EDGE_HOLE_CELLS or more, PINHOLE a smaller one."""
     n = width * height
     region = [0 if reached[i] else 1 for i in range(n)]
 
@@ -279,11 +284,12 @@ def _regions(reached, width, height):
         if region[i] == 1:
             flood(i)
     for i in range(n):
-        if region[i] == 1:
-            comp = flood(i)
-            if len(comp) < EDGE_HOLE_CELLS:
-                for j in comp:
-                    region[j] = 3
+        if region[i] != 1:
+            continue
+        comp = flood(i)
+        if len(comp) < EDGE_HOLE_CELLS:
+            for j in comp:
+                region[j] = 3
     return region
 
 
@@ -305,7 +311,7 @@ def edge(grid, tone, cells, cam, colour, heat=None):
     if heat is not None:
         reached = [bits if heat[at] else 0 for at, bits in enumerate(reached)]
     region = _regions(reached, width, height)
-    kept = [x == 2 for x in region]
+    kept = [x == OUTSIDE for x in region]
     left, right, up, down, from_left, from_right, from_up, from_down = EDGE
     full = 0xFF
     n = width * height
@@ -321,7 +327,7 @@ def edge(grid, tone, cells, cam, colour, heat=None):
         beside = [full, full, full, full]
         for k, (ok, j) in enumerate(((c > 0, i - 1), (c < width - 1, i + 1),
                                      (r > 0, i - width), (r < height - 1, i + width))):
-            if ok and region[j] != 3:
+            if ok and region[j] != PINHOLE:
                 beside[k] = reached[j]
         mask = bits & (left[bits] | right[bits] | up[bits] | down[bits]
                        | from_left[beside[0]] | from_right[beside[1]]

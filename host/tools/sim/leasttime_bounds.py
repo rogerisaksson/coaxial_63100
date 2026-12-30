@@ -14,6 +14,9 @@ import numpy as np
 
 from machine import blas
 
+#: The sides of a box a point is nearest, x's and z's; its top else.
+ACROSS, ALONG = 0, 2
+
 UP = np.array([0.0, 1.0, 0.0])
 EYE = np.eye(3)
 #: What a bound broken weighs: a pull past its size, its way's turn, that turn's change, a place (windows, floor, solids),
@@ -321,8 +324,8 @@ def clearances(line, points, m):
         q = np.nonzero(room3.min(1) > 0.0)[0]
         side = room3[q].argmin(1)
         unit = np.zeros((len(q), 3))
-        unit[np.arange(len(q)), side] = np.where(side == 0, np.sign(points[q, 0] - x),
-                                                 np.where(side == 2, np.sign(points[q, 2] - z), 1.0))
+        unit[np.arange(len(q)), side] = np.where(side == ACROSS, np.sign(points[q, 0] - x),
+                                                 np.where(side == ALONG, np.sign(points[q, 2] - z), 1.0))
         yield W_PLACE * room3[q, side], q[:, None], -W_PLACE * unit[:, None, :], 'box at (%g, %g)' % (x, z), W_PLACE
 
 

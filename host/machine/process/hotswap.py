@@ -22,13 +22,18 @@ _MP_STATE: dict[str, Any] = {}
 DEFAULT_STEPS, REMOTE_TIMEOUT_S, SOCK_MIN_TIMEOUT_S = 500, 15.0, 0.05
 
 
+def _swapped_by_name(unit, g, keep, s):
+    """A core of the cache or an engram swapped in by its name."""
+    if unit in CORE_CACHE:
+        return validate_and_swap_core(g, copy.copy(CORE_CACHE[unit]))
+    res = engrams.swap(g, unit, keep=keep, s=s)
+    return {'type': 'engram', **res}
+
+
 def swap(g, unit: Any, keep: str = '', s=None) -> dict[str, Any]:
     """Compile (if needed), dry-run validate, and hot-swap `unit` (core or engram) into live `g`."""
     if isinstance(unit, str) and not unit.strip().startswith(('{', '[')) and not os.path.isfile(unit):
-        if unit in CORE_CACHE:
-            return validate_and_swap_core(g, copy.copy(CORE_CACHE[unit]))
-        res = engrams.swap(g, unit, keep=keep, s=s)
-        return {'type': 'engram', **res}
+        return _swapped_by_name(unit, g, keep, s)
     if isinstance(unit, dict) and callable(unit.get('callable')) and unit.get('type') == 'core':
         return validate_and_swap_core(g, unit)
     if isinstance(unit, dict) and isinstance(unit.get('engram'), Engram) and 'payload' in unit:
@@ -96,11 +101,10 @@ def unload_all(g, s=None):
     bk = g.get('bank')
     had_cores = bool(bk and bk.get('active_cores'))
     had_engrams = bool(bk and bk.get('active'))
-    if bk:
-        for hook in list(bk.get('active_cores', ())):
-            if hook in bk.get('stock_cores', {}):
-                g[hook] = bk['stock_cores'].pop(hook)
-            bk['active_cores'].pop(hook, None)
+    for hook in list(bk.get('active_cores', ())) if bk else ():
+        if hook in bk.get('stock_cores', {}):
+            g[hook] = bk['stock_cores'].pop(hook)
+        bk['active_cores'].pop(hook, None)
     engrams.unload_all(g, s=s)
     if had_cores and not had_engrams:
         from tools.cores import prefetch
@@ -175,17 +179,22 @@ def unpack_state(s, packed: dict[str, Any]):
         g['eyes'] = 0
 
 
+def _state_written(s, snap, allow_apart, path):
+    """The state pickled at `path`."""
+    blob = pack_state(s, snap, allow_apart=allow_apart)
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, 'wb') as f:
+        pickle.dump(blob, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+
 def save_state(s, name: str = 'default', *, path: str | None = None, allow_apart: bool = True) -> dict[str, Any]:
     """Save a named in-memory checkpoint on `s` (and optionally export to `path` on disk)."""
     snap = checkpoint.capture(s, allow_apart=allow_apart)
     s.setdefault('_checkpoints', {})[str(name)] = snap
     if path is not None:
-        blob = pack_state(s, snap, allow_apart=allow_apart)
-        parent = os.path.dirname(os.path.abspath(path))
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(path, 'wb') as f:
-            pickle.dump(blob, f, protocol=pickle.HIGHEST_PROTOCOL)
+        _state_written(s, snap, allow_apart, path)
     d = s['g']['world'].data
     return {'name': str(name), 't': float(s['g']['t']), 'passes': int(s['passes']),
             'where': d.qpos[0:3].tolist(), 'path': path}
@@ -194,6 +203,14 @@ def save_state(s, name: str = 'default', *, path: str | None = None, allow_apart
 def list_states(s) -> list[str]:
     """Return sorted names of checkpoints stored in `s['_checkpoints']`."""
     return sorted((s.get('_checkpoints') or {}).keys())
+
+
+def _state_named(s, name):
+    """The state kept under `name` laid back."""
+    saved = (s.get('_checkpoints') or {}).get(str(name))
+    if saved is None:
+        raise MachineError('unknown checkpoint %r (saved: %s)' % (name, ', '.join(list_states(s)) or 'none'))
+    checkpoint.restore(s, saved)
 
 
 def reload_state(s, name: str | None = 'default', *, snap=None, path: str | None = None,
@@ -211,10 +228,7 @@ def reload_state(s, name: str | None = 'default', *, snap=None, path: str | None
             blob = pickle.load(f)
         unpack_state(s, blob)
     elif name is not None:
-        saved = (s.get('_checkpoints') or {}).get(str(name))
-        if saved is None:
-            raise MachineError('unknown checkpoint %r (saved: %s)' % (name, ', '.join(list_states(s)) or 'none'))
-        checkpoint.restore(s, saved)
+        _state_named(s, name)
     if scenario is not None:
         s['g']['world'].scenario(str(scenario))
         s['g']['scenario'] = str(scenario)
@@ -355,23 +369,27 @@ def apply_checkpoint(s, cmd: Any) -> dict[str, Any]:
     raise MachineError('unknown checkpoint action %r' % (action,))
 
 
+def _unloaded(cmd, g, s):
+    """What an unload asked for, done: one slot's stock back, or every one's."""
+    if cmd.get('all') or 'target' not in cmd:
+        unload_all(g, s=s)
+    else:
+        unload(g, str(cmd['target']), keep=str(cmd.get('keep', '')), s=s)
+    return {'action': 'unload', 'active': active(g)}
+
+
 def apply_hotswap(s, cmd: Any) -> dict[str, Any]:
     """Execute a `{'hotswap': ...}` command dict on live worker session `s`."""
     g = s['g']
-    if isinstance(cmd, dict):
-        action = str(cmd.get('action', 'swap')).lower()
-        if action == 'unload':
-            if cmd.get('all') or 'target' not in cmd:
-                unload_all(g, s=s)
-            else:
-                unload(g, str(cmd['target']), keep=str(cmd.get('keep', '')), s=s)
-            return {'action': 'unload', 'active': active(g)}
-        if action == 'status':
-            pf = g.get('_prefetch')
-            return {'action': 'status', 'active': active(g), 'checkpoints': list_states(s),
-                    'prefetch': pf.stats() if pf is not None else None}
-        if 'spec' in cmd:
-            cmd = cmd['spec']
+    action = str(cmd.get('action', 'swap')).lower() if isinstance(cmd, dict) else 'swap'
+    if action == 'unload':
+        return _unloaded(cmd, g, s)
+    if action == 'status':
+        pf = g.get('_prefetch')
+        return {'action': 'status', 'active': active(g), 'checkpoints': list_states(s),
+                'prefetch': pf.stats() if pf is not None else None}
+    if isinstance(cmd, dict) and 'spec' in cmd:
+        cmd = cmd['spec']
     swapped = swap_batch(g, cmd, s=s)
     return {'action': 'swap', 'swapped': swapped, 'active': active(g)}
 

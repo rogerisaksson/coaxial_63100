@@ -160,10 +160,11 @@ def truth(lay, m):
     dof = lay['dof']
     arm = np.array(m.dof_armature[dof], float)
     for i, name in enumerate(lay['drives']):
-        if series(name):
-            s0 = servos.SERVO[kind(name)][3]                 # its own alone, not the law's lump (`wbc.Body`)
-            if arm[i] < 2.0 * s0 and not math.isclose(arm[i], s0 + armature(name) / (1.0 + track(name))):
-                arm[i] *= (armature(name) + s0) / s0
+        if not series(name):
+            continue
+        s0 = servos.SERVO[kind(name)][3]                 # its own alone, not the law's lump (`wbc.Body`)
+        if arm[i] < 2.0 * s0 and not math.isclose(arm[i], s0 + armature(name) / (1.0 + track(name))):
+            arm[i] *= (armature(name) + s0) / s0
     theta[lay['drive']:] = np.column_stack([arm, m.dof_damping[dof], m.dof_frictionloss[dof]]).ravel()
     return theta
 
@@ -269,9 +270,7 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=N
         sprung = np.array([series(name) > 0.0 for name in lay['drives']], bool)
     if not boxed and sprung.any() and len(ys_arr) > 1 and _at_rest(lay, ys_arr, sprung):
         ys_s, taus_s = campaign.smoothed(ys_arr, taus_arr, dt)
-        own_s = extra
-        if own is not None:
-            own_s, _ = yield from campaign.hemming(lay, body, ys_s, dt, every)
+        own_s = extra if own is None else (yield from campaign.hemming(lay, body, ys_s, dt, every))[0]
         qp_s, qv_s, qa_s, a0_s, wa_s, _ = _state(lay, body, ys_s, dt, every, own_s, boxed=boxed)
         sp_idx = np.flatnonzero(sprung)
         sp_drv = lay['driven'][sp_idx]
@@ -335,6 +334,17 @@ def borne(lay, body, ys, dt, every=1):
     return done(borning(lay, body, ys, dt, every))
 
 
+def _at_presses(np, ys_arr, at):
+    """The rows nearest to `at` whose soles' pressures are fresh ones."""
+    raw = np.c_[ys_arr[:, edge.PRESS], ys_arr[:, edge.COP]]
+    fresh = np.flatnonzero(np.any(np.diff(raw, axis=0) != 0.0, axis=1))
+    if len(fresh):
+        hi = np.clip(np.searchsorted(fresh, at), 0, len(fresh) - 1)
+        lo = np.maximum(hi - 1, 0)
+        at = np.where(np.abs(fresh[lo] - at) <= np.abs(fresh[hi] - at), fresh[lo], fresh[hi])
+    return at
+
+
 def borning(lay, body, ys, dt, every=1):
     """`borne` a part at a time: its frames and its regressor ROWS_AT states a part, laid whole as
     one call lays them - numpy's own orders the same on them; `every` past 1 snaps each sample to the
@@ -343,12 +353,7 @@ def borning(lay, body, ys, dt, every=1):
     m, ys_arr = body.m, np.asarray(ys)
     at = np.arange(0, len(ys_arr) - 1, every)
     if every > 1 and len(at):
-        raw = np.c_[ys_arr[:, edge.PRESS], ys_arr[:, edge.COP]]
-        fresh = np.flatnonzero(np.any(np.diff(raw, axis=0) != 0.0, axis=1))
-        if len(fresh):
-            hi = np.clip(np.searchsorted(fresh, at), 0, len(fresh) - 1)
-            lo = np.maximum(hi - 1, 0)
-            at = np.where(np.abs(fresh[lo] - at) <= np.abs(fresh[hi] - at), fresh[lo], fresh[hi])
+        at = _at_presses(np, ys_arr, at)
     qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys_arr, dt, every, at=at)
     now = ys_arr[at + 1]
     yield

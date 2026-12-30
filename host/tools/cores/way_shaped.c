@@ -118,10 +118,7 @@ static double wy_step(const double *low_d, const double *low_h, int32_t n_low, d
     if (dlw <= step_pad_m)
     {
       const double v = (rough_gain * low_h[m]) * wbc_exp(-dlw / decay_m);
-      if (v > best_l)
-      {
-        best_l = v;
-      }
+      best_l = (v > best_l) ? v : best_l;
     }
   }
   return best_l;
@@ -165,44 +162,39 @@ int32_t wy_shaped(const double *restrict base, int32_t nx, int32_t nz, const dou
 {
   int32_t lo_idx[WY_MAX_GRID];
   int32_t hi_idx[WY_MAX_GRID];
-  int32_t shaped = -1;
+  const bool    sized = (nx > 0) && (nz > 0) && (nx <= WY_MAX_GRID) && (nz <= WY_MAX_GRID);
+  const int32_t ncells = sized ? (nx * nz) : 0;
+  /* none where nothing beside the ground asks a price */
+  const int32_t priced = ((n_mov > 0) || (n_low > 0) || (n_slp > 0) || (n_crd > 0)) ? ncells : 0;
 
-  if ((nx > 0) && (nz > 0) && (nx <= WY_MAX_GRID) && (nz <= WY_MAX_GRID))
+  for (int32_t k = 0; k < ncells; k++)
   {
-    const int32_t ncells = nx * nz;
-    for (int32_t k = 0; k < ncells; k++)
-    {
-      out[k] = base[k];
-    }
-    if (th_gain > 0.0)
-    {
-      wy_thalweg(base, nx, nz, th_gain, decay_m, cell_m, span_m, lo_idx, hi_idx, out);
-    }
-    if ((n_mov > 0) || (n_low > 0) || (n_slp > 0) || (n_crd > 0))
-    {
-      for (int32_t k = 0; k < ncells; k++)
-      {
-        if (isinf(base[k]) != 0)
-        {
-          out[k] = out[k] + 0.0;
-          continue;
-        }
-        const double gx = pts[((size_t)k * 2U) + 0U];
-        const double gz = pts[((size_t)k * 2U) + 1U];
-        double       ex = wy_wakes(gx, gz, n_mov, movers, wake_t, wake_cost);
-        if ((n_low > 0) && (rough_gain > 0.0))
-        {
-          ex += wy_step(&low_d[(size_t)k * (size_t)n_low], low_h, n_low, rough_gain, step_pad_m, decay_m);
-        }
-        if (n_slp > 0)
-        {
-          ex += wy_slope(&slp_d[(size_t)k * (size_t)n_slp], slp_c, n_slp, slp_pad_m);
-        }
-        ex = wy_crowded(ex, gx, gz, n_crd, crowd, crowd_cost, inv_2s2);
-        out[k] = out[k] + ex;
-      }
-    }
-    shaped = 0;
+    out[k] = base[k];
   }
-  return shaped;
+  if (sized && (th_gain > 0.0))
+  {
+    wy_thalweg(base, nx, nz, th_gain, decay_m, cell_m, span_m, lo_idx, hi_idx, out);
+  }
+  for (int32_t k = 0; k < priced; k++)
+  {
+    if (isinf(base[k]) != 0)
+    {
+      out[k] = out[k] + 0.0;
+      continue;
+    }
+    const double gx = pts[((size_t)k * 2U) + 0U];
+    const double gz = pts[((size_t)k * 2U) + 1U];
+    double       ex = wy_wakes(gx, gz, n_mov, movers, wake_t, wake_cost);
+    if ((n_low > 0) && (rough_gain > 0.0))
+    {
+      ex += wy_step(&low_d[(size_t)k * (size_t)n_low], low_h, n_low, rough_gain, step_pad_m, decay_m);
+    }
+    if (n_slp > 0)
+    {
+      ex += wy_slope(&slp_d[(size_t)k * (size_t)n_slp], slp_c, n_slp, slp_pad_m);
+    }
+    ex = wy_crowded(ex, gx, gz, n_crd, crowd, crowd_cost, inv_2s2);
+    out[k] = out[k] + ex;
+  }
+  return sized ? 0 : -1;
 }

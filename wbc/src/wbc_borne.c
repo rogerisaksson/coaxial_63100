@@ -4,8 +4,12 @@
 #include "wbc_borne.h"
 #include "wbc_np.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <string.h>
+
+/** A seat is felt at its four corners. */
+#define SEAT_CORNERS 4
 
 /** numpy's `a @ x` of a C-ordered (3, 3) and a (3,): into o. */
 static void mv3(const wbc_blas_t *l, const double *a, const double *x, double o[3])
@@ -327,32 +331,37 @@ static int read_segment(wbc_borne_t *b, const double *pushes, const double *at, 
   const double     *R = &b->xmat[9 * b->ids[k]];
   const double     *ak = &at[3 * k];
   const wbc_blas_t *l = b->blas;
-  double            f[3];
-  double            nrm[3];
+  const int         let = (((ns > 0) && (soled[0] == k)) || ((ns > 1) && (soled[1] == k))) ? 1 : 0;
+  const double      prop = (let != 0) ? 0.0 : 1.0;
+  const double      carpal = (double)b->hand[k];
+  const int         side = b->right[k] + (let * ((k == b->sole[1]) ? 1 : 0));
+  double            f[3] = {0.0, 0.0, 0.0};
+  double            nrm[3] = {0.0, 0.0, 0.0};
   int               full = 0;
 
-  if ((pk[0] != 0.0) || (pk[1] != 0.0) || (pk[2] != 0.0))
+  /* pressed at all; past what bears; a hand's only where hands are asked; on a floor, no wall */
+  const bool pressed = (pk[0] != 0.0) || (pk[1] != 0.0) || (pk[2] != 0.0);
+
+  if (pressed)
   {
     mv3(l, R, pk, f);
-    if (f[1] > b->bears_n)
-    {
-      const double give = gives[k];
-      const int    let = (((ns > 0) && (soled[0] == k)) || ((ns > 1) && (soled[1] == k))) ? 1 : 0;
-      const double prop = (let != 0) ? 0.0 : 1.0;
-      const double carpal = (double)b->hand[k];
-      const int    side = b->right[k] + (let * ((k == b->sole[1]) ? 1 : 0));
+  }
+  const bool bears = pressed && (f[1] > b->bears_n);
 
-      b->palms[side] += f[1] * carpal;
-      if ((hands > 0.0) || (b->hand[k] == 0))
-      {
-        bearing(b, nrms, k, R, ak, f, nrm);
-        if (nrm[1] > b->wall_y)
-        {
-          b->up += (f[1] * ((b->hand[k] == 0) ? 1.0 : 0.0)) * prop;
-          full = touch_points(b, R, pk, ak, f, nrm, prop, carpal, give, k, side, let, v);
-        }
-      }
-    }
+  if (bears)
+  {
+    b->palms[side] += f[1] * carpal;
+  }
+  const bool counts = bears && ((hands > 0.0) || (b->hand[k] == 0));
+
+  if (counts)
+  {
+    bearing(b, nrms, k, R, ak, f, nrm);
+  }
+  if (counts && (nrm[1] > b->wall_y))
+  {
+    b->up += (f[1] * ((b->hand[k] == 0) ? 1.0 : 0.0)) * prop;
+    full = touch_points(b, R, pk, ak, f, nrm, prop, carpal, gives[k], k, side, let, v);
   }
   return full;
 }
@@ -464,14 +473,13 @@ static void unseated(wbc_borne_t *b, int at)
 
   for (int c = 0; c < b->nc; c++)
   {
-    if (b->body[c] != at)
+    const bool stays = b->body[c] != at;
+
+    if (stays && (kept != c))
     {
-      if (kept != c)
-      {
-        moved(b, c, kept);
-      }
-      kept++;
+      moved(b, c, kept);
     }
+    kept += stays ? 1 : 0;
   }
   b->nc = kept;
 }
@@ -564,6 +572,43 @@ static void seat_jac(wbc_borne_t *restrict b, int at, int c, int corner, double 
   b->corner[c] = corner;
 }
 
+/** The seat's corners, a contact each on body `at`, `mid` their middle, `ahead` and `across` its axes: 0, or -1 where the
+    read holds no more. */
+static int seat_corners(wbc_borne_t *b, int at, const double *seat_f, double felt, double give, const double mid[3],
+                        const double ahead[3], const double across[3], const double *v)
+{
+  int out = 0;
+
+  for (int corner = 0; (corner < SEAT_CORNERS) && (out == 0); corner++)
+  {
+    if (b->nc >= WBC_BORNE_CONTACTS)
+    {
+      out = -1;
+    }
+    else
+    {
+      const double dx = b->seat_dx[corner / 2];
+      const double dz = b->seat_dz[corner % 2];
+      const double quarter = 0.25 * felt;
+      const double bears = (seat_f[corner] > quarter) ? seat_f[corner] : quarter;
+      const int    c = b->nc;
+      double       p[3];
+
+      b->nc++;
+      for (int i = 0; i < 3; i++)
+      {
+        p[i] = (mid[i] + (dx * ahead[i])) + (dz * across[i]);
+      }
+      for (int i = 0; i < 3; i++)
+      {
+        b->p[c][i] = p[i];
+      }
+      seat_jac(b, at, c, corner, bears, give, p, v);
+    }
+  }
+  return out;
+}
+
 int wbc_borne_seated(wbc_borne_t *b, const double *points, const int64_t *rows, int npoints, int row, double told,
                      double floor, double emancipated, double sat, const double *seat_f, const double *v)
 {
@@ -582,33 +627,7 @@ int wbc_borne_seated(wbc_borne_t *b, const double *points, const int64_t *rows, 
     seat_axes(b, ahead, across);
     unseated(b, at);
     seat_midpoint(points, rows, npoints, row, floor, mid);
-    for (int corner = 0; (corner < 4) && (out == 0); corner++)
-    {
-      if (b->nc >= WBC_BORNE_CONTACTS)
-      {
-        out = -1;
-      }
-      else
-      {
-        const double dx = b->seat_dx[corner / 2];
-        const double dz = b->seat_dz[corner % 2];
-        const double quarter = 0.25 * felt;
-        const double bears = (seat_f[corner] > quarter) ? seat_f[corner] : quarter;
-        const int    c = b->nc;
-        double       p[3];
-
-        b->nc++;
-        for (int i = 0; i < 3; i++)
-        {
-          p[i] = (mid[i] + (dx * ahead[i])) + (dz * across[i]);
-        }
-        for (int i = 0; i < 3; i++)
-        {
-          b->p[c][i] = p[i];
-        }
-        seat_jac(b, at, c, corner, bears, give, p, v);
-      }
-    }
+    out = seat_corners(b, at, seat_f, felt, give, mid, ahead, across, v);
   }
   return out;
 }

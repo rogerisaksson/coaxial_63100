@@ -196,11 +196,12 @@ def _across(q, own, loops):
     """(the loop nearest front px `q` within SEAM, not `own`; its nearest point), None where there is none."""
     best = None
     for ln, pts in loops.items():
-        if ln != own:
-            d = np.hypot(pts[:, 0] - q[0], pts[:, 1] - q[1])
-            j = int(np.argmin(d))
-            if d[j] < SEAM and (best is None or d[j] < best[0]):
-                best = (float(d[j]), ln, pts[j])
+        if ln == own:
+            continue
+        d = np.hypot(pts[:, 0] - q[0], pts[:, 1] - q[1])
+        j = int(np.argmin(d))
+        if d[j] < SEAM and (best is None or d[j] < best[0]):
+            best = (float(d[j]), ln, pts[j])
     return best and best[1:]
 
 

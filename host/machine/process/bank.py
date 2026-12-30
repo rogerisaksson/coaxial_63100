@@ -31,28 +31,29 @@ def slots_table(g, wire, reset):
     tables = g['bank']['tables']
     key = (wire, bool(reset))
     base = tables.get(key)
-    if base is None:
-        base = latent.table(wire, 0.0, g['rest'])
-        if reset and len(base):
-            base[0, latent.VALS] = np.where(base[0, latent.SAID] > 0.5, base[0, latent.VALS], g['rest'])
-            base[0, latent.SAID] = 1.0
-        if len(tables) >= TABLE_CACHE_MAX:
-            tables.pop(next(iter(tables)), None)
-        tables[key] = base
+    if base is not None:
+        return base
+    base = latent.table(wire, 0.0, g['rest'])
+    if reset and len(base):
+        base[0, latent.VALS] = np.where(base[0, latent.SAID] > 0.5, base[0, latent.VALS], g['rest'])
+        base[0, latent.SAID] = 1.0
+    if len(tables) >= TABLE_CACHE_MAX:
+        tables.pop(next(iter(tables)), None)
+    tables[key] = base
     return base
 
 
 def table(g, wire, at, reset):
     """Return a time-shifted copy of the cached latent table for `wire` at `at` s."""
     import numpy as np
-    if g.get('bank') is None:
-        out = latent.table(wire, at, g['rest'])
-        if reset and len(out):
-            out[0, latent.VALS] = np.where(out[0, latent.SAID] > 0.5, out[0, latent.VALS], g['rest'])
-            out[0, latent.SAID] = 1.0
+    if g.get('bank') is not None:
+        out = slots_table(g, wire, reset).copy()
+        out[:, latent.AT] += at
         return out
-    out = slots_table(g, wire, reset).copy()
-    out[:, latent.AT] += at
+    out = latent.table(wire, at, g['rest'])
+    if reset and len(out):
+        out[0, latent.VALS] = np.where(out[0, latent.SAID] > 0.5, out[0, latent.VALS], g['rest'])
+        out[0, latent.SAID] = 1.0
     return out
 
 

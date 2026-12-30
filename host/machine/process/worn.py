@@ -7,9 +7,9 @@ Either way `wear`'s own arithmetic on the same rows, and the robot's load laid (
 after its window shut, not when its last part ran: the same pass here and apart, so the same bits.
 
     worn = Here(dt) | Apart(dt).start()     # beside the robot's loop, the process spawned warm
-    worn.laid(w)                            # its wear as laid on its body (`wear.laid`), its window empty
+    worn.laid(w)                            # its wear as laid on its body (`wear_movers.laid`), its window empty
     if worn.put(y, tau): worn.shut(at)      # a pass's edge array and drives' torques; a window whole at `at`
-    told = worn.due(at, g)                  # a part a pass; at its landing the robot's load laid: `wear.told`, else None
+    told = worn.due(at, g)                  # a part a pass; at its landing the robot's load laid: `wear_told.told`, else None
 """
 import copy
 import os
@@ -17,7 +17,7 @@ import queue
 import sys
 
 from machine.body.figure import JOINTS
-from machine.identify import sysid, wear
+from machine.identify import sysid, wear, wear_movers, wear_told
 from machine.process import aside
 from machine.senses import edge
 from machine.errors import MachineError
@@ -34,7 +34,7 @@ MOVED = ('z', 'P', 'hours', 'residual', 'read', 'zero', 'boxes', 'box_n', 'torso
 
 def _steps(dt):
     """A window's passes at `dt`, its rows one more: the next window's first is its last."""
-    return int(round(wear.WINDOW_S / dt))
+    return int(round(wear_movers.WINDOW_S / dt))
 
 
 class Ring:
@@ -43,22 +43,26 @@ class Ring:
     round again -, a pass's edge array and drives' torques a row; in shared memory where `shared` or named
     (`name`, mapped), its own else."""
 
+    def _shared(self, name, np):
+        """The rows in memory another process may map: made here, or the one `name` names."""
+        from multiprocessing import resource_tracker, shared_memory
+        kept = {'track': False} if name is not None and sys.version_info >= (3, 13) else {}
+        self.made = name is None
+        self.block = shared_memory.SharedMemory(name=name, create=name is None, size=self.cap * WIDTH * 8, **kept)
+        try:
+            if name is not None and sys.version_info < (3, 13) and os.name != 'nt':
+                resource_tracker.unregister(self.block._name, 'shared_memory')   # else its process's tracker unlinks it
+            self.name = self.block.name
+            self.rows = np.ndarray((self.cap, WIDTH), dtype=np.float64, buffer=self.block.buf)
+        except BaseException:
+            self.close()
+            raise
+
     def __init__(self, steps, shared=False, name=None):
         import numpy as np
         self.steps, self.cap, self.block, self.name = steps, 2 * (steps + 1), None, None
         if shared or name is not None:
-            from multiprocessing import resource_tracker, shared_memory
-            kept = {'track': False} if name is not None and sys.version_info >= (3, 13) else {}
-            self.made = name is None
-            self.block = shared_memory.SharedMemory(name=name, create=name is None, size=self.cap * WIDTH * 8, **kept)
-            try:
-                if name is not None and sys.version_info < (3, 13) and os.name != 'nt':
-                    resource_tracker.unregister(self.block._name, 'shared_memory')   # else its process's tracker unlinks it
-                self.name = self.block.name
-                self.rows = np.ndarray((self.cap, WIDTH), dtype=np.float64, buffer=self.block.buf)
-            except BaseException:
-                self.close()
-                raise
+            self._shared(name, np)
         else:
             self.made = False
             self.rows = np.zeros((self.cap, WIDTH))
@@ -161,7 +165,7 @@ class Here:
         self.w = self.parts = self.got = self.due_at = None
 
     def laid(self, w):
-        """The robot's wear as laid on its body (`wear.laid`) at an epoch: its window empty, none in
+        """The robot's wear as laid on its body (`wear_movers.laid`) at an epoch: its window empty, none in
         flight."""
         self.w, self.parts, self.got, self.due_at = w, None, None, None
         self.ring.n = 0
@@ -200,7 +204,7 @@ class Here:
     def _landed(self, moved, g):
         wear.landed(self.w, moved, g)
         self.parts = self.got = self.due_at = None
-        return wear.told(self.w)
+        return wear_told.told(self.w)
 
     def close(self, wait=1.0):
         self.ring.close()
@@ -279,6 +283,14 @@ class Apart(Here):
         self.ring.next()
         return None
 
+    def _read_here(self, at, g, ys, taus):
+        """The window that was in flight as its process went: paced, a part a pass from now, laid LAND on; else at once."""
+        parts = _read(self.w, ys, taus, self.dt)
+        if not self.paced:
+            return self._landed(sysid.done(parts), g)
+        self.parts, self.got, self.due_at = parts, None, at + LAND
+        return None
+
     def due(self, at, g):
         if self.flight is None:
             return super().due(at, g)
@@ -289,12 +301,7 @@ class Apart(Here):
             return None
         self.flight = None
         if got is None:
-            ys, taus = self.ring.window(start, n)
-            if self.paced:
-                # its process gone: read here a part a pass from now, laid LAND on
-                self.parts, self.got, self.due_at = _read(self.w, ys, taus, self.dt), None, at + LAND
-                return None
-            return self._landed(sysid.done(_read(self.w, ys, taus, self.dt)), g)
+            return self._read_here(at, g, *self.ring.window(start, n))
         moved, told = got
         wear.landed(self.w, moved, g)
         self.due_at = None
@@ -343,6 +350,38 @@ class Apart(Here):
             super().close(wait)
 
 
+def _ring_named(kept, steps, name):
+    """The ring of this name taken up, the one before let go."""
+    old = kept.pop('ring', None)
+    if old is not None:
+        old.close()
+    kept['ring'], kept['name'] = Ring(steps, name=name), name
+
+
+def _laid_for(ask, kept):
+    """The wear laid on the body asked about, its cores met once: True, or why not."""
+    _kind, name, steps, dt, nominal = ask
+    if kept.get('name') != name:
+        _ring_named(kept, steps, name)
+    from machine.stack import wbc
+    w = wear_movers.laid(wbc.Body())
+    same = w['nominal'].shape == nominal.shape and w['nominal'].tobytes() == nominal.tobytes()
+    if same:
+        import numpy as np
+        from machine.identify import regressor
+        from tools.cores import identify as c_id
+        c_id.ensure()
+        lay, m = w['lay'], w['body'].m
+        nb, nh, nd = len(lay['bodies']), len(lay['hinge']), len(lay['driven'])
+        z = np.zeros
+        frames = (z((1, nb, 3)), z((1, nb, 3, 3)), z((1, nh, 3)), z((1, nh, 3)))
+        regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)), frames=frames)
+        regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None, frames=frames)
+    kept['w'], kept['dt'] = (w if same else None), dt
+    return True if same else 'laid on a body not the robot\'s own: its nominal %s, the robot\'s own %s' % (
+        w['nominal'].shape, nominal.shape)
+
+
 def main():
     """The robot's wear apart (`aside.serve`): its body built and its wear laid as the robot's
     loop's - refused where its nominal is not the robot's own -, each window read off the ring both map: its
@@ -351,28 +390,7 @@ def main():
 
     def answered(ask):
         if ask[0] == 'laid':
-            _kind, name, steps, dt, nominal = ask
-            if kept.get('name') != name:
-                old = kept.pop('ring', None)
-                if old is not None:
-                    old.close()
-                kept['ring'], kept['name'] = Ring(steps, name=name), name
-            from machine.stack import wbc
-            w = wear.laid(wbc.Body())
-            same = w['nominal'].shape == nominal.shape and w['nominal'].tobytes() == nominal.tobytes()
-            if same:
-                import numpy as np
-                from machine.identify import regressor
-                from tools.cores import identify as c_id
-                c_id.ensure()
-                lay, m = w['lay'], w['body'].m
-                nb, nh, nd = len(lay['bodies']), len(lay['hinge']), len(lay['driven'])
-                z = np.zeros
-                frames = (z((1, nb, 3)), z((1, nb, 3, 3)), z((1, nh, 3)), z((1, nh, 3)))
-                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)), frames=frames)
-                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None, frames=frames)
-            kept['w'], kept['dt'] = (w if same else None), dt
-            return True if same else 'laid on a body not the robot\'s own: its nominal %s, the robot\'s own %s' % (w['nominal'].shape, nominal.shape)
+            return _laid_for(ask, kept)
         w = kept.get('w')
         if w is None:
             return False
@@ -382,7 +400,7 @@ def main():
             return True
         moved = sysid.done(_read(w, ys, taus, kept['dt']))
         wear.landed(w, moved)
-        return moved, wear.told(w)
+        return moved, wear_told.told(w)
     try:
         aside.serve(answered)
     finally:

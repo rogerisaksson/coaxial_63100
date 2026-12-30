@@ -260,6 +260,17 @@ class Worn:
         for garment in self.garments:
             garment.settled()
 
+    def _carried(self, place, gone, t, now):
+        """The garments pushed as the place's speed changed and stepped on to `t`, MOST steps at the most."""
+        speed = (place - self.place) / gone
+        push = self.speed - speed
+        if math.hypot(*push) < PUSH_M_S:
+            for garment in self.garments:
+                garment.pushed(push)
+        count = min(MOST, int((t - self.clock) / cloth_world.STEP_S + 1e-6))
+        self.each([(start, end, gone, count) for start, end in zip(self.was, now)])
+        self.speed, self.clock = speed, t if count == MOST else self.clock + count * cloth_world.STEP_S
+
     def moved(self, angles, root, frames, t, travel):
         """The garments stepped to the robot's `frames` at the world's time `t`, drawn `travel` (x, z) off where it stands."""
         now, spot = self.about(frames)
@@ -272,14 +283,7 @@ class Worn:
             self.hang(angles, root)
             self.speed, self.clock = 0.0, t
         else:
-            speed = (place - self.place) / gone
-            push = self.speed - speed
-            if math.hypot(*push) < PUSH_M_S:
-                for garment in self.garments:
-                    garment.pushed(push)
-            count = min(MOST, int((t - self.clock) / cloth_world.STEP_S + 1e-6))
-            self.each([(start, end, gone, count) for start, end in zip(self.was, now)])
-            self.speed, self.clock = speed, t if count == MOST else self.clock + count * cloth_world.STEP_S
+            self._carried(place, gone, t, now)
         self.t, self.was, self.place, self.still = t, now, place, None
 
     def hung(self, angles, root):

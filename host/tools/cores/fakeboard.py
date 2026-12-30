@@ -58,22 +58,28 @@ BUILT = 'COAXIAL_FAKEBOARD' + ('' if mechatronics.ROBOT == mechatronics.STOCK el
 _LIB = []
 
 
+def _fake_built():
+    """The fake board built for the robot at hand, its path told to the processes begun from here."""
+    if find_cc() is None:
+        raise RuntimeError('no C compiler for the fake board')
+    name = 'fakeboard' if mechatronics.ROBOT == mechatronics.STOCK else 'fakeboard_' + mechatronics.cache_id()
+    path, _warnings = cached(built(SOURCES), INCLUDES, name)
+    os.environ[BUILT] = path
+    return path
+
+
 def library():
     """The fake board, built on first use."""
-    if not _LIB:
-        path = os.environ.get(BUILT)
-        if not path:
-            cc = find_cc()
-            if cc is None:
-                raise RuntimeError('no C compiler for the fake board')
-            name = 'fakeboard' if mechatronics.ROBOT == mechatronics.STOCK else 'fakeboard_' + mechatronics.cache_id()
-            path, _warnings = cached(built(SOURCES), INCLUDES, name)
-            os.environ[BUILT] = path
-        lib = ctypes.CDLL(path)
-        lib.fake_exchange.restype = ctypes.c_uint16
-        lib.fake_exchange.argtypes = [ctypes.c_char_p, ctypes.c_uint16,
-                                      ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16]
-        _LIB.append(lib)
+    if _LIB:
+        return _LIB[0]
+    path = os.environ.get(BUILT)
+    if not path:
+        path = _fake_built()
+    lib = ctypes.CDLL(path)
+    lib.fake_exchange.restype = ctypes.c_uint16
+    lib.fake_exchange.argtypes = [ctypes.c_char_p, ctypes.c_uint16,
+                                  ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16]
+    _LIB.append(lib)
     return _LIB[0]
 
 

@@ -56,9 +56,8 @@ def _imported(tree):
 def _platform(node, maths, numpys, names):
     """The platform call the expression `node` is of those names (`_imported`), None of none."""
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-        for of, listed, kind in ((maths, MATH, 'math.'), (numpys, NUMPY, 'np.')):
-            if node.value.id in of and node.attr in listed:
-                return kind + node.attr
+        return next((kind + node.attr for of, listed, kind in ((maths, MATH, 'math.'), (numpys, NUMPY, 'np.'))
+                     if node.value.id in of and node.attr in listed), None)
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
         return names.get(node.id)
     elif isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, ast.Pow) and not _whole(node):
@@ -91,21 +90,23 @@ def counted():
     out = collections.defaultdict(dict)
     for folder, _, files in os.walk(PYTHON):
         for name in sorted(files):
-            if name.endswith('.py'):
-                path = os.path.join(folder, name)
-                rel = os.path.relpath(path, PYTHON).replace(os.sep, '/')
-                with open(path, encoding='utf-8') as f:
-                    found = python(f.read())
-                if found:
-                    out[rel.split('/')[0] if '/' in rel else rel][rel] = found
+            if not name.endswith('.py'):
+                continue
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, PYTHON).replace(os.sep, '/')
+            with open(path, encoding='utf-8') as f:
+                found = python(f.read())
+            if found:
+                out[rel.split('/')[0] if '/' in rel else rel][rel] = found
     for tree in C_TREES:
         folder = os.path.join(REPO, *tree.split('/'))
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
-            if name.endswith(('.c', '.h')):
-                with open(os.path.join(folder, name), encoding='utf-8') as f:
-                    found = c(f.read())
-                if found:
-                    out[tree][name] = found
+            if not name.endswith(('.c', '.h')):
+                continue
+            with open(os.path.join(folder, name), encoding='utf-8') as f:
+                found = c(f.read())
+            if found:
+                out[tree][name] = found
     return dict(out)
 
 

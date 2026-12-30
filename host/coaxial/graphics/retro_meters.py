@@ -32,6 +32,8 @@ _VU_STATE: dict = {}
 #: turned by, s; what of its speed the far stop gives back; its chatter at the stop: how far, shares of the scale, at what
 #: rate, rad/s, from what drive and what place on.
 VU_OVER, VU_REWIND_S, VU_STEP_MOST_S, VU_BOUNCE = 1.08, 0.05, 0.08, 0.30
+#: What of its speed the needle keeps, bounced off the stop it rests on.
+VU_REST_BOUNCE = 0.25
 VU_CHATTER, VU_CHATTER_RATE, VU_PEGGED, VU_PEGGED_AT = 0.016, 74.0, 0.94, 0.92
 _VU_STATE_MAX = 32
 
@@ -84,6 +86,20 @@ def reset_meters():
         SYNC_R.clear()
 
 
+def _vu_sprung(dt, tgt, pos, vel):
+    """The needle on its spring a frame on, bounced off either stop."""
+    # Sub-step twice for rock-solid spring-damper stability at 20-30 Hz.
+    h = 0.5 * dt
+    w2, two_zw = VU_OMEGA * VU_OMEGA, 2.0 * VU_ZETA * VU_OMEGA
+    for _ in range(2):
+        acc = w2 * (tgt - pos) - two_zw * vel
+        vel += acc * h
+        pos += vel * h
+        past = VU_REST_BOUNCE if pos < 0.0 else VU_BOUNCE if pos > 1.0 else None
+        pos, vel = min(1.0, max(0.0, pos)), vel if past is None else -past * vel
+    return vel, pos
+
+
 def _step_vu(channel: str, target: float, clock: float) -> float:
     """Integrate 2nd-order mechanical needle ODE (overshoot + pegged redline chatter)."""
     tgt = max(0.0, min(VU_OVER, float(target)))
@@ -99,17 +115,7 @@ def _step_vu(channel: str, target: float, clock: float) -> float:
         dt = max(0.0, min(VU_STEP_MOST_S, t - st[2]))
         pos, vel = st[0], st[1]
         if dt > 1e-4:
-            # Sub-step twice for rock-solid spring-damper stability at 20-30 Hz.
-            h = 0.5 * dt
-            w2, two_zw = VU_OMEGA * VU_OMEGA, 2.0 * VU_ZETA * VU_OMEGA
-            for _ in range(2):
-                acc = w2 * (tgt - pos) - two_zw * vel
-                vel += acc * h
-                pos += vel * h
-                if pos < 0.0:
-                    pos, vel = 0.0, -0.25 * vel
-                elif pos > 1.0:
-                    pos, vel = 1.0, -VU_BOUNCE * vel
+            vel, pos = _vu_sprung(dt, tgt, pos, vel)
         _VU_STATE[channel] = [pos, vel, t]
     chatter = (VU_CHATTER * math.sin(t * VU_CHATTER_RATE)) if (tgt >= VU_PEGGED and pos >= VU_PEGGED_AT) else 0.0
     return max(0.0, min(1.0, pos + chatter))
@@ -127,11 +133,12 @@ def _vu_at(w_px: int, h_px: int, frac: float, reach: float):
 
 def _vu_plot(bits, kind, w_cells, h_cells, ix, iy, k):
     """Dot (ix, iy) of the dial into `bits`, its cell's kind raised to `k`."""
-    if 0 <= ix < w_cells * DOTS_X and 0 <= iy < h_cells * DOTS_Y:
-        idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
-        bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-        if k >= kind[idx]:
-            kind[idx] = k
+    if not (0 <= ix < w_cells * DOTS_X and 0 <= iy < h_cells * DOTS_Y):
+        return
+    idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
+    bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+    if k >= kind[idx]:
+        kind[idx] = k
 
 
 def vu_py(w_cells: int, h_cells: int, frac: float, redline: float):

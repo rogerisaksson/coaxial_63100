@@ -118,16 +118,31 @@ class FuStaClient:
         self._udp_seq = (seq + 1) & 0xFFFFFFFF
         return seq
 
+    def _extras_taken(self, st):
+        """What rides on a state taken off it: the body's own numbers and the guard's."""
+        if 'mj' in st:
+            self.mj = tuple(st.pop('mj')) + (time.perf_counter(),)
+        if 'fusa' in st:
+            self.fusa = st.pop('fusa')
+
     def _hear(self, msg: dict) -> None:
         with self._lock:
             for st in msg.get('states', ()):
                 if isinstance(st, dict):
-                    if 'mj' in st:
-                        self.mj = tuple(st.pop('mj')) + (time.perf_counter(),)
-                    if 'fusa' in st:
-                        self.fusa = st.pop('fusa')
+                    self._extras_taken(st)
                 self._states.append(st)
             self._heard.extend(msg.get('heard', ()))
+
+    def _greeted(self, msg, last_bind):
+        """The server's hello: what it emulates, and the datagrams bound where it takes them."""
+        if msg.get('emu') is not None:
+            self.emu_info = msg.get('emu')
+        if self._use_udp and msg.get('udp_port'):
+            self._udp_target = (self._connect_host, int(msg['udp_port']))
+            self._session_id = int(msg.get('session_id', 0))
+            self._send_udp_bind()
+            last_bind = time.perf_counter()
+        return last_bind
 
     def _read_loop(self) -> None:
         sock = self._sock
@@ -154,13 +169,7 @@ class FuStaClient:
                 continue
             op = msg.get('op')
             if op == 'hello':
-                if msg.get('emu') is not None:
-                    self.emu_info = msg.get('emu')
-                if self._use_udp and msg.get('udp_port'):
-                    self._udp_target = (self._connect_host, int(msg['udp_port']))
-                    self._session_id = int(msg.get('session_id', 0))
-                    self._send_udp_bind()
-                    last_bind = time.perf_counter()
+                last_bind = self._greeted(msg, last_bind)
             elif op == 'state':
                 self._tcp_rx += 1
                 self._hear(msg)

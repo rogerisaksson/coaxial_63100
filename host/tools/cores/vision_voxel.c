@@ -44,13 +44,9 @@ static inline bool vs_vox_passed(const vs_vox_t *g, const double p[3], const uin
   const bool in = vs_vox_at(g, p[0], p[1], p[2], &f);
   const bool stopped = in && (occ_buf[f] != 0U);
 
-  if (in && !stopped)
+  if (in && !stopped && ((int64_t)f != *prev_f) && ((p[1] <= top[f]) || !isfinite(top[f])))
   {
-    const double tp = top[f];
-    if (((int64_t)f != *prev_f) && ((p[1] <= tp) || !isfinite(tp)))
-    {
-      pass_cnt[f] += 1;
-    }
+    pass_cnt[f] += 1;
   }
   *prev_f = stopped ? *prev_f : (in ? (int64_t)f : -1);
   return stopped;
@@ -104,10 +100,7 @@ static int64_t vs_vox_hit(const vs_vox_t *g, const double q[3], const float c[3]
     flat = (int64_t)f;
     hits[f] += 1;
     counts_buf[f] += 1;
-    if (q[1] > top[f])
-    {
-      top[f] = q[1];
-    }
+    top[f] = (q[1] > top[f]) ? q[1] : top[f];
     double *m = &moments[f * 7U];
     m[0] += 1.0;
     m[1] += q[0];
@@ -135,21 +128,31 @@ static void vs_vox_tally(size_t nvox, int32_t hits_min, int32_t *pass_cnt, int32
     const int32_t hc = counts_buf[f];
     if (pc != 0)
     {
-      if (pc >= hc)
-      {
-        free_arr[f] += 1;
-      }
+      free_arr[f] += (pc >= hc) ? 1 : 0;
       pass_cnt[f] = 0;
     }
     if (hc != 0)
     {
-      if (hc >= hits_min)
-      {
-        told[f] += 1;
-      }
+      told[f] += (hc >= hits_min) ? 1 : 0;
       counts_buf[f] = 0;
     }
   }
+}
+
+/* The ray to point `q` of the cloud sent through its voxels (`vs_vox_ray`): 0, or -1 where the point lies nowhere, below
+ * `band` or over it, or nearer the eye `e` than the band reaches or farther: `band` floor, ceiling, near, far. */
+static int64_t vs_vox_sent(const vs_vox_t *g, const double e[3], const double *q, const double band[4], double step_m,
+                           const uint8_t *occ_buf, const double *top, int32_t *pass_cnt)
+{
+  const double d[3] = {q[0] - e[0], q[1] - e[1], q[2] - e[2]};
+  const double away = sqrt(((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2]));
+  const bool   within = (isfinite(away) != 0) && (q[1] > band[0]) && (q[1] < band[1]) && (away > band[2]) && (away < band[3]);
+
+  if (within)
+  {
+    vs_vox_ray(g, e, d, away, step_m, occ_buf, top, pass_cnt);
+  }
+  return within ? 0 : -1;
 }
 
 void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t n_pts, const double *restrict eye,
@@ -160,43 +163,34 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
                   double *restrict noise_sum, uint8_t *restrict occ_buf, int32_t *restrict pass_cnt,
                   int32_t *restrict counts_buf, int64_t *restrict out_flat)
 {
-  if ((n_pts > 0) && (nx > 0) && (ny > 0) && (nz > 0) && (voxel > 0.0) && (step_vox > 0.0))
+  const bool     sized = (n_pts > 0) && (nx > 0) && (ny > 0) && (nz > 0) && (voxel > 0.0) && (step_vox > 0.0);
+  const double   e[3] = {sized ? eye[0] : 0.0, sized ? eye[1] : 0.0, sized ? eye[2] : 0.0};
+  const double   step_m = step_vox * voxel;
+  const double   k = sd / fvb;
+  const double   band[4] = {floor_m, ceil_m, near_m, far_m};
+  const vs_vox_t g = {ox, floor_m, oz, voxel, (double)nx, (double)ny, (double)nz, (size_t)ny, (size_t)nz};
+  /* none told where a step is none, or the eye or the grid stands nowhere */
+  const bool     told_of = sized && (step_m > 0.0) && (isfinite(e[0] + e[1] + e[2] + ox + floor_m + oz) != 0);
+  const size_t   nvox = told_of ? ((size_t)nx * (size_t)ny * (size_t)nz) : 0U;
+  const int32_t  points = told_of ? n_pts : 0;
+
+  for (size_t f = 0U; f < nvox; f++)
   {
-    const size_t   nvox = (size_t)nx * (size_t)ny * (size_t)nz;
-    const double   e[3] = {eye[0], eye[1], eye[2]};
-    const double   step_m = step_vox * voxel;
-    const double   k = sd / fvb;
-    const vs_vox_t g = {ox, floor_m, oz, voxel, (double)nx, (double)ny, (double)nz, (size_t)ny, (size_t)nz};
-    if ((step_m > 0.0) && (isfinite(e[0] + e[1] + e[2] + ox + floor_m + oz) != 0))
+    occ_buf[f] = ((told[f] >= told_min) && (told[f] > free_arr[f])) ? 1U : 0U;
+  }
+  for (int32_t p = 0; p < points; p++)
+  {
+    out_flat[p] = vs_vox_sent(&g, e, &xyz[(size_t)p * 3U], band, step_m, occ_buf, top, pass_cnt);
+  }
+  for (int32_t p = 0; p < points; p++)
+  {
+    if (out_flat[p] >= 0)
     {
-      for (size_t f = 0U; f < nvox; f++)
-      {
-        occ_buf[f] = ((told[f] >= told_min) && (told[f] > free_arr[f])) ? 1U : 0U;
-      }
-      for (int32_t p = 0; p < n_pts; p++)
-      {
-        const double *q = &xyz[(size_t)p * 3U];
-        const double  d[3] = {q[0] - e[0], q[1] - e[1], q[2] - e[2]};
-        const double  away = sqrt(((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2]));
-        if (!isfinite(away) || !((q[1] > floor_m) && (q[1] < ceil_m) && (away > near_m) && (away < far_m)))
-        {
-          out_flat[p] = -1;
-          continue;
-        }
-        out_flat[p] = 0;
-        vs_vox_ray(&g, e, d, away, step_m, occ_buf, top, pass_cnt);
-      }
-      for (int32_t p = 0; p < n_pts; p++)
-      {
-        if (out_flat[p] >= 0)
-        {
-          out_flat[p] = vs_vox_hit(&g, &xyz[(size_t)p * 3U], &rgb[(size_t)p * 3U], e, k, hits, counts_buf, top,
-                                   moments, colour, noise_sum);
-        }
-      }
-      vs_vox_tally(nvox, hits_min, pass_cnt, counts_buf, free_arr, told);
+      out_flat[p] = vs_vox_hit(&g, &xyz[(size_t)p * 3U], &rgb[(size_t)p * 3U], e, k, hits, counts_buf, top,
+                               moments, colour, noise_sum);
     }
   }
+  vs_vox_tally(nvox, hits_min, pass_cnt, counts_buf, free_arr, told);
 }
 
 /* Whether point `q` tells its look's noise (1U) or not (0U): in the grid, in a top's voxel (`top`), off the eye's height
@@ -345,10 +339,7 @@ double vs_voxel_noise(const double *restrict xyz, int32_t n_pts, const double *r
     vs_noise_count(&g, xyz, n_pts, e[1], top, count_buf, sum_buf);
     const int32_t m = vs_noise_z(&g, xyz, n_pts, e, fvb, top, hits_min, count_buf, sum_buf, z_buf);
     vs_noise_rest(&g, xyz, n_pts, count_buf, sum_buf);
-    if (m > 0)
-    {
-      sd = mad * vs_noise_median(z_buf, m);
-    }
+    sd = (m > 0) ? (mad * vs_noise_median(z_buf, m)) : 0.0;
   }
   return sd;
 }

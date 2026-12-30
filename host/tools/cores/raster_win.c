@@ -62,14 +62,8 @@ static void rw_base(uint32_t mat, const double *restrict uv2, const double *rest
     double ip1;
     double fu = modf(uv2[0] * RL_SEAMS_U, &ip0);
     double fv = modf(uv2[1] * RL_SEAMS_V, &ip1);
-    if (fu < 0.0)
-    {
-      fu += 1.0;
-    }
-    if (fv < 0.0)
-    {
-      fv += 1.0;
-    }
+    fu = (fu < 0.0) ? (fu + 1.0) : fu;
+    fv = (fv < 0.0) ? (fv + 1.0) : fv;
     const double g0 = fabs(fu - 0.5);
     const double g1 = fabs(fv - 0.5);
     const double gm = (g0 > g1) ? g0 : g1;
@@ -91,7 +85,7 @@ static void rw_shade_win_mix(uint32_t mat, double lam, double fil, double rim, d
   double     c0;
   double     c1;
   double     c2;
-  if ((mat == 3u) || ((mat & RL_GLOW) != 0u))
+  if ((mat == RL_CORE) || ((mat & RL_GLOW) != 0u))
   {
     const double cf = 0.75 + (0.25 * lam);
     c0 = b[0] * cf;

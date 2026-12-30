@@ -6,7 +6,7 @@
 import os
 
 from machine.body import mechatronics
-from machine.texts import ortho
+from machine.texts import ortho, ortho_read
 
 #: The gyms: the robot's own build's, with the suite's stunts and the clocked gaits, and the dialect's examples.
 GYMS = (mechatronics.ROBOT, 'examples')
@@ -28,7 +28,8 @@ _EXTRA_TEXT = (_empty_extra, _gym_extra)
 
 
 def _source_text(name, texts, suite):
-    return ortho.source(os.path.join(os.path.dirname(ortho.FILE), name + '.lisp'), texts) + _EXTRA_TEXT[name == GYMS[0]](suite)
+    path = os.path.join(os.path.dirname(ortho_read.FILE), name + '.lisp')
+    return ortho_read.source(path, texts) + _EXTRA_TEXT[name == GYMS[0]](suite)
 
 
 def _use_text(text, _name, _texts, _suite):

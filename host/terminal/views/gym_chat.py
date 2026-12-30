@@ -60,12 +60,13 @@ def open_prompt(state):
         warm(state)
     state['llm_prompt'] = {'open': True, 'text': ''}
     pad = state.get('pad')
-    if isinstance(pad, dict):
-        pad['keys'] = dict.fromkeys(pad.get('keys') or ('w', 's', 'a', 'd', 'q', 'e', 'shift'), False)
-        pad['last_seen'] = {}
-        if pad.get('setpoint') not in (None, (0.0, 0.0, 0.0)) and state.get('body') is not None:
-            pad['setpoint'] = (0.0, 0.0, 0.0)
-            state['body'].send(twist=(0.0, 0.0, 0.0))
+    if not isinstance(pad, dict):
+        return
+    pad['keys'] = dict.fromkeys(pad.get('keys') or ('w', 's', 'a', 'd', 'q', 'e', 'shift'), False)
+    pad['last_seen'] = {}
+    if pad.get('setpoint') not in (None, (0.0, 0.0, 0.0)) and state.get('body') is not None:
+        pad['setpoint'] = (0.0, 0.0, 0.0)
+        state['body'].send(twist=(0.0, 0.0, 0.0))
 
 
 def submit_prompt(state, text=None):

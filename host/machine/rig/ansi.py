@@ -42,12 +42,13 @@ def code(number):
     24-bit colour - the glow ramp interpolates between palette steps,
     and a 256-colour cyan has only five rungs between black and full."""
     got = _FG_CODES.get(number)
-    if got is None:
-        got = ('\033[38;2;%d;%d;%dm' % number if isinstance(number, tuple)
-               else '\033[38;5;%dm' % number)
-        if len(_FG_CODES) >= 1024:
-            _FG_CODES.pop(next(iter(_FG_CODES)), None)
-        _FG_CODES[number] = got
+    if got is not None:
+        return got
+    got = ('\033[38;2;%d;%d;%dm' % number if isinstance(number, tuple)
+           else '\033[38;5;%dm' % number)
+    if len(_FG_CODES) >= 1024:
+        _FG_CODES.pop(next(iter(_FG_CODES)), None)
+    _FG_CODES[number] = got
     return got
 
 
@@ -235,6 +236,10 @@ def _colour(n):
     return SYSTEM[n] if n < 16 else rgb(n)
 
 
+#: What an extended colour is told by: its index, or its red, green and blue.
+SGR_INDEXED, SGR_RGB = 5, 2
+
+
 def step(codes, j, fg, bg):
     """One SGR parameter at `codes[j]` applied: the pair after it, and
     how many parameters it took - three for `38;5;n`, five for
@@ -243,10 +248,10 @@ def step(codes, j, fg, bg):
     if c == 0:
         return PLAIN, None, 1
     extended = (SGR_FG_EXTENDED, SGR_BG_EXTENDED)
-    if c in extended and j + 2 < len(codes) and codes[j + 1] == 5:
+    if c in extended and j + 2 < len(codes) and codes[j + 1] == SGR_INDEXED:
         colour = _colour(codes[j + 2])
         return (colour, bg, 3) if c == SGR_FG_EXTENDED else (fg, colour, 3)
-    if c in extended and j + 4 < len(codes) and codes[j + 1] == 2:
+    if c in extended and j + 4 < len(codes) and codes[j + 1] == SGR_RGB:
         colour = tuple(codes[j + 2:j + 5])
         return (colour, bg, 5) if c == SGR_FG_EXTENDED else (fg, colour, 5)
     if c in SGR_FG:

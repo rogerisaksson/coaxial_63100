@@ -137,26 +137,23 @@ static bool holds(const thermal_run_t *r, const thermal_power_t *p, const float 
 
   for (int i = 0; (i < (int)THERMAL_NODES) && kept; i++)
   {
-    if (!r->soa.undriven[i] && (r->soa.limit_c[i] > 0.0f)
-        && (!isfinite(th->ambient) || !isfinite(p->watt[i]) || !isfinite(r->power.watt[i])
-            || !isfinite(net[i]) || !isfinite(th->t[i])))
-    {
-      kept = false;
-    }
-    else
-    {
-      const float span = r->soa.limit_c[i] - th->ambient;
-      const float gain = net[i] + p->watt[i] - r->power.watt[i];
-      const float capacity = th->cfg.capacity[i];
+    const bool driven = !r->soa.undriven[i];
+    const bool blind = driven && (r->soa.limit_c[i] > 0.0f)
+                       && (!isfinite(th->ambient) || !isfinite(p->watt[i]) || !isfinite(r->power.watt[i])
+                           || !isfinite(net[i]) || !isfinite(th->t[i]));
+    const float span = r->soa.limit_c[i] - th->ambient;
+    const float gain = net[i] + p->watt[i] - r->power.watt[i];
+    const float capacity = th->cfg.capacity[i];
+    const bool warms = !blind && driven && (span > 0.0f) && (gain > 0.0f) && (capacity > 0.0f);
 
-      if (!r->soa.undriven[i] && (span > 0.0f) && (gain > 0.0f) && (capacity > 0.0f))
-      {
-        const float at = (th->cfg.rth_die[i] > 0.0f)
-                         ? thermal_junction(th, p, (thermal_node_t)i) : th->t[i];
-        const float togo = th->ambient + (r->soa.throttle_at * span) - at;
+    kept = !blind;
+    if (warms)
+    {
+      const float at = (th->cfg.rth_die[i] > 0.0f)
+                       ? thermal_junction(th, p, (thermal_node_t)i) : th->t[i];
+      const float togo = th->ambient + (r->soa.throttle_at * span) - at;
 
-        kept = !((togo * capacity) < (gain * seconds));
-      }
+      kept = !((togo * capacity) < (gain * seconds));
     }
   }
   return kept;
@@ -170,29 +167,25 @@ float thermal_run_hold_amps(const thermal_run_t *r, const thermal_load_t *load, 
   thermal_power_t p;
   float low = 0.0f;
   float high = most;
-  float amps = most;
 
   thermal_net_flows(&r->th, &r->power, r->th.speed_rpm, net);
   power_at(r, load, phase_c, most, &p);
-  if (!holds(r, &p, net, THERMAL_HOLD_S))
-  {
-    for (int k = 0; k < THERMAL_HOLD_HALVINGS; k++)
-    {
-      const float mid = 0.5f * (low + high);
 
-      power_at(r, load, phase_c, mid, &p);
-      if (holds(r, &p, net, THERMAL_HOLD_S))
-      {
-        low = mid;
-      }
-      else
-      {
-        high = mid;
-      }
-    }
-    amps = low;
+  const bool all = holds(r, &p, net, THERMAL_HOLD_S);
+  const int halvings = all ? 0 : THERMAL_HOLD_HALVINGS;
+
+  for (int k = 0; k < halvings; k++)
+  {
+    const float mid = 0.5f * (low + high);
+
+    power_at(r, load, phase_c, mid, &p);
+
+    const bool kept = holds(r, &p, net, THERMAL_HOLD_S);
+
+    low = kept ? mid : low;
+    high = kept ? high : mid;
   }
-  return amps;
+  return all ? most : low;
 }
 
 /** The throttle's factor as applied: down at once, up at THERMAL_DERATE_RECOVER_PER_S. */

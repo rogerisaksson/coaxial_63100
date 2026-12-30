@@ -47,18 +47,19 @@ def test_the_loader_reads_the_pages(report):
     """
     import argparse
     from terminal import loader
-    from terminal import menu
+    from terminal import menu_roster
+    from terminal.ui import chrome
     entries, sub, opens, picks = loader.listing()
     keys = [key for key, _h, _w in entries]
     report.check('loader: thirteen pages, keys unique, SESSION first',
                  len(entries) == 13 and len(set(keys)) == 13
                  and entries[0][1] == 'SESSION', str(entries))
     report.check('loader: the front page draws the loader\'s list',
-                 menu.ENTRIES == entries and menu.SUB == sub and menu.OPEN == opens,
-                 str(menu.ENTRIES[:2]))
+                 menu_roster.ENTRIES == entries and menu_roster.SUB == sub and menu_roster.OPEN == opens,
+                 str(menu_roster.ENTRIES[:2]))
     report.check('loader: the front page names every page in kana',
-                 all(name in menu.KANA for _key, name, _what in entries),
-                 str([name for _key, name, _what in entries if name not in menu.KANA]))
+                 all(name in chrome.KANA for _key, name, _what in entries),
+                 str([name for _key, name, _what in entries if name not in chrome.KANA]))
     names = sorted(loader.names())
     report.check('loader: every name answers - the pages and the items',
                  names == sorted(['session', 'imu', 'angle', 'adc', 'gate_drivers',

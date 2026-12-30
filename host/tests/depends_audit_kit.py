@@ -34,14 +34,15 @@ def _polls(call):
 
 
 def test_core_audit_leaks_deadlocks_and_regressor(report):
-    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build.claimed` self-deadlock, and `cold` pipes."""
+    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build_claimed.claimed` self-deadlock, and
+    `cold` pipes."""
     import gc
     import platform
     import subprocess
     import warnings
     import numpy as np
     from terminal import cold, compiling
-    from tools.cores import bodied, build, kept, orders
+    from tools.cores import bodied, build_claimed, kept, orders
 
     # 1. kept.same handles NumPy scalars (`np.generic`) and kept.taken rebinds equal-content array guards.
     same_ok = (kept.same(np.int64(46), np.int64(46)) and not kept.same(np.int64(46), np.int64(47))
@@ -75,22 +76,22 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     report.check('orders.grouped handles 0-size contracted arrays without reshape ValueError',
                  z_out.shape == (4, 0, 10) and z_out.size == 0, z_out.shape)
 
-    # 3. build.claimed recovers immediately from a stale same-PID marker (no self-deadlock spin): at its next look, a
+    # 3. build_claimed.claimed recovers immediately from a stale same-PID marker (no self-deadlock spin): at its next look, a
     #    poll at the most - its own clock, the polls it sleeps (`_polls`).
     with tempfile.TemporaryDirectory() as top:
         fake_lib = os.path.join(top, 'stale_probe.dll')
         marker = fake_lib + '.building'
         with open(marker, 'w', encoding='utf-8') as f:
             f.write('%d@%s' % (os.getpid(), platform.node()))
-        got_claim, polls = _polls(lambda: build.claimed(fake_lib))
+        got_claim, polls = _polls(lambda: build_claimed.claimed(fake_lib))
         try:
-            with build.ACTIVE_LOCK:
-                in_active = marker in build.ACTIVE_MARKERS
+            with build_claimed.ACTIVE_LOCK:
+                in_active = marker in build_claimed.ACTIVE_MARKERS
         finally:
-            build.unmarked(marker)
-            with build.ACTIVE_LOCK:
-                build.ACTIVE_MARKERS.pop(marker, None)
-    report.check('build.claimed clears stale same-PID marker without self-deadlock',
+            build_claimed.unmarked(marker)
+            with build_claimed.ACTIVE_LOCK:
+                build_claimed.ACTIVE_MARKERS.pop(marker, None)
+    report.check('build_claimed.claimed clears stale same-PID marker without self-deadlock',
                  got_claim and in_active and polls <= 1, (got_claim, in_active, '%d polls' % polls))
 
     # 4. cold.close_proc closes its process's pipe without ResourceWarning; compiling.stop is safe.

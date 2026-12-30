@@ -34,6 +34,8 @@
 #define THERMAL_MILLIS_CAP     2000000000
 #define THERMAL_USED_FULL      255U
 #define RDS_REF_TEMP_C         25.0f
+#define FET_SHARE              0.5f    /* of its leg's node's watts: a leg is two FETs */
+#define RDS_FACTOR_LEAST       0.5f    /* the fit in temperature is held over half of Rds(on) at 25 C */
 #define DIODE_MEAN_PER_RMS     0.9f
 
 typedef struct
@@ -198,19 +200,15 @@ static float hold_seconds(const thermal_t *th, const thermal_power_t *p,
     zero at the ceiling, linear between. */
 static float derate_of(float spent, const thermal_soa_t *soa)
 {
-  float derate = 0.0f;
+  const bool told = (isfinite(spent) != 0) && (isfinite(soa->throttle_at) != 0);
+  const float band = 1.0f - soa->throttle_at;
+  float derate = told ? 1.0f : 0.0f;
 
-  if ((isfinite(spent) != 0) && (isfinite(soa->throttle_at) != 0))
+  if (told && !(spent <= soa->throttle_at) && (band > 0.0f))
   {
-    const float band = 1.0f - soa->throttle_at;
+    const float over = (spent - soa->throttle_at) / band;
 
-    derate = 1.0f;
-    if (!(spent <= soa->throttle_at) && (band > 0.0f))
-    {
-      const float over = (spent - soa->throttle_at) / band;
-
-      derate = (over >= 1.0f) ? 0.0f : (1.0f - over);
-    }
+    derate = (over >= 1.0f) ? 0.0f : (1.0f - over);
   }
   return derate;
 }
@@ -240,29 +238,15 @@ static float spend_of(const thermal_t *th, const thermal_power_t *p,
                       thermal_node_t node)
 {
   const int used = used_of(th, p, soa, node);
-  float part = -1.0f;
+  /* `used` as the wire says it, a byte: the clamp applied and the spend
+     reported agree to it. */
+  const float part = (used >= 0) ? ((float)used / (float)THERMAL_USED_FULL) : -1.0f;
+  const bool ahead = (used >= 0) && (soa->lookahead_s > 0.0f);
+  const float hold = ahead ? hold_seconds(th, p, net, soa, node) : -1.0f;
+  const float pressed = (hold >= 0.0f) ? (1.0f - (hold / soa->lookahead_s)) : part;
+  const float most = (pressed > 1.0f) ? 1.0f : pressed;
 
-  if (used >= 0)
-  {
-    /* `used` as the wire says it, a byte: the clamp applied and the spend
-       reported agree to it. */
-    part = (float)used / 255.0f;
-    if (soa->lookahead_s > 0.0f)
-    {
-      const float hold = hold_seconds(th, p, net, soa, node);
-
-      if (hold >= 0.0f)
-      {
-        const float pressed = 1.0f - (hold / soa->lookahead_s);
-
-        if (pressed > part)
-        {
-          part = (pressed > 1.0f) ? 1.0f : pressed;
-        }
-      }
-    }
-  }
-  return part;
+  return (pressed > part) ? most : part;
 }
 
 static void budget_node(const thermal_t *th, const thermal_power_t *p,
@@ -271,49 +255,34 @@ static void budget_node(const thermal_t *th, const thermal_power_t *p,
 {
   const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
 
-  if (bad_soa
-      || ((soa->limit_c[i] > 0.0f)
-          && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
+  /* A node no number tells is spent whole; one with no ceiling (`used` under 0) is no part of the budget. */
+  const bool blind = bad_soa
+                     || ((soa->limit_c[i] > 0.0f)
+                         && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i])));
+  const int used = blind ? (int)THERMAL_USED_FULL : used_of(th, p, soa, i);
+  const bool counted = used >= 0;
+  const bool driven = counted && !soa->undriven[i];
+
+  if (counted)
   {
-    out->used[i] = THERMAL_USED_FULL;
-    out->tripped = true;
-    out->soak_j[i] = 0.0f;
-    if (!soa->undriven[i])
-    {
-      *spent = 1.0f;
-      out->worst = THERMAL_USED_FULL;
-      out->worst_node = (uint8_t)i;
-    }
+    /* The trip, on the record's own ceiling - any node at it, driven or not - and what is left in it, in joules. */
+    const float limit = soa->limit_c[i];
+    const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
+    const float at = judged(th, p, i);
+    const float left = limit - at;
+
+    out->used[i] = (uint8_t)used;
+    out->tripped = out->tripped || blind || (at >= top);
+    out->soak_j[i] = (!blind && (left > 0.0f)) ? (th->cfg.capacity[i] * left) : 0.0f;
   }
-  else
+  if (driven)
   {
-    const int used = used_of(th, p, soa, i);
-
-    if (used >= 0)
-    {
-      out->used[i] = (uint8_t)used;
-
-      /* The trip, on the record's own ceiling - any node at it, driven or not. */
-      const float limit = soa->limit_c[i];
-      const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
-      const float at = judged(th, p, i);
-
-      out->tripped = out->tripped || (at >= top);
-
-      /* What is left in it, in joules. */
-      const float left = limit - at;
-
-      out->soak_j[i] = (left > 0.0f) ? (th->cfg.capacity[i] * left) : 0.0f;
-      if (!soa->undriven[i])
-      {
-        *spent = fmaxf(*spent, spend_of(th, p, net, soa, (thermal_node_t)i));
-        if (out->used[i] >= out->worst)
-        {
-          out->worst = out->used[i];
-          out->worst_node = (uint8_t)i;
-        }
-      }
-    }
+    *spent = blind ? 1.0f : fmaxf(*spent, spend_of(th, p, net, soa, (thermal_node_t)i));
+  }
+  if (driven && (blind || (out->used[i] >= out->worst)))
+  {
+    out->worst = out->used[i];
+    out->worst_node = (uint8_t)i;
   }
 }
 
@@ -323,7 +292,6 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
   if ((th != NULL) && (p != NULL) && (soa != NULL) && (out != NULL))
   {
     (void)memset(out, 0, sizeof(*out));
-    out->millis_to_limit = -1;
 
     float net[THERMAL_NODES];
 
@@ -331,13 +299,10 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
 
     /* The clamp's factor, on the worse of where a node is and how long it has,
        over every node it reaches. */
-    float spent = 0.0f;
+    const bool untold = !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s);
+    float spent = untold ? 1.0f : 0.0f;
 
-    if (!isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s))
-    {
-      out->tripped = true;
-      spent = 1.0f;
-    }
+    out->tripped = untold;
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
       budget_node(th, p, soa, net, i, out, &spent);
@@ -350,38 +315,40 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
     const float left = hold_seconds(th, p, net, soa,
                                     (thermal_node_t)out->worst_node);
 
-    if (left > 0.0f)
-    {
-      const float millis = 1000.0f * left;
+    const float millis = 1000.0f * left;
 
-      out->millis_to_limit = (millis > THERMAL_MILLIS_CAP_F)
-                             ? THERMAL_MILLIS_CAP : (int32_t)millis;
-    }
+    out->millis_to_limit = !(left > 0.0f) ? -1
+                           : ((millis > THERMAL_MILLIS_CAP_F) ? THERMAL_MILLIS_CAP : (int32_t)millis);
   }
 }
 
 float thermal_node_derate(const thermal_t *th, const thermal_power_t *p,
                           const thermal_soa_t *soa, thermal_node_t node)
 {
+  const bool given = (th != NULL) && (p != NULL) && (soa != NULL) && (node < THERMAL_NODES);
+  float net[THERMAL_NODES];
   float derate = 1.0f;
 
-  if ((th != NULL) && (p != NULL) && (soa != NULL) && (node < THERMAL_NODES))
+  (void)memset(net, 0, sizeof(net));
+  if (given)
   {
-    float net[THERMAL_NODES];
-
     thermal_net_flows(th, p, th->speed_rpm, net);
-    if (!isfinite(soa->limit_c[node]) || !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s)
-        || ((soa->limit_c[node] > 0.0f)
-            && (!isfinite(th->ambient) || !isfinite(judged(th, p, (int)node)) || !isfinite(net[node]))))
-    {
-      derate = 0.0f;
-    }
-    else
-    {
-      const float spent = spend_of(th, p, net, soa, node);
+  }
+  if (!given)
+  {
+    /* No such node: nothing to hold back. */
+  }
+  else if (!isfinite(soa->limit_c[node]) || !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s)
+           || ((soa->limit_c[node] > 0.0f)
+               && (!isfinite(th->ambient) || !isfinite(judged(th, p, (int)node)) || !isfinite(net[node]))))
+  {
+    derate = 0.0f;
+  }
+  else
+  {
+    const float spent = spend_of(th, p, net, soa, node);
 
-      derate = (spent < 0.0f) ? 1.0f : derate_of(spent, soa);
-    }
+    derate = (spent < 0.0f) ? 1.0f : derate_of(spent, soa);
   }
   return derate;
 }
@@ -396,10 +363,7 @@ float thermal_junction(const thermal_t *th, const thermal_power_t *p,
     float watt = p->watt[node];
 
     /* A leg's node is two FETs and a driver; each FET carries half. */
-    if (node <= THERMAL_DRIVER_W)
-    {
-      watt *= 0.5f;
-    }
+    watt = (node <= THERMAL_DRIVER_W) ? (watt * FET_SHARE) : watt;
     at = th->t[node] + (watt * th->cfg.rth_die[node]);
   }
   return at;
@@ -491,10 +455,7 @@ static float leg_rds(const thermal_loss_t *loss, const float *phase_c, int leg)
     const float d = phase_c[leg] - RDS_REF_TEMP_C;
     float factor = 1.0f + (loss->rds_alpha * d) + (loss->rds_beta * d * d);
 
-    if (factor < 0.5f)
-    {
-      factor = 0.5f;
-    }
+    factor = (factor < RDS_FACTOR_LEAST) ? RDS_FACTOR_LEAST : factor;
     rds *= factor;
   }
   return rds;
@@ -520,66 +481,72 @@ static void leg_switching(thermal_power_t *out, const thermal_loss_t *loss,
   }
 }
 
+/** Each node's watts at `load` into `out`, by `loss`; `phase_c` the legs' temperatures, NULL untold. */
+static void estimated(thermal_power_t *out, const thermal_load_t *load, const thermal_loss_t *loss, const float *phase_c)
+{
+  (void)memset(out, 0, sizeof(*out));
+
+  float link_from_phases = 0.0f;
+  float sq_total = 0.0f;
+
+  /* The no-load switching a driven leg: calibrated, scaled to this link by
+     the C_oss energy's law. */
+  const float link = (load->link_volts > 0.0f) ? load->link_volts
+                                               : loss->switch_volts;
+  const float per_leg = (loss->switching_watt / 3.0f) * switch_scale(loss, link);
+
+  /* Each leg's loss goes to that leg. */
+  for (int leg = 0; leg < 3; leg++)
+  {
+    const float a = load->phase_amps[leg];
+    const float rds = leg_rds(loss, phase_c, leg);
+    /* The mean square where there is one. */
+    const float sq = (load->phase_sq[leg] > 0.0f) ? load->phase_sq[leg]
+                                                  : (a * a);
+    const float irms = sqrtf(sq);
+
+    /* Split where the heat is made: the FET's watts on the driver node, the
+       shunt's on the phase node. */
+    out->watt[THERMAL_DRIVER_AT(leg)] += sq * rds;
+    out->watt[THERMAL_PHASE_AT(leg)] = sq * loss->r_shunt;
+    link_from_phases += load->duty[leg] * a;
+    sq_total += sq;
+
+    if (load->switching && (load->duty[leg] > 0.0f))
+    {
+      leg_switching(out, loss, load, leg, link, irms, per_leg);
+    }
+  }
+
+  /* Hot swap: it is in the link, so it sees link current, squared through
+     its two FETs. */
+  const float link_a = (load->link_amps >= 0.0f) ? load->link_amps
+                                                 : link_from_phases;
+  out->watt[THERMAL_HOTSWAP] += link_a * link_a * loss->r_hotswap;
+
+  /* The winding: the three mean squares through the record's phase
+     resistance - the same measurement the conduction rests on. */
+  out->watt[THERMAL_WINDING] += sq_total * loss->r_phase;
+  if ((loss->k_iron > 0.0f) && (load->speed_rpm > 0.0f))
+  {
+    const float krpm = load->speed_rpm / 1000.0f;
+
+    out->watt[THERMAL_STATOR] += loss->k_iron * krpm * krpm;
+  }
+
+  /* Static; asleep with AFE_ON low, the stage off. */
+  out->watt[THERMAL_MCU]        += (load->afe_on || load->switching)
+                                   ? loss->mcu_watt : loss->mcu_sleep_watt;
+  out->watt[THERMAL_REGULATORS] += loss->ldo_watt;
+  out->watt[THERMAL_AFE]        += load->afe_on ? loss->afe_watt : 0.0f;
+}
+
 void thermal_power_estimate(thermal_power_t *out, const thermal_load_t *load,
                             const thermal_loss_t *loss,
                             const float *phase_c)
 {
   if ((out != NULL) && (load != NULL) && (loss != NULL))
   {
-    (void)memset(out, 0, sizeof(*out));
-
-    float link_from_phases = 0.0f;
-    float sq_total = 0.0f;
-
-    /* The no-load switching a driven leg: calibrated, scaled to this link by
-       the C_oss energy's law. */
-    const float link = (load->link_volts > 0.0f) ? load->link_volts
-                                                 : loss->switch_volts;
-    const float per_leg = (loss->switching_watt / 3.0f) * switch_scale(loss, link);
-
-    /* Each leg's loss goes to that leg. */
-    for (int leg = 0; leg < 3; leg++)
-    {
-      const float a = load->phase_amps[leg];
-      const float rds = leg_rds(loss, phase_c, leg);
-      /* The mean square where there is one. */
-      const float sq = (load->phase_sq[leg] > 0.0f) ? load->phase_sq[leg]
-                                                    : (a * a);
-      const float irms = sqrtf(sq);
-
-      /* Split where the heat is made: the FET's watts on the driver node, the
-         shunt's on the phase node. */
-      out->watt[THERMAL_DRIVER_AT(leg)] += sq * rds;
-      out->watt[THERMAL_PHASE_AT(leg)] = sq * loss->r_shunt;
-      link_from_phases += load->duty[leg] * a;
-      sq_total += sq;
-
-      if (load->switching && (load->duty[leg] > 0.0f))
-      {
-        leg_switching(out, loss, load, leg, link, irms, per_leg);
-      }
-    }
-
-    /* Hot swap: it is in the link, so it sees link current, squared through
-       its two FETs. */
-    const float link_a = (load->link_amps >= 0.0f) ? load->link_amps
-                                                   : link_from_phases;
-    out->watt[THERMAL_HOTSWAP] += link_a * link_a * loss->r_hotswap;
-
-    /* The winding: the three mean squares through the record's phase
-       resistance - the same measurement the conduction rests on. */
-    out->watt[THERMAL_WINDING] += sq_total * loss->r_phase;
-    if ((loss->k_iron > 0.0f) && (load->speed_rpm > 0.0f))
-    {
-      const float krpm = load->speed_rpm / 1000.0f;
-
-      out->watt[THERMAL_STATOR] += loss->k_iron * krpm * krpm;
-    }
-
-    /* Static; asleep with AFE_ON low, the stage off. */
-    out->watt[THERMAL_MCU]        += (load->afe_on || load->switching)
-                                     ? loss->mcu_watt : loss->mcu_sleep_watt;
-    out->watt[THERMAL_REGULATORS] += loss->ldo_watt;
-    out->watt[THERMAL_AFE]        += load->afe_on ? loss->afe_watt : 0.0f;
+    estimated(out, load, loss, phase_c);
   }
 }

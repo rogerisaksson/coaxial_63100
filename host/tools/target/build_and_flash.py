@@ -240,6 +240,24 @@ def _cache_valid(cache):
     return True
 
 
+def _mismatched(preset):
+    """Whether `preset` is configured with another compiler than the pinned, said: another compiler builds other bytes."""
+    held, want = _compiler(preset), pinned(CROSS)
+    if not want or not held or held == want:
+        return False
+    print('BUILD  FAIL  build/%s is configured with %s %s, not the pinned %s (%s): another compiler builds other '
+          'bytes - delete build/%s, and the next build configures it with the pin' % (preset, CROSS, held, want, PINS,
+                                                                                 preset))
+    return True
+
+
+def _failed(code, output, elapsed):
+    """A build's end told as it failed, its last words with it: False."""
+    print('BUILD  FAIL  exit=%d  %.1fs' % (code, elapsed))
+    print('\n'.join(output.splitlines()[-60:]))
+    return False
+
+
 def build(preset, path, said=False):
     """`preset` built, configured first where it is not, the build's own words passed on where `said`: whether it was."""
     cube_cmake = find_cube_cmake(path)
@@ -255,23 +273,18 @@ def build(preset, path, said=False):
     if not _cache_valid(cache):
         cache.unlink(missing_ok=True)
         code, output, elapsed = run([cube_cmake, '--preset', preset], str(ROOT), path, said, extra)
-    held, want = _compiler(preset), pinned(CROSS)
-    if code == 0 and want and held and held != want:
-        print('BUILD  FAIL  build/%s is configured with %s %s, not the pinned %s (%s): another compiler builds other '
-              'bytes - delete build/%s, and the next build configures it with the pin' % (preset, CROSS, held, want, PINS,
-                                                                                     preset))
-        return False
-    if code == 0:
-        # The clock where the stamp's unit reads it, only where it moved: the unit compiles again only then.
-        if stamp and stamped(preset) != stamp:
-            (ROOT / 'build' / preset / STAMPED).write_text(stamp, encoding='ascii', newline='\n')
-        code, built, spent = run([cube_cmake, '--build', '--preset', preset], str(ROOT), path, said, extra)
-        output, elapsed = output + built, elapsed + spent
-    warnings = len(WARNING_RE.findall(output))
     if code != 0:
-        print('BUILD  FAIL  exit=%d  %.1fs' % (code, elapsed))
-        print('\n'.join(output.splitlines()[-60:]))
+        return _failed(code, output, elapsed)
+    if _mismatched(preset):
         return False
+    # The clock where the stamp's unit reads it, only where it moved: the unit compiles again only then.
+    if stamp and stamped(preset) != stamp:
+        (ROOT / 'build' / preset / STAMPED).write_text(stamp, encoding='ascii', newline='\n')
+    code, built, spent = run([cube_cmake, '--build', '--preset', preset], str(ROOT), path, said, extra)
+    output, elapsed = output + built, elapsed + spent
+    if code != 0:
+        return _failed(code, output, elapsed)
+    warnings = len(WARNING_RE.findall(output))
     print('BUILD  ok  %.1fs  %d warning%s%s'
           % (elapsed, warnings, '' if warnings == 1 else 's',
              ''.join(room(ROOT / 'build' / preset / name, path) for name in IMAGES)))
@@ -333,12 +346,11 @@ def flash(elf, path):
     # The store only behind this build's bootloader: written behind an earlier application,
     # which ran from flash over sectors 0 and 1, it broke it - the board restarted in a loop, its
     # 5 V and 15 V rails switching in turn.
-    if elf.name == APP:
-        want = flash_of(elf.with_name(BOOT))
-        if not want or _sector0(programmer, path, len(want)) != want:
-            print('FLASH  FAIL  sector 0 holds not this build\'s bootloader (%d B, compared whole): the store would '
-                  'land on what runs from flash there - --boot flashes it first' % len(want))
-            return False
+    want = flash_of(elf.with_name(BOOT)) if elf.name == APP else b''
+    if elf.name == APP and (not want or _sector0(programmer, path, len(want)) != want):
+        print('FLASH  FAIL  sector 0 holds not this build\'s bootloader (%d B, compared whole): the store would '
+              'land on what runs from flash there - --boot flashes it first' % len(want))
+        return False
     if elf.name == APP:
         from coaxial.devices.boot import HAND_AT, STORE_BASE, image_of, store_of
         image = image_of(elf)

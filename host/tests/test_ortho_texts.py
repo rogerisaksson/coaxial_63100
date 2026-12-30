@@ -19,7 +19,7 @@ def _lisp(name):
 
 def test_a_text_compiles_to_rows(report):
     """The first texts as given: a payload a row of ROW.size bytes, a behaviour its phases' rows."""
-    from machine.texts import ortho
+    from machine.texts import ortho, ortho_read
     nan, n = math.nan, ortho.N
     tables, phases = ortho.compiled(_lisp('examples'))
     stream = ortho.rows(tables[''])
@@ -44,7 +44,7 @@ def test_a_text_compiles_to_rows(report):
                  same(pre[4:4 + n], (0.8, 0.5, nan, 0.0) + (nan,) * (n - 4))
                  and pre[4 + ortho.K] == 4500.0 and pre[4 + ortho.D] == 25.0 and pre[4 + ortho.GAIN] == 0.0)
     report.check('propulsion: extended -1.0 at MAX_SYS_K undamped, the robot\'s ZMP in its support polygon',
-                 go[4] == -1.0 and go[4 + ortho.K] == ortho.SYMBOLS['MAX_SYS_K'] and go[4 + ortho.D] == 0.0
+                 go[4] == -1.0 and go[4 + ortho.K] == ortho_read.SYMBOLS['MAX_SYS_K'] and go[4 + ortho.D] == 0.0
                  and go[4 + ortho.ZMP] == 1.0, 'stiffness %g' % go[4 + ortho.K])
     from machine.body import mechatronics
     robot_own, named = ortho.compiled(_lisp('gynoid_mesomorph_medium'))

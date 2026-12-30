@@ -67,8 +67,8 @@ def rested(rig, under):
         now, at = ntc(rig)[0], time.time()
         if last is not None:
             drift = (now - last[0]) / (at - last[1])
-            if (under is None or now < under) and abs(drift) < STILL_K_PER_S:
-                return drift
+        if last is not None and (under is None or now < under) and abs(drift) < STILL_K_PER_S:
+            return drift
         last = (now, at)
         time.sleep(STILL_S)
 
@@ -165,10 +165,11 @@ def put_back(rig, armed, was_dead):
         with suppress(RigError):
             disarm(rig)
     with suppress(RigError):
-        if not rig.drive.state()['stage_enabled']:
+        off = not rig.drive.state()['stage_enabled']
+        if off:
             arr(ARR_50K)
-            if was_dead is not None:
-                rig.gates.configure(dead_time_ns=was_dead)
+        if off and was_dead is not None:
+            rig.gates.configure(dead_time_ns=was_dead)
     with suppress(RigError):
         rig.board.afe.off()
     rig.close()

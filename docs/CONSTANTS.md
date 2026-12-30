@@ -89,6 +89,7 @@ own Python and C, tests aside, and stop a commit that adds:
 | `MAGIC_NAME` | a file's name, an absolute path, an address or a port inside a function |
 | `MAGIC_COPY` | a named constant that a spec or another module already states: one word of the name and the value the same |
 | `MAGIC_UNSAID` | a named number with no comment on the line or over the block |
+| `MAGIC_CODE` | a whole number past one that `==`, `!=` or a `case` tells a code by: name the code where the codes are laid; a count, a remainder and a standard's own (`known(<which>)`) are none |
 
 Under `PY_ROOTS` and `C_ROOTS` one inline number stops the commit. Elsewhere the
 index is judged against `HEAD` over the whole tree: a commit stops where a rule's

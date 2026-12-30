@@ -216,10 +216,11 @@ def lift(cache_tok, plate, x, y):
     from tools.render import face_cranium as fc
     key = (fc.shape_key(cache_tok), plate, float(x), float(y))
     got = _LIFTS.get(key)
-    if got is None:
-        if len(_LIFTS) >= LIFTS:
-            _LIFTS.clear()
-        got = _LIFTS[key] = _lift(cache_tok, plate, x, y)
+    if got is not None:
+        return got
+    if len(_LIFTS) >= LIFTS:
+        _LIFTS.clear()
+    got = _LIFTS[key] = _lift(cache_tok, plate, x, y)
     return got
 
 

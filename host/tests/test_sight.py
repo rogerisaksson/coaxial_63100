@@ -83,10 +83,10 @@ def test_the_robots_map_is_the_room(report):
     eyes' fragments the chair came and went with 0.05 px of its card's disparity against its CPU's. Where the eyes
     draw few frames (`sight_opengl_kit.few_frames`) the bed's look round after it moved skipped."""
     from machine.world import room
-    from machine.eyes import sight
+    from machine.eyes import sight, sight_eyes
     body, world = _room()
     try:
-        eyes, keep = sight.Eyes(world), sight.Keep()
+        eyes, keep = sight_eyes.Eyes(world), sight.Keep()
         sight_opengl_kit.the_eyes_draw_on_the_opengl_named(report)
         _looked_round(world, eyes, keep)
         occ = keep.map.occupied().any(axis=1)
@@ -142,7 +142,7 @@ def test_the_robots_map_is_the_room(report):
         bed.pos[:], bed.quat[:] = (moved[0], room.BED[1], moved[1]), (math.cos(yaw / 2.0), 0.0, math.sin(yaw / 2.0), 0.0)
         keep.forget()
         _looked_round(world, eyes, keep)
-        found = nearest(sight.told(keep), 'bed', moved)
+        found = nearest(sight_eyes.told(keep), 'bed', moved)
         turn = None if found is None else abs(math.remainder(axis(found[1][2], found[1][3]) - axis((room.BED[0], 0.0, room.BED[2]), _turned(yaw)), math.pi))
         report.check(BED_MOVED,
                      found is not None and found[0] < 0.3 and turn is not None and turn < 0.15
@@ -320,11 +320,11 @@ def test_the_robots_way_walked_through(report):
     within its turn (`route.TURN`: its speed over the circle through it and its neighbours), the
     robot's stops the corners no arc rounds, most rounded, its stage last; to a walled-off goal and from
     inside a grown prop its stops are `route.way`'s corners, no curve; a plan within a look of the robot's
-    eyes (`sight.LOOK_S`), timed."""
+    eyes (`sight_eyes.LOOK_S`), timed."""
     from machine.way import dock, furniture, route
     from machine.texts import maneuver
     from machine.world import physics
-    from machine.eyes import sight
+    from machine.eyes import sight_eyes
     from machine.process import worker
     from tools.sim import house
     physics.ROOM, physics.SIGHT = 1.0, 0.0
@@ -362,7 +362,7 @@ def test_the_robots_way_walked_through(report):
                  '%d curves barred, %.3f rad/s of %.3f' % (off, turned, route.TURN))
     report.check("the robot's stops `way`'s corners no arc rounds, most rounded, its stage last", last and rounded > kept,
                  '%d corners rounded, %d kept' % (rounded, kept))
-    report.check('a plan within a look (%.1f s)' % sight.LOOK_S, max(took) < sight.LOOK_S,
+    report.check('a plan within a look (%.1f s)' % sight_eyes.LOOK_S, max(took) < sight_eyes.LOOK_S,
                  'each its least of %d: median %.1f ms, most %.1f ms over %d plans'
                  % (PLANNED, 1e3 * float(np.median(took)), 1e3 * max(took), len(took)))
     cells = route.blocked(g['things'], floor)
@@ -385,13 +385,13 @@ def test_the_robots_things_fill_its_registry(report):
     (`world.props()`, the stand-in's) seen from the head that looked, the chair (a seat with a back), the table (a seat)
     and the bed (a bed) hold slots its buses take within 0.3 m of where they stand."""
     from machine.world import physics, room
-    from machine.eyes import registry, sight
+    from machine.eyes import registry, sight_eyes
     body, world = _room()
     try:
         slots = registry.laid()
         for k in range(LOOKS):
             stood(world, math.tau * k / LOOKS)
-            registry.seen(slots, world.props(), head(world), k * sight.LOOK_S)
+            registry.seen(slots, world.props(), head(world), k * sight_eyes.LOOK_S)
         boxes = registry.boxes(slots)
         kinds = sorted({b[0] for b in boxes})
         for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):

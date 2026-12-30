@@ -73,18 +73,18 @@ def _nose_ruled(seam, ck, laid=False):
         if ti < 0:                                   # beyond the network (the plate's rim): its nearest face carried out
             ti = nearest(ax, fy)
         r = rows.get(tags[ti])
-        if r is not None:
-            for (y0, xi0, zi0, xo0, zo0), (y1, xi1, zi1, xo1, zo1) in zip(r[:-1], r[1:]):
-                if y1 - 1e-9 <= fy <= y0 + 1e-9:
-                    s = (y0 - fy) / (y0 - y1) if y0 > y1 else 0.0
-                    xi, zi, xo, zo = xi0 + s * (xi1 - xi0), zi0 + s * (zi1 - zi0), xo0 + s * (xo1 - xo0), zo0 + s * (zo1 - zo0)
-                    b = bands.get(tags[ti])
-                    if b is not None and b[0] - 1e-9 <= fy <= b[1] + 1e-9:
-                        h = b[1] - b[0]
-                        t = (fy - b[0]) / h
-                        w = ((2.0 * t - 3.0) * t * t + 1.0, ((t - 2.0) * t + 1.0) * t * h, (3.0 - 2.0 * t) * t * t, (t - 1.0) * t * t * h)
-                        zi, zo = (w[0] * v0 + w[1] * s0 + w[2] * v2 + w[3] * s2 for v0, s0, v2, s2 in b[2])
-                    return zi if xo - xi < 1e-6 else zi + (ax - xi) / (xo - xi) * (zo - zi)    # the ruling carried on past its ends
+        for (y0, xi0, zi0, xo0, zo0), (y1, xi1, zi1, xo1, zo1) in zip(r[:-1], r[1:]) if r is not None else ():
+            if not y1 - 1e-9 <= fy <= y0 + 1e-9:
+                continue
+            s = (y0 - fy) / (y0 - y1) if y0 > y1 else 0.0
+            xi, zi, xo, zo = xi0 + s * (xi1 - xi0), zi0 + s * (zi1 - zi0), xo0 + s * (xo1 - xo0), zo0 + s * (zo1 - zo0)
+            b = bands.get(tags[ti])
+            if b is not None and b[0] - 1e-9 <= fy <= b[1] + 1e-9:
+                h = b[1] - b[0]
+                t = (fy - b[0]) / h
+                w = ((2.0 * t - 3.0) * t * t + 1.0, ((t - 2.0) * t + 1.0) * t * h, (3.0 - 2.0 * t) * t * t, (t - 1.0) * t * t * h)
+                zi, zo = (w[0] * v0 + w[1] * s0 + w[2] * v2 + w[3] * s2 for v0, s0, v2, s2 in b[2])
+            return zi if xo - xi < 1e-6 else zi + (ax - xi) / (xo - xi) * (zo - zi)    # the ruling carried on past its ends
         a, b, c = planes[ti]
         return float(a * ax + b * fy + c)
 

@@ -7,16 +7,6 @@
 
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 
-static double pymax(double a, double b)
-{
-  return (b > a) ? b : a;
-}
-
-static double pymin(double a, double b)
-{
-  return (b < a) ? b : a;
-}
-
 /** One row block laid: `rows` of R (at its strides) weighed, its c, its c0 or none. */
 static int lay(double *restrict R0, double *restrict rhs, double *restrict rhs0, int at, int nu, wbc_view_t R,
                int rows, const double *restrict c, double weight, const double *restrict c0)
@@ -232,14 +222,14 @@ static int lay_com_turns(const wbc_step_t *p, const wbc_step_ws_t *ws, double gr
   }
   c[0] = p->com_acc[0];
   c[1] = p->com_acc[2];
-  mark[0] = at;
+  mark[WBC_ROWS_COM] = at;
   at = lay(ws->R0, ws->rhs, ws->rhs0, at, nu, VIEW(ws->row, 2 * nu, 1), 2, c,
            (p->w_com + ((p->w_turn - p->w_com) * p->sat)) * grounded, NULL);
   c[0] = p->com_acc[1] + p->g;
   c0[0] = p->g;
-  mark[1] = at;
+  mark[WBC_ROWS_HEIGHT] = at;
   at = lay(ws->R0, ws->rhs, ws->rhs0, at, nu, VIEW(&ws->row[nu], nu, 1), 1, c, p->w_height * grounded, c0);
-  mark[2] = at;
+  mark[WBC_ROWS_TURNS] = at;
   for (int t = 0; t < p->nturns; t++)
   {
     const double sp = (t != 0) ? ((1.0 - p->sat) * grounded) : 0.0;
@@ -284,7 +274,7 @@ static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu,
   {
     reaching[p->hside[t]] = 1.0;
   }
-  mark[3] = cur;
+  mark[WBC_ROWS_POSTURE] = cur;
   for (int i = 0; i < p->nupper; i++)
   {
     const int    u = p->upper[i];
@@ -307,7 +297,7 @@ static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu,
   {
     ws->swung[i] = (i < 12) ? asked[i / 6] : 0.0;
   }
-  mark[4] = cur;
+  mark[WBC_ROWS_SWING] = cur;
   for (int i = 0; i < nu; i++)
   {
     const double resting = (i < 12) ? (p->rests[i / 6] * (1.0 - ((p->let_go[i / 6] != 0) ? 1.0 : 0.0))) : 0.0;
@@ -344,9 +334,9 @@ static int lay_knees_fold(const wbc_step_t *p, const wbc_step_ws_t *ws, const do
   wbc_matmul(&p->blas, VIEW(stance, 0, 1), VIEW(fk, nu, 1), ws->row, 0, 1, 1, 2, nu);
   c[0] = wbc_dot(&p->blas, stance, 1, wk, 1, 2) + left;
   c0[0] = left;
-  mark[5] = cur;
+  mark[WBC_ROWS_KNEE] = cur;
   cur = lay(ws->R0, ws->rhs, ws->rhs0, cur, nu, VIEW(ws->row, nu, 1), 1, c, p->w_knee * grounded, c0);
-  mark[6] = cur;
+  mark[WBC_ROWS_FOLD] = cur;
   for (int k = 0; k < 2; k++)
   {
     const int j = knee[k];
@@ -371,7 +361,7 @@ static int lay_tail_hessian(const wbc_step_t *p, const wbc_step_ws_t *ws, const 
   double c0[1];
   int    cur = at;
 
-  mark[7] = cur;
+  mark[WBC_ROWS_STOP] = cur;
   for (int b = 0; b < p->nbuffers; b++)
   {
     const int    j = p->act[p->buffer_at[b]];
@@ -388,13 +378,13 @@ static int lay_tail_hessian(const wbc_step_t *p, const wbc_step_ws_t *ws, const 
   {
     c[i] = (p->kdot_given != 0) ? p->kdot[i] : ((-p->momentum_k) * p->k[i]);
   }
-  mark[8] = cur;
+  mark[WBC_ROWS_MOMENTUM] = cur;
   cur = lay(ws->R0, ws->rhs, ws->rhs0, cur, nu, VIEW(ws->about, nu, 1), 3, c, p->w_moment * grounded, NULL);
-  mark[9] = cur;
+  mark[WBC_ROWS_SPARE] = cur;
   cur = spared(p, nu, stance, ws->part, ws->spare, ws->moment, ws->R0, ws->rhs, ws->rhs0, cur);
-  mark[10] = cur;
+  mark[WBC_ROWS_HANDS] = cur;
   cur = lay_hands(p, p->n, nu, ws->full, ws->full0, ws->R0, ws->rhs, ws->rhs0, ws->row, cur);
-  mark[11] = cur;
+  mark[WBC_STEP_GROUPS] = cur;
   wbc_matmul(&p->blas, VIEW(ws->R0, 1, nu), VIEW(ws->R0, nu, 1), ws->H0, nu, 1, nu, cur, nu);
   for (int i = 0; i < nu; i++)
   {

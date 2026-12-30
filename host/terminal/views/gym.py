@@ -286,9 +286,9 @@ def ballooned(state, offer, width, height, travel, docked=()):
     `spokes`)."""
     now = state.get('now') or {}
     on = fkeys.shown(state, offer, _propped(now))
+    if not on and state.get('_balloon_cells'):
+        state['_balloon_cells'].clear()
     if not on:
-        if state.get('_balloon_cells'):
-            state['_balloon_cells'].clear()
         return {}
     docks = fkeys.paired(on, now.get('docks') or [], REACH_M, ONTO_M)
     bounds = (state.get('slots') or {}).get('bounds')

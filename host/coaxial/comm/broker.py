@@ -275,11 +275,12 @@ class _Server(socketserver.ThreadingTCPServer):
 
     def _s_lock(self):
         lock = getattr(self, '_stream_guard', None)
-        if lock is None:
-            with self.lock:
-                lock = getattr(self, '_stream_guard', None)
-                if lock is None:
-                    lock = self._stream_guard = threading.RLock()
+        if lock is not None:
+            return lock
+        with self.lock:
+            lock = getattr(self, '_stream_guard', None)
+            if lock is None:
+                lock = self._stream_guard = threading.RLock()
         return lock
 
     def stream(self, stride, records, unit=1):
@@ -447,14 +448,14 @@ def _kind(port):
 
 def detach_daemon(proc):
     """Release `proc` handle without triggering `Popen.__del__` `ResourceWarning` on exit."""
-    if sys.platform == 'win32':
-        handle = getattr(proc, '_handle', None)
-        if handle is not None:
-            with suppress(Exception):
-                handle.Close()
-        proc.returncode = 0
-    else:
+    if sys.platform != 'win32':
         threading.Thread(target=proc.wait, daemon=True).start()
+        return
+    handle = getattr(proc, '_handle', None)
+    if handle is not None:
+        with suppress(Exception):
+            handle.Close()
+    proc.returncode = 0
 
 
 def spawn(port, baud=links.BAUD, wait=8.0):
@@ -472,13 +473,13 @@ def spawn(port, baud=links.BAUD, wait=8.0):
     try:
         until = time.perf_counter() + wait
         while time.perf_counter() < until:
-            said = serving()
-            if said and said.get('serial') == port and (said.get('pid') in (None, proc.pid)):
-                probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)
-                if probe is not None:
-                    probe.close()
-                    detach_daemon(proc)
-                    return True
+            said = serving() or {}
+            ours = said.get('serial') == port and said.get('pid') in (None, proc.pid)
+            probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5) if ours else None
+            if probe is not None:
+                probe.close()
+                detach_daemon(proc)
+                return True
             if proc.poll() is not None:
                 proc.wait()
                 return False

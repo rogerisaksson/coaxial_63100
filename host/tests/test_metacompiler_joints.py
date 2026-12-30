@@ -3,15 +3,18 @@
 
 `machine.solver.bushes`: a flange caught between two faces, its sleeve, its keeper and its ties, the cap's rim,
 and the layer of elastomer under each face. `machine.solver.drivetrain.nosed`: a unit with a still nose laid as
-it is bought - its body, then its joint's hub. The solver's physics else: test_metacompiler_solver."""
+it is bought - its body, then its joint's hub. `machine.body.looped`: a joint's loop, its stiffness and damping of
+what it turns. The solver's physics else: test_metacompiler_solver."""
+import json
 import math
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
-from structure_kit import Report
+from structure_kit import HOST, Report
 
 
 def test_a_links_bushes_are_sized_from_its_loads(r):
@@ -80,7 +83,69 @@ def test_a_bought_unit_is_laid_as_it_is_bought(r):
             disc < kg < 4.0 * disc and drivetrain.fitted((0.060, 0.0155), thick, fit, 0.0045, dense) > kg, (kg, disc))
 
 
-ROSTER = (test_a_links_bushes_are_sized_from_its_loads, test_a_bought_unit_is_laid_as_it_is_bought)
+def test_a_joints_loop_is_solved_of_what_it_turns(r):
+    """`compile.servos` is solved by `looped` from `carried.table` and `control.toml` via
+    `machine.solver.loops`, matching `tools/cores/designed.py`."""
+    from machine.body import carried, compile as body, drives, looped, mechatronics
+    from tools.cores import designed
+    seen, st, ctl = carried.table(body.G_M_S2), body.subtrees(), mechatronics.control()
+    bears = sorted(kind for kind, rows in seen.items() if any(held for _swing, held, _tip in rows))
+    carries = [seen[kind][0][1] for kind in ('hip', 'knee', 'ankle')]
+    r.check("the joints that carry the robot are its legs': standing, the further down, the more of it a joint carries",
+            bears == ['ankle', 'ankle_roll', 'hip', 'hip_roll', 'hip_yaw', 'knee'] and carries == sorted(carries)
+            and all(len(rows) == len(carried.postures()) and all(row[0] > 0.0 for row in rows) for rows in seen.values()),
+            bears)
+    tip = seen['ankle'][0][2] / (st['weight'] * st['h0'])
+    r.check("gravity tips the robot over its ankle with nearly its weight times its centre's height", 0.8 < tip < 1.0, tip)
+    zeta, fall = float(ctl['damping_ratio']), float(ctl['fall_factor']) * st['omega']
+    swung = float(ctl['cascade_factor']) * fall
+    taken = math.radians(float(ctl['delay_phase_deg'])) * drives.BUS_HZ / looped.DEAD_PERIODS
+    solved, gains, today = looped.table(st), looped.gains(st), body.servos()
+    off, soft, held = [], [], []
+    for kind, (rotor, limb, most, loop, needs, ceilings) in solved.items():
+        kp, kd = gains[kind]
+        off += [kind] * (kind in seen and today[kind][1:3] != (kp, kd))
+        on = limb if loop.need == 'swing' else most
+        if (kp != float(round(min(loop.kp, ceilings[loop.ceiling])))
+                or abs(kd - min(2.0 * zeta * math.sqrt(kp * math.sqrt(rotor * on)), rotor * taken)) > 0.05):
+            off.append(kind)
+        if not math.isclose(math.sqrt(needs['swing'] / limb), swung, rel_tol=1e-12) or not rotor < limb <= most:
+            soft.append(kind)
+        if loop.need == 'stance' and (kind not in bears or needs['stance'] <= max(row[2] for row in seen[kind])):
+            held.append(kind)
+    r.check("every driven joint's servo is its loop's: its stiffness under its least ceiling, its damping the target's "
+            "on the mean of its rotor and what set its stiffness, no more than its rotor takes",
+            set(seen) <= set(solved) and not off, off)
+    r.check("every limb's loop is asked the cascade's factor over the stance loop's, itself the fall's by its factor",
+            not soft and math.isclose(fall, float(ctl['fall_factor']) * math.sqrt(body.G_M_S2 / st['h0'])), soft)
+    r.check('a loop set by its stance is a leg\'s, and asks more than gravity alone tips it with', not held, held)
+    unmet = sorted(kind for kind, row in solved.items() if not row[3].feasible)
+    if mechatronics.ROBOT != mechatronics.BASE:
+        probe = subprocess.run([sys.executable, '-X', 'utf8', '-c',
+                                'import json; from machine.body import compile, looped; '
+                                'print(json.dumps(sorted(k for k, r in looped.table(compile.subtrees()).items() '
+                                'if not r[3].feasible)))'],
+                               env=dict(os.environ, COAXIAL_ROBOT=mechatronics.BASE, PYTHONPATH=HOST),
+                               cwd=HOST, capture_output=True, text=True, check=True)
+        stock_unmet = json.loads(probe.stdout.strip().splitlines()[-1])
+    else:
+        stock_unmet = unmet
+    met = {kind: round(min(solved[kind][5].values()) / max(solved[kind][4].values()), 3) for kind in unmet}
+    r.check("the robot's own build can be what its loops ask: no need lies over a ceiling but its ankles' roll's, and its "
+            "ankles' pitch's by a twentieth at most",
+            not stock_unmet and set(met) <= {'ankle_roll', 'ankle'} and met.get('ankle', 1.0) >= 0.95, (stock_unmet, met))
+    laid = designed.rows()
+    own = {loop: (kp, kd, solved_kp, solved_kd) for machine, loop, kp, kd, solved_kp, solved_kd, *_ in laid
+           if machine == mechatronics.ROBOT}
+    crafts = sorted({machine for machine, *_ in laid} - {mechatronics.ROBOT})
+    r.check('the comparison lays a row a loop: %d of the robot\'s, its servo table the solved, and %d crafts\' axes'
+            % (len(own), len(laid) - len(own)),
+            set(own) == set(solved) and len(crafts) >= 4 and all(len(row) == len(designed.COLUMNS) for row in laid)
+            and all(own[kind] == (today[kind][1], today[kind][2]) + gains[kind] for kind in own), crafts)
+
+
+ROSTER = (test_a_links_bushes_are_sized_from_its_loads, test_a_bought_unit_is_laid_as_it_is_bought,
+          test_a_joints_loop_is_solved_of_what_it_turns)
 
 
 def main(argv=None):

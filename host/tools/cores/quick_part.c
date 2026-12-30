@@ -39,51 +39,53 @@ PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return out;
 }
 
+/* The runner of `c` run on `args`, its result in `*told`, NULL there with an error: false where there is none or it
+   misses. */
+static bool run_of(PyObject *c, PyObject *args, PyObject **told)
+{
+  PyObject *got = NULL;
+
+  Py_INCREF(c);
+  PyObject  *run = PyObject_GetAttr(c, runner_name);
+  const bool runs = (run != NULL) && (run != Py_None);
+
+  Py_DECREF(c);
+  if (runs)
+  {
+    got = (quick_is_runner(run) != 0) ? quick_run_direct(run, args) : PyObject_CallOneArg(run, args);
+  }
+  const bool misses = (got != NULL) && ((got == miss) || (got == slow));
+  const bool ran = !misses && (run != Py_None);
+
+  Py_XDECREF(run);
+  if (misses)
+  {
+    Py_CLEAR(got);
+  }
+  *told = got;
+  return ran;
+}
+
+/* The part's `slow` called on the arguments as given. */
+static PyObject *called_slowly(PyObject *self, PyObject *args, PyObject *kwargs)
+{
+  PyObject *fn = PyObject_GetAttr(self, slow_name);
+  PyObject *got = (fn != NULL) ? PyObject_Call(fn, args, kwargs) : NULL;
+
+  Py_XDECREF(fn);
+  return got;
+}
+
 /* A call: its runner's result, unless it has none or the runner misses - then its `slow`, its arguments as given. */
 static PyObject *called(PyObject *self, PyObject *args, PyObject *kwargs)
 {
-  PyObject *c = quick_as_part(self)->c;
-  PyObject *got = NULL;
-  bool      slowly = true;
+  PyObject  *c = quick_as_part(self)->c;
+  const bool plain = (c != NULL) && (c != Py_None) && (miss != NULL)
+                     && ((kwargs == NULL) || (PyDict_GET_SIZE(kwargs) == 0));
+  PyObject  *told = NULL;
+  const bool ran = plain ? run_of(c, args, &told) : false;
 
-  if ((c != NULL) && (c != Py_None) && (miss != NULL) && ((kwargs == NULL) || (PyDict_GET_SIZE(kwargs) == 0)))
-  {
-    Py_INCREF(c);
-    PyObject *run = PyObject_GetAttr(c, runner_name);
-    Py_DECREF(c);
-    if ((run != NULL) && (run != Py_None))
-    {
-      got = (quick_is_runner(run) != 0) ? quick_run_direct(run, args) : PyObject_CallOneArg(run, args);
-      Py_DECREF(run);
-      if ((got == NULL) || ((got != miss) && (got != slow)))
-      {
-        slowly = false;
-      }
-      else
-      {
-        Py_DECREF(got);
-      }
-    }
-    else if (run != NULL)
-    {
-      Py_DECREF(run);
-    }
-    else
-    {
-      slowly = false;
-    }
-  }
-  if (slowly)
-  {
-    PyObject *fn = PyObject_GetAttr(self, slow_name);
-    got = NULL;
-    if (fn != NULL)
-    {
-      got = PyObject_Call(fn, args, kwargs);
-      Py_DECREF(fn);
-    }
-  }
-  return got;
+  return ran ? told : called_slowly(self, args, kwargs);
 }
 
 static PyObject *made(PyTypeObject *type, PyObject *args, PyObject *kwargs)
@@ -119,19 +121,17 @@ static void dropped(PyObject *self)
 
 static int quick_wbuf_ok(PyObject *o, int type_num, Py_ssize_t min_len, void **out)
 {
-  int ok = 0;
+  const PyArrayObject_fields *a = quick_arr_fields(o);
+  const bool ok = (quick_ndarray != NULL) && (PyObject_TypeCheck(o, quick_ndarray) != 0)
+                  && ((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((a->flags & NPY_ARRAY_WRITEABLE) != 0)
+                  && (a->nd == 1) && (a->descr->type_num == type_num) && PyArray_ISNBO(a->descr->byteorder)
+                  && (a->dimensions[0] >= min_len);
 
-  if ((quick_ndarray != NULL) && (PyObject_TypeCheck(o, quick_ndarray) != 0))
+  if (ok)
   {
-    const PyArrayObject_fields *a = quick_arr_fields(o);
-    if (((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((a->flags & NPY_ARRAY_WRITEABLE) != 0) && (a->nd == 1)
-        && (a->descr->type_num == type_num) && PyArray_ISNBO(a->descr->byteorder) && (a->dimensions[0] >= min_len))
-    {
-      *out = a->data;
-      ok = 1;
-    }
+    *out = a->data;
   }
-  return ok;
+  return ok ? 1 : 0;
 }
 
 /* Overlay cell `i`: its key (row, column) and value (one char or its code, key) laid; false where one is no int or
@@ -154,23 +154,67 @@ static bool overlay_laid(PyObject *key, PyObject *val, int32_t *ov_r, int32_t *o
   {
     chv = (uint32_t)PyLong_AsUnsignedLong(cho);
   }
+
+  const long long kv = laid_in ? PyLong_AsLongLong(PyTuple_GET_ITEM(val, 1)) : 0;
+
+  laid_in = laid_in && (PyErr_Occurred() == NULL);
   if (laid_in)
   {
-    const long long kv = PyLong_AsLongLong(PyTuple_GET_ITEM(val, 1));
-    laid_in = PyErr_Occurred() == NULL;
-    if (laid_in)
-    {
-      ov_r[i] = (int32_t)rv;
-      ov_c[i] = (int32_t)cv;
-      ov_ch[i] = chv;
-      ov_k[i] = (int64_t)kv;
-    }
+    ov_r[i] = (int32_t)rv;
+    ov_c[i] = (int32_t)cv;
+    ov_ch[i] = chv;
+    ov_k[i] = (int64_t)kv;
   }
-  if (!laid_in)
+  else
   {
     PyErr_Clear();
   }
   return laid_in;
+}
+
+/* The overlay's cells into its four columns: how many, -1 where one is not as laid. */
+static Py_ssize_t overlay_cells(PyObject *const *args, Py_ssize_t count, void *pr, void *pc, void *pch, void *pk)
+{
+  Py_ssize_t pos = 0;
+  PyObject  *key = NULL;
+  PyObject  *val = NULL;
+  Py_ssize_t i = 0;
+
+  while (PyDict_Next(args[0], &pos, &key, &val) != 0)
+  {
+    bool laid_in = false;
+    if ((i < count) && (PyTuple_CheckExact(key) != 0) && (PyTuple_GET_SIZE(key) == 2)
+        && (PyTuple_CheckExact(val) != 0) && (PyTuple_GET_SIZE(val) == 2))
+    {
+      laid_in = overlay_laid(key, val, quick_buf_i32(pr), quick_buf_i32(pc), quick_buf_u32(pch),
+                             quick_buf_i64(pk), i);
+    }
+    if (!laid_in)
+    {
+      i = -1;
+      break;
+    }
+    i++;
+  }
+  return i;
+}
+
+/* unpack_overlay's dict into its four arrays: how many cells, -1 where one or an array is not as laid. */
+static Py_ssize_t overlay_unpacked(PyObject *const *args)
+{
+  Py_ssize_t i = -1;
+  const Py_ssize_t count = PyDict_GET_SIZE(args[0]);
+  void            *pr = NULL;
+  void            *pc = NULL;
+  void            *pch = NULL;
+  void            *pk = NULL;
+  if ((quick_wbuf_ok(args[1], NPY_INT32, count, &pr) != 0) && (quick_wbuf_ok(args[2], NPY_INT32, count, &pc) != 0)
+      && (quick_wbuf_ok(args[3], NPY_UINT32, count, &pch) != 0)
+      && (quick_wbuf_ok(args[4], NPY_INT64, count, &pk) != 0))
+  {
+    i = overlay_cells(args, count, pr, pc, pch, pk);
+  }
+  return i;
 }
 
 PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -180,36 +224,7 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
   (void)self;
   if ((n == 5) && (PyDict_CheckExact(args[0]) != 0))
   {
-    const Py_ssize_t count = PyDict_GET_SIZE(args[0]);
-    void            *pr = NULL;
-    void            *pc = NULL;
-    void            *pch = NULL;
-    void            *pk = NULL;
-    if ((quick_wbuf_ok(args[1], NPY_INT32, count, &pr) != 0) && (quick_wbuf_ok(args[2], NPY_INT32, count, &pc) != 0)
-        && (quick_wbuf_ok(args[3], NPY_UINT32, count, &pch) != 0)
-        && (quick_wbuf_ok(args[4], NPY_INT64, count, &pk) != 0))
-    {
-      Py_ssize_t pos = 0;
-      PyObject  *key = NULL;
-      PyObject  *val = NULL;
-      i = 0;
-      while (PyDict_Next(args[0], &pos, &key, &val) != 0)
-      {
-        bool laid_in = false;
-        if ((i < count) && (PyTuple_CheckExact(key) != 0) && (PyTuple_GET_SIZE(key) == 2)
-            && (PyTuple_CheckExact(val) != 0) && (PyTuple_GET_SIZE(val) == 2))
-        {
-          laid_in = overlay_laid(key, val, quick_buf_i32(pr), quick_buf_i32(pc), quick_buf_u32(pch),
-                                 quick_buf_i64(pk), i);
-        }
-        if (!laid_in)
-        {
-          i = -1;
-          break;
-        }
-        i++;
-      }
-    }
+    i = overlay_unpacked(args);
   }
   return PyLong_FromSsize_t(i);
 }
@@ -233,8 +248,8 @@ int quick_part_ready(PyObject *module)
   int ready = -1;
 
   runner_name = PyUnicode_InternFromString("runner");
-  slow_name = PyUnicode_InternFromString("slow");
-  if ((runner_name != NULL) && (slow_name != NULL) && (PyType_Ready(&part_type) >= 0))
+  slow_name = (runner_name != NULL) ? PyUnicode_InternFromString("slow") : NULL;
+  if ((slow_name != NULL) && (PyType_Ready(&part_type) >= 0))
   {
     ready = PyModule_AddObjectRef(module, "Part", quick_as_obj(&part_type));
   }

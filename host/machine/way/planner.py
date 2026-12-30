@@ -59,20 +59,25 @@ def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
     return squeezed if through(squeezed) else cost
 
 
+def _docked(ask: dict[str, Any]):
+    """An ask's dock as `dock.docked` lays it, a peek's at its standoff told here (`peek.standoff`); None where no face fits
+    the robot, {} for an ask of no dock."""
+    from machine.way import dock, peek
+    if ask['kind'] not in ('peek', 'dock'):
+        return {}
+    apart = (peek.standoff(ask),) if ask['kind'] == 'peek' else ()
+    return dock.docked(ask['at'], ask['things'], ask['floor'], *ask['dock'], *apart, slack=ask.get('slack', 0.0))
+
+
 def answered(ask: dict[str, Any]):
     """An ask's answer: a dock's {laid, stops, curve, held}, `laid` (`dock.docked`) None alone where no
     face fits the robot or its way's own arrival stages none (`dock.staged`) - a peek's at its standoff told here (`peek.standoff`); a plan's {stops, curve, held}; a
     watch's that where its way left is barred, else {}."""
     import numpy as np
-    from machine.way import dock, peek, route
-    slack = ask.get('slack', 0.0)
-    if ask['kind'] == 'peek':
-        verb, box = ask['dock']
-        return {'laid': dock.docked(ask['at'], ask['things'], ask['floor'], verb, box, peek.standoff(ask), slack=slack)}
-    laid = (dock.docked(ask['at'], ask['things'], ask['floor'], *ask['dock'], slack=slack)
-            if ask['kind'] == 'dock' else {})
-    if laid is None:
-        return {'laid': None}
+    from machine.way import dock, route
+    laid = _docked(ask)
+    if laid is None or ask['kind'] == 'peek':
+        return {'laid': laid}
     to, face, crowd, ditch = laid.get('stage', ask['to']), laid.get('face', ask['face']), ask.get('crowd', ()), ask.get('ditch')
     cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
     if to is not None and ask['kind'] in ('dock', 'plan'):
@@ -83,9 +88,9 @@ def answered(ask: dict[str, Any]):
         corners = route.way(ask['at'], to, cost)
         laid = dock.staged(laid, ([ask['at']] + corners)[-2], ask['yaw'], ask['things'], ask['floor'],
                            np.isinf(cost), ask['dock'])
-        if laid is None:
-            return {'laid': None}
-        to = laid['stage']
+        to = laid['stage'] if laid is not None else None
+    if laid is None:
+        return {'laid': None}
     funnel = ((laid['edge'], laid['face'], laid['d_stage'], laid['lat_tol'], ask['dock'][0] == 'exit_door')
               if (laid and laid.get('d_stage') is not None) else None)
     stops, curve, held = route.planned(ask['at'], ask['yaw'], ask['still'], to, cost, ask['warm'], ask['passed'], funnel=funnel)

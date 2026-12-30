@@ -18,7 +18,7 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
     ours = {name: cold._core(name) for name in environment.CORES}      # pyright: ignore[reportPrivateUsage]
     has_api = all(callable(getattr(m, 'current', None)) and callable(getattr(m, 'ensure', None)) for m in ours.values())
     report.check("the curtain's cores are setup's own list, the board's a task of its own",
-                 sorted((*cold.DRAWN, *cold.FLOWN, *cold.WALKED, 'native')) == sorted(environment.CORES),
+                 sorted((*cold.DRAWN, *cold.FLOWN, *cold.WALKED, 'native_library')) == sorted(environment.CORES),
                  (cold.DRAWN, cold.FLOWN, cold.WALKED, environment.CORES))
     kept = head_coax.robot_meshes_current, cold._drawable, {name: m.current for name, m in ours.items()}      # pyright: ignore[reportPrivateUsage]
     behind = warmed.behind
@@ -36,8 +36,8 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
             m.current = kept[2][name]
 
     # A craft queued as WAITING behind a compiling humanoid must remain pickable without locking out the view.
-    from terminal import loader, menu
-    quad_at = menu.MACHINES.index('quad')
+    from terminal import loader, menu, menu_roster
+    quad_at = menu_roster.MACHINES.index('quad')
     with compiling.LOCK:
         compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
         compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]

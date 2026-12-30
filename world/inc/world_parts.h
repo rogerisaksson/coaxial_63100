@@ -90,6 +90,7 @@ uint8_t world_a1335_transmit(world_a1335_t *a, uint8_t word, bool powered);
 #define WORLD_BNO_PACKET   128U
 #define WORLD_BNO_INCOMING 64U
 #define WORLD_BNO_FEATURES 16U
+#define WORLD_BNO_READINGS 13   /* acceleration, turn and field in the body, the attitude (world_bno085_read) */
 
 typedef struct
 {
@@ -120,7 +121,7 @@ typedef struct
   double   attitude[4];
   double   body[3];
   double   elapsed;
-  double   readings[13];
+  double   readings[WORLD_BNO_READINGS];
 } world_bno085_t;
 
 void    world_bno085_open(world_bno085_t *b);

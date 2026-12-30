@@ -90,15 +90,12 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
   static const float APP_LEG_BRIDGE[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                                       0.0f, 0.0f, 0.0f, 5.0f };
 
-  if ((APP_LEG_PATCH_AIR[app] != 1.0f) || (APP_LEG_PATCH_CAP[app] > 0.0f))
+  for (int leg = 0; leg < 3; leg++)
   {
-    for (int leg = 0; leg < 3; leg++)
+    cfg->to_ambient[THERMAL_PATCH_AT(leg)] *= APP_LEG_PATCH_AIR[app];
+    if ((APP_LEG_PATCH_CAP[app] > 0.0f) && (leg_share > 0.0f))
     {
-      cfg->to_ambient[THERMAL_PATCH_AT(leg)] *= APP_LEG_PATCH_AIR[app];
-      if ((APP_LEG_PATCH_CAP[app] > 0.0f) && (leg_share > 0.0f))
-      {
-        cfg->capacity[THERMAL_PATCH_AT(leg)] += APP_LEG_PATCH_CAP[app] * (cfg->area_share[THERMAL_PATCH_AT(leg)] / leg_share);
-      }
+      cfg->capacity[THERMAL_PATCH_AT(leg)] += APP_LEG_PATCH_CAP[app] * (cfg->area_share[THERMAL_PATCH_AT(leg)] / leg_share);
     }
   }
   if (APP_LEG_BRIDGE[app] > 0.0f)

@@ -38,6 +38,16 @@ bool native_adc_armed(void)
   return adc_state[2].injected && adc_state[2].it;
 }
 
+/* ADC3's interrupt at its group's end, its flags cleared where the board's handler took it. */
+static void native_adc_ended(void)
+{
+  ADC3->ISR |= ADC_FLAG_JEOC | ADC_FLAG_JEOS;
+  if (Board_SyncIrq())
+  {
+    ADC3->ISR &= ~(ADC_FLAG_JEOC | ADC_FLAG_JEOS);
+  }
+}
+
 /* TRGO2: each started injected group converts, then ADC3's interrupt. */
 void native_adc_convert(void)
 {
@@ -56,13 +66,9 @@ void native_adc_convert(void)
       }
     }
   }
-  if (adc_state[2].injected && adc_state[2].it)
+  if (native_adc_armed())
   {
-    ADC3->ISR |= ADC_FLAG_JEOC | ADC_FLAG_JEOS;
-    if (Board_SyncIrq())
-    {
-      ADC3->ISR &= ~(ADC_FLAG_JEOC | ADC_FLAG_JEOS);
-    }
+    native_adc_ended();
   }
 }
 

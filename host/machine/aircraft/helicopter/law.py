@@ -11,10 +11,10 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S, CLEAR_MARGIN_M,
                                                   FIN_INV_M, FIN_REACH_M, FIN_UP_M, RIM_C, RIM_M, RIM_S, SKIM_M, inflow_v0,
                                                   rotor_drag, rotor_edge, rotor_thrust)
-from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, flip_sense, gov_speed,
-                                             hinge, hinged, jerked, learnt, nose_modes, plain, plan_hold, quick,
-                                             sensed_error, slew_val, smooth_target, so3_error, so3_torques,
-                                             step_hold, stunt_step, travel, turn_heading)
+from machine.aircraft.helicopter.flown import flown_step
+from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, jerked, learnt,
+                                             nose_modes, plain, plan_hold, quick, sensed_error, slew_val, so3_error,
+                                             so3_torques, step_hold, stunt_step, travel, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from machine.aircraft.so3_step import course_bound
@@ -80,7 +80,6 @@ class Core:
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
         s_osc, _use_z, inv = nose_modes(nose_val)
         tictoc = s_osc * TICTOC_RAD
-        ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
             r_des, w_ff, f_raw = stunt_step(
@@ -92,25 +91,8 @@ class Core:
             self.was_stunt = True
             a_ff = self.a_fed = jerked(self.a_fed, (0.0, 0.0, 0.0), JERK, dt)
         else:
-            self.osc_off, self.stunt_u = (0.0,) * 7, 0.0
-            self.tic_phase = self.roll_ang = self.piro_ang = 0.0
-            flip_ns, sign = math.pi * inv, 1.0 - 2.0 * inv
-            prev_flip = flip_ns if self.was_stunt else self.flip_ang
-            self.was_stunt, self.flip_ang = False, flip_ns
-            jump = flip_ns - prev_flip
-            has_r = self.r_prev is not None
-            self.flip_sense = flip_sense(has_r, False, jump, self.flip_sense)
-            if has_r:
-                turn_h = float(abs(jump) > 0.0)
-                self.hinge = turn_h * hinge(self.r_prev) + (1.0 - turn_h) * self.hinge
-                self.r_prev = hinged(self.r_prev, self.hinge, jump)
-            a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
-            want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
-            h_axis = (libm.cos(self.hinge), 0.0, libm.sin(self.hinge))
-            r_des, w_ff, a_ff, self.a_fed = smooth_target(
-                self, want_up, sign, told, rate, float(row.get('pace', 0.0)), dt,
-                jerk=JERK, a_was=self.a_fed, axis=h_axis)
-            f_raw = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1])
+            r_des, w_ff, a_ff, f_raw = flown_step(self, inv, row, turn, told=told, rate=rate, acc_des=acc_des, dt=dt,
+                                                  ay_use=ay_use, jerk=JERK, mass_kg=MASS_KG)
         f_prev = f_raw if self.f_fed is None else self.f_fed
         f_des = self.f_fed = slew_val(f_prev, f_raw, F_SLEW * dt)
         return r_des, w_ff, f_des, stunt, inv, a_ff

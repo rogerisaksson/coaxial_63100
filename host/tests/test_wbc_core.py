@@ -195,12 +195,12 @@ def test_the_ortho_row_is_the_wires(report, c, b, rows):
     """`ortho_row_t` (wbc/inc/wbc_ortho.h) matches `ortho.ROW` and `latent.WIRE` on the wire (252 B)."""
     import numpy as np
     from machine.law import latent
-    from machine.texts import ortho
+    from machine.texts import ortho, ortho_read
     sz = c.ortho_row_size()
     report.check('sizeof(ortho_row_t) is ortho.ROW.size (%d bytes)' % ortho.ROW.size,
                  sz == ortho.ROW.size == ctypes.sizeof(core.OrthoRow) == latent.WIRE.itemsize,
                  'C %d, ROW %d, ctypes %d, WIRE %d' % (sz, ortho.ROW.size, ctypes.sizeof(core.OrthoRow), latent.WIRE.itemsize))
-    with open(ortho.FILE, encoding='utf-8') as f:
+    with open(ortho_read.FILE, encoding='utf-8') as f:
         tables, _ = ortho.compiled(f.read())
     checked, mismatch = 0, ''
     for wire in tables.values():

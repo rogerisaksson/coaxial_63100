@@ -4,6 +4,11 @@
 #include "board_hw.h"
 #include "board_power.h"
 
+/** PB2, AFE_ON: the analog front end's rail, counted by board_power.c - no raw pin. */
+#define AFE_RAIL_PORT 'B'
+#define AFE_RAIL_PIN  2U
+#define AFE_RAIL_BIT  (1UL << AFE_RAIL_PIN)
+
 static bool s_open;
 
 bool testrig_open(void)
@@ -87,20 +92,21 @@ bool testrig_pin_write(char port, uint8_t pin, bool level)
 {
   bool done = false;
 
-  if (driving() && testrig_pin_allowed(port, pin))
+  if (!driving() || !testrig_pin_allowed(port, pin))
+  {
+    /* Not a pin to drive now. */
+  }
+  else if ((port == AFE_RAIL_PORT) && (pin == AFE_RAIL_PIN))
   {
     /* PB2 is not a signal, it is a rail. */
-    if ((port == 'B') && (pin == 2U))
-    {
-      done = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
-                   : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-    }
-    else
-    {
-      HAL_GPIO_WritePin(board_port(port), (uint16_t)(1UL << pin),
-                        level ? GPIO_PIN_SET : GPIO_PIN_RESET);
-      done = true;
-    }
+    done = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
+                 : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+  }
+  else
+  {
+    HAL_GPIO_WritePin(board_port(port), (uint16_t)(1UL << pin),
+                      level ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    done = true;
   }
   return done;
 }
@@ -118,47 +124,44 @@ bool testrig_port_read(char port, uint16_t *value)
   return read;
 }
 
+/* `mask` without the pins this board keeps for itself: they are masked off rather than the whole write refused, as a
+   fixture driving a bank of outputs should not have to know which bits they are. */
+static uint16_t pins_ours(char port, uint16_t mask)
+{
+  uint16_t ours = mask;
+
+  for (uint8_t pin = 0U; pin < 16U; pin++)
+  {
+    ours = Board_PinUsable(port, pin) ? ours : (ours & (uint16_t)~(1UL << pin));
+  }
+  return ours;
+}
+
 bool testrig_port_write(char port, uint16_t mask, uint16_t value)
 {
   GPIO_TypeDef *g = board_port(port);
-  bool done = false;
+  const bool drives = driving() && (g != NULL);
+  const uint16_t ours = drives ? pins_ours(port, mask) : 0U;
+  const bool rail = (port == AFE_RAIL_PORT) && ((ours & AFE_RAIL_BIT) != 0U);
+  const bool level = (value & AFE_RAIL_BIT) != 0U;
+  bool ok = drives;
 
-  if (driving() && (g != NULL))
+  /* PB2 is the AFE rail, reference-counted by board_power.c, not a raw pin. */
+  if (rail)
   {
-    /* Mask off the reserved pins rather than refusing the whole write: a
-       fixture driving a bank of outputs should not have to know which bits
-       this board keeps for itself. */
-    uint16_t safe = mask;
-    bool ok = true;
-
-    for (uint8_t pin = 0U; pin < 16U; pin++)
-    {
-      if (!Board_PinUsable(port, pin))
-      {
-        safe &= (uint16_t)~(1UL << pin);
-      }
-    }
-
-    /* PB2 is the AFE rail, reference-counted by board_power.c, not a raw pin. */
-    if ((port == 'B') && ((safe & (1U << 2)) != 0U))
-    {
-      const bool level = (value & (1U << 2)) != 0U;
-
-      ok = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
-                 : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-      safe &= (uint16_t)~(1UL << 2);
-    }
-
-    if (ok)
-    {
-      /* BSRR is atomic: set bits in the low half, reset in the high half, no
-         read-modify-write and so no window where another writer can interfere. */
-      const uint16_t set = (uint16_t)(safe & value);
-      const uint16_t clr = (uint16_t)(safe & (uint16_t)~value);
-
-      g->BSRR = (uint32_t)set | ((uint32_t)clr << 16);
-      done = true;
-    }
+    ok = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
+               : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
   }
-  return done;
+
+  if (ok)
+  {
+    /* BSRR is atomic: set bits in the low half, reset in the high half, no
+       read-modify-write and so no window where another writer can interfere. */
+    const uint16_t raw = rail ? (uint16_t)(ours & ~AFE_RAIL_BIT) : ours;
+    const uint16_t set = (uint16_t)(raw & value);
+    const uint16_t clr = (uint16_t)(raw & (uint16_t)~value);
+
+    g->BSRR = (uint32_t)set | ((uint32_t)clr << 16);
+  }
+  return ok;
 }

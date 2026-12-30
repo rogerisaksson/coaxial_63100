@@ -480,17 +480,18 @@ def _arrays(kept):
 def _boxes(things, doors=False):
     """Power-of-two padded `(c, axes, half, off)` arrays of obstacle boxes (skipping slopes, and doors unless `doors`)."""
     slot = 2 if doors else 0
-    if _KEPT[slot] is not things:
-        np = _np()
-        skip = ('slope',) if doors else ('door', 'slope')
-        kept = [t for t in (things or ()) if t[0] not in skip and (
-            t[0] in ('ditch', 'hole') or (t[1][1] + t[2][1] > voxels.STAND_M[0]
-                                          and t[1][1] - t[2][1] < voxels.STAND_M[1]))]
-        c, axes, half, off = _arrays(kept)
-        more = (1 << max(len(c) - 1, 0).bit_length()) * bool(len(c)) - len(c)
-        if more:
-            c, axes, half, off = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (c, axes, half, off))
-        _KEPT[slot:slot + 2] = things, (c, axes, half, off)
+    if _KEPT[slot] is things:
+        return _KEPT[slot + 1]
+    np = _np()
+    skip = ('slope',) if doors else ('door', 'slope')
+    kept = [t for t in (things or ()) if t[0] not in skip and (
+        t[0] in ('ditch', 'hole') or (t[1][1] + t[2][1] > voxels.STAND_M[0]
+                                      and t[1][1] - t[2][1] < voxels.STAND_M[1]))]
+    c, axes, half, off = _arrays(kept)
+    more = (1 << max(len(c) - 1, 0).bit_length()) * bool(len(c)) - len(c)
+    if more:
+        c, axes, half, off = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (c, axes, half, off))
+    _KEPT[slot:slot + 2] = things, (c, axes, half, off)
     return _KEPT[slot + 1]
 
 

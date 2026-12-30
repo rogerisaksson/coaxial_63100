@@ -67,11 +67,11 @@ def watch_broker(stop=None):
             count = None
         # The broker holding the port is a session; its clients ride on it.
         BROKER['held'] = count + 1 if count is not None else 0
-        if stop is not None:
-            if stop.wait(3.0):
-                return
-        else:
+        if stop is None:
             time.sleep(3.0)
+            continue
+        if stop.wait(3.0):
+            return
 
 
 def _rested(stop, seconds):
@@ -84,8 +84,8 @@ def _rested(stop, seconds):
 
 def _native_board(port):
     """This host's own C made and its limb up for a native URL's pages, its making told while it lasts."""
-    from tools.cores import native
-    cold_board = not native.current()
+    from tools.cores import native, native_library
+    cold_board = not native_library.current()
     if cold_board:
         compiling.note('board', 'STM32H753 NATIVE FIRMWARE & WORLD C11')
     try:
@@ -109,10 +109,11 @@ def watch_link(port, stop=None):
 
     stopped = lambda: stop is not None and stop.is_set()
     while not stopped():
-        if str(port).startswith('native:'):
+        native = str(port).startswith('native:')
+        if native:
             _native_board(port)
-            if stopped():
-                return
+        if native and stopped():
+            return
         # An emulated URL's boards are the pages' own, laid as a page opens and stopped as it ends: the front
         # page asks none of them - asked, it started a Renode of its own that stood beside every page and was
         # left on the front page after them till the terminal ended. The front page's readout the stand-in's.

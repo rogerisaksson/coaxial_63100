@@ -68,6 +68,15 @@ def _phased(new_slot, prev_state, prev_tb, new_tb):
     return before, new_tb.names[n_idx], before in new_tb.names
 
 
+def _rate_jump(prev_slot, prev_state, start, new_slot, np, rate_jump):
+    """How far the parts' rates jump from the move left to the one taken up, deg/s."""
+    r0 = _part_rates(prev_slot['move'], prev_state, start)
+    r1 = _part_rates(new_slot['move'], new_slot['state'], start)
+    if r0 is not None and r1 is not None:
+        rate_jump = float(np.max(np.abs(r1 - r0)))
+    return rate_jump
+
+
 def handed(g, prev_slot, new_slot):
     """Perform bumpless C0 handover with phase preservation and genuine discontinuity telemetry."""
     import numpy as np
@@ -83,10 +92,7 @@ def handed(g, prev_slot, new_slot):
     track_err = float(np.max(np.abs(new_slot['cmd'] - np.degrees(g['sense'][edge.Q]))))
     rate_jump = 0.0
     if prev_state is not None and prev_tb is not None and new_tb is not None:
-        r0 = _part_rates(prev_slot['move'], prev_state, start)
-        r1 = _part_rates(new_slot['move'], new_slot['state'], start)
-        if r0 is not None and r1 is not None:
-            rate_jump = float(np.max(np.abs(r1 - r0)))
+        rate_jump = _rate_jump(prev_slot, prev_state, start, new_slot, np, rate_jump)
     return {
         'pose_jump_deg': cmd_jump, 'tracking_err_deg': track_err, 'rate_jump_deg_s': rate_jump,
         'phase_before': phase_before, 'phase_after': phase_after, 'phase_preserved': phase_preserved,

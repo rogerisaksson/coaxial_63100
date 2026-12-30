@@ -342,9 +342,9 @@ def _roll(prog, a, shift, axis=None):
     got = np.roll(a.view, shift, axis)
     result = Traced(prog, prog.buffer(owner(got), 'temp'), got)
     table, out = np.roll(a.ref().addresses(), shift, axis), result.ref()
+    if axis is None and not got.flags.c_contiguous:
+        raise Untraced('np.roll laid apart at %s' % where())
     if axis is None:
-        if not got.flags.c_contiguous:
-            raise Untraced('np.roll laid apart at %s' % where())
         table, out = table.ravel(), Ref(out.buffer, out.offset, (1,), (got.size,))
     prog.add('gather', out, (a.buffer, table))
     return result

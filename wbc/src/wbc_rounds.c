@@ -2,9 +2,10 @@
     and numpy's own OpenBLAS (wbc_blas.h) operation for operation. Portable C11, the host's alone. */
 #include "wbc_np.h"
 #include "wbc_qp.h"
-#include "wbc_step.h"
+#include "wbc_rounds.h"
 #include "wbc_libm_arc.h"
 
+#include <stdbool.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -29,17 +30,6 @@ typedef struct
   double *rest;
   double *own;
 } within_ws_t;
-
-/** Python's max of two floats: the first unless the second is past it. */
-static double pymax(double a, double b)
-{
-  return (b > a) ? b : a;
-}
-
-static double pymin(double a, double b)
-{
-  return (b < a) ? b : a;
-}
 
 /** Sole horizontal floor frame `Rh` (row-major 3x3: right, world up, forward on floor) from sole rotation `R`. */
 static void floor_frame(const double *R, double Rh[9])
@@ -401,12 +391,30 @@ static int within_keep(const wbc_step_t *p, const wbc_geo_t *g, const double *be
         Hk[(i * nu) + j] = ws->Hr[(i * nu) + j] + ((i == j) ? kk[i] : 0.0);
       }
     }
-    if (g->inner != 0)
-    {
-      bad = within_inner(p, g, Hk, ws->rest);
-    }
+  }
+  if ((bad == 0) && (g->inner != 0))
+  {
+    bad = within_inner(p, g, Hk, ws->rest);
   }
   return bad;
+}
+
+/** `H` (n, n) into `K` with a ridge on its diagonal: `ridge` of its greatest there. */
+static void ridged(const wbc_step_t *p, const double *restrict H, int n, double *restrict K)
+{
+  double most = H[0];
+
+  (void)memcpy(K, H, (size_t)n * (size_t)n * sizeof(double));
+  for (int i = 1; i < n; i++)
+  {
+    most = npmax(most, K[(i * n) + i]);
+  }
+  const double up = p->ridge * most;
+
+  for (int i = 0; i < n; i++)
+  {
+    K[(i * n) + i] = K[(i * n) + i] + up;
+  }
 }
 
 /** Run dual QP (with ridge retry) and blend with `wbc_rounds_taken` when striding. */
@@ -417,44 +425,26 @@ static int within_qp_stride(wbc_step_t *p, wbc_geo_t *g, const within_ws_t *ws, 
   int       act[WBC_QP_M];
   int       got = answered(p, ws->sumH, ws->ng, ws->A, ws->b, nu, m, (g->grounded > 0.0) ? 1 : 0, at, act,
                            ws->mult, ws->rest);
-  int       bad = 0;
+  double   *tk = ws->rest;
 
   if (got > 0)
   {
-    double most = ws->sumH[0];
-
-    (void)memcpy(ws->K, ws->sumH, (size_t)nu * (size_t)nu * sizeof(double));
-    for (int i = 1; i < nu; i++)
-    {
-      most = npmax(most, ws->K[(i * nu) + i]);
-    }
-    for (int i = 0; i < nu; i++)
-    {
-      ws->K[(i * nu) + i] = ws->K[(i * nu) + i] + ((ws->ones[i] * p->ridge) * most);
-    }
+    ridged(p, ws->sumH, nu, ws->K);
     got = answered(p, ws->K, ws->ng, ws->A, ws->b, nu, m, (g->grounded > 0.0) ? 1 : 0, at, act, ws->mult, ws->rest);
   }
-  if (got > 0)
-  {
-    bad = 1;
-  }
-  else if ((g->strides > 0.0) && (got < 0))
-  {
-    double *tk = ws->rest;
-    double *more = &tk[nu];
+  /* striding, what the floor cannot give is taken, as far as the robot strides */
+  const bool strides = (got < 0) && (g->strides > 0.0);
+  int        bad = (got > 0) ? 1 : 0;
 
-    bad = wbc_rounds_taken(p, g, ws->own, lo, hi, tk, more);
-    if (bad == 0)
-    {
-      for (int j = 0; j < nu; j++)
-      {
-        at[j] = at[j] + (g->strides * (tk[j] - at[j]));
-      }
-    }
-  }
-  else
+  if (strides)
   {
-    /* feasible answer or stride not taken */
+    bad = wbc_rounds_taken(p, g, ws->own, lo, hi, tk, &tk[nu]);
+  }
+  const int taken = (strides && (bad == 0)) ? nu : 0;
+
+  for (int j = 0; j < taken; j++)
+  {
+    at[j] = at[j] + (g->strides * (tk[j] - at[j]));
   }
   return bad;
 }
@@ -468,7 +458,7 @@ int wbc_within(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const dou
   double      pressed[WBC_STEP_C] = {0};
   within_ws_t ws;
   int         bad;
-  int         m;
+  int         m = 0;
 
   carve_within(nu, first, work, &ws);
   for (int i = 0; i < nc; i++)
@@ -484,17 +474,20 @@ int wbc_within(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const dou
   if (bad == 0)
   {
     m = bounds(p, g, bears, pressed, ws.A, ws.b);
-    if (g->grounded > 0.0)
-    {
-      double *up = row(ws.A, ws.b, &m, nu, hi + p->g);
-      double *down = row(ws.A, ws.b, &m, nu, -(lo + p->g));
+  }
+  if ((bad == 0) && (g->grounded > 0.0))
+  {
+    double *up = row(ws.A, ws.b, &m, nu, hi + p->g);
+    double *down = row(ws.A, ws.b, &m, nu, -(lo + p->g));
 
-      for (int j = 0; j < nu; j++)
-      {
-        up[j] = g->lift[j] / g->mass;
-        down[j] = (-g->lift[j]) / g->mass;
-      }
+    for (int j = 0; j < nu; j++)
+    {
+      up[j] = g->lift[j] / g->mass;
+      down[j] = (-g->lift[j]) / g->mass;
     }
+  }
+  if (bad == 0)
+  {
     bad = within_qp_stride(p, g, &ws, m, lo, hi, at);
   }
   return bad;
@@ -531,6 +524,20 @@ static int within_com_keep(const wbc_step_t *p, const wbc_geo_t *g, const within
   return bad;
 }
 
+/** The reduced QP solved, once more on a ridge where it has no answer: what it comes to (WBC_QP_...). */
+static int com_qp_solved(const wbc_step_t *p, const double *Hz, double *Hz_r, const double *gz, const double *Az,
+                         const double *bz, int nz, int m, double *z, int *act, int *nact, double *mult, double *work)
+{
+  int got = wbc_qp_solve(&p->blas, Hz, gz, Az, bz, nz, m, NULL, 0, 0, z, act, nact, mult, work);
+
+  if (got != WBC_QP_MET)
+  {
+    ridged(p, Hz, nz, Hz_r);
+    got = wbc_qp_solve(&p->blas, Hz_r, gz, Az, bz, nz, m, NULL, 0, 0, z, act, nact, mult, work);
+  }
+  return got;
+}
+
 /** Reduced null-space QP minimising `1/2 du'Hk du - dc_g'du` under `A (u1 + du) <= b` and `sc @ du = 0`. */
 static int within_com_qp(wbc_step_t *p, const wbc_geo_t *g, const double *sc, const double *u1,
                          const within_ws_t *ws, int m, double *at, int *hit)
@@ -553,12 +560,10 @@ static int within_com_qp(wbc_step_t *p, const wbc_geo_t *g, const double *sc, co
   double   *qwork = &zz[nu];
   int       act[WBC_QP_M];
   int       nact = 0;
-  int       bad = wbc_qr(&p->blas, VIEW(sc, 1, nu), nu, 3, Q, R_qr, qwork, nqw);
+  int       got = WBC_QP_FAILED;
 
-  if (bad == 0)
+  if (wbc_qr(&p->blas, VIEW(sc, 1, nu), nu, 3, Q, R_qr, qwork, nqw) == 0)
   {
-    int got;
-
     wbc_matmul(&p->blas, VIEW(&Q[3], 1, nu), VIEW(ws->sumH, nu, 1), ZH, nu, 1, nz, nu, nu);
     wbc_matmul(&p->blas, VIEW(ZH, nu, 1), VIEW(&Q[3], nu, 1), Hz, nz, 1, nz, nu, nz);
     for (int j = 0; j < nu; j++)
@@ -572,42 +577,27 @@ static int within_com_qp(wbc_step_t *p, const wbc_geo_t *g, const double *sc, co
     {
       bz[i] = npmax(ws->b[i] - aup[i], 0.0);
     }
-    got = wbc_qp_solve(&p->blas, Hz, gz, Az, bz, nz, m, NULL, 0, 0, z, act, &nact, ws->mult, qwork);
-    if (got != 0)
-    {
-      double most = Hz[0];
-
-      (void)memcpy(Hz_r, Hz, (size_t)nz * (size_t)nz * sizeof(double));
-      for (int i = 1; i < nz; i++)
-      {
-        most = npmax(most, Hz_r[(i * nz) + i]);
-      }
-      for (int i = 0; i < nz; i++)
-      {
-        Hz_r[(i * nz) + i] = Hz_r[(i * nz) + i] + ((1.0 * p->ridge) * most);
-      }
-      got = wbc_qp_solve(&p->blas, Hz_r, gz, Az, bz, nz, m, NULL, 0, 0, z, act, &nact, ws->mult, qwork);
-    }
-    if (got == 2)
-    {
-      bad = 1;
-    }
-    else if (got != 0)
-    {
-      (void)memcpy(at, u1, (size_t)nu * sizeof(double));
-      *hit = 1;
-    }
-    else
-    {
-      wbc_matmul(&p->blas, VIEW(&Q[3], nu, 1), VIEW(z, 1, 0), zz, 1, 0, nu, nz, 1);
-      for (int j = 0; j < nu; j++)
-      {
-        at[j] = u1[j] + zz[j];
-      }
-      *hit = (nact > 0) ? 1 : 0;
-    }
+    got = com_qp_solved(p, Hz, Hz_r, gz, Az, bz, nz, m, z, act, &nact, ws->mult, qwork);
   }
-  return bad;
+  if (got == WBC_QP_MET)
+  {
+    wbc_matmul(&p->blas, VIEW(&Q[3], nu, 1), VIEW(z, 1, 0), zz, 1, 0, nu, nz, 1);
+    for (int j = 0; j < nu; j++)
+    {
+      at[j] = u1[j] + zz[j];
+    }
+    *hit = (nact > 0) ? 1 : 0;
+  }
+  else if (got != WBC_QP_FAILED)
+  {
+    (void)memcpy(at, u1, (size_t)nu * sizeof(double));
+    *hit = 1;
+  }
+  else
+  {
+    /* numpy would raise: the step fails */
+  }
+  return (got == WBC_QP_FAILED) ? 1 : 0;
 }
 
 /** Solve reduced CoM-null QP and blend with `wbc_rounds_taken_com` when striding. */
@@ -625,19 +615,19 @@ static int within_com_bounded(wbc_step_t *p, wbc_geo_t *g, const double *sc, con
     m = bounds(p, g, bears, pressed, ws->A, ws->b);
     bad = within_com_qp(p, g, sc, u1, ws, m, at, &hit);
   }
-  if ((bad == 0) && (g->strides > 0.0) && (hit != 0))
-  {
-    double *tk = ws->rest;
-    double *more = &tk[nu];
+  /* striding, what the floor cannot give is taken, as far as the robot strides */
+  const bool strides = (bad == 0) && (g->strides > 0.0) && (hit != 0);
+  double    *tk = ws->rest;
 
-    bad = wbc_rounds_taken_com(p, g, u0_eq, u1, sc, ac, tk, more);
-    if (bad == 0)
-    {
-      for (int j = 0; j < nu; j++)
-      {
-        at[j] = at[j] + (g->strides * (tk[j] - at[j]));
-      }
-    }
+  if (strides)
+  {
+    bad = wbc_rounds_taken_com(p, g, u0_eq, u1, sc, ac, tk, &tk[nu]);
+  }
+  const int taken = (strides && (bad == 0)) ? nu : 0;
+
+  for (int j = 0; j < taken; j++)
+  {
+    at[j] = at[j] + (g->strides * (tk[j] - at[j]));
   }
   return bad;
 }

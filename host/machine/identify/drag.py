@@ -2,7 +2,7 @@
 
     pick = drag.laid(at, drives, columns)                # where each drive's rate stands in a window's rows, laid once
     rate = drag.rates(rows, read, pick, rate)            # each drive's rate a window read its friction at, rad/s
-    over = drag.named(over, theta, band, rate, at)       # the movers past their bands an alarm may name (`wear.told`)
+    over = drag.named(over, theta, band, rate, at)       # the movers past their bands an alarm may name (`wear_told.told`)
 
 Read apart the two take each other back where a friction falls off at low speed: an elbow's gearbox read f -0.6 N m and
 b +0.66 N m s/rad as it swung in a walk, 0.05 N m in all at its 1 rad/s, and named b past its band of 0.3.

@@ -202,10 +202,10 @@ def washed(wash, held, radius_m, seconds):
     if h < NO_WASH:
         return wash / (1.0 + k * abs(wash) * seconds)
     v = way * wash
+    against = math.atan(-v / h) if v < 0.0 else 0.0
+    if v < 0.0 and k * h * seconds <= against:
+        return way * h * math.tan(k * h * seconds - against)
     if v < 0.0:
-        against = math.atan(-v / h)
-        if k * h * seconds <= against:
-            return way * h * math.tan(k * h * seconds - against)
         v, seconds = 0.0, seconds - against / (k * h)
     near = math.tanh(k * h * seconds)
     return way * h * (v + h * near) / (h + v * near)

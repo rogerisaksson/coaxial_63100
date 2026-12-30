@@ -369,20 +369,20 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh.orient_uv(sm, uv, w)
     for x, y, s in sb:
         lu, lv = sgn * x, -y
-        if am:
-            ro, ri = rbp * s, rip * s
-            ruv = lambda r: np.c_[lu + r * ca, lv + r * sa]
-            ct, cb = np.asarray(sm(lu, lv, 0.0), float), np.asarray(sm(lu, lv, -wl), float)
-            uo, uco, ui = ruv(ro), ruv(0.88 * ro), ruv(ri)
-            if fh.winding_flip(ouv(uo, 0.0), ct, ct - cb):
-                uo, uco, ui = uo[::-1], uco[::-1], ui[::-1]
-            rti, rto, rco, rbo, rbi, rci = ouv(ui, 0.0), ouv(uco, 0.0), ouv(uo, -ch), ouv(uo, -wl), ouv(ui, -wl), ouv(ui, -0.35 * ch)
-            for ra, rb, pc in ((rti, rto, frame_col), (rto, rco, ch_c), (rco, rbo, rim_col), (rbo, rbi, rim_col), (rbi, rci, fh.BOLT_SOCK), (rci, rti, fh.BOLT_SOCK)):
-                tris += fh.stitch_rings(ra, rb, pc)
-            pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, -0.18)
-            br = float(np.mean(np.linalg.norm(rti - rti.mean(0), axis=1)))
-            tris += fh.socket_bolt(canon_to_head(pt), n, min(0.00245 * s, 0.84 * br), 0.00020 * s, fh.BOLT_RIM, fh.BOLT_SOCK, 24)
-        else:
+        if not am:
             pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, -0.06)
             tris += fh.socket_bolt(canon_to_head(pt), n, min(0.0024 * s, 0.00022 * fw), 0.00026 * s, fh.BOLT_RIM, fh.BOLT_SOCK, 24)
+            continue
+        ro, ri = rbp * s, rip * s
+        ruv = lambda r: np.c_[lu + r * ca, lv + r * sa]
+        ct, cb = np.asarray(sm(lu, lv, 0.0), float), np.asarray(sm(lu, lv, -wl), float)
+        uo, uco, ui = ruv(ro), ruv(0.88 * ro), ruv(ri)
+        if fh.winding_flip(ouv(uo, 0.0), ct, ct - cb):
+            uo, uco, ui = uo[::-1], uco[::-1], ui[::-1]
+        rti, rto, rco, rbo, rbi, rci = ouv(ui, 0.0), ouv(uco, 0.0), ouv(uo, -ch), ouv(uo, -wl), ouv(ui, -wl), ouv(ui, -0.35 * ch)
+        for ra, rb, pc in ((rti, rto, frame_col), (rto, rco, ch_c), (rco, rbo, rim_col), (rbo, rbi, rim_col), (rbi, rci, fh.BOLT_SOCK), (rci, rti, fh.BOLT_SOCK)):
+            tris += fh.stitch_rings(ra, rb, pc)
+        pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, -0.18)
+        br = float(np.mean(np.linalg.norm(rti - rti.mean(0), axis=1)))
+        tris += fh.socket_bolt(canon_to_head(pt), n, min(0.00245 * s, 0.84 * br), 0.00020 * s, fh.BOLT_RIM, fh.BOLT_SOCK, 24)
     return tris

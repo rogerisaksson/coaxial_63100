@@ -197,11 +197,10 @@ class _LaidLines(list):
             out, bg = [], False
             for idx in range(lo, hi):
                 k = r_key[idx]
+                grounded = k >= 1 << 24
                 if k >= 0:
-                    out.append(escape(k))
-                    if bg and k < 1 << 24:
-                        out.append(NO_GROUND)
-                    bg = k >= 1 << 24
+                    out.append(escape(k) + NO_GROUND * (bg and not grounded))
+                    bg = grounded
                 out.append(line[r_at[idx]:r_end[idx]])
             out_lines.append(''.join(out) + ansi.RESET)
         super().extend(out_lines)
@@ -225,12 +224,12 @@ def _layered(props, leaders):
         m = on_top[0] if on_top else 0
         if m == TINT:
             continue
-        if m and m != BLEND:
-            over = dots.copy() if over is None else over.__ior__(dots)
-            if m == ALONE:
-                alone = dots.copy() if alone is None else alone.__ior__(dots)
-        else:
+        if not m or m == BLEND:
             leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
+            continue
+        over = dots.copy() if over is None else over.__ior__(dots)
+        if m == ALONE:
+            alone = dots.copy() if alone is None else alone.__ior__(dots)
     return over, alone, leaders
 
 
@@ -242,15 +241,15 @@ def _lettered(cells, width, height, overlay, packed_ov):
     if stamped is not None:
         raw_bytes, single = stamped
         s = raw_bytes.decode('utf-32-le')
-    else:
-        np, lut = const()[0], CACHED.get('b_u32')
-        if lut is None:
-            lut = CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
-        raw = lut[cells]
-        for (r, c), (ch, _ink) in (overlay or {}).items():
-            raw[r, c] = ch
-        s = raw.tobytes().decode('utf-32-le')
-        single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
+        return [s[r * width:(r + 1) * width] for r in range(height)], single
+    np, lut = const()[0], CACHED.get('b_u32')
+    if lut is None:
+        lut = CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
+    raw = lut[cells]
+    for (r, c), (ch, _ink) in (overlay or {}).items():
+        raw[r, c] = ch
+    s = raw.tobytes().decode('utf-32-le')
+    single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
     return [s[r * width:(r + 1) * width] for r in range(height)], single
 
 
@@ -296,16 +295,17 @@ NO_GROUND = '\033[49m'
 
 def escape(packed):
     got = ESCAPES.get(packed)
-    if got is None:
-        fg = packed & 0xFFFFFF
-        got = ansi.code((fg >> 16, (fg >> 8) & 255, fg & 255))
-        if packed >= 1 << 24:
-            bg = (packed >> 24) - 1
-            got += ansi.back((bg >> 16, (bg >> 8) & 255, bg & 255))
-        if len(ESCAPES) >= 1024:
-            try:
-                ESCAPES.pop(next(iter(ESCAPES)), None)
-            except (StopIteration, RuntimeError, KeyError):
-                pass
-        ESCAPES[packed] = got
+    if got is not None:
+        return got
+    fg = packed & 0xFFFFFF
+    got = ansi.code((fg >> 16, (fg >> 8) & 255, fg & 255))
+    if packed >= 1 << 24:
+        bg = (packed >> 24) - 1
+        got += ansi.back((bg >> 16, (bg >> 8) & 255, bg & 255))
+    if len(ESCAPES) >= 1024:
+        try:
+            ESCAPES.pop(next(iter(ESCAPES)), None)
+        except (StopIteration, RuntimeError, KeyError):
+            pass
+    ESCAPES[packed] = got
     return got

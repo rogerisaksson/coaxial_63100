@@ -72,9 +72,9 @@ def render(laid):
     return '\n'.join(lines + [')']) + '\n'
 
 
+if __name__ == '__main__' and '--write' not in sys.argv[1:]:
+    sys.exit(__doc__)
 if __name__ == '__main__':
-    if '--write' not in sys.argv[1:]:
-        sys.exit(__doc__)
     done = rows()
     written(PATH, render(done))
     print('%d movements written, %d toward a side, %d absent' % (

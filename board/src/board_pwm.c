@@ -86,16 +86,17 @@ bool Board_PwmReady(void)
   bool ready = true;
 
   /* Clocked, and counting over a period somebody chose. */
-  if (board_pwm_s.arr == 0U)
+  if (board_pwm_s.arr != 0U)
   {
-    if (((RCC->APB2ENR & RCC_APB2ENR_TIM1EN) == 0U) || (TIM1->ARR == 0U))
-    {
-      ready = false;
-    }
-    else
-    {
-      board_pwm_s.arr = TIM1->ARR;
-    }
+    /* The period known already. */
+  }
+  else if (((RCC->APB2ENR & RCC_APB2ENR_TIM1EN) == 0U) || (TIM1->ARR == 0U))
+  {
+    ready = false;
+  }
+  else
+  {
+    board_pwm_s.arr = TIM1->ARR;
   }
   return ready;
 }
@@ -145,10 +146,23 @@ void Board_PwmDisable(void)
   Board_IrqRelease(masked);
 }
 
+/* The break bypassed or back on TIM1. Clearing the latch is not enough: with BKE set and PE15 low the break is a level,
+   so the hardware holds MOE clear and software cannot set it. */
+static void break_laid(bool bypassed)
+{
+  if (bypassed)
+  {
+    TIM1->BDTR &= ~TIM_BDTR_BKE;
+    TIM1->SR = ~TIM_SR_BIF;
+  }
+  else
+  {
+    TIM1->BDTR |= TIM_BDTR_BKE;
+  }
+}
+
 bool Board_PwmSetBreakBypass(bool on)
 {
-  /* Clearing the latch is not enough: with BKE set and PE15 low the break is
-     a level, so the hardware holds MOE clear and software cannot set it. */
   bool set = false;
 
   /* The break is put back at any time, and taken from no stage armed on it: it is what drops one on a fault. Asked
@@ -156,15 +170,8 @@ bool Board_PwmSetBreakBypass(bool on)
   if (Board_PwmReady() && (!on || !Board_PwmIsEnabled() || Board_PwmBreakBypassed()))
   {
     const uint32_t masked = Board_IrqHold();
-    if (on)
-    {
-      TIM1->BDTR &= ~TIM_BDTR_BKE;
-      TIM1->SR = ~TIM_SR_BIF;
-    }
-    else
-    {
-      TIM1->BDTR |= TIM_BDTR_BKE;
-    }
+
+    break_laid(on);
     Board_IrqRelease(masked);
     set = true;
   }
@@ -250,45 +257,64 @@ static bool lease_playing(void)
   return (board_pwm_s.countdown != 0U) || loop.playing;
 }
 
-void Board_PwmLeasePoll(uint32_t now)
+/* What a lease does at a poll: there is none, one begins - anew, too -, one runs on, or it lapses. */
+typedef enum
+{
+  LEASE_NONE = 0,
+  LEASE_BEGINS,
+  LEASE_RUNS,
+  LEASE_LAPSES
+} lease_move_t;
+
+/* The move of the lease at `now`, its host's word that it is renewed taken. A lease is an armed stage's: let go or dropped
+   by its break, none runs on to lapse - and to put back the break its host has bypassed since. Past its time it begins
+   anew while the stage moves with no write due, and lapses with no motion within it. */
+static lease_move_t lease_moved(bool armed, bool renewed, uint32_t now)
 {
   const uint32_t lease = (board_pwm_s.lease_ms != 0U) ? board_pwm_s.lease_ms : BOARD_PWM_LEASE_MS;
+  lease_move_t   move = LEASE_NONE;
 
-  if (!Board_PwmIsEnabled())
+  if (armed && renewed)
   {
-    if (board_pwm_s.stage != STAGE_OFF)
-    {
-      /* A break cleared MOE alone: what the stage it dropped was writing goes with it here. */
-      Board_PwmDisable();
-    }
-    /* A lease is an armed stage's: let go or dropped by its break, none runs on to lapse - and to put back the break
-       its host has bypassed since. */
-    board_pwm_s.renewed = false;
-    board_pwm_s.leased = false;
+    move = LEASE_BEGINS;
   }
-  else if (board_pwm_s.renewed)
+  else if (armed && board_pwm_s.leased && ((uint32_t)(now - board_pwm_s.leased_at) < lease))
   {
-    board_pwm_s.renewed = false;
-    board_pwm_s.leased = true;
-    board_pwm_s.leased_at = now;
+    move = LEASE_RUNS;
   }
-  else if (board_pwm_s.leased && ((uint32_t)(now - board_pwm_s.leased_at) >= lease))
+  else if (armed && board_pwm_s.leased)
   {
-    if (lease_playing())
-    {
-      board_pwm_s.leased_at = now;
-    }
-    else
-    {
-      /* No motion within the lease: the session's footprint goes as a silent host's does. */
-      board_pwm_s.leased = false;
-      board_pwm_s.lapsed = true;
-      Board_PwmSessionDrop();
-    }
+    move = lease_playing() ? LEASE_BEGINS : LEASE_LAPSES;
   }
   else
   {
-    /* Within the lease, or none begun. */
+    /* No stage armed, or no lease begun on it. */
+  }
+  return move;
+}
+
+void Board_PwmLeasePoll(uint32_t now)
+{
+  const bool         armed = Board_PwmIsEnabled();
+  const bool         renewed = board_pwm_s.renewed;
+  const lease_move_t move = lease_moved(armed, renewed, now);
+
+  if (!armed && (board_pwm_s.stage != STAGE_OFF))
+  {
+    /* A break cleared MOE alone: what the stage it dropped was writing goes with it here. */
+    Board_PwmDisable();
+  }
+  if (renewed)
+  {
+    board_pwm_s.renewed = false;          /* taken; one told meanwhile stands for the next poll */
+  }
+  board_pwm_s.leased = (move == LEASE_BEGINS) || (move == LEASE_RUNS);
+  board_pwm_s.leased_at = (move == LEASE_BEGINS) ? now : board_pwm_s.leased_at;
+  if (move == LEASE_LAPSES)
+  {
+    /* No motion within the lease: the session's footprint goes as a silent host's does. */
+    board_pwm_s.lapsed = true;
+    Board_PwmSessionDrop();
   }
 }
 
@@ -297,26 +323,23 @@ bool Board_PwmIsEnabled(void)
   return (board_pwm_s.stage != STAGE_OFF) && Board_PwmReady() && ((TIM1->BDTR & TIM_BDTR_MOE) != 0U);
 }
 
+#define TICKS_Q16      16U        /* a fine duty's bits under the point */
+#define TICKS_Q16_PART 0xFFFFU
+
 void Board_PwmDitherStep(void)
 {
   /* First-order sigma-delta on the compare register, once per PWM period. */
   if (board_pwm_s.stage == STAGE_DITHERED)
   {
+    const uint32_t most = TIM1->ARR;
+
     for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
     {
-      uint32_t whole = board_pwm_s.want_q16[phase] >> 16;
+      const uint32_t owed = board_pwm_s.residue[phase] + (board_pwm_s.want_q16[phase] & TICKS_Q16_PART);
+      const uint32_t ticks = (board_pwm_s.want_q16[phase] >> TICKS_Q16) + (owed >> TICKS_Q16);
 
-      board_pwm_s.residue[phase] += (board_pwm_s.want_q16[phase] & 0xFFFFU);
-      if (board_pwm_s.residue[phase] >= 0x10000U)
-      {
-        board_pwm_s.residue[phase] -= 0x10000U;
-        whole++;
-      }
-      if (whole > TIM1->ARR)
-      {
-        whole = TIM1->ARR;
-      }
-      board_pwm_s.duty[phase] = (uint16_t)whole;
+      board_pwm_s.residue[phase] = owed & TICKS_Q16_PART;
+      board_pwm_s.duty[phase] = (uint16_t)((ticks > most) ? most : ticks);
     }
 
     TIM1->CCR1 = board_pwm_s.duty[0];
@@ -354,20 +377,15 @@ const char *Board_PwmSetAllFine(const uint32_t *ticks_q16)
      the caller keeps whatever precision it had. */
   const char *why = (ticks_q16 == NULL) ? "no duties given - pass three" : compares_refused();
 
-  if (why == NULL)
-  {
-    const uint32_t limit = (uint32_t)TIM1->ARR << 16;
+  const uint32_t limit = (why == NULL) ? ((uint32_t)TIM1->ARR << TICKS_Q16) : 0U;
 
-    for (uint8_t phase = 0U; (phase < BOARD_PWM_PHASES) && (why == NULL); phase++)
-    {
-      if (ticks_q16[phase] > limit)
-      {
-        /* All three or none: a half update runs one cycle with two phases from
-           this call and one from the last. */
-        why = "a duty is past ARR - the largest is period minus one, which "
-              "the state reports";
-      }
-    }
+  /* All three or none: a half update runs one cycle with two phases from
+     this call and one from the last. */
+  for (uint8_t phase = 0U; (why == NULL) && (phase < BOARD_PWM_PHASES); phase++)
+  {
+    why = (ticks_q16[phase] > limit) ? "a duty is past ARR - the largest is period minus one, which "
+                                       "the state reports"
+                                     : NULL;
   }
   if (why == NULL)
   {
@@ -595,20 +613,21 @@ uint16_t Board_PwmGetDuty(uint8_t phase)
 {
   uint16_t duty = 0U;
 
-  if (phase < BOARD_PWM_PHASES)
+  if (phase >= BOARD_PWM_PHASES)
   {
-    if (board_pwm_s.stage == STAGE_ALTERNATED)
-    {
-      /* The mean over the pair of periods, which is the leg's load: the
-         compare itself swaps at 50 kHz, and the thermal observer sampling it
-         at its own rate sat phase-locked on one triple - the U driver was
-         charged with the whole run while V ran the same pulses. */
-      duty = (uint16_t)(((uint32_t)board_pwm_s.alt[0][phase] + board_pwm_s.alt[1][phase]) / 2U);
-    }
-    else
-    {
-      duty = board_pwm_s.duty[phase];
-    }
+    /* No such phase. */
+  }
+  else if (board_pwm_s.stage == STAGE_ALTERNATED)
+  {
+    /* The mean over the pair of periods, which is the leg's load: the
+       compare itself swaps at 50 kHz, and the thermal observer sampling it
+       at its own rate sat phase-locked on one triple - the U driver was
+       charged with the whole run while V ran the same pulses. */
+    duty = (uint16_t)(((uint32_t)board_pwm_s.alt[0][phase] + board_pwm_s.alt[1][phase]) / 2U);
+  }
+  else
+  {
+    duty = board_pwm_s.duty[phase];
   }
   return duty;
 }
@@ -736,13 +755,15 @@ void TIM1_UP_IRQHandler(void)
 {
   const uint32_t masked = Board_IrqHold();
 
-  if ((TIM1->SR & TIM_SR_UIF) != 0U)
+  const bool     came = (TIM1->SR & TIM_SR_UIF) != 0U;
+
+  if (came)
   {
     TIM1->SR = ~TIM_SR_UIF;
-    if (board_pwm_s.stage != STAGE_OFF)
-    {
-      update_armed();
-    }
+  }
+  if (came && (board_pwm_s.stage != STAGE_OFF))
+  {
+    update_armed();
   }
   Board_IrqRelease(masked);
 }

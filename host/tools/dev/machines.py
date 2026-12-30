@@ -10,7 +10,8 @@ sets to a state - True, None, 0, a word, a NAME - and a condition reads, or a di
 its name or through `get`. One
 value says as much with no state too many; an object that needs two is walked: every word told in every state it comes to
 (tests/walked_kit.py). `machines_rows.py` says which test walks which, and which wait: a list that only grows shorter.
-What it does not see: flags one object sets on another, a module's globals, C's statics.
+What it does not see: flags one object sets on another, a module's globals, C's statics - what one function does with
+those, moves.py counts.
 """
 import ast
 import collections

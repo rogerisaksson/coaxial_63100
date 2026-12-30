@@ -20,6 +20,9 @@ from machine.body.figure import JOINTS
 from machine.stack.wbc import G
 from tools.cores.model import rotation
 
+#: A box's type as MuJoCo has it (mjGEOM_BOX).
+BOX = 6
+
 
 def _boxed(o, body, driven):
     """`o`'s drives whose boxes turn their links through a spring in series (`gearbox.Boxes`: the ankle's leaf): the
@@ -67,7 +70,7 @@ def _filled(m, g, whole):
     box's as many as fill it (`_abreast`)."""
     R, size, name = rotation(m.geom_quat[g]), m.geom_size[g], m.body(m.geom_bodyid[g]).name
     r, k, half = _AXES[m.geom_type[g]](size)
-    middles = m.geom_pos[g] + blas.mm(_abreast(size) if whole and m.geom_type[g] == 6 else np.zeros((1, 3)), R.T)
+    middles = m.geom_pos[g] + blas.mm(_abreast(size) if whole and m.geom_type[g] == BOX else np.zeros((1, 3)), R.T)
     return [(name, float(r), *(tuple(at + s * half * R[:, k]) for s in (-1, 1))) for at in middles]
 
 

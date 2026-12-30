@@ -15,7 +15,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, primitives  # noqa: E402
+from tools.render import csg_flat, primitives  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import shoulder_rolled as sr  # noqa: E402
 from tools.render import topo  # noqa: E402
@@ -105,7 +105,7 @@ def _collar(pec, can, r_in):
     arc_out = (round_(BELL_R, ang_up) + [(0.058, TOP_Y1), (LEG_X, TOP_Y1), (LEG_X, TOP_Y0)]
                + round_(0.056, np.linspace(math.radians(144.0), math.radians(216.0), 17))
                + [(LEG_X, BOT_Y1), (LEG_X, BOT_Y0), (0.058, BOT_Y0)] + round_(BELL_R, ang_hi))
-    rim = csg.filleted2d(arc_out + round_(r_in, np.linspace(th1, th0, 49)), r=0.003)
+    rim = csg_flat.filleted2d(arc_out + round_(r_in, np.linspace(th1, th0, 49)), r=0.003)
     return [(t, em.FRAME) for t in primitives.shaped(rim, (), COLLAR_Z, z_top, 2, 0.0014, 0.0011)]
 
 
@@ -117,7 +117,7 @@ def _bells(pec, r_in, block):
     if sr.SLIM:
         return []
     (cx, cy), z_top = pec['xy'], pec['band'][1]
-    top_rz = list(csg.filleted2d([(BELL_R, WIDE_Z), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
+    top_rz = list(csg_flat.filleted2d([(BELL_R, WIDE_Z), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
                                   (0.0460, 0.0235), (0.0565, WIDE_Z)], r=0.0015))[1:-1]
     if block is not None:
         z_c = max(block[0], WIDE_Z)

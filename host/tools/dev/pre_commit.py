@@ -48,10 +48,11 @@ def _git(*args):
 def staged():
     """(path, tokens, text) of every staged file the budget reads, as staged."""
     for path in _git('diff', '--cached', '--name-only', '--diff-filter=ACMR').splitlines():
-        if token_budget.read(path, ''):                     # its name first: no other kind of file is read out of git
-            text = _git('show', ':' + path)
-            if token_budget.read(path, text):
-                yield path, len(text) / 4.0, text
+        if not token_budget.read(path, ''):  # its name first: no other kind of file is read out of git
+            continue
+        text = _git('show', ':' + path)
+        if token_budget.read(path, text):
+            yield path, len(text) / 4.0, text
 
 
 #: setup.ps1 as the hook runs it, report only; what it and depends read and run, as staged; its time, s.

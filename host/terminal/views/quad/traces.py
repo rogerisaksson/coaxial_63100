@@ -64,13 +64,14 @@ def _bin_arrays(ts, shares, now, dots_x):
     if len(xi):
         np.maximum.at(peaks, xi, si)
     extras = {}
-    if not in_b.all():
-        for x_o, s_o in zip(xs[~in_b].tolist(), sh_f[~in_b].tolist()):
-            col = extras.setdefault(x_o, [0.0, 0, -math.inf])
-            col[0] += s_o
-            col[1] += 1
-            if s_o > col[2]:
-                col[2] = s_o
+    if in_b.all():
+        return sums.tolist(), counts.tolist(), peaks.tolist(), extras
+    for x_o, s_o in zip(xs[~in_b].tolist(), sh_f[~in_b].tolist()):
+        col = extras.setdefault(x_o, [0.0, 0, -math.inf])
+        col[0] += s_o
+        col[1] += 1
+        if s_o > col[2]:
+            col[2] = s_o
     return sums.tolist(), counts.tolist(), peaks.tolist(), extras
 
 
@@ -85,14 +86,12 @@ def _bin(points, now, dots_x):
         if 0 <= x < dots_x:
             sums[x] += share
             counts[x] += 1
-            if share > peaks[x]:
-                peaks[x] = share
+            peaks[x] = max(peaks[x], share)
         else:
             col = extras.setdefault(x, [0.0, 0, -math.inf])
             col[0] += share
             col[1] += 1
-            if share > col[2]:
-                col[2] = share
+            col[2] = max(col[2], share)
     return sums, counts, peaks, extras
 
 
@@ -156,18 +155,12 @@ def _crossed(under, over, inks, heads, tail_from, mid):
     (left, right), (head_l, head_r) = inks, heads
     row, ink = [], None
     for c, (a, b) in enumerate(zip(under, over)):
-        bits, want = a | b, left
-        if b:
-            want = RIGHT_HEAD if c == head_r else right
-        elif a:
-            want = LEFT_HEAD if c == head_l else left
-        elif c >= tail_from:
-            bits, want = PEAK_BAR, PEAK_INK
-        elif mid and c % GRATICULE_STEP == 2:
-            bits, want = GRATICULE_DOT, GRATICULE_INK
-        if want != ink:
-            row.append(want)
-            ink = want
+        under_it = ((PEAK_BAR, PEAK_INK) if c >= tail_from else
+                    (GRATICULE_DOT, GRATICULE_INK) if mid and c % GRATICULE_STEP == 2 else (0, left))
+        bits, want = ((a | b, RIGHT_HEAD if c == head_r else right) if b else
+                      (a, LEFT_HEAD if c == head_l else left) if a else under_it)
+        row += [want] if want != ink else []
+        ink = want
         row.append(braille.ALL[bits])
     return ''.join(row)
 

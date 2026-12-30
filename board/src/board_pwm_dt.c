@@ -50,10 +50,7 @@ uint8_t Board_PwmGateShorts(void)
       GPIOE->PUPDR = (pupdr & ~both) | ((uint32_t)2U << (2U * obs));
       GPIOE->MODER = (moder & ~both) | ((uint32_t)1U << (2U * drv));
 
-      if (leg_follows(drv, obs))
-      {
-        shorts |= (uint8_t)(1U << k);
-      }
+      shorts = leg_follows(drv, obs) ? (shorts | (uint8_t)(1U << k)) : shorts;
 
       GPIOE->BSRR   = (uint32_t)1U << (drv + GPIO_BSRR_BR0_Pos);
       GPIOE->MODER  = moder;
@@ -225,12 +222,41 @@ const char *Board_PwmSetDeadTime(uint32_t ns)
   return why;
 }
 
+/* The skew laid, `size` counts of it, and the drive's triples with it. */
+static void skew_laid(uint8_t size, bool up)
+{
+  const uint32_t masked = Board_IrqHold();
+  const bool     driven = board_pwm_s.stage == STAGE_DRIVEN;
+  const bool     skewed = size != 0U;
+
+  board_pwm_s.skew = size;
+  board_pwm_s.skew_up = up;
+  /* The skew wants both updates, so the drive's triples go back to being
+     landed; without it they go straight in again. */
+  if (driven && skewed)
+  {
+    board_pwm_leave_direct();
+  }
+  if (driven && !skewed && !board_pwm_s.direct)
+  {
+    board_pwm_s.to_direct = true;
+  }
+  board_pwm_update_irq();
+  if (!skewed)
+  {
+    /* Back to the one number, or the last half-period's value would stay. */
+    TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | board_pwm_s.deadtime;
+  }
+  Board_IrqRelease(masked);
+}
+
 /* The skew, and why the update runs twice a period. */
 const char *Board_PwmSetDeadTimeSkew(int8_t counts)
 {
   const uint8_t floor_counts = Board_PwmDeadTimeFloor();
-  const int32_t low = (int32_t)board_pwm_s.deadtime - ((counts < 0) ? -counts : counts);
-  const int32_t high = (int32_t)board_pwm_s.deadtime + ((counts < 0) ? -counts : counts);
+  const int32_t size = (counts < 0) ? -(int32_t)counts : (int32_t)counts;
+  const int32_t low = (int32_t)board_pwm_s.deadtime - size;
+  const int32_t high = (int32_t)board_pwm_s.deadtime + size;
   const char   *why = NULL;
 
   if (low < (int32_t)floor_counts)
@@ -245,34 +271,7 @@ const char *Board_PwmSetDeadTimeSkew(int8_t counts)
   }
   else
   {
-    const uint32_t masked = Board_IrqHold();
-    board_pwm_s.skew = (uint8_t)((counts < 0) ? -counts : counts);
-    board_pwm_s.skew_up = (counts >= 0);
-    /* The skew wants both updates, so the drive's triples go back to being
-       landed; without it they go straight in again. */
-    if (board_pwm_s.stage == STAGE_DRIVEN)
-    {
-      if (board_pwm_s.skew != 0U)
-      {
-        board_pwm_leave_direct();
-      }
-      else if (!board_pwm_s.direct)
-      {
-        board_pwm_s.to_direct = true;
-      }
-      else
-      {
-        /* Straight in already. */
-      }
-    }
-    board_pwm_update_irq();
-
-    if (board_pwm_s.skew == 0U)
-    {
-      /* Back to the one number, or the last half-period's value would stay. */
-      TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | board_pwm_s.deadtime;
-    }
-    Board_IrqRelease(masked);
+    skew_laid((uint8_t)size, counts >= 0);
   }
   return why;
 }

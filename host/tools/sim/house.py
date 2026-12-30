@@ -148,12 +148,13 @@ def _goal(w, goal, rise, limit, rise_s, t0, judged=None):
         w.lain, w.on = _lain(w), (judged(w) if judged is not None else True)
     held = reached is not None and w.s['fallen_at'] is None and sprung.doing(g) == goal and getattr(w, 'on', True)
     up = None
-    if held and rise:
-        worker.apply(w.s, {'say': rise})
-        t2 = g['t']
-        if w.go(rise_s, lambda q: sprung.doing(g) in ('stand', 'rest') and float(g['y'][modal.PROP]) < UNPROPPED):
-            up = round(g['t'] - t2, 2)
-            w.go(REST_S)
+    if not held or not rise:
+        return reached, held, up
+    worker.apply(w.s, {'say': rise})
+    t2 = g['t']
+    if w.go(rise_s, lambda q: sprung.doing(g) in ('stand', 'rest') and float(g['y'][modal.PROP]) < UNPROPPED):
+        up = round(g['t'] - t2, 2)
+        w.go(REST_S)
     return reached, held, up
 
 
@@ -285,7 +286,7 @@ def spots():
 
 
 def docked(verb):
-    """(x, z, heading) of the robot's dock on each face `verb` docks it at (`furniture.GOES`), of each thing
+    """(x, z, heading) of the robot's dock on each face `verb` docks it at (`furniture_boxes.GOES`), of each thing
     of the lodge it goes to, that the robot's walk reaches (`dock.docked`'s reach): its heels its stunt's
     standoff off the face's edge - the robot's soles' middle `poise.HALF_M` and the standoff out of it as the robot
     stands on them, the sit's own reading (`furniture.seen`), not where it is laid 3 cm behind them: so
@@ -294,14 +295,14 @@ def docked(verb):
     from machine.law import modal, poise
     from machine.texts import maneuver
     from machine.process import sprung
-    from machine.way import dock, furniture
+    from machine.way import dock, furniture_boxes
     at = (0.0, -1.0)
     w = Watch(at[0], at[1], 0.0)
     sprung.looked(w.g)
     things, standoff = list(w.g['things']), maneuver.standoff(verb, w.g['suite'])
     floor = min(float(f['sole'][1]) for f in w.g['s']['feet'])
     laid: list[Any] = [dock.docked(at, things, floor, verb, box, standoff) for box in things
-            if len(box) >= 4 and furniture.GOES[verb][0](box, things)]
+            if len(box) >= 4 and furniture_boxes.GOES[verb][0](box, things)]
     # the robot's soles' middle as the sit reads it ahead of where the robot was laid, facing +z
     ahead = float(w.g['y'][modal.SOLE].reshape(2, 3)[:, 2].mean() + w.world.data.qpos[2] - w.g['est']['pos'][2]) - at[1]
     out = poise.HALF_M + standoff - ahead

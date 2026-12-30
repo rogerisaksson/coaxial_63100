@@ -3,79 +3,31 @@
     machines and CRC-16/MODBUS on every frame, through a line that flips bits (`wbc_sil_noise`,
     `wbc_sil_burst`): a setpoint frame a board refuses rides its setpoint on at its last step a frame (a span), so
     the next clean frame lands on it with no freeze and no catch-up. Portable C11. */
-#include "wbc_pass.h"
-#include "modbus_crc.h"
-#include "modbus_rtu.h"
-#include "modbus_slave.h"
+#include "wbc_sil_internal.h"
 #include "wbc_libm.h"
 #include "board_units.h"
 
+#include <stdbool.h>
 #include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
 
-#define SIL_REG_SETPOINT  0x0100U
-#define SIL_REG_KP        0x0140U
-#define SIL_REG_FEED      0x0180U
-#define SIL_REG_LIMIT     0x01C0U
-#define SIL_BUS_MAX_NODES 8
-
-typedef struct
-{
-  mb_data_model_t model;
-  mb_slave_t      slave;
-  mb_rtu_t        rtu;
-  int             joint_idx;
-  uint8_t         bus_id;
-  uint8_t         unit_id;
-  uint16_t        hi_word;
-  double          target;
-  double          step;
-  double          feed;
-  double          kp;
-  double          limit;
-} wbc_sil_board_t;
-
-typedef struct
-{
-  int                count;
-  int                joints[8];
-  int                board_at[8];
-  uint32_t           sent_mask;
-  unsigned long long tx_bytes;
-  unsigned long long frames;
-  unsigned long long refused;
-  int                stale;
-  int                burst;
-  int                hit_len;
-  double             hit_ber;
-  double             hit;
-  double             wire_s;
-  uint32_t           ticks;
-  int                line_set;
-  double             length_m;
-  double             z0_ohm;
-  double             z_eff_ohm;
-  double             prop_s;
-  double             r_ac_ohm_m;
-  double             l_h_m;
-  double             c_f_m;
-  double             node_c_f;
-  double             term_ohm;
-  double             gamma;
-  double             atten;
-  double             v_launch;
-  double             v_eye_nom;
-  double             v_eye;
-  double             cm_v;
-  double             cm_min_v;
-  double             cm_max_v;
-  double             v_th;
-  double             m_xtalk_h;
-  double             gamma_stub;
-  double             i_prev;
-} wbc_sil_bus_t;
+/** What a count of a register is: a millionth of a radian, a thousandth of the rest's units. */
+#define SIL_MICRO         1e-6
+#define SIL_MILLI         1e-3
+/** A bank of registers is 64 of them; which one an address lies in, and its first. */
+#define SIL_BANK_MASK     0xFFC0U
+/** Every value sil_draw can give, and one. */
+#define SIL_DRAWS         4294967296.0
+/** What a bus made of a frame (wbc_sil_transceive): taken by each board; no broadcast write, or no bus of that number;
+    none that writes each of its boards one register pair; lost to a board, or refused by it. */
+#define SIL_TAKEN         0
+#define SIL_NO_FRAME      (-1)
+#define SIL_NOT_WHOLE     (-2)
+#define SIL_LOST          (-3)
+/** The most a line's bits err: a coin's toss a bit, nothing told. */
+#define SIL_BER_MOST      0.5
 
 static struct
 {
@@ -88,9 +40,24 @@ static struct
   wbc_sil_board_t boards[WBC_PASS_MAX];
 } sil_state;
 
+wbc_sil_bus_t *wbc_sil_bus_of(int bus_id)
+{
+  return ((bus_id >= 0) && (bus_id < sil_state.nbuses)) ? &sil_state.buses[bus_id] : NULL;
+}
+
+int wbc_sil_buses(void)
+{
+  return sil_state.nbuses;
+}
+
+bool wbc_sil_of(const wbc_world_t *w)
+{
+  return sil_state.w == w;
+}
+
 static mb_exception_t sil_validate_range(void *ctx, mb_table_t table, uint16_t addr, uint16_t qty, bool for_write)
 {
-  const uint16_t bank = (uint16_t)(addr & 0xFFC0U);
+  const uint16_t bank = (uint16_t)(addr & SIL_BANK_MASK);
   mb_exception_t told = MB_EX_ILLEGAL_DATA_ADDRESS;
 
   (void)ctx;
@@ -102,11 +69,49 @@ static mb_exception_t sil_validate_range(void *ctx, mb_table_t table, uint16_t a
   return told;
 }
 
+/** The word `raw` of `bank` laid in board `bd` and in the world, if there is one: what it counts, where the board keeps it
+    and where its world takes it, by its bank. */
+static void sil_word(wbc_sil_board_t *bd, uint16_t bank, int32_t raw)
+{
+  wbc_world_t *w = sil_state.w;
+  const int    j = bd->joint_idx;
+  const bool   there = w != NULL;
+  double       nowhere = 0.0;
+  double      *board = &nowhere;
+  double      *world = &nowhere;
+  double       unit = SIL_MILLI;
+
+  switch (bank)
+  {
+    case SIL_REG_SETPOINT:
+      unit = SIL_MICRO;
+      board = &bd->target;
+      world = there ? &w->target[j] : &nowhere;
+      break;
+    case SIL_REG_FEED:
+      board = &bd->feed;
+      world = there ? &w->feed[j] : &nowhere;
+      break;
+    case SIL_REG_LIMIT:
+      board = &bd->limit;
+      world = there ? &w->limit[j] : &nowhere;
+      break;
+    case SIL_REG_KP:
+      board = &bd->kp;
+      world = there ? &w->gains[2 * j] : &nowhere;
+      break;
+    default:
+      break;                    /* sil_validate_range refuses the rest */
+  }
+  *board = (double)raw * unit;
+  *world = *board;
+}
+
 static mb_exception_t sil_write_reg(void *ctx, uint16_t addr, uint16_t value)
 {
   /* misra-deviation(11.5): the board's slave context, handed back as modbus laid in it */
   wbc_sil_board_t *bd = (wbc_sil_board_t *)ctx;
-  const uint16_t   bank = (uint16_t)(addr & 0xFFC0U);
+  const uint16_t   bank = (uint16_t)(addr & SIL_BANK_MASK);
   const uint16_t   unit_base = (uint16_t)(bank + (uint16_t)(2U * (uint16_t)(bd->unit_id - 1U)));
 
   if (addr == unit_base)
@@ -115,47 +120,9 @@ static mb_exception_t sil_write_reg(void *ctx, uint16_t addr, uint16_t value)
   }
   else if (addr == (uint16_t)(unit_base + 1U))
   {
-    const uint32_t raw_u = ((uint32_t)bd->hi_word << 16) | (uint32_t)value;
-    const int32_t  raw = (int32_t)raw_u;
-    wbc_world_t   *w = sil_state.w;
-    const int      j = bd->joint_idx;
+    const uint32_t word = ((uint32_t)bd->hi_word << 16) | (uint32_t)value;
 
-    if (bank == SIL_REG_SETPOINT)
-    {
-      bd->target = (double)raw * 1e-6;
-      if (w != NULL)
-      {
-        w->target[j] = bd->target;
-      }
-    }
-    else if (bank == SIL_REG_FEED)
-    {
-      bd->feed = (double)raw * 1e-3;
-      if (w != NULL)
-      {
-        w->feed[j] = bd->feed;
-      }
-    }
-    else if (bank == SIL_REG_LIMIT)
-    {
-      bd->limit = (double)raw * 1e-3;
-      if (w != NULL)
-      {
-        w->limit[j] = bd->limit;
-      }
-    }
-    else if (bank == SIL_REG_KP)
-    {
-      bd->kp = (double)raw * 1e-3;
-      if (w != NULL)
-      {
-        w->gains[2 * j] = bd->kp;
-      }
-    }
-    else
-    {
-      /* a bank sil_validate_range refuses: none written */
-    }
+    sil_word(bd, bank, (int32_t)word);
   }
   else
   {
@@ -176,22 +143,13 @@ static uint32_t sil_draw(void)
   return x;
 }
 
-/* Recompute reflection coefficient, attenuation, and nominal differential eye height from termination. */
-static void sil_recompute_eye(wbc_sil_bus_t *bus)
+/** The chance the line's noise turns a bit on `bus`: the world's, more as its eye is part shut. */
+static double sil_worn(const wbc_sil_bus_t *bus)
 {
-  const double z = bus->z_eff_ohm;
-  const double rt = (bus->term_ohm > 0.0) ? bus->term_ohm : 0.0;
-  const double denom = rt + z;
-  const double gamma = (denom > 0.0) ? ((rt - z) / denom) : -1.0;
-  const double alpha = (z > 0.0) ? (bus->r_ac_ohm_m / (2.0 * z)) : 0.0;
-  const double atten = wbc_exp(-alpha * bus->length_m);
-  const double ag = fabs(gamma);
-  const double div = (denom > 0.0) ? ((2.0 * rt) / denom) : 0.0;
+  const bool   shut = (bus->line_set != 0) && (bus->v_eye > bus->v_th) && (bus->v_eye < bus->v_eye_nom);
+  const double worn = shut ? (sil_state.ber * (bus->v_eye_nom / bus->v_eye)) : sil_state.ber;
 
-  bus->gamma = gamma;
-  bus->atten = atten;
-  bus->v_eye_nom = bus->v_launch * atten * div * ((1.0 - ag) / (1.0 + ag)) * (1.0 - bus->gamma_stub);
-  bus->v_eye = bus->v_eye_nom;
+  return (shut && (worn > SIL_BER_MOST)) ? SIL_BER_MOST : worn;
 }
 
 /* `frame` as the wire carries it into `wire`: a bit flipped by a burst, physical line fault, or line noise. */
@@ -200,30 +158,19 @@ static void sil_line(wbc_sil_bus_t *bus, const unsigned char *frame, int len, ui
   const int physical_fault = ((bus->line_set != 0)
                               && ((bus->v_eye <= bus->v_th) || (bus->cm_v < bus->cm_min_v)
                                   || (bus->cm_v > bus->cm_max_v))) ? 1 : 0;
-  double    hit = 0.0;
+  /* a frame's chance of a bit lost, reckoned anew as its length or a bit's chance moves */
+  const bool   noisy = sil_state.ber != 0.0;
+  const double eff_ber = sil_worn(bus);
 
-  if (sil_state.ber != 0.0)
+  if (noisy && ((bus->hit_len != len) || (bus->hit_ber != eff_ber)))
   {
-    double eff_ber = sil_state.ber;
-
-    if ((bus->line_set != 0) && (bus->v_eye > bus->v_th) && (bus->v_eye < bus->v_eye_nom))
-    {
-      eff_ber = sil_state.ber * (bus->v_eye_nom / bus->v_eye);
-      if (eff_ber > 0.5)
-      {
-        eff_ber = 0.5;
-      }
-    }
-    if ((bus->hit_len != len) || (bus->hit_ber != eff_ber))
-    {
-      bus->hit_len = len;
-      bus->hit_ber = eff_ber;
-      bus->hit = 1.0 - wbc_power(1.0 - eff_ber, 10.0 * (double)len);
-    }
-    hit = bus->hit;
+    bus->hit_len = len;
+    bus->hit_ber = eff_ber;
+    bus->hit = 1.0 - wbc_power(1.0 - eff_ber, SIL_LINE_BITS * (double)len);
   }
-  const int flip = ((bus->burst > 0) || physical_fault
-                    || ((hit > 0.0) && ((double)sil_draw() < (hit * 4294967296.0)))) ? 1 : 0;
+  const double hit = noisy ? bus->hit : 0.0;
+  const int    flip = ((bus->burst > 0) || physical_fault
+                       || ((hit > 0.0) && ((double)sil_draw() < (hit * SIL_DRAWS)))) ? 1 : 0;
 
   (void)memcpy(wire, frame, (size_t)len);
   bus->burst -= (bus->burst > 0) ? 1 : 0;
@@ -286,265 +233,104 @@ void wbc_sil_init(wbc_world_t *w, int nbuses, const int *counts, const int *join
   sil_state.nboards = at;
 }
 
-/** Whether `frame` of `len` bytes is a broadcast write of registers on a bus the stand-in holds. */
-static bool sil_broadcast(int bus_id, const unsigned char *frame, int len)
+/** Whether `frame` of `len` bytes is a broadcast write of registers. */
+static bool sil_broadcast(const unsigned char *frame, int len)
 {
-  return (bus_id >= 0) && (bus_id < sil_state.nbuses) && (len >= 9) && (len <= 64) && (frame[0] == MB_RTU_BROADCAST)
+  return (len >= SIL_ADU_ROUND) && (len <= SIL_ADU_BYTES) && (frame[0] == MB_RTU_BROADCAST)
          && (frame[1] == MB_FC_WRITE_MULTIPLE_REGS);
+}
+
+/** A broadcast write's first register. */
+static uint16_t sil_first(const unsigned char *frame)
+{
+  return (uint16_t)(((uint16_t)frame[2] << 8) | (uint16_t)frame[3]);
+}
+
+/** Whether broadcast write `frame` gives each of `bus`'s boards, from its first on, one register pair. */
+static bool sil_whole(const wbc_sil_bus_t *bus, const unsigned char *frame, int len)
+{
+  const uint16_t addr = sil_first(frame);
+  const uint16_t qty = (uint16_t)(((uint16_t)frame[4] << 8) | (uint16_t)frame[5]);
+  const uint16_t bank = (uint16_t)(addr & SIL_BANK_MASK);
+  const uint16_t first_unit = (uint16_t)(((uint16_t)(addr - bank) / 2U) + 1U);
+  const int      pairs = (int)qty / 2;
+
+  return (first_unit == 1U) && (pairs == bus->count) && ((int)frame[6] == (4 * bus->count))
+         && (len == (SIL_ADU_ROUND + (4 * bus->count)));
+}
+
+/** Board `bd` given `wire`, a write to `bank` as the line brought it: 1 where the board lost or refused it. A lost
+    setpoint goes on at its last step, a landed one sets the step: the board's span. */
+static int sil_board_took(wbc_world_t *w, wbc_sil_bus_t *bus, wbc_sil_board_t *bd, const uint8_t *wire, int len,
+                          uint16_t bank)
+{
+  const uint32_t err_before = bd->rtu.counters.bus_comm_error;
+  const uint32_t ex_before = bd->rtu.counters.server_exception;
+  const double   was = bd->target;
+  const uint8_t *rsp = NULL;
+
+  mb_rtu_on_bytes(&bd->rtu, wire, (size_t)len, bus->ticks);
+  bus->ticks += bd->rtu.t35_ticks + 1U;
+  (void)mb_rtu_service(&bd->rtu, bus->ticks, &rsp);
+
+  const int lost = ((bd->rtu.counters.bus_comm_error != err_before)
+                    || (bd->rtu.counters.server_exception != ex_before)) ? 1 : 0;
+
+  if ((bank == SIL_REG_SETPOINT) && (w != NULL))
+  {
+    bd->target = (lost != 0) ? (was + bd->step) : bd->target;
+    bd->step = (lost != 0) ? bd->step : (bd->target - was);
+    w->target[bd->joint_idx] = bd->target;
+  }
+  return lost;
 }
 
 int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, int len)
 {
-  int told = -1;
+  wbc_sil_bus_t *bus = wbc_sil_bus_of(bus_id);
+  int            told = SIL_NO_FRAME;
 
-  if (sil_broadcast(bus_id, frame, len))
+  if ((bus == NULL) || !sil_broadcast(frame, len))
   {
-    wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-    const uint16_t addr = (uint16_t)(((uint16_t)frame[2] << 8) | (uint16_t)frame[3]);
-    const uint16_t qty = (uint16_t)(((uint16_t)frame[4] << 8) | (uint16_t)frame[5]);
-    const uint16_t bank = (uint16_t)(addr & 0xFFC0U);
-    const uint16_t first_unit = (uint16_t)(((uint16_t)(addr - bank) / 2U) + 1U);
-    const int      pairs = (int)qty / 2;
+    /* nothing for a board here */
+  }
+  else if (!sil_whole(bus, frame, len))
+  {
+    told = SIL_NOT_WHOLE;
+  }
+  else
+  {
+    const uint16_t bank = (uint16_t)(sil_first(frame) & SIL_BANK_MASK);
+    uint8_t        wire[SIL_ADU_BYTES];
+    int            lost = 0;
 
-    told = -2;
-    if ((first_unit == 1U) && (pairs == bus->count) && ((int)frame[6] == (4 * bus->count))
-        && (len == (9 + (4 * bus->count))))
+    sil_state.w = w;
+    sil_line(bus, frame, len, wire);
+    for (int u = 0; u < bus->count; u++)
     {
-      uint8_t wire[64];
-      int     refused = 0;
-
-      sil_state.w = w;
-      sil_line(bus, frame, len, wire);
-      for (int u = 0; u < bus->count; u++)
-      {
-        wbc_sil_board_t *bd = &sil_state.boards[bus->board_at[u]];
-        const uint32_t   err_before = bd->rtu.counters.bus_comm_error;
-        const uint32_t   ex_before = bd->rtu.counters.server_exception;
-        const double     was = bd->target;
-        const uint8_t   *rsp = NULL;
-
-        mb_rtu_on_bytes(&bd->rtu, wire, (size_t)len, bus->ticks);
-        bus->ticks += bd->rtu.t35_ticks + 1U;
-        (void)mb_rtu_service(&bd->rtu, bus->ticks, &rsp);
-        const int lost = ((bd->rtu.counters.bus_comm_error != err_before)
-                          || (bd->rtu.counters.server_exception != ex_before)) ? 1 : 0;
-        refused |= lost;
-        if ((bank == SIL_REG_SETPOINT) && (w != NULL))
-        {
-          /* the board's span: a lost setpoint goes on at its last step, a landed one sets the step */
-          bd->target = lost ? (was + bd->step) : bd->target;
-          bd->step = lost ? bd->step : (bd->target - was);
-          w->target[bd->joint_idx] = bd->target;
-        }
-      }
-      bus->tx_bytes += (unsigned long long)len;
-      bus->frames += 1ULL;
-      bus->refused += (unsigned long long)refused;
-      bus->wire_s += (double)len * 10.0 / (double)WBC_SIL_BAUD + bus->prop_s;
-      if (bank == SIL_REG_SETPOINT)
-      {
-        bus->stale = refused ? (bus->stale + 1) : 0;
-      }
-      told = refused ? -3 : 0;
+      lost |= sil_board_took(w, bus, &sil_state.boards[bus->board_at[u]], wire, len, bank);
     }
+    bus->tx_bytes += (unsigned long long)len;
+    bus->frames += 1ULL;
+    bus->refused += (unsigned long long)lost;
+    bus->wire_s += (double)len * SIL_LINE_BITS / (double)WBC_SIL_BAUD + bus->prop_s;
+    bus->stale = (bank == SIL_REG_SETPOINT) ? ((lost != 0) ? (bus->stale + 1) : 0) : bus->stale;
+    told = (lost != 0) ? SIL_LOST : SIL_TAKEN;
   }
   return told;
 }
 
-static int32_t sil_round_i32(double x)
-{
-  return (isfinite(x) == 0)            ? 0
-         : (x >= (double)INT32_MAX) ? INT32_MAX
-         : (x <= (double)INT32_MIN) ? INT32_MIN
-                                    : (int32_t)llround(x);
-}
-
-/** What of drive `j`'s torque asked its board is told (`by`, a world's trim): 1 where none is laid. */
-static double told_of(const double *by, int j)
-{
-  return (by != NULL) ? by[j] : 1.0;
-}
-
-static int bus_need_send(const wbc_sil_bus_t *bus, int r, const int pos[WBC_PASS_MAX],
-                         const double *arr, const double *cur, int st, const double *by, int *changed)
-{
-  const int cnt = bus->count;
-  int       any = 0;
-  int       diff = 0;
-
-  *changed = ((r < 2) || ((bus->sent_mask & (1U << (uint32_t)r)) == 0U)) ? 1 : 0;
-  for (int u = 0; (u < cnt) && (any == 0); u++)
-  {
-    if (pos[bus->joints[u]] >= 0)
-    {
-      any = 1;
-    }
-  }
-  if ((any != 0) && (*changed == 0))
-  {
-    for (int u = 0; (u < cnt) && (diff == 0); u++)
-    {
-      const int j = bus->joints[u];
-      const int s = pos[j];
-
-      if ((s >= 0) && ((arr[s] * told_of(by, j)) != cur[st * j]))
-      {
-        diff = 1;
-      }
-    }
-  }
-  return (any != 0) && ((*changed != 0) || (diff != 0));
-}
-
-static void drive_bus(wbc_world_t *w, int b, int r, uint16_t reg, const int pos[WBC_PASS_MAX],
-                      const double *arr, const double *cur, int st, double sc, const double *by)
-{
-  wbc_sil_bus_t *bus = &sil_state.buses[b];
-  const int      cnt = bus->count;
-  int            changed = 0;
-
-  if (bus_need_send(bus, r, pos, arr, cur, st, by, &changed) != 0)
-  {
-    uint8_t adu[64];
-
-    adu[0] = MB_RTU_BROADCAST;
-    adu[1] = MB_FC_WRITE_MULTIPLE_REGS;
-    adu[2] = (uint8_t)(reg >> 8);
-    adu[3] = (uint8_t)(reg & 0xFFU);
-    adu[4] = 0U;
-    adu[5] = (uint8_t)(2U * (uint32_t)cnt);
-    adu[6] = (uint8_t)(4U * (uint32_t)cnt);
-    for (int u = 0; u < cnt; u++)
-    {
-      const int      j = bus->joints[u];
-      const int      s = pos[j];
-      const double   cv_d = cur[st * j];
-      const double   v = (s >= 0) ? (arr[s] * told_of(by, j)) : cv_d;
-      const int32_t  iv = sil_round_i32(v * sc);
-      const uint32_t uv = (uint32_t)iv;
-
-      if ((changed == 0) && (s >= 0) && (v != cv_d) && (iv != sil_round_i32(cv_d * sc)))
-      {
-        changed = 1;
-      }
-      adu[7 + (4 * u)]     = (uint8_t)(uv >> 24);
-      adu[7 + (4 * u) + 1] = (uint8_t)((uv >> 16) & 0xFFU);
-      adu[7 + (4 * u) + 2] = (uint8_t)((uv >> 8) & 0xFFU);
-      adu[7 + (4 * u) + 3] = (uint8_t)(uv & 0xFFU);
-    }
-    if (changed != 0)
-    {
-      const int    laid = 7 + (4 * cnt);
-      const size_t flen = modbus_crc_append(adu, (size_t)laid);
-
-      bus->sent_mask |= (1U << (uint32_t)r);
-      (void)wbc_sil_transceive(w, b, adu, (int)flen);
-    }
-  }
-}
-
-void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *target,
-                   const double *feed, const double *kp, const double *limit)
-{
-  if ((w != NULL) && (n_idx > 0) && (idx != NULL))
-  {
-    const uint16_t regs[4] = {SIL_REG_SETPOINT, SIL_REG_FEED, SIL_REG_LIMIT, SIL_REG_KP};
-    const double   scales[4] = {1e6, 1e3, 1e3, 1e3};
-    const double  *inputs[4] = {target, feed, limit, kp};
-    const double  *curs[4] = {w->target, w->feed, w->limit, w->gains};
-    const int      strides[4] = {1, 1, 1, 2};
-    /* a drive's torque drifted is made up where the robot's boards are told: its feed and its stiffness */
-    const double  *trims[4] = {NULL, w->trim, NULL, w->trim};
-    int            pos[WBC_PASS_MAX];
-
-    for (int i = 0; i < WBC_PASS_MAX; i++)
-    {
-      pos[i] = -1;
-    }
-    for (int k = 0; k < n_idx; k++)
-    {
-      const int j = idx[k];
-      if ((j >= 0) && (j < WBC_PASS_MAX))
-      {
-        pos[j] = k;
-      }
-    }
-    for (int r = 0; r < 4; r++)
-    {
-      if (inputs[r] != NULL)
-      {
-        for (int b = 0; b < sil_state.nbuses; b++)
-        {
-          drive_bus(w, b, r, regs[r], pos, inputs[r], curs[r], strides[r], scales[r], trims[r]);
-        }
-      }
-    }
-  }
-}
-
-double wbc_played_step(wbc_played_t *p, double dt, const double *senses)
-{
-  const int nq = (p->nq < 0) ? 0 : ((p->nq < WBC_PASS_MAX) ? p->nq : WBC_PASS_MAX);
-  const int n = (p->n < 0) ? 0 : ((p->n < WBC_PASS_MAX) ? p->n : WBC_PASS_MAX);
-  double    done;
-
-  /* numpy's degrees and radians: x times 180 / pi, x times pi / 180, pi the double numpy's NPY_PI is */
-  for (int i = 0; i < nq; i++)
-  {
-    p->q_deg[i] = p->y[p->q_at + i] * RAD_TO_DEG_D;
-  }
-  if (p->scoot != NULL)
-  {
-    done = wbc_scoot_step(p->scoot, p->state, p->cmd, dt, senses[0], senses[1], senses[2], senses[3], senses[4],
-                          senses[5], senses[6]);
-  }
-  else if (p->sensed != NULL)
-  {
-    done = wbc_sensed_step(p->sensed, p->state, p->cmd, p->q_deg, dt, senses);
-  }
-  else
-  {
-    done = 1.0;
-  }
-  if (done == 0.0)
-  {
-    for (int i = 0; i < n; i++)
-    {
-      const int ji = p->idx[i];
-      if ((ji >= 0) && (ji < WBC_PASS_MAX))
-      {
-        p->target[i] = p->cmd[ji] * DEG_TO_RAD_D;
-        p->limit[i] = p->clamp[ji];
-      }
-    }
-  }
-  return done;
-}
-
-double wbc_sil_played(wbc_played_t *p, double dt, const double *senses)
-{
-  const double done = wbc_played_step(p, dt, senses);
-
-  if (done == 0.0)
-  {
-    wbc_sil_drive(p->world, p->n, p->idx, p->target, p->feed, p->kp, p->limit);
-  }
-  return done;
-}
-
 int wbc_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned char *wire)
 {
-  int told = -1;
+  wbc_sil_bus_t *bus = wbc_sil_bus_of(bus_id);
+  int            told = -1;
 
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses) && (len >= 1) && (len <= 64) && (frame != NULL)
-      && (wire != NULL))
+  if ((bus != NULL) && (len >= 1) && (len <= SIL_ADU_BYTES) && (frame != NULL) && (wire != NULL))
   {
-    wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-
     sil_line(bus, frame, len, wire);
     bus->tx_bytes += (unsigned long long)len;
     bus->frames += 1ULL;
-    bus->wire_s += (double)len * 10.0 / (double)WBC_SIL_BAUD + bus->prop_s;
+    bus->wire_s += (double)len * SIL_LINE_BITS / (double)WBC_SIL_BAUD + bus->prop_s;
     told = (memcmp(frame, wire, (size_t)len) != 0) ? 1 : 0;
   }
   return told;
@@ -552,10 +338,11 @@ int wbc_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned char 
 
 void wbc_sil_stats(int bus_id, unsigned long long *counts, double *wire_s)
 {
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses))
+  const wbc_sil_bus_t *bus = wbc_sil_bus_of(bus_id);
+
+  if (bus != NULL)
   {
-    const wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-    unsigned long long   msgs = 0ULL;
+    unsigned long long msgs = 0ULL;
 
     for (int u = 0; u < bus->count; u++)
     {
@@ -579,9 +366,11 @@ void wbc_sil_noise(double ber, uint32_t seed)
 
 void wbc_sil_burst(int bus_id, int frames)
 {
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses))
+  wbc_sil_bus_t *bus = wbc_sil_bus_of(bus_id);
+
+  if (bus != NULL)
   {
-    sil_state.buses[bus_id].burst = frames;
+    bus->burst = frames;
   }
 }
 
@@ -612,83 +401,5 @@ void wbc_sil_off(wbc_world_t *w)
     {
       w->limit[bd->joint_idx] = 0.0;
     }
-  }
-}
-
-void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
-                  double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
-                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h,
-                  double gamma_stub)
-{
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses))
-  {
-    wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-
-    bus->length_m = length_m;
-    bus->z0_ohm = z0_ohm;
-    bus->z_eff_ohm = z_eff_ohm;
-    bus->prop_s = prop_s;
-    bus->r_ac_ohm_m = r_ac_ohm_m;
-    bus->l_h_m = l_h_m;
-    bus->c_f_m = c_f_m;
-    bus->node_c_f = node_c_f;
-    bus->term_ohm = term_ohm;
-    bus->v_launch = v_launch;
-    bus->cm_v = 0.0;
-    bus->cm_min_v = cm_min_v;
-    bus->cm_max_v = cm_max_v;
-    bus->v_th = v_th;
-    bus->m_xtalk_h = m_xtalk_h;
-    bus->gamma_stub = gamma_stub;
-    bus->i_prev = 0.0;
-    bus->line_set = 1;
-    sil_recompute_eye(bus);
-  }
-}
-
-void wbc_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt)
-{
-  if (((w == NULL) || (sil_state.w == w)) && (bus_id >= 0) && (bus_id < sil_state.nbuses))
-  {
-    wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-
-    bus->cm_v = cm_v;
-    if ((bus->line_set != 0) && (dt > 0.0))
-    {
-      const double v_noise = bus->m_xtalk_h * fabs(i_limb - bus->i_prev) / dt;
-
-      bus->v_eye = (bus->v_eye_nom > v_noise) ? (bus->v_eye_nom - v_noise) : 0.0;
-    }
-    bus->i_prev = i_limb;
-  }
-}
-
-void wbc_sil_terminate(int bus_id, double term_ohm)
-{
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses))
-  {
-    wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-
-    bus->term_ohm = term_ohm;
-    if (bus->line_set != 0)
-    {
-      sil_recompute_eye(bus);
-    }
-  }
-}
-
-void wbc_sil_health(int bus_id, double *out)
-{
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses) && (out != NULL))
-  {
-    const wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
-
-    out[0] = bus->length_m;
-    out[1] = bus->z_eff_ohm;
-    out[2] = bus->prop_s;
-    out[3] = bus->gamma;
-    out[4] = bus->v_eye_nom;
-    out[5] = bus->v_eye;
-    out[6] = bus->cm_v;
   }
 }

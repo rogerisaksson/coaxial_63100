@@ -120,7 +120,7 @@ seat was out of sight and the rise could not stand on the chair. A thing with
 a verb within 1.2 m is in the robot's sight whichever way the robot faces
 (`scanner._in_cone`).
 
-The robot's registry fed by the eyes (`sight.told`, `vision.LOOKS` under
+The robot's registry fed by the eyes (`sight_eyes.told`, `vision.LOOKS` under
 `physics.SIGHT`): a look round posed standing, the 65 things the map told made
 96 slots - the chair 13, the lamp 10, walls 41 - where the stand-in's boxes
 made 33 of 53. The chair, table and bed are each told within 0.10, 0.05 and
@@ -186,7 +186,7 @@ things are the registry's boxes in both modes (`g['things']`: without SIGHT the
 props, a look showing the whole room; with SIGHT what the robot's frustum has
 shown), the route planned round the boxes (`route.blocked`, grown by the swell
 of the blind spots) and the furniture a verb goes to found among the boxes by
-what each affords (`furniture.GOES`), the errand's thing held by slot through
+what each affords (`furniture_boxes.GOES`), the errand's thing held by slot through
 the stunt (`machine.way.errand`, `maneuver.said`), the stage laid anew where
 blocked by what the robot has seen since (`words.cornered`), a look round
 first where nothing of the kind is in sight (phase `look`).

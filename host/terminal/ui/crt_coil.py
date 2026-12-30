@@ -205,13 +205,14 @@ def _degaussed(rows, u, env, chromas, rng, clear_fn, free, *, stride, prof, tint
         if chromas[r] >= 24:
             _strewn(rows, r, SPARKLE_LIT * (chromas[r] * (1.0 / 255.0)), _SCAN_PAIRS[(r + int(u * 12)) & 3],
                     inks[(r + int(u * 9)) % 3], rng, clear_fn, free=free, stride=stride)
-    if u < FLASH_SHARE:
-        mid_r, mid_c = height // 2, width // 2
-        ink = _dimmed(tint_fn(FLASH_RGB, prof), (1.0 - u / FLASH_SHARE) * env)
-        for dc in (-2, -1, 0, 1, 2):
-            if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
-                rows[mid_r].put[mid_c + dc] = (chr(0x2800 + (0xFF if dc == 0 else 0x36)), ink)
-                free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
+    if not u < FLASH_SHARE:
+        return
+    mid_r, mid_c = height // 2, width // 2
+    ink = _dimmed(tint_fn(FLASH_RGB, prof), (1.0 - u / FLASH_SHARE) * env)
+    for dc in (-2, -1, 0, 1, 2):
+        if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
+            rows[mid_r].put[mid_c + dc] = (chr(0x2800 + (0xFF if dc == 0 else 0x36)), ink)
+            free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
 
 
 def _sagged(rows, t, level, pinches, rng, clear_fn, free, *, stride, ink, bar_ink):

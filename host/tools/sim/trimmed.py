@@ -7,7 +7,7 @@
 
 test_wear's session (`tests/test_wear.py`) walked as built AT s, then each drive of the case's giving its
 share of the torque an amp its build states - the plant's alone, the robot told nothing. The robot's wear's filter
-reads each drive's torque (`wear.told`), and a drive named is told what is asked over 1 and its drift
+reads each drive's torque (`wear_told.told`), and a drive named is told what is asked over 1 and its drift
 (`wear.trimmed`, `physics.World.trim`). A row: when the robot fell, s; what the filter reads of the case's
 drive (SEEN where it has it), of itself, and what its board is told; the legs' drives' miss off their setpoints, mrad rms,
 and their observers' push, N m rms, from READ s on; every drive whose reading stands off what is laid.
@@ -61,9 +61,9 @@ def _read(s, w, picked, share, rows):
     giving `share`, each pass's miss and push in `rows`."""
     import numpy as np
     from machine.body.figure import JOINTS
-    from machine.identify import wear
+    from machine.identify import wear_told
     g, world = s['g'], s['g']['world']
-    told: Any = wear.told(w)
+    told: Any = wear_told.told(w)
     drift: dict[str, dict[str, float]] = told['drift']
     drives = [world.model.joint(int(world.model.dof_jntid[d])).name for d in g['body'].act]
     legs = [i for i, name in enumerate(drives) if any(part in name for part in LEGS)]
