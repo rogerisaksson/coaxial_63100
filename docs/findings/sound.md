@@ -179,12 +179,12 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   (arxiv.org/abs/2610.37190): it snaps to its other side as a sail does, and
   runs back into the vortex it left. The root goes through a little of that,
   slowly, and hums; the tip, 23 degrees of the beat late on a spar that gives,
-  whips through it all and tears it, no turn like the one before.
-- Beside filmed wings: 56 % of 50 to 500 Hz lies in the beat's own tones, a
+  whips through it all and tears it, no turn like the one before. Asked for no
+  lift it beats on, 15 dB under a full stroke.
+- Beside filmed wings: 60 % of 50 to 500 Hz lies in the beat's own tones, a
   hummingbird's 34; one turn strays from the next by 0.6, theirs by 0.8 to 0.9.
-  From 400 Hz to 4 kHz it swells by 0.56 and one flap is 0.5 like the next: a
-  dragonfly 0.64 and 0.27, a hummingbird 0.51 and 0.55, a film's ornithopter
-  0.46 and 0.38. Laid as a drum it played as a synthesiser.
+  From 400 Hz to 4 kHz it swells by 0.5 and one flap is 0.5 like the next: a
+  dragonfly 0.64 and 0.27, a hummingbird 0.51 and 0.55, a film's 0.46 and 0.38.
 - A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
   520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
   the 700's does and less. One blade of the two bears 2 % more.

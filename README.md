@@ -243,7 +243,7 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | `angle` | SHAFT ANGLE | the magnet and the air gap, on a protractor |
 | `atlas` | SYSTEM ATLAS | the system as a tree in 3D, the terminal up to the shunts, opened a node at a time |
 | `chat` | BOARD CHAT | the local llm, or claude with the board over MCP - the second question |
-| `helicopter` | HELICOPTER | one coaxial board flying a 3D helicopter, the tail on a belt, through stunts and gates |
+| `helicopter` | HELICOPTER | one coaxial board flying our own 700 class 3D machine, tail on a belt, stunts and gates |
 | `humanoid` | HUMANOID | a slender gynoid walking, the twenty joints on virtual actuators |
 | `imu` | BOARD ATTITUDE | the board turned by the IMU, drawn from the STL |
 | `motor` | MOTOR CONTROLLER | the gate drivers, or the rotor observer - the second question |
@@ -323,7 +323,7 @@ python host/tools/dev/cover.py --readme        # the gate under coverage, into d
 python -X utf8 docs/structure.py               # every folder's purpose; a folder: its files' synopses
 ```
 
-201 suites in `host/tests/`, each a plain script with a separate tally.
+203 suites in `host/tests/`, each a plain script with a separate tally.
 
 A run starts by measuring the host - the cores, the pace with every baton
 busy (`host/tools/dev/machine_detector.py`) - and lays a suite's shards and

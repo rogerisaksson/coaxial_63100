@@ -55,6 +55,9 @@ COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
 #: either side of its middle, rad: a hover's, the drawn one's; its mean area over its chord x span; what its plan is cut in.
 WING_PLAN = ((0.0, 0.45), (0.08, 0.6), (0.3, 0.9), (0.5, 1.0), (0.7, 0.95), (0.85, 0.8), (0.95, 0.55), (1.0, 0.15))
 WING_THICK, WING_BEAT, WING_MEAN, WING_CUTS = 0.04, math.radians(31.0), 0.8, 64
+#: The ornithopter's wings beat as long as their motors turn, 22 degrees either way as they are drawn, whatever lift is asked: what they push then, over
+#: and back, of the craft's weight at its governed speed. The motors and the boards live on that air where there is no other. Assumed.
+BASE_BEAT = 1.5
 #: A beating wing's torque's peak over its mean: its drag goes by its speed squared, that by a cosine.
 BEAT_PEAK = 2.4
 #: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's
@@ -235,7 +238,8 @@ def _ornithopter():
         stroke, pitch, roll, _yaw = seen.controls
         square = sum(w * w for w, _amps in seen.drives)
         even = math.sqrt(0.5 * square)
-        lift = orni.flap_thrust(stroke, seen.along, seen.level, even)
+        base = BASE_BEAT * orni.MASS_KG * orni.GRAVITY * (even / orni.GOV_RAD_S) ** 2
+        lift = math.hypot(orni.flap_thrust(stroke, seen.along, seen.level, even), base)
         drag = orni.wing_drag(stroke, pitch, roll, even) * gear
         shares = [(w * w / square if square > 0.0 else 0.5) for w, _amps in seen.drives]
         return [(w / gear, share * lift, BEAT_PEAK * share * drag, amps, share * drag * w / gear) for (w, amps), share in zip(seen.drives, shares)]

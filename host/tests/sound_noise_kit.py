@@ -70,6 +70,9 @@ def test_the_wings_beat_is_heard(r):
     r.check('it flutters twice a beat', swings[1] > 0.2 and swings[1] > 1.5 * max(swings[0], swings[2]), ' '.join('%.2f' % v for v in swings))
     even = bench.beaten([hub._replace(slows=0.0, heaves=0.0, flips=0.0) for hub in voice.hubs], film=False)
     r.check('... and not with its wings weightless and stiff', bench.swung(even, 2.0 * beat) < 0.05, bench.swung(even, 2.0 * beat))
+    base = bench.beaten(stroke=0.0)
+    under = bench.level_db(x, 50.0) - bench.level_db(base, 50.0)
+    r.check('asked for no lift it beats on, softer', 6.0 < under < 20.0 and bench.swung(base, 2.0 * beat) > 0.2, '%.1f dB under a full stroke' % under)
     film = x - bench.beaten(film=False)
     hz = np.fft.fftfreq(len(film), 1.0 / sound.RATE)
     swells, each = np.abs(np.fft.ifft(np.where((hz > 400.0) & (hz < 4000.0), 2.0 * np.fft.fft(film), 0.0))), round(0.001 * sound.RATE)
@@ -93,5 +96,5 @@ def test_the_wings_beat_is_heard(r):
     each = np.fft.ifft(np.where((np.abs(hz) > 80.0) & (hz > 0.0) & (hz < 300.0), 2.0 * np.fft.fft(x), 0.0))
     half = round(0.5 * sound.RATE / beat)
     turned = (np.abs(each[:len(each) // half * half]) ** 2).reshape(-1, half).mean(axis=1)
-    r.check('it hums as a hummingbird does, no two turns alike', 0.25 < tones < 0.6 and turned.std() > 0.4 * turned.mean(),
+    r.check('it hums as a hummingbird does, no two turns alike', 0.25 < tones < 0.7 and turned.std() > 0.4 * turned.mean(),
             '%.0f %% of 50 to 500 Hz in its beat\'s tones, a hummingbird 34; its turns stray by %.2f' % (100.0 * tones, turned.std() / turned.mean()))
