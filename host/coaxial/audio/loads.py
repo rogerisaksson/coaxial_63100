@@ -12,7 +12,7 @@ import math
 import os
 from typing import Any, Callable, NamedTuple
 
-from coaxial.audio import acoustics, grit, loose, told
+from coaxial.audio import acoustics, cogging, grit, loose, told
 from coaxial.audio.laws import APART_S, C, LAWS, LET_GO, PULLED_LIFT, RHO, SLOW_RAD_S, SURGE_LIFT, SURGES, WASH_LEAST
 from coaxial.devices.drive import PROFILES
 from machine.body import mechatronics
@@ -85,11 +85,14 @@ class Motor:
         self.can_m2 = math.pi * float(spec['can_m']) * float(spec['height_m'])
         self.flux = float(spec['lq_h']) / float(spec['flux_vs'])
         self.order = acoustics.MOTOR_ORDERS[0][0] * self.pairs * turns
+        self.cogs = cogging.cogs(self.slots, self.pairs, self.can_m2, float(spec['can_m']), C)
 
     def tones(self, w, amps):
         """The tones, Pa at 1 m, at `w` rad/s of its shaft on `amps`."""
-        loud = acoustics.force_wave_pa(self.slots, self.pairs, self.can_m2, w, abs(amps) * self.flux)
-        return tuple(loud * share * _kept(k * self.pairs * w) for k, share in acoustics.MOTOR_ORDERS)
+        loud, (cogs, falls) = acoustics.force_wave_pa(self.slots, self.pairs, self.can_m2, w, abs(amps) * self.flux), self.cogs
+        *waves, (last, _share) = acoustics.MOTOR_ORDERS
+        cogged = cogs / math.hypot(1.0, last * self.pairs * w / math.tau / falls) * min(1.0, abs(w) / SLOW_RAD_S)
+        return (*(loud * share * _kept(k * self.pairs * w) for k, share in waves), cogged * _kept(last * self.pairs * w))
 
 
 class Made(NamedTuple):
@@ -271,7 +274,7 @@ def law(made):
               acoustics.gear_pa(1e3)[0]) if motor else (0.0,) * 5
     return (part.reach_m, acoustics.MEAN_LIFT / (RHO * part.blade_m2), 1.0 / (2.0 * RHO * part.disc_m2), math.sqrt(part.disc_m2 / math.pi),
             float(wash is not None), hiss / (C ** 3 * math.sqrt(acoustics.LIFT * part.blades)), acoustics.hump_hz(part.chord_m, 1.0, part.strouhal),
-            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film)
+            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film, *(motor.cogs if motor else (0.0, 1.0)))
 
 
 def sheds(rods, wing, hollow=()):

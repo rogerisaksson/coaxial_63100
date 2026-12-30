@@ -25,6 +25,7 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
 from sound_robot_kit import TESTS as ROBOT_TESTS
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
+from starts_kit import test_a_motor_is_heard_from_its_first_turn
 from structure_kit import HOST, Report
 from coaxial.audio import acoustics, fields, loads, score, voiced
 from machine.solver import aero
@@ -312,7 +313,7 @@ def test_every_craft_is_heard_without_a_crack(r):
                 '%.0f dB(A), joints %.2g, between %.2g, most %.2g' % (np.median(loud), np.percentile(sharp[joint], 99.5), np.percentile(sharp[~joint], 99.5), sharp.max()))
 
 
-TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_brake, test_a_propeller_on_the_bench,
+TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_brake, test_a_motor_is_heard_from_its_first_turn, test_a_propeller_on_the_bench,
          test_nasas_rotor_free_and_over_a_rod, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
          test_the_wings_beat_is_heard, test_a_wing_hisses_from_where_it_is, test_a_pitch_pulled_up_snaps,
          test_a_wash_comes_late, test_the_doppler_and_the_floor,

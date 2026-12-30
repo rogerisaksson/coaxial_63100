@@ -37,7 +37,7 @@ MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 77, 9, 4, 2
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
 #: frame's doubles; the passes a second a limb's force is told at; what is told of what is about a craft.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 22, 48, 6, 9, 1000.0, 4
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 24, 48, 6, 9, 1000.0, 4
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.

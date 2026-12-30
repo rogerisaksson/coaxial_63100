@@ -30,6 +30,8 @@ CARD = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD
 #: Each flight is begun on a fresh pack, changed on its pad after the last: what of its charge that has at the least, and over the reserve
 #: (`quad.flight.NEEDS`). On what a show and its laps had left the next show's last figures had 45 V of 50, and struck.
 FRESH = 0.98
+#: So far over where it stands a craft is off the floor, m.
+OFF_M = 0.05
 NEEDS = (FRESH - flightpack.RESERVE,) * 2
 
 
@@ -149,6 +151,12 @@ def _all(have):
     return have
 
 
+def _softly(craft, up):
+    """How fast a craft's drives are run up at the most, rad/s^2, its middle `up` m over the floor: softly while that bears it, where it says so."""
+    softly = getattr(craft, 'RUNS_UP_RAD_S2', math.inf)
+    return softly if softly < math.inf and up < craft.SKID_M + craft.FOOT_M + OFF_M else math.inf
+
+
 def _unspun(_left):
     """No least speed of a rotor's but its being driven."""
     return -math.inf
@@ -185,11 +193,12 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
         rotor['rig'].board.drive.model.configure(
             b=rm.b + 2.0 * rm.drag * abs(w),
             load=(sc - 2.0) * rm.drag * w * abs(w), vdc=volts)
+    softly = _softly(craft, sky.state(False)['h'])
     periods = int(round(TICK_S * inverter.FSW))
     for _ in range(count):
         step_drives(rotors, periods)
         limits = [max(craft.IDLE_RAD_S,
-                      min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], rm),
+                      min(top, r['ask'] + min(softly, pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, borne, tops, holds)]
         sky.turning(rotors[d]['w'] for d in sky._turns)

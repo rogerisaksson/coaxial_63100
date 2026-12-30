@@ -7,6 +7,8 @@
 #include "sound_libm.h"
 
 #define TWO_PI 6.283185307179586
+/* Which of a motor's tones is its cogging's. */
+#define SD_COGGED (SD_MOTOR - 1U)
 /* Under this there is no cloth. */
 #define SD_BARE 1e-30
 /* How narrow a wind's speed has to lie for a hollow to sing by it. */
@@ -140,18 +142,27 @@ static double sd_let_out(const double *of, double hz)
   return 1.0 / wbc_hypot(1.0 + ((dense * (heavy * heavy)) / both), (heavy * (dense * dense)) / both);
 }
 
-/** The motor's tones and the gear's of `order` a turn, `on` of them, into `tones`: a force wave by its rate and its winding's flux beside its
-    magnets', each multiple of it let go near half the samples a second; a gear by what it carries; each as the cloth over them lets it out. */
+/** The motor's tones and the gear's of `order` a turn, `on` of that, into `tones`: a force wave by its rate and its winding's flux beside its magnets',
+    its cogging, the last, by its pull where that is told; each let go near half the samples a second, and all as the motor comes to a stand; a gear by what it
+    carries; each as the cloth over them lets it out. */
 static void sd_sounded(const double *laws, const double *of, const double *hub, double order, double on, double *tones)
 {
   const double w = fabs(hub[SD_D_OMEGA] * of[SD_W_TURNS]);
   const double loud = (of[SD_W_MOTOR] * w) * wbc_hypot(1.0, of[SD_W_DRIVEN] * hub[SD_D_AMPS]);
+  const double turns = fmin(1.0, w / laws[SD_G_SLOW]);
+  double       clear[SD_MOTOR];
   const double gear = of[SD_W_GEAR] * wbc_power(fabs(hub[SD_D_WATT]) / 1e3, laws[SD_G_GEAR]);
   for (uint32_t k = 0U; k < SD_MOTOR; k++)
   {
     const double hz = ((laws[SD_G_TIMES + k] * of[SD_W_PAIRS]) * w) / (TWO_PI * laws[SD_G_RATE]);
     const double kept = sd_within((laws[SD_G_GONE] - hz) / (laws[SD_G_GONE] - laws[SD_G_GOES]), 0.0, 1.0);
-    tones[k] = (((loud * laws[SD_G_SHARES + k]) * kept) * on) * sd_let_out(of, hz * laws[SD_G_RATE]);
+    clear[k] = (kept * turns) * sd_let_out(of, hz * laws[SD_G_RATE]);
+    tones[k] = (loud * laws[SD_G_SHARES + k]) * clear[k];
+  }
+  if (of[SD_W_COGS] > 0.0)
+  {
+    const double hz = ((laws[SD_G_TIMES + SD_COGGED] * of[SD_W_PAIRS]) * w) / TWO_PI;
+    tones[SD_COGGED] = (of[SD_W_COGS] / wbc_hypot(1.0, hz / of[SD_W_COG_HZ])) * clear[SD_COGGED];
   }
   const double mesh = (order * fabs(hub[SD_D_OMEGA])) / TWO_PI;
   tones[SD_MOTOR] = (gear * on) * sd_let_out(of, mesh);

@@ -101,6 +101,17 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   however slowly they went, and rose as they slowed: that goes through two poles
   by their turn.
 
+- A start was seen and not heard. The 700's motor turns at 80 rad/s there, and a tone
+  that goes by its rate is 18 dB(A) at the ear then, 48 under its flight. A real one's
+  first second is 22 to 25 dB under its flight, a film of one has it.
+- Cogging pulls as hard at a crawl as at speed, and what a force shakes sounds by its
+  acceleration (`cogging.cogs`): laid on the same measured motor, by the can's
+  area and its teeth, falling past the Hz a wave is no longer than the can round. The
+  700's start is 33 to 42 dB(A) now, 21 under its flight.
+- The ornithopter's and the aerobat's motors went from their idle to their flight in
+  0.2 s: the sound slammed as they did. They are run up softly while the floor bears
+  them (`RUNS_UP_RAD_S2`), over 1.6 and 2.2 s, and the sound with them.
+
 ## What is loose
 
 - Something always is, and rattles less than a bare blade's gravel did: a blade

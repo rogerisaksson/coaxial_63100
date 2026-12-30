@@ -70,7 +70,9 @@
 #define SD_W_FILM   19U
 #define SD_W_CREASE 20U
 #define SD_W_FLAPS  21U
-#define SD_LAW      22U
+#define SD_W_COGS   22U
+#define SD_W_COG_HZ 23U
+#define SD_LAW      24U
 
 /* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, the least and the most; the
    most a jerk of pitch brings, a coefficient and a ratio; a lift's slope; how a stall comes, its loudness's exponent, its hump; a wash's own

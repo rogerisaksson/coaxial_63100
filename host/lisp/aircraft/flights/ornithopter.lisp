@@ -162,7 +162,7 @@
 
 (defroutine ornithopter_dune
   (stage idle (stunt down) (duration 0.4s) (ramp 0.0s) (gate fit))
-  (stage spool (stunt pressed) (duration 0.5s) (ramp 0.5s) (gate turning))
+  (stage spool (stunt pressed) (duration 3.0s) (ramp 0.6s) (gate turning))
   (stage lift (stunt launch) (duration 1.0s) (ramp 1.0s))
   (stage hover (stunt hover) (duration 0.4s) (ramp 0.0s) (gate held))
   (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.3s))
