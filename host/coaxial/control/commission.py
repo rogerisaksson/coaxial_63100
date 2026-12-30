@@ -370,7 +370,9 @@ class Commissioning:
 
     def flux(self, amps=_cf.FLUX_AMPS, omega=_cf.FLUX_OMEGA, accel=_cf.FLUX_ACCEL,
              seconds=_cf.FLUX_SECONDS):
-        """lambda from an I/f spin, backing off accel if a flywheel slips poles."""
+        """lambda from an I/f spin, backing off accel if a flywheel slips poles. A rotor light on its bearings swings in the held vector, all
+        but undamped, and its back-EMF's mean with it: 0.82 of a 4530's flux over two swings of 9 Hz. How far the voltages stray is told
+        with their means, and the back-EMF's square is both."""
         self._stage()
         p = self.drive.params()
         r, ld, lq = p['motor_r'], p['motor_ld'], p['motor_lq']
@@ -394,7 +396,8 @@ class Commissioning:
             f = w['fields']
             iid, iq, vd, vq = (f[k]['mean'] for k in ('id', 'iq', 'vd', 'vq'))
             ed, eq = vd - r * iid + omega * lq * iq, vq - r * iq - omega * ld * iid
-            lam, angle = math.hypot(ed, eq) / omega, math.atan2(-ed, eq)
+            strays = (f['vd']['sd'] or 0.0) ** 2 + (f['vq']['sd'] or 0.0) ** 2
+            lam, angle = math.sqrt(ed * ed + eq * eq + strays) / omega, math.atan2(-ed, eq)
             out = {'measured': abs(iid) > _cf.FLOW_FLOOR_A and lam > 0.0, 'lambda': lam,
                    'load_angle': angle, 'omega': omega,
                    'omega_hat': state['omega_hat'], 'e': (ed, eq)}
