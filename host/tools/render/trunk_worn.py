@@ -110,7 +110,7 @@ def cleared(steps=BUSED):
     roll's and its pitch's -, and the guards to what stands with the pelvis (`_stood`), the pitch BOW_DEG apart; the
     least radius a trunk's hose bends at, the longest stretch it lies free, the longest it may (`tees`), the hose's
     own least radius; and whether a trunk is held - a millimetre off what moves, bent no tighter than its own, free no
-    longer than it may - and the guards a millimetre off what stands with the pelvis."""
+    longer than it may, or a pipe the whole way - and the guards a millimetre off what stands with the pelvis."""
     import numpy as np
     from machine.body import mechatronics
     from tools.render import knee_mount as km, tees
@@ -135,10 +135,10 @@ def cleared(steps=BUSED):
         for pitch in np.r_[np.arange(p0, p1, BOW_DEG), p1]:
             at = (round(float(roll), 1), round(float(pitch), 1))
             gap = min(gap, (float(stood.query(worn @ tl.turn(*at)[1].T)[0].min()),) + at)
-    bend, free = tees.tightest(pelvis['left bus']), tees.loosest(pelvis['left bus'])
+    bend, free, piped = tees.tightest(pelvis['left bus']), tees.loosest(pelvis['left bus']), not tees.lines(pelvis['left bus'])
     most, own = tees.unheld(), float(mechatronics.materials()['hoses']['bus'][4])
     return {'near': out, 'guards': gap, 'bend': bend, 'free': free, 'most': most, 'own': own,
-            'held': bool(out[0] >= 0.001 and gap[0] >= 0.001 and bend >= own and 0.0 < free <= most)}
+            'held': bool(out[0] >= 0.001 and gap[0] >= 0.001 and (piped or bend >= own and 0.0 < free <= most))}
 
 
 def crossing():

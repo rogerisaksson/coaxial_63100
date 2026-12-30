@@ -146,11 +146,12 @@ def test_the_robots_drives_and_links_are_read(report, c):
 
 
 def test_hung_in_a_harness_the_robot_reads_as_on_the_stand(report, c):
-    """Hung in a harness (`World.hang`: springs on the robot's pelvis's place and turn), its pelvis 8
-    cm down on it and bouncing under the robot's limbs, a robot's rig: every drive read as on the stand, and a
-    load cell in the harness (`sysid.hung`) adds its pelvis's ten base parameters, its mass
-    among them. Without it the bounce tells no mass from its first moment - 237 base parameters as on the
-    stand, 110 trusted for 101, 70 within 10 % for 69."""
+    """Hung in a harness (`World.hang`: springs on the robot's pelvis's place and turn), its pelvis 8 cm down
+    on it and bouncing under the robot's limbs, a robot's rig: every drive read as on the stand, and a load
+    cell in the harness (`sysid.hung`) adds its pelvis's ten base parameters, its mass and its first moments
+    among them by name; which of a joint's two links gives a sum its name is the build's: the pelvis's Ixx +
+    Iyy is its spine's roll's, to 4e-14. Without it the bounce tells no mass from its first moment - 237
+    base parameters as on the stand, 110 trusted for 101, 70 within 10 % for 69."""
     _read(report, c, True)
 
 
@@ -173,10 +174,11 @@ def _read(report, c, hung):
         within = (got['trusted'] & (np.abs(got['theta'] - true) / np.maximum(np.abs(true), 1e-9) < 0.1)).sum()
         within_alone = (told['trusted'] & (err_alone < 0.1)).sum()
         mass = got['names'].index('pelvis.m')
+        named, alone_named = ({lay['names'][i] for i in b['ind'] if lay['names'][i].startswith('pelvis.')} for b in (base, alone))
         report.check('the load cell adds the robot\'s pelvis\'s ten base parameters, its mass within 0.1 %%: %d of %d within 10 %% for %d of %d by the drives alone'
                      % (within, got['trusted'].sum(), within_alone, told['trusted'].sum()),
                      len(base['ind']) >= len(alone['ind']) + 10 and abs(got['theta'][mass] / true[mass] - 1.0) < 1e-3
-                     and [sum(lay['names'][i].startswith('pelvis.') for i in b['ind']) for b in (base, alone)] == [10, 0]
+                     and {'pelvis.' + p for p in ('m', 'hx', 'hy', 'hz')} <= named and not alone_named
                      and within > within_alone,
                      '%d and %d base parameters, the robot\'s mass %.3f for %.3f kg' % (len(base['ind']), len(alone['ind']), got['theta'][mass], true[mass]))
     report.check('nothing touched the robot through %.0f s%s' % (SECONDS, ', hung %.0f mm down' % (

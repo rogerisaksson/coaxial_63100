@@ -154,7 +154,8 @@ def test_guards_of_honeycomb_stood_off_the_tubes(report):
     trunk, ink = body.parts[names.index('guard_torso')][5][0], body.parts[names.index('guard_torso')][5][3]
     trunk = trunk[~np.isin(ink, (livery.STEEL, livery.TUBE))]
     dorsal = min(float(lo) for _n, lo, _hi, mid, *_ in guards.TRUNK if math.sin(math.radians(float(mid))) < -0.5) - 0.005
-    ventral = min(float(lo) for _n, lo, *_ in guards.TRUNK) - 0.005
+    cups = [float(guards.CUP['at'][1]) - 0.5 * float(guards.CUP['tall_m'])] if guards.CUP else []
+    ventral = min(cups + [float(lo) for _n, lo, *_ in guards.TRUNK]) - 0.005
     report.check('its hips, its seat and the small of its back are open: no guard on its hips, the trunk\'s behind '
                  'none under its shoulder blades\' slat, ahead none under its belly\'s',
                  'guard_pelvis' not in names and dorsal > 0.10 and ventral > 0.03

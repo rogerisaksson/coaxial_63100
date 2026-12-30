@@ -51,8 +51,9 @@ MASS, UNDER_M = {'tee': 0.22, 'jeans': 0.35}, 0.006
 #: How far off a shin - a shank's last shell, under its calf - its trouser is kept, m: told at corners 50 mm apart, cloth drawn tight
 #: cuts 5 mm into a shin's round between them, and the rods that drive an ankle stand up to 7 mm out of the shell.
 SHIN, SHIN_M = 2, 0.006
-#: A corner weighs no less than this share of its garment's mean.
-LEAST = 0.6
+#: A corner weighs no less than this share of its garment's mean: the slants' and the bends' springs are told as a step begins, and the
+#: lightest corners, at an armhole, leapt 20 mm in and out of a raised arm from frame to frame at 0.6 of it.
+LEAST = 1.0
 #: The bend's spring between the corners either side of one, N/m, a garment's each, and its damping, s; the air's drag, 1/s, against the
 #: segment a corner hangs about: the air in a trouser leg goes with the leg. The springs are told as a step begins: at 4 N/m a tee blew up.
 #: Braked as hard as the jeans a tee followed the trunk as if it stuck to it.

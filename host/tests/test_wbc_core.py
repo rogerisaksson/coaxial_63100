@@ -59,9 +59,10 @@ def test_the_arrays_are_the_figures(report, c, b, rows):
                  '; '.join(warnings[:3]))
     for path, text in zip((model.HEADER, model.compiled()), model.render(rows, b)):
         with open(path, encoding='utf-8', newline='') as f:
-            same = f.read() == text
+            held = f.read()
+        apart = [(was, now) for was, now in zip(held.splitlines(), text.splitlines()) if was != now]
         report.check('%s is the figure\'s' % os.path.relpath(path, model.REPO).replace(os.sep, '/'),
-                     same, '' if same else 'python tools/cores/model.py --write')
+                     held == text, '' if held == text else 'python tools/cores/model.py --write: %d lines apart, the first %s' % (len(apart), apart[:1]))
     report.check('%d links, %d degrees of freedom' % (c.links, c.n),
                  c.links == len(rows) and c.n == b.n and c.names == [r['name'] for r in rows])
 

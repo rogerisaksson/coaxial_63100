@@ -6,10 +6,11 @@ APART = 1e-9
 #: States compared in C, three asks each, and tolerance on torques (N m) and loads (N)
 #: against `machine.stack.wrench` (two soles share to 1e-7 of peak curvature).
 STEPS, STEP_APART = 12, 5e-3
-#: How far apart the C's and the numpy's solves on two soles may lie, rad/s^2 or N; how many of a walk's 140 may stand at a tie,
-#: two sharings of the robot alike, and how far a rounding throws their answer there: 1 solve does, 5e-3 N of the robot's 326,
-#: and the numpy's own by 2e-3 as its ask is turned by one; the others lie within 4e-5.
-SHARED_APART, TIES, TIE_APART = 5e-4, 2, 2e-2
+#: How far apart the C's and the numpy's solves on two soles may lie, rad/s^2 or N; how many ties a walk's 140 may come to, two
+#: sharings of the robot alike, how long one lasts, s, and how far a rounding throws their answer there: one walk comes to 1,
+#: 5e-3 N of the robot's 326, and the numpy's own by 2e-3 as its ask is turned by one, another to 2, the first over four solves
+#: on end; the others lie within 1.3e-4.
+SHARED_APART, TIES, TIE_S, TIE_APART = 5e-4, 2, 0.05, 2e-2
 #: The walk from rest for the striding step, s: it sets out at 5 and strides from there.
 WALK_S = 9.0
 
@@ -68,7 +69,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
     from tools.cores.wbc import wrench_step
     g = sprung.laid(sprung.STACK_EVERY)
     sprung.walked(g)
-    python, apart = clipped.step, {1: [], 2: []}
+    python, apart, tied = clipped.step, {1: [], 2: []}, []
 
     def both(body, s, ask):
         ours, theirs = python(body, s, ask), wrench_step(body, s, ask, c)
@@ -78,6 +79,8 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
             apart[soles].append(max(float(np.abs(ours['tau'] - theirs['tau']).max()) if soles == 1 else 0.0,
                                     float(np.abs(ours['qacc'] - theirs['qacc']).max()),
                                     max(abs(x - y) for x, y in zip(ours['bears'], theirs['bears']))))
+            if soles == 2 and apart[2][-1] >= SHARED_APART:
+                tied.append(g['t'])
         return ours
 
     g['solves'] = (both, g['solves'][1])
@@ -86,8 +89,8 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
     report.check("striding on one sole the step in C is machine.stack.wrench's within %.0e" % APART,
                  len(apart[1]) > 500 and max(apart[1]) < APART,
                  '%.1e N m, rad/s^2 or N apart at most over %d solves' % (max(apart[1], default=math.nan), len(apart[1])))
-    shared = sorted(apart[2])
+    ties = [t for k, t in enumerate(tied) if not k or t - tied[k - 1] > TIE_S]
     report.check('and on two, within what they share, but at a tie of two sharings',
-                 len(shared) > 100 and shared[-1 - TIES] < SHARED_APART and shared[-1] < TIE_APART,
-                 '%.1e rad/s^2 or N apart but for %d of %d solves, %.1e at most' % (
-                     (shared[-1 - TIES], TIES, len(shared), shared[-1]) if len(shared) > TIES else (math.nan, 0, 0, math.nan)))
+                 len(apart[2]) > 100 and len(ties) <= TIES and max(apart[2]) < TIE_APART,
+                 'ties of %d of %d solves at %s s, %.1e rad/s^2 or N apart at most' % (
+                     len(tied), len(apart[2]), [round(t, 2) for t in ties], max(apart[2], default=math.nan)))

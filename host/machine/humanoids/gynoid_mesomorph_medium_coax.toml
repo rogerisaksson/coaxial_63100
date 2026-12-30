@@ -182,8 +182,9 @@ foot = { tubes = [[[0.0, -0.058, -0.045], [0.0, -0.050, 0.03], [0.0, -0.060, 0.1
 [skeleton.held]
 ankle = { struts = [[[0.051, -0.1176, -0.019], [0.051, -0.1176, -0.037]]] }
 ankle_roll = { struts = [[[-0.0239, -0.1176, -0.034], [-0.0239, -0.1176, -0.047], 0.007]] }
-# The chest's drive's collar and the way its plate goes from it to the clevis's pin (`tools/render/chest_plate.py`).
-shoulder_roll = { struts = [[[0.0993, 0.3199, 0.0738], [0.0760, 0.2630, 0.0738], 0.0065]] }
+# The chest's drive's collar and its plate (`tools/render/chest_plate.py`): on to the clevis's pin, and in to the tongue
+# of the spine's seat it is screwed to.
+shoulder_roll = { struts = [[[0.0993, 0.3199, 0.0738], [0.0760, 0.2630, 0.0738], 0.0065], [[0.0200, 0.2004, 0.0738], [0.0, 0.1910, 0.0738], 0.0065], [[0.0, 0.1910, 0.0738], [0.0, 0.1910, 0.018], 0.0065]] }
 
 # The frame as it is put together: the limbs' bones carbon tubes, never prints; every printed piece
 # (`machine/body/prints/`, weighed by tools/render/weighed.py) of `print`, bonded with `bond` to the tube or the

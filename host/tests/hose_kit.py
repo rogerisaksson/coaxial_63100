@@ -25,16 +25,15 @@ class Room:
     def __init__(self, body, near=('',)):
         from machine import libm_bound
         mj = self._mj = libm_bound.mujoco()
-        spec = mj.MjSpec()
         self.of = [i for i, part in enumerate(body.parts) if len(part[5][1]) and any(word in part[0] for word in near)]
         self.names = [body.parts[i][0] for i in self.of]
-        for i, name in zip(self.of, self.names):
-            corners, triangles = body.parts[i][5][:2]
-            mesh = spec.add_mesh(name=name, uservert=np.asarray(corners, float).ravel(), userface=np.asarray(triangles, np.int32).ravel())
-            mesh.inertia, mesh.maxhullvert = mj.mjtMeshInertia.mjMESH_INERTIA_SHELL, 8            # the rays ask for neither
-            part = spec.worldbody.add_body(name=name, mocap=True)
-            part.add_geom(type=mj.mjtGeom.mjGEOM_MESH, meshname=name, contype=0, conaffinity=0)
-        self.model = spec.compile()
+        meshes = [(name, *body.parts[i][5][:2]) for i, name in zip(self.of, self.names)]
+        # Told as text: MuJoCo 3.14's compiler ends the process on arm64 Linux on any mesh a spec is handed as arrays.
+        self.model = mj.MjModel.from_xml_string('<mujoco><asset>%s</asset><worldbody>%s</worldbody></mujoco>' % (
+            ''.join('<mesh name="%s" inertia="shell" vertex="%s" face="%s"/>' % (
+                name, ' '.join('%.9g' % v for v in np.asarray(corners, float).ravel()), ' '.join(str(int(k)) for k in np.asarray(triangles).ravel()))
+                    for name, corners, triangles in meshes),
+            ''.join('<body name="%s" mocap="true"><geom type="mesh" mesh="%s" contype="0" conaffinity="0"/></body>' % (name, name) for name in self.names)))
         self.data = mj.MjData(self.model)
 
     def put(self, frames):

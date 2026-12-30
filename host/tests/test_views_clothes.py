@@ -229,7 +229,8 @@ def test_the_builds_hoses_hang_as_laid(report):
     carries them - the figure's hosed joints swept from straight to their travel's far end in a second and on to its
     near one in another - each end stays in its fitting's mouth, within the hose's own radius of it. And read off what the leg's and the arm's sketches draw (`tools.render.tees`): no hose
     bends tighter than its own least radius, and none laid still lies free between two holds - its fittings, its
-    clips - longer than keeps its first bending mode, its ends held, over the rate the bus tells the drives at."""
+    clips - longer than keeps its first bending mode, its ends held, over the rate the bus tells the drives at: the leg's do, the arm's
+    bus goes in a pipe from its bore to its cross."""
     told: Any = _told_build('from tools.render import hosed; print(json.dumps(hosed.checked()))')
     report.check("the build's hoses' file is its tool's output", told.get('laid') is True,
                  told.get('failed') or 'COAXIAL_ROBOT=%s python tools/render/hosed.py --write' % BUILD)
@@ -246,7 +247,7 @@ def test_the_builds_hoses_hang_as_laid(report):
                                                          for sketch, hose in (('leg', 'knee'), ('arm', 'elbow'))),
                  drawn)
     report.check('none of them laid still lies free between two holds longer than its first mode allows',
-                 len(drawn) == 2 and all(0.0 < loose <= free for _least, loose in drawn.values()), (drawn, free))
+                 len(drawn) == 2 and 0.0 < drawn['leg'][1] and all(loose <= free for _least, loose in drawn.values()), (drawn, free))
 
 
 def test_the_hip_holds_bends_and_clears(report):
