@@ -89,7 +89,8 @@ def collared(ld, r, thick, bore, clip=None):
     the most."""
     from machine.body import structural
     allow = structural.PAHT_CF[2]
-    for w in [0] + list(range(int(kl.WALL), COLLARS)):
+    lines = range(round(kl.BEARING / kl.LINE), int(COLLARS / kl.LINE) + 1)
+    for w in [0] + [round(kl.LINE * n, 6) for n in lines]:
         most, along = mouth(w, ld, r, thick, bore, clip)
         if most <= allow and along <= kl.ACROSS * allow:
             return w

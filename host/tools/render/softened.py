@@ -3,6 +3,7 @@
     made, loose = softened.solids(tris)      # the CAD solids a drawing's triangles were told of, each where they lie, and those of none
     one, combs = softened.whole('trunk yoke')    # a print's, fused to one solid, mm, the drawing's frame, its honeycombs beside it
     soft, sharp = softened.soft('trunk yoke')    # ... its corners rounded ROUNDS, the most first, and how many none of them took
+    soft, sharp, square = softened.finished('trunk yoke')    # ... and its edges that lie in a layer chamfered, how many mm of them took none
     files, sharp = softened.written('trunk yoke', folder)    # ... on its bed as a STEP and an STL file
 
 The solid is the print alone, as it leaves the printer, and the strength of that means nothing unless the drives sit clamped in it: a clamp's wall is
@@ -45,6 +46,8 @@ STEPS, PASTS_MM, SAMPLE_MM, STEP_MM = 8, (0.05, 0.17, 0.4), 1.5, 0.02
 #: at a side's other end; the least a corner's two faces turn into each other by, 1 less the cosine between them, past which what
 #: goes round it stands no further out; how much more than its tools a cut may take, a share.
 ALONG, ACUTE, SLACK = (1.0, 1.9), 0.2, 1e-3
+#: How many rounds or wedges are laid or cut at once: the kernel holds each against each.
+AT_ONCE = 12
 
 
 def _sides(tri):
@@ -121,15 +124,15 @@ def whole(name) -> Any:
     combs, rest = ([m for m in made if (len(m.Faces()) >= COMB) is comb] for comb in (True, False))
     if not rest:
         return None, combs
-    one, cuts = _fused(rest) if len(rest) > 1 else rest[0], bored.tools(name)
-    return _uncrumbed(one.cut(*cuts)) if cuts else one, combs
+    one, cuts = fused(rest) if len(rest) > 1 else rest[0], bored.tools(name)
+    return uncrumbed(one.cut(*cuts)) if cuts else one, combs
 
 
-def _fused(shapes):
+def fused(shapes):
     """One shape of the solids `shapes`, its faces that are one made one, where that loses none of it."""
     fused = shapes[0].fuse(*shapes[1:], tol=FUSE_MM)
     merged = fused.clean()
-    return _uncrumbed(merged if _still(merged, fused, MERGED) else fused)
+    return uncrumbed(merged if still(merged, fused, MERGED) else fused)
 
 
 def meshed(shape):
@@ -147,20 +150,23 @@ def meshed(shape):
     return float(np.einsum('ij,ij->i', tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum()) / 6.0, bool(closed)
 
 
-def _still(shape, was, share):
+def still(shape, was, share):
     """Whether `shape` is `was` within `share` of its volume, by their meshes, valid and closed."""
-    room, closed = meshed(shape)
+    try:
+        room, closed = meshed(shape)
+    except MachineError:                                 # a face the kernel tells no triangles of
+        return False
     return bool(shape.isValid() and closed and abs(room / meshed(was)[0] - 1.0) < share)
 
 
-def _uncrumbed(shape):
+def uncrumbed(shape):
     """`shape` without the solids of it that are less than CRUMB_MM3."""
     import cadquery as cq
     whole_ = [s for s in shape.Solids() if s.Volume() >= CRUMB_MM3]
     return whole_[0] if len(whole_) == 1 else cq.Compound.makeCompound(whole_)
 
 
-def _faces_at(shape):
+def faces_at(shape):
     """[(edge, its two faces)] of `shape`: the edges two faces meet at."""
     import cadquery as cq
     from tools.render import cad
@@ -179,7 +185,7 @@ def corners(shape, up):
     more than TURN apart."""
     import numpy as np
     out = []
-    for edge, faces in _faces_at(shape):
+    for edge, faces in faces_at(shape):
         try:
             middle, way = edge.positionAt(0.5), np.array(edge.tangentAt(0.5).toTuple())
             normals = [np.array(f.normalAt(middle).toTuple()) for f in faces]
@@ -278,23 +284,31 @@ def _tool(edge, faces, frame, *, r, way, past):
     return made if made.isValid() else None
 
 
-def _way(shape, edge, faces):
-    """-1 where `edge` stands out of the solid `shape`, +1 where it lies in it: whether a step from it along the difference of its
+def _asker(shape):
+    """Whether a point (3,) mm is inside `shape`: the kernel's classifier, laid once for all that is asked - `Shape.isInside` lays it anew for
+    each, eight times as slow."""
+    from tools.render import cad
+    asked = cad.kernel('BRepClass3d').BRepClass3d_SolidClassifier(shape.wrapped)
+    point, inside = cad.kernel('gp').gp_Pnt, cad.kernel('TopAbs').TopAbs_State.TopAbs_IN
+
+    def within(spot):
+        asked.Perform(point(*(float(v) for v in spot)), 1e-6)
+        return asked.State() == inside
+    return within
+
+
+def _way(within, edge, faces):
+    """-1 where `edge` stands out of the solid `within` tells of (`_asker`), +1 where it lies in it: whether a step from it along the difference of its
     faces' normals is in the piece."""
     import numpy as np
     at = edge.positionAt(0.5)
     a, b = (np.array(f.normalAt(at).toTuple()) for f in faces)
     side = (a - b) / np.linalg.norm(a - b)
-    inside = [shape.isInside(at + _vector(STEP_MM * sign * side), 1e-6) for sign in (1.0, -1.0)]
+    inside = [within(np.array(at.toTuple()) + STEP_MM * sign * side) for sign in (1.0, -1.0)]
     return 1.0 if all(inside) else -1.0
 
 
-def _vector(q):
-    import cadquery as cq
-    return cq.Vector(*(float(v) for v in q))
-
-
-def _fits(shape, edge, faces, frame, *, r, way):
+def _fits(within, edge, faces, frame, *, r, way):
     """Whether a round `r` fits `edge` half way along it: either trace still the piece's skin where the round meets it, and
     nearly as far again, which leaves room for the corner at its other end."""
     import numpy as np
@@ -309,7 +323,7 @@ def _fits(shape, edge, faces, frame, *, r, way):
             if ring is not None:
                 out = (spot - ring[0]) / np.linalg.norm(spot - ring[0])
                 spot, out = ring[0] + ring[1] * out, ring[2] * out
-            there = [shape.isInside(_vector(frame.T @ np.r_[spot + sign * STEP_MM * out, high]), 1e-6) for sign in (-1.0, 1.0)]
+            there = [within(frame.T @ np.r_[spot + sign * STEP_MM * out, high]) for sign in (-1.0, 1.0)]
             if there != [True, False]:
                 return False
     return True
@@ -329,25 +343,35 @@ def _upright(name):
 @functools.lru_cache(maxsize=None)
 def soft(name) -> Any:
     """(the print `name` as one shape with its corners rounded, how many are left sharp): each corner the widest of ROUNDS that fits
-    it, all of them cut and laid at once - no fillet of the kernel's, which brings the process down on a chain it cannot turn."""
+    it, AT_ONCE of them cut or laid at once - no fillet of the kernel's, which brings the process down on a chain it cannot turn."""
     frame = _upright(name)
     up = frame[2]
     shape, combs = whole(name)
     if shape is None:
         return _together(combs), 0
     hard = {e.hashCode() for e in corners(shape, up)}
-    cut, laid, left = [], [], 0
-    for edge, faces in _faces_at(shape):
+    cut, laid, left, within = [], [], 0, _asker(shape)
+    for edge, faces in faces_at(shape):
         if edge.hashCode() not in hard:
             continue
-        way = _way(shape, edge, faces)
-        ways = [(r, past) for r in ROUNDS if _fits(shape, edge, faces, frame, r=r, way=way) for past in PASTS_MM]
+        way = _way(within, edge, faces)
+        ways = [(r, past) for r in ROUNDS if _fits(within, edge, faces, frame, r=r, way=way) for past in PASTS_MM]
         tools = [functools.partial(_tool, edge, faces, frame, r=r, way=way, past=past) for r, past in ways]
         (cut if way < 0.0 else laid).append(tools)
     for how, some in (('fuse', laid), ('cut', cut)):
-        shape, out = _done(shape, some, how)
+        shape, out = worked(shape, some, how)
         left += out
-    return _together([_uncrumbed(shape), *combs]), left
+    return _together([uncrumbed(shape), *combs]), left
+
+
+@functools.lru_cache(maxsize=None)
+def finished(name) -> Any:
+    """(the print `name` as it goes to the printer: its corners rounded (`soft`), then its edges that lie in a layer chamfered (`chamfered`), how many
+    corners are left sharp, how many mm of edge)."""
+    from tools.render import chamfered
+    shape, left = soft(name)
+    shape, square = chamfered.flat(shape, _upright(name)[2])
+    return shape, left, square
 
 
 def _together(shapes):
@@ -356,7 +380,7 @@ def _together(shapes):
     return shapes[0] if len(shapes) == 1 else cq.Compound.makeCompound([s for shape in shapes for s in shape.Solids()])
 
 
-def _tried(shape, tools, how):
+def tried(shape, tools, how):
     """`shape` with `tools` fused or cut, `how`; None where that leaves it broken, or not larger, smaller by more than those could."""
     try:
         got = getattr(shape, how)(*tools)
@@ -366,35 +390,48 @@ def _tried(shape, tools, how):
     return got if got.isValid() and -1e-6 * shape.Volume() <= grown <= (1.0 + SLACK) * sum(t.Volume() for t in tools) else None
 
 
-def _done(shape, corners_, how):
-    """(`shape` with a tool for each of `corners_` - what makes it, the best first - fused or cut, `how`, how many corners take none):
-    the first of each at once, else corner by corner the first the kernel takes."""
-    first = [next(filter(None, (make() for make in makes)), None) for makes in corners_]
-    tools = [t for t in first if t is not None]
-    at_once = _tried(shape, tools, how) if tools else shape
-    if at_once is not None and (not tools or _still(at_once, shape, WORN)):
-        return at_once, len(first) - len(tools)
-    left = 0
-    for makes in corners_:
-        got = _first(shape, makes, how)
-        shape, left = (shape, left + 1) if got is None else (got, left)
-    return shape, left
+def worked(shape, some, how):
+    """(`shape` with a tool for each of `some` - what makes it, the best first - fused or cut, `how`, how many take none): a run of AT_ONCE of them
+    held to the kernel's word, the whole to its mesh (`still`); where that is broken each run is held to it, a mesh a run."""
+    meshed_ = lambda got, was: still(got, was, WORN)
+    got, left = shape, 0
+    for sound in ((lambda got, was: len(got.Solids()) == len(was.Solids())), meshed_):
+        got, left = shape, 0
+        for first in range(0, len(some), AT_ONCE):
+            got, out = _taken(got, some[first:first + AT_ONCE], how, sound)
+            left += out
+        if sound is meshed_ or meshed_(got, shape):
+            break
+    return got, left
 
 
-def _first(shape, makes, how):
-    """`shape` with the first of the tools `makes` make that the kernel takes and that leaves it whole; None where it takes none."""
-    tools = filter(None, (make() for make in makes))
-    tried = filter(None, (_tried(shape, [tool], how) for tool in tools))
-    return next((got for got in tried if _still(got, shape, WORN)), None)
+def _taken(shape, some, how, sound):
+    """(`shape` with the tools of `some` fused or cut, `how`, how many take none): the first of each at once, else one half and then the other, down
+    to the one the kernel takes the next of or none; `sound` (what came out, what it was) says which are taken."""
+    if not some:
+        return shape, 0
+    made = [next(filter(None, (make() for make in makes)), None) for makes in some]
+    tools = [tool for tool in made if tool is not None]
+    got = tried(shape, tools, how) if tools else shape
+    got = got if got is None else uncrumbed(got)
+    if got is not None and (not tools or sound(got, shape)):
+        return got, len(made) - len(tools)
+    if len(some) == 1:
+        return _taken(shape, [some[0][1:]], how, sound) if len(some[0]) > 1 else (shape, 1)
+    half = len(some) // 2
+    shape, one = _taken(shape, some[:half], how, sound)
+    shape, other = _taken(shape, some[half:], how, sound)
+    return shape, one + other
 
 
 def written(name, folder):
-    """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, on its bed, up z,
-    mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is refused (`meshed`)."""
+    """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, its edges chamfered
+    (`finished`), on its bed, up z, mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is
+    refused (`meshed`)."""
     import cadquery as cq
     import numpy as np
     from tools.render import cad
-    shape, left = soft(name)
+    shape, left, _square = finished(name)
     if not (shape.isValid() and meshed(shape)[1]):
         raise MachineError('the %s came out of the kernel a broken solid: not written' % name)
     laid = _placed(shape, _upright(name), np.zeros(3))

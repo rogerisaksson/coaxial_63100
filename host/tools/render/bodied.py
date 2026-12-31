@@ -15,26 +15,49 @@ import inspect
 
 #: How near two corners of a solid's faces are one, mm: the kernel tells one twice a hair apart where a boolean met it from two sides.
 MET_MM = 2e-3
+#: How wide the foot of a triangle is at the most that is a needle and no face, mm.
+NEEDLE_MM = 0.05
 
 
 def welded(tris):
     """`tris` (n, 3, 3) mm with corners within MET_MM of each other laid on one of them, the triangles that leaves with two corners in one
-    place let go - their neighbours share the side - and those of no width turned over (`cad.turned_over`)."""
+    place let go - their neighbours share the side -, needles too (`_needles`), and those of no width turned over (`cad.turned_over`)."""
     import numpy as np
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
     from scipy.spatial import KDTree
     from tools.render import cad
     tris = np.asarray(tris, float).reshape(-1, 3, 3)
     if not len(tris):
         return tris
+    tris = _met(tris, lambda own, _corner: KDTree(own).query_pairs(MET_MM, output_type='ndarray'))
+    return cad.turned_over(_met(tris, _needles))
+
+
+def _met(tris, pairs):
+    """`tris` with the corners `pairs` (own corners (k, 3), each triangle's (n, 3)) tells as [(one, other)] laid on one of them, and the triangles
+    that leaves with two corners in one place let go: their neighbours share the side."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
     own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
-    near = KDTree(own).query_pairs(MET_MM, output_type='ndarray')
+    near = np.asarray(pairs(own, back.reshape(-1, 3)), int).reshape(-1, 2)
     met = connected_components(coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(own),) * 2), directed=False)[1]
     first = np.unique(met, return_index=True)[1]
     corner = met[back].reshape(-1, 3)
     apart = (corner != np.roll(corner, 1, axis=1)).all(axis=1)
-    return cad.turned_over(own[first][corner[apart]])
+    return own[first][corner[apart]]
+
+
+def _needles(own, corner):
+    """[(one, other)]: the two corners at the foot of each triangle that is a needle, NEEDLE_MM across or less for all its length: no width to speak of,
+    and no neighbour's long side to turn it over (`cad.turned_over`)."""
+    import numpy as np
+    from tools.render import mesh_checked
+    tris = own[corner]
+    sides = np.linalg.norm(np.roll(tris, -1, axis=1) - tris, axis=2)
+    twice = np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)
+    at = np.nonzero((twice < mesh_checked.FLAT * sides.max(axis=1) ** 2) & (sides.min(axis=1) < NEEDLE_MM))[0]
+    foot = sides[at].argmin(axis=1)
+    return np.c_[corner[at, foot], corner[at, (foot + 1) % 3]]
 
 
 def faces(name):
@@ -50,5 +73,5 @@ def faces(name):
         bodies = [welded(1e3 * cad.told(body)) for body in held]
         return {'tris': 1e-3 * np.concatenate([mesh_checked.surface(body, 'the ' + name) for body in bodies])}
     drawn = np.array([tri for tri, _c in prints.piece(name)[0]], float)
-    key = roomed.digest(drawn.tobytes(), *(inspect.getsource(module) for module in (bored, softened)), inspect.getsource(welded), inspect.getsource(make))
+    key = roomed.digest(drawn.tobytes(), *(inspect.getsource(module) for module in (bored, softened)), inspect.getsource(welded), inspect.getsource(_met), inspect.getsource(_needles), inspect.getsource(make))
     return roomed.kept(name, key, make, folder='prints')['tris']

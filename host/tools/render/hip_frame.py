@@ -7,7 +7,7 @@ bed (`prints`, `solids`), every root rounded. The yoke: the crown under the yaw 
 one, grown off the crown's under face, a fin up each cheek's back end. The block: the slit band round the roll
 drive's motor and gearbox, the pin's bearings' housing under it and an ear either side, grown off its front face -
 every bore upright in print. The thigh's two, drawn in `hip_thigh`: an arm - a head on the pitch drive's hub, the hub's eight screws
-through it, steel sleeves round them and a steel ring under their heads, a skirt round the output ring, the arm down the
+through it, steel sleeves round them and a steel ring under their heads, the arm down the
 hip's outer side and a pad on its foot's inner face, grown off its outer face - and a knuckle, the jog in
 under the cradle with the tube's collar and spigot, a chin of 45 degrees ahead under the tube's front half and a
 swell behind where nothing passes, grown down the tube off its top face. Where two prints meet, screws go through
@@ -44,8 +44,8 @@ EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 
 #: The rise of the yoke's collar and of the saddle's shoulders for a length out: just under 45 degrees off the bed.
 COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
 #: The glue's room round a tube in its collar, m; the air the drive's housing and its output ring are drawn with in the
-#: head, and the least between the skirt and the still housing, m.
-BOND_M, HEAD_AIR_M, SPLIT_M = 1e-3 * kl.BOND, 0.0005, em.SPLIT_M
+#: head, m.
+BOND_M, HEAD_AIR_M = 1e-3 * kl.BOND, 0.0005
 #: How many corners a drum's bore and a tube are drawn with.
 ROUND_N, TUBE_N = 48, 40
 
@@ -127,6 +127,13 @@ def screwed(spots, face, way, axis, kind='torx', plate=None):
         from tools.render import csg_flat
         steel = slab(csg_flat.inset2d(cl.filleted(plate, ROOT_M), INSIDE_M), a, b, STEEL, axis, False)
     return steel + sunk(spots, face + way * SKIN_M, way, axis, (1e-3 * r, 1e-3 * tall), kind)
+
+
+def _round_in(corner, r):
+    """[(y, z)]: the round `r` in a corner where a wall down to `corner` (y, z) meets a floor that goes on ahead (+z): from the wall to the floor."""
+    y, z = corner
+    # known(form: a quarter turn's corners)
+    return [(y + r * (1.0 - math.sin(a)), z + r * (1.0 - math.cos(a))) for a in (0.125 * math.pi * k for k in range(5))]
 
 
 def hub_spots():
@@ -217,9 +224,13 @@ def yoke(low, back):
         ys_hi = [low, top_y - TOP_M, top_y]
         out += _lofted([xz_y(ring_xz(y), y) for y in ys_hi],
                        [[xz_y(bore, low), xz_y(bore, top_y - TOP_M), xz_y(bore_hi, top_y)]])
+    # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek.
+    fin = ([(top_y - 2.0 * ROOT_M, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
+            (hl.FIN[0] - CORNER_M, hl.FIN[1])]
+           + _round_in((top_y, hl.FIN[1]), ROOT_M) + [(top_y - 2.0 * ROOT_M, hl.FIN[1] + ROOT_M)])
     for s in (-1.0, 1.0):
-        fin = csg_flat.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
-        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, FIN_EDGE_M, chamfer_hi=FIN_EDGE_M, slope=0.85)
+        x0, x1 = sorted((s * bore_r, s * outer_x))
+        out += slab(fin, x0, x1, em.FRAME, 0, False, 2.0 * FIN_EDGE_M, chamfer_hi=2.0 * FIN_EDGE_M, slope=1.0)
     return {'yoke': out, 'hub screws': sunk(hub_spots(), floor, -1.0, 1, em.HEAD)}
 
 

@@ -296,14 +296,20 @@ def optimise(c, log=None):
     weights, sums = kt.neighbours(cells, c['reach'])
     k0, ed = kt.unit(c['h']), basis.element_dofs
     physical, back = _grown(c, cells, own, kept)
+    gauge = weights.T @ (~kept / sums) / max(np.count_nonzero(~kept), 1)
+
+    def left_of(new):                                    # the share of what is the optimiser's that is left: a prism's column its voxels' mean, the
+        if c.get('extruded'):                            # sum over them all is one product, with nothing drawn anew for each guess
+            return float(gauge @ new)
+        return float(physical(np.where(kept, 1.0, (weights @ new) / sums))[0][~kept].mean())
     x, starts, phys = np.where(kept, 1.0, c['share']), [None] * len(loads), None
-    for step in range(ROUNDS):
+    for step in range(c.get('rounds', ROUNDS)):
         soft = np.where(kept, 1.0, (weights @ x) / sums)
         phys, keep = physical(soft)
         young = np.where(own, e0 * (VOID + (1.0 - VOID) * phys ** PENALTY), stiff)
         sens, compliance = np.zeros(len(x)), 0.0
-        for u in topo_solve.moved(basis, k0, young, loads, free, starts, thin=c['thin']):
-            ce = np.einsum('ie,ij,je->e', u[ed], k0, u[ed])
+        for u in topo_solve.moved(basis, k0, young, loads, free, starts, thin=c['thin'], goal=c.get('goal', topo_solve.GOAL)):
+            ce = np.einsum('ie,ie->e', u[ed], k0 @ u[ed])
             compliance += float((young * ce).sum())
             sens -= PENALTY * e0 * (1.0 - VOID) * phys ** (PENALTY - 1.0) * ce
         sens = weights @ (back(soft, keep, sens) / sums)
@@ -313,8 +319,7 @@ def optimise(c, log=None):
             mid = 0.5 * (lo + hi)
             new = np.where(kept, 1.0, np.clip(x * np.sqrt(np.maximum(-sens, 0.0) / (dv * mid)),
                                               np.maximum(x - MOVE, 0.0), np.minimum(x + MOVE, 1.0)))
-            trial = physical(np.where(kept, 1.0, (weights @ new) / sums))[0]
-            lo, hi = (mid, hi) if trial[~kept].mean() > c['share'] else (lo, mid)
+            lo, hi = (mid, hi) if left_of(new) > c['share'] else (lo, mid)
         change = float(np.abs(new - x)[~kept].max())
         x = new
         if log:
@@ -325,7 +330,7 @@ def optimise(c, log=None):
     return phys, mesh, basis, cells, fixed, loads
 
 
-def _digest(c):
+def digest(c):
     """A case's content as a name: its arrays, its loads, its voxel, its share and the method's own numbers."""
     from tools.render import topo_shape
     return topo_shape.digest_of(c, penalty=PENALTY, move=MOVE, rounds=ROUNDS, void=VOID, sharp=SHARP,
@@ -334,7 +339,7 @@ def _digest(c):
 
 def _path(c):
     from tools.render import topo_shape
-    return topo_shape.cache_path(c, _digest)
+    return topo_shape.cache_path(c, digest)
 
 
 def ready(c):

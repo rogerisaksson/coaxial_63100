@@ -26,9 +26,9 @@ from tools.render import outlines, primitives
 
 #: How deep a tube stands in its socket, a share of its width; the print left under its end, m.
 DEEP, FLOOR_M = 1.1, 0.003
-#: The print left over the ridge of a bore's roof, four lines of the nozzle, m; the chamfer along the bed, the mouth's outside and in, m; what
-#: a wall grows by at a time till it holds, and the most of it, m.
-RIDGE_M, BED_M, EDGE_M, LEAD_M, STEP_M, MOST_M = 0.0017, 0.004, 0.001, 0.0008, 0.0005, 0.020
+#: The print left over the ridge of a bore's roof, three lines of the nozzle, m; the chamfer along the bed, the mouth's outside and in, m; what
+#: a wall grows by at a time till it holds, a line, and the most of it, m.
+RIDGE_M, BED_M, EDGE_M, LEAD_M, STEP_M, MOST_M = 3e-3 * kl.LINE, 0.004, 0.001, 0.0008, 1e-3 * kl.LINE, 0.020
 #: How much narrower than its tube a lying socket's well is, m: the ledge the tube's end stands on.
 LEDGE_M = 0.004
 #: How far past a socket's mouth what cuts its bore reaches, times its length.
@@ -98,7 +98,7 @@ def stressed(r, wall, ld, bed, roof):
 @functools.lru_cache(maxsize=None)
 def _walled(r, ld, bed, roof):
     from machine.body import structural
-    wall, told = 1e-3 * kl.WALL, dict(ld)
+    wall, told = 1e-3 * kl.BEARING, dict(ld)
     while stressed(r, wall, told, bed, roof)[0] > structural.PAHT_CF[2] and wall < MOST_M:
         wall = round(wall + STEP_M, 6)
     return wall
@@ -152,7 +152,7 @@ def ringed(r, ld):
     """The least wall, m, of a standing socket round a tube `r` round that carries `ld` where the tube ends in it: its bending across its
     layers (`sockets.collared`, no spigot in the tube)."""
     from machine.body import structural
-    wall, allow = kl.WALL, structural.PAHT_CF[2]
+    wall, allow = kl.BEARING, structural.PAHT_CF[2]
     inner, moment = 1e3 * bore_r(r), math.hypot(ld['swing'], ld['lateral'])
     while wall < 1e3 * MOST_M:
         outer = inner + wall

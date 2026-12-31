@@ -25,8 +25,9 @@ from machine.body import mechatronics  # noqa: E402
 
 _BONDED = mechatronics.materials()['bond']
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
-#: the least printed wall (`materials.toml`), mm.
+#: the least printed wall, the least round what bears and the printer's line (`materials.toml`), mm.
 ACROSS, BOND, WALL = 0.5, float(_BONDED['line_mm']), 1e3 * float(mechatronics.materials()['print_wall_m'])
+BEARING, LINE = (1e3 * float(mechatronics.materials()[k]) for k in ('bearing_wall_m', 'print_line_m'))
 #: 12.9 socket screws: preload at 70 % of proof (970 MPa) on the stress area, N, and the head's radius and height,
 #: mm; friction on steel sleeves; the bond (`materials.toml`'s [bond]): its printed face's plastic shear (below the
 #: adhesive's own), the adhesive's shear modulus, MPa, and its plastic strain.

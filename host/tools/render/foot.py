@@ -27,7 +27,7 @@ PLATE_T, TOE_UP, ARCH_IN = 0.003, 0.004, 0.02
 TPU = (70, 96, 108)
 #: The least half width a lofted sole's or plate's end keeps, m: an end is no knife edge - one nozzle's line across
 #: (`ribbed.LINE`) at the least.
-TIP_M = 0.21e-3
+TIP_M = 0.3e-3
 #: The most of a section's height and of its half width its corners' round takes.
 TALL_SHARE, WIDE_SHARE = 0.45, 0.95
 #: The deepest keel tried and the step, m.

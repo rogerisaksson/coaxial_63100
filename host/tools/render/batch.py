@@ -29,13 +29,13 @@ from tools.cores import ROBOT_VAR  # noqa: E402
 #: The cases shaped: {name: the expression that makes it, the sketches' modules by their own names}.
 CASES = {
     'trial': 'topo.trial()',
-    'trunk-yoke': 'trunk_shaped.cases()["yoke"]',
-    'trunk-lever': 'trunk_shaped.cases()["lever"]',
-    'thigh-arm': 'leg_shaped.cases()["thigh arm"]',
-    'thigh-knuckle': 'leg_shaped.cases()["thigh knuckle"]',
-    'hip-yoke': 'leg_shaped.cases()["yoke"]',
-    'hip-block': 'leg_shaped.cases()["block"]',
-    'stator-clamp': 'leg_shaped.cases()["stator clamp"]',
+    'trunk-yoke': 'trunk_shaped.one("yoke")',
+    'trunk-lever': 'trunk_shaped.one("lever")',
+    'thigh-arm': 'leg_shaped.one("thigh arm")',
+    'thigh-knuckle': 'leg_shaped.one("thigh knuckle")',
+    'hip-yoke': 'leg_shaped.one("yoke")',
+    'hip-block': 'leg_shaped.one("block")',
+    'stator-clamp': 'leg_shaped.one("stator clamp")',
 }
 #: The sketches whose sheets are drawn; the checks told: {name: the expression that tells them}.
 SHEETS = ('shoulder_checked', 'shoulder_hosed', 'shoulder_mount', 'chest_plate', 'arm_worn', 'trunk_shaped')

@@ -87,18 +87,18 @@ def test_a_honeycomb_has_no_sharp_cell(report):
 
 
 def test_a_print_is_filled_as_its_loads_ask(report):
-    """`filled`: a block of 20 mm within five lines of a face is lines alone to 2.1 mm; the fewest lines that hold are taken, and all solid
+    """`filled`: a block of 20 mm within four lines of a face is lines alone to 2.4 mm; the fewest lines that hold are taken, and all solid
     where none do; what another machine read is laid as if read here; a print weighs by its own row."""
     told: Any = _told(
         'import numpy as np; from tools.render import filled as f, weighed as w\n'
-        'room = np.ones((20, 20, 20), bool); lined = f.lined(room, 1.0, 5)\n'
+        'room = np.ones((20, 20, 20), bool); lined = f.lined(room, 1.0, 4)\n'
         'got = {3: (0.4, 30.0), 8: (1.2, 60.0), 12: (1.6, 70.0), f.SOLID: (1.8, 90.0)}\n'
         'weak = {k: (0.5, v[1]) if k != f.SOLID else (0.9, v[1]) for k, v in got.items()}\n'
         'from tools.render import primitives as p; block = p.prism(np.array([(0.0, 0.0), (0.03, 0.0), (0.03, 0.03), (0.0, 0.03)]), 0.0, 0.03, 0)\n'
         'print(json.dumps({"line": [float(lined[10, 10, k]) for k in range(4)], "took": f.chosen(got), "none": f.chosen(weak), '
-        '"kg": [w.weighed(block, walls)[0] for walls in ((0.00126, 0.15), (0.00336, 0.15), (0.0, 1.0))]}))')
-    report.check('five lines are 2.1 mm: two voxels of a millimetre whole, a tenth of the third, none past it',
-                 [round(v, 1) for v in told.get('line') or []] == [1.0, 1.0, 0.1, 0.0], told.get('line'))
+        '"kg": [w.weighed(block, walls)[0] for walls in ((0.0018, 0.15), (0.0048, 0.15), (0.0, 1.0))]}))')
+    report.check('four lines are 2.4 mm: two voxels of a millimetre whole, four tenths of the third, none past it',
+                 [round(v, 1) for v in told.get('line') or []] == [1.0, 1.0, 0.4, 0.0], told.get('line'))
     report.check('the fewest lines that hold are taken, all solid where none do',
                  [told.get('took', {}).get(k) for k in ('lines', 'fill')] == [8, 0.15]
                  and [told.get('none', {}).get(k) for k in ('lines', 'fill', 'margin')] == [0, 1.0, 0.9], (told.get('took'), told.get('none')))

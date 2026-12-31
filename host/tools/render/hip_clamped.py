@@ -6,7 +6,7 @@ The hip as `hip_laid` lays it, a link a dictionary of parts: the pelvis's (the y
 yaw's (the yoke - the crown under the yaw drive's hub, its two cheeks back past the pinion - and the block screwed
 on it, clamping the roll drive's motor over the pin's two needle bearings: `hip_frame`), the roll's (the cradle: a
 slit band round the pitch drive's motor, a saddle behind it, the steel plate with its toothed sector and its pin)
-and the thigh's (the arm - its head on the pitch drive's hub, a skirt round the output ring -, the knuckle screwed
+and the thigh's (the arm - its head on the pitch drive's hub -, the knuckle screwed
 on its foot - the jog in under the cradle -, the tube on its spigot: `hip_frame`), drawn upright and leant as the
 thigh's tube leans (`knee_clamped.tilt`). Each board rides its
 motor's back under its guard, its lid off beside its bus's terminals, its three phase leads on their lugs (`boards`,
@@ -46,7 +46,7 @@ from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
-from tools.render import tees  # noqa: E402
+from tools.render import tees, windowed  # noqa: E402
 
 #: The thigh's riser's fitting off the pitch's axis, m, and its z behind the hip's axis, m - folded deepest,
 #: rolled in, it passes under the yaw drive's still housing (the study's 0.9 mm off it at -0.006); the parts a look
@@ -257,6 +257,8 @@ def _built():
     x_f = float(pitch['fitting'][0])
     upright = dict(ht.thigh(stack, (x_f, THIGH_M, RISER_Z)), **{'pitch ring': pitch['ring']})
     out['thigh'] = {k: cl.tilted(v, -lean, (0.0, 0.0)) for k, v in upright.items()}
+    for link, part, name in (('yaw', 'yoke', 'yoke'), ('yaw', 'block', 'block'), ('thigh', 'neck', 'thigh arm'), ('thigh', 'knuckle', 'thigh knuckle')):
+        out[link][part] = windowed.opened(name, out[link][part])     # where each print is read as well: `prints.piece`
     aim = np.array(pitch['fitting'], float) * (0.0, 1.0, 1.0)
     aim = -aim / float(np.linalg.norm(aim))
     hoses = {'yaw': ({'name': 'hip yaw', 'kind': 'bus', **ends, 'solids': [_still_drum(yaw['drum'])]},

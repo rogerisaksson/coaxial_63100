@@ -72,13 +72,14 @@ SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
 #: side of the yaw's ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far
 #: ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
 CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
-#: The thigh's neck: the arm's inner face inboard of the gearbox's end (beside the output ring's skirt; `arm_x`), its
-#: least thickness (`arm_m`) - its head on the hub's face as thick but for that -, its head's radius past its ring's - the
+#: The thigh's neck: the arm's inner face off the gearbox's end, one plane with its head's on the hub (`arm_x`) - inboard of it a
+#: step's corner bore all the arm was worth -, its
+#: least thickness (`arm_m`), its head's radius past its ring's - the
 #: yaw's crown passes 2.9 mm over it at the arm's outer face, 1.9 over one a millimetre more -, where it widens from its head (the
 #: reach from the hip's axis), its back there - the roll's plate, swung back, passes 50 mm behind the axis 40..48 mm
 #: down - and its z behind and ahead of that axis below; the jog's reach (from, to), its z and how much of its
 #: back top corner is cut off; m.
-ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = 0.004, 0.033, 0.002, 0.058, -0.047, (-0.058, 0.006)
+ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = -0.0005, 0.032, 0.002, 0.058, -0.047, (-0.058, 0.006)
 JOG, JOG_Z, JOG_CUT = (0.106, 0.166), (-0.034, 0.0), 0.014
 #: Where the knuckle may be more than the jog, by what sweeps past the thigh through every pose asked (each other
 #: link's points in the thigh's frame, 2.5 deg of pitch a step, cells of 2 mm): ahead of it the pelvis's yaw band
@@ -91,7 +92,7 @@ CHIN_M, NOSE_M, JOG_SWELL = 0.020, 0.002, (0.128, 0.010)
 #: The pad on the arm's foot's inner face the knuckle is screwed on - the foot alone, 58 mm wide beside the jog,
 #: bore 54 MPa of 50 - and how far under the jog's top the bus goes into the knuckle's inner end, between its
 #: screws' two rows; m.
-PAD_M, ENTRY_M = 0.012, 0.025
+PAD_M, ENTRY_M = 0.0165, 0.025
 #: How far the knuckle stands in past its collar's inner edge, m: a voxel of section at its inner face, where the
 #: thigh's tube's seat hands the hip's loads across its layers. The knuckle's room all solid read 0.984 of the
 #: margin with none, 0.984 to 1.167 over 27 places of its grid a millimetre apart; 1 and 2 mm read 0.987 and 0.989

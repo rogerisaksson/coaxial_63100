@@ -14,8 +14,13 @@ laminate_j_m2_k = 2037.2
 rotor_ring_share = 0.39
 kv_ref = 120.0
 min_wall_m = 0.001
-# The least wall a piece of the frame is printed with, m (`tools/render/knee_loads.py`'s WALL).
+# The line the frame's printer lays, m: its nozzle's 0.6 mm. A wall is whole lines, or a gap is left in it.
+print_line_m = 0.0006
+# The least wall a piece of the frame is printed with, m (`tools/render/knee_loads.py`'s WALL): five lines.
 print_wall_m = 0.003
+# The least wall round what bears - a drive's band, a tube's socket, a cage's rim -, m: three millimetres of print is leaf-thin; this is
+# ten lines. A cover, a lid or a guard bears nothing and keeps the least of any.
+bearing_wall_m = 0.006
 
 # The printed frame's filament as its maker's data sheet states it and as it conditions: a PA12-based long-chain
 # polyamide with chopped carbon (the grade this build's density and layer share are: `paht_cf_kg_m3`, the layer share

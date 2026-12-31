@@ -27,6 +27,11 @@ NECK_MOST = 400
 THREADS = (2.0, 2.5, 3.0) + tuple(float(name[1:]) for name in kl.SCREWS)
 
 
+def lined(wall_mm):
+    """`wall_mm` made whole lines of the printer's (`knee_loads.LINE`), mm: no thinner."""
+    return round(kl.LINE * math.ceil(wall_mm / kl.LINE - 1e-6), 6)
+
+
 def torque(joint):
     """A drive's own output torque at the margin, N mm: its motor's at the board's amps through its gearbox, no
     more than the gearbox takes momentarily - what the band round its housing holds."""
@@ -49,10 +54,11 @@ def pinch(torque_nmm, r_mm):
 
 def band(torque_nmm, r_mm, grip_mm):
     """The least wall of a slit band gripping `torque_nmm` on a drum `r_mm` round over `grip_mm` of it, mm: its hoop's
-    at the printed polymer's strength, and no thinner than hides its pinch screws' heads."""
+    at the printed polymer's strength, and no thinner than hides its pinch screws' heads or than what bears is printed
+    (`knee_loads.BEARING`)."""
     from machine.body import structural
     hoop = hoop_pull(torque_nmm, r_mm) / (grip_mm * structural.PAHT_CF[2])
-    return max(kl.WALL, hoop, 2.0 * (pinch(torque_nmm, r_mm) + SKIN))
+    return lined(max(kl.BEARING, hoop, 2.0 * (pinch(torque_nmm, r_mm) + SKIN)))
 
 
 def hooped(torque_nmm, r_mm, grip_mm, wall_mm):
@@ -78,11 +84,11 @@ def held(torque_nmm, r_mm):
 def rim(torque_nmm, r_mm, count):
     """(The least wall of a printed rim, mm, the thread of its screws, mm): `count` screws `r_mm` round carrying
     `torque_nmm` across it, the smallest of THREADS whose bearing in its hole - two threads deep - holds at the printed
-    polymer's strength, its hole hid in the wall (SKIN either side); no thinner than the least printed wall."""
+    polymer's strength, its hole hid in the wall (SKIN either side); no thinner than the least wall that bears."""
     from machine.body import structural
     load = torque_nmm / (count * r_mm)
     thread = next((d for d in THREADS if 2.0 * d * d * structural.PAHT_CF[2] >= load), THREADS[-1])
-    return max(kl.WALL, thread + 2.0 * SKIN), thread
+    return lined(max(kl.BEARING, thread + 2.0 * SKIN)), thread
 
 
 def neck(width_mm, joint='knee'):
@@ -164,4 +170,4 @@ def yoke(span_mm, width_mm, joint='knee'):
     its middle, mm."""
     from machine.body import structural
     moment = kl.loads(joint)['axial'] * span_mm / 4.0
-    return max(kl.WALL, math.sqrt(6.0 * moment / (width_mm * structural.PAHT_CF[2])))
+    return lined(max(kl.BEARING, math.sqrt(6.0 * moment / (width_mm * structural.PAHT_CF[2]))))

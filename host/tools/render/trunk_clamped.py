@@ -40,7 +40,7 @@ from tools.render import trunk_bused as tb  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
 from tools.render import trunk_plates as tp, trunk_room as tm  # noqa: E402
-from tools.render import trunk_yokes as ty  # noqa: E402
+from tools.render import trunk_yokes as ty, windowed  # noqa: E402
 
 #: The cross: its block's half side, its pitch pin's radius and reach either side - through the pelvis's plates -,
 #: m; its roll journals through the chest's yokes' stacks, theirs (`trunk_yokes`).
@@ -199,8 +199,8 @@ def _stood():
         far = ball[0] + tr.COLLAR_X + PIN_PAST_M
         return {**tm.parts(), 'pins': m.cylinder_x(tr.PIN_R[0], -far, far, em.CARBON, at=(ball[1], ball[2]))}
     out = {'web': hf.prism(hf.box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
-            'yoke': (side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
-                     + _bar(csg_flat.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
+            'yoke': windowed.opened('trunk yoke', side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
+                                    + _bar(csg_flat.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
 

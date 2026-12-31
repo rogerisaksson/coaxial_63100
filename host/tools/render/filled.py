@@ -25,16 +25,21 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import knee_topo as kt  # noqa: E402
+from tools.render import knee_loads as kl, knee_topo as kt  # noqa: E402
 from tools.render import topo, topo_solve  # noqa: E402
 
 #: A line's width as the nozzle lays it, mm; the lines round every face tried, the fewest first, and all solid; the core's fill inside them,
 #: and what it is counted as, a share of the solid's modulus.
-LINE_MM, SOLID, CORE, NOTHING = 0.42, 0, 0.15, 4e-3
-LINES = (3, 6, 8, 10, 12, 16, 20, 24, SOLID)
+LINE_MM, SOLID, CORE, NOTHING = kl.LINE, 0, 0.15, 4e-3
+LINES = (3, 5, 6, 8, 10, 12, 14, 17, SOLID)
 #: How many times over `structural.MARGIN` a filling carries its loads to be chosen: a tenth over, for the robot weighs more as its
 #: prints are filled and its loads go with its weight.
 ENOUGH = 1.1
+#: How much of what a print bears all solid its lines must bear where that is less than ENOUGH: what more of them would bear is not there to be had.
+NEARLY = 0.97
+#: The voxels a print is read on, mm, or how many at the most: held against bars and shafts whose stress is known, voxels a tenth of a bar's width
+#: read 3 to 20 % under it, never over; a coarser grid read the multi-clamp x0.94 where this reads x0.69.
+VOXEL_MM, CELLS = 2.4, 200000
 #: How many cells a voxel's side is parted in to tell how much of it is lines; the least share of a voxel its stress is read as lines' in.
 FINE, TRACE = 3, 0.3
 #: Where the build's rows are kept, a build a file.
@@ -87,30 +92,32 @@ def breaks(margin):
     return margin * structural.MARGIN * (1.0 - lost) * min(along / allow, across / (kt.ACROSS_SHARE * allow))
 
 
-def cases(name):
-    """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it, a trunk's yoke by its own sketch."""
+def cases(name, voxel=None, cells=None):
+    """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it, a trunk's yoke by its own sketch; on voxels of
+    `voxel` mm where its sketch lays them, on `cells` of them at the most where its region does, else as either tells."""
     import importlib
     from tools.render import fe_prints
     if name in fe_prints.CASES:
         module, called = fe_prints.CASES[name]
-        return 'case', [importlib.import_module('tools.render.' + module).cases(topo.PLACES[0])[called]]
+        return 'case', [importlib.import_module('tools.render.' + module).one(called, voxel=voxel)]
     if name == 'trunk yoke':
         from tools.render import trunk_shaped
-        return 'case', [trunk_shaped.cases()['yoke']]
-    got = fe_prints.case(name)
+        return 'case', [trunk_shaped.one('yoke', voxel=voxel)]
+    got = fe_prints.case(name, cells or fe_prints.CELLS)
     return got['loads'], got['case'] or []
 
 
 def read(name, lines=LINES):
     """(what its loads rest on, {lines: (their margin, g)}): the least over the print's cases; {} where no load is laid on it."""
-    rests, some = cases(name)
+    rests, some = cases(name, VOXEL_MM, CELLS)
     each = [held(c, lines) for c in some]
     return rests, {n: (min(e[n][0] for e in each), each[0][n][1]) for n in lines} if each else {}
 
 
 def chosen(got, enough=ENOUGH):
-    """{'lines', 'fill', 'margin', 'solid'}: of a print's walls (`read`'s) the fewest lines that carry its loads `enough` times over, else all
-    solid; what it carries so, at how many times the worst load measured it breaks, and what it carries solid."""
+    """{'lines', 'fill', 'margin', 'solid'}: of a print's walls (`read`'s) the fewest lines that carry its loads `enough` times over, or NEARLY
+    what it carries solid where that is less, else all solid; what it carries so, at how many times the worst load measured it breaks, and what it carries solid."""
+    enough = min(enough, NEARLY * got[SOLID][0])
     lines = min((n for n in got if n != SOLID and got[n][0] >= enough), default=SOLID)
     return {'lines': lines, 'fill': 1.0 if lines == SOLID else CORE, 'margin': round(got[lines][0], 2), 'breaks': round(breaks(got[lines][0]), 1),
             'solid': round(got[SOLID][0], 2)}

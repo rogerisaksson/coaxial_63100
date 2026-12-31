@@ -22,6 +22,21 @@ from tools.render import mounting as m  # noqa: E402
 BED = (70, 74, 84)
 #: The bed's drawn rim past the piece on it and its thickness, m; a view, px.
 RIM_M, BED_M, TILE_PX = 0.015, 0.003, 700
+#: How far the view of it apart pulls each part along the way it goes on, m.
+APART_M = 0.05
+
+
+def pulled(still, turning):
+    """[(tri, colour)] of both sides drawn apart, each part pulled the way it goes on: known(form: how far, shares of
+    APART_M)."""
+    parts = still['knee drive'] + turning['output ring']
+    parts += [t for k in kc.PIECES[0] + ('thigh tube',) for t in kc.moved(still[k], x=-APART_M)]   # off the motor
+    parts += kc.moved(still.get('board cover', []), x=-2.0 * APART_M)                  # off the board behind it
+    parts += kc.moved(still.get('board lid', []), x=-2.6 * APART_M)                    # its lid off it
+    parts += [t for k in kc.PIECES[1] + ('shank tube',) for t in kc.moved(turning[k], x=APART_M)]  # off the output
+    parts += kc.moved(turning['pitch drive'], x=-1.8 * APART_M)          # out through the cage's open top
+    parts += [t for k in ('collar', 'collar screws') for t in kc.moved(turning[k], x=-2.8 * APART_M)]
+    return parts + kc.moved(turning['roll drive'], x=-3.8 * APART_M)
 
 
 def printed(piece, ahead=0.0):
@@ -71,7 +86,8 @@ def main(argv=None):
     centre, half = m.framed(parts)
     views.append(('bent to its stop %.0f deg (travel %.0f)' % (limit, drives.TRAVEL['knee'][1]),
                   m.draw(parts + cables, yaw=-70.0, pitch=18.0, px=px, half=half, centre=centre)))
-    parts, _c, _s, _t = kc.bodies(True, ahead=lead)
+    _p, _c, still, turning = kc.bodies(ahead=lead)
+    parts = pulled(still, turning)
     centre, half = m.framed(parts)
     views.append(('apart: the pitch drive in through the cage, the roll drive in on its collar, screwed on',
                   m.draw(parts, yaw=60.0, pitch=22.0, px=px, half=half, centre=centre)))

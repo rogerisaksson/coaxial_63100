@@ -110,11 +110,16 @@ def _lever(name, h, share, place=topo.PLACES[0]):
     return topo.case('trunk ' + name, room, kept, hub <= 1e3 * lay['ring'] + ROUND_MM, loads, h, share, extruded=True)
 
 
+def one(name, place=topo.PLACES[0], voxel=None):
+    """The case of the one print `name`, as `cases` holds it - or on voxels of `voxel` mm -: no other is drawn or filled for it."""
+    h, share = voxel or SHAPED[name][0], SHAPED[name][1]
+    return dict({'yoke': _yoke, 'lever': _lever}[name](name, h, share, place), stands=_room(name, h, place)[1:3])
+
+
 def cases(place=topo.PLACES[0]):
     """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
     laid at `place` (`topo.PLACES`), and where that stands in the drawing (`stands`: its turn, its low corner mm)."""
-    made = {'yoke': _yoke, 'lever': _lever}
-    return {name: dict(made[name](name, h, share, place), stands=_room(name, h, place)[1:3]) for name, (h, share) in SHAPED.items()}
+    return {name: one(name, place) for name in SHAPED}
 
 
 def shaped(name, log=None) -> dict[str, Any]:

@@ -13,6 +13,8 @@ A factorised matrix fills: the knee's spigot held 4.3 GB at 2 mm and 9.9 at 1.5,
 step can solve is refused, told: a mesh that is no one sound body, held (`mesh_checked.bricks`, before anything is laid), a freedom nothing stiffens -
 Jacobi's step divides by it -, a load that is no number or that pulls at nothing, an answer STEPS_MOST steps did not reach, which was read as one.
 """
+from typing import Any
+
 from machine.errors import MachineError
 from tools.dev import background
 
@@ -20,22 +22,27 @@ from tools.dev import background
 FE_GPU = 'COAXIAL_FE_GPU'
 #: The most steps a load case's conjugate gradients take.
 STEPS_MOST = 8000
+#: What may be left of a load, a share of it; how much nearer than that the card's steps go before what is left is told anew; how often they look, steps.
+GOAL, NEARER, LOOK = 1e-4, 0.9, 10
+#: The card's memory a run of loads may fill, GB, and of what others leave free on it, a share; how many arrays of a number a voxel's freedom it
+#: holds at once.
+BATCH_GB, SPARED, WORK = 3.0, 0.5, 4.0
 #: What is told where they do not reach the answer.
 UNREACHED = 'refused: the finite elements reached no answer in %d steps: a part of the piece that nothing holds?'
 
 
-def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
+def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=GOAL):
     """[displacements] of the load cases by conjugate gradients."""
     background.capped()
     import numpy as np
-    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse import coo_matrix
     from tools.render import mesh_checked
     held = np.ones(basis.N, bool)
     held[free] = False
     mesh_checked.bricks(basis.mesh.p.T, basis.mesh.t.T, held[basis.nodal_dofs].T, 'this piece')
     card = _card()
     if card is not None:                                 # on the card, no matrix laid (`FE_GPU`, `_on_card`)
-        return _on_card(card, basis, k0, young, loads, free, starts, also=also)
+        return _on_card(card, basis, k0, young, loads, free, starts, also=also, share=goal)
     ed = basis.element_dofs.astype(np.int32)
     n = ed.shape[1]
     rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
@@ -47,7 +54,7 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
     del rows, cols, each
     held = stiff.diagonal()
     _solvable(np.count_nonzero(~(held > 0.0)), [f[free] for f in loads])
-    solve = _factored(stiff) if thin else _stepped(stiff, diags(1.0 / held))
+    solve = _factored(stiff) if thin else _stepped(stiff, _smooth(basis, [(k0, young), *(also or ())], free, held), goal)
     out = []
     for k, f in enumerate(loads):
         starts[k] = solve(f[free], starts[k])
@@ -57,12 +64,29 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
     return out
 
 
-def _stepped(stiff, pre):
+def _smooth(basis, mats, free, held) -> Any:
+    """What the processor's steps go by: each freedom's own stiffness, `held`, with the piece's large moves solved outright (`topo_coarse`)."""
+    import numpy as np
+    from scipy.sparse.linalg import LinearOperator
+    from tools.render import topo_coarse
+    keep, inverse = np.zeros((basis.N, 1), bool), np.zeros((basis.N, 1))
+    keep[free], inverse[free, 0] = True, 1.0 / held
+    smooth = topo_coarse.laid(np, np.add.at, basis, mats, keep, inverse)
+
+    def by(r):
+        whole = np.zeros((basis.N, 1))
+        whole[free, 0] = np.ravel(r)
+        return smooth(whole)[free, 0]
+    operator: Any = LinearOperator
+    return operator((len(free), len(free)), matvec=by, dtype=float)
+
+
+def _stepped(stiff, pre, goal):
     """(a load, where to begin) -> its answer on `stiff` by conjugate gradients, `pre` Jacobi's."""
     from scipy.sparse.linalg import cg
 
     def solve(f, x0):
-        x, left = cg(stiff, f, x0=x0, rtol=1e-4, maxiter=STEPS_MOST, M=pre)
+        x, left = cg(stiff, f, x0=x0, rtol=goal, maxiter=STEPS_MOST, M=pre)
         if left:
             raise MachineError(UNREACHED % STEPS_MOST)
         return x
@@ -89,64 +113,81 @@ def _solvable(loose, loads):
         raise MachineError('refused: the loads %s pull at nothing that can move: a patch with no voxel left? The piece would read as holding for ever' % idle)
 
 
-def _on_card(card, basis, k0, young, loads, free, starts, *, also):
+def _on_card(card, basis, k0, young, loads, free, starts, *, also, share):
     """`moved` on the card with no stiffness matrix laid: every voxel is the same cube, so K u is each element's
     corners gathered, its 24 x 24 stiffness times its modulus applied, and scattered back - a few arrays the size
-    of the mesh, where the matrix took gigabytes. Conjugate gradients, Jacobi's diagonal, the processor's tolerance."""
+    of the mesh, where the matrix took gigabytes. Conjugate gradients, Jacobi's diagonal with the piece's
+    large moves solved outright (`topo_coarse`), as many loads in the same steps as BATCH_GB holds. In numbers half as long a step took half
+    the time, and there were five times as many: their noise is what the large moves are made of."""
     import numpy as np
     cp, _csp, _spl = card
     import cupyx
-    ed = cp.asarray(basis.element_dofs.astype(np.int64))
-    flat, size = ed.ravel(), basis.N
-    mats = [(cp.asarray(k0), cp.asarray(young))] + [(cp.asarray(more), cp.asarray(mod)) for more, mod in also or ()]
-    keep = cp.zeros(size, dtype=bool)
-    keep[cp.asarray(free)] = True
+    from tools.render import topo_coarse
+    ed, size, at = cp.asarray(basis.element_dofs.astype(np.int64)), basis.N, cp.asarray(free)
+    keep = cp.zeros((size, 1), dtype=bool)
+    keep[at] = True
+    mats = [(cp.asarray(local), cp.asarray(modulus)) for local, modulus in [(k0, young), *(also or ())]]
 
-    def stiff(u):
-        got = cp.zeros(size)
-        part = u[ed]
+    def stiff(u):                                        # K u of a run of loads (freedoms, loads)
+        got, part = cp.zeros(u.shape), u[ed]
         for local, modulus in mats:
-            cupyx.scatter_add(got, flat, ((local @ part) * modulus).ravel())
+            cupyx.scatter_add(got, ed, cp.tensordot(local, part, 1) * modulus[None, :, None])
         return got * keep
     diagonal = cp.zeros(size)
     for local, modulus in mats:
-        cupyx.scatter_add(diagonal, flat, (cp.diag(local)[:, None] * modulus).ravel())
-    _solvable(int(cp.count_nonzero(keep & ~(diagonal > 0.0))), [f[free] for f in loads])
-    inverse = cp.where(keep, 1.0 / cp.where(diagonal > 0.0, diagonal, 1.0), 0.0)
-    out = []
-    for k, f in enumerate(loads):
-        b = cp.zeros(size)
-        b[cp.asarray(free)] = cp.asarray(f[free])
-        x = cp.zeros(size)
-        if starts[k] is not None:
-            x[cp.asarray(free)] = cp.asarray(starts[k])
-        r = b - stiff(x)
-        z = inverse * r
-        p, rz, goal = z.copy(), float(r @ z), 1e-4 * float(cp.linalg.norm(b))
-        for _step in range(STEPS_MOST):
-            left = float(cp.linalg.norm(r))
-            if left <= goal:
-                break
-            if not left < np.inf:
+        cupyx.scatter_add(diagonal, ed, cp.diag(local)[:, None] * modulus)
+    _solvable(int(cp.count_nonzero(keep[:, 0] & ~(diagonal > 0.0))), [f[free] for f in loads])
+    inverse = cp.where(keep[:, 0], 1.0 / cp.where(diagonal > 0.0, diagonal, 1.0), 0.0)[:, None]
+    smooth, out = topo_coarse.laid(cp, cupyx.scatter_add, basis, mats, keep, inverse), []
+    many = max(1, int(min(BATCH_GB * 1e9, SPARED * cp.cuda.Device().mem_info[0]) / (WORK * 8.0 * ed.size)))
+    for first in range(0, len(loads), many):
+        run = range(first, min(first + many, len(loads)))
+        b, x = cp.zeros((size, len(run))), cp.zeros((size, len(run)))
+        for j, k in enumerate(run):
+            b[at, j] = cp.asarray(loads[k][free])
+            if starts[k] is not None:
+                x[at, j] = cp.asarray(starts[k])
+        goal, left = share * cp.linalg.norm(b, axis=0), STEPS_MOST
+        while left > 0:                                  # the steps' own count of what is left, held against K x itself
+            r = b - stiff(x)
+            if not bool(cp.isfinite(cp.linalg.norm(r, axis=0)).all()):
                 raise MachineError('refused: the steps lost their numbers: a singular mesh, or a load without end')
-            q = stiff(p)
-            pq = float(p @ q)
-            if not pq > 0.0:
-                raise MachineError('refused: non-positive curvature in conjugate gradient: singular mesh')
-            step = rz / pq
-            x += step * p
-            r -= step * q
-            z = inverse * r
-            rz, last = float(r @ z), rz
-            if not last > 0.0:
+            if bool((cp.linalg.norm(r, axis=0) <= goal).all()):
                 break
-            p = z + (rz / last) * p
+            more, took = _stepped_on(cp, stiff, smooth, r, NEARER * goal, left)
+            x, left = x + more, left - took
         else:
             raise MachineError(UNREACHED % STEPS_MOST)
-        u = cp.asnumpy(x)
-        starts[k] = u[free]
-        out.append(u)
+        for j, k in enumerate(run):
+            u = cp.asnumpy(x[:, j])
+            starts[k] = u[free]
+            out.append(u)
     return out
+
+
+def _stepped_on(cp, stiff, smooth, r, goal, most):
+    """(x, the steps it took): the conjugate gradients' answer to the loads `r` (freedoms, loads), each till what is left of it is under its
+    `goal`, looked at every LOOK steps, `most` of them at the most."""
+    x, z = cp.zeros_like(r), smooth(r)
+    p, rz, live, took = z.copy(), (r * z).sum(axis=0), cp.linalg.norm(r, axis=0) > goal, 0
+    bent = cp.zeros_like(live)
+    over = lambda up, low: cp.where((up > 0.0) & (low > 0.0), up / cp.where(low > 0.0, low, 1.0), 0.0)
+    while took < most and bool(live.any()):
+        for _step in range(LOOK):
+            q = stiff(p)
+            pq = (p * q).sum(axis=0)
+            bent |= live & (rz > 0.0) & ~(pq > 0.0)
+            step = live * over(rz, pq)
+            x += step * p
+            r = r - step * q
+            z = smooth(r)
+            rz, last = (r * z).sum(axis=0), rz
+            p = z + live * over(rz, last) * p
+        if bool(bent.any()):
+            raise MachineError('refused: non-positive curvature in conjugate gradient: singular mesh')
+        took += LOOK
+        live = cp.linalg.norm(r, axis=0) > goal
+    return x, took
 
 
 def _card():

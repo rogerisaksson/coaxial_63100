@@ -29,7 +29,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
-from tools.render import lattice, topo, topo_solve  # noqa: E402
+from tools.render import knee_loads as kl, lattice, topo, topo_solve  # noqa: E402
 
 #: The ways a wall runs across the bed, deg from the room's first axis; the rounds `sized` takes at the most, how
 #: little its shares move when it ends, how far a round moves a share toward what it is asked (a full step
@@ -37,7 +37,7 @@ from tools.render import lattice, topo, topo_solve  # noqa: E402
 WAYS, ROUNDS, STILL, STEP, LEAST = (0.0, 45.0, 90.0, 135.0), 60, 0.02, 0.6, 1e-3
 #: A way's lines apart, walls; the nozzle's line, mm: a rib is whole lines thick; how many lines the
 #: sparsest ribs stand for - a way asked less than a line of every SPARSEST-th line draws none.
-PITCH, LINE, SPARSEST = 6.0, 0.42, 8
+PITCH, LINE, SPARSEST = 6.0, kl.LINE, 8
 #: The share of itself at which a side's column is drawn solid; how often a drawing is raised and read again.
 SOLID, FITS = 0.5, 8
 
