@@ -13,9 +13,10 @@ from rich.text import Text
 
 from machine.aircraft import CRAFTS
 
-#: Progressive turntable angles: 15 coarse angles appear first, upgraded to 90 (4 deg/step, 6 s/rev).
+#: A turn's angles as they are baked, stage by stage, each of the last's reused: one is a picture at once, 15 turn, 90 roll (4 deg a step, 6 s a turn).
 N_COARSE: int = 15
 N_FRAMES: int = 90
+STAGES: tuple[int, ...] = (1, 5, N_COARSE, 45, N_FRAMES)
 SPIN_PERIOD_S: float = 6.0
 SPIN_HZ: float = N_FRAMES / SPIN_PERIOD_S
 _MAX_CACHE: int = 24
@@ -250,8 +251,8 @@ def _bake(key: tuple[str, int, int], steps: int = N_FRAMES,
     stride = (steps // len(seed)) if (seed and steps % len(seed) == 0) else 0
     frames: list[tuple[Text, ...]] = []
     for i in range(steps):
-        if stop_check and _STOP.is_set():
-            return None
+        if stop_check and (_STOP.is_set() or (steps > N_COARSE and any(asked not in CACHE for asked in _QUEUE))):
+            return None                                  # a page that has no picture yet goes before this one's finer turn
         if stride and i % stride == 0 and seed is not None:
             frames.append(seed[i // stride])
         else:
@@ -266,8 +267,20 @@ def _store(key: tuple[str, int, int], baked: tuple[tuple[Text, ...], ...]) -> No
         CACHE[key] = baked
 
 
+def _staged(key: tuple[str, int, int]) -> bool:
+    """`key` baked one of its STAGES on: whether there are more yet."""
+    had = CACHE.get(key)
+    steps = next((n for n in STAGES if had is None or n > len(had)), None)
+    if steps is None:
+        return False
+    baked = _bake(key, steps=steps, seed=had, stop_check=True)
+    if baked is not None:
+        _store(key, baked)
+    return steps < N_FRAMES or baked is None
+
+
 def _worker_loop() -> None:
-    """Single serialized daemon baker: instant 15-angle pass 1, then silky 90-angle pass 2."""
+    """The one baker: a stage of the page asked for last, then of the next in line, so that none waits for another's whole turn."""
     while True:
         with _WAKE:
             while not _QUEUE and not _STOP.is_set():
@@ -277,21 +290,17 @@ def _worker_loop() -> None:
                 _QUEUE.clear()
                 return
             key = _QUEUE.pop(0)
+        more = False
         try:
-            existing = CACHE.get(key)
-            coarse = _bake(key, steps=N_COARSE, stop_check=True) if existing is None else None
-            if coarse is not None:
-                _store(key, coarse)
-                existing = coarse
-            wants = existing is not None and len(existing) < N_FRAMES and not _STOP.is_set()
-            fine = _bake(key, steps=N_FRAMES, seed=existing, stop_check=True) if wants else None
-            if fine is not None:
-                _store(key, fine)
+            more = _staged(key)
         except (OSError, RuntimeError, ValueError):
             pass
         finally:
             with _LOCK:
-                _PENDING.discard(key)
+                if more and not _STOP.is_set():
+                    _QUEUE.append(key)
+                else:
+                    _PENDING.discard(key)
 
 
 def _ensure_worker() -> None:
