@@ -34,6 +34,10 @@ SCOOPED_M = 0.039
 TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The pitches the 700 class helicopter's blades' strips are laid at, rad: a hover's, its head's and its tail's; the heliquad's.
 HEAD_700_RAD, TAIL_700_RAD, FOUR_RAD = math.radians(3.0), math.radians(6.0), math.radians(2.5)
+#: Laid by ear and by a 700 filmed in its stunts (youtube.com/shorts/igguL-NB6Q0): how much louder than Pegg's law of full sized ones a small helicopter's blades
+#: hiss, dB; what of its blades' thickness its tail is heard by, a share: the 700's goes round six times a turn of its head, its tips at 225 m/s, and cracks
+#: where the filmed one's, that goes round some five times, whines.
+HISSES_DB, TAIL_HEARD = -2.0, 0.5
 #: How far under the top of the 550's canopy its boom is, m; how often its blade flaps a turn, a hingeless head's as the 700's, and its weight, kg, as
 #: such are sold.
 BOOM_LOWER_M, FLAPS, BLADE_550_KG = 0.06, 1.14, 0.110
@@ -98,7 +102,7 @@ def propeller(diameter_m, pitch_m):
 def rotor(radius_m, chord_m, pitch_rad):
     """(a collective-pitch rotor's strips, its `Part`)."""
     return (acoustics.strips(aero.rotor_stations(2.0 * radius_m, pitch_rad, chord_m), radius_m, chord_m),
-            Part(2.0 * chord_m * radius_m, chord_m, math.pi * radius_m * radius_m, radius_m, acoustics.STROUHAL_ROTOR))
+            Part(2.0 * chord_m * radius_m, chord_m, math.pi * radius_m * radius_m, radius_m, acoustics.STROUHAL_ROTOR, louder_db=HISSES_DB))
 
 
 def yields(reach_m, twists, chord_m):
@@ -191,7 +195,7 @@ def _swashed(kind, heli, shape, torqued):
                       behind=(shape.boom_under, (shape.boom_half * shape.canopy_gap / (shape.boom_under * shape.canopy_half)) ** 2), uneven=UNEVEN,
                       forks=forks(heli.GOV_RAD_S / heli.MAIN_GEAR / math.tau, head, (shape.flaps, shape.blade_kg), heli.rotor_drag(1.0, 0.0, 0.0, heli.GOV_RAD_S)),
                       loose=loose.head(heli.MASS_KG, heli.GRAVITY)),
-            sound.Hub(2, shape.tail_at, (UP, AHEAD, ACROSS), heli.TAIL_R, *small, passed=(0.0, 1.0),
+            sound.Hub(2, shape.tail_at, (UP, AHEAD, ACROSS), heli.TAIL_R, *small[:-1], tuple(TAIL_HEARD * m3 for m3 in small[-1]), passed=(0.0, 1.0),
                       colour=acoustics.ROTOR_COLOUR, loose=loose.tail(shape.belt, heli, shape.boom)))
 
     def works(seen):

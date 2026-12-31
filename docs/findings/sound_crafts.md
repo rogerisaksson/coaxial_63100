@@ -124,14 +124,19 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   screw bounces in the canopy. How loose is each flight's own, 0.3 to 1.2 of what is
   told; the tests' luck stands. How loud is assumed: sensed as the head comes up and
   runs down, lost in flight.
-- The tail's belt is reckoned. Held at 150 N, 19.7 g a metre and free over 0.92 m, a
-  strand swings at 48 Hz; 1.6 N m on the tail's 5.3 mm wheel takes all of the slack
-  one's pull. In a flight of 170 s that keeps 138 N or more for 95 % of the time and
-  hangs 0.1 to 0.4 mm. At the tail's hardest, 1.3 to 1.9 N m, it hangs loose for a
-  moment while the boom goes round at 10 to 14 g: five times it was thrown further
-  than its room, 7 mm out to the boom's wall or 18 in to the other strand's teeth. The
-  roller's springs are taken for too slow for that.
-- Out of any hurry it touches as the tail turns as often as it swings, at 475 rpm of
+- A 700 filmed in its stunts (youtube.com/shorts/igguL-NB6Q0) rattles less than ours did.
+  Neither the grips' clicks nor the belt were heard there, thirty times as loud nor at all:
+  the tail was, a tenth to more than half of the whole. Six turns to one of the head, its
+  tips at 225 m/s, its blades' thickness is a crack each; the filmed one's five whine. By
+  ear and by that film half of it is heard now, a small blade's hiss is 2 dB under Pegg's
+  and the tips' grinding on the runway 3 dB less: by third octaves 3.0 to 3.3 dB off the
+  film, for 3.6 to 3.8.
+- The tail's belt is reckoned. Held at 200 N, 19.7 g a metre and free over 0.92 m, a
+  strand swings at 55 Hz; 2.1 N m on the tail's 5.3 mm wheel takes all of the slack
+  one's pull. In a show that keeps 185 N or more for 95 % of the time and hangs 0.1 to
+  0.3 mm. Held at 150 N it was slack at 1.6 N m, and the tail's hardest is 1.3 to 1.9: a
+  tenth of its pull was left, and the belt skips from that.
+- Out of any hurry it touches as the tail turns as often as it swings, at 550 rpm of
   the head, on the way up and on the way down. A lead in the canopy does at 1 320.
 - What it strikes rings: the boom's second bend at 0.98 kHz and its round gone oval at
   1.6. A cable filmed in a bicycle's carbon frame has its knocks at 1 to 2 kHz, each

@@ -28,7 +28,7 @@ static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
    half the time and scrapes as loud from 3 to 8 kHz, 12 dB less at 10. */
 #define SD_GRINDS_M 0.006
 #define SD_SPARKS   6000.0
-#define SD_GRINDS   0.11
+#define SD_GRINDS   0.08
 #define SD_MOWS     0.15
 #define SD_LIES_ON  0.55
 static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};

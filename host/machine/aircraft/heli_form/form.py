@@ -240,9 +240,9 @@ GEARS = Gears(ring=57, stages=((21, 18), (27, 15)), planets=3)
 MAIN_GEAR = math.prod(1.0 + GEARS.ring / sun for sun, _planet in GEARS.stages)
 SWASH = Swash(r=0.034, y=0.253, half=0.010, ball=0.042, star=(0.0265, 0.014))
 SERVO, SERVOS = Servo(up=0.040, wide=0.020, deep=0.038), Star(back=0.0145, foot=0.165, horn=0.0555, bearings=(0.0, 120.0, 240.0))
-#: The tail's belt, a size the class's own is sold in (HTD, 3 mm), its slack strand held taut by a sprung roller, and the pulley on the mast, as round as its
-#: teeth make it; how many turns the tail rotor makes one of the head's.
-BELT = Belt(pitch=0.003, teeth=687, wide=0.009, pulleys=(66, 11), taut=150.0)
+#: The tail's belt, a size the class's own is sold in (HTD, 3 mm), its slack strand held taut by a sprung roller - slack at 2.1 N m on the tail,
+#: where a show asks 1.4: at 150 N a tenth of its pull was left there, and it skips from that -, and the pulley on the mast, as round as its teeth make it; how many turns the tail rotor makes one of the head's.
+BELT = Belt(pitch=0.003, teeth=687, wide=0.009, pulleys=(66, 11), taut=200.0)
 PULLEY, TAIL_BELT = Round(r=BELT.pitch * BELT.pulleys[0] / math.tau, foot=0.1450, top=0.1558), BELT.pulleys[0] / BELT.pulleys[1]
 #: The boom, its two clamps' z from and to, half their height; its end stands where the belt's length has the tail.
 BOOM = Boom(root=-0.060, end=-0.9370, r=0.020, wall=0.001, y=0.151, slope=0.0262)

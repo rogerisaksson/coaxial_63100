@@ -52,7 +52,7 @@ SLACK = -1.0
 #: The mast's bore's radius, mm: its blades bend it by 200 N m twice a turn (`airframe.BENDS_NM`), 660 MPa where a shaft of 12 mm bored 6 would bear 1 260. What
 #: the two springs weigh, kg: each five coils of WIRE mm steel, cold drawn, 2 000 MPa so thin at the least (EN 10270-1, SM), a spring's shear
 #: 0.56 of that at the most as it stands (EN 13906-1), Pa; what Wahl's factor has of the shear itself, over the coil's index.
-MAST_BORE, SPRINGS_KG, WIRE, WIRE_PA, WAHL = 4.0, 0.0004, 0.7, 0.56 * 2.0e9, 0.615
+MAST_BORE, SPRINGS_KG, WIRE, WIRE_PA, WAHL = 4.0, 0.0005, 0.8, 0.56 * 2.0e9, 0.615
 
 
 def turned():
