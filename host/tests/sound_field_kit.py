@@ -145,8 +145,8 @@ def test_a_sound_stands_under_a_low_belly(r):
 
 
 def test_the_wind_is_heard(r):
-    """A wind at an ear is as loud as was measured there, by its speed's power, more in the head's lee; one's own way's by as much less as a basket
-    takes."""
+    """A wind at an ear is as loud as was measured there, by its speed's power, more in the head's lee; one's own way's by as much more as
+    it is let have."""
     def blown(x, z, ear=lambda _t: EAR):
         return _heard(_field(), _still(0.0, 50.0, 400.0), 24.0, about=(0.0, 0.0, 0.0, x, z, 0.0, 0.0, 0.0), ear=ear, bursts=acoustics.BURSTS)
     # a man has a wind by a root of it: to have so much there is to blow that much' square
@@ -159,7 +159,7 @@ def test_the_wind_is_heard(r):
     lee = bench.level_db(aside[:, 1]) - bench.level_db(aside[:, 0])
     r.check('... 8 dB more in the head\'s lee', abs(lee - 7.6) < 2.0, '%+.1f dB' % lee)
     less = loud - bench.level_db(rides[:, 0])
-    r.check("... its own way's by a basket's less", abs(less - acoustics.BASKET_DB) < 2.0, '%.1f dB' % less)
+    r.check("... its own way's by so much more", abs(less + acoustics.RIDES_DB) < 2.0, '%.1f dB' % -less)
 
 
 def test_the_trees_sough(r):

@@ -109,9 +109,9 @@ BURSTS, STRAYS = math.sqrt(0.25 * math.log(2.0)) / 3.0, math.sqrt(0.5 * math.sqr
 NEEDLE_M, NEEDLES_W, NEEDLES_BY, NEEDLES_NARROW, NEEDLES_M2, NEEDLES_COLOUR = 1.0e-3, 3.5e-13, 3.0, 15.0, 2.0, (1.07, 1.58, 1.84, 3.61)
 #: The wind past an ear that faces it: 92 dB at 21 miles an hour, as loud to 150 Hz there and 32 dB down at 2 400; by its speed to a power - a cyclist's
 #: ear in a wind tunnel, 84.9 dB at 10 miles an hour and 120.3 at 60, 8 dB over the one that faces it where it stands in the head's lee (Seidman et al.,
-#: Otolaryngol Head Neck Surg 157, 848). An ear that rides along sits in a basket in its fur, as a film's microphone does - at 18 m/s a bare one hears nothing
-#: else -; how many dB that takes of its own way's wind, assumed.
-EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, BASKET_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 8.0
+#: Otolaryngol Head Neck Surg 157, 848). An ear that rides along hears its own way: how many dB more of that wind than of
+#: the weather's it is let have, laid by ear - in a film's microphone's basket, 8 less, it was 13 under a craft at 20 m/s and was asked for, bare it hears nothing else.
+EAR_DB, EAR_M_S, EAR_BY, EAR_HZ, EAR_COLOUR, RIDES_DB = 92.0, 9.4, 35.4 / (20.0 * math.log10(6.0)), 16.0, (1.0, 0.1, 1.0, 0.0), 6.0
 #: What foam over a listener's ears takes of a wind, dB, assumed: a bare ear in a breeze has more of that than of an aeroplane fifty metres off.
 CAP_DB = 20.0
 #: What a wall of boards gives back of a sound, a share, and over how many Hz it takes half; what a runway does.

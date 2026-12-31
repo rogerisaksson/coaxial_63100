@@ -56,7 +56,7 @@ def around(kind):
     own = airfield if kind in AT_HOME else grounds
     return sound.Outdoors((acoustics.WALL, acoustics.WALL_HZ), (acoustics.PAVED, acoustics.PAVED_HZ),
                           (acoustics.pa(acoustics.EAR_DB - acoustics.CAP_DB) / acoustics.EAR_M_S ** acoustics.EAR_BY, acoustics.EAR_BY, acoustics.EAR_HZ,
-                           acoustics.BASKET_DB / acoustics.TENFOLD_DB * math.log(10.0)),
+                           -acoustics.RIDES_DB / acoustics.TENFOLD_DB * math.log(10.0)),
                           BELLY[kind], acoustics.NEEDLES_COLOUR, acoustics.EAR_COLOUR, (_field(airfield), _field(own)))
 
 

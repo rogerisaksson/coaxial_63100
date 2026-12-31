@@ -140,8 +140,8 @@ class Field(NamedTuple):
 class Outdoors(NamedTuple):
 
     """The `fields` a craft is heard over, a state of it telling which, and what is alike on all: what a `wall` gives back, a share, and its pole's Hz,
-    what is `paved`; the `wind` at an ear - Pa at a metre a second, by its speed to a power, its Hz a metre a second, and what a basket takes of its
-    own way's, a logarithm -; its craft's `belly`: half as wide all round, how far under its middle, m; the leaves' colour and that wind's (SD_COLOUR)."""
+    what is `paved`; the `wind` at an ear - Pa at a metre a second, by its speed to a power, its Hz a metre a second, and how much less it is let
+    have of its own way's, a logarithm -; its craft's `belly`: half as wide all round, how far under its middle, m; the leaves' colour and that wind's (SD_COLOUR)."""
 
     wall: tuple
     paved: tuple

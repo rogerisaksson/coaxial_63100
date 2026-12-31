@@ -237,7 +237,8 @@ propeller. None of it was heard, nor any craft's skids.
   pad and 230 as it is thrown over just above it. On grass, a seventh.
 - An ear that faces a wind has 92 dB of it at 9.4 m/s, the most under 150 Hz and
   32 dB less four octaves up; the ear in the head's lee 8 dB more. Foam takes 20,
-  assumed; one that rides along has a film's microphone's basket, 8 more. The
+  assumed; one that rides along is let have 6 dB more of its own way's, laid by ear:
+  4 to 10 dB under a craft at 20 m/s, where a film's microphone's basket had it 13 to 22. The
   wind a man has swings by a root of the weather's, 2.5 s late.
 - The trees are cones: a spruce's needles, each a rod a millimetre thick that
   sheds at 0.2 of the wind over that, 1 kHz at 5 m/s. Their power is Fegeant's by

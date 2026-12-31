@@ -225,8 +225,8 @@
    side; the lanes its leaves have of the noise. What comes of it to an ear, a row each: the walls', the trees', the weather's wind's, that ear's own
    way's: how late at either ear, samples, how loud there. The ends kept of when what is heard had left; how many times the wind in the crowns is
    kept, every so many ends: 20 s of it. What is laid before them: a wall's share given back and its
-   pole's Hz, what is paved's; the wind at an ear, Pa at a metre a second, by its speed to a power, its Hz a metre a second, and what the basket
-   about one that rides along takes of its own way's, a logarithm; its craft's belly, half as wide all round and how far under its middle, m; the leaves' colour, and that wind's. */
+   pole's Hz, what is paved's; the wind at an ear, Pa at a metre a second, by its speed to a power, its Hz a metre a second, and how much less
+   one that rides along is let have of its own way's, a logarithm; its craft's belly, half as wide all round and how far under its middle, m; the leaves' colour, and that wind's. */
 #define SD_FIELDS 2U
 #define SD_BOXES  4U
 #define SD_OF_BOX 6U

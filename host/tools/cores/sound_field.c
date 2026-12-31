@@ -15,8 +15,8 @@
 /* A sound bends round a house, over it or beside it (Maekawa's screens): half shut off by so much of a way round, m, half a wave at 1.7 kHz. By how long
    its way through the house was, a craft was cut off as it came behind one. */
 #define SD_BENDS_M 0.1
-/* A wind at an ear falls off by a second pole over so many times its Hz: 32 dB down four octaves over that it was measured. In a basket it flutters at so
-   much of its Hz more slowly, a share: what is small in the air stays outside. */
+/* A wind at an ear falls off by a second pole over so many times its Hz: 32 dB down four octaves over that it was measured. One's own way's flutters at so
+   much of its Hz more slowly, a share: assumed, as in a film's microphone's basket. */
 #define SD_SOFT   2.5
 #define SD_SLOWER 0.5
 /* A man turns his back on a gust and leans out of a lull: the wind he has follows the weather's this late, s, and swings by a root of it about so much,
@@ -274,8 +274,8 @@ static void sd_at_ears(const sd_field_t *f, double x, double goes2, double less,
   row[3] = (float)(loud * (1.0 + (SD_LEE * fmax(0.0, lee))));
 }
 
-/** The air past the ear `ear`, end `end` of a block, each a row: the weather's, whatever that ear does, and its own way's, as much less as a basket about
-    it takes. Both come over it slowly: a view that swung back seven metres a second for one had the wind gone and come again. How fast that
+/** The air past the ear `ear`, end `end` of a block, each a row: the weather's, whatever that ear does, and its own way's, as much more as it is let
+    have (`wind`'s last). Both come over it slowly: a view that swung back seven metres a second for one had the wind gone and come again. How fast that
     flutters is told in the `state` heard. */
 static void sd_blown_past(sd_engine_t *e, uint32_t end, const double *ear, double *state)
 {
