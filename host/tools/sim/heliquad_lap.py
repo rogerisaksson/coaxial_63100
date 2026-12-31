@@ -41,9 +41,11 @@ class Asked(NamedTuple):
     more: float
 
 
-#: What the lap asks and what the ways at its ends do. The least pull is what a miss is steered back by: on 0.5 g over the crests the craft was 0.26 m off its line in still air, 0.46 in rough,
-#: and struck a gate in one air of 16; on 1.3 it is 0.22 off in 22 airs and strikes none, a lap 0.24 s longer.
-LAP, ENDS = Asked(4.6, 1.3, 0.95, 8.0, 60.0), Asked(4.4, 0.8, 0.90, 8.0, 60.0)
+#: What the lap asks and what the ways at its ends do. Let lean by no more than 8 rad/s and 60 rad/s^2 the craft took 10.7 s a lap, its drives with more to give; what a turn takes of the blades is
+#: reckoned with the pull (`limits`), so 12 and 150 cost it only what they take there, and a lap takes 9.9. The lap asks 1.08 of the blades' whole pitch where the figures ask 1.12 (`line.STICK`):
+#: the drives sink to 659 rad/s of 703 on it. The least pull is what a miss is steered back by: on 0.5 g over the crests the craft was 0.26 m off its line in still air, 0.46 in rough, and struck
+#: a gate in one air of 16.
+LAP, ENDS = Asked(4.9, 0.9, 1.08, 12.0, 150.0), Asked(4.9, 0.8, 1.0, 12.0, 150.0)
 #: The room its tips have in a gate's frame, and past what stands, m: with a quarter of a metre in the frame it struck a post in rough air, 0.14 m off its line. What is left of a gate's
 #: opening beside it as it goes through aslant: told by where its middle goes alone, a way into the lap took gate 2 at 65 deg and struck it in 41 airs of 41.
 GATE_M, ROOM_M, ASLANT_M = 0.35, 0.20, 0.15
@@ -54,7 +56,7 @@ BEGUN_S, NODES, STEPS_S, SHAKES, SEEDS = 11.5, 180, (0.045, 0.034, 0.024), (4, 1
 #: What share of the flight its rims may take to come up off the pad, one in so many.
 RISEN = 50
 #: How near a gate's frame a tip may come, of half its opening; the fastest a line turns the craft, rad/s, whatever its axis is asked: its nose turns with it.
-NEAR, TURNS = 0.85, 12.0
+NEAR, TURNS = 0.85, 15.0
 #: The nearest a rim may come to any gate's bar, m: the craft is 0.22 m off its line in the worst air. A line is looked along every LOOKED ticks, RIM points a disc, from OFF_S on.
 SPARES_M, LOOKED, RIM, OFF_S = 0.08, 5, 24, 0.6
 

@@ -135,10 +135,15 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
 
 ## Course
 
-- Two laps of the sixteen gates in 23.9 s from the pad to the stand, 10.7 s a
-  lap, 20 m/s and 4.6 g at the most: the quad's least-time lines told this
-  craft's limits and its reach (`tools/sim/heliquad_lap.py`). A gate leaves 0.13
-  to 0.45 m beside its discs.
+- Two laps of the sixteen gates in 21.5 s from the pad to the stand, 9.9 s a
+  lap, 21 m/s and 4.9 g at the most: the quad's least-time lines told this
+  craft's limits and its reach (`tools/sim/heliquad_lap.py`). A gate leaves 0.11
+  m or more beside its discs.
+- Let turn its axis by 8 rad/s and 60 rad/s^2 the craft took 23.9 s, its boards
+  on 76 of their 90 A for all but a twentieth of the way: what a turn takes of
+  the blades is reckoned with the pull, so a bound of its own beside that only
+  kept it back. On 12 and 150 they are on 87, the drives at 659 rad/s of 703 at
+  the least, and a 700 class helicopter takes 22.6 s.
 - Told only where its middle goes through a gate, the line of a craft 6 cm wider
   took one at 65 deg and struck it in 41 airs of 41. What goes through aslant
   sweeps its reach over the cosine: told 0.16 m and 0.08 beside two frames, 0.18
@@ -149,11 +154,11 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   seconds mend that: it is bent in over its whole length.
 - Flown as the helicopter's laps are, by rows of place and speed, it struck the
   first gate in rough air on 3.2 g. Told its line whole - place, frame, turning
-  and thrust - it is 0.08 m off it, 0.22 at the most, and struck nothing in 41
-  airs.
+  and thrust - it is 0.08 m off it, 0.26 at the most, and struck nothing in 40
+  rough airs.
 - A miss is steered back by the pull there is: over the crests on 0.5 g it was
-  0.26 m off in still air and struck in one air of 16. On 1.3 g there, and a
-  little less asked of its turning, a lap takes 0.24 s more.
+  0.26 m off in still air and struck in one air of 16. The line keeps 0.9 g
+  there.
 - A lap's nodes are closed in three steps, 58 ms to 24, and no rotor is held to
   a least pull, its blades pulling either way: closed at once and held as the
   quad's are, it came out at 15 s.
