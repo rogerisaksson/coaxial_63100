@@ -153,6 +153,11 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
                         course_mod=field, wind=wind, clock=clock, clear=GLASS, seat=SEAT)
 
 
+def ahead():
+    """The C its joints are moved by, built with its flight's (`tools.sim.warmed`)."""
+    linked.ahead()
+
+
 def warm(lit=None):
     """Warm helicopter frame, stopped blades, course track/gates, and GPU/cffi pipelines inside `Ahead.serve`."""
     from coaxial.graphics.gpu_motion import warm_craft

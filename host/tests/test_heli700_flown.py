@@ -7,6 +7,7 @@ equation of motion, and how fast its text has it turn over to the most its cycli
 """
 import math
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -193,7 +194,29 @@ def test_throttled_it_flies_on(r):
     budget_kit.throttled_it_flies_on(r)
 
 
-ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_long_tic_toc_in_rough_airs,
+#: How long that may take, every part built anew, s.
+COMPILES_S = 600.0
+#: What a process of its own prints that has compiled one craft's control system as the terminal's start does: how many of its parts are not done.
+COMPILED = """
+import sys
+from tools.sim import warmed
+steps = warmed.compiled(sys.argv[1])
+try:
+    while True:
+        next(steps)
+except StopIteration as end:
+    print('under way', end.value[2])
+"""
+
+
+def test_the_terminals_start_leaves_no_part_under_way(r):
+    """Every part of the craft's control system, its drawing's with them, is held once the terminal's start has compiled it: one met once and not again was under way for ever, and the terminal
+    said so and ended."""
+    said = subprocess.run((sys.executable, '-X', 'utf8', '-c', COMPILED, 'heli700'), capture_output=True, text=True, timeout=COMPILES_S, check=False)
+    r.check('no part is left under way', said.stdout.strip().endswith('under way 0'), (said.stdout + said.stderr)[-200:])
+
+
+ROSTER = [test_the_terminals_start_leaves_no_part_under_way, test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_long_tic_toc_in_rough_airs,
           test_the_laps_on_the_pages_board, test_its_rounds_are_begun_on_fresh_packs, test_throttled_it_flies_on, test_a_helicopter_that_strikes_clatters,
           test_its_head_goes_as_its_blades_do, test_its_figures_turn_no_faster_than_its_cyclic_gives, test_its_figures_are_weighed_against_what_it_has]
 

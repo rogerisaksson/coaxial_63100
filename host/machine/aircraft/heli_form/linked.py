@@ -157,3 +157,9 @@ def moved(controls, head=0.0, tail=0.0):
     told[0:4], told[4], told[5] = controls, head, tail
     pose(told, out)
     return at
+
+
+def ahead():
+    """The C the parts are moved by built and held now: moved once as a page is laid and not again, it was under way for ever, and the terminal would not start."""
+    told, out, pose, _at = _laid()
+    pose.wait(told, out)
