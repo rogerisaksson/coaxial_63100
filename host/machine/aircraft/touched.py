@@ -17,6 +17,8 @@ TOLD_S, STEP_S = 0.02, 0.002
 STEPS = round(TOLD_S / STEP_S)
 #: How much of its hold a wheel rubs with, a share: assumed.
 ROLLS = 0.01
+#: What goes slower than this stands, m/s: the simulator's own hold creeps by a millimetre a second under a craft at rest, and was heard to tick.
+STANDS_M_S = 0.01
 #: Nothing on the floor.
 NOTHING = (0.0, 0.0, 0.0, 0.0)
 
@@ -53,7 +55,7 @@ class Bore:
     def took(self, now, newton, on, gains=0.0):
         """The step made to `now` kept: the floor bears `newton`, `on` it ((shape, how fast it goes there), ...), as what it met there changed its fall by `gains`,
         m/s in the step."""
-        on = [(part, rub, v, math.hypot(u, w)) for part, (u, v, w) in on for rub in (self.rubs.get(part),) if rub is not None]
+        on = [(part, rub, v, slides * (slides > STANDS_M_S)) for part, (u, v, w) in on for rub, slides in ((self.rubs.get(part), math.hypot(u, w)),) if rub is not None]
         if not on:
             return
         was = self.kept[-1][1] if self.kept and now - self.kept[-1][0] < 1.5 * STEP_S else ()

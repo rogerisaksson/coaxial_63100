@@ -32,7 +32,7 @@ def test_what_bears_on_the_ground_is_told(r):
     sky, quad = _stood()
     weight = quad.MASS_KG * quad.GRAVITY
     watt, _slides, newton, fell = sky.state()['touched']
-    r.check('standing, it bears its weight and rubs nothing', abs(newton / weight - 1.0) < NEAR and watt < NEAR and fell < NEAR, '%.1f N of %.1f, %.2f W' % (newton, weight, watt))
+    r.check('standing, it bears its weight and rubs nothing', abs(newton / weight - 1.0) < NEAR and watt == 0.0 and fell < NEAR, '%.1f N of %.1f, %.2f W' % (newton, weight, watt))
     holds = float(sky.data.contact.friction[0][0])
     sky.data.qvel[0] = SLIDES_M_S
     sky.bore.clear()                                                   # no flight's speed leaps so: read anew from here

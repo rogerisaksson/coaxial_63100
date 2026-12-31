@@ -204,6 +204,9 @@ propeller. None of it was heard, nor any craft's skids.
   that is more than the ground bears there, that end hops and falls, 32 times a second,
   as loud as the wings themselves.
 - On grass a seventh of all of it.
+- A craft at rest creeps by 1 mm/s on the simulator's hold: told as a slide it ticked
+  twice a second, and a 700 crackled 43 times as its rotor ran up, 4 without. What goes
+  slower than 1 cm/s stands.
 
 ## What stands about it
 
