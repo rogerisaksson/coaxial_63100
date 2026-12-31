@@ -270,8 +270,8 @@ def is_built(sources, includes, name, extra=()):
         return False
 
 
-#: The compiler's warnings on each library this process built (`cached`), by its name: a core that drops them
-#: still leaves them here for setup to say.
+#: The compiler's warnings on each library this process built or found built (`cached`), by its name: a core that
+#: drops them still leaves them here for setup to say.
 WARNED: dict[str, list[str]] = {}
 
 
@@ -283,11 +283,13 @@ def cached(sources, includes, name, extra=()):
     lib = library_path(sources, includes, name, extra)
     if laid(lib) or not claimed(lib):
         used(lib)
-        return lib, said(lib)
+        WARNED[name] = said(lib)
+        return lib, WARNED[name]
     marker = lib + '.building'
     try:
         if shelf.taken(lib):
-            return lib, said(lib)
+            WARNED[name] = said(lib)
+            return lib, WARNED[name]
         cc = find_cc()
         if cc is None:
             raise RuntimeError('%s is C built on this host, and there is no C compiler here '

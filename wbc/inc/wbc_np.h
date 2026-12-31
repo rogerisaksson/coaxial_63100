@@ -164,12 +164,12 @@ static inline double npblock(const double *a, long n, long s)
   return res;
 }
 
-/** numpy's pairwise sum of n at stride s: a row over NP_BLOCK halved - its left half a multiple of eight -
+/** numpy's pairwise sum of n over NP_BLOCK at stride s: the row halved - its left half a multiple of eight -
     and the halves' sums added, left + right, down to rows of NP_BLOCK at most (npblock). numpy recurses;
     here the same halving is walked with a frame for each half begun on the left, which keeps that half's
     sum till its right one is summed. A half over NP_BLOCK is under half its row and eight more, so fewer
     halvings stand open at once than a long has bits. */
-static inline double npsum_s(const double *a, long n, long s)
+static inline double npsum_halved(const double *a, long n, long s)
 {
   double held[NP_FRAMES];  /* a frame's left half's sum, once summed */
   long   rest[NP_FRAMES];  /* its right half's length; 0 once that half is begun */
@@ -204,6 +204,13 @@ static inline double npsum_s(const double *a, long n, long s)
     }
   } while (top > 0);
   return v;
+}
+
+/** numpy's pairwise sum of n at stride s: a row of NP_BLOCK at most as it lies, a longer one by halves. Every row
+    walked by halves, GCC read past the end of rows of 12 and 64 where none is read, and setup takes no warning. */
+static inline double npsum_s(const double *a, long n, long s)
+{
+  return (n <= NP_BLOCK) ? npblock(a, n, s) : npsum_halved(a, n, s);
 }
 
 /** numpy's sum of a contiguous row, as npsum_s. */
