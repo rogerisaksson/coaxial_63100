@@ -6,7 +6,7 @@ and in every page's band (`terminal.ui.chips.chip`).
 import os
 import sys
 
-from menu_thumbs_kit import test_the_page_asked_for_last_has_its_picture_first
+from menu_thumbs_kit import test_the_page_asked_for_last_has_its_picture_first, test_the_rows_boards_are_counted_with_no_flight
 from tools.dev.focus import chosen
 from tools.dev.job_limit import bounded
 from views_tier_parity_kit import test_l_tier_parity_across_nat_sim_and_standin
@@ -348,7 +348,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
                  '%x (%s %s %x)' % (shared, ok_s, alone_s, now_s))
 
 
-ROSTER = (test_the_page_asked_for_last_has_its_picture_first, test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
+ROSTER = (test_the_page_asked_for_last_has_its_picture_first, test_the_rows_boards_are_counted_with_no_flight, test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
           test_the_front_page_node_plan_and_graphics, test_the_signal_path_diagram_and_threadripper_full_emu,
           test_l_tier_parity_across_nat_sim_and_standin)
 

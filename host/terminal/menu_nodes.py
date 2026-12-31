@@ -3,10 +3,11 @@
 Computes each page's board demand and host Renode core capacity without starting any emulator
 process, then renders colour-coded Braille LED meters for menu rows, the title band, and the footer.
 """
-import importlib
 from typing import NamedTuple
 
 from rich.text import Text
+
+from machine.aircraft import BOARDS
 
 #: Fixed cell width of each menu entry's inline Braille node meter (`row_rack`).
 ROW_CELLS: int = 5
@@ -28,8 +29,6 @@ NO_BOARD_PAGES: frozenset[str] = frozenset(('', 'atlas', 'quit'))
 
 #: Cached `(valid, free_cores, has_renode)` from `capacity`, refreshed only on invalidation.
 _CAP_CACHE: list[int] = [0, 0, 0]
-#: Cached `{craft_name: board_count}` read once from `terminal.loader.pages()`.
-_CRAFT_CACHE: dict[str, int] = {}
 #: Cached `((bus_name, board_count), ...)` for the robot's RS485 buses.
 _ROBOT_CACHE: list[tuple[str, int]] = []
 
@@ -48,23 +47,6 @@ class Plan(NamedTuple):
     mode: str
     buses: tuple[str, ...] = ()
     link: str = ''
-
-
-def _craft_boards() -> dict[str, int]:
-    """Board counts for craft pages (`quad`, `helicopter`, `ornithopter`, `aerobat`), cached."""
-    if _CRAFT_CACHE:
-        return _CRAFT_CACHE
-    from terminal import loader
-    from terminal.views.quad import craft_hud
-    default_n = len(craft_hud.ROTORS)
-    for page in loader.pages():
-        flight = getattr(page, 'FLIGHT', None)
-        if flight is None:
-            continue
-        flown_mod = importlib.import_module(flight[1])
-        rotors = getattr(flown_mod, 'ROTORS', None)
-        _CRAFT_CACHE[page.NAME] = len(rotors) if rotors is not None else default_n
-    return _CRAFT_CACHE
 
 
 def _robot_buses() -> tuple[tuple[str, int], ...]:
@@ -99,10 +81,7 @@ def boards_of(name: str | None) -> int:
         return 0
     if key == 'humanoid':
         return sum(count for _bus, count in _robot_buses())
-    crafts = _craft_boards()
-    if key in crafts:
-        return crafts[key]
-    return 1
+    return BOARDS.get(key, 1)
 
 
 def _emulated(key: str, total: int, free: int, has_renode: bool) -> Plan:
@@ -114,7 +93,7 @@ def _emulated(key: str, total: int, free: int, has_renode: bool) -> Plan:
         chosen, emu, renodes = boards.renodes_of(free)
         emu = min(total, emu)
         return Plan(key, total, emu, total - emu, 0, renodes, free, has_renode, 'EMU', chosen)
-    if key in _craft_boards():
+    if key in BOARDS:
         from tools.emu import probes
         return Plan(key, total, total, 0, 0, len(probes.split(total, free)), free, has_renode, 'EMU')
     return Plan(key, total, 1, 0, 0, 1, free, has_renode, 'EMU')
