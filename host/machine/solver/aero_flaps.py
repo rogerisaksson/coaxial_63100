@@ -1,6 +1,6 @@
 """A hingeless blade's bending as it turns: its first swing, and what air, pull and turning bend it by.
 
-    one = flaps.bent(flaps.Blade(0.043, 0.0065, 0.042, 0.427, 0.043, 2, 5.6), 351.0, (1.225, 70e9, 1550.0, 75.0))
+    one = aero_flaps.bent(aero_flaps.Blade(0.043, 0.0065, 0.042, 0.427, 0.043, 2, 5.6), 351.0, (1.225, 70e9, 1550.0, 75.0))
     one['stiff'], one['eighth'], ...                      # what a plant steps its blades by (`aircraft.heliquad.blades`)
 
 A bought blade is a skin of carbon round a core of foam: its section and its weight tell how thick that skin is, and that how stiff it is. A blade is held at its root's bolt and bends as a beam does

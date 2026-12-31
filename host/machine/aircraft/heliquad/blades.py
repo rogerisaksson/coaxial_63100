@@ -7,7 +7,7 @@
     asked(thrusts, speeds, pitches)                                 # what each rotor's servo holds against its blades, N m
     gives.spare()                                                   # the least air between a rotor's blades and its own boom, m
 
-A blade is a beam bolted at its root (`solver.flaps`). The pull bends it up, what it is flung out with holds it down, and once a turn it goes up and comes down: its craft turns, and a blade is a
+A blade is a beam bolted at its root (`solver.aero_flaps`). The pull bends it up, what it is flung out with holds it down, and once a turn it goes up and comes down: its craft turns, and a blade is a
 gyroscope that goes its own way; it goes edge on through the air, and the side that goes into that pulls more than the side that goes with it. What stands still over the frame of that comes round
 as the first of its swings does (`solver.aero.disc_held`), in a hundredth of a second. The hub is turned back by what the air and the gyroscope have on the blades, not by how they bend.
 """
@@ -21,7 +21,7 @@ from machine.body import mechatronics
 _CRAFT = mechatronics.crafts()['heliquad']
 #: What a blade weighs, kg; how far its servo turns a rotor's blades, and how far those are then pitched, deg.
 KG, SERVO_DEG, LINKAGE_DEG = float(mechatronics.library()['propellers'][_CRAFT['rotor']]['blade_kg']), float(_CRAFT['servo_deg']), float(_CRAFT['linkage_deg'])
-#: A blade's bending as its craft's part has it (`solver.flaps.bent`), at the governed speed.
+#: A blade's bending as its craft's part has it (`solver.aero_flaps.bent`), at the governed speed.
 BENT = aircraft_compile.part('blades')['heliquad']
 #: Slower than this, rad/s, a rotor is reckoned to turn so fast: as good as still.
 _SLOW = 0.02 * GOV_RAD_S / GEAR

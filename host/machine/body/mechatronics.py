@@ -39,7 +39,7 @@ MOTION, EXAMPLES = os.path.join(HUMANOID, 'motion.lisp'), os.path.join(HUMANOID,
 #: The static solver's modules a build and a craft are both solved by: a source of each compiled table.
 _SOLVER = tuple(os.path.join(HERE, 'solver', m + '.py') for m in ('drivetrain', 'inertia', 'loops', 'contacts'))
 #: ... and a craft's own, its air's under solver/ and its airframe's under aircraft/; the library's tables that are no part's.
-_AERO, _SOLVED = ('aero.py', 'flaps.py'), 'solved.py'
+_AERO, _SOLVED = ('aero.py', 'aero_flaps.py'), 'solved.py'
 _MATERIALS, _CONTROL, _WORLD = 'materials.toml', 'control.toml', 'world.toml'
 #: A build's name is gynoid_<morphology>_<scale>, each class told in lisp/humanoid/gynoid_mesomorph_medium.lisp.
 #: The base humanoid spec extended by variants (`extends`), the coaxial build, the robot's own build - the

@@ -18,7 +18,7 @@ import math
 from coaxial.graphics.eyes_moved import LOOKING
 from machine import libm
 from machine.aircraft import heliquad_form as form
-from machine.solver import flaps
+from machine.solver import aero_flaps as flaps
 
 M = 1e-3
 #: Which joint a piece's name, less its rotor's number, puts it on: a piece not here stands still in the craft.
@@ -91,7 +91,7 @@ def _laid():
     """The joints as they stand (`rows`), (3, a joint each): {'axis' each turns about - the rod's is its chain's -, 'point' on it, 'up' its rotor's shaft, 'hub' that's
     foot, 'lifted' what a metre of the slider moves it, 'pivot' what the arms' giving turns it about; (a joint each) 1 where its rotor carries it round 'carried', where it goes
     with its hub 'borne', where it swings with its arm 'swung'; (3, an arm each) its 'root', its 'disc'; and of a blade, its way 'out' at rest, its disc's middle 'tops', the way 'beside' its
-    arm there, how far out it 'hinge's as it bends, m, and by how much it 'bends', rad a metre of its tip (`solver.flaps`)}."""
+    arm there, how far out it 'hinge's as it bends, m, and by how much it 'bends', rad a metre of its tip (`solver.aero_flaps`)}."""
     from coaxial.model.blocks import numpy as np
     from tools.render import heliquad_head as head
     f, (outs, balls) = _frames(), _bladed()
@@ -117,7 +117,7 @@ def _laid():
         """(a joint each): 1 for those of `kinds`."""
         return np.concatenate([np.full(many if kind in ONCE else many * form.BLADES, float(kind in kinds)) for kind in (*ONCE, *EACH)])
     ups, (bolt, long_) = whole({}, 'up'), (M * form.BOLT, M * (form.TIP - form.BOLT))
-    # a blade bends as `solver.flaps` has it, drawn as two straight ones: from its bolt to where its painted tip begins, and that on as the bend goes on there
+    # a blade bends as `solver.aero_flaps` has it, drawn as two straight ones: from its bolt to where its painted tip begins, and that on as the bend goes on there
     begun = 1.0 - M * head.TIPPED / long_
     high, steep = flaps.shape(begun)[0], flaps.shape(0.5 * (1.0 + begun))[1]
     hinge = marked(('blade',)) * bolt + marked(('tip',)) * (bolt + long_ * (begun - high / steep))

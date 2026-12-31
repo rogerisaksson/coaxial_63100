@@ -13,7 +13,7 @@ import math
 
 from machine import libm
 from machine.aircraft import design, heliquad_form as form, polars
-from machine.solver import aero as solver_aero, contacts, drivetrain, flaps, inertia
+from machine.solver import aero as solver_aero, aero_flaps as flaps, contacts, drivetrain, inertia
 
 #: The motors and the boards by their places are weighed; so are the rotors' heads: a case, a pulley, a hub, grips and
 #: blades, kg each, how large a box that fills, m, and where its middle is, (in from the rotor's shaft, up from its arm's line), mm; the drawing's metres a millimetre.
@@ -90,7 +90,7 @@ def aero(crafts, lib, rho, inflow, slews):
 
 
 def bladed(crafts, lib, mat):
-    """(a rotor's blades as they are bought, `solver.flaps.Blade`; what they are made of, as `flaps.stiffness` is told it: a skin of carbon round a core of foam, FOAM_KG_M3 of it)."""
+    """(a rotor's blades as they are bought, `solver.aero_flaps.Blade`; what they are made of, as `flaps.stiffness` is told it: a skin of carbon round a core of foam, FOAM_KG_M3 of it)."""
     blade, mm = lib['propellers'][crafts['heliquad']['rotor']], 1e-3
     tip, chord = 0.5 * float(blade['diameter_m']), float(blade['chord_m'])
     one = flaps.Blade(chord, mm * form.DEEP, float(blade['bolt_m']), tip, float(blade['blade_kg']), int(blade['blades']), solver_aero.lift_slope(2.0 * tip, chord))
@@ -98,7 +98,7 @@ def bladed(crafts, lib, mat):
 
 
 def blades(crafts, lib, mat, rho):
-    """What a rotor's blades bend by (`solver.flaps.bent`) at the governed speed in air of `rho`."""
+    """What a rotor's blades bend by (`solver.aero_flaps.bent`) at the governed speed in air of `rho`."""
     one, made_of = bladed(crafts, lib, mat)
     return flaps.bent(one, float(crafts['heliquad']['tip_m_s']) / one.tip, (rho, *made_of))
 

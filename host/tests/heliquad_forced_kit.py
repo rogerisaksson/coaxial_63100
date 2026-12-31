@@ -19,7 +19,7 @@ def _marched(rotor, way_, spin, pitch, drawn):
     from machine.aircraft import heliquad_blocks
     from machine.aircraft.heliquad import airframe as a
     from machine.body import mechatronics
-    from machine.solver import flaps
+    from machine.solver import aero_flaps as flaps
     blade, made_of = heliquad_blocks.bladed(mechatronics.crafts(), mechatronics.library(), mechatronics.materials())
     long, turns, x = blade.tip - blade.root, a.GOV_RAD_S / a.GEAR, (np.arange(ELEMENTS) + 0.5) / ELEMENTS
     r, dr, kg, bent = blade.root + long * x, long / ELEMENTS, blade.kg / long, np.array([flaps.shape(float(v)) for v in x])
