@@ -143,7 +143,7 @@ def hub_spots():
              1e-3 * circle * math.sin((k + 0.5) * 2.0 * math.pi / count)) for k in range(count)]
 
 
-def _fillet_at(pts, indices, r=CORNER_M, n=3):
+def fillet_at(pts, indices, r=CORNER_M, n=3):
     """Round selected corner `indices` of closed 2D `pts` with fixed vertex count (zero duplicate points)."""
     import numpy as np
     p = np.asarray(pts, float)
@@ -178,35 +178,16 @@ def yoke(low, back):
     """{'yoke', 'hub screws'}: the crown under the yaw drive's hub's face at `low`, the hub's screws' heads sunk in
     its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks up past the
     hub - round a keeper a rib a cheek, outside it (`hip_laid.ribbed`), its front end rising at 45 degrees - and
-    back fins up to FIN[0]. One print, grown off the crown's under face.
-    known(form: the collar's and the ribs' outlines (x, z), their corners and the heights they are lofted through, m and
-    rad)"""
+    back fins up to FIN[0]. One print, grown off the crown's under face (`hip_crown`).
+    known(form: the ribs' outlines (x, z), their corners and the heights they are lofted through, m and rad)"""
     import numpy as np
-    from tools.render import csg_flat
-    floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.crown(), hl.CHEEK, hl.bore(), hl.slot()
-    z_cheek, a0 = -0.001, 0.15 * math.pi
-
-    def ring_xz(y):
-        dy = y - floor
-        rf = min(round(bore_r + 0.004, 6), round(hl.HUB_R + 0.0005, 6) + COLLAR_RISE * dy)
-        ac = max(a0 + 0.02, min(0.49 * math.pi, math.asin(min((hl.CROWN_Z + dy) / rf, 0.99))))
-        arc_r = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(a0, ac, 6)]
-        arc_l = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(math.pi - ac, math.pi - a0, 6)]
-        raw = ([(-outer_x, z_cheek), (-outer_x, back), (-bore_r, back), (-bore_r, slot),
-                (bore_r, slot), (bore_r, back), (outer_x, back), (outer_x, z_cheek)] + arc_r + arc_l)
-        return _fillet_at(raw, (0, 1, 2, 3, 4, 5, 6, 7), r=0.0018, n=3)
+    from tools.render import csg_flat, hip_crown
+    floor, (_inner, outer_x, top_y), bore_r = low - hl.crown(), hl.CHEEK, hl.bore()
+    z_cheek, reach = hip_crown.FRONT_Z, hl.ribbed()
 
     def xz_y(pts, y):
         return np.array([(x, y, z) for x, z in pts], float)
-
-    r_fl = ring_xz(floor)
-    r_fl_in = csg_flat.inset2d(r_fl, EDGE_IN_M, outer=True)
-    ys_lo = [floor, floor + EDGE_UP_M] + list(np.linspace(floor + 0.003, low, 4))
-    yoke_lo = _lofted([xz_y(r_fl_in if k == 0 else ring_xz(y), y) for k, y in enumerate(ys_lo)])
-    bore = [(bore_r * math.cos(a), bore_r * math.sin(a)) for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
-    bore_hi = [((bore_r + 0.0010) * math.cos(a), (bore_r + 0.0010) * math.sin(a))
-               for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
-    out, reach = yoke_lo, hl.ribbed()
+    out = hip_crown.drawn(floor, low, low if reach > bore_r else top_y, back, hl.slot())
     if reach > bore_r:                                   # a keeper round the hub: a rib a cheek, outside its reach
 
         def rib(y, s):                                   # its outline at `y`: its front end back as it rises
@@ -220,10 +201,6 @@ def yoke(low, back):
         for s in (1.0, -1.0):
             out += _lofted([xz_y(rib(y, s), y) for y in ys]
                            + [xz_y(csg_flat.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
-    else:
-        ys_hi = [low, top_y - TOP_M, top_y]
-        out += _lofted([xz_y(ring_xz(y), y) for y in ys_hi],
-                       [[xz_y(bore, low), xz_y(bore, top_y - TOP_M), xz_y(bore_hi, top_y)]])
     # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek.
     fin = ([(top_y - 2.0 * ROOT_M, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
             (hl.FIN[0] - CORNER_M, hl.FIN[1])]

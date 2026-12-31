@@ -103,28 +103,33 @@ def test_a_window_is_a_smooth_curve_round_what_goes(report):
 
 
 def test_a_part_is_cut_as_the_solid_it_is(report):
-    """`windowed`: a block of two boxes laid into each other comes out one closed solid less the window's room; a window that would cut it in two
-    is refused; a print the build tells nothing of comes as it is."""
+    """`windowed`: a block of two boxes laid into each other comes out one closed solid less the window's room, the steel drawn with it left as
+    it was - fused in once, it made the hip's block 17 cm3 larger -; a window that would cut it in two is refused; a print the build tells nothing of comes as it is."""
     told: Any = _told(
         'from machine.errors import MachineError\n'
         'from tools.render import mesh_checked, primitives as p, windowed as wd\n'
-        'box = lambda x0, x1, z0, z1: [(t, (1, 2, 3)) for t in p.prism(np.array([(x0, z0), (x1, z0), (x1, z1), (x0, z1)]), 0.0, 0.01, 1)]\n'
+        'from tools.render import elbow_mount as em\n'
+        'box = lambda x0, x1, z0, z1, ink=em.FRAME: [(t, ink) for t in p.prism(np.array([(x0, z0), (x1, z0), (x1, z1), (x0, z1)]), 0.0, 0.01, 1)]\n'
         'part = box(0.0, 0.05, 0.0, 0.04) + box(0.03, 0.08, 0.0, 0.04)\n'
         't = np.linspace(0.0, 2.0 * np.pi, 17)[:-1]\n'
         'ring = lambda tall: np.c_[0.04 + 0.012 * np.cos(t), 0.02 + tall * np.sin(t)]\n'
         'room = lambda q: float(np.einsum("ij,ij->i", q[:, 0], np.cross(q[:, 1], q[:, 2])).sum()) / 6.0\n'
         'row = [None, [ring(0.012)], 1]\n'
         'wd.stated = lambda name: row if name == "plate" else None\n'
-        'got = np.array([q for q, _c in wd.opened("plate", part)])\n'
+        'steel = box(0.07, 0.09, 0.0, 0.01, (9, 9, 9))\n'
+        'out = wd.opened("plate", part + steel)\n'
+        'got = np.array([q for q, c in out if c == em.FRAME])\n'
+        'left = [q for q, c in out if c != em.FRAME]\n'
         'mesh_checked.surface(got)\n'
         'row[1] = [ring(0.03)]\n'
         'try:\n'
         '    two = str(len(wd.opened("plate", part)))\n'
         'except MachineError as refused:\n'
         '    two = str(refused)\n'
-        'print(json.dumps({"room": 1e9 * room(got), "two": two, "same": wd.opened("other", part) is part}))')
+        'print(json.dumps({"room": 1e9 * room(got), "steel": len(left) == len(steel) and all(a is b for a, (b, _c) in zip(left, steel)), "two": two, "same": wd.opened("other", part) is part}))')
     left = (80.0 * 40.0 - 3.14159265 * 12.0 ** 2) * 10.0                                 # known(the plate less a disc, mm2, by its 10 mm)
     report.check('what is left is the block less the window: %.0f mm3' % left, abs(told.get('room', 0.0) / left - 1.0) < 2e-3, told)
+    report.check('and the steel beside it is no part of it: it comes as it was', told.get('steel') is True, told)
     report.check('a window that parts it is refused', 'in 2 bodies' in str(told.get('two')), told.get('two') or told)
     report.check('a print with no window comes as it is', told.get('same') is True, told)
 

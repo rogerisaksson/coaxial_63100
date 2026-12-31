@@ -12,8 +12,9 @@ hand bears - but walled: a voxel within the lines of a face is solid, one deeper
 (NOTHING of the solid's modulus, no more than keeps the walls' numbers apart). What coupons tell of a printed gyroid is its stiffness;
 its strength is told by none, and counted by an open cell's it gave way before the walls did. So the walls bear all of it, and the core
 holds them apart. The print's margin is past `structural.MARGIN`: the lines' stress against the print's allowable, along its layers and
-across them. Roofs and floors are as thick as its walls. A piece no load is laid on is told so and filled as the build's `[frame]` fills
-any other. `--part` reads the k-th of n shares of them: a machine each (`.github/workflows/prints.yml`).
+across them. Roofs and floors are as thick as its walls. Nothing is read while one of the prints asked for is not one closed solid
+(`bodied.loose`). A piece no load is laid on is told so and filled as the build's `[frame]` fills any other. `--part` reads the k-th of n
+shares of them: a machine each (`.github/workflows/prints.yml`).
 """
 import argparse
 import functools
@@ -161,7 +162,7 @@ def _reads(names, told_by):
 
 def main(argv=None):
     from machine.body import mechatronics
-    from tools.render import prints, upper_printed
+    from tools.render import bodied, prints, upper_printed
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help="prints (`prints`'), every one by default")
     parser.add_argument('--part', default='1/1', help='the k-th of n shares of them, k/n')
@@ -170,6 +171,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     share, shares = (int(n) for n in args.part.split('/'))
     names = ([n for n in args.names if n] or [p[0] for p in prints.PIECES + prints.trunk() + upper_printed.rows()])[share - 1::shares]
+    faults = [] if args.told else bodied.loose(names)
+    for name, why in faults:
+        print('%-28s is no one closed solid: %s' % (name, why), flush=True)
+    if faults:
+        print('nothing read: %d of %d prints are put right first' % (len(faults), len(names)))
+        return 1
     rows = dict(stated())
     for name, rests, got in _reads(names, args.told):
         rows.update({name: dict(chosen(got), loads=rests)} if got else {})

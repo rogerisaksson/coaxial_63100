@@ -49,12 +49,12 @@ def test_a_print_is_one_solid_and_turns_softly(report):
     its bed, its lowest point at nought, as a solid and as a mesh."""
     for name in PRINTS:
         told: Any = _told(
-            'import os, tempfile, numpy as np; from tools.render import primitives, prints, softened as so\n'
+            'import os, tempfile, numpy as np; from tools.render import chamfered, primitives, prints, softened as so\n'
             'primitives.remember(); name = %r\n'
             'made, loose = so.solids(np.array([t for t, _c in prints.piece(name)[0]], float))\n'
-            'one, _combs = so.whole(name); up = so._upright(name)[2]; was = len(so.corners(one, up)); soft, left = so.soft(name)\n'
+            'one = so.whole(name); up = so.upright(name)[2]; was = len(so.corners(one, up)); soft, left = so.soft(name)\n'
             'with tempfile.TemporaryDirectory() as folder:\n'
-            '    files, _left = so.written(name, folder); sizes = [os.path.getsize(f) for f in files]\n'
+            '    files, _left = chamfered.written(name, folder); sizes = [os.path.getsize(f) for f in files]\n'
             'print(json.dumps({"made": len(made), "loose": len(loose), "solids": len(soft.Solids()), "sound": bool(soft.isValid()), '
             '"was": was, "left": left, "cm3": [one.Volume() / 1e3, soft.Volume() / 1e3], "sizes": sizes}))' % name)
         volumes = told.get('cm3') or [1.0, 0.0]
@@ -135,6 +135,41 @@ def test_a_broken_drawing_is_refused_where_it_arises(report):
     report.check('an oval is a curve, a wedge is not', told.get('curved') == [True, False], told.get('curved') or told)
 
 
+def test_a_solids_faces_are_told_as_they_are_or_refused(report):
+    """No triangle of a solid is mended: a ball and a cone close though each narrows to a point; two boxes in one, the one three thousandths of a
+    millimetre wider, have a face of no width and are refused, not turned to one that passes; a fuse that lost a part is refused; two rounds
+    leave no sliver of a side between them; and no strength is read while one of the prints asked for is not tight."""
+    told: Any = _told(
+        'import io, contextlib, numpy as np, cadquery as cq; from machine.errors import MachineError\n'
+        'from tools.render import bodied, cad, clamped as cl, filled, mesh_checked as mc, softened as so\n'
+        'def said(ask):\n'
+        '    try:\n'
+        '        return len(ask())\n'
+        '    except MachineError as refused:\n'
+        '        return str(refused)\n'
+        'box = lambda wide, tall, up=0.0: cq.Workplane("XY", origin=(0.0, 0.0, up)).box(wide, 100.0, tall, centered=(True, True, False)).val()\n'
+        'ball, tip = cq.Workplane().sphere(5.0), cq.Solid.makeCone(5.0, 0.0, 8.0)\n'
+        'near = box(20.0, 10.0).fuse(box(20.003, 10.0, 10.0))\n'
+        'real = so._united; so._united = lambda shapes, tol: shapes[0]; lost = said(lambda: [so.fused([box(20.0, 10.0), box(30.0, 5.0)])]); so._united = real\n'
+        'whole = said(lambda: [so.fused([box(20.0, 10.0), box(30.0, 5.0)])])\n'
+        'ring = cl.filleted(cl.box((0.0, 0.00304), (0.0, 0.02)), r=0.0015); sides = np.linalg.norm(np.roll(ring, -1, axis=0) - ring, axis=1)\n'
+        'def faces(name):\n'
+        '    if name == "fork":\n'
+        '        raise MachineError("refused: 1 faces have no area")\n'
+        'read = []; bodied.faces = faces; filled.read = lambda name: read.append(name) or ("hand", {}); out = io.StringIO()\n'
+        'with contextlib.redirect_stdout(out):\n'
+        '    ended = [filled.main(["cradle", "fork"]), list(read), filled.main(["cradle"]), list(read)]\n'
+        'print(json.dumps({"ball": said(lambda: mc.surface(cad.told(ball))), "tip": said(lambda: mc.surface(cad.told(tip))), "near": said(lambda: mc.surface(cad.told(near))),\n'
+        '                  "lost": lost, "whole": whole, "side": float(sides.min()), "ended": ended, "named": "fork" in out.getvalue()}))')
+    report.check('a ball and a cone close, a point no face', all(isinstance(told.get(k), int) for k in ('ball', 'tip')), told)
+    report.check('a step of 0.003 mm along 100 is refused', 'no area' in str(told.get('near')), told.get('near'))
+    report.check('a fuse that lost a part is refused, one that did not is one solid', 'loses some' in str(told.get('lost')) and told.get('whole') == 1,
+                 (told.get('lost'), told.get('whole')))
+    report.check('no side under 0.2 mm is left between two rounds', told.get('side', 0.0) >= 0.0002 - 1e-9, told.get('side'))
+    report.check('nothing is read while one of the prints is not tight, and it is named', told.get('ended') == [1, [], 0, ['cradle']] and told.get('named') is True,
+                 told.get('ended') or told)
+
+
 def test_a_solid_is_filled_by_what_stands_inside(report):
     """`insided.within`: a ball's cells take its room within a hundredth, where marked and flooded they took an eighth more; two boxes laid in each
     other hold what both do once; one with its lid gone is refused. A print's one solid (`bodied.faces`) is as large as the kernel says, and its
@@ -150,7 +185,7 @@ def test_a_solid_is_filled_by_what_stands_inside(report):
         '    gone = str(refused)\n'
         'case = f.cases("cradle")[1][0]\n'
         'print(json.dumps({"ball": [float(insided.within(ball, 0.5, (44, 44, 44)).sum()) / 8.0, room(ball)], "both": int(insided.within(both, 1.0, (40, 40, 40)).sum()), '
-        '"gone": gone, "print": [1e9 * room(bodied.faces("cradle")), so.whole("cradle")[0].Volume(), float(case["room"].sum()) * case["h"] ** 3]}))')
+        '"gone": gone, "print": [1e9 * room(bodied.faces("cradle")), so.whole("cradle").Volume(), float(case["room"].sum()) * case["h"] ** 3]}))')
     held, want = told.get('ball') or (0.0, 1.0)
     report.check("a ball's cells take its room within a hundredth", abs(held / want - 1.0) < 0.01, told.get('ball') or told)
     report.check('two boxes in each other are counted once where both are', told.get('both') == 2 * 20 * 10 * 6 - 15 * 8 * 5, told.get('both'))
@@ -177,7 +212,8 @@ def test_a_print_is_read_with_its_drive_clamped_in(report):
 
 
 ROSTER = (test_an_arc_drawn_as_chords_is_an_arc, test_a_print_is_one_solid_and_turns_softly, test_a_honeycomb_has_no_sharp_cell,
-          test_a_print_is_filled_as_its_loads_ask, test_a_broken_drawing_is_refused_where_it_arises, test_a_solid_is_filled_by_what_stands_inside,
+          test_a_print_is_filled_as_its_loads_ask, test_a_broken_drawing_is_refused_where_it_arises, test_a_solids_faces_are_told_as_they_are_or_refused,
+          test_a_solid_is_filled_by_what_stands_inside,
           test_a_print_is_read_with_its_drive_clamped_in)
 
 

@@ -262,7 +262,8 @@ def _shank_cached(robot):
     z_s = (ahead - deep, ahead + deep)
     yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)  # the tube's axial load's: known(both sides, m to mm)
     y_b = under() + yoke
-    xs = (min(bone - deep, -(ARM_X + ARM_M)), max(bone + deep, ARM_X + ARM_M))
+    side = ARM_X + ARM_M + 1e-3 * kl.LINE                    # a line outside the arms: flush with them, its round left their faces along their own
+    xs = (min(bone - deep, -side), max(bone + deep, side))   # plane, by a face of no area
     plate = cl.filleted(cl.box(xs, z_s), ARM_M)
     fork = em.rounded(plate, y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
     stands = so.standing(r_s, wall, so.deep(r_s), 1.0, base=[(x - bone, z - ahead) for x, z in plate])

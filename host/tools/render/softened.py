@@ -1,10 +1,8 @@
 """Each print as one CAD solid, the corners its nozzle would turn at in a layer rounded.
 
     made, loose = softened.solids(tris)      # the CAD solids a drawing's triangles were told of, each where they lie, and those of none
-    one, combs = softened.whole('trunk yoke')    # a print's, fused to one solid, mm, the drawing's frame, its honeycombs beside it
+    one = softened.whole('trunk yoke')       # a print's, fused to one solid, mm, the drawing's frame
     soft, sharp = softened.soft('trunk yoke')    # ... its corners rounded ROUNDS, the most first, and how many none of them took
-    soft, sharp, square = softened.finished('trunk yoke')    # ... and its edges that lie in a layer chamfered, how many mm of them took none
-    files, sharp = softened.written('trunk yoke', folder)    # ... on its bed as a STEP and an STL file
 
 The solid is the print alone, as it leaves the printer, and the strength of that means nothing unless the drives sit clamped in it: a clamp's wall is
 thin because a drive fills it, so nothing is to be made thicker, or judged, by the empty solid (`fe_prints`).
@@ -31,9 +29,10 @@ from machine.errors import MachineError  # noqa: E402
 ROUNDS, TURN, STEEP, RISE_MM = (1.5, 1.0, 0.6, 0.35), math.radians(30.0), 0.2, 2.0
 #: How near a run of triangles lies to a solid's own to be told of it, m, and to how many decimals its first one's sides are known by.
 SAME_M, DIGITS = 2e-7, 7
-#: How near two solids' faces are one where they are fused, mm; from how many faces a solid is a honeycomb: its cells are rounded where
-#: they are drawn (`honeycombs`), and it is laid beside the rest, not fused - a thousand faces brought the kernel down.
-FUSE_MM, COMB = 1e-3, 900
+#: How near two solids' faces are one where they are fused, mm.
+FUSE_MM = 1e-3
+#: How many spots of each solid are looked for in what they are fused to, the largest triangles', and how far under its skin, mm.
+SPOTS, UNDER_MM = 24, 0.05
 #: The least room of a solid that is part of a print, mm3: what a boolean leaves less than that is a crumb of its own rounding.
 CRUMB_MM3 = 0.5
 #: How much of a solid its rounds may take or give at the most, and the merging of its faces, a share.
@@ -87,7 +86,7 @@ def solids(tris):
                 for seen in (run, run[:, ::-1]):         # a mirrored drawing's corners go the other way round
                     found = found or _laid(told.reshape(-1, 3), seen.reshape(-1, 3))
             if found is not None:
-                out.append(_placed(make(), *found))
+                out.append(placed(make(), *found))
                 i += len(told)
                 break
         if found is None:
@@ -96,7 +95,7 @@ def solids(tris):
     return out, np.array(loose).reshape(-1, 3, 3)
 
 
-def _placed(solid, turn, shift):
+def placed(solid, turn, shift):
     """The CadQuery `solid` (mm) turned by `turn` (3, 3) - mirrored where that mirrors - and shifted `shift` m."""
     import cadquery as cq
     import numpy as np
@@ -112,27 +111,72 @@ def _placed(solid, turn, shift):
 
 @functools.lru_cache(maxsize=None)
 def whole(name) -> Any:
-    """(the print `name` (`prints.piece`) as one CadQuery shape, mm, in its drawing's frame: every solid it is drawn of fused, its wells,
-    channels and holes cut from it (`bored`); its honeycombs (COMB), as they are drawn). A triangle no solid was told of is refused: facets
-    sewn together were taken for a solid here once, and what was drawn before `primitives.remember` was asked lay in loose bodies."""
+    """The print `name` (`prints.piece`) as one CadQuery solid, mm, in its drawing's frame: every solid it is drawn of fused - a honeycomb of
+    seventeen hundred faces too -, its wells, channels and holes cut from it (`bored`). A triangle no solid was told of is refused - facets sewn
+    together were taken for a solid here once, and what was drawn before `primitives.remember` was asked lay in loose bodies -, and so is a print
+    that comes out in two."""
     import numpy as np
     from tools.render import bored, primitives, prints
     primitives.remember()
     made, loose = solids(np.array([tri for tri, _c in prints.piece(name)[0]], float))
     if len(loose):
         raise MachineError('refused: %d triangles of the %s have no CAD solid behind them' % (len(loose), name))
-    combs, rest = ([m for m in made if (len(m.Faces()) >= COMB) is comb] for comb in (True, False))
-    if not rest:
-        return None, combs
-    one, cuts = fused(rest) if len(rest) > 1 else rest[0], bored.tools(name)
-    return uncrumbed(one.cut(*cuts)) if cuts else one, combs
+    one, cuts = fused(made) if len(made) > 1 else made[0], bored.tools(name)
+    one = uncrumbed(one.cut(*cuts)) if cuts else one
+    if len(one.Solids()) != 1:
+        raise MachineError('refused: the %s is %d bodies, not one' % (name, len(one.Solids())))
+    return one
 
 
 def fused(shapes):
-    """One shape of the solids `shapes`, its faces that are one made one, where that loses none of it."""
-    fused = shapes[0].fuse(*shapes[1:], tol=FUSE_MM)
-    merged = fused.clean()
-    return uncrumbed(merged if still(merged, fused, MERGED) else fused)
+    """One shape of the solids `shapes`, its faces that are one made one, where that loses none of it; refused where it holds not all of them.
+    Of the elbow's foot's four the kernel gave back half, one run of two, and called it sound."""
+    for tol in (FUSE_MM, 0.0):
+        got = _united(shapes, tol)
+        if _holds(got, shapes):
+            merged = got.clean()
+            return uncrumbed(merged if still(merged, got, MERGED) else got)
+    raise MachineError('refused: the kernel fuses %d solids and loses some of them' % len(shapes))
+
+
+def _united(shapes, tol):
+    """The CadQuery union of `shapes`, faces within `tol` mm of each other taken for one, the solids it is made of left as they were: the kernel else
+    widens their edges' tolerances where they lie, and what is fused of them next hangs on what was fused before."""
+    import cadquery as cq
+    from tools.render import cad
+    whole_, more = (cad.kernel('TopTools').TopTools_ListOfShape() for _ in range(2))
+    whole_.Append(shapes[0].wrapped)
+    for shape in shapes[1:]:
+        more.Append(shape.wrapped)
+    union = cad.kernel('BRepAlgoAPI').BRepAlgoAPI_Fuse()
+    union.SetArguments(whole_)
+    union.SetTools(more)
+    union.SetFuzzyValue(tol)
+    union.SetRunParallel(True)
+    union.SetNonDestructive(True)
+    union.Build()
+    return cq.Shape.cast(union.Shape())
+
+
+def _holds(shape, parts):
+    """Whether `shape` closes and every one of `parts` is in it: spots just under some of its own faces are."""
+    import numpy as np
+    from tools.render import cad
+    try:
+        if not meshed(shape)[1]:
+            return False
+    except MachineError:                                 # a face the kernel tells no triangles of
+        return False
+    within = _asker(shape)
+    for part in parts:
+        tris = 1e3 * cad.told(part)
+        ways = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        size = np.linalg.norm(ways, axis=1)
+        some = np.argsort(-size)[:SPOTS]
+        spots = tris[some].mean(axis=1) - UNDER_MM * ways[some] / size[some, None]
+        if not all(within(spot) for spot in spots):
+            return False
+    return True
 
 
 def meshed(shape):
@@ -140,8 +184,8 @@ def meshed(shape):
     measure: of a cone whose one face ends a hair before it began it told a third less, its mesh whole, and it calls valid a solid whose
     mesh is not."""
     import numpy as np
-    from tools.render import bodied, cad
-    tris = bodied.welded(1e3 * cad.told(shape))
+    from tools.render import cad
+    tris = 1e3 * cad.told(shape)
     if not len(tris):
         return 0.0, False
     own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
@@ -329,7 +373,7 @@ def _fits(within, edge, faces, frame, *, r, way):
     return True
 
 
-def _upright(name):
+def upright(name):
     """(3, 3): the layers' own axes in the drawing's frame of the print `name`: two along them and the way it grows, a row each."""
     import numpy as np
     from tools.render import prints
@@ -344,11 +388,9 @@ def _upright(name):
 def soft(name) -> Any:
     """(the print `name` as one shape with its corners rounded, how many are left sharp): each corner the widest of ROUNDS that fits
     it, AT_ONCE of them cut or laid at once - no fillet of the kernel's, which brings the process down on a chain it cannot turn."""
-    frame = _upright(name)
+    frame = upright(name)
     up = frame[2]
-    shape, combs = whole(name)
-    if shape is None:
-        return _together(combs), 0
+    shape = whole(name)
     hard = {e.hashCode() for e in corners(shape, up)}
     cut, laid, left, within = [], [], 0, _asker(shape)
     for edge, faces in faces_at(shape):
@@ -361,23 +403,7 @@ def soft(name) -> Any:
     for how, some in (('fuse', laid), ('cut', cut)):
         shape, out = worked(shape, some, how)
         left += out
-    return _together([uncrumbed(shape), *combs]), left
-
-
-@functools.lru_cache(maxsize=None)
-def finished(name) -> Any:
-    """(the print `name` as it goes to the printer: its corners rounded (`soft`), then its edges that lie in a layer chamfered (`chamfered`), how many
-    corners are left sharp, how many mm of edge)."""
-    from tools.render import chamfered
-    shape, left = soft(name)
-    shape, square = chamfered.flat(shape, _upright(name)[2])
-    return shape, left, square
-
-
-def _together(shapes):
-    """One CadQuery shape of `shapes`: the one there is, or all of them side by side."""
-    import cadquery as cq
-    return shapes[0] if len(shapes) == 1 else cq.Compound.makeCompound([s for shape in shapes for s in shape.Solids()])
+    return uncrumbed(shape), left
 
 
 def tried(shape, tools, how):
@@ -422,22 +448,3 @@ def _taken(shape, some, how, sound):
     shape, one = _taken(shape, some[:half], how, sound)
     shape, other = _taken(shape, some[half:], how, sound)
     return shape, one + other
-
-
-def written(name, folder):
-    """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, its edges chamfered
-    (`finished`), on its bed, up z, mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is
-    refused (`meshed`)."""
-    import cadquery as cq
-    import numpy as np
-    from tools.render import cad
-    shape, left, _square = finished(name)
-    if not (shape.isValid() and meshed(shape)[1]):
-        raise MachineError('the %s came out of the kernel a broken solid: not written' % name)
-    laid = _placed(shape, _upright(name), np.zeros(3))
-    box = laid.BoundingBox()
-    laid = laid.moved(cq.Location(cq.Vector(-box.xmin, -box.ymin, -box.zmin)))
-    base = os.path.join(folder, name.replace(' ', '_'))
-    cad.stepped([laid], base + '.step')
-    cq.exporters.export(cq.Workplane('XY').newObject([laid]), base + '.stl', tolerance=cad.FINE, angularTolerance=cad.ANGLE)
-    return (base + '.step', base + '.stl'), left

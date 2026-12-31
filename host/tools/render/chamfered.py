@@ -1,5 +1,6 @@
 """A print's edges that lie in a layer, chamfered: round its bed, its top and every step.
 
+    files, sharp = chamfered.written('trunk yoke', folder)    # a print as it goes to the printer: rounded, chamfered, a STEP and an STL file
     shape, left = chamfered.flat(shape, up)      # CadQuery, mm: chamfered EASED, the widest first; how many mm of edge took none
 
 A sharp edge on the bed is where the first layer is pressed out past the piece, and on top where its last lines curl; either is what a hand is cut
@@ -9,6 +10,8 @@ all at once, else half by half - and only what comes out one closed solid is kep
 """
 import functools
 import math
+import os
+from typing import Any
 
 from machine.errors import MachineError
 
@@ -17,6 +20,9 @@ EASED, TURN = (0.8, 0.5, 0.3), math.radians(50.0)
 #: How far a wedge reaches past the edge's two faces and its ends, mm; how far apart its sections stand along a curve that is no circle, and how
 #: near one a curve's points lie to be taken for it, mm.
 PAST_MM, END_MM, SAMPLE_MM, SAME_MM = 0.12, 0.02, 2.5, 2e-3
+#: From how many holes on a face is a honeycomb's, and how far round one of its cells is at the most, mm: a cell's own edge is left, there are
+#: thousands of them and no hand meets one.
+NET, CELL_MM = 24, 45.0
 #: The least edge worth one, mm; how near a face's normal is to the way up for the face to lie in a layer, 1 less the cosine; how flat an edge lies.
 LEAST_MM, LAID, LEVEL = 0.4, 1e-4, 0.02
 #: How far past a chamfer's own width either face must still be the piece's skin, in widths; how near its skin that is asked, mm.
@@ -46,12 +52,26 @@ def _sides(edge, faces, up, t):
     return spot, way, into[0] / np.linalg.norm(into[0]), into[1] / np.linalg.norm(into[1])
 
 
+def _netted(shape, up):
+    """The edges (their hashes) round the cells of a honeycomb: a face in a layer with more than NET holes in it, the holes less than CELL_MM round."""
+    import numpy as np
+    out = set()
+    for face in shape.Faces():
+        holes = face.innerWires()
+        if len(holes) > NET and abs(float(np.array(face.normalAt().toTuple()) @ up)) > 1.0 - LAID:
+            out |= {edge.hashCode() for wire in holes if wire.Length() < CELL_MM for edge in wire.Edges()}
+    return out
+
+
 def _wanted(shape, up):
-    """[(edge, its two faces)] of `shape`: those that lie in a layer across `up`, stand out, one face in the layer and the other turned from it."""
+    """[(edge, its two faces)] of `shape`: those that lie in a layer across `up`, stand out, one face in the layer and the other turned from it; none
+    round a honeycomb's cells (`_netted`)."""
     import numpy as np
     from tools.render import softened
-    out = []
+    out, net = [], _netted(shape, up)
     for edge, faces in softened.faces_at(shape):
+        if edge.hashCode() in net:
+            continue
         try:
             at, way = edge.positionAt(0.5), np.array(edge.tangentAt(0.5).toTuple())
             a, b = (np.array(face.normalAt(at).toTuple()) for face in faces)
@@ -132,3 +152,32 @@ def flat(shape, up):
     some = [[functools.partial(_wedge, edge, faces, up, wide=wide) for wide in EASED if _fits(edge, faces, up, wide=wide)] for edge, faces in _wanted(shape, up)]
     got, _out = softened.worked(shape, [makes for makes in some if makes], 'cut')
     return got, sum(edge.Length() for edge, _faces in _wanted(got, up))
+
+
+@functools.lru_cache(maxsize=None)
+def finished(name) -> Any:
+    """(the print `name` as it goes to the printer: its corners rounded (`softened.soft`), then its edges that lie in a layer chamfered (`flat`), how many
+    corners are left sharp, how many mm of edge)."""
+    from tools.render import softened
+    shape, left = softened.soft(name)
+    shape, square = flat(shape, softened.upright(name)[2])
+    return shape, left, square
+
+
+def written(name, folder):
+    """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, its edges chamfered
+    (`finished`), on its bed, up z, mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is
+    refused (`softened.meshed`)."""
+    import cadquery as cq
+    import numpy as np
+    from tools.render import cad, softened
+    shape, left, _square = finished(name)
+    if not (shape.isValid() and softened.meshed(shape)[1]):
+        raise MachineError('the %s came out of the kernel a broken solid: not written' % name)
+    laid = softened.placed(shape, softened.upright(name), np.zeros(3))
+    box = laid.BoundingBox()
+    laid = laid.moved(cq.Location(cq.Vector(-box.xmin, -box.ymin, -box.zmin)))
+    base = os.path.join(folder, name.replace(' ', '_'))
+    cad.stepped([laid], base + '.step')
+    cq.exporters.export(cq.Workplane('XY').newObject([laid]), base + '.stl', tolerance=cad.FINE, angularTolerance=cad.ANGLE)
+    return (base + '.step', base + '.stl'), left

@@ -184,40 +184,6 @@ Six firmware defects, no hardware fault:
 - `BOARD_CAL_PARAM_COUNT` stayed 46 after the winding's ids 46-48
   (CAL_VERSION 12): settable, never reported by cal op 8. Now 49.
 
-## Bootloader
-
-- On the board, the ST-Link's port: Debug 201 544 B, 900 chunks
-  20.6 s, verify 0.28 s, seal with persist 2.6 s (2 sectors, 6 300 words),
-  `go` to the application's answer 0.13 s; `open()` on another image 19.7 s.
-  From D2 SRAM: conformance 110/110, 17 719 angle updates/s, 106 % of
-  flash's.
-- The bench's suite looked for a board, left the look's broker lingering with
-  no session on it, and was refused the load as a shared board's: the board
-  kept another build's image and the suite crashed. A broker's sessions are
-  counted past the rig's own; Debug and Release each loaded from the suite.
-- Flashed over SWD, a warm board ran the old image in RAM, named by the slot.
-  `build_and_flash.py` clears the slot.
-- The host streamed chunks 2 ms after each write; the probe's port shifts a
-  232 B frame out in 20.1 ms: frames ran together, 0 of 634 held. A
-  broadcast's settle counts from the frame's last bit (`Transport.on_wire`);
-  Renode's adapter did the spacing.
-- After `go` the application wakes as a console on the ST-Link's port:
-  `from_bootloader` polled binary for 5 s and now hands the console over
-  first.
-- Unassigned, the bootloader handed over unit 247, the blank nodes': the
-  application answered as a blank node and `open()` took the answer for a
-  bootloader's; a warm reset renamed an assigned node. `boot_hand_over`: this
-  run's assign, a warm slot's own, else unit 0 and the application's own.
-- VOS1 was set with PWR_CR3 unwritten (RM0433 6.8.4: once after power-on,
-  before VOS or the clock). Written now, the LDO; unproven - the bench read
-  0x42, locked since power-on.
-- On a bus the host looked for a blank node, and polled the application
-  after `go`, at one rate: the bootloader listens at 10 Mbit, the
-  application at the record's `link_baud`. Renode's rate-blind lines and a
-  limb adapter apart from the host's port hid the mismatch. The port moves
-  to 10 Mbit for the bootloader and back for the application; the emulated
-  adapter follows the port.
-
 ## Subjects
 
 | Subject | File |
@@ -301,6 +267,8 @@ Six firmware defects, no hardware fault:
 | The robot's arms at a doorway: caught round a post and freed, how it keeps its line through | [findings/doorway.md](findings/doorway.md) |
 | The robot's rise from the seat: the lean onto the soles, the pelvis on the seat, the hands hitched from the edge | [findings/seat_rise.md](findings/seat_rise.md) |
 | A hand that grips, as CAD solids: five digits of stock gears, micro servos behind slip clutches, a swinging thumb, a glove, what it bears and holds | [findings/hand.md](findings/hand.md) |
+| What a print bears, weighs and lacks: one closed solid, read with its drives in it, worn down to windows, chamfered | [findings/prints.md](findings/prints.md) |
+| The bootloader: loading, sealing, handing over, its rate and its unit | [findings/bootloader.md](findings/bootloader.md) |
 | The hitch on the robot's hands: from the chair's edge onto the seat, what moved the robot's hips 0 | [findings/hitch.md](findings/hitch.md) |
 
 ## Ruled Out

@@ -28,8 +28,6 @@ from machine.errors import MachineError
 #: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
 #: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
 FINE, ANGLE, DIGITS = 0.05, 0.2, 9
-#: How many rounds the long sides of triangles of no width are turned in at the most (`turned_over`).
-TURNS = 8
 #: How near two triangles' edges lie to be sewn as one, mm; a triangle of less than its square in area is left out.
 SEW_MM = 1e-4
 
@@ -118,40 +116,31 @@ def _triangles(face, loc):
     return poly
 
 
-def turned_over(tris):
-    """(n, 3, 3): closed `tris` with the long side of each one of no width (`mesh_checked.FLAT`) turned: where three corners stand on one line the kernel
-    lays a triangle of them, a thousandth of a millimetre high; it and its neighbour past its long side, parted the other way, have width.
-    Closed before, closed after; a round at a time, for a neighbour may be such a one too."""
+def _poles(face):
+    """[(3,) mm]: where `face` narrows to a point - a ball's pole, a cone's tip -: the kernel keeps an edge of no length there."""
+    tool, explored, kinds = kernel('BRep').BRep_Tool, kernel('TopExp'), kernel('TopAbs').TopAbs_ShapeEnum
+    over, out = explored.TopExp_Explorer(face.wrapped, kinds.TopAbs_EDGE), []
+    while over.More():
+        edge = kernel('TopoDS').TopoDS.Edge_s(over.Current())
+        if tool.Degenerated_s(edge):
+            at = tool.Pnt_s(explored.TopExp.FirstVertex_s(edge))
+            out.append((at.X(), at.Y(), at.Z()))
+        over.Next()
+    return out
+
+
+def _off_poles(tris, poles):
+    """A face's `tris` (n, 3, 3) m without those that have one corner twice at one of its `poles` (`_poles`): a point the kernel writes as a
+    triangle. One with a corner twice anywhere else is a fault of the form and stays, to be refused (`mesh_checked.surface`)."""
     import numpy as np
-    from tools.render.mesh_checked import FLAT
-    if not len(tris):
-        return tris
-    own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
-    corner = back.reshape(-1, 3).copy()
-    for _round in range(TURNS):
-        at = own[corner]
-        sides = np.linalg.norm(np.roll(at, -1, axis=1) - at, axis=2)              # from each corner to the next
-        wide = np.linalg.norm(np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]), axis=1)
-        flat = np.flatnonzero(wide < FLAT * sides.max(axis=1) ** 2)
-        if not len(flat):
-            break
-        past = {(a, b): (n, k) for n, tri in enumerate(corner.tolist()) for k, (a, b) in enumerate(zip(tri, tri[1:] + tri[:1]))}
-        done: set = set()
-        for n in flat:
-            k = int(np.argmax(sides[n]))
-            i, j, middle = (int(corner[n][(k + step) % 3]) for step in range(3))
-            other, side = past.get((j, i), (n, 0))
-            if n in done or other in done or other == n:
-                continue
-            far = int(corner[other][(side + 2) % 3])
-            corner[n], corner[other] = (i, far, middle), (far, j, middle)
-            done |= {n, other}
-    return own[corner]
+    twice = (tris == np.roll(tris, 1, axis=1)).all(axis=2)
+    at = np.where(twice[:, :, None], tris, np.nan)[:, :, None, :] - 1e-3 * np.asarray(poles, float)
+    return tris[~(np.nan_to_num(np.abs(at).max(axis=3), nan=1.0) < 1e-9).any(axis=(1, 2))]
 
 
 def told(solid):
     """(n, 3, 3) m: the faces of `solid` (a CadQuery Workplane or Shape, mm) as triangles, each face's own
-    outward, within FINE mm and ANGLE rad of it, sorted by their corners."""
+    outward, within FINE mm and ANGLE rad of it, sorted by their corners: the kernel's own, but for what it lays at a pole (`_off_poles`)."""
     import cadquery as cq
     import numpy as np
     from cadquery.occ_impl import shapes
@@ -172,11 +161,11 @@ def told(solid):
         # by index: the kernel's array iterated cost 0.8 ms a face on Windows, most of a Mac's read-out
         index = np.array([(t.Value(1), t.Value(3), t.Value(2)) if flip else (t.Value(1), t.Value(2), t.Value(3))
                           for t in (poly.Triangle(i) for i in range(1, poly.NbTriangles() + 1))], int) - 1
-        out.append(nodes[index])
+        tris, poles = np.round(1e-3 * nodes[index], DIGITS) + 0.0, _poles(face)          # the kernel's last bits and signed noughts let go
+        out.append(_off_poles(tris, poles) if poles else tris)
     if not out:
         return np.zeros((0, 3, 3))
-    tris = np.round(1e-3 * np.concatenate(out), DIGITS) + 0.0   # the kernel's last bits and signed noughts let go
-    tris = turned_over(tris[(tris != np.roll(tris, 1, axis=1)).any(axis=2).all(axis=1)])     # two corners in one place: none, its neighbours share the side
+    tris = np.concatenate(out)
     return tris[np.lexsort(tris.reshape(len(tris), 9).T[::-1])]
 
 

@@ -26,8 +26,11 @@ FINE, SMOOTH_MM = 4, 3.0
 STEP_MM, LEAST, TOLD = 13.0, 8, 2
 #: How far out of the print's own outline the rim's curve goes where nothing is taken, mm: it cuts nothing there but the sharpest corners.
 PAST_MM = 1.5
-#: How many times what is drawn is read and drawn again.
-TRIES = 8
+#: How many times what is drawn is read and drawn again; an edge shorter than this, mm, is one a window grazed, and how much less its curves are drawn
+#: then, mm.
+TRIES, GRAZED_MM, NUDGE_MM = 12, 0.05, 0.3
+#: How much of a print is left at the most for its windows to be worth their curves, a share.
+WORTH = 0.98
 #: How much air is laid round a print's plane, in the rim's radii.
 AIR = 2.5
 
@@ -64,9 +67,9 @@ def cleared(gone, stays, room, cell):
     return taken | (room & ~np.isin(many, np.unique(many[stays & ~taken])))    # an island the windows leave holds nothing up
 
 
-def drawn(gone, stays, room, h) -> dict[str, Any]:
+def drawn(gone, stays, room, h, inset=0.0) -> dict[str, Any]:
     """{'rim': (k, 2) mm (across, deep), the outline the print is kept within, or None where it keeps its own; 'rings': [(k, 2)], the windows in
-    it}: of a mask, cells `h` mm a side, closed smooth curves, each worth LEAST_MM2 or more of the print."""
+    it}: of a mask, cells `h` mm a side, closed smooth curves, each worth LEAST_MM2 or more of the print, drawn `inset` mm less than what went."""
     import numpy as np
     from scipy import ndimage
     pad, cell = int(np.ceil(AIR * RIM_MM / h)), h / FINE
@@ -80,21 +83,21 @@ def drawn(gone, stays, room, h) -> dict[str, Any]:
     rim = None
     if worth[many[0, 0]]:                                # what is taken from outside in: the print's own outline a little out, the new one as it is
         off = (many == many[0, 0]) & room
-        rim = _curve(_disc(many != many[0, 0], PAST_MM / cell, grown=True) & ~off, at, cell)
+        rim = _curve(_disc(many != many[0, 0], PAST_MM / cell, grown=True) & ~off, at, cell, -inset)
     beside = room | _disc(taken & room, 0.5 * WINDOW_MM / cell, grown=True)          # past a bore's edge only as far as clears it
-    holes = [_curve((many == k) & beside, at, cell) for k in range(1, count + 1) if worth[k] and k != many[0, 0]]
+    holes = [_curve((many == k) & beside, at, cell, inset) for k in range(1, count + 1) if worth[k] and k != many[0, 0]]
     return {'rim': rim, 'rings': [ring for ring in holes if ring is not None]}
 
 
-def _curve(mask, at, cell):
-    """The longest outline of `mask`, its cells' middles `at`, as a smooth closed curve's points (`_even`); None where it is
+def _curve(mask, at, cell, inset):
+    """The longest outline of `mask`, its cells' middles `at`, `inset` mm inside it, as a smooth closed curve's points (`_even`); None where it is
     too slight for one."""
     import contourpy
     import numpy as np
     from scipy import ndimage
     off: Any = ndimage.distance_transform_edt
     far = off(mask) - off(~mask)
-    lines = contourpy.contour_generator(x=at[1], y=at[0], z=ndimage.gaussian_filter(far, SMOOTH_MM / cell)).lines(0.0)
+    lines = contourpy.contour_generator(x=at[1], y=at[0], z=ndimage.gaussian_filter(far, SMOOTH_MM / cell)).lines(inset / cell)
     return _even(np.asarray(max(lines, key=len), float)[:, ::-1]) if lines else None
 
 
@@ -110,14 +113,19 @@ def _even(line):
 
 
 def case(name):
-    """The print `name`'s case for `topo`, a prism up its bed: its first, what grips a drive kept a wall round it."""
+    """The print `name`'s case for `topo`, a prism up its bed: its first, what grips a drive kept a wall round it, and a wall round every way bored
+    through it (`bored`): a window that grazed the shank's cable's left an edge of 0.03 mm there, and the solid's faces one of no area."""
     import numpy as np
     from scipy import ndimage
-    from tools.render import fe_prints, filled
+    from tools.render import bored, cad, fe_prints, filled, topo
     got = dict(filled.cases(name, filled.VOXEL_MM, filled.CELLS)[1][0])
     kept = got['kept'].copy()
     if 'mounted' in got and name not in fe_prints.CASES and name != 'trunk yoke':                 # those tell what stays themselves
         kept |= ndimage.binary_dilation(got['mounted'] > 0.0, iterations=int(np.ceil(RIB_MM / got['h'])))
+    turn, corner = got['stands']
+    for tool in bored.tools(name):
+        way = topo.standing([(tri, None) for tri in cad.told(tool)], turn, corner, got['h'], got['room'].shape)
+        kept |= ndimage.distance_transform_edt(~way) * got['h'] <= RIB_MM if way.any() else way
     return dict(got, kept=kept & got['room'], extruded=True)
 
 
@@ -136,45 +144,65 @@ def worn(c, aim, log=None) -> dict[str, Any]:
     return dict(json.loads(str(got['told'])), gone=got['gone'])
 
 
-def found(c, gone) -> dict[str, Any]:
+def found(c, gone, inset=0.0) -> dict[str, Any]:
     """{'axis', 'rim', 'rings'}: the rim and the windows of the case `c` where its columns are `gone` (`worn`), mm, in its drawing's frame
-    (`windowed`)."""
+    (`windowed`), drawn `inset` mm less than that."""
     import numpy as np
     turn, corner = c['stands']
     axis = int(np.argmax(np.abs(turn[1])))
     lay = lambda ring: np.round(np.delete((np.c_[ring[:, 0], np.zeros(len(ring)), ring[:, 1]] + corner) @ turn, axis, axis=1), TOLD).tolist()
-    flat = drawn(gone, c['kept'].any(axis=1), c['room'].any(axis=1), c['h'])
+    flat = drawn(gone, c['kept'].any(axis=1), c['room'].any(axis=1), c['h'], inset)
     return {'axis': axis, 'rim': [] if flat['rim'] is None else lay(flat['rim']), 'rings': [lay(ring) for ring in flat['rings']]}
 
 
-def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, float, float]:
-    """(the row, its margin, g): the windows the wear `got` (`worn`) of the print `name`'s case `c` leaves as they are cut from its solid, that solid
+def _cut(whole, row, name) -> tuple[Any, Any, str]:
+    """(the solid, its faces (n, 3, 3) m, '') of the CadQuery solid `whole` with the windows of `row` cut, or (None, None, why not): a window that
+    grazes what stands there - a hole's side, a rib's - leaves an edge of a few thousandths, and the solid's faces do not close or have no area.
+    Such a solid is not mended: the window is another's to draw."""
+    from machine.errors import MachineError
+    from tools.render import cad, mesh_checked, windowed
+    slight = lambda solid: sum(edge.Length() < GRAZED_MM for edge in solid.Edges())
+    try:
+        cut = windowed.through(whole, *windowed.laid(row), name)
+        faces = 1e-3 * mesh_checked.surface(1e3 * cad.told(cut), 'the %s with its windows' % name)
+    except MachineError as why:
+        return None, None, str(why)
+    return (cut, faces, '') if slight(cut) <= slight(whole) else (None, None, 'it grazes an edge')
+
+
+def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, float, float, float]:
+    """(the row, its margin, g, and what the solid weighed whole): the windows the wear `got` (`worn`) of the print `name`'s case `c` leaves as they are cut from its solid, that solid
     read again on the same voxels: a curve is no staircase, and takes a little more here and less there. Where it bears less than `goal`, what
-    went within ROUND_MM of its weakest place stays, and it is drawn again, TRIES times at the most; (None, ...) where none of it holds."""
+    went within ROUND_MM of its weakest place stays; where the solid is not tight by itself (`_cut`), its curves are drawn NUDGE_MM less; and
+    again, TRIES times at the most; (None, ...) where none of it holds, or what is left of it is not worth its walls."""
     import numpy as np
-    from tools.render import bodied, cad, knee_topo as kt, softened, topo, windowed, worn_out
-    gone, (whole, _combs) = got['gone'].copy(), softened.whole(name)
-    turn, corner = c['stands']
+    from scipy import ndimage
+    from tools.render import knee_topo as kt, softened, topo, worn_out
+    gone, whole, say = got['gone'].copy(), softened.whole(name), log or (lambda _line: None)
+    (turn, corner), inset, was = c['stands'], 0.0, whole.Volume() * 1e-6 * kt.DENSITY
     for _try in range(TRIES):
-        row = found(c, gone)
+        row = found(c, gone, inset)
         if not row['rim'] and not row['rings']:
             break
-        cut = windowed.through(whole, *windowed.laid(row), name)
-        faces = 1e-3 * bodied.welded(1e3 * cad.told(cut))
+        cut, faces, why = _cut(whole, row, name)
+        if cut is None:
+            inset += NUDGE_MM
+            say('  drawn smaller: ' + why)
+            continue
         room = c['room'] & topo.standing([(tri, None) for tri in faces], turn, corner, c['h'], c['room'].shape)
         stands = room | (c['mounted'] > 0.0) if 'mounted' in c else room         # what is mounted in it may be what holds it
         margin, spot, _score = worn_out.reader(dict(c, room=room, kept=c['kept'] & room, held=c['held'] & stands))(np.zeros(gone.shape, bool))
         grams = cut.Volume() * 1e-6 * kt.DENSITY
-        if log:
-            log('  drawn: %.0f g, x%.2f' % (grams, margin))
+        say('  drawn: %.0f g, x%.2f' % (grams, margin))
+        if grams > WORTH * was:
+            break
         if margin >= goal:
-            return row, margin, grams
+            return row, margin, grams, was
         near = worn_out.near(spot, worn_out.ROUND_MM, gone.shape, c['h'])
-        if not (gone & near).any():                      # it is weak there from afar: a tenth of what went, by its rim, comes back all round
-            from scipy import ndimage
+        if not (gone & near).any():                      # it is weak there from afar: what went comes back a voxel all round
             gone = np.asarray(ndimage.binary_erosion(gone), bool)
         gone &= ~near
-    return None, got['first'][0], got['first'][1]
+    return None, got['first'][0], was, was
 
 
 def told(rows):
@@ -200,8 +228,8 @@ def main(argv=None):
     for name in args.names:
         c = case(name)
         got = worn(c, args.aim, print)
-        first, was = got['first']
-        row, margin, grams = drawn_back(name, c, got, min(args.aim, worn_out.WEAKER * first), print)
+        first = got['first'][0]
+        row, margin, grams, was = drawn_back(name, c, got, min(args.aim, worn_out.WEAKER * first), print)
         print('%s: %.0f g x%.2f -> %.0f g x%.2f, %s' % (name, was, first, grams, margin, 'whole' if row is None else '%d windows%s' % (
             len(row['rings']), ', a new rim' if row['rim'] else '')), flush=True)
         if args.write:

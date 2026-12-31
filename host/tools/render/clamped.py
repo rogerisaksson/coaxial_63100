@@ -9,6 +9,8 @@ from tools.render import elbow_mount as em
 
 #: The 45-degree chamfer on each printed edge, and the round on a block's upright corners, m.
 EDGE_M, FILLET_M = 0.0015, 0.005
+#: The least of a side that stands between two rounds, and what is none, m.
+LEAST_M, NONE_M = 0.0002, 1e-9
 #: A cage's honeycomb: a cell's width round and its upright sides' length, the struts' width, the solid rims at its
 #: ends, m.
 CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
@@ -19,6 +21,8 @@ ROUND_N, OVAL_N = 48, 96
 #: How far a saddle eases from the cover's radius to the band's for their difference; how thick a shell it is round the cover, and round the
 #: band it is one with; the round it leaves its socket's sides by, m, and that round's steps; how many corners it hugs its circle by.
 EASE, SHELL_M, IN_BAND_M, SOFT_M, SOFT_N, HUG_N = 1.25, 0.005, 0.001, 0.012, 8, 37
+#: How far round its circle from the socket's way a saddle's flank goes on at the most, rad.
+ENDS = math.radians(74.5)
 #: The least round a web leaves its circles by where they stand too near for the one asked, m, and what it shrinks by at a time.
 SOFT_LEAST_M, SOFT_LESS = 0.002, 0.9
 
@@ -92,6 +96,9 @@ def _hugging(r, y, zs, thick):
         bearing = math.atan2(z, y) + way * math.acos(min(shell / math.hypot(y, z), 1.0))
         meets = shell * np.array((math.cos(bearing), math.sin(bearing)))
         down = (meets - (y, z)) / np.linalg.norm(meets - (y, z))
+        if abs(bearing) > ENDS:                          # no further round than that: what went on bore only at its own tip, the clamp's weakest place
+            bearing = way * ENDS
+            meets = np.array((y, z)) + down * (math.tan(bearing) * y - z) / (down[1] - math.tan(bearing) * down[0])
         turn = math.acos(max(-1.0, min(1.0, -float(down[0]))))               # from straight down the socket's side to that tangent
         off = SOFT_M * math.tan(0.5 * turn)
         halves.append([(y + off - SOFT_M * math.sin(k * turn / SOFT_N), z + way * SOFT_M * (1.0 - math.cos(k * turn / SOFT_N)))
@@ -217,25 +224,59 @@ def tilted(tris, angle, centre):
     return [((tri - pivot) @ turn.T + pivot, col) for tri, col in tris]
 
 
+def _asked(corner, before, after, r, straight):
+    """How far down either of its sides, m, a `corner` (u, v) between `before` and `after` is rounded off by a round `r`: half a side at the most, a
+    corner straighter than `straight` degrees not at all."""
+    (u, v), (au, av), (bu, bv) = corner, before, after
+    behind, ahead = math.hypot(au - u, av - v), math.hypot(bu - u, bv - v)
+    angle = math.acos(max(-1.0, min(1.0, ((au - u) * (bu - u) + (av - v) * (bv - v)) / (behind * ahead))))
+    return 0.0 if math.degrees(angle) > straight else min(r / math.tan(0.5 * angle), 0.5 * behind, 0.5 * ahead)
+
+
+def _next(ring):
+    """A closed `ring` told from its second on: beside each, the one after it."""
+    return [*ring[1:], ring[0]]
+
+
+def _before(ring):
+    """A closed `ring` told from its last on: beside each, the one before it."""
+    return [ring[-1], *ring[:-1]]
+
+
+def _bare(side, one, other):
+    """How much shorter than LEAST_M, m, what two rounds that take `one` and `other` of a `side` leave of it is; none where they leave that or nothing,
+    or no round takes any."""
+    left = side - one - other
+    return LEAST_M - left if NONE_M < left < min(LEAST_M, side) - NONE_M else 0.0
+
+
+def _rounded_off(pts, r, straight):
+    """[m]: how far down either of its sides each corner of the closed `pts` [(u, v)] is rounded off (`_asked`). What two rounds leave of the side
+    between them is nothing or LEAST_M: a side of a few hundredths there, and the solid's face had three corners on one line."""
+    sides = list(map(math.dist, pts, _next(pts)))        # each corner's: the one ahead of it
+    off = [_asked(corner, before, after, r, straight) for corner, before, after in zip(pts, _before(pts), _next(pts))]
+    for _pass in pts:
+        short = list(map(_bare, sides, off, _next(off)))
+        if not any(short):
+            break
+        off = [max(own - max(after, behind), 0.0) for own, after, behind in zip(off, short, _before(short))]
+    return off
+
+
 def filleted(outline, r=FILLET_M, n=6, straight=165.0):
     """`outline` (2-d, in order round) with each corner sharper than `straight` degrees rounded `r` round, tangent to
-    both its edges, a round taking at most half of each edge: an upright edge in print, so as printable rounded."""
+    both its edges, a round taking at most half of each edge (`_rounded_off`): an upright edge in print, so as printable rounded."""
     import numpy as np
-    pts = np.asarray(outline, float)
+    told = np.asarray(outline, float)
+    pts = [p for i, p in enumerate(told) if math.dist(p, told[i - 1]) > NONE_M]
     out = []
-    for i in range(len(pts)):
+    for i, d in enumerate(_rounded_off(pts, r, straight)):
         p, a, b = pts[i], pts[i - 1], pts[(i + 1) % len(pts)]
-        ua, ub = a - p, b - p
-        la, lb = float(np.linalg.norm(ua)), float(np.linalg.norm(ub))
-        if la < 1e-9 or lb < 1e-9:
-            continue
-        ua, ub = ua / la, ub / lb
-        angle = math.acos(max(-1.0, min(1.0, float(ua @ ub))))
-        if math.degrees(angle) > straight:
+        if d <= 0.0:
             out.append(p)
             continue
-        half = 0.5 * angle
-        d = min(r / math.tan(half), 0.5 * la, 0.5 * lb)
+        ua, ub = (a - p) / float(np.linalg.norm(a - p)), (b - p) / float(np.linalg.norm(b - p))
+        half = 0.5 * math.acos(max(-1.0, min(1.0, float(ua @ ub))))
         rr = d * math.tan(half)
         t1, t2 = p + ua * d, p + ub * d
         c = p + (ua + ub) / float(np.linalg.norm(ua + ub)) * (rr / math.sin(half))

@@ -379,7 +379,7 @@ class Transport:
     def broadcast(self, function, payload=b'', settle=0.05):
         """Acted on by every slave, answered by none. Nothing to return. `settle` counts from
         the frame's last bit: streamed 2 ms apart from the write, 232 B frames ran together on
-        the ST-Link's port and a bootloader took none of 634 (FINDINGS)."""
+        the ST-Link's port and a bootloader took none of 634 (docs/findings/bootloader.md)."""
         with self._wire:
             self._rescale()
             self.transmit(BROADCAST, function, payload)

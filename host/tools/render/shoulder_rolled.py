@@ -14,7 +14,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import (clamped as cl, csg_flat, elbow_mount as em, hip_frame as hf, knee_mount as km, leaves,
+from tools.render import (clamped as cl, csg_flat, elbow_mount as em, hip_frame as hf, knee_loads as kl, knee_mount as km, leaves,
                           shoulder_kinematics as _sk, sized, tees)
 
 KIND, TRAVEL, X_ABD, AXIS, Z_ROD = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.AXIS, _sk.Z_ROD
@@ -149,9 +149,10 @@ def crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
     root = [(cx + (out_r - 0.001) * math.cos(th + a), cy + (out_r - 0.001) * math.sin(th + a))
             for a in np.radians(np.linspace(-34.0, 34.0, 9))]
     arm_2d = cl.filleted(leaves.hull(root + leaves.ring(at, EYE_R)))
-    boss_2d = csg_flat.circle2d(EYE_R, 32, at)
+    # The boss a line in from the arm's end and up out of the arm's middle: as wide as that end and from its foot, their two chamfers met in no edge.
+    boss_2d = csg_flat.circle2d(EYE_R - 1e-3 * kl.LINE, 32, at)
     return (em.rounded(arm_2d, z0, z1, em.FRAME, axis=2, r=0.0012, steps=1)
-            + em.rounded(boss_2d, z0 + 0.001, Z_ROD - EYE_M[1] - FIT_M, em.FRAME, axis=2, r=0.001, steps=1))
+            + em.rounded(boss_2d, 0.5 * (z0 + z1), Z_ROD - EYE_M[1] - FIT_M, em.FRAME, axis=2, r=0.001, steps=1))
 
 
 def crank_parts(roll=0.0):

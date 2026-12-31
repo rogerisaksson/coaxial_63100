@@ -131,19 +131,21 @@ def _whole(tris, name):
 
 
 def opened(name, part):
-    """The drawn `part` [(tri, colour)] of the print `name` kept within its rim, its windows cut from it, one solid, in its first colour; as it came
-    where the build tells of none."""
+    """The drawn `part` [(tri, colour)] of the print `name` with what is printed of it (`prints.PRINTED`) kept within its rim, its windows cut from it,
+    one solid, in its first colour, and what is not - its steel - as it came; all as it came where the build tells of none."""
     import numpy as np
+    from tools.render import prints
     row = stated(name)
     if row is None or not part:
         return part
-    rim, rings, axis = row
-    tris = np.array([tri for tri, _c in part], float)
+    (rim, rings, axis), inks = row, prints.INKS.get(name, prints.PRINTED)
+    ours, others = ([(tri, c) for tri, c in part if (tuple(c) in inks) is printed] for printed in (True, False))
+    tris = np.array([tri for tri, _c in ours], float)
 
     def make():
         return through(_whole(tris, name), rim, rings, axis, name)
     key = (axis, b'' if rim is None else rim.tobytes(), *(ring.tobytes() for ring in rings))
-    return [(tri, part[0][1]) for tri in primitives.kept('window', make, tris.tobytes(), *key)]
+    return [(tri, ours[0][1]) for tri in primitives.kept('window', make, tris.tobytes(), *key)] + others
 
 
 def joined(name, parts, names):

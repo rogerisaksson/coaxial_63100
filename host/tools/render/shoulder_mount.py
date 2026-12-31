@@ -101,11 +101,13 @@ def still():
     start = sl.coil(0.0, 9)[0]
     round_, at = float(np.hypot(*start[1:])) + tees.FITTING[1] + PAST_M, math.atan2(start[2], start[1])
     hub = arbor + HUB_M
-    block = (em.drum(hub, side, side + SIDE_M, em.FRAME)
+    # The hub bored for the arbor that goes on through it, and its edges chamfered: rounded, its round left the flange's sides along their own plane.
+    block = (cl.turned([(side, arbor + play, hub), (side + SIDE_M, arbor + play, hub)], None)
              + _arc(hub - INTO_M, round_, side, side + SIDE_M, at - ARM, at + ARM, em.FRAME))
     wide = min(sl.HORN_M / far, 0.5 * (high - low))
+    past = 1e-3 * kl.LINE / far                          # the flange a line wider than the rib on it: flush, their rounds' ends stood 0.04 mm apart
     for a, b in ((low, low + wide), (high - wide, high)):
-        block += (_arc(hub - INTO_M, far, side, side + SIDE_M, a, b, em.FRAME)
+        block += (_arc(hub - INTO_M, far, side, side + SIDE_M, a - past, b + past, em.FRAME)
                   + _arc(far - sl.RIB_UP + sl.AIR_M, far, side - sl.MOUTH_M - sl.HOLD_M, side, a, b, em.FRAME))
     c0_bar = max(sr.laid()['root'] - lay['cant'] + BAR_PAST_M, BAR_FROM_M)
     c1_bar = (sl.pivot()[0] - sl.BLOCK_M) / math.cos(math.radians(sl.pivot()[1])) - lay['cant']

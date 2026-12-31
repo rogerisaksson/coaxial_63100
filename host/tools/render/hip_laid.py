@@ -71,7 +71,7 @@ SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
 #: The crown under the yaw's hub: its least thickness (`crown`), the hub's flange's radius, m; the cheeks on it either
 #: side of the yaw's ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far
 #: ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
-CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
+CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.015, 0.028, 0.030, 0.0022, 0.0245
 #: The thigh's neck: the arm's inner face off the gearbox's end, one plane with its head's on the hub (`arm_x`) - inboard of it a
 #: step's corner bore all the arm was worth -, its
 #: least thickness (`arm_m`), its head's radius past its ring's - the

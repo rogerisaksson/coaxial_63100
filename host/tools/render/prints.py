@@ -14,7 +14,7 @@ within a plate and under its height. `cut` lists the leg's carbon tubes, cut to 
 leg's are these mirrored. A piece is what the sketches draw of it - a drawing; `solids` fills it. The trunk's
 printed parts are pieces too (`trunk`: `trunk_clamped.PRINTS`, a first draft's), each 'trunk ' and its part's name, and
 so are the plates and the blades down the back (`back`), each standing on its foot. `--stl` writes the pieces as they
-lie on their beds for a slicer, each one solid with the corners of its layers rounded (`softened`).
+lie on their beds for a slicer, each one solid with the corners of its layers rounded (`softened`) and its edges chamfered (`chamfered`).
 """
 import argparse
 import functools
@@ -27,10 +27,10 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
-from tools.render import chain  # noqa: E402
+from tools.render import chain, chamfered  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
-from tools.render import mounting as m, primitives, softened, upper_printed  # noqa: E402
+from tools.render import mounting as m, primitives, upper_printed  # noqa: E402
 
 #: The printer's plate: 256 mm square, 250 mm tall with filament cutter active, front-left cutter
 #: exclusion corner (across, deep), and clearance between pieces and off the plate's edges, m.
@@ -279,7 +279,7 @@ def main(argv=None):
     if args.stl:
         os.makedirs(args.stl, exist_ok=True)
         for name, *_row in chosen_rows:
-            files, left = softened.written(name, args.stl)
+            files, left = chamfered.written(name, args.stl)
             print('%s%s' % (', '.join(files), ', %d corners sharp' % left if left else ''))
     if args.out:
         px, wide = 760, min(4 if len(got) > 6 else 3, len(got))
