@@ -20,6 +20,7 @@ void drive_loop_reset(drive_t *d)
   d->inj_valid = false;
   d->have_prev = false;
   d->ih = 0.0f;
+  d->omega_pulled = 0.0f;
   d->fb_fill = 0U;
   (void)memset(d->sign_hist, 0, sizeof(d->sign_hist));
   (void)memset(d->cos_hist, 0, sizeof(d->cos_hist));

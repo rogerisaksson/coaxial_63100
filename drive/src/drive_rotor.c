@@ -82,7 +82,8 @@ bool drive_demodulated(drive_t *d, float alpha, float beta, uint16_t n)
 }
 
 /** The back-EMF's angle error in the loop's frame `c`, `s` - NAN, not the loop's: the rotor observer's own -, 0 where the
-    voltage left is none to read. */
+    voltage left is none to read. What the current's flux takes goes by how fast the frame turns, its pulls with it: by omega_hat
+    alone a pull came back as an error l1 Lq iq / (T lambda omega) as large, and over 1 the rotor was lost. */
 static float bemf_angle(const drive_t *d, float alpha, float beta, float c, float s)
 {
   float cf = c;
@@ -99,8 +100,9 @@ static float bemf_angle(const drive_t *d, float alpha, float beta, float c, floa
   drive_park_cs(alpha, beta, cf, sf, &idh, &iqh);
   drive_park_cs(d->va_out, d->vb_out, cf, sf, &vdh, &vqh);
 
-  const float ed = vdh - (d->p.r * idh) + (d->omega_hat * d->p.lq * iqh);
-  const float eq = vqh - (d->p.r * iqh) - (d->omega_hat * d->p.ld * idh);
+  const float turns = d->omega_hat + d->omega_pulled;
+  const float ed = vdh - (d->p.r * idh) + (turns * d->p.lq * iqh);
+  const float eq = vqh - (d->p.r * iqh) - (turns * d->p.ld * idh);
   const float sg = (d->omega_hat >= 0.0f) ? 1.0f : -1.0f;
   const bool none = (fabsf(ed) + fabsf(eq)) < DRIVE_BEMF_EPS_V;
 
@@ -150,6 +152,12 @@ static bool angle_read(const drive_t *d, bool injecting, bool cycle_done, float 
   return read;
 }
 
+/** How much of a step the current loop closes in a period: its bandwidth, kp / Lq, by the period. */
+static float loop_closes(const drive_t *d)
+{
+  return (d->p.lq > 0.0f) ? clampf((d->p.kp * d->ts) / d->p.lq, 0.0f, 1.0f) : 1.0f;
+}
+
 /** The rotor's angle and speed pulled by the error `raw` with `g` of the gain, the speed within what the link drives. */
 static void rotor_pulled(drive_t *d, float raw, float g)
 {
@@ -184,10 +192,13 @@ void drive_rotor_observed(drive_t *d, float alpha, float beta, bool injecting,
 
   const bool read = angle_read(d, injecting, cycle_done, w, &e, &g);
 
+  const float was = d->theta_hat;
+
   if (read)
   {
     rotor_pulled(d, e, g);
   }
+  d->omega_pulled += (((d->theta_hat - was) / d->ts) - d->omega_pulled) * loop_closes(d);
   if (read || !cmd_frame)
   {
     d->theta_hat = drive_wrap(d->theta_hat + (d->omega_hat * d->ts));

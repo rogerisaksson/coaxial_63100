@@ -294,6 +294,7 @@ typedef struct
   float eps_amps;                    /**< last demodulated error, A */
   float ih;                          /**< last HF current amplitude, A */
   float e_bemf;                      /**< last back-EMF angle error, rad */
+  float omega_pulled;                /**< how fast the angle's pulls turn the loop's frame beside omega_hat, by what its current has followed, rad/s */
   float bemf_speed;                  /**< |back-EMF| / lambda, filtered: the rotor's speed as its voltage says it, rad/s */
   uint32_t turns;                    /**< theta_hat's whole turns, modulo 2^32: theta_hat + 2 pi turns runs on through its wraps */
 

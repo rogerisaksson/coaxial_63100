@@ -9,6 +9,7 @@ from tools.cores.drive import (HOLD, SENSORLESS, TS, TWO_PI, Drive, eps_gain, lo
                                pll_gains, run, wrap_pi)
 
 from drive_kit import suite
+from drive_pulled_kit import test_a_torque_step_keeps_the_rotor
 
 
 def test_injection_map(r, lib):
@@ -524,7 +525,7 @@ ROSTER = (test_injection_map, test_saturation_map, test_observer_standstill,
           test_observer_standstill_wide, test_handover_weighs_the_back_emf,
           test_handover_under_d_current, test_sensorless_run, test_virtual_sensorless,
           test_hold_handover, test_turns_carry_the_estimate, test_down_through_if,
-          test_observer_chain, test_observer_needs_a_handover, test_spool_follows_rotor)
+          test_observer_chain, test_observer_needs_a_handover, test_spool_follows_rotor, test_a_torque_step_keeps_the_rotor)
 
 
 def main(argv=None):

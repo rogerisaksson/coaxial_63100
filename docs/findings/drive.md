@@ -75,6 +75,15 @@ rotor's pages and their demos. The board's findings: [FINDINGS](../FINDINGS.md).
   kept. The motion verbs waited on the wall's clock: at a 20th of real time the
   emulated flywheel was read mid-swing; on the board's clock now, the servo
   lands 30, 60, 0 deg within 0.2 on the emulator.
+- A step of torque at a low speed lost the rotor. A pull of the estimate turns
+  the frame its current is held in; the voltage that takes was read as
+  back-EMF, so the pull came back `l1 Lq iq / (T lambda omega)` times as large.
+  At 90 A and 742 rad/s electrical that is 2.3 on the heliquad's motor of 250
+  rpm a volt and 2.9 on its stator wound for 200: 3.1 rad off in a millisecond.
+  The flux is reckoned by how fast the frame turns, its pulls with it as the
+  current loop follows them: 0.07 and 0.09 rad off, no noisier. The price: 90 A
+  of brake at once at 4 900 rad/s is 0.43 rad off for a moment, 0.31 before. A
+  rotor braked down through the crossover with no injection is lost as before.
 - At rest the injection's estimate ran away three ways, each measured on
   native against the world's shaft:
 
