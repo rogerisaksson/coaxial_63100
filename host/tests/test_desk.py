@@ -138,6 +138,23 @@ def test_the_terminals_compile_stands_above_and_all_it_starts(report):
     report.check('a compiler no page starts is begun as the system has it', none == 0, none)
 
 
+#: What a process of its own prints that has run a compiler as a build does: which of the tree's packages that brought in.
+RUNS = """
+import sys
+from tools.cores import build
+had = set(sys.modules)
+build._ran(build.find_cc(), ['--version'], None)
+print(sorted(name for name in set(sys.modules) - had if name.split('.')[0] in ('machine', 'coaxial', 'terminal')))
+"""
+
+
+def test_a_build_imports_none_of_the_trees_packages(report):
+    """A compiler is run with no import of the tree's packages: on a machine with nothing built the package `machine` builds as it is imported, on threads, and one of those that asked for the
+    package waited for the thread that imported it, that waited for the build. A gate's every job stood still for its 45 minutes."""
+    said = subprocess.run((sys.executable, '-X', 'utf8', '-c', RUNS), capture_output=True, text=True, timeout=120.0, check=False, cwd=os.path.dirname(HERE))
+    report.check("a build brings in none of the tree's packages", said.stdout.strip() == '[]', (said.stdout + said.stderr)[-300:])
+
+
 #: A process beside a page that builds C where none is kept: a folder of its own.
 DRAWS = """
 import sys, time
@@ -249,7 +266,7 @@ def test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages(report):
         report.check('what the terminal begins is left as it stands', own == job == tool, (own, job, tool))
 
 
-ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back,
+ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_build_imports_none_of_the_trees_packages, test_a_quieted_app_is_lowered_and_set_back,
           test_the_terminals_compile_stands_above_and_all_it_starts, test_a_compile_stopped_under_its_reader,
           test_a_page_says_while_its_c_is_compiled,
           test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages)

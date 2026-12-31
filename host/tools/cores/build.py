@@ -4,6 +4,7 @@ import functools
 import hashlib
 import os
 import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -177,12 +178,19 @@ def _compilers():
     return threading.BoundedSemaphore(compile_workers(os.cpu_count() or 1))
 
 
+def begun():
+    """What a process a build starts is begun with (`creationflags`): above normal in a terminal's own (`placed.begun`), which has that module; as the system has it
+    elsewhere. Nothing is imported here: a build's thread that asked for the package waited for the thread that was importing it, and that one for the build's: on a machine
+    with nothing built both stood still for ever."""
+    placed = sys.modules.get('machine.process.placed')
+    return getattr(placed, 'begun', int)()
+
+
 def _ran(cc, args, env):
     """Compiler `cc` run on `args` in the environment `env`, what it says kept: through the process's gate, so `held`'s
     build threads, each a long program's sources at once (`_apart`), never run more compilers than processors."""
-    from machine.process import placed
     with _compilers():
-        return subprocess.run([cc] + args, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=placed.begun())
+        return subprocess.run([cc] + args, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=begun())
 
 
 def _warned(done):
