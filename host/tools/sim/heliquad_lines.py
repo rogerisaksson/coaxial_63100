@@ -22,7 +22,7 @@ from machine import blas  # noqa: E402
 from machine.aircraft import aerokin, heliquad, heliquad_form as form, senses, weather  # noqa: E402
 from machine.aircraft.heliquad import line, line_rows  # noqa: E402
 from machine.aircraft.heliquad.airframe import GOV_RAD_S, GRAVITY, GRAZE_M, ROTOR_AT, ROTOR_R, SHAFTS  # noqa: E402
-from machine.aircraft.quad import RUB_S  # noqa: E402
+from machine.aircraft.touched import RUB_S  # noqa: E402
 from tools.sim import flights  # noqa: E402
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(line.__file__)), 'line_rows.py')

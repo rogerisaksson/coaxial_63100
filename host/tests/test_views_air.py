@@ -77,9 +77,9 @@ def test_a_scrape_throws_sparks(report):
     floor; out before the plant forgets the place, and as many places drawn as it keeps."""
     from coaxial.graphics import engine, shapes, sparks
     from coaxial.model.blocks import numpy as np
-    from machine.aircraft import quad
+    from machine.aircraft import touched
     m, cam, centre = shapes.view(30.0, 18.0), engine.fine(engine.camera(60, 24, 1.0, distance=3.0)), (0.0, 0.2, 0.0)
-    fresh, gone = ((0.03, 0.0, 0.0, 9.0, 0.0),), ((quad.SPARKS_S, 0.0, 0.0, 9.0, 0.0),)
+    fresh, gone = ((0.03, 0.0, 0.0, 9.0, 0.0),), ((touched.SPARKS_S, 0.0, 0.0, 9.0, 0.0),)
     drawn = [sparks.props(fresh, m, cam, centre) for _ in range(2)]
     (ends, inks, air), (_e, _i, out) = (sparks.flying(np.array(told + (sparks.OUT,) * (sparks.MOST - 1))) for told in (fresh, gone))
     heads = ends[1::2][air[1::2] > 0.5]
@@ -88,7 +88,7 @@ def test_a_scrape_throws_sparks(report):
                  sparks.props((), m, cam, centre) == sparks.props(None, m, cam, centre) == [] and bool(drawn[0])
                  and all((p == q).all() for a, b in zip(*drawn) for p, q in zip(a[:2], b[:2])) and len(heads) == sparks.EACH
                  and float(heads[:, 0].min()) > 0.0 and float(heads[:, 1].min()) >= 0.0 and not out.any()
-                 and sparks.MOST == int(quad.SPARKS_S / quad.RUB_S) and set(map(tuple, inks.tolist())) <= set(sparks.INKS),
+                 and sparks.MOST == int(touched.SPARKS_S / touched.RUB_S) and set(map(tuple, inks.tolist())) <= set(sparks.INKS),
                  '%d sparks, %d dots' % (len(heads), int(drawn[0][0][0].sum())))
 
 

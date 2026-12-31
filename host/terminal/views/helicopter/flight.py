@@ -125,7 +125,6 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     flight.update(pull=have, share=share, row=budget.raised(row, flight['stands'].up))
     waits = aerobatics.waited(route)
     if qflight.readied(rotors, sky, flight, waits, dt, craft):
-        sky.rests()
         flight.get('shaft', APART).let_go()
     else:
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)

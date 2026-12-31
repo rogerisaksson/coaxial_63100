@@ -34,6 +34,7 @@ class Sky(helicopter.Sky):
     def rests(self):
         """The rotors run down, or are started, while the craft stands and nothing of it is stepped: what they gather meanwhile is none of its next step's. Reckoned from
         its landing's 2 600 rad/s to its next spool's idle in one tick, the push off its motor threw it off its pad."""
+        super().rests()
         self.w_was = 0.0
 
     def loads(self) -> tuple[float, ...]:

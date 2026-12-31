@@ -98,4 +98,16 @@ def test_a_slide_sinks_in_pitch_as_it_slows(r):
     r.check('a slide sinks in pitch as it slows', SINKS[0] < fast / slow < SINKS[1], '%.0f Hz at 3 m/s, %.0f at 0.3' % (fast, slow))
 
 
-TESTS = (test_a_slide_is_as_even_as_one_filmed, test_a_slide_sinks_in_pitch_as_it_slows, test_what_bears_on_the_ground_is_told, test_what_slides_meets_the_tops, test_a_touch_is_heard)
+
+def test_a_craft_at_rest_lets_the_ground_go(r):
+    """What bore on the floor is told no more once the craft rests and nothing of it is stepped: its clock stands then, and the last of a landing was told on for as long."""
+    from machine.aircraft import touched
+    sky, _quad = _stood()
+    sky.data.qvel[0] = SLIDES_M_S
+    sky.bore.clear()
+    sky.step((0.0,) * 4, 0.02)
+    slid = sky.state()['touched']
+    sky.rests()
+    r.check('a craft at rest is told to touch nothing', slid[0] > 0.0 and sky.state()['touched'] == touched.NOTHING, '%.1f W before' % slid[0])
+
+TESTS = (test_a_craft_at_rest_lets_the_ground_go, test_a_slide_is_as_even_as_one_filmed, test_a_slide_sinks_in_pitch_as_it_slows, test_what_bears_on_the_ground_is_told, test_what_slides_meets_the_tops, test_a_touch_is_heard)

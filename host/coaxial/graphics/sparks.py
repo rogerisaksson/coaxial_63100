@@ -15,7 +15,7 @@ from coaxial.graphics.lit import ALONE
 #: The sparks off a place, the seconds they glow for, the share of the part's speed they are thrown at and the most of it,
 #: m/s, how fast up and how wide of that way, m/s, and the seconds of its way one is drawn as.
 EACH, GLOWS_S, THROWN, THROWN_M_S, UP_M_S, WIDE_M_S, STREAK_S = 5, (0.10, 0.38), 0.4, 6.0, (0.4, 2.6), 1.2, 0.02
-#: The latest places drawn, as many as the plant keeps (`quad.SPARKS_S` of them, one a `quad.RUB_S`), and one long out: what
+#: The latest places drawn, as many as the plant keeps (`touched.SPARKS_S` of them, one a `touched.RUB_S`), and one long out: what
 #: is told for the rest, so that the compiled pass has one shape.
 MOST, OUT = 40, (1e6, 0.0, 0.0, 0.0, 0.0)
 #: Their inks, from struck to out, each for a like share of a spark's life.

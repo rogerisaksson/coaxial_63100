@@ -22,6 +22,14 @@ STANDS_M_S = 0.01
 #: Nothing on the floor.
 NOTHING = (0.0, 0.0, 0.0, 0.0)
 
+#: A part that rubs the floor is told a place of it every RUB_S, s, and each place so long after, SPARKS_S: its sparks' life.
+RUB_S, SPARKS_S = 0.01, 0.4
+
+
+def sparked(scrapes, now):
+    """((s ago, x, z, u, w), ...) of the floor rubbed in the last SPARKS_S to `now`, of the `scrapes` kept."""
+    return tuple((now - t, *rest) for t, *rest in scrapes if now - t < SPARKS_S) if scrapes else ()
+
 
 def rubbing(model, shares, floor):
     """{shape: what it rubs the `floor` with of what that bears} by its share in `shares`: its friction there, the world `model`'s, of the two shapes' the one laid before the

@@ -204,8 +204,6 @@ def substep(sky, u):
     sky._mj.mj_step(sky.model, sky.data)
 
 
-#: A part that rubs the floor is told a place of it every RUB_S, s, and each place so long after, SPARKS_S: its sparks' life.
-RUB_S, SPARKS_S = 0.01, 0.4
 
 
 class Sky:
@@ -230,7 +228,7 @@ class Sky:
         #: 'floor' with more of it than its skids - or None.
         self.hit = None
         #: Where a part of the frame has rubbed the floor (`_rubbed`), the latest last.
-        self.scrapes = collections.deque(maxlen=int(SPARKS_S / RUB_S))
+        self.scrapes = collections.deque(maxlen=int(touched.SPARKS_S / touched.RUB_S))
         self._named(touch or {})
         self.gated = True
         for g in self._field:
@@ -296,7 +294,9 @@ class Sky:
         return 0.0
 
     def rests(self):
-        """The craft stands, its rotors not flown."""
+        """The craft stands, its rotors not flown and nothing of it stepped: what bore on the floor last is told no more. Told on, a landed quad clicked a hundred
+        times a second for as long as it stood."""
+        self.bore.clear()
 
     def stand(self, gates):
         """The gates and the course's grounds among the things stood in the frame's way and the
@@ -320,7 +320,7 @@ class Sky:
                 continue
             if -d_val > feet.get((a, b) if a < b else (b, a), -1.0):
                 return names[b if a in mine else a]
-            if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -RUB_S) >= RUB_S:
+            if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -touched.RUB_S) >= touched.RUB_S:
                 self.scrapes.append((data.time, *self._rubbed(place)))
             on.append((a if a in mine else b, touched.goes(self._xm, self._qp, self._qv, place)))
         self.bore.took(data.time, self._floor_n[1], on, self._qa[1] * STEP_S)
@@ -331,29 +331,24 @@ class Sky:
         u, _v, w = touched.goes(self._xm, self._qp, self._qv, place)
         return place[0], place[2], u, w
 
-    def _sparked(self):
-        """((s ago, x, z, u, w), ...) of the floor rubbed in the last SPARKS_S."""
-        now = self.data.time
-        return tuple((now - t, *rest) for t, *rest in self.scrapes if now - t < SPARKS_S) if self.scrapes else ()
-
     def state(self, copy=True):
         """{'h', 'v', 'a'}: the frame's height over its rest on the skids, m, its climb, m/s,
         and acceleration, m/s^2, up; 'turn' its 3x3 in the world, 'spin' its rates about its
         own axes, rad/s, 'at' its middle, m, 'vel' and 'acc' its speed and what that changes
         by in the world; 'lift' what its rotors' speeds give in still air, N; 'hit' what it
-        struck first, or None; 'scrapes' where it has rubbed the floor (`_sparked`), 'touched' how it
+        struck first, or None; 'scrapes' where it has rubbed the floor (`touched.sparked`), 'touched' how it
         bears on that (`touched.Bore.told`)."""
         qp, qv, qa = self._qp, self._qv, self._qa
         if not copy:
             sv = self._state_view
             sv['h'], sv['v'], sv['a'] = qp[1] - self.rest, qv[1], qa[1]
-            sv['lift'], sv['hit'], sv['scrapes'] = self.lift, self.hit, self._sparked()
+            sv['lift'], sv['hit'], sv['scrapes'] = self.lift, self.hit, touched.sparked(self.scrapes, self.data.time)
             return sv
         return {'h': qp[1] - self.rest, 'v': qv[1],
                 'a': qa[1], 'turn': self._turn.copy(),
                 'spin': self._spin.copy(), 'at': self._at.copy(),
                 'vel': self._vel.copy(), 'acc': self._acc.copy(), 'lift': self.lift,
-                'hit': self.hit, 'scrapes': self._sparked(), 'touched': self.bore.told(self.data.time)}
+                'hit': self.hit, 'scrapes': touched.sparked(self.scrapes, self.data.time), 'touched': self.bore.told(self.data.time)}
 
     def _substep(self, fx_b, fy_b, wx, wy, wz, dk, ab0, *, ab1, ab2,
                  px=0.0, py=0.0, pz=0.0, tx=0.0, ty=0.0, tz=0.0):

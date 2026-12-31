@@ -235,13 +235,14 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
 def readied(rotors, sky, flight, waits, dt, craft=quad):
     """Whether the rotors were not flown this pass of `dt` s, for the row's `waits`: on the pad - waiting to be fit, or landed - each is
     let run down and rests (`drives.rested`); off it, one not driven yet is started, the others kept turning (`drives.spooled`):
-    the card leaves its spool once all are driven, and none is started in the air."""
+    the card leaves its spool once all are driven, and none is started in the air. The craft rests meanwhile, and is not stepped (`Sky.rests`)."""
     if 'fit' in waits or 'down' in waits:
         ran(rotors, sky, flight, dt, craft.COOLING, drives.rested)
     elif any(r['run'] != drives.DRIVEN for r in rotors):
         ran(rotors, sky, flight, dt, craft.COOLING, functools.partial(drives.spooled, idle=craft.IDLE_RAD_S))
     else:
         return False
+    sky.rests()
     return True
 
 
