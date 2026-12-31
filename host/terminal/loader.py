@@ -443,15 +443,13 @@ def _trim_spares(args, page, name):
 
 def _visited(args, page, name, tubed):
     """The `page` run, what the page needs kept and the rest let go: the answer the page leaves with."""
-    from terminal import compiling, stand
+    from terminal import stand
     from terminal.ui import ahead, phosphor, worlds
-    compiling.quiet(True)
     stand.release_lit()
     ahead.let_go_except(page_ahead(page, name))
     worlds.let_go_except(name)
     _trim_spares(args, page, name)
     code = run_page(page, name, args)
-    compiling.quiet(False)
     if code == TO_MENU:
         spared(args)
     if tubed and code == TO_MENU:

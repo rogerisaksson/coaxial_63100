@@ -71,25 +71,13 @@ def behind(machines=MACHINES):
     return [machine for machine in dict.fromkeys(machines) if machine in MACHINES and not kept.current(_mark(machine))]
 
 
-def spread():
+def spread(above=False):
     """Place this compile on one logical processor per free physical core (no SMT sibling contention, off processor 0
-    and off cores/caches held by the terminal page, `Ahead` or live loops), at below-normal priority on a desk so
-    background GCC builds never starve the interactive UX."""
-    import ctypes
+    and off cores/caches held by the terminal page, `Ahead` or live loops), under the pages on a desk (`background.lower`), or `above` normal as the terminal
+    starts it: its user waits for what it builds, and the page's own thread stands over it all the same."""
     from machine.process import placed
     from tools.dev import background
-    if background.runner():
-        return placed.bind(os.getpid(), placed.free_processors())
-    if sys.platform == 'win32':
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-        kernel.SetPriorityClass(kernel.GetCurrentProcess(), background.BELOW_NORMAL)
-    elif hasattr(os, 'nice'):
-        try:
-            os.nice(background.NICE)
-        except OSError:
-            pass
+    (background.above if above else background.lower)()
     return placed.bind(os.getpid(), placed.free_processors())
 
 
@@ -230,7 +218,7 @@ def compiled(machine=ROBOT, width=None):
 
 
 def started(machines):
-    """The compile of `machines` begun in a process of its own (its robot's processes unplaced, this tree's modules):
+    """The terminal's compile of `machines` begun in a process of its own (its robot's processes unplaced, this tree's modules), above normal:
     its process, its lines for `told`."""
     from tools import REPO
     from machine.process import placed
@@ -238,7 +226,7 @@ def started(machines):
     base_env = {k: v for k, v in os.environ.items() if k != placed.INTERACTIVE}
     env = dict(base_env, **{placed.FLOAT: '1',
                             'PYTHONPATH': os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p)})
-    return subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'tools.sim.warmed', *machines], cwd=host, env=env,
+    return subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'tools.sim.warmed', '--above', *machines], cwd=host, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
                             errors='replace')
 
@@ -296,6 +284,7 @@ def main(argv=None):
     parser.add_argument('machines', nargs='*', help='those compiled where behind (%s), every one unless named'
                         % ', '.join(MACHINES))
     parser.add_argument('--width', type=int, default=0, help="builds at once, the host's batch unless given")
+    parser.add_argument('--above', action='store_true', help='above normal priority, as the terminal starts it')
     args = parser.parse_args(argv)
     unknown = [machine for machine in args.machines if machine not in MACHINES]
     if unknown:
@@ -308,7 +297,7 @@ def main(argv=None):
     late = behind(args.machines or MACHINES)
     os.environ.setdefault(placed.FLOAT, '1')
     if late:
-        spread()
+        spread(args.above)
     for machine in late:
         steps = compiled(machine, args.width or None)
         try:

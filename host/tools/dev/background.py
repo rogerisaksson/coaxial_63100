@@ -42,6 +42,10 @@ from tools.dev import census, tuned
 #: Windows' BELOW_NORMAL_PRIORITY_CLASS: a child process takes its parent's when it is this or
 #: idle, so a pool's workers and their buses follow; POSIX's niceness for the same.
 BELOW_NORMAL, NICE = 0x4000, 10
+#: ... and ABOVE_NORMAL_PRIORITY_CLASS, that no child takes of itself: held by a job (`above`).
+ABOVE_NORMAL = 0x8000
+#: Set by a process that has gone below or above (`lower`, `above`), and with it told all it starts: a job on a core of its own would else be put back on all of the batch's.
+STANDS = 'COAXIAL_STANDS'
 #: A page's own processes - its draw, its drawing ahead (`terminal.ui.ahead`), the robot's worker, its
 #: camera -, a physical core each the batch leaves whole, both its threads: under the offline gate below
 #: normal the HUMANOID page's frame took 41.3 ms to its 7.3 alone, 28.3 with these kept; the rest is the
@@ -226,8 +230,8 @@ def cores():
     return census.physical_cores() - kept()
 
 
-def _lowered_windows(spare, given):
-    """This process and those it starts below normal on Windows, held there by a job, off the spared processors."""
+def _held_windows(priority, spare=0, given=0):
+    """This process and those it starts at `priority` on Windows, held there by a job, off the spared processors."""
     kernel = getattr(ctypes, 'windll').kernel32
     # The pseudo-handle is a pointer's width: taken as ctypes' default int it came out 32 bits
     # wide and the call failed.
@@ -236,9 +240,9 @@ def _lowered_windows(spare, given):
     kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
     kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
     kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
-    kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
+    kernel.SetPriorityClass(kernel.GetCurrentProcess(), priority)
     global _job
-    limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
+    limits = Limits(flags=LIMIT_PRIORITY, priority=priority)
     if _job is None:
         _job = kernel.CreateJobObjectW(None, None)
     kernel.SetInformationJobObject(_job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
@@ -259,20 +263,34 @@ def _lowered_unix(spare, threads):
 def lower():
     """This process below the pages and off the cores they keep (`kept`): the first's threads, a core's
     numbered beside each other; the processes it starts held to both - below by its job, off by its own
-    processors and the robot's placement told them (`placed.GIVEN`). A runner's batch is left as it was
-    started: nobody's pages are there."""
+    processors and the robot's placement told them (`placed.GIVEN`). Once, whoever asks first: a relay
+    (`focus.relay`), a tool that is `guarded`, a pool. The suites' own command alone asked, and what a tool ran
+    through the relay, and each CAD, finite-element and flow tool, went at the pages' priority on the pages' own
+    cores. A runner's batch is left as it was started: nobody's pages are there; so is a page's own
+    (`placed.INTERACTIVE`) and a benchmark's (`placed.BENCH`)."""
     from machine.process import placed
-    if runner():
+    if runner() or any(os.environ.get(name) for name in (STANDS, placed.INTERACTIVE, placed.BENCH)):
         return
+    os.environ[STANDS] = 'below'
     threads = os.cpu_count() or 1
     spare = kept() * max(1, threads // census.physical_cores())
     given = ((1 << threads) - 1) & ~((1 << spare) - 1)
     if sys.platform == 'win32':
-        _lowered_windows(spare, given)
+        _held_windows(BELOW_NORMAL, spare, given)
     else:
         _lowered_unix(spare, threads)
     if spare:
         os.environ[placed.GIVEN] = '%x' % given
+
+
+def above():
+    """This process and all it starts above normal, held there by a job on Windows: the terminal's compile of the C its pages wait for, which its user waits
+    for too. Not one that stands below already, of a relay; nor off Windows, where none goes up unasked."""
+    if runner() or os.environ.get(STANDS):
+        return
+    os.environ[STANDS] = 'above'
+    if sys.platform == 'win32':
+        _held_windows(ABOVE_NORMAL)
 
 
 def free_gb():
@@ -374,10 +392,12 @@ def pooled(workers, each_gb=EACH_GB, begin=None, told=()):
 def guarded(most_gb=None, alone=False):
     """Hold this process to `most_gb` by the system (`_capped`), and watch it from a thread of its own: past
     `most_gb` of its own private bytes, or the machine left under `floor_gb` free, it is ended - told on stderr, exit
-    code 3 - before the desk runs out of memory. `alone`, a heavy tool's own beginning: once it has the desk's one turn (`tools.dev.heavy`)."""
+    code 3 - before the desk runs out of memory. `alone`, a heavy tool's own beginning: once it has the desk's one turn (`tools.dev.heavy`).
+    Below the pages from here on (`lower`)."""
     import threading
     import time
     import psutil
+    lower()
     if alone:
         from tools.dev import heavy
         heavy.turn(FIELD_GB if most_gb is None else most_gb, os.path.splitext(os.path.basename(sys.argv[0]))[0] or 'tool')

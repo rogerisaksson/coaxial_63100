@@ -51,11 +51,12 @@ def _begun(module, fn, path, marker, log_path):
     host = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
                PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
+    from machine.process import placed
     _marked(marker, os.getpid(), time.time())
     try:
         with open(log_path, 'w', encoding='utf-8') as log:
             proc = subprocess.Popen([sys.executable, '-c', APART % (module, fn), path, marker], cwd=host, env=env, stdout=log,
-                                    stderr=subprocess.STDOUT)
+                                    stderr=subprocess.STDOUT, creationflags=placed.begun())
     except BaseException:
         let_go(marker, log_path)
         raise

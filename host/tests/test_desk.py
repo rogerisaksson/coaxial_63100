@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Processes kept out of the desk's way: the desk's service and the terminal's compile beside a page. The
 service (`tools.dev.foreground`): the foregrounds that wake the quieted apps, what a quieted app is set and set back
-to; the compile, `terminal.compiling.quiet`."""
+to; the terminal's compile above them (`tools.dev.background.above`); what the relay runs and what is guarded (`tools.dev.background.lower`)."""
 import os
 import subprocess
 import sys
+import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 
 from tools.dev.focus import chosen  # noqa: E402
 from gynoid_kit import Report  # noqa: E402
+
+#: POSIX's lowest priority: known(shape: nice ends at 19).
+LEAST_NICE = 19
 
 
 def test_the_foreground_wakes_the_quieted_apps(report):
@@ -87,40 +92,49 @@ def _job_class():
     return held.priority if told and held.flags & background.LIMIT_PRIORITY else None
 
 
-def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
-    """The front page's compile, a page opened, runs on at the lowest priority with every process it started, and
-    below normal again at the front page (POSIX: niceness 19, it only goes lower); none running, nothing is set.
-    A virtual environment's python on Windows is a launcher that starts the interpreter as its child: two
-    processes each python started there, every one of them held to the class."""
+#: What a process says of itself: its priority, and the processors it may run on.
+SAYS = "import psutil; p = psutil.Process(); print('said', int(p.nice()), *(p.cpu_affinity() if hasattr(p, 'cpu_affinity') else ()), flush=True)"
+
+
+def _heard(code, *words, **told):
+    """[(a priority, processors)], a line that says so each, of `code` run on `words` as a process a desk's user began, `told` more."""
+    from machine.process import placed
+    from tools.dev import background
+    hidden = (background.RUNNER, background.STANDS, placed.GIVEN, placed.INTERACTIVE, placed.BENCH)
+    env = {**{k: v for k, v in os.environ.items() if k not in hidden}, 'PYTHONPATH': os.path.dirname(HERE), **told}
+    done = subprocess.run([sys.executable, '-X', 'utf8', '-c', code, *words], env=env, capture_output=True, text=True, timeout=120)
+    rows = [line.split()[1:] for line in done.stdout.splitlines() if line.startswith('said')]
+    assert rows and done.returncode == 0, (done.stdout + done.stderr)[-600:]
+    return [(int(row[0]), frozenset(int(v) for v in row[1:])) for row in rows]
+
+
+#: Goes above as the terminal's compile does, asked twice, and starts a process that says itself.
+BUILDS = """
+import subprocess, sys
+from tools.dev import background
+background.above(); background.above()
+subprocess.run([sys.executable, '-c', sys.argv[1]])
+"""
+
+
+def test_the_terminals_compile_stands_above_and_all_it_starts(report):
+    """The compile of the C the terminal's pages wait for (`warmed.started`, `background.above`): above normal on Windows with every process it starts, for a compiler begun
+    by one that is above starts at normal of itself; elsewhere as it was begun. One of the relay's stays below; and a compiler a page starts is begun above (`placed.begun`)."""
     import psutil
-    from terminal import compiling
-    run = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys, time; '
-                            'subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]); time.sleep(30)'])
-    was = compiling.RUN[0]
+    from machine.process import placed
+    from tools.dev import background
+    held = _job_class()                                     # a relay's own job: nothing it starts goes over that
+    (own, _all), (first, _on), (last, _off) = _heard(SAYS + BUILDS + SAYS, SAYS)
+    over = (psutil.ABOVE_NORMAL_PRIORITY_CLASS if held is None else held) if os.name == 'nt' else own
+    report.check("the terminal's compile and what that starts stand above normal", first == last == over, (own, first, last))
+    (own, _all), (first, _on), (last, _off) = _heard(SAYS + BUILDS + SAYS, SAYS, **{background.STANDS: 'below'})
+    report.check('one of the relay stays as that has it', own == first == last, (own, first, last))
+    was = os.environ.pop(placed.INTERACTIVE, None)
     try:
-        compiling.quiet(True)
-        with compiling.LOCK:
-            compiling.RUN[0] = run
-        import time
-        time.sleep(0.5)
-        compiling.quiet(True)
-        tree = [psutil.Process(run.pid)] + psutil.Process(run.pid).children(recursive=True)
-        low = [int(p.nice()) for p in tree]
-        compiling.quiet(False)
-        back = [int(p.nice()) for p in tree]
+        none = placed.begun()
     finally:
-        with compiling.LOCK:
-            compiling.RUN[0] = was
-        for proc in psutil.Process(run.pid).children(recursive=True) + [psutil.Process(run.pid)]:
-            proc.kill()
-        run.wait()                                      # killed: reaped at once, never left behind
-    lowest, below = ((psutil.IDLE_PRIORITY_CLASS, psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt'
-                     else (19, 19))
-    held = _job_class()
-    lowest, below = (lowest, below) if held is None else (held, held)
-    each = 2 if os.name == 'nt' and getattr(sys, '_base_executable', sys.executable) != sys.executable else 1
-    report.check('beside a page the compile and its children at the lowest priority, below normal back at the menu',
-                 len(tree) == 2 * each and low == [lowest] * len(tree) and back == [below] * len(tree), (low, back))
+        os.environ.update({placed.INTERACTIVE: was} if was is not None else {})
+    report.check('a compiler no page starts is begun as the system has it', none == 0, none)
 
 
 def test_a_compile_stopped_under_its_reader(report):
@@ -156,8 +170,36 @@ def test_a_compile_stopped_under_its_reader(report):
                  told == (None, 'I/O operation on closed file'), told)
 
 
+#: One says that, has the relay run a job that does, guards itself twice and says it again, and then which processors the batch keeps for the pages.
+ASKS = SAYS + """
+import os, sys
+from tools.dev import background, census, focus
+for _job, out, _code, _s in focus.relay([focus.Job('said', [sys.executable, '-c', sys.argv[1]])], 1, ledger=sys.argv[2], free=lambda: 1e3):
+    print(out)
+background.guarded(); background.guarded()
+""" + SAYS + """
+print('said', 0, *range(background.kept() * max(1, (os.cpu_count() or 1) // census.physical_cores())))
+"""
+
+
+def test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages(report):
+    """A job of the relay, whoever asked for it, and a tool that is guarded: below normal and off the pages' processors, once however often it is asked; what the
+    terminal itself begins is left as it stands."""
+    import psutil
+    from machine.process import placed
+    from tools.dev import background
+    with tempfile.TemporaryDirectory() as folder:
+        (own, _all), (job, on), (tool, among), (_none, pages) = _heard(ASKS, SAYS, folder)
+        below = psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else min(LEAST_NICE, own + background.NICE)
+        report.check("a relay's job runs below normal and off the pages' processors, whoever asked for it", job == below and not on & pages, (own, job, sorted(on & pages)))
+        report.check('a guarded tool does too, however often it asks', tool == below and not among & pages, (own, tool, sorted(among & pages)))
+        (own, _all), (job, _on), (tool, _among), _pages = _heard(ASKS, SAYS, folder, **{placed.INTERACTIVE: '1'})
+        report.check('what the terminal begins is left as it stands', own == job == tool, (own, job, tool))
+
+
 ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back,
-          test_the_compile_builds_on_beside_a_page_at_the_lowest_priority, test_a_compile_stopped_under_its_reader)
+          test_the_terminals_compile_stands_above_and_all_it_starts, test_a_compile_stopped_under_its_reader,
+          test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages)
 
 
 def main(argv=None):

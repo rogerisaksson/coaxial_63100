@@ -8,7 +8,6 @@ not chosen till its machine is done (`busy`, `said`); the terminal on its way ou
     compiling.start(['robot', 'quad'])      # those behind compiled apart, told here as they go
     compiling.busy('robot')                 # whether its compile is under way
     compiling.said('robot')                 # 'ROBOT: STANDING: 12 OF 34 BUILT ON 6 CORES  0:41', None when done
-    compiling.quiet(True)                   # a page opened: the compile on at the lowest priority beside it
     compiling.stop()                        # the compile ended, its machines left as they stand
 """
 import subprocess
@@ -26,8 +25,6 @@ ITS: list = [()]
 _GEN: list = [0]
 _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
-#: The compiler's niceness while a page draws, and while none does, off Windows.
-NICE_QUIET, NICE_LOUD = 19, 10
 #: The braille spinner in front of a compiling row or pre-menu bar, SPIN_HZ frames a second.
 SPIN, SPIN_HZ = '\u28fe\u28fd\u28fb\u28bf\u287f\u28df\u28ef\u28f7', 10.0
 #: Shared C11 / 3D warmup targets per page name (`board`: `native://` C11 firmware/world,
@@ -155,31 +152,6 @@ def said(machine, now=None):
     _share, text, began = got
     seconds = int((time.monotonic() if now is None else now) - began)
     return '%s: %s  %d:%02d' % (machine.upper(), text, seconds // 60, seconds % 60)
-
-
-def quiet(on):
-    """The compile under way at the lowest priority while a page runs (`on`): it builds on beside the page - not
-    stopped to be begun again from its start as the page is left, a pull's restamp every machine's again - and below
-    normal back at the front page, the pace it had where the relay's jobs run below normal too. A process it starts
-    takes its priority as it starts; on POSIX it only goes lower."""
-    with LOCK:
-        run = RUN[0]
-    if run is None or run.poll() is not None:
-        return
-    import os
-    import psutil
-    low = (psutil.IDLE_PRIORITY_CLASS if on else psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt' else (
-        NICE_QUIET if on else NICE_LOUD)
-    try:
-        tree = [psutil.Process(run.pid)]
-        tree += tree[0].children(recursive=True)
-    except psutil.Error:
-        return
-    for proc in tree:
-        try:
-            proc.nice(low)
-        except psutil.Error:
-            pass
 
 
 def stop():

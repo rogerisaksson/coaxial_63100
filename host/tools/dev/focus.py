@@ -342,12 +342,14 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
     unless told, or a warm container each when `runner` is given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger
     (`relay_queue.Waiting`: `tally`, `background.widths`) over the reserve, its commit as weighed (`_Weighed`; `free`
     a test's), OpenBLAS on one thread, handing its baton to the next job at once;
-    `bench` raises priority on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
+    all of it below the pages (`background.lower`), or `bench`, its priority raised on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
     `(job, output, exit_code_or_None, seconds)` as each ends, or raises KeyboardInterrupt if the console closes."""
     bench, console = bench and not background.runner() and runner is None, census.console()
     left = collections.deque(jobs)
     count = len(left)
     ended, procs, aborted = queue.Queue(), set(), threading.Event()
+    if not bench:
+        background.lower()
     env = environment()
     if bench:
         from machine.process.placed import BENCH

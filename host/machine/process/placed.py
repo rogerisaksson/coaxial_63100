@@ -369,6 +369,15 @@ def raised(ui: bool = False) -> bool:
     return ok
 
 
+def begun() -> int:
+    """What the compiler a process starts is begun with (`creationflags`): above normal where that is the terminal's own, for Windows starts the child
+    of one above normal at normal; as the system has it elsewhere."""
+    if sys.platform != 'win32' or not os.environ.get(INTERACTIVE):
+        return 0
+    kernel = _kernel()
+    return _ABOVE_CLASS * int(interactive_allowed(int(kernel.GetPriorityClass(kernel.GetCurrentProcess()))))
+
+
 def interactive() -> bool:
     """Mark this interactive terminal tree `INTERACTIVE` and elevate its priority above `NORMAL` desk loads."""
     return raised(ui=True)
