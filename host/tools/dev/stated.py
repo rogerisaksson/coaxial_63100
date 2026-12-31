@@ -38,8 +38,10 @@ CEILING = {
     # blade as bought (its mass, its root, how often it flaps a turn), its motor, its head's speed, how far its horns turn, its own
     # pack of cells and leads, its eyes' tilt, bow and ends: parts bought and construction, none the solver derives; 136: a quad of the
     # helicopters' kind beside the quad, the heliquad - its motor, rotor, servo and pack as bought, its mass as weighed of its solids, how
-    # far its blades are swung and how fast their tips go, how far its eyes turn: construction; where its parts are is its form's (`heliquad_form`)
-    'machine/aircraft/crafts.toml': 136,
+    # far its blades are swung and how fast their tips go, how far its eyes turn: construction; where its parts are is its form's (`heliquad_form`); 141: the stereo board those
+    # eyes are, as bought - its lenses apart, how wide each sees, the px of its row, how near its two pictures are matched: a
+    # part's own, none the solver derives
+    'machine/aircraft/crafts.toml': 141,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
     # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
     # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive; 1022: its chest's mount, a
