@@ -10,10 +10,10 @@ from machine.aircraft import touched, weather
 #: The places: the state's time, the scene it is of, the craft's place, speed, turn (nine), way through the air in the world,
 #: controls, the air's unrest, m/s rms, then each drive's rad/s and A - four drives' at the most -; whether it flies its course, the wind at a man's
 #: height, x and z, and in the trees' crowns, m/s; whether it has struck and its blades whip about; what its rubbing on the ground takes, W, how fast that
-#: slides, m/s, how hard it bears there, N, how fast a part of it fell on that, m/s (`machine.aircraft.touched`).
+#: slides, m/s, how hard it bears there, N, how fast a part of it fell on that, m/s, how high what slides sounds over a skid (`machine.aircraft.touched`).
 T, SCENE, AT, VEL, TURN, AIR, CONTROLS, ROUGH, DRIVES, ABOUT = 0, 1, 2, 5, 8, 17, 20, 24, 25, 33
 #: ... and how many.
-RAW = 42
+RAW = 43
 #: How many flights there are to draw one's own noise of.
 SEEDS = 1 << 31
 #: How high a man's ear is, and the trees' crowns, m.

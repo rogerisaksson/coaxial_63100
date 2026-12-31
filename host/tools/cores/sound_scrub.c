@@ -73,7 +73,7 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   bool          drums = false;
   if (often > 0.0f)
   {
-    f->hiss[2] = (float)fmin(SD_SHRILL, SD_CREEPS + ((1.0 - SD_CREEPS) * (about[SD_B_SLIDES] / SD_STRIDE)));
+    f->hiss[2] = (float)(about[SD_B_SKIN] * fmin(SD_SHRILL, SD_CREEPS + ((1.0 - SD_CREEPS) * (about[SD_B_SLIDES] / SD_STRIDE))));
     sd_skinned(e);
   }
   if (hisses)

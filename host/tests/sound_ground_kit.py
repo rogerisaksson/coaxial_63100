@@ -5,6 +5,7 @@ import numpy as np
 
 from sound_field_kit import _field, _heard, _still
 from coaxial.audio import scrub
+from machine.aircraft import touched
 
 #: A craft's slide told, m/s, how long it takes to stand first, s, how near its weight and its rubbing it is told, a share; a drop, m; how far under what it is in the
 #: air a sound is none, a share of it.
@@ -31,13 +32,13 @@ def test_what_bears_on_the_ground_is_told(r):
     nothing."""
     sky, quad = _stood()
     weight = quad.MASS_KG * quad.GRAVITY
-    watt, _slides, newton, fell = sky.state()['touched']
+    watt, _slides, newton, fell, _skin = sky.state()['touched']
     r.check('standing, it bears its weight and rubs nothing', abs(newton / weight - 1.0) < NEAR and watt == 0.0 and fell < NEAR, '%.1f N of %.1f, %.2f W' % (newton, weight, watt))
     holds = float(sky.data.contact.friction[0][0])
     sky.data.qvel[0] = SLIDES_M_S
     sky.bore.clear()                                                   # no flight's speed leaps so: read anew from here
     sky.step((0.0,) * 4, 0.02)
-    watt, slides, newton, _fell = sky.state()['touched']
+    watt, slides, newton, _fell, _skin = sky.state()['touched']
     r.check('slid, its friction takes its hold by its speed', abs(watt / (holds * newton * slides) - 1.0) < NEAR and 0.8 * SLIDES_M_S < slides <= SLIDES_M_S,
             '%.1f W at %.1f m/s under %.1f N' % (watt, slides, newton))
     sky.reset()
@@ -47,7 +48,7 @@ def test_what_bears_on_the_ground_is_told(r):
         sky.step((0.0,) * 4, 0.02)
         seen.append(sky.state()['touched'])
     want = math.sqrt(2.0 * quad.GRAVITY * DROP_M)
-    r.check('dropped, it falls on the ground as fast as that takes, and bears nothing on its way', seen[0] == (0.0,) * 4 and abs(max(row[3] for row in seen) / want - 1.0) < NEAR,
+    r.check('dropped, it falls on the ground as fast as that takes, and bears nothing on its way', seen[0] == touched.NOTHING and abs(max(row[3] for row in seen) / want - 1.0) < NEAR,
             '%.2f m/s, %.2f by its drop' % (max(row[3] for row in seen), want))
 
 
@@ -66,7 +67,7 @@ def test_a_touch_is_heard(r):
     """What slides on the ground is heard, twice as hard a knock twice as loud; a fall is heard once; with nothing on the ground there is nothing."""
     many = 600.0
     quiet, slid, harder, fell = (_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + told_)[:, 0] for told_ in (
-        (0.0, 0.0, 0.0), (many, 0.05, 0.0, 0.0, 1.0), (many, 0.1, 0.0, 0.0, 1.0), (0.0, 0.0, 0.3)))
+        (0.0, 0.0, 0.0), (many, 0.05, 0.0, 0.0, 1.0, 1.0), (many, 0.1, 0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.3)))
     loud = [float(np.sqrt((x ** 2).mean())) for x in (quiet, slid, harder, fell)]
     r.check('a slide is heard by how hard it is, nothing is not', loud[0] <= NONE * loud[1] and abs(loud[2] / loud[1] - 2.0) < NEAR, '%.2f times as loud for twice as hard' % (loud[2] / loud[1]))
     r.check('... and a fall', loud[3] > NONE and np.abs(fell).max() > 3.0 * loud[3], 'its crest %.1f times its mean' % (np.abs(fell).max() / loud[3]))
@@ -75,19 +76,19 @@ def test_a_touch_is_heard(r):
 
 def test_a_slide_is_as_even_as_one_filmed(r):
     """A 700 on its skids at 1 m/s hisses: from a millisecond to the next its loudness spreads as one's that lands sliding, filmed; a knock each 8 mm it was coarse."""
-    newton, slides = 6.0 * 9.81, 1.0
+    newton, slides, skin = 6.0 * 9.81, 1.0, 1.0
     many, loud = scrub.scrubbed(0.35 * newton * slides, slides, newton)
-    heard = np.diff(np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides))[:, 0], float))
+    heard = np.diff(np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float))
     each = np.sqrt((heard[:len(heard) // MILLI * MILLI].reshape(-1, MILLI) ** 2).mean(1))
     spread = float(each.std() / each.mean())
     r.check('a slide is as even as one filmed', abs(spread - FILMED) < EVEN, '%.2f of its mean, %.2f filmed' % (spread, FILMED))
 
 
-def _middle_hz(slides):
+def _middle_hz(slides, skin=1.0):
     """The pitch half of what a 700's slide at `slides` m/s sounds with is under, Hz."""
     newton = 6.0 * 9.81
     many, loud = scrub.scrubbed(0.35 * newton * slides, slides, newton)
-    heard = np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides))[:, 0], float)
+    heard = np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float)
     power = np.abs(np.fft.rfft(heard * np.hanning(len(heard)))) ** 2
     return float(np.fft.rfftfreq(len(heard), 1.0 / RATE_HZ)[np.searchsorted(np.cumsum(power), 0.5 * power.sum())])
 
@@ -99,9 +100,19 @@ def test_a_slide_sinks_in_pitch_as_it_slows(r):
 
 
 
+def test_a_wheel_rolls_and_an_edge_scrapes(r):
+    """The aerobat's wheels rumble and its tail's thin edges scrape, neither as a helicopter's skids drag: each has its own pitch, and a wheel rubs with a hundredth."""
+    from machine.aircraft.aerobat import sky as plane
+    sky = plane.Sky()
+    names = [sky.model.geom(g).name for g in sky.bore.rubs]
+    skins = {name.rstrip('0123456789'): sky.bore.skins[g] for name, g in zip(names, sky.bore.rubs)}
+    r.check('its wheels are told as wheels, its tail as an edge', skins == {'skid': touched.ROLLS[1], 'hstab': touched.SCRAPES[1], 'vfin': touched.SCRAPES[1]}, skins)
+    skid, wheel, edge = (_middle_hz(3.0, skin) for _share, skin in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
+    r.check('... a wheel rolls low, an edge scrapes high', wheel < 0.5 * skid < skid < edge, '%.0f, %.0f and %.0f Hz' % (wheel, skid, edge))
+
+
 def test_a_craft_at_rest_lets_the_ground_go(r):
     """What bore on the floor is told no more once the craft rests and nothing of it is stepped: its clock stands then, and the last of a landing was told on for as long."""
-    from machine.aircraft import touched
     sky, _quad = _stood()
     sky.data.qvel[0] = SLIDES_M_S
     sky.bore.clear()
@@ -110,4 +121,4 @@ def test_a_craft_at_rest_lets_the_ground_go(r):
     sky.rests()
     r.check('a craft at rest is told to touch nothing', slid[0] > 0.0 and sky.state()['touched'] == touched.NOTHING, '%.1f W before' % slid[0])
 
-TESTS = (test_a_craft_at_rest_lets_the_ground_go, test_a_slide_is_as_even_as_one_filmed, test_a_slide_sinks_in_pitch_as_it_slows, test_what_bears_on_the_ground_is_told, test_what_slides_meets_the_tops, test_a_touch_is_heard)
+TESTS = (test_a_wheel_rolls_and_an_edge_scrapes, test_a_craft_at_rest_lets_the_ground_go, test_a_slide_is_as_even_as_one_filmed, test_a_slide_sinks_in_pitch_as_it_slows, test_what_bears_on_the_ground_is_told, test_what_slides_meets_the_tops, test_a_touch_is_heard)

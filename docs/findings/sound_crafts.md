@@ -203,7 +203,11 @@ propeller. None of it was heard, nor any craft's skids.
 - By octave ours is within 1.6 dB of that slide from 500 Hz to 4 kHz and 3 dB under it at
   8. Slid in at 3 m/s a 700 is 3 dB under its own hover, 3.5 in the clip.
 - A part that falls on the ground is a clack by its m/s, 87 dB at 1 m/s: a quad that
-  lands. The aerobat's wheels roll, and rub with a hundredth of their hold.
+  lands.
+- Each thing that touches has a sound of its own. Heard as a helicopter's skids, an
+  aeroplane's wheels dragged down the runway: a wheel rolls, at a quarter of a skid's
+  pitch, 0.4 kHz for 1.6, and rubs with a hundredth of its hold; the thin edges of a tail
+  scrape at 2.2 kHz, four tenths as strong. Assumed, both.
 - The ornithopter's skids drum on its pad as it runs up. What a pair of wings holds its
   end of the craft by swings with the beat, three times its lift's mean, assumed; where
   that is more than the ground bears there, that end hops and falls, 32 times a second,

@@ -211,8 +211,8 @@ class Sky:
     """The frame in MuJoCo on the floor among `things` (`mjcf`), stepped on its rotors'
     speeds; `touch` {a part that may rub the floor: how deep, m, before that is a strike}."""
 
-    #: How much of their hold its skids rub the floor with as they slide, a share (`touched.Bore`): all of it, wheels less.
-    skids_rub = 1.0
+    #: How its skids go over the floor, and its other parts that may touch that (`touched`).
+    skids_go = parts_go = touched.DRAGS
 
     def __init__(self, things=(), xml=None, rest=None, touch=None):
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
@@ -256,8 +256,7 @@ class Sky:
         floor, deep = names.index('floor'), dict({name: math.inf for name in names if name.startswith('skid')}, **touch)
         self._feet = {(min(g, floor), max(g, floor)): deep[name] for g, name in enumerate(names) if name in deep}
         self._rubs = {g for g, name in enumerate(names) if name in touch}
-        self.bore = touched.Bore(touched.rubbing(self.model, {g: self.skids_rub if name.startswith('skid') else 1.0 for g, name in enumerate(names)
-                                                              if name in deep and not name.startswith('disc')}, floor))
+        self.bore = touched.bore(self.model, names, deep, floor, self.skids_go, self.parts_go)
 
     def _viewed(self):
         """Views of the frame's own rows of MuJoCo's arrays, and the state they lay (`state`) with no copy."""
