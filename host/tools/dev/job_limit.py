@@ -54,11 +54,15 @@ def left(seconds: float | Callable[[], float]) -> float | None:
 
 
 def bounded(seconds: float) -> float:
-    """s a wait inside a job may take: what is left till SAY_S before the relay's limit, `seconds` by hand and where the
-    relay sets none - a wait that ends before the relay's cut says what it waited for, where a cut job says only where
-    it stood. Those last seconds are no wait's: a second wait took them (`left`), the first's words cut with the job."""
+    """s a wait inside a job may take: what is left till SAY_S before the relay's limit, `seconds` by hand - a wait that
+    ends before the relay's cut says what it waited for, where a cut job says only where it stood. Those last seconds are
+    no wait's: a second wait took them (`left`), the first's words cut with the job. A relay that measures sets no limit
+    and loads its host as any does: a wait there may take a suite's MOST_S. On `seconds`, an idle desk's, two threads'
+    800 turns of the interpreter ran out of 2.5 s on a loaded Mac, and their suite died with them."""
     limit = os.environ.get(LIMIT)
-    return max(0.0, _till(limit) - SAY_S) if limit else seconds
+    if limit is None:
+        return seconds
+    return max(0.0, _till(limit) - SAY_S) if limit else max(seconds, float(MOST_S))
 
 
 def told(timeout: float | None) -> str:

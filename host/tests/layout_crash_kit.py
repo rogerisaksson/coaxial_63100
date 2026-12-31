@@ -46,6 +46,12 @@ def test_waits_in_a_row_end_before_the_cut(r):
             waits.append(job_limit.bounded(ASKED_S))
     r.check('a job\'s first wait ends before the relay\'s cut, those after it at once',
             LEFT_S[0] - SLOW_S < waits[0] <= LEFT_S[0] and not any(waits[1:]), waits)
+    with mock.patch.dict(os.environ, {job_limit.LIMIT: ''}):
+        measured = job_limit.bounded(SLOW_S), job_limit.bounded(ASKED_S)
+        del os.environ[job_limit.LIMIT]
+        alone = job_limit.bounded(SLOW_S)
+    r.check("a relay that measures cuts none: a wait there may take a suite's most, by hand its own seconds",
+            measured == (job_limit.MOST_S, ASKED_S) and alone == SLOW_S, (measured, alone))
 
 
 def test_a_cut_suite_says_where_it_stood(r):
