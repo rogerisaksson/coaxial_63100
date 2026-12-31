@@ -50,7 +50,7 @@ LEANT = 1.0 / math.tan(math.radians(44.0 - BITE))
 THIN, OVER, NEAR, FUNNEL, FOOTED, BOOTED, CLEAR, NUTTED, HOSED = 1.2, 0.4, 3.2, 21.0, 61.0, 8.4, 0.6, 5.2, 8.6
 #: How high a shroud goes, right over its board's rim and under a hump: on from there its collar leads up to the scoop; a slot in a hump between the two: its breadth and the rib's
 #: beside it.
-SPLIT, SLOT = 59.0, (5.6, 3.4)
+SPLIT, SLOT = 58.3, (5.6, 3.4)
 #: How much further off the fins the shroud's lid stands for each mm up from its foot: 6 mm at the skin, where all the air comes in, and none where the last of it has gone down between
 #: them. With 2.6 mm a third as much air came down the foremost's.
 TAPER = 6.0 / 125.0

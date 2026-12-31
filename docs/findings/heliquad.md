@@ -49,12 +49,13 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   mm as they are sold, uncut but for one saw's cut in the inner end, the skids
   two of 12 (10). On 40 (37) a hub gave 10 mm in the hardest bend, on these 6. The hub stands where that arm and that belt have it.
 - Two barrels closed all round bear the drives, a hatch closes the pack's bay: a
-  whole turn's moment twists them 2.0 deg from arm to arm, 14.4 with the hatch
+  whole turn's moment twists them 1.9 deg from arm to arm, 14 with the hatch
   off. An open box, reckoned by hand at 1.6 to 1.9 deg, gave 40.7 by its
   elements: its warping is not held.
 - Tips at 200 m/s for 150 took the same pitch of a turn from 75 N a rotor to 155,
   and the barrels of 2 mm to 3.4 deg and 36 MPa. The show uses 70 N of it and the
-  laps 108: a turn is that much now and no more, and the walls are 2.8 mm.
+  laps 108: a turn is 114 now, 3 % over what its loop asks, and the walls are 3.2
+  mm, 3 % under the 2 deg they may.
 - The hatch and the four plates are shaped by what they bear and pocketed for
   the rest: the hatch weighs 62 g, bears 5.6 times its load and is as stiff as 2.2
   mm of bars at 45 deg. A pocket in a plate takes of the twist too: it held its
@@ -66,8 +67,13 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   scoop breathe.
 - The worst corner of any print stands under 21 MPa of the 27 that four walls
   and a gyroid's fifth bear across their layers, with a room's water in them.
+- The kernel that joins the solids left a housing's tower out, where a ramp ended
+  on that cone's own round, and called what was left a valid solid: no bearing at
+  the shaft's upper end. On an Arm it drew the tower, and so found the lever
+  in it. What two bodies join to is held by their volumes now (`summed`), and a
+  bearing by what stands round it; of two thousand joins that one was wrong.
 - The arms give in flight as the board's heat does in its observer, by a few of
-  the elements' own swings: 24 at the four hubs, 20.6 Hz the slowest, 18 of them
+  the elements' own swings: 24 at the four hubs, 21.4 Hz the slowest, 18 of them
   stepped each pass and the rest there at once, 17 us a pass. A roll at 25 rad/s
   leans every disc 5 deg by its own spin, 44 N m, each against the one beside it,
   and of that none is left for the craft; of the air's hold on the blades all is,

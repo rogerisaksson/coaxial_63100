@@ -29,7 +29,7 @@ BOSS_R, BOSS, AXLE, RUN = 13.0, (-9.0, 11.0), (6.0, 26.5, 3.0, 31.5), (10.5, (14
 #: quarter turn, N m - and its mirror, LTR075M 01.
 ARM, TENSION, SPRING = (1.6, 5.4), 130.0, (8.09, 1.91, 4.25, 10.21, 1.04)
 #: The slider's ring's radius and height; where a grip's ear takes its link, along the blade and behind it; how far over the ring its
-#: cross lies, clear of the fork at any pitch. `servo_deg` of the servo is 10.2 mm of rod, 7.6 of slider and the blades at their linkage's end: with the weights on their grips two of them
+#: cross lies, clear of the fork at any pitch. `servo_deg` of the servo is 9.5 mm of rod, 7.6 of slider and the blades at their linkage's end: with the weights on their grips two of them
 #: then ask 17 N of the slider, 60 without.
 RING, EAR, CROSS = (11.1, 7.0), (25.0, 16.0), 7.0
 #: A blade's section, a symmetric one as thick as it is: the corners a side it is drawn through; where along the chord it turns, its bolt's place; its root's width and

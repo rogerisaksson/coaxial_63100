@@ -8,6 +8,8 @@ from views_kit import Report, run_view
 
 #: How near the solids' mass and their inertia are to what the plant flies, shares.
 KG, KG_M2 = 0.02, 0.05
+#: How much of the way round a bearing its seat stands at the least, a share: what is left is the slot its lever swings in.
+SEATED = 0.85
 #: The page's picture: its cells, and the least of them the craft fills in each layer.
 WIDE, HIGH, FILLS = 96, 40, 60
 #: The escapes a terminal's text is drawn with.
@@ -43,6 +45,17 @@ def test_it_holds_still(report):
     for name in heliquad_held.CHECKS:
         wrong = heliquad_held.faults(checks=(name,))
         report.check('%s: nothing found wrong' % name, wrong == [], '; '.join(wrong)[:300])
+
+
+def test_no_part_is_lost_as_its_pieces_are_joined(report):
+    """The housings' unions and cuts by their volumes (`tools.render.summed`), made anew: with a ramp that ended on its tower's own round the kernel left the tower out, and called what was left a valid solid."""
+    from tools.render import heliquad_housing as housing, summed
+    lost = summed.lost(lambda: (housing._whole.__wrapped__(), housing.cowl.__wrapped__(), housing.lid.__wrapped__()))
+    report.check('every union and cut of a housing adds up', lost == [], '; '.join(lost)[:300])
+    seat = housing.TOWER[1] - 0.5 * housing.BEARING[1]
+    ring = housing.on(seat - 0.5).circle(housing.BEARING[0] + 2.0).circle(housing.BEARING[0] + 0.5).extrude(1.0)
+    held = sum(v.Volume() for v in housing.cowl().intersect(ring).solids().vals()) / ring.val().Volume()
+    report.check("and the shaft's upper bearing has its seat round it", held > SEATED, '%.0f %% of the way round' % (100.0 * held))
 
 
 def test_no_finite_element_is_run_before_every_part_is_a_closed_solid(report):
@@ -89,7 +102,8 @@ def test_its_page_draws_it(report):
     report.check("the front page's few faces stand where its solids do (tools/render/heliquad_small.py --write)", max(off) < 1e-3 * heliquad_small.CELL_MM, '%.1f mm at the most' % (1e3 * max(off)))
 
 
-ROSTER = (test_its_parts_are_built_once_and_kept, test_what_is_built_weighs_what_is_flown, test_it_holds_still, test_no_finite_element_is_run_before_every_part_is_a_closed_solid,
+ROSTER = (test_its_parts_are_built_once_and_kept, test_what_is_built_weighs_what_is_flown, test_it_holds_still, test_no_part_is_lost_as_its_pieces_are_joined,
+          test_no_finite_element_is_run_before_every_part_is_a_closed_solid,
           test_its_page_draws_it)
 
 

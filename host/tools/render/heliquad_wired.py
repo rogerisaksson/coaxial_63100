@@ -158,8 +158,8 @@ def _to_servo(hand, end, ahead):
     def at(x, y, off):
         """A place `off` its pair's middle, away from the craft's."""
         return x, y, z + end * off
-    come = [(side, low, end * (far - 3.0)), (side - 0.4, low + 0.4, end * (far + 5.0)), (side - 3.2, low + 6.9, end * (far + 16.0)), (side - 1.5, low + 12.9, end * (far + 27.0)), (
-        side + 2.0, low + 14.9, end * (far + 41.0)), (side + 5.0, low + 15.0, end * (far + 60.0))]
+    come = [(side, low, end * (far - 3.0)), (side - 0.4, low + 0.4, end * (far + 5.0)), (side - 2.7, low + 6.9, end * (far + 16.0)), (side - 0.6, low + 12.7, end * (far + 27.0)), (
+        side + 2.4, low + 14.7, end * (far + 41.0)), (side + 5.0, low + 15.0, end * (far + 60.0))]
     come += [at(-14.0, up + 13.0, -48.0), at(8.0, up + 8.0, -41.0)] if hand > 0.0 else []
     in_ = end * back
     return [*come, at(hand * hole, up, -1.0 - form.BULK[1]), at(hand * hole, up - 0.5, 0.5 - form.BULK[0]), at(hand * hole, UNDER, 6.0 - form.BULK[0]), at(hand * hole, UNDER, in_ - 6.0), at(

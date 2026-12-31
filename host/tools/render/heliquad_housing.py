@@ -37,7 +37,9 @@ WHEEL = form.pulley(form.TEETH[1]) + heliquad_belt.BACK + GUARD + SHELL
 ROUND, POINT = ((0.0, 0.0, WHEEL), (*PIVOT, 12.0), (-90.0, 6.0, 7.0)), math.sqrt(2.0) * WHEEL
 #: The lever's pivot along the boom and over it, the lever's thickness, how high the pitch's rod lies over the boom's middle; the
 #: webs' thickness beside it and the air between.
-LEVER, THICK, ROD_Y, WEB, AIR = (-26.0, 50.0), 5.0, 15.0, 2.75, 0.35
+LEVER, THICK, ROD_Y, WEB, AIR = (-28.0, 50.0), 5.0, 15.0, 2.75, 0.35
+#: How far the lever swings either way as the blades are pitched whole and half a degree more, and half its leg's breadth with what it passes the tower by, mm: `heliquad_held` looks at its ends.
+SWINGS, PASSES = 16.3, 4.8
 #: The clamp under the socket: how wide it is slit, how thick an ear is and how far down it goes, where along the boom its two screws
 #: draw it, M5s; at 3.5 kN each they hold twice what a disc's gyro moment turns the housing on the tube with. A screw is countersunk,
 #: its head's radius told and what its seat has round it, and goes into a brass insert set in hot: the insert's hole's radius, how long it is; how deep one that is
@@ -46,8 +48,9 @@ SLIT, EAR, DRAWN, INSERT, SUNK = 2.0, (12.0, 13.0), (-75.0, -57.5), {5: (3.4, 9.
 HEAD, EASE = {5: 5.0, 4: 4.0, 3: 3.0, 2.5: 2.35}, 0.1
 #: ... the thread of those two, and how far over an ear's lower end their line is.
 TIGHT, HELD = 5, 6.6
-#: What stands round the tower's bearing's seat and round the foot's, and how much broader both begin on the housing, mm.
-ROUNDED = (4.4, 2.8, 2.1)
+#: What stands round the tower's bearing's seat and round the foot's, and how much broader both begin on the housing, mm; how much slimmer and lower than the tower its point is, and how far that's sides
+#: lean off upright, deg: 45 is the most a print may.
+ROUNDED, WITHIN, LEANS = (4.4, 2.8, 2.1), 0.4, 40.0
 #: The arm's lock's boss on the cowl's face: its radius and how high it stands.
 BOSS = (6.2, 6.8)
 #: The screws that hold the lid, (x, z): at the point, between the strands, in the two corners by the wheel; the posts' radius.
@@ -103,13 +106,17 @@ def _fairing(r, half, high):
     return cq.Workplane(obj=cq.Solid.makeLoft(rings, True))
 
 
-def _stood(low, high, r0, r1, back=0.0):
-    """A cone up the shaft from `low`, `r0` round, to `high`, `r1` round, and its ramp: the same from `back` nearer the boom, so that
-    stood on the socket nothing of it hangs out past 45 degrees."""
+def _stood(low, high, r0, r1, pointed=False):
+    """A cone up the shaft from `low`, `r0` round, to `high`, `r1` round; `pointed` as a drop is, to the boom, its two sides LEANS off upright as it is printed: stood on the socket nothing of it
+    hangs out further. WITHIN the cone where they meet: a ramp that ended on the cone's own round was joined to it as a body with no tower in it."""
     import cadquery as cq
-    rings = [cq.Wire.makeCircle(r, cq.Vector(x, y, 0.0), cq.Vector(0.0, 1.0, 0.0)) for x, y, r in ((-back, low, r0), (0.0, high, r1))]
-    cone = cq.Solid.makeLoft([cq.Wire.makeCircle(r, cq.Vector(0.0, y, 0.0), cq.Vector(0.0, 1.0, 0.0)) for y, r in ((low, r0), (high, r1))], True)
-    return cq.Workplane(obj=cone).union(cq.Workplane(obj=cq.Solid.makeLoft(rings, True)))
+    cone = cq.Workplane(obj=cq.Solid.makeLoft([cq.Wire.makeCircle(r, cq.Vector(0.0, y, 0.0), cq.Vector(0.0, 1.0, 0.0)) for y, r in ((low, r0), (high, r1))], True))
+    if not pointed:
+        return cone
+    s, c = math.sin(math.radians(LEANS)), math.cos(math.radians(LEANS))
+    rings = [cq.Wire.makePolygon([cq.Vector((r - WITHIN) * x, y, (r - WITHIN) * z) for x, z in ((0.0, 0.0), (-s, c), (-1.0 / s, 0.0), (-s, -c))], close=True)
+             for y, r in ((low, r0), (high - WITHIN, r1))]
+    return cone.union(cq.Workplane(obj=cq.Solid.makeLoft(rings, True)))
 
 
 def _seat(low, high, r):
@@ -196,11 +203,11 @@ def _whole():
     whole = _drop(-HIGH, HIGH).edges('>Y').fillet(5.0).edges('<Y').fillet(1.6)
     whole = whole.union(across(near).circle(r).extrude(far - near)).union(_fairing(r, 36.0, HIGH - 0.4)).union(_ears(r))
     tower, under, broad = (BEARING[0] + ROUNDED[0], BEARING[0] + ROUNDED[1], BEARING[0] + ROUNDED[0] + ROUNDED[2])
-    whole = whole.union(_stood(HIGH - 1.0, top, broad, tower, 19.0)).union(_stood(1.0 - HIGH, foot, broad, under))
+    whole = whole.union(_stood(HIGH - 1.0, top, broad, tower, True)).union(_stood(1.0 - HIGH, foot, broad, under))
     whole = whole.union(across(far).center(ROD_Y - 1.0, 0.0).circle(6.0).extrude(FLAT - far + 6.0)).union(_boss(*PIVOT))
     root = x - 3.0 - (y + 3.0 - HIGH + 3.0)                                 # as steep as a print may hang out
     for z in (-0.5 * THICK - AIR - WEB, 0.5 * THICK + AIR):                # a fin of two webs, the lever's pivot in its top
-        whole = whole.union(facing(z).polyline([(root, HIGH - 3.0), (-10.0, HIGH - 3.0), (-10.0, top - 7.0), (x + 3.6, top + 2.5), (x + 4.2, y), (x - 3.0, y + 3.0)]).close().extrude(WEB))
+        whole = whole.union(facing(z).polyline([(root, HIGH - 3.0), (-10.0, HIGH - 3.0), (-10.0, top - 1.0), (x + 3.6, top + 2.5), (x + 4.2, y), (x - 3.0, y + 3.0)]).close().extrude(WEB))
         whole = whole.union(facing(z).center(x, y).circle(4.2).extrude(WEB))
     room = _drop(SHELL - HIGH, HIGH - SHELL, SHELL).edges('>Y').chamfer(0.8).union(_fairing(form.BOOM_R - 1.0, 36.0 - SHELL, HIGH - SHELL - 0.4))
     return whole, room
@@ -232,13 +239,15 @@ def cowl():
     hollow = whole.cut(room)
     for piece in _held():
         hollow = hollow.union(piece)
-    gap = 0.5 * THICK + AIR
+    gap, (s, c) = 0.5 * THICK + AIR, (math.sin(math.radians(SWINGS)), math.cos(math.radians(SWINGS)))
+    foot = x + (y - ROD_Y) * s + PASSES                                      # past the lever's foot, that has the rod's eye on it, and up its side to over the tower's top
+    side = [(foot, HIGH + 0.6), (foot, y - ((foot - x) * c - PASSES) / s), (x + ((y - top - 1.0) * s + PASSES) / c, top + 1.0)]
     under = _lidded(0.0).intersect(_drop(-60.0, HIGH, -20.0))      # what is the lid's
     cuts = [under, across(near - 40.0).rect(200.0, 200.0).extrude(40.0), across(near - 5.0).circle(form.BOOM_R).extrude(TUBE_END - near + 5.0),
             cq.Workplane(obj=cq.Solid.makeCone(form.BOOM_R, form.BOOM_R - 1.5, 1.6, cq.Vector(TUBE_END, 0.0, 0.0), cq.Vector(1.0, 0.0, 0.0))),
             _seat(-2.0, top + 1.0, SHAFT[0] + 0.3), _seat(top - BEARING[1], top + 1.0, BEARING[0]),
             across(near - 5.0).center(ROD_Y + 0.5, 0.0).circle(ROD_R + 1.9).extrude(x - near + 14.0), facing(-20.0).center(x, y).circle(1.5).extrude(40.0),
-            facing(-gap).polyline([(x - 14.2, HIGH + 0.6), (x + 11.0, HIGH + 0.6), (x + 11.0, 20.6), (x + 8.6, 21.4), (x + 6.0, 32.0), (x - 6.0, 32.0), (x - 14.2, 21.5)]).close().extrude(2.0 * gap),
+            facing(-gap).polyline([(x - 14.7, HIGH + 0.6), *side, (x - 6.0, top + 1.0), (x - 14.7, 21.5)]).close().extrude(2.0 * gap),
             on(0.0).center(px, -pz).circle(INSERT[4][0]).extrude(HIGH + BOSS[1] - 1.4), on(0.0).center(PEG[0], -PEG[1]).circle(1.55).extrude(HIGH - 0.8),
             *(on(0.0).center(-back, s * high).circle(1.55).extrude(HIGH - 0.8) for s in (-1.0, 1.0)),
             *(on(-2.0 * HIGH).center(a, -b).circle(INSERT[3][0]).extrude(HIGH + SHELL + INSERT[3][1] + 0.4) for a, b in SCREWS),
