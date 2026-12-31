@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -137,6 +138,57 @@ def test_the_terminals_compile_stands_above_and_all_it_starts(report):
     report.check('a compiler no page starts is begun as the system has it', none == 0, none)
 
 
+#: A process beside a page that builds C where none is kept: a folder of its own.
+DRAWS = """
+import sys, time
+import numpy as np
+from tools.cores import bodied, build, under_way
+build.OUT, said, tell = sys.argv[1], [], under_way.tell
+under_way.tell = lambda many: (said.append(many), tell(many))
+def turned(a, b):
+    return np.sqrt(a * a + 1.0) * np.cos(b)
+part, a = bodied.on_args(turned, 'desk_turned', (0, 1)), np.linspace(0.0, 1.0, 8)
+part.wait(a, a)
+print('told', *said, flush=True)
+under_way.tell(3)
+sys.stdin.readline()
+"""
+
+
+def test_a_page_says_while_its_c_is_compiled(report):
+    """A page's corner (`compiling.glance`, `ui.rate`): a braille cell turning before what is compiled behind the terminal, and before how many parts of their C the terminal's
+    processes build beside it (`under_way`); nothing once they are built, or their process is gone."""
+    from machine.process import placed
+    from terminal import compiling
+    from terminal.ui import rate
+    was, corner = os.environ.get(placed.INTERACTIVE), rate.Rate()
+    os.environ[placed.INTERACTIVE] = str(os.getpid())
+    try:
+        still = compiling.glance(0.0)
+        with compiling.LOCK:
+            compiling.STATE['heliquad'] = [0.1, 'FLYING', 0.0]
+        behind = [compiling.glance(1.0 + k / compiling.SPIN_HZ) for k in range(2)]
+        compiling.done('heliquad')
+        report.check('a cell turns before what is compiled behind it, and nothing is said before',
+                     still == '' and all(said[0] in compiling.SPIN and said[1:] == ' COMPILING HELIQUAD' for said in behind) and behind[0][0] != behind[1][0], (still, behind))
+        said = ''
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, subprocess.Popen(
+                [sys.executable, '-X', 'utf8', '-c', DRAWS, folder], env=dict(os.environ, PYTHONPATH=os.path.dirname(HERE)),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as run:
+            told = run.stdout.readline().split()[1:] if run.stdout else []
+            for k in range(100):
+                said = said or compiling.glance(10.0 + k)
+                time.sleep(0.05 * (not said))
+            shown = corner.label(), corner.style_name()
+            run.kill()
+        report.check('a process tells each part it builds as it begins and as it is built', len(told) >= 2 and int(told[0]) >= 1 and told[-1] == '0', told)
+        report.check('the page beside it says so in its corner', said[1:] == ' COMPILING 3 C PARTS' and 'COMPILING' in shown[0] and shown[1] == 'rate.warn', (said, shown))
+        report.check('and no more once that is gone', compiling.glance(200.0) == '', compiling.glance(201.0))
+    finally:
+        os.environ.pop(placed.INTERACTIVE, None)
+        os.environ.update({placed.INTERACTIVE: was} if was is not None else {})
+
+
 def test_a_compile_stopped_under_its_reader(report):
     """Leaving the terminal mid-compile: `compiling.stop` lets the run go and closes what `compiling.read`'s thread still
     reads - the reader ends without a word -; lines that break off under a run no one stopped are told."""
@@ -199,6 +251,7 @@ def test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages(report):
 
 ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back,
           test_the_terminals_compile_stands_above_and_all_it_starts, test_a_compile_stopped_under_its_reader,
+          test_a_page_says_while_its_c_is_compiled,
           test_what_the_relay_runs_and_what_is_guarded_stand_under_the_pages)
 
 

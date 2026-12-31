@@ -8,6 +8,7 @@ not chosen till its machine is done (`busy`, `said`); the terminal on its way ou
     compiling.start(['robot', 'quad'])      # those behind compiled apart, told here as they go
     compiling.busy('robot')                 # whether its compile is under way
     compiling.said('robot')                 # 'ROBOT: STANDING: 12 OF 34 BUILT ON 6 CORES  0:41', None when done
+    compiling.glance()                      # 'COMPILING HELIQUAD' behind a turning cell: a page's corner says it (`ui.rate`)
     compiling.stop()                        # the compile ended, its machines left as they stand
 """
 import subprocess
@@ -27,6 +28,8 @@ _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
 #: The braille spinner in front of a compiling row or pre-menu bar, SPIN_HZ frames a second.
 SPIN, SPIN_HZ = '\u28fe\u28fd\u28fb\u28bf\u287f\u28df\u28ef\u28f7', 10.0
+#: How often a page asks what its processes build, s, and what they said last.
+LOOKS_S, _LOOKED = 0.25, {'at': float('-inf'), 'own': 0}
 #: Shared C11 / 3D warmup targets per page name (`board`: `native://` C11 firmware/world,
 #: `raster`: `raster.c` 3D engine & Braille C11, `mesh`: STL board decimates & shadowmap).
 PAGE_WARMED = {
@@ -152,6 +155,18 @@ def said(machine, now=None):
     _share, text, began = got
     seconds = int((time.monotonic() if now is None else now) - began)
     return '%s: %s  %d:%02d' % (machine.upper(), text, seconds // 60, seconds % 60)
+
+
+def glance(now=None):
+    """What a page's corner says while C is compiled for this terminal, behind it or by its own processes (`under_way`), a braille cell turning before it; '' where none is."""
+    from tools.cores import under_way
+    at = time.monotonic() if now is None else now
+    if at - _LOOKED['at'] >= LOOKS_S or at < _LOOKED['at']:
+        _LOOKED.update(at=at, own=under_way.told())
+    with LOCK:
+        names = [name.upper() for name in STATE]
+    names += ['%d C PARTS' % _LOOKED['own']] * (_LOOKED['own'] > 0)
+    return '%s COMPILING %s' % (SPIN[int(at * SPIN_HZ) % len(SPIN)], ' '.join(names)) if names else ''
 
 
 def stop():

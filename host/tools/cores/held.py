@@ -23,7 +23,7 @@ import numpy as np
 
 from machine.carried import carrying
 from tools import REPO
-from tools.cores import build, emit, framed, kept_libs, layout, orders, trace, trace_mj, trace_np, trace_reduce
+from tools.cores import build, emit, framed, kept_libs, layout, orders, trace, trace_mj, trace_np, trace_reduce, under_way
 from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: A program's source by its name and its digest; a long program's part k beside it (`framed.PART`).
@@ -202,8 +202,11 @@ def building(source, name, matmul, solves=False):
         if ready is None:
             _QUEUE.append((job, source, name, matmul, solves))
             _started()
-            return job
-        job['cached'] = True
+        else:
+            job['cached'] = True
+    if ready is None:
+        _told()
+        return job
 
     def _load():
         try:
@@ -270,6 +273,13 @@ def _started():
             return
 
 
+def _told():
+    """The terminal this process is of told how many builds it has queued and under way (`under_way.tell`)."""
+    with _LOCK:
+        many = sum(not job['cached'] and not job['done'].is_set() for job in BUILDING.values())
+    under_way.tell(many)
+
+
 def unbuilt():
     """This process's builds asked and not yet done: each's {'done': ...} to wait on."""
     with _LOCK:
@@ -301,6 +311,7 @@ def _builds():
             job['why'] = e
         finally:
             job['done'].set()
+            _told()
 
 
 def matmuls(prog):

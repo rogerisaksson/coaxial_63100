@@ -226,7 +226,7 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
     if kind == 'heliquad':
         from coaxial.graphics import heliquad
         raw = heliquad.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 4, width, height,
-                              yaw=yaw_deg, pitch=26.0, reach=0.91, world=False, colour=True, see=heliquad.SMALL)
+                              yaw=yaw_deg, pitch=26.0, reach=1.12, world=False, colour=True, see=heliquad.SMALL)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'ornithopter':
         from coaxial.graphics import ornithopter

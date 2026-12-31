@@ -7,6 +7,7 @@ from rich.cells import cell_len
 from rich.segment import Segment
 
 from machine.process import apart
+from terminal import compiling
 
 
 #: The newest frame's weight in the drawing's rate: about five frames
@@ -120,12 +121,14 @@ class Rate:
         return ''.join(out)
 
     def style_name(self):
-        """Theme style for the corner readout: warm amber near 30 FPS ceiling, dim teal otherwise."""
-        return 'rate.warn' if (self.ms is not None and self.ms >= WARN_MS) else 'rate'
+        """Theme style for the corner readout: warm amber near 30 FPS ceiling and while C is compiled, dim teal otherwise."""
+        return 'rate.warn' if (self.ms is not None and self.ms >= WARN_MS) or compiling.glance() else 'rate'
 
     def label(self):
+        """The corner's words: what is compiled now, then the frames a second, a frame's cost, the effects left out and the physics' pace."""
+        told = compiling.glance()
         if self.ms is None:
-            return ''
+            return told
         fps = '%.1f fps  ' % self.fps if self.fps is not None else ''
         spark = self.sparkline()
         graph = (' ' + spark) if spark else ''
@@ -133,7 +136,7 @@ class Rate:
         # The physics apart: its passes a wall second, its pace to the wall, how fast it could go.
         world = '  mj %.0f Hz x%.2f (x%.2f max)' % mj if mj is not None else ''
         tuned = '  crt %s' % EFFECTS[self.level] if self.level else ''
-        return '%s%.0f ms%s%s%s' % (fps, self.ms, graph, tuned, world)
+        return '%s%s%.0f ms%s%s%s' % (told and told + '  ', fps, self.ms, graph, tuned, world)
 
 
 def rate_of(console):

@@ -29,7 +29,7 @@ CGROUPS = ('sys', 'fs', 'cgroup')
 #: Windows' ABOVE_NORMAL class - over the host's other loads, short of HIGH, which a baton a core could starve
 #: the desktop with.
 BENCH = 'COAXIAL_BENCH'
-#: Set by an interactive desk UX (`interactive` / `placed(ui=True)`) so `Ahead` and loop children re-apply
+#: Set, to the terminal's own process, by an interactive desk UX (`interactive` / `placed(ui=True)`) so `Ahead` and loop children re-apply
 #: `ABOVE_NORMAL` across Windows `CreateProcess` (which resets `ABOVE_NORMAL` to `NORMAL`).
 INTERACTIVE = 'COAXIAL_INTERACTIVE'
 IDLE_CLASS, BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL, _THREAD_BELOW_NORMAL = 0x0040, 0x4000, 0x8000, 1, -1
@@ -339,7 +339,7 @@ def _niced(ui, want_bench, want_ux):
     if not want_bench and not interactive_allowed(0):
         return False
     if ui:
-        os.environ[INTERACTIVE] = '1'
+        os.environ.setdefault(INTERACTIVE, str(os.getpid()))
     nice = getattr(os, 'nice', None)
     if want_ux and nice is not None:
         try:
@@ -362,7 +362,7 @@ def raised(ui: bool = False) -> bool:
     if not want_bench and not interactive_allowed(int(kernel.GetPriorityClass(proc))):
         return False
     if ui:
-        os.environ[INTERACTIVE] = '1'
+        os.environ.setdefault(INTERACTIVE, str(os.getpid()))
     ok = bool(kernel.SetPriorityClass(proc, getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', _ABOVE_CLASS)))
     if ok and want_ux:
         kernel.SetThreadPriority(kernel.GetCurrentThread(), _THREAD_ABOVE_NORMAL)
