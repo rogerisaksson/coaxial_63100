@@ -169,7 +169,8 @@ class Rotor(Machine):
 
     def __init__(self):
         self.r, self.jumped = rotor(), False
-        self.sky = types.SimpleNamespace(state=lambda *_drawn: {'vel': (0.0, 0.0, 0.0), 'turn': LEVEL}, step=lambda *_a, **_k: None, wash=lambda: 0.0)
+        self.sky = types.SimpleNamespace(state=lambda *_drawn: {'vel': (0.0, 0.0, 0.0), 'turn': LEVEL}, step=lambda *_a, **_k: None, wash=lambda: 0.0,
+                                         rests=lambda: None)
         self.flight = {'cells': flightpack.pack(), 'air': None, 'over': 0.0}
 
     def state(self):
