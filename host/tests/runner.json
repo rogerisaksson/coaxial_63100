@@ -221,6 +221,7 @@
  "test_helicopter.py::rotary_lqr_step_and_gust": 5.7,
  "test_helicopter.py::rotary_overshoot_and_speed": 14.6,
  "test_helicopter.py::the_cards_keep_their_decks": 153.0,
+ "test_heliquad_built.py": 813.5,
  "test_hotswap.py": 72.9,
  "test_hotswap.py::a_terminals_wire_carries_no_checkpoint_hot_swap_or_link": 0.0,
  "test_hotswap.py::compile_and_hotswap_c_python_and_lisp_units": 43.7,

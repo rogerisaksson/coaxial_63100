@@ -184,6 +184,7 @@
  "test_gynoid.py::the_robots_tiers_by_the_machine": 2.5,
  "test_gynoid.py::the_robots_views_draw": 3.5,
  "test_helicopter.py": 69.4,
+ "test_heliquad_built.py": 718.9,
  "test_hotswap.py": 20.2,
  "test_hotswap.py::compile_and_hotswap_c_python_and_lisp_units": 6.5,
  "test_hotswap.py::live_worker_apply_and_tcp_telemetry_hotswap": 2.1,
