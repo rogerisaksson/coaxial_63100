@@ -30,6 +30,7 @@ from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_
 from starts_kit import test_a_motor_is_heard_from_its_first_turn, test_a_motor_on_a_silent_brake
 from structure_kit import HOST, Report
 from coaxial.audio import acoustics, fields, loads, score, voiced
+from machine.aircraft import touched
 from machine.solver import aero
 from tools.cores import sound
 from tools.sim import soundbench as bench
@@ -42,6 +43,8 @@ STALL = 10
 GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
 #: The most of what they rub on the ground with, W, how fast that slides, m/s, how hard they bear on it, N, and how fast a part of them fell there, m/s.
 RUBS = (25.0, 7.0, 12.0, 0.4)
+#: How high what rubs there sounds, in turn: a skid, a wheel, a tail's edge.
+SKINS = tuple(high for _share, high in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -246,7 +249,7 @@ def _flown(kind, voice, t, fast=9.0, up=5.0):
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
     return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
             0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S),
-            *(size * max(0.0, math.sin(4.0 * t)) for size in RUBS)]
+            *(size * max(0.0, math.sin(4.0 * t)) for size in RUBS), SKINS[int(2.0 * t) % len(SKINS)]]
 
 
 def _by_lift(row):
