@@ -202,16 +202,19 @@ propeller. None of it was heard, nor any craft's skids.
     echo and the round under the belly, it had notches at 2.7, 5 and 9 kHz.
 - By octave ours is within 1.6 dB of that slide from 500 Hz to 4 kHz and 3 dB under it at
   8. Slid in at 3 m/s a 700 is 3 dB under its own hover, 3.5 in the clip.
-- A part that falls on the ground is a clack by its m/s, 90 dB at 1 m/s: a quad that
+- A part that falls on the ground is a clack by its m/s, 87 dB at 1 m/s: a quad that
   lands. The aerobat's wheels roll, and rub with a hundredth of their hold.
 - The ornithopter's skids drum on its pad as it runs up. What a pair of wings holds its
   end of the craft by swings with the beat, three times its lift's mean, assumed; where
   that is more than the ground bears there, that end hops and falls, 32 times a second,
-  as loud as the wings themselves.
+  3 dB under the wings themselves.
 - On grass a seventh of all of it.
 - A craft at rest creeps by 1 mm/s on the simulator's hold: told as a slide it ticked
   twice a second, and a 700 crackled 43 times as its rotor ran up, 4 without. What goes
   slower than 1 cm/s stands.
+- Eased by ear with the helicopters: the aerobat's propeller hisses 5 dB less, whose hump
+  at 2 to 4 kHz stood as high as its blades' tone, the quad's 2 dB, and six tenths are
+  heard of what its blades meet over its arms, the tone at 500 Hz.
 
 ## What stands about it
 

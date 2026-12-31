@@ -14,7 +14,7 @@ import importlib
 import math
 from typing import NamedTuple
 
-from coaxial.audio import acoustics, laws, loose
+from coaxial.audio import acoustics, forked, laws, loose
 from coaxial.audio.loads import ACROSS, AHEAD, BODY, Made, Motor, Part, UP, Voice, Wash
 from machine.aircraft import compile as aircraft_compile, heliquad_form
 from machine.aircraft.heli_form import form as heli_form
@@ -30,6 +30,9 @@ QUAD_ARM_HALF_M, QUAD_ARM_UP_M = 0.0173, 0.011
 CANOPY_HALF_M, CANOPY_GAP_M, CANOPY_LONG_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.35, 0.04, math.radians(7.0), math.radians(8.0)
 #: How long along the wind the holes through a canopy's skin are under its scoops, m, as the 700's are drawn (`tools/render/heli_shells.py`).
 SCOOPED_M = 0.039
+#: Laid by ear, as the helicopters' are: how much less the quad's and the aerobat's propellers hiss, dB, and how much of what a quad's blades meet over its arms is
+#: heard, a share.
+QUAD_EASED_DB, PLANE_EASED_DB, ARM_HEARD = 2.0, 5.0, 0.6
 #: The tail rotor's boom as drawn, m: half its width, how far beside the blades its middle is.
 TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The pitches the 700 class helicopter's blades' strips are laid at, rad: a hover's, its head's and its tail's; the heliquad's.
@@ -41,17 +44,9 @@ HISSES_DB, TAIL_HEARD = -2.0, 0.5
 #: How far under the top of the 550's canopy its boom is, m; how often its blade flaps a turn, a hingeless head's as the 700's, and its weight, kg, as
 #: such are sold.
 BOOM_LOWER_M, FLAPS, BLADE_550_KG = 0.06, 1.14, 0.110
-#: How much more of its load one blade of a rotor has than the next, a share, tracked as well as an eye does it: 2 mm at its tip, assumed. How much an
-#: even blade's turning stiffens its first bend, by the square; how often it swings in the disc's plane a turn, held at its root by one bolt: assumed.
-#: How often it twists to and fro a turn, on its pitch link: a stiff blade's six and more, assumed. The lift's slope by the air's density, for its
-#: Lock number.
-UNEVEN, FLAPS_TURN, SWAYS, TWISTS, SLOPE_RHO = 0.015, 1.19, 1.5, 6.3, acoustics.SLOPE * laws.RHO
-#: By how much of its load a blade twists that goes its chord in the time of one twist, a share: a tenth on the 700's, assumed.
-YIELDS = 0.0014
-#: How much more one blade of a propeller bears than the other, a share, as it is balanced by hand; about how often the quad's and the aerobat's turn, a
-#: second. A clamped beam's first bend by its thickness, how fast a wave goes in its length and that one's square; how fast a wave goes along a
-#: carbon blade and how fast a twist, m/s, and what it weighs, kg/m3.
-PROP_UNEVEN, QUAD_TURNS, PLANE_TURNS, CLAMPED, BENDS_M_S, TWISTS_M_S, BLADE_KG_M3 = 0.02, 75.0, 72.0, 0.1615, 6100.0, 1770.0, 1600.0
+#: How much more of its load one blade of a rotor has than the next, a share, tracked as well as an eye does it: 2 mm at its tip, assumed; one of a propeller, as
+#: it is balanced by hand; about how often the quad's and the aerobat's turn, a second.
+UNEVEN, PROP_UNEVEN, QUAD_TURNS, PLANE_TURNS = 0.015, 0.02, 75.0, 72.0
 #: Which way a wing's chord lies in its craft: up its thrust, as the aerobat's, or ahead; what of the aerobat's propeller's wash its legs, its wheels, its
 #: tail and its wing stand in, a share.
 AHEAD_UP, AHEAD_ON, PLANE_WASHED = 1, 2, (0.9, 0.9, 0.7, 0.35)
@@ -105,41 +100,31 @@ def rotor(radius_m, chord_m, pitch_rad):
             Part(2.0 * chord_m * radius_m, chord_m, math.pi * radius_m * radius_m, radius_m, acoustics.STROUHAL_ROTOR, louder_db=HISSES_DB))
 
 
-def yields(reach_m, twists, chord_m):
-    """By how much of its load a blade twists, a share, that `twists` so often a second, its tip so far out a turn (`reach_m` a second): the air's hold on its
-    chord grows by its speed's square, its own stiffness by that beat's and its chord's."""
-    return YIELDS * (math.tau * sound.OUT * reach_m / (twists * chord_m)) ** 2
-
-
-def stiff(radius_m, chord_m, turns):
-    """A fixed-pitch propeller's blade as the fork it is (`sound.Hub.forks`), `turns` a second: a clamped beam's first bend and its first twist by its length,
-    its chord and the carbon it is of, and how the air damps it; what it swings in its disc is no load."""
-    weight = acoustics.SECTION * acoustics.THICK * chord_m ** 2 * radius_m * BLADE_KG_M3
-    lock = SLOPE_RHO * chord_m * radius_m ** 2 / (weight / 3.0)
-    twists = 0.5 * acoustics.THICK * TWISTS_M_S / radius_m
-    return (CLAMPED * acoustics.THICK * chord_m * BENDS_M_S / radius_m ** 2, SWAYS * turns, 0.5 * lock / 8.0, 0.0, twists, yields(radius_m * turns, twists, chord_m))
-
-
 def wheel_teeth(ratio):
     """The teeth of the wheel a craft's motor turns `ratio` slower: its pinion the smallest that holds the can clear of the shaft."""
     can_m = float(_LIB['motors'][aircraft_compile.MOTOR]['can_m'])
     return round(ratio * max(LEAST_PINION, math.ceil((can_m + 2.0 * SHAFT_M) / (MODULE_M * (1.0 + ratio)))))
 
 
+def _eased(part, db):
+    """A `part` whose blades hiss by `db` less."""
+    return part._replace(louder_db=part.louder_db - db)
+
+
 def _quad():
     """The quad's: four propellers on their motors, each over its arm."""
     from machine.aircraft import quad
     motor, (blade, part) = Motor(aircraft_compile.MOTOR), propeller(2.0 * quad.DISC_R, quad.PITCH_M)
-    arm, hubs = (QUAD_ARM_HALF_M, quad.DISC_M - QUAD_ARM_UP_M, 1.0), []
+    arm, hubs = (QUAD_ARM_HALF_M, quad.DISC_M - QUAD_ARM_UP_M, ARM_HEARD), []
     for k, ((x, z), spin) in enumerate(zip(quad.ROTOR_AT, quad.SPIN)):
         out = math.hypot(x, z)                        # the arm runs from its hub to the middle
         hubs.append(sound.Hub(2, (x, quad.DISC_M, z), (ACROSS, (0.0, 0.0, spin), UP), quad.DISC_R, *blade, orders=(motor.order,),
                               passed=(-x / out, -z * spin / out), first=float(k), colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN,
-                              forks=stiff(quad.DISC_R, part.chord_m, QUAD_TURNS)))
+                              forks=forked.stiff(quad.DISC_R, part.chord_m, QUAD_TURNS)))
 
     def works(seen):
         return [(w, quad.K_THRUST * w * w * quad.inflow(seen.along, w), quad.K_DRAG * w * w, amps, 0.0) for w, amps in seen.drives]
-    return Voice(tuple(hubs), len(hubs), works, tuple(Made(part, motor, arm, Wash()) for _ in hubs), RODS['quad'])
+    return Voice(tuple(hubs), len(hubs), works, tuple(Made(_eased(part, QUAD_EASED_DB), motor, arm, Wash()) for _ in hubs), RODS['quad'])
 
 
 def head_gear():
@@ -170,19 +155,6 @@ class Shape(NamedTuple):
     hollow: tuple
 
 
-def forks(turns, part, blade, torque):
-    """A blade of a hingeless head's rotor (its `Part`, its `blade`: how often it flaps a turn, its weight, kg) as the fork it is (`sound.Hub.forks`), `turns` a second: by how often it flaps
-    its bend is as it stands still (a beam's: Southwell's share of its turning taken out), and by what drags it, the head's `torque`, N m, at its whole pitch, how much its swing in the disc
-    has of its load."""
-    flaps, kg = blade
-    sways, reach = SWAYS * turns, part.reach_m
-    lock = SLOPE_RHO * part.chord_m * reach ** 2 / (kg / 3.0)                                # an even beam's flapping mass, a third of it at its tip
-    drags = torque / (2.0 * sound.OUT * reach)                                              # N a blade
-    meets = 2.0 * drags / (0.25 * kg * math.tau * sways * math.tau * turns * sound.OUT * reach)
-    twists = TWISTS * turns
-    return turns * math.sqrt(flaps ** 2 - FLAPS_TURN), sways, 0.5 * lock / 8.0, meets, twists, yields(reach * turns, twists, part.chord_m)
-
-
 def _swashed(kind, heli, shape, torqued):
     """The helicopter's of that `kind` on its airframe `heli`, as its `shape` has it: its head over its canopy, geared to its motor, which that
     takes `torqued(seen, w)`, N m, to turn at the motor's `w`, and its tail rotor on the belt."""
@@ -193,7 +165,7 @@ def _swashed(kind, heli, shape, torqued):
     hubs = (sound.Hub(2, (0.0, heli.DISC_M, 0.0), (ACROSS, AHEAD, UP), heli.ROTOR_R, *blade, orders=(motor.order, shape.teeth),
                       passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT,
                       behind=(shape.boom_under, (shape.boom_half * shape.canopy_gap / (shape.boom_under * shape.canopy_half)) ** 2), uneven=UNEVEN,
-                      forks=forks(heli.GOV_RAD_S / heli.MAIN_GEAR / math.tau, head, (shape.flaps, shape.blade_kg), heli.rotor_drag(1.0, 0.0, 0.0, heli.GOV_RAD_S)),
+                      forks=forked.hinged(heli.GOV_RAD_S / heli.MAIN_GEAR / math.tau, head, (shape.flaps, shape.blade_kg), heli.rotor_drag(1.0, 0.0, 0.0, heli.GOV_RAD_S)),
                       loose=loose.head(heli.MASS_KG, heli.GRAVITY)),
             sound.Hub(2, shape.tail_at, (UP, AHEAD, ACROSS), heli.TAIL_R, *small[:-1], tuple(TAIL_HEARD * m3 for m3 in small[-1]), passed=(0.0, 1.0),
                       colour=acoustics.ROTOR_COLOUR, loose=loose.tail(shape.belt, heli, shape.boom)))
@@ -232,7 +204,7 @@ def _heliquad():
     craft, spec = importlib.import_module('machine.aircraft.heliquad.airframe'), _LIB['propellers'][_CRAFTS['heliquad']['rotor']]
     gear, teeth = craft.GEAR, heliquad_form.TEETH[1]
     motor, (blade, part) = Motor(aircraft_compile.motor_of('heliquad'), gear), rotor(craft.ROTOR_R, float(spec['chord_m']), FOUR_RAD)
-    fork = forks(craft.GOV_RAD_S / gear / math.tau, part, (FLAPS, float(spec['blade_kg'])), gear * craft.K_DRAG * craft.GOV_RAD_S ** 2)
+    fork = forked.hinged(craft.GOV_RAD_S / gear / math.tau, part, (FLAPS, float(spec['blade_kg'])), gear * craft.K_DRAG * craft.GOV_RAD_S ** 2)
     grips = loose.grips(craft.MASS_KG / craft.ROTORS, craft.GRAVITY)
     hubs = tuple(sound.Hub(craft.BLADES, at, (ACROSS, (0.0, -spin * az, spin * ay), shaft), craft.ROTOR_R, *blade, orders=(motor.order, teeth), passed=(-side, 0.0),
                            first=0.25 * math.pi * (1.0 + end), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT, uneven=UNEVEN, forks=fork, loose=grips)     # a side's two a quarter of a turn apart
@@ -299,13 +271,13 @@ def _aerobat():
     motor = Motor(aircraft_compile.motor_of('aerobat'))
     blade, part = propeller(2.0 * plane.PROP_R, plane.BLADE_PITCH)
     hub = sound.Hub(2, (0.0, plane.PROP_Z, 0.0), (ACROSS, AHEAD, UP), plane.PROP_R, *blade, orders=(motor.order,),
-                    colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN, forks=stiff(plane.PROP_R, part.chord_m, PLANE_TURNS))
+                    colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN, forks=forked.stiff(plane.PROP_R, part.chord_m, PLANE_TURNS))
 
     def works(seen):
         (w, amps), (throttle, elev, ail, _rudder) = seen.drives[0], seen.controls
         share = plane.aero_inflow(math.copysign(seen.along, seen.along * throttle), seen.level, w)
         return [(w, plane.K_THRUST * w * w * throttle * share, plane.prop_drag(share, elev, ail, w), amps, 0.0)]
-    return Voice((hub,), 1, works, (Made(part, motor, (COWL_HALF_M, COWL_GAP_M, COWL_SHARE), Wash()),), RODS['aerobat'],
+    return Voice((hub,), 1, works, (Made(_eased(part, PLANE_EASED_DB), motor, (COWL_HALF_M, COWL_GAP_M, COWL_SHARE), Wash()),), RODS['aerobat'],
                  (plane.WING_AREA, plane.WING_CHORD, AHEAD_UP), PLANE_WASHED)
 
 

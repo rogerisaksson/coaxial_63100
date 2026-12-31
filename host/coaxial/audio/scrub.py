@@ -15,8 +15,8 @@ from tools.cores import sound
 
 #: How far apart an asphalt's sharp tops lie, m: a stone of 8 mm has some eight across, and a slide knocked at each stone alone was coarse beside one filmed. How much
 #: of what a knock takes sounds; what a printed skin rings at there at 3 m/s, Hz, and one over its Q (sound_grit.c's): the mean of its beats'; how loud a part's fall is, Pa a
-#: metre off for a metre a second: a clack of 90 dB at the drop of 5 cm, assumed.
-TOPS_M, SOUNDS, SKIN_HZ, SKIN_DAMP, FALLS = 0.001, 1e-4, 2400.0, 0.35, 0.6
+#: metre off for a metre a second: a clack of 87 dB at the drop of 5 cm, assumed.
+TOPS_M, SOUNDS, SKIN_HZ, SKIN_DAMP, FALLS = 0.001, 1e-4, 2400.0, 0.35, 0.42
 #: What one top bears, N: what bears more lies on as many at a time, and a helicopter's skids hiss where a tail crackles: assumed, by how even one's
 #: slide is, filmed.
 BEARS = 7.0
