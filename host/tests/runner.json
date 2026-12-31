@@ -211,6 +211,7 @@
  "test_gynoid.py::the_robots_skeleton_collides": 0.2,
  "test_gynoid.py::the_robots_tiers_by_the_machine": 2.3,
  "test_gynoid.py::the_robots_views_draw": 4.1,
+ "test_hand_solids.py": 376.4,
  "test_helicopter.py": 255.8,
  "test_helicopter.py::helicopter_boards_and_view": 10.6,
  "test_helicopter.py::helicopter_course_laps": 14.3,
