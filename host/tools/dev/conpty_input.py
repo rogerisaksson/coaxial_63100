@@ -24,6 +24,10 @@ import time
 from ctypes import wintypes
 from typing import Any
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev.census import STILL_ACTIVE  # noqa: E402
+
 ESC = chr(27)
 #: What VS Code sends for a chord of both buttons, then a drag of the left alone and the wheel - xterm.js's
 #: _sendEvent: a press its button, a move the lowest held (left, middle, right), a release its button - with
@@ -57,10 +61,6 @@ with console.Keys(True, mouse=True, select=frozenset(), pan=True) as keys:
             log.flush()
         time.sleep(0.01)
 '''
-
-
-#: What Windows says is a process's exit code while it runs.
-STILL_ACTIVE = 259
 
 
 class Coord(ctypes.Structure):

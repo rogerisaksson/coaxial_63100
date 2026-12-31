@@ -25,6 +25,8 @@ GIB, PROC = 2 ** 30, '/proc'
 STAT = PROC + '/%s/stat'
 #: Whether a process's start can be read here (psutil): setup's own python, before its packages, reads none.
 CLOCKED = importlib.util.find_spec('psutil') is not None
+#: What a process of Windows is told to have ended on while it runs; the right to ask one that.
+STILL_ACTIVE, MAY_ASK = 259, 0x1000
 
 
 @functools.lru_cache(maxsize=None)
@@ -128,37 +130,48 @@ def console():
     return os.name == 'nt' and bool(ctypes.windll.kernel32.GetConsoleCP())
 
 
+def _ended_on(pid):
+    """What process `pid` of Windows ended on, STILL_ACTIVE while it runs; None for one that is not there, or not to be asked."""
+    k = ctypes.windll.kernel32
+    k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    k.OpenProcess.restype = ctypes.c_void_p
+    k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    k.GetExitCodeProcess.restype = ctypes.c_int
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    k.CloseHandle.restype = ctypes.c_int
+    handle = k.OpenProcess(MAY_ASK, 0, pid)
+    if not handle:
+        return None
+    code = ctypes.c_uint32()
+    ok = k.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+    k.CloseHandle(ctypes.c_void_p(handle))
+    return code.value if ok else None
+
+
+def _alive_on_windows(pid):
+    """`alive` by what the process ended on: its number stands in the system's list till a core has torn it down, a quarter of a second on a busy one."""
+    code = _ended_on(pid)
+    if not CLOCKED:
+        return code == STILL_ACTIVE
+    import psutil
+    return code in (None, STILL_ACTIVE) and bool(psutil.pid_exists(pid))
+
+
 def alive(pid):
     """Whether process `pid` lives: one that has ended does not, though its parent has not reaped it and its number
     answers a signal still - a container whose first process reaps none kept two ended helpers so, and they filled its
     width for good."""
-    try:
-        import psutil
-        if os.name == 'nt':
-            return psutil.pid_exists(pid)
-        with suppress(psutil.NoSuchProcess):
-            return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    if os.name == 'nt':
+        return _alive_on_windows(pid)
+    if not CLOCKED:
+        with suppress(OSError):
+            os.kill(pid, 0)
+            return True
         return False
-    except ImportError:
-        if os.name != 'nt':
-            with suppress(OSError):
-                os.kill(pid, 0)
-                return True
-            return False
-        k = ctypes.windll.kernel32
-        k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
-        k.OpenProcess.restype = ctypes.c_void_p
-        k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
-        k.GetExitCodeProcess.restype = ctypes.c_int
-        k.CloseHandle.argtypes = [ctypes.c_void_p]
-        k.CloseHandle.restype = ctypes.c_int
-        handle = k.OpenProcess(0x1000, 0, pid)
-        if not handle:
-            return False
-        code = ctypes.c_uint32()
-        ok = k.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
-        k.CloseHandle(ctypes.c_void_p(handle))
-        return bool(ok) and code.value == 259                                         # known(Windows: STILL_ACTIVE)
+    import psutil
+    with suppress(psutil.NoSuchProcess):
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    return False
 
 
 def alive_since(pid, at):

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+from unittest import mock
 
 #: How long a queue's look at a machine is waited for, s: it asks once a second (`bookings.POLL_S`).
 SOON_S = 10.0
@@ -77,8 +78,16 @@ def _ended_unreaped(pid):
         queue.close()
 
 
+def _listed_still(pid):
+    """Whether `census.alive` takes the ended process `pid` for a living one while the system lists its number."""
+    import psutil
+    from tools.dev import census
+    with mock.patch.object(psutil, 'pid_exists', return_value=True):
+        return census.alive(pid)
+
+
 def _check_an_ended_process_lives_no_more(report):
-    """`census.alive` of a process that ended and whose parent has not reaped it: its number answers still."""
+    """`census.alive` of a process that ended and whose parent has not reaped it: its number answers still, and Windows lists that for a quarter of a second more on a busy core."""
     from tools.dev import census
     with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE) as child:
         lives = census.alive(child.pid)
@@ -91,7 +100,9 @@ def _check_an_ended_process_lives_no_more(report):
         else:
             _ended_unreaped(child.pid)
         ended = census.alive(child.pid)
+        listed = sys.platform == 'win32' and census.CLOCKED and _listed_still(child.pid)
     report.check('a process that has ended lives no more, its parent yet to reap it', lives and not ended, (lives, ended))
+    report.check('... nor while Windows still lists its number', not listed, listed)
 
 
 class _Machine:
