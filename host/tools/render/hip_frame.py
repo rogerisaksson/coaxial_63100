@@ -201,10 +201,12 @@ def yoke(low, back):
         for s in (1.0, -1.0):
             out += _lofted([xz_y(rib(y, s), y) for y in ys]
                            + [xz_y(csg_flat.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
-    # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek.
-    fin = ([(top_y - 2.0 * ROOT_M, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
-            (hl.FIN[0] - CORNER_M, hl.FIN[1])]
-           + _round_in((top_y, hl.FIN[1]), ROOT_M) + [(top_y - 2.0 * ROOT_M, hl.FIN[1] + ROOT_M)])
+    # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek; a fin that
+    # stands no higher over the cheek than its own corner has no wall for a round, and goes straight down in it.
+    root, foot_y = min(ROOT_M, hl.FIN[0] - CORNER_M - top_y), top_y - 2.0 * ROOT_M
+    ahead = _round_in((top_y, hl.FIN[1]), root) + [(foot_y, hl.FIN[1] + root)] if root > cl.EDGE_M else [(foot_y, hl.FIN[1])]
+    fin = [(foot_y, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
+           (hl.FIN[0] - CORNER_M, hl.FIN[1])] + ahead
     for s in (-1.0, 1.0):
         x0, x1 = sorted((s * bore_r, s * outer_x))
         out += slab(fin, x0, x1, em.FRAME, 0, False, 2.0 * FIN_EDGE_M, chamfer_hi=2.0 * FIN_EDGE_M, slope=1.0)
@@ -252,7 +254,7 @@ def block(stack, wall, low):
                           float)
 
     r_b0 = csg_flat.inset2d(rear_ring(b0), EDGE_IN_M, outer=True)
-    zs_blk = [b0, b0 + EDGE_UP_M] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
+    zs_blk = [b0, b0 + EDGE_UP_M, m0 + 0.002, g1]         # a ring where it turns, none between: a side in ten slices was ten twisted strips of needles
     out += _lofted([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)] for k, z in enumerate(zs_blk)],
                    [[bored(z, can)[1] for z in zs_blk]])
     screws = []

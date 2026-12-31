@@ -44,7 +44,7 @@ box.
 
 | axis | drives | sits | through | ratio | peak N m | clamp N m | deg/s |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| neck | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 14 | 1536 |
+| neck | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 13 | 1536 |
 | head | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 5 | 1536 |
 | shoulder | 2 | on the shoulder roll, its inverter on the torso | - | 30.0 | 51 | 51 | 1536 |
 | elbow | 2 | on the upper arm | - | 30.0 | 51 | 27 | 1536 |

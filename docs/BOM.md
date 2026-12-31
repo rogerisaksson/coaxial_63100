@@ -8,10 +8,10 @@ and its printed frame (`machine/body/prints/`); written by
 | count | part |
 | ---: | --- |
 | 4 | bearing 18x14 mm, the hips' roll |
-| 14 | bond, epoxy: a print on its bone |
+| 16 | bond, epoxy: a print on its bone |
 | 6 | crank and horn, printed plates |
 | 4 | crank, printed |
-| 4.22 | filament paht_cf, kg |
+| 5.08 | filament paht_cf, kg |
 | 19 | gearbox B, 1:30 |
 | 4 | gearbox B45, 1:45 |
 | 21 | inverter 100 mm |
@@ -21,7 +21,7 @@ and its printed frame (`machine/body/prints/`); written by
 | 4 | pin 14 mm, the ankles' crosses |
 | 4 | pin 14 mm, the hips' trunnions |
 | 2 | pin 14 mm, the trunk's roll |
-| 124 | print, paht_cf |
+| 123 | print, paht_cf |
 | 3 | rod 12 mm |
 | 4 | rod 12 mm, bent |
 | 14 | rod end |
@@ -46,10 +46,10 @@ and its printed frame (`machine/body/prints/`); written by
 ## The frame, as it is put together
 
 - The limbs' bones are carbon tubes cut from stock, never prints.
-- Every printed piece is of `paht_cf`: 124 pieces, each with walls 1.26 mm
+- Every printed piece is of `paht_cf`: 123 pieces, each with walls 1.80 mm
   deep round a gyroid core filled to 15 %; what a bearing piece needs past
   that is not yet in this count.
 - A print that sits on a bone or on the foot's carbon plate is bonded there
-  with epoxy: 14 of them.
+  with epoxy: 16 of them.
 - A drive's housing where a band grips it is taken as aluminium with a wall of
   2.0 mm: a guess on the low side, till the bought drive's own is measured.

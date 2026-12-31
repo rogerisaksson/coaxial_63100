@@ -52,6 +52,31 @@ def test_a_long_pieces_steps_are_few_and_right(report):
     report.check('in a fifth of the steps: %d for %d' % tuple(steps), 5 * steps[0] < steps[1], told)
 
 
+def test_a_move_only_rounding_stiffens_is_none(report):
+    """`topo_coarse`: a bar fifty times as long as it is wide, a soft layer here and there, some of its lumps rows of corners: a turn of one about itself is
+    met by nothing, but reads 1e-27 where the rest read 1e5 once its middle is off by the numbers' own rounding. Left out, the lumps push as they do
+    with no rounding; divided by, they pushed the other way, and five prints that are well held were refused as held by nothing."""
+    told: Any = _told(
+        'from tools.render import knee_topo as kt, topo_coarse as tc\n'
+        'mesh, basis, cells = kt.grid((0.0, 0.0, 0.0), (4.0, 200.0, 4.0), 2.0, lambda x, y, z: x < 1e9)\n'
+        'keep = np.ones((basis.N, 1), bool)\n'
+        'keep[basis.nodal_dofs[:, np.unique(mesh.t[:, cells[:, 1] == 0])].ravel()] = False\n'
+        'mats = [(kt.unit(2.0), np.where(cells[:, 1] % 20 == 7, 20.0, 5000.0))]\n'
+        'inverse, was = np.where(keep, 1e-4, 0.0), tc._lumps\n'
+        'pulls = np.random.default_rng(3).standard_normal((basis.N, 40)) * keep\n'
+        'def met():\n'
+        '    return (pulls * tc.laid(np, np.add.at, basis, mats, keep, inverse)(pulls)).sum(axis=0)\n'
+        'clean = met()\n'
+        'def rounded(basis):\n'
+        '    lump, count, off = was(basis)\n'
+        '    return lump, count, off + 1e-15 * np.random.default_rng(5).standard_normal((count, 3))[lump]\n'
+        'tc._lumps = rounded\n'
+        'noisy = met()\n'
+        'print(json.dumps({"least": float(noisy.min()), "off": float(np.abs(noisy / clean - 1.0).max())}))')
+    report.check('the lumps push the way they are pulled, every time', told.get('least', -1.0) > 0.0, told)
+    report.check('and as far as with no rounding, within a millionth', told.get('off', 1.0) < 1e-6, told)
+
+
 def test_a_piece_is_worn_where_it_bears_least(report):
     """`worn_out.down`: a beam held by one end and pushed aside at the other, deep for its load: it comes out lighter, bears what is asked,
     and keeps every voxel told to stay."""

@@ -40,6 +40,18 @@ tests/test_views_worn.py hold the steps.
   and walls elsewhere held the yoke x0.98 at 270 g where twelve lines all round
   hold it x1.02 at 244; a round root in the trunk's yoke's notch, x0.67 for
   x0.70 - what is under the notch is too little, not its point.
+- Read solid, 72 of 85 prints have a margin; the weakest that bear are the
+  trunk's yoke x0.68, the hip's x0.82, the multi-clamp x0.94, the thigh's arm
+  x1.00 at 426 g; the block bears x1.28 at 454 g, the knee's stator clamp x1.10
+  at 257, the thigh's knuckle x1.26 at 242. The levers and the pectoral crank,
+  x0.03 to x0.15, are read on a drive's peak, no design load.
+- Filled as their loads ask, up to 17 lines of 0.6 mm, the prints weigh 8.15 kg
+  for 4.2 at three lines, and the robot 35.7 kg: more than its ankles hold up at
+  their stiffness (34.5 by proportion). The rows are not laid till the weight is
+  brought down. The model errs both ways: its guards' 32 struts are solid steel,
+  0.56 kg for 0.05 as stock 8 mm carbon tubes, its feet carry a laminate box,
+  0.27 kg a side, that no foot has; the hip's pinion, its sector and its
+  kingpin, 0.9 kg a leg as drawn, solid, are counted as 0.2.
 - What was worn is read again as it is drawn (`windows_found.drawn_back`): a
   smooth curve takes a little more here than the voxels' stairs, and the block
   whose voxels bore x1.25 bore x0.86 once drawn.
@@ -48,6 +60,14 @@ tests/test_views_worn.py hold the steps.
   (`topo_coarse`), takes 200 steps for all its loads at once, the arm's 7 in
   2.2 s for 20.6. Half as long numbers on the card took five times as many
   steps: the large moves drown in their noise.
+- Five prints were refused as held by nothing that are well held: a lump that is
+  a row of corners turns about itself met by nothing, its middle's sixteenth
+  digit made that 1e-27 for the others' 1e5, and the inverse 5e38 the wrong way.
+  Left out they take 60 to 110 steps. No answer given was wrong, for each is
+  held against the stiffness itself; only refusals were.
+- A side drawn in ten slices where it turns at two is ten twisted strips, needles
+  0.0004 mm high to the kernel: the saddle of the hip's block through its four
+  outlines is the same solid within 0.0001 mm3, and closes.
 - The kernel's own chamfer took one print of six, and that by half. A wedge cut
   along each edge (`chamfered`), turned about its axis where the edge is a
   circle's, left 41 mm of the arm's 1446 mm of sharp edge and 63 of the yoke's
