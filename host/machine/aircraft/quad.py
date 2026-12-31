@@ -14,7 +14,7 @@ import math
 import os
 
 from machine import libm_bound
-from machine.aircraft import aerolisp, compile as aircraft_compile, polars, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, polars, text, touched
 from machine.aircraft.weather import wind_at
 from tools.cores import bodied
 
@@ -213,6 +213,9 @@ class Sky:
     """The frame in MuJoCo on the floor among `things` (`mjcf`), stepped on its rotors'
     speeds; `touch` {a part that may rub the floor: how deep, m, before that is a strike}."""
 
+    #: How much of their hold its skids rub the floor with as they slide, a share (`touched.Bore`): all of it, wheels less.
+    skids_rub = 1.0
+
     def __init__(self, things=(), xml=None, rest=None, touch=None):
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
         self.mj = self._mj = libm_bound.mujoco()     # public as `wbc.Body.mj`; the tracer sets both
@@ -255,6 +258,8 @@ class Sky:
         floor, deep = names.index('floor'), dict({name: math.inf for name in names if name.startswith('skid')}, **touch)
         self._feet = {(min(g, floor), max(g, floor)): deep[name] for g, name in enumerate(names) if name in deep}
         self._rubs = {g for g, name in enumerate(names) if name in touch}
+        self.bore = touched.Bore(touched.rubbing(self.model, {g: self.skids_rub if name.startswith('skid') else 1.0 for g, name in enumerate(names)
+                                                              if name in deep and not name.startswith('disc')}, floor))
 
     def _viewed(self):
         """Views of the frame's own rows of MuJoCo's arrays, and the state they lay (`state`) with no copy."""
@@ -268,6 +273,7 @@ class Sky:
         self._qp = memoryview(self.data.qpos)
         self._qv = memoryview(self.data.qvel)
         self._qa = memoryview(self.data.qacc)
+        self._floor_n = memoryview(self.data.qfrc_constraint)
         self._xm = memoryview(self._xmat)
         self._state_view = {
             'h': 0.0, 'v': 0.0, 'a': 0.0, 'turn': self._turn, 'spin': self._spin,
@@ -282,6 +288,7 @@ class Sky:
         self.data.qpos[2] += at[1]
         self.lift, self.hit = 0.0, None
         self.scrapes.clear()
+        self.bore.clear()
         self._mj.mj_forward(self.model, self.data)
 
     def wash(self):
@@ -307,6 +314,7 @@ class Sky:
         or None; where one that may rubs the floor, kept (`_rubbed`)."""
         con = data.contact
         feet, mine, names, rubs = self._feet, self._mine, self._names, self._rubs
+        on = []
         for d_val, (a, b), place in zip(con.dist.tolist(), con.geom.tolist(), con.pos.tolist()):
             if not (d_val <= 0.0 and (a in mine or b in mine)):
                 continue
@@ -314,16 +322,14 @@ class Sky:
                 return names[b if a in mine else a]
             if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -RUB_S) >= RUB_S:
                 self.scrapes.append((data.time, *self._rubbed(place)))
+            on.append((a if a in mine else b, touched.goes(self._xm, self._qp, self._qv, place)))
+        self.bore.took(data.time, self._floor_n[1], on, self._qa[1] * STEP_S)
         return None
 
     def _rubbed(self, place):
         """(x, z, u, w) of a part that rubs the floor at `place`: where, m, and the speed it goes there at, m/s."""
-        xm, qp, qv = self._xm, self._qp, self._qv
-        rx, ry, rz = place[0] - qp[0], place[1] - qp[1], place[2] - qp[2]
-        wx = xm[0] * qv[3] + xm[1] * qv[4] + xm[2] * qv[5]
-        wy = xm[3] * qv[3] + xm[4] * qv[4] + xm[5] * qv[5]
-        wz = xm[6] * qv[3] + xm[7] * qv[4] + xm[8] * qv[5]
-        return place[0], place[2], qv[0] + wy * rz - wz * ry, qv[2] + wx * ry - wy * rx
+        u, _v, w = touched.goes(self._xm, self._qp, self._qv, place)
+        return place[0], place[2], u, w
 
     def _sparked(self):
         """((s ago, x, z, u, w), ...) of the floor rubbed in the last SPARKS_S."""
@@ -335,7 +341,8 @@ class Sky:
         and acceleration, m/s^2, up; 'turn' its 3x3 in the world, 'spin' its rates about its
         own axes, rad/s, 'at' its middle, m, 'vel' and 'acc' its speed and what that changes
         by in the world; 'lift' what its rotors' speeds give in still air, N; 'hit' what it
-        struck first, or None; 'scrapes' where it has rubbed the floor (`_sparked`)."""
+        struck first, or None; 'scrapes' where it has rubbed the floor (`_sparked`), 'touched' how it
+        bears on that (`touched.Bore.told`)."""
         qp, qv, qa = self._qp, self._qv, self._qa
         if not copy:
             sv = self._state_view
@@ -346,7 +353,7 @@ class Sky:
                 'a': qa[1], 'turn': self._turn.copy(),
                 'spin': self._spin.copy(), 'at': self._at.copy(),
                 'vel': self._vel.copy(), 'acc': self._acc.copy(), 'lift': self.lift,
-                'hit': self.hit, 'scrapes': self._sparked()}
+                'hit': self.hit, 'scrapes': self._sparked(), 'touched': self.bore.told(self.data.time)}
 
     def _substep(self, fx_b, fy_b, wx, wy, wz, dk, ab0, *, ab1, ab2,
                  px=0.0, py=0.0, pz=0.0, tx=0.0, ty=0.0, tz=0.0):

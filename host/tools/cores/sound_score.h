@@ -37,7 +37,11 @@
 #define SD_D_WIND   1U
 #define SD_D_CROWNS 3U
 #define SD_D_WHIPS  4U
-#define SD_RAW      (SD_D_ABOUT + 5U)
+#define SD_D_SCRUB  5U
+#define SD_D_SLIDES 6U
+#define SD_D_BEARS  7U
+#define SD_D_FELL   8U
+#define SD_RAW      (SD_D_ABOUT + 9U)
 /* What its limbs bear, told apart: so many a second, so many kept. */
 #define SD_PASS_HZ 1000.0
 #define SD_PASSES  4096U
@@ -73,7 +77,9 @@
 #define SD_W_FLAPS  21U
 #define SD_W_COGS   22U
 #define SD_W_COG_HZ 23U
-#define SD_LAW      24U
+#define SD_W_HOPS   24U
+#define SD_W_HOPS_KG 25U
+#define SD_LAW      26U
 
 /* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, the least and the most; the
    most a jerk of pitch brings, a coefficient and a ratio; a lift's slope; how a stall comes, its loudness's exponent, its hump; a wash's own
@@ -86,7 +92,9 @@
    into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
    knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at;
    by how much of its load a slack film's swings as it flutters; the speed by its chord, m2/s, under which a blade that bears nothing has a smooth flow
-   and hisses less, and the lift that takes that down, one over e. */
+   and hisses less, and the lift that takes that down, one over e; how far apart the ground's
+   sharp tops lie, m, the knock of one on what slides there, Pa a metre off by the root of the J it takes, a part's fall, by its m/s, and what one top
+   bears, N. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -129,7 +137,11 @@
 #define SD_G_FLUTTER     45U
 #define SD_G_TRIPS       46U
 #define SD_G_TRIPPED     47U
-#define SD_LAWS          48U
+#define SD_G_TOPS        48U
+#define SD_G_SCRUB       49U
+#define SD_G_FALLS       50U
+#define SD_G_BEARS       51U
+#define SD_LAWS          52U
 /* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2; the
    wind a hollow sings loudest in, m/s: none, any. */
 #define SD_OF_SHED 6U

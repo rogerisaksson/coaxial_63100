@@ -60,6 +60,9 @@ WING_THICK, WING_BEAT, WING_MEAN, WING_CUTS = 0.04, math.radians(31.0), 0.8, 64
 #: The ornithopter's wings beat as long as their motors turn, 22 degrees either way as they are drawn, whatever lift is asked: what they push then, over
 #: and back, of the craft's weight at its governed speed. The motors and the boards live on that air where there is no other. Assumed.
 BASE_BEAT = 1.5
+#: How far what a pair of wings holds its end of the craft by swings with its beat, over their lift's mean: that is none as they turn over and twice the mean midway,
+#: and their own mass, that goes the other way, adds to it: three times, assumed. The fore and the aft beat in antiphase, so each hops its own end.
+HOPS = 3.0
 #: The thorax round its motors: a printed shell's weight, kg/m2, and what its scoops hold of the air, Pa for a metre a second: 8 dB of their whine, assumed.
 #: Bare, over wings that make no roar, that warbled as the wings' mass slows them, 37 times a second.
 THORAX = (1.8, 1240.0)
@@ -283,7 +286,7 @@ def _ornithopter():
         shares = [(w * w / square if square > 0.0 else 0.5) for w, _amps in seen.drives]
         return [(w / gear, share * lift, BEAT_PEAK * share * drag, amps, share * drag * w / gear) for (w, amps), share in zip(seen.drives, shares)]
     shell = acoustics.cloth(*THORAX, laws.RHO, laws.C)
-    return Voice(hubs, 2, works, (Made(pair, motor, shell=shell, teeth=teeth),) * 2, RODS['ornithopter'], (4.0 * span * chord, chord, AHEAD_ON))
+    return Voice(hubs, 2, works, (Made(pair, motor, shell=shell, teeth=teeth, hops=(HOPS, 0.5 * orni.MASS_KG)),) * 2, RODS['ornithopter'], (4.0 * span * chord, chord, AHEAD_ON))
 
 
 def _aerobat():

@@ -192,7 +192,7 @@ def _law(joint):
     whine = HOUSED * alike * acoustics.force_wave_pa(drive.slots, drive.pairs, drive.can_m2, 1.0, 0.0)
     rolls = 10.0 ** (ROLLS_DB / acoustics.TENFOLD_DB) * acoustics.gear_pa(1e3)[0]
     return (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, whine, acoustics.ARMATURE * drive.flux, drive.pairs, 1.0, rolls, *worn(joint),
-            *acoustics.NO_FILM, 0.0, 1.0)                                                # its board's law makes its joints' cogging good
+            *acoustics.NO_FILM, 0.0, 1.0, 0.0, 1.0)                                                # its board's law makes its joints' cogging good
 
 
 @functools.cache

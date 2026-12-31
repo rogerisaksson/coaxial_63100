@@ -236,6 +236,7 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   if (e->field.there)
   {
     sd_trapped(e, a + 1U);
+    sd_dragged(e, a + 1U);
   }
   sd_surrounded(e, a + 1U);
   e->at += SD_STRETCH;

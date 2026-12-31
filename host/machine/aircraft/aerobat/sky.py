@@ -5,6 +5,7 @@ from machine.aircraft.aerobat.airframe import (DRIVES, FOOT_M, K_PITCH_Q, K_ROLL
                                                PROP_R, PROP_Z, RHO, ROTOR_DRAGS, ROTOR_TURNS, RUNWAY_RAD,
                                                SKID_M, WING, aero_cda,
                                                aero_inflow, prop_drag, drive_loads, mjcf, slipstream)
+from machine.aircraft import touched
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.wingborne import PITCH_REST, wing_substep
@@ -16,7 +17,7 @@ class Sky(hsky.Sky):
     """The 3D aerobatic monoplane in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
-    _kind, whips = 'aerobat', 0.0
+    _kind, whips, skids_rub = 'aerobat', 0.0, touched.ROLLS
     _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
     _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
 

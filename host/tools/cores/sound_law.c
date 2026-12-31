@@ -13,6 +13,8 @@
 #define SD_COGS_A 0.1
 /* Under this there is no cloth. */
 #define SD_BARE 1e-30
+/* The most tops of the ground a sample, a share, a slide knocks at: more of them are one hiss. */
+#define SD_TOPS_MOST 0.5
 /* How narrow a wind's speed has to lie for a hollow to sing by it. */
 #define SD_SINGS 1.5
 
@@ -226,11 +228,19 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   about[SD_B_WIND + 1U] = told[SD_D_WIND + 1U];
   about[SD_B_WHIPS] = told[SD_D_WHIPS];
   about[SD_B_DEEP] *= 1.0 - told[SD_D_WHIPS]; /* broken blades have no tips to go by */
+  about[SD_B_SCRUBS] = fmin(SD_TOPS_MOST * laws[SD_G_RATE], (told[SD_D_SLIDES] / laws[SD_G_TOPS]) * fmax(1.0, told[SD_D_BEARS] / laws[SD_G_BEARS]));
+  about[SD_B_SCRUBBED] = laws[SD_G_SCRUB] * sqrt(told[SD_D_SCRUB] / fmax(about[SD_B_SCRUBS], SD_BARE));
+  about[SD_B_FALLS] = laws[SD_G_FALLS] * told[SD_D_FELL];
+  about[SD_B_SLIDES] = told[SD_D_SLIDES];
   about[SD_B_GRIT] /= fmax(about[SD_B_GRAINS], SD_BARE); /* the mean of those blades' that have them */
   if (f->there)
   {
     const double hard = sd_hard(f, (uint32_t)told[SD_D_FIELD] % SD_FIELDS, raw[SD_AT], raw[SD_AT + 2U]);
-    about[SD_B_GRAINS] *= laws[SD_G_TURF] + ((1.0 - laws[SD_G_TURF]) * hard);
+    const double soft = laws[SD_G_TURF] + ((1.0 - laws[SD_G_TURF]) * hard); /* a knock on grass, too */
+    about[SD_B_GRAINS] *= soft;
+    about[SD_B_SCRUBBED] *= soft;
+    about[SD_B_FALLS] *= soft;
+    about[SD_B_DRUMS] *= soft;
   }
 }
 
@@ -290,6 +300,9 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     sd_sounded(laws, of, hub, s->engine->laid[h][SD_L_ORDERS + 1U], on, &out[SD_H_TONES]);
     sd_throws(laws, of, &stand, wash.now, up, sd_upright(raw, &s->engine->laid[h][SD_L_AXES + 6U]), &row[SD_ABOUT]);
     row[SD_ABOUT + SD_B_DEEP] = fmax(row[SD_ABOUT + SD_B_DEEP], sd_dips(s->engine->laid[h], raw));
+    const double bears = raw[SD_D_ABOUT + SD_D_BEARS] / (double)s->engine->hubs;
+    const double hops = (fmax(0.0, (of[SD_W_HOPS] * hub[SD_D_THRUST]) - bears) / of[SD_W_HOPS_KG]) / fmax(fabs(omega), 1.0);
+    row[SD_ABOUT + SD_B_DRUMS] = fmax(row[SD_ABOUT + SD_B_DRUMS], (bears > 0.0) ? (laws[SD_G_FALLS] * hops) : 0.0);
     out[SD_H_HISS] *= on;
     out[SD_H_PULL] *= on;
     out[SD_H_SLAP] *= on;

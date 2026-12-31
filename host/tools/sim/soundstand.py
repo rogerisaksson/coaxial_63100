@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import numpy as np
 
 from coaxial.audio import fields, score as played, told, voiced
+from machine.aircraft import touched
 from tools.cores import sound
 from tools.sim import flac, sound_rows, soundbench, walkstand
 
@@ -61,7 +62,7 @@ def states(kind, voice):
         c, s = BANKED if a[4] else (1.0, 0.0)
         drives = [v for k in range(4) for v in ((SPIN[kind] * spin * (1.0 + APART * k), AMPS * spin * spin) if k < voice.drives else (0.0, 0.0))]
         yield [n / STATES, 0.0, x, up, off, goes, 0.0, 0.0, 0.0, 0.0, 1.0, s, c, 0.0, -c, s, 0.0, goes, 0.0, 0.0,
-               pitch, 0.0, 0.0, TAIL[0] + TAIL[1] * pitch, 0.0, *drives, 0.0, *WIND, 0.0]
+               pitch, 0.0, 0.0, TAIL[0] + TAIL[1] * pitch, 0.0, *drives, 0.0, *WIND, 0.0, *touched.NOTHING]
 
 
 def flown(kind):

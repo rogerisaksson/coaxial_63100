@@ -66,7 +66,9 @@
    (SD_OF_LIMB): how much of what it bears is borne by boards, a share, and where along their bay between two joists, a share; then what is
    about it: which of its engine's fields it flies over, its trees' leaves' Pa a metre off a tree and their Hz, the wind at a man's height, m/s, x
    and z, and how fast that and an ear's own way flutter there, Hz, told as it is heard; the grains its wash throws into its blades a second, and
-   a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m. */
+   a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m; whether its broken blades whip about; how many tops a second
+   what of it slides on the ground meets, a large one's knock, Pa a metre off, how loud a part of it fell on that, how loud a beating wing's end of it does each
+   beat, and how fast what slides goes, m/s. */
 #define SD_AT      1U
 #define SD_VEL     4U
 #define SD_TURN    7U
@@ -86,7 +88,12 @@
 #define SD_B_GRIT   7U
 #define SD_B_DEEP   8U
 #define SD_B_WHIPS  9U
-#define SD_STATE   (SD_ABOUT + 10U)
+#define SD_B_SCRUBS 10U
+#define SD_B_SCRUBBED 11U
+#define SD_B_FALLS  12U
+#define SD_B_DRUMS  13U
+#define SD_B_SLIDES 14U
+#define SD_STATE   (SD_ABOUT + 15U)
 /* A blade's tip over the radius its edgewise air is told at. */
 #define SD_TIPS 1.4285714285714286
 /* A hub's of a state: rad/s, N, N m, its hiss Pa at 1 m, that one's hump Hz, its gusts' share of its load and their Hz, how far
@@ -300,10 +307,13 @@
 #define SD_FORKS 4U
 /* The most samples a sound takes from a craft's belly to the ground and back that is told of, a power of two. */
 #define SD_TRAP 1024U
-/* A blade's own beats a grain knocks at; the hubs that have a strand, the first ones, and what those strike, two beats each; all of them. */
+/* A blade's own beats a grain knocks at; the hubs that have a strand, the first ones, and what those strike, two beats each; all of them; what of
+   its skin a top of the ground knocks at as it slides on the ground, after those. */
 #define SD_GRAINED 4U
 #define SD_STRUNG  2U
 #define SD_SHELLS  (2U * SD_STRUNG)
-#define SD_KNOCKS  (SD_GRAINED + SD_SHELLS)
+#define SD_SKINS   4U
+#define SD_SKINNED (SD_GRAINED + SD_SHELLS)
+#define SD_KNOCKS  (SD_SKINNED + SD_SKINS)
 
 #endif

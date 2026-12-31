@@ -238,6 +238,11 @@ typedef struct
   double     breaks;  /* how much of a wreck breaks now, a share, how much there is left to break, and whether it was one a stretch ago */
   double     unbroken;
   bool       wreck;
+  uint32_t   fell_in; /* the state a part's fall was last heard of, and each hub's beat then */
+  double     beats[SD_HUBS];
+  float      hiss[3]; /* how loud what slides on the ground is by now, its knocks a sample, its skin's pitch */
+  uint32_t   rubs; /* how many stretches yet a slide is on its way */
+  float      swell[3]; /* where in a swell of that it is, turns, how fast it goes through that, a stretch, how deep that is */
   float      thud[3]; /* ... a blow of theirs: how loud that is yet, as it comes up, Pa, and the pole of its low part */
   sd_loose_t loose;
   uint32_t   dice;
@@ -304,6 +309,7 @@ typedef struct
   float       borne[SD_BLOCK][SD_LIMBS];          /* what each limb bears at each sample, N */
   float       struck[SD_RING];                    /* what they strike is heard as a metre off, Pa: a ring as the noise's */
   bool        strikes[SD_WAYS];                   /* the ways that comes by */
+  float       rubbed[SD_RING];                    /* ... and what slides on the ground: from there it comes one way alone */
   float       dry[SD_RING];                       /* ... and all that comes straight, by when it is heard */
   float       around[SD_STRETCH][2];              /* what comes to both ears by neither way */
   sd_unrest_t unrest;
@@ -349,6 +355,9 @@ void   sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives,
 void sd_loosened(sd_field_t *f);
 void sd_rattled(const sd_engine_t *e, double *many, double *loud);
 bool sd_shook(sd_engine_t *e);
+bool sd_scrubbed(sd_engine_t *e, uint32_t a);
+void sd_skinned(sd_engine_t *e);
+void sd_dragged(sd_engine_t *e, uint32_t a);
 /* sound_unrest.c */
 void sd_unrested(sd_engine_t *e, uint32_t seed);
 void sd_stirred(sd_engine_t *e);

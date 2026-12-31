@@ -12,6 +12,10 @@
 /* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q; what is loose in the craft strikes has its hub's. No
    ring is laid lower than this, Hz. */
 static const double sd_rings[SD_GRAINED] = {3200.0, 4900.0, 7300.0, 10500.0};
+/* What a printed skin rings at where the tops of the ground go under it at 3 m/s, Hz, and one over their Q: by a helicopter that lands sliding on its skids,
+   filmed (youtube.com/shorts/igguL-NB6Q0). */
+static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
+#define SD_SKIN_DAMP 0.35
 #define SD_BLADE_DAMP 0.25
 #define SD_RINGS_HZ   50.0
 /* Round a house's corner a sound comes whole, half of it, under so many Hz (Maekawa's screen, a way half a metre longer round it). */
@@ -99,22 +103,39 @@ void sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives, d
   *hz = open_hz / (1.0 + (shut * ((open_hz / SD_ROUND_HZ) - 1.0)));
 }
 
-/** The beats laid by the engine's samples a second, the blades' and then each strung hub's two: once, as the first knock comes. */
-static void sd_rung(sd_engine_t *e)
+/** One of the beats a knock rings at laid by the engine's samples a second: its Hz, one over its Q. */
+static void sd_rung_at(sd_engine_t *e, uint32_t k, double hz, double damp)
 {
   sd_knock_t *n = &e->field.knock;
-  (void)memset(n, 0, sizeof(*n));
-  for (uint32_t k = 0U; k < SD_KNOCKS; k++)
+  const float turn = (float)lm_tan_near((ONE_PI * fmax(hz, SD_RINGS_HZ)) / e->air[SD_A_RATE]);
+  n->turn[k] = turn;
+  n->damp[k] = (float)damp;
+  n->part[k] = 1.0f / (1.0f + (turn * (turn + n->damp[k])));
+}
+
+/** The beats laid, the blades', then each strung hub's two, then the skin's: once, as the first knock comes. */
+static void sd_rung(sd_engine_t *e)
+{
+  (void)memset(&e->field.knock, 0, sizeof(e->field.knock));
+  for (uint32_t k = 0U; k < SD_GRAINED; k++)
   {
-    const uint32_t shell = (k < SD_GRAINED) ? 0U : (k - SD_GRAINED);
-    const double  *own = &e->laid[shell / 2U][SD_L_RINGS + (2U * (shell % 2U))];
-    const bool     blade = k < SD_GRAINED;
-    const bool     there = (shell / 2U) < e->hubs;
-    const double   hz = blade ? sd_rings[k] : (there ? own[0] : SD_RINGS_HZ);
-    const float    turn = (float)lm_tan_near((ONE_PI * fmax(hz, SD_RINGS_HZ)) / e->air[SD_A_RATE]);
-    n->turn[k] = turn;
-    n->damp[k] = (float)(blade ? SD_BLADE_DAMP : (there ? own[1] : 1.0));
-    n->part[k] = 1.0f / (1.0f + (turn * (turn + n->damp[k])));
+    sd_rung_at(e, k, sd_rings[k], SD_BLADE_DAMP);
+  }
+  for (uint32_t k = 0U; k < SD_SHELLS; k++)
+  {
+    const double *own = &e->laid[k / 2U][SD_L_RINGS + (2U * (k % 2U))];
+    const bool    there = (k / 2U) < e->hubs;
+    sd_rung_at(e, SD_GRAINED + k, there ? own[0] : SD_RINGS_HZ, there ? own[1] : 1.0);
+  }
+  sd_skinned(e);
+}
+
+/** The skin's beats laid by its pitch now (`hiss`): the faster it slides, the sooner the tops of the ground come and go under it. */
+void sd_skinned(sd_engine_t *e)
+{
+  for (uint32_t k = 0U; k < SD_SKINS; k++)
+  {
+    sd_rung_at(e, SD_SKINNED + k, sd_skins[k] * (double)e->field.hiss[2], SD_SKIN_DAMP);
   }
 }
 
@@ -136,6 +157,7 @@ static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float s
     float       sum = 0.0f;
     const uint32_t at = x % SD_GRAINED;
     blow[at] += (((size * size) * (size * size)) * (((x & 4U) != 0U) ? loud : -loud)) * (1.0f + (scrapes * (sd_scrapes[at] - 1.0f)));
+    float       rubs = 0.0f;
     for (uint32_t k = 0U; k < SD_KNOCKS; k++)
     {
       const float in = blow[k] / (n->turn[k] * n->part[k]);
@@ -143,9 +165,11 @@ static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float s
       const float v2 = n->held2[k] + (n->turn[k] * v1);
       n->held1[k] = (2.0f * v1) - n->held1[k];
       n->held2[k] = (2.0f * v2) - n->held2[k];
-      sum += v1;
+      sum += (k < SD_SKINNED) ? v1 : 0.0f;
+      rubs += (k < SD_SKINNED) ? 0.0f : v1;
     }
     e->struck[(e->at + (uint32_t)i) % SD_RING] = sum;
+    e->rubbed[(e->at + (uint32_t)i) % SD_RING] = rubs;
   }
   e->field.dice = x;
 }
@@ -303,6 +327,7 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   sd_field_t   *f = &e->field;
   const double *state = &e->states[e->heard_row][SD_ABOUT];
   const bool    shook = sd_shook(e);
+  const bool    scrubs = sd_scrubbed(e, a);
   double        many = 0.0;
   double        hard = 0.0;
   sd_rattled(e, &many, &hard);
@@ -313,7 +338,7 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   const float   loud = (float)(((state[SD_B_GRAINS] * state[SD_B_GRIT]) + hard) / fmax(all, SD_NO_KNOCK));
   const float   grains = (float)(all / e->air[SD_A_RATE]);
   const bool    whips = sd_whipped(e);
-  const bool    knocks = (grains > 0.0f) || shook || whips;
+  const bool    knocks = (grains > 0.0f) || shook || whips || scrubs;
   if (knocks && (f->rattles == 0U))
   {
     sd_rung(e);
@@ -329,6 +354,7 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
     for (uint32_t i = 0U; i < SD_STRETCH; i++)
     {
       e->struck[(e->at + i) % SD_RING] = 0.0f;
+      e->rubbed[(e->at + i) % SD_RING] = 0.0f;
     }
   }
   f->grains = grains;

@@ -18,6 +18,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from sound_field_kit import TESTS as FIELD_TESTS
 from sound_grains_kit import test_grains_knock_in_low_blades
+from sound_ground_kit import TESTS as GROUND_TESTS
 from sound_loose_kit import TESTS as LOOSE_TESTS
 from sound_noise_kit import (test_a_wing_hisses_from_where_it_is, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
                              test_the_wings_beat_is_heard)
@@ -39,6 +40,8 @@ OUT = fields.around('heli700')
 STALL = 10
 #: Where in a state the grains in its blades are told, how hard they are after it (SD_B_GRAINS); from when the crafts told here have struck, s.
 GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
+#: The most of what they rub on the ground with, W, how fast that slides, m/s, how hard they bear on it, N, and how fast a part of them fell there, m/s.
+RUBS = (25.0, 7.0, 12.0, 0.4)
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -242,7 +245,8 @@ def _flown(kind, voice, t, fast=9.0, up=5.0):
     vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
     return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
-            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S)]
+            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S),
+            *(size * max(0.0, math.sin(4.0 * t)) for size in RUBS)]
 
 
 def _by_lift(row):
@@ -306,7 +310,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, test_grains_knock_in_low_blades, *LOOSE_TESTS, *ROBOT_TESTS]
+         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, test_grains_knock_in_low_blades, *GROUND_TESTS, *LOOSE_TESTS, *ROBOT_TESTS]
 
 
 def main(argv=None):

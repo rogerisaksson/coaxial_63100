@@ -12,7 +12,7 @@ import math
 import os
 from typing import Any, Callable, NamedTuple
 
-from coaxial.audio import acoustics, cogging, grit, loose, told
+from coaxial.audio import acoustics, cogging, grit, loose, scrub, told
 from coaxial.audio.laws import APART_S, C, LAWS, LET_GO, PULLED_LIFT, RHO, SLOW_RAD_S, SURGE_LIFT, SURGES, WASH_LEAST
 from coaxial.devices.drive import PROFILES
 from machine.body import mechatronics
@@ -99,7 +99,7 @@ class Made(NamedTuple):
 
     """What sounds at a hub: its blades (a `Part`), its motor (None: another hub's turns it), a body `beneath` its blades - half its
     width, its gap, m, its share -, its `Wash` (None: told as its thrust holds it), the shell its motor and its gear are in (`acoustics.cloth`), the
-    gear's teeth a turn."""
+    gear's teeth a turn; how much of its lift comes and goes with its beat, a share, and what of its craft it holds up, kg (`scrub.drums`)."""
 
     part: Part
     motor: Any = None
@@ -107,6 +107,7 @@ class Made(NamedTuple):
     wash: Any = None
     shell: tuple = acoustics.BARE
     teeth: float = 0.0
+    hops: tuple = (0.0, 1.0)
 
 
 class Voice(NamedTuple):
@@ -161,8 +162,10 @@ class Voice(NamedTuple):
         ups = [max(0.0, high + _raised(stands, hub.at)) for hub in self.hubs]
         loads = [filmed(made.part, load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath),
                         watt) for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
-        field, x, z, crowns, whips = raw[told.ABOUT:told.RAW]
-        about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads), max(_dips(hub, stands, high) for hub in self.hubs) * (1.0 - whips), whips)
+        field, x, z, crowns, whips, watt, slides, bears, fell = raw[told.ABOUT:told.RAW]
+        ends = [scrub.drums(made.hops[0], made.hops[1], thrust, bears / len(self.made), w) for made, (w, thrust, *_rest) in zip(self.made, self.works(seen))]
+        about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads), max(_dips(hub, stands, high) for hub in self.hubs) * (1.0 - whips), whips,
+                 *scrub.scrubbed(watt, slides, bears), scrub.fallen(fell), max(ends), slides)
         return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
                            shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen), self.hollow)), about)
 
@@ -274,7 +277,7 @@ def law(made):
               acoustics.gear_pa(1e3)[0]) if motor else (0.0,) * 5
     return (part.reach_m, acoustics.MEAN_LIFT / (RHO * part.blade_m2), 1.0 / (2.0 * RHO * part.disc_m2), math.sqrt(part.disc_m2 / math.pi),
             float(wash is not None), hiss / (C ** 3 * math.sqrt(acoustics.LIFT * part.blades)), acoustics.hump_hz(part.chord_m, 1.0, part.strouhal),
-            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film, *(motor.cogs if motor else (0.0, 1.0)))
+            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film, *(motor.cogs if motor else (0.0, 1.0)), *made.hops)
 
 
 def sheds(rods, wing, hollow=()):

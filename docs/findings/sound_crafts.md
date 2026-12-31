@@ -168,6 +168,43 @@ and at no beat.
   hits after it at the most, each less, nine wrecks in ten within 1.3 s: heard a quarter of
   the time, and the blades whip on alone till they stand.
 
+## What touches the ground
+
+The aerobat has its fin, its tailplane or a wheel in the runway 22 times in its rolling
+harrier, 9 to 26 N at 4 to 8 m/s for 20 to 60 ms each, and once as it hangs on its
+propeller. None of it was heard, nor any craft's skids.
+
+- The simulator tells it now each step (`machine.aircraft.touched`): what the rubbing
+  takes, W, how fast that slides, how hard all of it bears, how fast a part of it fell.
+  How hard is the floor's whole force on the frame, borne alike by what touches: read each
+  step for 0.15 ms of a state's 20, where the forces of each touch took 2.
+- What slides meets a sharp top of the asphalt every millimetre, and each takes what the
+  rubbing takes between two (`coaxial.audio.scrub`). A ten thousandth of that sounds: a
+  hollow box dragged over asphalt on some 40 W is 85 to 90 dB a metre off, assumed. At a
+  machine's hundred thousandth a tail was 10 to 25 dB under its own motor at the page's
+  ear, 25 m off; now it is 9 under to 14 over.
+- A helicopter that lands sliding on its skids, filmed (youtube.com/shorts/igguL-NB6Q0),
+  drags and does not crunch, by four things.
+  - The slide is fine: from 2 ms to the next its loudness jumps by 0.33 to 0.41 of its
+    mean, by band. A knock each stone of 8 mm, held for a state's 20 ms, jumped by 0.48 to
+    0.68. With one each millimetre, a top bearing 7 N at the most, ours has 0.26 to 0.41.
+  - The slide sinks: half of what it sounds with is under 2.2 kHz at first and under 1.1 as
+    it stands. The skin's beats go by the speed now, 1.6 kHz to 1.0. At one pitch all
+    along the same knocks were heard as a crunch.
+  - The slide swells and sinks over 60 to 140 ms as the craft rocks: 6 dB of that from 5 to
+    10 times a second, ours 7, and 1 before.
+  - The slide comes from the ground. Heard as from the craft's middle, with the ground's
+    echo and the round under the belly, it had notches at 2.7, 5 and 9 kHz.
+- By octave ours is within 1.6 dB of that slide from 500 Hz to 4 kHz and 3 dB under it at
+  8. Slid in at 3 m/s a 700 is 3 dB under its own hover, 3.5 in the clip.
+- A part that falls on the ground is a clack by its m/s, 90 dB at 1 m/s: a quad that
+  lands. The aerobat's wheels roll, and rub with a hundredth of their hold.
+- The ornithopter's skids drum on its pad as it runs up. What a pair of wings holds its
+  end of the craft by swings with the beat, three times its lift's mean, assumed; where
+  that is more than the ground bears there, that end hops and falls, 32 times a second,
+  as loud as the wings themselves.
+- On grass a seventh of all of it.
+
 ## What stands about it
 
 - A wall gives a sound back: a way to the ear's image behind it, as much of it as
