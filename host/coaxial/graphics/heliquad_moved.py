@@ -253,3 +253,11 @@ def placed(turned, pitches, bent=None):
     if bent is not None:
         gave[:3], gave[3:] = bent['turn'].T, bent['move'].T
     return fn(turns, pitched, gave, _frames(), _laid(), _measures())
+
+
+def ahead(rims, hubs):
+    """The C of `placed` and of `rimmed`, those round `hubs`, built and held now: begun as a page drew its first frame, its joints were numpy's for a minute."""
+    fn, *told = _compiled()
+    fn.wait(*told, _frames(), _laid(), _measures())
+    fn, gave = _rims()
+    fn.wait(gave, rims, hubs)

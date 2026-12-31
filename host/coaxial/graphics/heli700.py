@@ -15,14 +15,12 @@ BLADES_RAD_S shows its blades; faster, the disc they sweep, its rim dotted where
 it, and its head as a stroboscope would light it, turning slowly. The collective's arrow points up the mast
 on positive pitch and down it when inverted on negative pitch.
 """
-import base64
 import functools
 import math
-import zlib
 
-from coaxial.graphics import craft_view, eyes_moved
+from coaxial.graphics import craft_view, eyes_moved, told_rows
 from coaxial.graphics.helicopter import force_arrows
-from coaxial.graphics.lit import GLOW, paint
+from coaxial.graphics.lit import GLOW
 from coaxial.graphics.quadcopter import ARROW_M_PER_N, BLADES_RAD_S, CELLS, Mesh, pose_meshes, render_craft, swept_rings
 from machine.aircraft import gimbal, heli700 as heli_phys
 from machine.aircraft.heli_form import form, linkage, linked, solid_rows
@@ -45,8 +43,6 @@ WITH = {'spindle': 'hub', 'hub bolt': 'hub', 'mast': 'hub', 'swash bearing': 'sw
 STROBE_HZ, LEVEL = 0.25, (0.0, 0.0, 0.0, 0.0)
 #: The parts that move.
 MOVES = tuple(linked.moved(LEVEL))
-#: A corner of the table, m a step.
-STEP_M = 1e-3 / solid_rows.UNITS
 
 #: The meshes, each built once, by part and layer.
 MESHES: dict = {}
@@ -65,21 +61,7 @@ TAIL_AT, HUB_AT = (form.TAIL.x, form.TAIL.y - GROUND, form.TAIL.z), (0.0, form.D
 @functools.cache
 def _solids():
     """[(a part's name, its ink, its corners (n, 3) m in the form's axes, its faces)], off their table."""
-    from coaxial.model.blocks import numpy as np
-
-    def told(rows, kind):
-        return np.frombuffer(zlib.decompress(base64.b85decode(''.join(rows))), kind)
-    corners, faces = told(solid_rows.CORNERS, '<i2').reshape(-1, 3) * STEP_M, told(solid_rows.FACES, '<u2').reshape(-1, 3)
-    out, at, of = [], 0, 0
-    for name, ink, n, m in solid_rows.PARTS:
-        out.append((name, ink, corners[at:at + n], faces[of:of + m].astype(np.int64)))
-        at, of = at + n, of + m
-    return out
-
-
-def _mesh(ink, corners, faces, glow=0):
-    from coaxial.model.blocks import numpy as np
-    return corners, faces, np.zeros((len(corners), 2)), np.full(len(corners), paint(ink) | glow)
+    return told_rows.parts(solid_rows)
 
 
 def heli_parts(see='shell'):
@@ -87,13 +69,13 @@ def heli_parts(see='shell'):
     alone, the airframe without its canopy, the pack's cells lit in it, bare what turns on the mast's axis, and the tail's."""
     keep = {'shell': lambda name: not name.startswith(GLASS[0]), GLASS[0]: lambda name: name.startswith(GLASS[0]),
             'bare': lambda name: name.startswith(BARE)}.get(see, lambda name: not name.startswith(CANOPY))
-    return [(name, _mesh(CELLS if see == 'pack' and name.startswith('pack') else ink, _placed(corners), faces))
+    return [(name, told_rows.meshed(CELLS if see == 'pack' and name.startswith('pack') else ink, _placed(corners), faces))
             for name, ink, corners, faces in _solids() if name not in MOVES and name not in eyes_moved.LOOKING and keep(name)]
 
 
 def moving_parts(lead):
     """[(name, mesh)] of the part `lead` and those that move with it, in the form's axes."""
-    return [(name, _mesh(ink, corners, faces)) for name, ink, corners, faces in _solids() if WITH.get(name, name) == lead]
+    return [(name, told_rows.meshed(ink, corners, faces)) for name, ink, corners, faces in _solids() if WITH.get(name, name) == lead]
 
 
 def heli_mesh(which, see='shell'):
@@ -114,7 +96,7 @@ def looking():
     held = {}
     for name, ink, corners, faces in _solids():
         if name in eyes_moved.LOOKING:
-            held.setdefault(eyes_moved.LOOKING[name], []).append((name, _mesh(ink, _placed(corners), faces, GLOW * (name == eyes_moved.LIT))))
+            held.setdefault(eyes_moved.LOOKING[name], []).append((name, told_rows.meshed(ink, _placed(corners), faces, GLOW * (name == eyes_moved.LIT))))
     return [Mesh(held[joint]) for joint in eyes_moved.LOOKS]
 
 

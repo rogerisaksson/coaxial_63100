@@ -156,6 +156,13 @@ def _flown(r, seconds):
     r.go(seconds)
 
 
+def _drawn(machine, _r):
+    """The C the drawing of a craft moves its joints by built and held, where it has some (its `ahead`)."""
+    import importlib
+    from machine.aircraft import CRAFTS
+    getattr(importlib.import_module('coaxial.graphics.' + CRAFTS[machine]), 'ahead', lambda: None)()
+
+
 def _hold_craft(r):
     """Hold and persist aircraft `core` and `sky` compiled parts at `t = 0` once their C builds finish."""
     fl = getattr(r, 'flight', None)
@@ -173,7 +180,7 @@ def _laid(machine):
     if machine == ROBOT:
         return pace.Run(blind=True), [(what, functools.partial(errand, twist=twist, seconds=seconds))
                                       for what, twist, seconds in ERRANDS]
-    return pace.Flown(machine, blind=True), [('flying', functools.partial(_flown, seconds=FLOWN_S))]
+    return pace.Flown(machine, blind=True), [('flying', functools.partial(_flown, seconds=FLOWN_S)), ('drawing', functools.partial(_drawn, machine))]
 
 
 def compiled(machine=ROBOT, width=None):

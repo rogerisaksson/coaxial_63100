@@ -14,23 +14,26 @@ import functools
 import math
 
 from machine.rig import ansi
-from coaxial.graphics import craft_view, eyes_moved, heliquad_moved, shapes
+from coaxial.graphics import craft_view, eyes_moved, heliquad_moved, shapes, told_rows
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import GLOW, paint
 from coaxial.graphics.quadcopter import BLADES_RAD_S, Mesh, pose_meshes, render_craft, swept_rings
-from machine.aircraft import gimbal, heliquad, heliquad_form
+from machine.aircraft import gimbal, heliquad, heliquad_form, heliquad_small_rows
 
 #: The camera: the eye's distance in reaches framed, and the reach the heliquad fills, m: its tips 1.05 m out.
 SIGHT, REACH = craft_view.SIGHT, 1.22
 #: The layer that is clear plastic, and the share of what lies behind it that it covers.
 DOME = ('dome', 0.34)
+#: The layer that is the whole craft in a few faces kept in the tree, still and whole: the front page's small picture, drawn before any page has made the solids.
+SMALL = 'small'
 #: How those are seated in its nose.
 SEAT = gimbal.seated('heliquad')
 #: An arrow of a rotor's thrust, m a newton.
 ARROW_M_PER_N = 0.004
 #: The groups of its pieces (`heliquad_solid`) a layer of `quadcopter.LAYERS` draws; what of them the pack is and what stands in the drives'
-#: train: the frame's layer shows the two barrels that bear, their hull off them, one without the pack what is in them, the bare one the train alone. What moves is in every layer.
-GROUPS = {'shell': ('skin', 'frame', 'inside', 'outside'), 'dome': ('glass',), 'frame': ('frame', 'inside', 'outside'), 'pack': ('inside', 'outside'), 'bare': ('inside', 'outside')}
+#: train: the shell is what no skin hides, a quarter of its half a million faces; the frame's layer shows the two barrels that bear, their hull off them, one without the pack what is
+#: in them, the bare one the train alone. A rotor's blades are in every layer.
+GROUPS = {'shell': ('skin', 'frame', 'outside'), 'dome': ('glass',), 'frame': ('frame', 'inside', 'outside'), 'pack': ('inside', 'outside'), 'bare': ('inside', 'outside')}
 PACK, TRAIN = 'pack', ('stator', 'base', 'belt', 'arm', 'spring', 'servo')
 
 
@@ -102,6 +105,8 @@ def _pieces(see):
 @functools.cache
 def heliquad_mesh(see='shell'):
     """The mesh of the frame, a layer `see` of it: all that no joint moves."""
+    if see == SMALL:
+        return Mesh([(name, told_rows.meshed(*part)) for name, *part in told_rows.parts(heliquad_small_rows)])
     return Told(_pieces(see))
 
 
@@ -135,11 +140,11 @@ def _jointed(row, names):
 
 @functools.cache
 def joints(see='shell'):
-    """The mesh a layer `see` draws of each of the craft's joints (`heliquad_moved.rows`), None where it draws nothing on one: what turns and slides is in every layer, what the
-    frame's giving alone moves in its own."""
+    """The mesh a layer `see` draws of each of the craft's joints (`heliquad_moved.rows`), None where it draws nothing on one: what the frame's giving alone moves as what
+    stands, what turns and slides in its group's layers, a rotor's own in every one."""
     from tools.render import heliquad_solid
-    told, given = heliquad_solid.told(), heliquad_moved.GIVEN
-    return [_jointed(row, tuple(p[0] for p in _own(row, told) if row[0] not in given or _layered(p, see))) for row in heliquad_moved.rows()]
+    told, groups = heliquad_solid.told(), (*GROUPS[see], 'rotor')
+    return [_jointed(row, tuple(p[0] for p in _own(row, told) if (_layered(p, see) if row[0] in heliquad_moved.GIVEN else p[1] in groups))) for row in heliquad_moved.rows()]
 
 
 @functools.cache
@@ -153,7 +158,7 @@ def eyes():
 def _posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the frame at its pose and every joint where the motors' angles and the pitch
     the servos hold and the frame's giving have it (`heliquad_moved`); a fast rotor's blades are the disc they sweep, but in the bare layer."""
-    if see == DOME[0]:
+    if see in (DOME[0], SMALL):
         return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [])
     placed = heliquad_moved.placed([r[0] for r in rotors], pose.get('pitch') or (0.0,) * heliquad.ROTORS, pose.get('flex'))
     drawn = [(row, part, at) for row, part, *at in zip(heliquad_moved.rows(), joints(see), *placed) if part is not None]
@@ -173,6 +178,11 @@ def _rings():
     k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
     ring = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * heliquad.ROTOR_R
     return np.stack([ring @ shapes.turn_about('x', heliquad_solid.lean(end)).T for _name, _side, end, _ahead in heliquad_form.ROTORS]), np.array(heliquad.ROTOR_AT, float)
+
+
+def ahead():
+    """The C its joints are moved by, built with its flight's (`tools.sim.warmed`)."""
+    heliquad_moved.ahead(*_rings())
 
 
 def _discs(pose, rotors, m, cam, centre):

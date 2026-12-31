@@ -79,15 +79,15 @@ def seen():
             for name, part in heli_solids.solids().items() if name not in UNSEEN and not name.endswith(SCREWS)]
 
 
-def text(parts):
-    """The table of the parts `seen`."""
+def text(parts, notice=NOTICE, units=UNITS):
+    """The table of the parts `seen`, or another craft's, its `units` steps a millimetre (`coaxial.graphics.told_rows` reads it)."""
     import numpy as np
 
     def packed(arrays, kind):
         got = base64.b85encode(zlib.compress(np.concatenate([a.ravel() for a in arrays]).astype(kind).tobytes(), 9)).decode('ascii')
         return ['    %r' % got[k:k + LINE] for k in range(0, len(got), LINE)]
-    return '\n'.join(['"""%s"""' % NOTICE, "# A part: its name, its ink, how many corners and faces; then all their corners, twentieths of a mm in the form's axes",
-                      '# (int16), and faces (uint16 within the part), each deflated and told in base 85.', 'UNITS = %g' % UNITS, 'PARTS = (',
+    return '\n'.join(['"""%s"""' % notice, "# A part: its name, its ink, how many corners and faces; then all their corners, UNITS steps a mm in the form's axes",
+                      '# (int16), and faces (uint16 within the part), each deflated and told in base 85.', 'UNITS = %g' % units, 'PARTS = (',
                       *('    (%r, %r, %d, %d),' % (name, tuple(int(v) for v in ink), len(corners), len(faces)) for name, ink, corners, faces in parts), ')',
                       'CORNERS = (', *packed([p[2] for p in parts], '<i2'), ')', 'FACES = (', *packed([p[3] for p in parts], '<u2'), ')', ''])
 

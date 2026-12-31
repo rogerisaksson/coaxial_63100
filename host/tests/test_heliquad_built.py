@@ -57,11 +57,23 @@ def test_no_finite_element_is_run_before_every_part_is_a_closed_solid(report):
     report.check('one open body stops the finite elements', len(said) == 1 and 'no finite elements are run' in said[0] and not laid, str(said))
 
 
+def _small_off():
+    """[how far the box round the front page's few faces is from that round the solids they are told of, m], a side each."""
+    import numpy as np
+    from coaxial.graphics import told_rows
+    from machine.aircraft import heliquad_small_rows
+    from tools.render import heliquad_small, heliquad_solid
+    solids = np.concatenate([row[3] for row in heliquad_solid.told() if row[1] in heliquad_small.SEEN])
+    few = np.concatenate([corners for _name, _ink, corners, _faces in told_rows.parts(heliquad_small_rows)])
+    return [float(abs(v)) for side in (np.min, np.max) for v in side(few, axis=0) - side(solids, axis=0)]
+
+
 def test_its_page_draws_it(report):
     """The craft in every layer of the drawing, its page by itself and by the menu's choice for two frames, the front page's own small picture of it."""
     import numpy as np
     from coaxial.graphics import heliquad
-    from terminal import loader, menu_hover, menu_thumbs
+    from terminal import loader, menu_hover
+    from tools.render import heliquad_small
     pose, rotors = {'turn': np.eye(3), 'at': np.array([0.0, 1.0, 0.0])}, [(0.3 * k, 1.0, 40.0, 40.0) for k in range(4)]
     for see in ('shell', 'sheer', 'frame', 'pack', 'bare'):
         lines = heliquad.render(pose, rotors, WIDE, HIGH, see=see, world=False)
@@ -72,9 +84,9 @@ def test_its_page_draws_it(report):
     page, name = loader.by_name('heliquad')
     got = loader.run_page(page, name, argparse.Namespace(port='COM4', simulated=True, frames=2))
     report.check("the menu's choice of a quad runs it for two frames and answers 0", got == 0, 'answered %r' % (got,))
-    report.check('its parts kept, the menu draws it ahead and small', not menu_hover.unmade('coaxial.graphics.heliquad') and not menu_thumbs._unmade('heliquad'), '')
-    small = menu_thumbs.warm_sync('heliquad', 34, 16)
-    report.check('the small picture shows it', sum(0x2800 < ord(c) <= 0x28FF for row in small for c in row.plain) >= 12, '')
+    report.check('its parts kept, the menu draws it ahead', not menu_hover.unmade('coaxial.graphics.heliquad'), '')
+    off = _small_off()
+    report.check("the front page's few faces stand where its solids do (tools/render/heliquad_small.py --write)", max(off) < 1e-3 * heliquad_small.CELL_MM, '%.1f mm at the most' % (1e3 * max(off)))
 
 
 ROSTER = (test_its_parts_are_built_once_and_kept, test_what_is_built_weighs_what_is_flown, test_it_holds_still, test_no_finite_element_is_run_before_every_part_is_a_closed_solid,

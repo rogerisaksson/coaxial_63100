@@ -1,5 +1,5 @@
 """The 700 class helicopter's faces for its page: written by tools/render/heli_page.py, not by hand."""
-# A part: its name, its ink, how many corners and faces; then all their corners, twentieths of a mm in the form's axes
+# A part: its name, its ink, how many corners and faces; then all their corners, UNITS steps a mm in the form's axes
 # (int16), and faces (uint16 within the part), each deflated and told in base 85.
 UNITS = 20
 PARTS = (

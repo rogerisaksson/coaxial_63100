@@ -240,7 +240,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         fast_ok = fast_ok and HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is None
 
     thumbs_ok = True
-    for kind in ('board', 'quad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
+    for kind in ('board', 'quad', 'heliquad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
         frame = menu_thumbs.warm_sync(kind, 34, 16)
         dots = sum(1 for row in frame for ch in row.plain if 0x2801 <= ord(ch) <= 0x28FF)
         clipped = (any(0x2801 <= ord(ch) <= 0x28FF for ch in frame[0].plain + frame[-1].plain)
