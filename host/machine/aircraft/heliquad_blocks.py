@@ -13,23 +13,25 @@ import math
 
 from machine import libm
 from machine.aircraft import design, heliquad_form as form, polars
-from machine.solver import aero as solver_aero, contacts, drivetrain, inertia
+from machine.solver import aero as solver_aero, contacts, drivetrain, flaps, inertia
 
 #: The motors and the boards by their places are weighed; so are the rotors' heads: a case, a pulley, a hub, grips and
 #: blades, kg each, how large a box that fills, m, and where its middle is, (in from the rotor's shaft, up from its arm's line), mm; the drawing's metres a millimetre.
-HEAD_KG, HEAD_M, HEAD_AT, M = 0.51, 0.10, (12.5, 37.0), 1e-3
+HEAD_KG, HEAD_M, HEAD_AT, M = 0.544, 0.10, (9.6, 56.0), 1e-3
 #: The rest - the hull and what is in it - fills a box: its width, its height and its length, m: so lumped the craft turns as its solids do
 #: (`tools/render/heliquad_weighed.py`) to half a hundredth about every axis.
-HULL_M = (0.15, 0.14, 0.81)
+HULL_M = (0.137, 0.169, 0.795)
 #: The share of what else the craft does that a tip on the floor holds back: next to nothing, a spring alone (MuJoCo's impedance).
 GIVES = 0.1
+#: What a bought blade's core weighs, kg/m^3, a closed foam as such blades have; a gigapascal in pascal.
+FOAM_KG_M3, GPA = 75.0, 1e9
 
 
 def mix(hq):
     """A row a rotor, the share of its blades' whole pitch - `stall_deg`, its linkage's end - that the collective, a pitch, a
     roll and a turn ask of it: a pitch lifts the rear, a roll the right; a turn the two whose lean and whose drag both
     turn the nose that way."""
-    coll, tilt, turn = (float(hq[k]) / float(hq['stall_deg']) for k in ('collective_deg', 'tilt_deg', 'turn_deg'))
+    coll, tilt, turn = (float(hq[k]) / float(hq['linkage_deg']) for k in ('collective_deg', 'tilt_deg', 'turn_deg'))
     return [[coll, -end * tilt, side * tilt, side * end * turn] for _name, side, end, _ahead in form.ROTORS]
 
 
@@ -76,7 +78,7 @@ def aero(crafts, lib, rho, inflow, slews):
     return {
         'heliquad_rotors': ('collective_rotors', {
             'rotors': n, 'hub_x': x, 'hub_z': z, 'cant': cant, 'disc_height': disc, 'radius': 0.5 * d, 'gear': gear,
-            'collective_limit': coll, 'stall_limit': math.radians(float(hq['stall_deg'])),
+            'collective_limit': coll, 'stall_limit': math.radians(float(hq['stall_deg'])), 'linkage_limit': math.radians(float(hq['linkage_deg'])), 'pull_g': float(hq['pull_g']),
             'k_thrust': k_t, 'k_drag': polars.kq(rho, cp, d), 'k_pitch': n * k_t * tilt * (z * c + disc * s),
             'k_roll': n * k_t * tilt * x * c, 'k_yaw': n * k_t * turn * x * s, 'turn_share': turn, 'tilt_share': tilt,
             'profile_drag_share': profile, 'induced_drag_share': round(1.0 - profile, 3), 'inflow_j0': j0, 'inflow_floor': floor,
@@ -85,6 +87,20 @@ def aero(crafts, lib, rho, inflow, slews):
                                                    lib['inverters'][crafts['shared']['inverter']]['flight_amps']),
             'pitch_slew': slewed['pitch'], 'roll_slew': slewed['roll'], 'yaw_slew': slewed['yaw'], 'servo_frame': frame,
             'excursion': math.radians(float(hq['excursion_deg']))})}
+
+
+def bladed(crafts, lib, mat):
+    """(a rotor's blades as they are bought, `solver.flaps.Blade`; what they are made of, as `flaps.stiffness` is told it: a skin of carbon round a core of foam, FOAM_KG_M3 of it)."""
+    blade, mm = lib['propellers'][crafts['heliquad']['rotor']], 1e-3
+    tip, chord = 0.5 * float(blade['diameter_m']), float(blade['chord_m'])
+    one = flaps.Blade(chord, mm * form.DEEP, float(blade['bolt_m']), tip, float(blade['blade_kg']), int(blade['blades']), solver_aero.lift_slope(2.0 * tip, chord))
+    return one, (GPA * float(mat['solids']['carbon'][0]), float(mat['cf_kg_m3']), FOAM_KG_M3)
+
+
+def blades(crafts, lib, mat, rho):
+    """What a rotor's blades bend by (`solver.flaps.bent`) at the governed speed in air of `rho`."""
+    one, made_of = bladed(crafts, lib, mat)
+    return flaps.bent(one, float(crafts['heliquad']['tip_m_s']) / one.tip, (rho, *made_of))
 
 
 def _parts(hq, lib, mat):

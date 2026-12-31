@@ -29,6 +29,10 @@ extern "C" {
     over the periods the bridge switched since it was last taken, and how many those were. */
 #define WORLD_DRIVE_WINDOW_ROW 5
 
+/** What a pass is told of a drive's shaft and its bus (`world_drives_t`'s shafts): the slope of its drag, N m s, what
+    else turns against it, N m, and the bus, V. */
+#define WORLD_DRIVE_SHAFT 3
+
 /** A cache line, bytes: a slot begins one and ends one, as slots beside each other step on threads of their own. */
 #define WORLD_DRIVE_LINE 64
 
@@ -93,8 +97,9 @@ typedef struct
   const float   *speeds;      /**< the speed setpoint, < 0 as it stands */
   double        *out;         /**< world_drive_pass's five, or NULL */
   uint32_t      *tripped;     /**< how many periods tripped, or NULL */
+  const float   *shafts;      /**< WORLD_DRIVE_SHAFT of each, its motor's from this pass on, or NULL: as they stand */
 } world_drives_t;
-_Static_assert(sizeof(world_drives_t) == (6U * sizeof(void *)), "world_drives_t is six pointers: stand.py mirrors it");
+_Static_assert(sizeof(world_drives_t) == (7U * sizeof(void *)), "world_drives_t is seven pointers: stand.py mirrors it");
 
 /** Parallel flight pass across `count` disjoint drive slots (`drives->slots[0..count-1]`):
     slot 0 runs on the caller's thread while sibling slots run on persistent worker

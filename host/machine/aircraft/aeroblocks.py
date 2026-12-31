@@ -17,7 +17,7 @@ AERO_BLOCKS = {
     'tail_rotor': _sp('boom_arm radius tail_gear pitch_limit k_thrust k_drag rotor_inertia yaw_slew servo_frame'),
     'rotors': _sp('rotors arm_length disc_height disc_radius disc_half_height k_thrust k_drag '
                   'inflow_j0 blade_pitch prop_inertia'),
-    'collective_rotors': _sp('rotors hub_x hub_z cant disc_height radius gear collective_limit stall_limit k_thrust k_drag '
+    'collective_rotors': _sp('rotors hub_x hub_z cant disc_height radius gear collective_limit stall_limit linkage_limit pull_g k_thrust k_drag '
                              'k_pitch k_roll k_yaw turn_share tilt_share profile_drag_share induced_drag_share inflow_j0 '
                              'inflow_floor blade_pitch rotor_inertia drive_torque pitch_slew roll_slew yaw_slew servo_frame excursion'),
     'flapping_wings': _sp('wing_span wing_chord shoulder_x fore_z aft_z shoulder_y '

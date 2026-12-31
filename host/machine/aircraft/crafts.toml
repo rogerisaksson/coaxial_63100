@@ -202,34 +202,48 @@ turn_deg_s = 667.0
 # measure is its form's (`heliquad_form`).
 motor = "outrunner_4035_7p"
 rotor = "rotor_427_2b"
-# The blades' pitch, a servo a rotor on a rod in the boom: at the linkage's end a rotor's two blades ask 0.38 N m of their slider, 0.40 of the servo's 0.91; they are
-# swung whole by servo_deg of its 50 each way. servo_volts: its own bus, a 2S HV pack's whole 8.4 V.
-pitch_servo = "X12_708"
-servo_deg = 17.8
+# The blades' pitch, a servo a rotor on a rod in the boom: servo_deg of its 50 each way brings them to the linkage's end, 1530 deg/s of a blade. A tail's servo, for it does what a tail's does:
+# the micro one before it, 0.07 s and 0.9 N m, turned a blade by 870, and at 7 g its craft was 0.4 m off a line this one holds to 0.2. The 700's own tail servo, 0.039 s, flies it no better and is
+# too tall for its hull. Flung flat again by their own weight two blades would ask 1.5 N m of its 1.5; with the weights on their grips (`heliquad_form.EVENED`) 0.6 either way. servo_volts: its own bus, a 2S
+# HV pack's whole 8.4 V.
+pitch_servo = "X15_855X"
+servo_deg = 22.1
 servo_volts = 8.4
-# Weighed of its solids (`tools/render/heliquad_weighed.py`): the motors 1.80 kg, their boards with their sinks 0.8, the pack
-# 1.04, the servos 0.08, the rotors with their belts, hubs and housings 2.1, the four arms 0.56, the printed frame 1.1, the hull on it with its scoops
-# and its dome 0.65, the wiring in its hose 0.35, the skids 0.15, the eyes on their gimbal 0.05 and as much left for what reads them; a heavy one carries another pack.
-mass_kg = 8.98
-heavy_kg = 10.02
+# Weighed of its solids (`tools/render/heliquad_weighed.py`): the motors 1.80 kg, their boards with their sinks 0.8, the packs 1.07, the servos 0.18, the rotors with their belts, hubs, shafts
+# and housings 2.5, the four arms 0.84, the printed frame 1.1, the hull on it with its scoops and its dome 0.65, the wiring in its hose 0.35, the skids 0.15, the eyes on their gimbal 0.05;
+# a heavy one carries another pack.
+mass_kg = 9.71
+heavy_kg = 10.78
 # The three packs (`flight_pack`), kg.
-pack_kg = 1.04
-# The blades' pitch, deg: all four's together at the most, what a tilt adds to a pair and takes of the other, what a turn
-# does, and where the section stalls. At 14 a rotor gives 131 N at 150 m/s of tip, 2.1 kW, on its board's whole 90 A: its most.
-# A turn has a little more than a tilt: on 8.0 the frame, its arms' rotors 0.56 m out, turned a third of a hundredth too slowly for its own loop's least.
+pack_kg = 1.065
+# The blades' pitch, deg: all four's together on the thrust its numbers are told by, what a tilt adds to a pair and takes of the other, what a turn does, and where the section stalls. At 14 a
+# rotor would give 233 N at 200 m/s of tip; standing, its board's whole 90 A hold 171, 2.8 kW. Climbing, a disc's pitch goes on with the air through it, as far as its linkage lets it (linkage_deg):
+# held at 1.2 of the 14 a rotor had nothing left to pull by at 20 m/s. A tilt was 8: the blades, bending, hold a turn of the frame back by a gyroscope's moment, and a flip at 17 rad/s took 69 of
+# its 74 N m. A turn has what turns the frame a hundredth quicker than its own loop's least asks, its arms' rotors 0.56 m out, and no more: one
+# pair across against the other, 109 N a rotor, it twists the hull by 2 deg from arms to arms, all that may.
 collective_deg = 14.0
-tilt_deg = 8.0
-turn_deg = 8.1
+tilt_deg = 12.0
+turn_deg = 6.55
 stall_deg = 21.0
-tip_m_s = 150.0
+linkage_deg = 28.0
+# The most its frame is flown at, g: its arms and its barrels are reckoned for that (`tools/render/heliquad_frame.py`).
+pull_g = 7.0
+# As fast as its blades' tips go, m/s: its motor as it is sold has volts to spare, and turned faster gives more on the same 90 A; the quicker the stiffer the blades stand, too, and the less the
+# air through a disc takes of their pitch. A lap of its course takes 8.18 s at 170, 7.64 at 200. A blade's stress goes by its tip's speed squared, whatever its length: the 700 class helicopter's are
+# sold for 215 m/s, 2600 rpm. 385 mm of blade pull 2.2 kN at their root at this, 147 MPa on their bolt's hole.
+tip_m_s = 200.0
 # The miss of its attitude that a whole tilt answers, deg, for the crafts' 21 (`control.toml`): what it is told to do is fed ahead, so its miss is small. A stiffer
-# loop asks more of the pitch than the drives' torque follows: at 9.3, 12 and 16 its rotors come 77, 56 and 42 deg out of step at the most in seven airs, and their
-# blades meet from 80.
-excursion_deg = 16.0
+# loop asks more of the pitch than the drives' torque follows: at 9.3, 12 and 16 of a tilt of 8 at 150 m/s its rotors came 77, 56 and 42 deg out of step at the most in seven airs, and their
+# blades meet from 80. As stiff as that last with the tilt and the tips it has now.
+excursion_deg = 30.0
 # The craft's drag's area, m^2: a hull 0.11 m wide and 0.9 long, its booms and its heads.
 parasite_cda = 0.06
 
-# Three packs of the crafts' 15 cells abreast, each on its own leads: 3 A h.
+# Three packs in series as they are sold for smack flying and for racing, Gaoneng GNB30005S100A: five cells of 3 Ah each, 100C, an XT90, 27 x 44 x 138 mm, 355 g (rcdrone.top's listing): 15
+# cells, 63 V full. No sheet states a cell's resistance: 2.0 mohm is the 700 class helicopter's 1.2 at 5 Ah by the charge; the leads and the three plugs take 3.0 besides. At the four drives' whole
+# 13 kW the pack stands at 55 V full and at 53 in the middle of its charge.
 [heliquad.flight_pack]
-parallel = 3
-lead_ohm = 0.00133333
+series = 15
+cell_ah = 3.0
+cell_ohm = 0.0020
+lead_ohm = 0.0030

@@ -3,11 +3,11 @@ from machine import libm
 from machine.aircraft import aerobatics, aerokin, pitched, rotor_step, so3_pack as P
 from machine.aircraft.dive_step import dive_vertical_np
 from machine.aircraft.helicopter.kit import SO3
-from machine.aircraft.heliquad import airframe
-from machine.aircraft.heliquad.airframe import (BODY_CDA, CLEAR_LOOK_S, CLEAR_MARGIN_M, DAMP, DISC_M, FOOT_M, GOV_RAD_S, GRAVITY, HEAD,
-                                                IDLE_RAD_S, INERTIA, INFLOW_FLOOR, INFLOW_J0, K_PITCH, K_ROLL, K_THRUST, K_YAW, K_YAW_DRAG,
-                                                LISP_PATH, MASS_KG, MIN_AIR_M_S, PITCH_PER_RAD, PUSH, PUSHED_M, REACH_M, RHO, RIM_C, RIM_M,
-                                                RIM_S, ROTOR_R, SKID_M, STALL, STUNT_BOOST, STUNT_YAW_RAD_S, TICTOC_RAD, TILT, TIP_R,
+from machine.aircraft.heliquad import airframe, blades
+from machine.aircraft.heliquad.airframe import (BODY_CDA, CANT_C, CANT_S, CLEAR_LOOK_S, CLEAR_MARGIN_M, COLL_RAD, DAMP, DISC_M, FOOT_M, GEAR, GOV_RAD_S, GRAVITY, HEAD,
+                                                IDLE_RAD_S, INERTIA, INFLOW_FLOOR, INFLOW_J0, K_DRAG, K_PITCH, K_ROLL, K_THRUST, K_YAW, K_YAW_DRAG,
+                                                LINKAGE, LISP_PATH, MASS_KG, MIN_AIR_M_S, PITCH_PER_RAD, PUSH, PUSHED_M, REACH_M, RHO, RIM_C, RIM_M,
+                                                RIM_S, ROTOR_R, SIDES, SKID_M, STALL, STUNT_BOOST, STUNT_YAW_RAD_S, SWINGS, TICTOC_RAD, TILT, TIP_R,
                                                 TIPS_M, TURN, W_TOP, WAKE_FLOOR_M_S, WIND_REG, WO_PULL, WO_TURN, WO_WIND)
 from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.so3_step import dot3, ease_np, exp_so3, gov_speed_np, ground_np, mat_mul, norm3, observe_wind_spin_np
@@ -17,24 +17,51 @@ _OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['t
 #: What the rotor crafts' shared passes read of the heliquad.
 _BUILD = rotor_step.built(airframe)
 HELIQUAD_TAG = P.tag_of(LISP_PATH)
+#: Which side and which end each rotor stands at (`airframe.SIDES`).
+_SIDES, _ENDS = (tuple(float(row[k]) for row in SIDES) for k in range(2))
 #: The least of a turn's moment the collective may leave: inverted at full pull the drag takes three quarters of what the
 #: discs' lean gives.
 YAW_LEAST = 0.2
+#: What of its whole a turn of the nose may always take of the pull: given all it asked, a line that went over quickly had 3.1 g of the 4.7 it wanted.
+YAW_KEPT = 0.2
 #: What a pass is told of a line (`line`), after the row's own in its input: whether it is, the place, the speed, the frame, its
-#: turning, what that changes by, its thrust, m/s^2; and what the drives give their rotors now, N m, the least of the four.
-T_ON, T_AT, T_VEL, T_TURN, T_SPIN, T_MORE, T_LIFT, T_GIVEN = (P.IN_SIZE + k for k in (0, 1, 4, 7, 16, 19, 22, 23))
-IN_TOLD = P.IN_SIZE + 24
+#: turning, what that changes by, its thrust, m/s^2, and the most of that soon (`line.LEANS_S`); and what the drives give their rotors now, N m, the least of the four.
+T_ON, T_AT, T_VEL, T_TURN, T_SPIN, T_MORE, T_LIFT, T_SOON, T_GIVEN = (P.IN_SIZE + k for k in (0, 1, 4, 7, 16, 19, 22, 23, 24))
+IN_TOLD = P.IN_SIZE + 25
 #: A miss of a line's place and speed is taken back at these, 1/s^2 and 1/s: across the axis by its lean, as far as the thrust
-#: is there to be leant - half of it on a thrust of LEANT m/s^2, LEAN rad at the most -, along it by the thrust. On a line the
-#: collective goes past its whole pitch, to what the servos leave of it.
-LINE_KP, LINE_KD, LEANT, LEAN, LINE_STICK = 40.0, 11.0, 6.0, 0.35, 1.2
+#: is there to be leant - half of it on a thrust of LEANT m/s^2, LEAN rad at the most, the most there is while it leans: leant for the 0.9 g of a roll as 7 g came, 18 deg threw it 0.7 m
+#: aside -, along it by the thrust. On a line the
+#: collective follows the air through the discs as far as its linkage goes (`airframe.LINKAGE`): held at 1.2 of its whole pitch it had none left to pull by at 20 m/s.
+LINE_KP, LINE_KD, LEANT, LEAN = 40.0, 11.0, 6.0, 0.35
 #: ... and its thrust, m/s^2, to that: it was laid on what the drives hold for as long as it lasts (`line.LADEN`), and is not held to what they hold for good.
-LINE_PULL = LINE_STICK * K_THRUST * GOV_RAD_S * GOV_RAD_S / MASS_KG
+LINE_PULL = STALL * K_THRUST * GOV_RAD_S * GOV_RAD_S / MASS_KG
+#: How fast the frame's middle is pushed ahead, m/s, for a radian it has pitched: by the moment that makes good what its bending blades hold that turn back by, beside what its own inertia asks
+#: (`airframe.PUSHED_M`). Left in, a push on its head grew to 20 degrees either way.
+HELD_M_S = PUSH * blades.holds()[0]
 
 
 def _v0_np(w):
+    """The climb up the frame's axis at which its rotors, their shafts leant off that, lift nothing at the collective's whole pitch, m/s."""
     import numpy as np
-    return INFLOW_J0 * np.maximum(1.0, PITCH_PER_RAD * np.abs(w))
+    return INFLOW_J0 / CANT_C * np.maximum(1.0, PITCH_PER_RAD * np.abs(w))
+
+
+def _trimmed_np(ahead_u, v0):
+    """What of a whole tilt evens the air its two pairs meet, `ahead_u` m/s of it along the nose: their shafts lean, one pair's ahead and the other's back, and at 28 m/s the pair ahead
+    met 15 m/s less than that behind. Half a whole tilt went to that, taken for a load on the pair behind: the four's pull was cut from 7 g to 4.4 for a turn's."""
+    return CANT_S / CANT_C / TILT * ahead_u / v0
+
+
+def _framed_np(u, turn):
+    """The speed `u` along the frame's own axes."""
+    return dot3(u, turn[:, 0]), dot3(u, turn[:, 1]), dot3(u, turn[:, 2])
+
+
+def _own_np(u, spin, turn):
+    """The air each disc meets along its own shaft, m/s: the frame's way through it, and the disc's own way as the frame turns."""
+    import numpy as np
+    sides, ends = np.array(_SIDES, dtype=float), np.array(_ENDS, dtype=float)
+    return (CANT_C * dot3(u, turn[:, 1]) - (CANT_S * dot3(u, turn[:, 2]) + SWINGS[0] * spin[0]) * ends + SWINGS[2] * spin[2] * sides + SWINGS[1] * spin[1] * sides * ends)
 
 
 def _edge_np(vh, w):
@@ -78,7 +105,8 @@ def _observe_np(mem, turn, spin, vel, h, sp0, *, pctrl, dt):
     gnd0 = ground_np(h, up[1], c_raw, SKID_M + FOOT_M, DISC_M, ROTOR_R)
     lift0 = K_THRUST * w * w * np.clip(c_raw, -STALL, STALL) * edge0 * gnd0
     off = vel - mem[P.M_VEL:P.M_VEL + 3]
-    by, gives = _gains_np(w, pctrl[0]) * np.stack([pctrl[1], pctrl[3], pctrl[2]]), 1.0 + mem[P.M_GIVE:P.M_GIVE + 3]
+    by = _gains_np(w, pctrl[0]) * np.stack([pctrl[1] - _trimmed_np(dot3(u0, turn[:, 2]), v0), pctrl[3], pctrl[2]])
+    gives = 1.0 + mem[P.M_GIVE:P.M_GIVE + 3]
     acc0 = (lift0 * up) / MASS_KG - np.array([0.0, GRAVITY, 0.0], dtype=float) + mem[P.M_PUSH:P.M_PUSH + 3] - alpha0 * u0 + (PUSH * by[0]) * turn[:, 2]
     vel_a = mem[P.M_VEL:P.M_VEL + 3] + dt * (acc0 + 2.0 * WO_PULL * off)
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
@@ -86,7 +114,9 @@ def _observe_np(mem, turn, spin, vel, h, sp0, *, pctrl, dt):
     inertia = np.array(INERTIA, dtype=float)
     gyro = np.stack([(INERTIA[2] - INERTIA[1]) * spin[1] * spin[2], (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
                      (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1]])
-    tau0 = gives * by - np.array(DAMP, dtype=float) * w * spin - gyro
+    own0 = _own_np(u0, spin, turn)
+    hub0 = blades.craft_np(np.maximum(w, IDLE_RAD_S) / GEAR * np.ones(4), COLL_RAD * (c_raw + own0 / (CANT_C * v0)), lift0 / (4.0 * CANT_C) * np.ones(4), _framed_np(u0, turn), (spin[0], spin[1], spin[2]))
+    tau0 = gives * by - np.array(DAMP, dtype=float) * w * spin - gyro + np.where(obs_on, hub0, 0.0)
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin, tau=tau0, inertia=inertia, dt=dt,
@@ -116,18 +146,20 @@ def _asked_np(inp, along, air_acc, kept, inv):
 def _told_np(mem, inp, posed, stands, moves, air_acc):
     """`posed` as a line tells it where one does: its frame, leant by what the craft's miss asks across its axis, its turning,
     its thrust with what that asks along it; a stunt, that no loop of a stand's meddles with. What is held to the line is the point that a pitch's
-    moment does not push (`airframe.PUSHED_M`): on its head the craft's middle goes the other way first, and a loop on that swung it 19 degrees either way for good.
+    moment does not push (`airframe.PUSHED_M`), at the speed that does not (HELD_M_S): on its head the craft's middle goes the other way first, and a loop on that swung it 19 degrees either way for good.
     The craft `stands` so, its frame and its place, and `moves` so, its turning and its speed."""
     import numpy as np
     (turn, at), (spin, vel), on = stands, moves, inp[T_ON] > 0.5
     frame, lift, speed = inp[T_TURN:T_TURN + 9].reshape(3, 3), inp[T_LIFT], inp[T_VEL:T_VEL + 3]
     up, ahead = frame[:, 1], frame[:, 2]
-    at = at - (PUSHED_M * dot3(turn[:, 1], ahead)) * ahead
-    vel = vel - (PUSHED_M * (spin[0] - inp[T_SPIN])) * ahead
+    phi = dot3(turn[:, 1], ahead)
+    at = at - (PUSHED_M * phi) * ahead
+    vel = vel - (PUSHED_M * (spin[0] - inp[T_SPIN]) + HELD_M_S * phi) * ahead
     ask = (LINE_KP * (inp[T_AT:T_AT + 3] - at) + LINE_KD * (speed - vel) - air_acc
            - ((0.5 * RHO * BODY_CDA / MASS_KG) * norm3(speed)) * speed)
     along = dot3(ask, up)
-    lean = (ask - along * up) * (lift / (lift * lift + LEANT * LEANT))
+    soon = inp[T_SOON]
+    lean = (ask - along * up) * (np.copysign(soon, lift) / (soon * soon + LEANT * LEANT))
     # on its head no lean puts a tip into the floor: held there against it, the moment for that pushes the frame aside, and the loop leant it further in, twice as far every 25 ms
     most = np.where(up[1] < 0.0, np.clip((at[1] - TIPS_M) / REACH_M, 0.0, LEAN), LEAN)
     lean = lean * np.minimum(1.0, most / np.maximum(norm3(lean), 1e-9))
@@ -151,25 +183,44 @@ def _allocate_np(inp, turn, spin, air, sp0, asked, *, stunt, doing, inv, rate, a
                          weight=MASS_KG * GRAVITY, gravity=GRAVITY)
     w_ask = np.minimum(w_top, w_gov)
     w_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_ask))
-    along_u, vh_u = dot3(u, turn[:, 1]), libm.hypot(u[0], u[2])
+    along_u, ahead_u, vh_u = dot3(u, turn[:, 1]), dot3(u, turn[:, 2]), libm.hypot(u[0], u[2])
     edge, v0_c = _edge_np(vh_u, w_cur), _v0_np(w_cur)
     gnd_c = ground_np(h, turn[1, 1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
-    stick = np.where(inp[T_ON] > 0.5, LINE_STICK, 1.0)
-    pull = f_des / (K_THRUST * w_cur * w_cur * edge * gnd_c)
-    ask = (tau + np.array(DAMP, dtype=float) * w_cur * spin) / _gains_np(w_cur, np.clip(pull + along_u / v0_c, -stick, stick))
-    pitch, yaw, roll = (travel_np(ask[k], gives[k]) for k in range(3))
-    # no rotor is pitched past what its drive holds at the speed it has, nor into its stall: what the frame's turning takes of that is not pulled
-    most = np.minimum(STALL, pitched.most_np(HEAD, inp[T_GIVEN], w_cur, along_u * np.copysign(1.0, f_des), edge))
-    room = np.maximum(0.0, most - TILT * (np.abs(pitch) + np.abs(roll)) - TURN * np.abs(yaw))
+    pull, own = f_des / (K_THRUST * w_cur * w_cur * edge * gnd_c), _own_np(u, spin, turn)
+    whole = np.where(inp[T_ON] > 0.5, LINKAGE, 1.0)
+    gains = _gains_np(w_cur, np.clip(pull + along_u / v0_c, -whole, whole))
+    # what the bent blades put on their hubs is made good by what the rotors pull apart
+    hubs = blades.craft_np(w_cur / GEAR * np.ones(4), COLL_RAD * (pull + own / (CANT_C * v0_c)), f_des / (4.0 * CANT_C) * np.ones(4), _framed_np(u, turn), (spin[0], spin[1], spin[2]))
+    pitch, yaw, roll = (travel_np((tau[k] - hubs[k]) / gains[k], gives[k]) for k in range(3))
+    # no rotor pulls more than its drive holds at the speed it has in the air its own disc meets, nor past its stall: what tilts the frame goes first and is not pulled, the nose's turn has
+    # YAW_KEPT of its whole besides, and what else that asks only as far as the pull leaves it
+    up, sides, ends = np.copysign(1.0, f_des), np.array(_SIDES, dtype=float), np.array(_ENDS, dtype=float)
+    left = np.minimum(STALL, pitched.most_np(HEAD, inp[T_GIVEN], w_cur, up * own, edge)) - up * TILT * (roll * sides - pitch * ends)
+    turns, kept = up * TURN * sides * ends, np.clip(yaw, -YAW_KEPT, YAW_KEPT)
+    room = np.maximum(0.0, np.min(left - turns * kept))
+    spare = np.maximum(0.0, left - np.minimum(room, np.abs(pull))) / TURN
+    yaw = np.clip(yaw, np.minimum(kept, -np.min(np.where(turns < 0.0, spare, 1.0))), np.maximum(kept, np.min(np.where(turns > 0.0, spare, 1.0))))
+    # ... and what evens that air among them is pitch, no pull
+    evens = np.array(DAMP, dtype=float) * w_cur * spin / gains
+    pitch, yaw, roll = pitch + evens[0] + _trimmed_np(ahead_u, v0_c), yaw + evens[1], roll + evens[2]
+    stick = np.where(inp[T_ON] > 0.5, LINKAGE - TILT * (np.abs(pitch) + np.abs(roll)) - TURN * np.abs(yaw), 1.0)
     coll = np.clip(np.clip(pull, -room, room) + along_u / v0_c, -stick, stick)
-    return has_lim, w_ask, w_cur, (coll, pitch, roll, yaw), (along_u, v0_c, edge)
+    return has_lim, w_ask, w_cur, (coll, pitch, roll, yaw), (along_u, v0_c, edge, own)
+
+
+def _loads_np(controls, w, own, v0, edge):
+    """What each rotor's blades take of its drive at the `controls`, N m, its motor at `w`, in the air `own` through its disc: what its speed's loop is told ahead (`heliquad.shaft`)."""
+    import numpy as np
+    (coll, pitch, roll, yaw), sides, ends = controls, np.array(_SIDES, dtype=float), np.array(_ENDS, dtype=float)
+    pulls = np.clip(coll + TILT * (roll * sides - pitch * ends) + TURN * yaw * sides * ends - own / (CANT_C * v0), -STALL, STALL)
+    return K_DRAG * w * w * pitched.load_np(HEAD, pulls, own, edge, w)
 
 
 def _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, inflow):
     """What the pass answers: the speeds, the controls, the rotors' lift and the turn's moment, and which are bound; stopped,
     the governed speed or the idle alone."""
     import numpy as np
-    (coll, _pitch, _roll, yaw), (along_u, v0_c, edge) = controls, inflow
+    (coll, _pitch, _roll, yaw), (along_u, v0_c, edge, _own) = controls, inflow
     hot = ease_np((inp[P.I_HEIGHT] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))
     w_s = IDLE_RAD_S + hot * (GOV_RAD_S - IDLE_RAD_S)
     ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], w_s), w_s)
@@ -221,4 +272,5 @@ def step_arrays(mem, inp, out):
                    c=c, s=s, held=held_v, seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0),
                    bound=np.where(stopped, 0.0, bound_f))
     mem[P.M_SENSE] = np.where(stopped, 0.0, sense)
+    out[P.OUT_BASE:P.OUT_BASE + len(_SIDES)] = _loads_np(ctrl_out, w_cur, inflow[3], inflow[1], inflow[2])
     rotor_step.write_rotor(mem, posed, stopped)

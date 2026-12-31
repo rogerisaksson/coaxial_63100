@@ -40,8 +40,9 @@ CEILING = {
     # helicopters' kind beside the quad, the heliquad - its motor, rotor, servo and pack as bought, its mass as weighed of its solids, how
     # far its blades are swung and how fast their tips go, how far its eyes turn: construction; where its parts are is its form's (`heliquad_form`); 141: the stereo board those
     # eyes are, as bought - its lenses apart, how wide each sees, the px of its row, how near its two pictures are matched: a
-    # part's own, none the solver derives
-    'machine/aircraft/crafts.toml': 141,
+    # part's own, none the solver derives; 145: the heliquad's three packs as sold - their cells in series, a cell's charge and its
+    # ohms, none abreast -, how far its linkage reaches and the g its arms and its barrels are reckoned for: construction
+    'machine/aircraft/crafts.toml': 145,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
     # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
     # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive; 1022: its chest's mount, a
@@ -146,7 +147,7 @@ CEILING = {
     # 77: seven bought model servos (HBL880, RAZOR_C1, RAZOR_T1, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
     # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
     # band, mass and travel; 104: a finger's micro servo, twelve such figures and fifteen of its drawing - its case, its lugs, their
-    # holes, its shaft; 115: a ninth, the heliquad's pitch servo (X12_708)
+    # holes, its shaft; 115: a ninth, the heliquad's pitch servo (X15_855X)
     'machine/library/servos.toml': 115,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 93,

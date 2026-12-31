@@ -40,9 +40,9 @@ FACED_RAD, FACED, NEAR_ROUND = 2e-3, 14, 3e-3
 #: The seconds a rocked axis takes to its whole swing and back, s, and the ones a spun or a rocked piece's second acceleration comes in: at once, after its end.
 ROCKED_S, AT_ONCE, AFTER = 0.14, 0.02, 1.5
 #: The share of its weight a turned piece's thrust is sought from, the steps its slope is told by, of that and rad, and the rounds that has.
-GAIN, STEPS, BALANCED = 2.0, (0.1, 0.02), 12
-#: ... and the most of either it goes by in one.
-LEANS = (1.5, 0.1)
+GAIN, STEPS, BALANCED = 2.0, (0.1, 0.02, 0.02), 12
+#: ... and the most of each it goes by in one; how long a rocked piece's first and last lean are held is sought from this, s.
+LEANS, HOLDS_S = (1.5, 0.1, 0.1), 0.05
 #: A quintic ramp's own numbers: its angular acceleration's peak a unit of angle over its seconds squared, its rate's a unit of its mean.
 RAMP_PEAK, PEAK = 5.78, 1.875
 
@@ -254,22 +254,28 @@ class Laying:
         return libm.arctan2(dot(line.cross(up, over), axis), dot(up, over)), over
 
     def _balanced(self, piece, way):
-        """A spun or a rocked `piece` with the thrust that leaves its climb none, a rocked one's middle leant as far over as leaves its speed along `way`, the side it rocks about."""
-        x, z, much, beats, _gain, over = piece.spun
-        asked, rocked = [GAIN, over], bool(beats)
+        """A spun or a rocked `piece` with the thrust that leaves its climb none; a rocked one's first and last lean held as long as leaves it as high as it was and its speed along `way`, the
+        side it rocks about."""
+        turn, over = piece.spun[:4], piece.spun[5]
+        rocked = bool(turn[3])
 
-        def missed(gain, about):
-            """How far that thrust, leant so, is from it: the climb left, the speed gained along `way`, m/s."""
-            vel = self.flown.copied(None).fly(piece._replace(spun=(x, z, much, beats, gain, about))).vel
-            return [vel[1], dot(_less(vel, self.flown.vel), way) if rocked else about - over]
+        def held(gain, first=0.0, last=0.0):
+            """The piece on that thrust, those leans held so long."""
+            return piece._replace(spun=(*turn, gain, over, first, last))
+
+        def missed(*asked):
+            """How far that is from it: the climb left and the speed gained along `way`, m/s, and how much higher it ends, m."""
+            there = self.flown.copied(None).fly(held(*asked))
+            return [there.vel[1], dot(_less(there.vel, self.flown.vel), way), there.at[1] - self.flown.at[1]] if rocked else [there.vel[1]]
+        asked = [GAIN, HOLDS_S, HOLDS_S] if rocked else [GAIN]
         best = math.inf, asked
         for _ in range(BALANCED):
             miss = missed(*asked)
-            best = min(best, (_size((*miss, 0.0)), asked))
-            columns = [[(p - q) / step for p, q in zip(missed(*(v + step * float(n == k) for n, v in enumerate(asked))), miss)] for k, step in enumerate(STEPS)]
+            best = min(best, (math.sqrt(math.fsum(m * m for m in miss)), asked))
+            columns = [[(p - q) / step for p, q in zip(missed(*(v + step * float(n == k) for n, v in enumerate(asked))), miss)] for k, step in zip(range(len(asked)), STEPS)]
             ways = blas.solve([list(row) for row in zip(*columns)], [-m for m in miss])
             asked = [v + max(-most, min(most, float(d))) for v, d, most in zip(asked, ways, LEANS)]
-        return piece._replace(spun=(x, z, much, beats, *best[1]))
+        return held(*best[1])
 
     def spin(self, name, seconds, x, z, turns, nosed=0.0):
         """The craft's axis brought upright and turned `turns` turns on about the frame's own x and z as it flies on - a flip about its x, a roll about its z; half a one leaves it on
@@ -278,12 +284,12 @@ class Laying:
         share = PEAK * abs(math.tau * turns + over) / (SPUN[0] if abs(x) > abs(z) else SPUN[1])
         into = 0.5 * (seconds - math.sqrt(seconds * seconds - 4.0 * share))
         self.put(self._balanced(line.Piece(name, seconds, (0.0,) * 3, (0.0,) * 3, (1.0, 1.0), (into, AT_ONCE), AFTER, nose=(nosed / (NOSED * seconds), NOSED),
-                                           spun=(x, z, turns, 0, 0.0, over)), way))
+                                           spun=(x, z, turns, 0, 0.0, over, 0.0, 0.0)), way))
 
     def rock(self, name, seconds, much, beats, x=0.0, z=1.0):
-        """The craft's axis rocked `much` rad to either side of level, `beats` whole beats."""
+        """The craft's axis rocked `much` rad to either side of level, `beats` whole beats, its rotors uppermost first and last: it leans into that from a stand, and is let out of it to one."""
         over, way = self._over(x, z, True)
-        self.put(self._balanced(line.Piece(name, seconds, (0.0,) * 3, (0.0,) * 3, (1.0, 1.0), (ROCKED_S, AT_ONCE), AFTER, spun=(x, z, much, beats, 0.0, over)), way))
+        self.put(self._balanced(line.Piece(name, seconds, (0.0,) * 3, (0.0,) * 3, (1.0, 1.0), (ROCKED_S, AT_ONCE), AFTER, spun=(x, z, -much, beats, 0.0, over, 0.0, 0.0)), way))
 
 
 def turned_s(frame, a, b):

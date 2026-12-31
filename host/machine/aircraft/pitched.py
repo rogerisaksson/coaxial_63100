@@ -54,6 +54,14 @@ def load(rotor, c, along, edge, w):
     return rotor.profile + rotor.induced * c * c * drawn(rotor, c, along, w) + rotor.climb * c * edge * along / max(abs(w), 1.0)
 
 
+def load_np(rotor, c, along, edge, w):
+    """`load` of many at once, for the compiled laws and what a line is sought by."""
+    import numpy as np
+    pulls = np.maximum(rotor.draws * np.sqrt(np.abs(c)) * np.abs(w), STILL_M_S)
+    u = 0.5 * np.maximum(0.0, along * np.copysign(1.0, c)) / pulls
+    return rotor.profile + rotor.induced * c * c * (np.sqrt(1.0 + u * u) - u) + rotor.climb * c * edge * along / np.maximum(np.abs(w), 1.0)
+
+
 def most(rotor, torque, w, along, edge):
     """The most pull, of its whole pitch's, a rotor at motor speed `w` is pitched to on a drive that gives `torque` N m, `along` m/s the way it pulls."""
     slow = max(abs(w), 1.0)

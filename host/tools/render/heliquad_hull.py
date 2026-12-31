@@ -29,7 +29,7 @@ LINE, FILL = 0.5, 0.20
 LIP, SOFT, CHINE = 2.0, 5.0, 2
 #: An arm's pylon: how far out from the hull's middle its root and its end are, half its length along the hull at either, half its height and how much of its corners is
 #: cut off, as much along as up: it goes out by more than it goes back, so a print of it stood on end hangs out nowhere past 45 degrees. What a bore has over its tube.
-PYLON, PLAY = ((38.0, 112.0), (116.0, 24.0), (39.0, 23.5), (27.0, 13.6)), 0.4
+PYLON, PLAY = ((38.0, 112.0), (116.0, 26.5), (39.0, 26.0), (27.0, 15.1)), 0.4
 #: A tail fin, a flat sheet that prints lying: its corners in its own plane (along the hull, out from its root's line), its thickness, its edges' bevel; where its root's line
 #: is, (x, y), and how far out it leans, deg from upright.
 FIN, FIN_THICK, FIN_ROOT, FIN_LEAN = ((-346.0, -6.0), (-452.0, -6.0), (-497.0, 74.0), (-490.0, 96.0), (-454.0, 96.0)), (5.0, 1.8), (29.0, 48.0), 33.0
@@ -150,7 +150,7 @@ def _slots():
     return out
 
 
-def _gills():
+def gills():
     """What is cut for the air: gills raked back in both sides ahead of the pack and behind it, the tail's end, the skids' bolts' holes. known(shape: their places, lengths, widths and rake, mm and deg)."""
     out = [_pointed(_aside(side * OUT).center(ahead - 15.0 * k, 0.0).transformed(rotate=(0.0, 0.0, -side * way * 40.0)), 50.0 - 5.0 * k, 5.5)
            .extrude(side * (OUT - 20.0)) for side in (1.0, -1.0) for ahead, many, way in ((146.0, 5, 1.0), (-94.0, 4, 1.0)) for k in range(many)]
@@ -175,4 +175,4 @@ def skin():
     wide, deep = LINED
     solid = _pylons(form())
     lines = [form().cut(form(deep)).intersect(slab(z - 0.5 * wide, z + 0.5 * wide)) for z in PLATED]
-    return cut(solid, [_pylons(hollow(), WALL), *_slots(), *_gills(), *lines])
+    return cut(solid, [_pylons(hollow(), WALL), *_slots(), *gills(), *lines])

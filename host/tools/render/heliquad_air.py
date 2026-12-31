@@ -28,7 +28,7 @@ CELL, OUT, HIGH, LONG = 1.25, 70.0, (-112.0, 128.0), (-125.0, 38.0)
 #: The wind told by, m/s, 40 km/h: cruise; how far the craft leans into it there, deg (`flight`'s own: 3 at rest in it, 10 as it hurries).
 WIND_M_S, LEAN_DEG = 11.0, 10.0
 #: What stands in the air, by the first of its name; what is told of by itself.
-STANDS = ('canopy nose', 'canopy tail', 'tub', 'barrel', 'dome', 'bezel', 'scoop', 'duct', 'pack scoop', 'shroud', 'collar', 'sink', 'board', 'can', 'base', 'stator', 'outer plate', 'clamp',
+STANDS = ('canopy nose', 'canopy tail', 'tub', 'barrel', 'dome', 'bezel', 'scoop', 'grille', 'pack scoop', 'shroud', 'collar', 'sink', 'board', 'can', 'base', 'stator', 'outer plate', 'clamp',
           'hatch', 'eye plate', 'eye tray', 'eye mask', 'eye pan', 'eye tilt', 'eye dome', 'boot', 'phase boot', 'pack cells', 'boom', 'servo case', 'servo plate', 'panes', 'coils', 'plugs', 'terminals', 'mouth')
 #: The widest gap between two fins as cells lie, and the narrowest of what is no fin, in cells: a fin is 1 mm, the gaps 2 mm, a cell 1.25 mm.
 GAPS, PLATE = 5, 5

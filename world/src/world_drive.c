@@ -486,12 +486,32 @@ static void passed_here(const world_drives_t *drives, int r, uint32_t periods)
                                          drives->speeds[r], told_at(drives, r)));
 }
 
+/* What turns against each of `count` shafts from here, and its bus, laid in its motor before a worker is asked. */
+static void shafts_laid(const world_drives_t *drives, int count)
+{
+  const float *shaft = drives->shafts;
+
+  for (int r = 0; (shaft != NULL) && (r < count); r++)
+  {
+    world_drive_t *b = at(drives->slots[r]);
+
+    if (b != NULL)
+    {
+      b->law.model.p.b = shaft[0];
+      b->law.model.p.load = shaft[1];
+      b->law.model.p.vdc = shaft[2];
+    }
+    shaft = &shaft[WORLD_DRIVE_SHAFT];
+  }
+}
+
 void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
 {
   /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
   const int apart = slots_apart(drives->slots, count) ? (count - 1) : 0;
   int       launched = 0;
 
+  shafts_laid(drives, count);
   while ((launched < apart) && drive_worker_ready(launched))
   {
     const int r = launched + 1;

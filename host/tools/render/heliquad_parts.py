@@ -20,13 +20,15 @@ SHAFT_R, ROD_R, ROD_BORE, GUIDED, PIN_R = 4.0, 1.5, 0.75, (195.0, 367.0), 1.0
 #: board, whose angle sensor sits on the far side of that.
 SHAFT_L, MOUNTED, MAGNET, READ = 95.0, 12.5 * math.sqrt(2.0), (4.0, 3.0), 2.0
 #: A servo's horn: how far down its rod's pin is from its spline.
-HORN = 18.0
-#: A servo as its maker draws it: its case along, across and deep; its spline's axis off the case's end; its ears' tips' and their holes' places along, off the spline, and how far aside
-#: a hole is; from where to where under its face an ear is; its holes' and its spline's radius, how far that stands out.
-SERVO, SPLINED, TIPS, HOLES, EARED, SERVED = (23.0, 12.0, 27.5), 5.8, (-21.7, 10.3), (-19.7, 8.3, 3.5), (-7.6, -6.4), (1.25, 2.5, 3.6)
+HORN = 27.0
+#: How far the pitch's rod rises on its way at its linkage's ends, mm: its horn's pin goes on an arc, and its lever's; and how far that takes it aside of the way a guide of it stands.
+RISES, STRAYS = 2.4, 0.9
+#: A servo as its maker draws it (KST's sheet of the X15's case): its case along, across and deep; its spline's axis off the case's end; its ears' tips' and their holes' places along, off
+#: the spline, and how far aside a hole is; from where to where under its face an ear is; its holes' and its spline's radius, how far that stands out.
+SERVO, SPLINED, TIPS, HOLES, EARED, SERVED = (35.5, 15.0, 35.5), 10.45, (-31.05, 16.45), (-28.05, 13.45, 3.75), (-9.6, -7.1), (2.5, 2.97, 4.1)
 #: The one cut in an arm's tube, a saw's into its end, that the pin from the servo's horn to the rod goes through: from how far under the pin's rest to how far over it - it goes in
 #: an arc and rises - and how much further along than that.
-SAWN = (1.3, 2.3, 6.7)
+SAWN = (1.3, 3.8, 11.8)
 #: A GT3 belt's tooth, shares of its pitch: how far the pulley's rim lies in from the line the belt runs on, how deep its groove is, that's round.
 RIM, GROOVE, ROUND = 0.114, 0.38, 0.305
 
@@ -102,17 +104,18 @@ def arm(side, end, pinned, high):
 
 
 def guide(off):
-    """A ring that guides the pitch's rod in its arm where that is `off` its middle, up y, glued under the tube's wall: as wide as the rod, higher than it by what its ends
-    rise. known(shape: a ring's walls, mm)."""
+    """A ring that guides the pitch's rod in its arm where that is `off` its middle, up y, glued under the tube's wall: wider than the rod by what its ends rise and stray. known(shape: a ring's walls, mm)."""
     inside = form.BOOM_R - form.BOOM_WALL
-    ring = across(-2.0).center(off + 0.6, 0.0).rect(2.0 * ROD_R + 4.0, 2.0 * ROD_R + 2.4).extrude(4.0).intersect(across(-2.0).circle(inside).extrude(4.0))
-    return ring.cut(across(-3.0).center(off + 0.4, 0.0).rect(2.0 * ROD_R + 1.3, 2.0 * ROD_R + 0.2).extrude(6.0))
+    ring = across(-2.0).center(off + 0.6 + 0.5 * RISES, 0.0).rect(2.0 * ROD_R + 4.0 + RISES, 2.0 * (ROD_R + 1.2 + STRAYS)).extrude(4.0).intersect(across(-2.0).circle(inside).extrude(4.0))
+    return ring.cut(across(-3.0).center(off + 0.2 + 0.5 * RISES, 0.0).rect(2.0 * ROD_R + 0.8 + RISES, 2.0 * (ROD_R + 0.1 + STRAYS)).extrude(6.0))
 
 
 def pack():
-    """The pack, its corners rounded, a strap round it. known(shape: its strap's width and its corners)."""
+    """The pack, as many as are in series beside one another, their corners rounded, a strap round them. known(shape: its strap's width, its corners, the air between two, mm)."""
     import cadquery as cq
     across, up, along = form.PACK
-    cells = cq.Workplane('XY').box(across, up, along).edges('|Z').fillet(6.0).edges('<Z or >Z').chamfer(1.5)
-    strap = cq.Workplane('XY').box(across + 2.0, up + 2.0, 18.0).edges('|Z').fillet(6.5).cut(cells)
+    wide = across / form.PACKS
+    one = cq.Workplane('XY').box(wide - 0.2, up, along).edges('|Z').fillet(3.0).edges('<Z or >Z').chamfer(1.5)
+    cells = cq.Workplane().newObject([one.translate(((k - 0.5 * (form.PACKS - 1)) * wide, 0.0, 0.0)).val() for k in range(form.PACKS)])
+    strap = cq.Workplane('XY').box(across + 2.0, up + 2.0, 18.0).edges('|Z').fillet(3.5).cut(cq.Workplane('XY').box(across, up, 20.0).edges('|Z').fillet(3.0))
     return {'cells': cells, 'strap': strap}

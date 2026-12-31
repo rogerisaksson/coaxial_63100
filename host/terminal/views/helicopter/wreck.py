@@ -24,17 +24,17 @@ DRAGS_NM = 0.5
 REACH, PASSES, PLACES = 0.8, 1e4, 1e7
 
 
-def _turns(rotor, sky):
+def turns(rotor, sky):
     """How fast its head turns, turns a second."""
     return abs(rotor['w']) / (math.tau * sky._gear_drag[0])
 
 
-def _spends(rotor, sky):
+def spends(rotor, sky):
     """What a turn of the head's hits take of it, J: a share of what it holds (`Sky.whips`)."""
     return sky.whips * 0.5 * rotor['rotor'].j * rotor['w'] * rotor['w']
 
 
-def _over(sky):
+def over(sky):
     """The way its hub goes as the frame goes over, rad from x to z."""
     xm, (wx, _wy, wz) = sky._xm, sky._qv[3:6]
     return math.atan2(wx * xm[8] - wz * xm[6], wx * xm[2] - wz * xm[0])
@@ -45,16 +45,16 @@ def whipped(rotors, sky, flight, dt):
     old, head = flight['wreck']['for'], rotors[0]
     flight['wreck']['whips'] = True
     sky.bladed(False)
-    spends, turns = _spends(head, sky), _turns(head, sky)
+    spent, goes = spends(head, sky), turns(head, sky)
     each = drives.stuck if old < STUCK_S else drives.fallen
-    qflight.ran(rotors, sky, flight, dt, qflight.quad.COOLING, functools.partial(each, rubs=DRAGS_NM + spends / (math.tau * sky._gear_drag[0])))
+    qflight.ran(rotors, sky, flight, dt, qflight.quad.COOLING, functools.partial(each, rubs=DRAGS_NM + spent / (math.tau * sky._gear_drag[0])))
     place = sky.state(False)['at']
     dice, reach = random.Random(int(PASSES * old) + int(PLACES * abs(place[0] + place[2]))), REACH * sky._disc[1]
-    later = spends / max(1.0, math.tau * turns * reach)                       # a hit's N s: the energy it takes of a blade over how fast that goes
+    later = spent / max(1.0, math.tau * goes * reach)                         # a hit's N s: the energy it takes of a blade over how fast that goes
     # the first goes on with what threw it down: pushed that way, lifted on the side that rises
-    over = _over(sky)
-    hits = [(BREAKS_NS, 1.0, over, over + math.pi)] * int(old <= dt)
-    hits += [(later, UPWARD * dice.random(), math.tau * dice.random(), math.tau * dice.random())] * int(turns * dt * HITS_A_TURN + dice.random())
+    way = over(sky)
+    hits = [(BREAKS_NS, 1.0, way, way + math.pi)] * int(old <= dt)
+    hits += [(later, UPWARD * dice.random(), math.tau * dice.random(), math.tau * dice.random())] * int(goes * dt * HITS_A_TURN + dice.random())
     for push, up, way, at in hits:
         sky.thrown((push * math.cos(way), up * push, push * math.sin(way)), (reach * math.cos(at), 0.0, reach * math.sin(at)))
     sky.step([r['w'] for r in rotors], dt, flight.get('air'), driven=True)

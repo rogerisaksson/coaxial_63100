@@ -21,7 +21,8 @@ from typing import NamedTuple
 
 from machine import libm
 from machine.aircraft import aerobatics, pitched, pull, runway
-from machine.aircraft.heliquad.airframe import (BODY_CDA, DAMP, GOV_RAD_S, GRAVITY, HEAD, INERTIA, K_THRUST, MANIFEST, MASS_KG, RHO, ROTOR,
+from machine.aircraft.heliquad import blades
+from machine.aircraft.heliquad.airframe import (BODY_CDA, GOV_RAD_S, GRAVITY, HEAD, INERTIA, K_THRUST, MANIFEST, MASS_KG, RHO, ROTOR,
                                                 FOOT_M, K_PITCH, K_ROLL, K_YAW, PUSH, SKID_M, TILT, TURN, inflow_v0)
 from machine.aircraft.heliquad.line_rows import LINES
 from machine.aircraft.planned import dot
@@ -119,13 +120,14 @@ def _bent(piece, a, t):
 
 def _spun(piece, frame, t):
     """(the axis, the thrust's gain) of a piece spun or rocked, `t` s in, from the `frame` (right, up, ahead) it began in."""
-    x, z, much, beats, gain, over = piece.spun
+    x, z, much, beats, gain, over, first, last = piece.spun
     right, up, ahead = frame
     n = unit(tuple(x * p + z * q for p, q in zip(right, ahead)))
     into, d = piece.ramps[0], piece.seconds
     if beats:
-        swell = eased(t / into) * eased((d - t) / into)
-        return about(n, over * eased(t / into) + much * swell * libm.cos(math.tau * beats * t / d), up), 1.0 + (gain - 1.0) * swell
+        swell, swing = eased(t / into) * eased((d - t) / into), libm.cos(math.tau * beats * max(0.0, min(1.0, (t - first) / (d - first - last))))
+        kick = gain * swing * swing * swing * swing                                        # thrown up at its swing's ends, it falls between them: held up evenly it seemed to weigh nothing
+        return about(n, over * eased(t / into) + much * swell * swing, up), 1.0 + (kick - 1.0) * swell
     rate = (math.tau * much + over) / (d - into)
     angle = rate * into * (gone(t / into) - gone((t - d + into) / into))
     return about(n, angle, up), 1.0 + (gain - 1.0) * eased(t / into) * eased((d - t) / into)
@@ -220,9 +222,11 @@ class Flown:
         if len(frames) < 3:
             return 0.0, 0.0
         now, then = _spin(frames[-2], frames[-1], self.tick), _spin(frames[-3], frames[-2], self.tick)
-        (wx, wy, wz), (jx, jy, jz) = now, INERTIA
-        about_x, about_y, about_z = (j * (w - was) / self.tick + damp * GOV_RAD_S * w - gyro for j, w, was, damp, gyro in zip(
-            INERTIA, now, then, DAMP, ((jy - jz) * wy * wz, (jz - jx) * wz * wx, (jx - jy) * wx * wy)))
+        (wx, wy, wz), (jx, jy, jz), (_right, up, ahead), (by_pull, by_air) = now, INERTIA, frames[-1], blades.backs()
+        # what the frame's turn changes by, what the bent blades hold it back by, and what those turn the nose up by at speed: the discs' own way as it turns is air to them, no pull
+        about_x, about_y, about_z = (j * (w - was) / self.tick + held * w - gyro for j, w, was, held, gyro in zip(
+            INERTIA, now, then, blades.holds(), ((jy - jz) * wy * wz, (jz - jx) * wz * wx, (jx - jy) * wx * wy)))
+        about_x += dot(self.vel, ahead) * (by_pull * MASS_KG * self.rows['lift'][-1] + by_air * dot(self.vel, up))
         whole = PULL / (GOV_RAD_S * GOV_RAD_S)
         return PUSH * about_x, whole * (TILT * (abs(about_x) / K_PITCH + abs(about_z) / K_ROLL) + TURN * abs(about_y) / K_YAW)
 
@@ -274,18 +278,20 @@ def tabled(flown):
             'lift': np.array(rows['lift']), 'ends': list(flown.ends)}
 
 
-#: How far ahead of a pass a line's thrust and its turning's change are read, in its ticks: what the servos take to follow.
-LEAD = 3
+#: How far ahead of a pass a line's thrust and its turning's change are read, in its ticks: what the servos take to follow; and how long a lean for a miss lasts, s, that is laid by the most the
+#: line pulls meanwhile.
+LEAD, LEANS_S = 3, 0.1
 
 
 def told(table):
     """A line's `table` as its law is told it, a row a tick (`heliquad.step.T_AT` on): the place, the speed, the frame and its
-    turning as they are, what that changes by and the thrust LEAD ticks on."""
+    turning as they are, what that changes by and the thrust LEAD ticks on, and the most thrust there is from then on in LEANS_S."""
     import numpy as np
     n = len(table['lift'])
-    on = np.minimum(np.arange(n) + LEAD, n - 1)
+    on, lift = np.minimum(np.arange(n) + LEAD, n - 1), np.abs(table['lift'])
+    soon = np.max([lift[np.minimum(on + k, n - 1)] for k in range(int(round(LEANS_S / TICK_S)))], axis=0)
     return np.concatenate([table['at'], table['vel'], table['turn'].reshape(n, 9), table['spin'], table['more'][on],
-                           table['lift'][on][:, None]], 1)
+                           table['lift'][on][:, None], soon[:, None]], 1)
 
 
 @functools.lru_cache(maxsize=None)

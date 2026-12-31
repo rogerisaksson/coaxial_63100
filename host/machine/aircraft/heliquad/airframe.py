@@ -30,7 +30,8 @@ STUNT_BOOST, STUNT_YAW_RAD_S = _GOV['stunt_boost'], _GOV['stunt_yaw_threshold']
 #: The rotors: how many, their discs' height over the frame's middle, their radius, their motors' turns a turn of theirs;
 #: each rotor's side, its end, where it stands, m - in line with its own motor's pulley, a little ahead of its pair's middle or behind -, the way its shaft points and the way its drag turns the nose.
 ROTORS, DISC_M, ROTOR_R, GEAR = int(_CR['rotors']), _CR['disc_height'], _CR['radius'], _CR['gear']
-_C, _S = libm.cos(_CR['cant']), libm.sin(_CR['cant'])
+#: What of a rotor's shaft stands up the frame's axis, and what of it leans along the nose, a pair either way.
+CANT_C, CANT_S = _C, _S = libm.cos(_CR['cant']), libm.sin(_CR['cant'])
 NAMES = tuple(name for name, *_rest in form.ROTORS)
 SIDES = tuple((side, end) for _name, side, end, _z in form.ROTORS)
 ROTOR_AT = tuple((side * _CR['hub_x'], DISC_M, end * _CR['hub_z'] + 1e-3 * ahead * form.PINION_Z) for _name, side, end, ahead in form.ROTORS)
@@ -44,6 +45,8 @@ K_PITCH, K_ROLL, K_YAW = _CR['k_pitch'], _CR['k_roll'], _CR['k_yaw']
 TILT, TURN = _CR['tilt_share'], _CR['turn_share']
 #: Where a blade stalls, of the collective's whole pitch.
 STALL = _CR['stall_limit'] / _CR['collective_limit']
+#: Where its linkage ends, of that; and the most its frame is flown at, g (`tools/render/heliquad_frame.py`).
+LINKAGE, PULL_G = _CR['linkage_limit'] / _CR['collective_limit'], _CR['pull_g']
 COLL_RAD, BLADES = _CR['collective_limit'], form.BLADES
 COLL_DEG, TILT_DEG, TURN_DEG = (round(math.degrees(k * _CR['collective_limit']), 6) for k in (1.0, TILT, TURN))
 PROFILE_DRAG, INDUCED_DRAG, INFLOW_FLOOR, INFLOW_J0 = (
@@ -69,14 +72,13 @@ DRIVES = tuple((name, ROTOR) for name in NAMES)
 DRIVE_ROTORS = (ROTOR,) * ROTORS
 ROTOR_TURNS, ROTOR_DRAGS = tuple(range(ROTORS)), (1.0,) * ROTORS
 PITCH_PER_RAD, TIP_R = BLADE_PITCH / (GEAR * math.tau), ROTOR_R / GEAR
-#: What a rotor turning holds of a turn, N m s a (motor rad/s): its inertia at the motor's shaft by the turns of that a turn of its own.
-WHIRL = _CR['rotor_inertia'] * GEAR
 #: The pull on drives that turn their whole load at a speed, m/s^2.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
-#: What the rotors' own inflow takes of a turn, N m s a (motor rad/s), about x, y and z: a disc swung up meets the air it
-#: goes into - at 25 rad/s a third of the pitch's moment.
+#: How fast a disc goes along its own shaft as the frame turns, m a radian, about x, y and z; what the rotors' own inflow takes of that turn, N m s a (motor rad/s): a disc swung up meets the
+#: air it goes into - at 25 rad/s a third of the pitch's moment.
+SWINGS = (_CR['hub_z'] * _C + DISC_M * _S, _CR['hub_x'] * _S, _CR['hub_x'] * _C)
 _SLOPE = ROTORS * K_EACH / (INFLOW_J0 * PITCH_PER_RAD)
-DAMP = tuple(_SLOPE * arm * arm for arm in (_CR['hub_z'] * _C + DISC_M * _S, _CR['hub_x'] * _S, _CR['hub_x'] * _C))
+DAMP = tuple(_SLOPE * arm * arm for arm in SWINGS)
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']
 ROLL_KP, ROLL_KD = _IMP['stiffness']['attitude_roll'], _IMP['damping']['attitude_roll']
 YAW_KP, YAW_KD = _IMP['stiffness']['attitude_yaw'], _IMP['damping']['attitude_yaw']
@@ -140,14 +142,14 @@ def rotored(speeds, controls, airs, across, near):
             for w, p, air, more in zip(speeds, pitches(controls), airs, near)]
 
 
-def pushed(rows, shafts=SHAFTS, spots=ROTOR_AT):
+def pushed(rows, shafts=SHAFTS, spots=ROTOR_AT, puts=((0.0,) * 6,) * ROTORS):
     """(the rotors' push on the frame, N, and its moment about the middle, N m, both in the frame's axes; their thrust in all, N) of each rotor's (thrust, drag) of `rows` along its shaft
-    of `shafts`, at its hub of `spots`: as they are drawn, or as the arms give (`arms`)."""
+    of `shafts`, at its hub of `spots`: as they are drawn, or as the arms give (`arms`), with what its bent blades put on that (`blades`)."""
     px = py = pz = mx = my = mz = lift = 0.0
-    for (thrust, drag), (ax, ay, az), (x, y, z), spin in zip(rows, shafts, spots, SPINS):
-        fx, fy, fz, turns = thrust * ax, thrust * ay, thrust * az, spin * drag
+    for (thrust, drag), (ax, ay, az), (x, y, z), spin, (gx, gy, gz, nx, ny, nz) in zip(rows, shafts, spots, SPINS, puts):
+        fx, fy, fz, turns = thrust * ax + gx, thrust * ay + gy, thrust * az + gz, spin * drag
         px, py, pz, lift = px + fx, py + fy, pz + fz, lift + thrust
-        mx, my, mz = mx + y * fz - z * fy + turns * ax, my + z * fx - x * fz + turns * ay, mz + x * fy - y * fx + turns * az
+        mx, my, mz = mx + y * fz - z * fy + turns * ax + nx, my + z * fx - x * fz + turns * ay + ny, mz + x * fy - y * fx + turns * az + nz
     return [px, py, pz], [mx, my, mz], lift
 
 

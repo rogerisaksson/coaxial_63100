@@ -7,7 +7,7 @@
 
 Every corner up a print is broken (`eased`), what is written here as what is judged; the page draws them as they are laid. Another colour is a print of its own that is glued on; only the fins have two, the second in their first two layers and their last two (`heliquad_hull.fins`): it is
 changed at the first layer's end and before the last, never amid a print. What a part's name begins with says which way it stands: a barrel on its plate, a hull's section on its
-cut, a scoop on its raked mouth, a clamp on its outer face, a flat part lying, a bow on its side.
+cut, a scoop on its raked mouth, a grille on its outside, a clamp on its outer face, a flat part lying, a bow on its side.
 """
 import argparse
 import functools
@@ -33,7 +33,7 @@ MOUTH = tuple(-v for v in scooped.bitten(heliquad_scoops.BITE))
 STANDS = {'canopy': ('hull', AHEAD), 'canopy 3': ('hull', AFT), 'canopy sleeve': ('hull', AHEAD), 'tub nose 0': ('printed', AHEAD), 'tub nose 1': ('printed', AFT), 'tub tail': ('printed', AFT), 'tub sleeve': ('printed', AHEAD),
           'barrel ahead': ('printed', AFT), 'barrel aft': ('printed', AHEAD), 'hatch': ('printed', UP), 'outer plate ahead': ('printed', AHEAD), 'outer plate aft': ('printed', AFT),
           'servo plate': ('printed', AHEAD), 'eye plate': ('printed', AHEAD), 'eye tray': ('printed', RIGHT), 'eye cradle': ('printed', AFT), 'eye mask': ('printed', AFT), 'rod guides': ('printed', RIGHT), 'dome': ('clear', AHEAD),
-          'bezel': ('mark', AHEAD), 'mouth': ('mark', AHEAD), 'scoop': ('printed', MOUTH), 'duct': ('printed', AHEAD), 'pack scoop': ('printed', MOUTH), 'collar': ('printed', UP), 'hooks 0': ('printed', RIGHT), 'hooks 1': ('printed', LEFT), 'hooks 2': ('printed', RIGHT), 'hooks 3': ('printed', LEFT),
+          'bezel': ('mark', AHEAD), 'mouth': ('mark', AHEAD), 'scoop': ('printed', MOUTH), 'pack scoop': ('printed', MOUTH), 'collar': ('printed', UP), 'hooks 0': ('printed', RIGHT), 'hooks 1': ('printed', LEFT), 'hooks 2': ('printed', RIGHT), 'hooks 3': ('printed', LEFT),
           'keepers 0': ('printed', AHEAD), 'keepers 1': ('printed', AFT), 'keepers 2': ('printed', AFT), 'keepers 3': ('printed', AHEAD), 'bow': ('printed', AHEAD), 'plug0': ('printed', RIGHT), 'plug1': ('printed', RIGHT)}
 #: How a rotor's stand, by which way its boom goes and which way its shaft leans: its clamp on its outer face, its housing on its socket, that's lid on its inside.
 ROTORS = {'clamp ': lambda side, _down: (-side, 0.0, 0.0), 'cowl': lambda side, _down: (side, 0.0, 0.0), 'lid': lambda _side, down: down}
@@ -46,13 +46,13 @@ def _standing(name) -> Any:
 
 
 def _rotors():
-    """{name: (its filament, which way it stands)} of the prints a rotor has one of."""
+    """{name: (its filament, which way it stands)} of the prints a rotor has one of, and of the grilles."""
     lean, out = math.radians(form.CANT_DEG), {}
     for k, (_name, side, end, _ahead) in enumerate(form.ROTORS):
         down = (0.0, -math.cos(lean), end * math.sin(lean))
         out.update({'%s%d' % (begins, k): ('printed', way(side, down)) for begins, way in ROTORS.items()})
         out['shroud %s' % _name] = 'printed', heliquad_scoops.lid_up(_name)
-    return out
+    return {**out, **{name: ('printed', way) for name, way in heliquad_scoops.grilles_up().items()}}
 
 
 def _solids():

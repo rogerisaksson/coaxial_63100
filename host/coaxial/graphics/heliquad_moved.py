@@ -18,6 +18,7 @@ import math
 from coaxial.graphics.eyes_moved import LOOKING
 from machine import libm
 from machine.aircraft import heliquad_form as form
+from machine.solver import flaps
 
 M = 1e-3
 #: Which joint a piece's name, less its rotor's number, puts it on: a piece not here stands still in the craft.
@@ -25,13 +26,13 @@ JOINTS = {'can': 'motor', 'spindle': 'motor', 'pinion': 'motor', 'magnet cap': '
           'lever': 'lever', 'lever pins': 'lever', 'rod': 'rod', 'rod ends': 'rod', 'pin': 'rod', 'servo horn': 'horn', 'roller fixed': 'fixed', 'roller sprung': 'sprung',
           'cowl': 'housing', 'lid': 'housing', 'pins': 'housing', 'clamped': 'housing', 'arm': 'housing', 'spring': 'housing', 'boom': 'boom', 'belt': 'boom', 'rod guides': 'boom'}
 #: The joints a rotor has once, and those it has a blade.
-ONCE, EACH = ('motor', 'rotor', 'cross', 'slider', 'lever', 'rod', 'horn', 'fixed', 'sprung', 'housing', 'boom'), ('grip', 'blade', 'link')
+ONCE, EACH = ('motor', 'rotor', 'cross', 'slider', 'lever', 'rod', 'horn', 'fixed', 'sprung', 'housing', 'boom'), ('grip', 'blade', 'tip', 'link')
 #: Those that the frame's giving alone moves; those that swing about their arm's root, the rest about their hub.
 GIVEN, SWUNG = ('housing', 'boom'), ('rod', 'boom')
 #: What of a craft an arm's root is told by, mm from the hull's middle: in its clamp's end.
 ROOT_X = 54.0
 #: ... and the pieces on each of those.
-PIECES = {'grip': ('grip', 'bolt'), 'blade': ('blade', 'tip'), 'link': ('link',)}
+PIECES = {'grip': ('grip', 'bolt', 'weights'), 'blade': ('blade',), 'tip': ('tip',), 'link': ('link',)}
 
 
 def moves(name):
@@ -89,8 +90,10 @@ def _bladed():
 def _laid():
     """The joints as they stand (`rows`), (3, a joint each): {'axis' each turns about - the rod's is its chain's -, 'point' on it, 'up' its rotor's shaft, 'hub' that's
     foot, 'lifted' what a metre of the slider moves it, 'pivot' what the arms' giving turns it about; (a joint each) 1 where its rotor carries it round 'carried', where it goes
-    with its hub 'borne', where it swings with its arm 'swung'; (3, an arm each) its 'root', its 'disc'}."""
+    with its hub 'borne', where it swings with its arm 'swung'; (3, an arm each) its 'root', its 'disc'; and of a blade, its way 'out' at rest, its disc's middle 'tops', the way 'beside' its
+    arm there, how far out it 'hinge's as it bends, m, and by how much it 'bends', rad a metre of its tip (`solver.flaps`)}."""
     from coaxial.model.blocks import numpy as np
+    from tools.render import heliquad_head as head
     f, (outs, balls) = _frames(), _bladed()
     many, flat = len(form.ROTORS), 0.0 * f['up']
     each = {name: np.repeat(f[name], form.BLADES, 1) for name in ('up', 'hub')}
@@ -98,13 +101,13 @@ def _laid():
     ahead, spline = flat + np.array([[0.0], [0.0], [1.0]]), np.stack([flat[0], flat[0], f['side']])
     fixed, sprung = (f['hub'] + M * (which * f['way'] * high * f['across'] - back * f['out']) for which in (-1.0, 1.0))
     out_, ball = (v.reshape(3, -1) for v in (outs, balls))
-    axis = {'motor': ahead, 'lever': f['across'], 'rod': flat, 'horn': spline, 'grip': out_, 'blade': out_, 'link': out_}
+    axis = {'motor': ahead, 'lever': f['across'], 'rod': flat, 'horn': spline, 'grip': out_, 'blade': out_, 'tip': out_, 'link': out_}
     point = {'motor': flat + np.array([[0.0], [M * form.BOOM_Y], [0.0]]), 'lever': f['pivot'], 'rod': f['near'], 'horn': f['horn'], 'fixed': fixed, 'sprung': sprung,
-             'grip': disc, 'blade': disc, 'link': ball}
+             'grip': disc, 'blade': disc, 'tip': disc, 'link': ball}
     root = f['hub'] + (M * ROOT_X * f['side'] - f['hub'][0]) * np.array([[1.0], [0.0], [0.0]])                 # an arm's, on its line
     tops = f['hub'] + M * form.DISC * f['up']
     own = dict(f, disc=tops)
-    each['disc'] = np.repeat(tops, form.BLADES, 1)
+    each['disc'], each['across'] = np.repeat(tops, form.BLADES, 1), out_
 
     def whole(told, name):
         """Every joint's, those `told` by kind, the rest the rotor's own `name`."""
@@ -113,8 +116,13 @@ def _laid():
     def marked(kinds):
         """(a joint each): 1 for those of `kinds`."""
         return np.concatenate([np.full(many if kind in ONCE else many * form.BLADES, float(kind in kinds)) for kind in (*ONCE, *EACH)])
-    ups = whole({}, 'up')
-    return {'axis': whole(axis, 'up'), 'point': whole(point, 'hub'), 'up': ups, 'hub': whole({}, 'hub'), 'lifted': marked(('cross', 'slider', 'link')) * ups,
+    ups, (bolt, long_) = whole({}, 'up'), (M * form.BOLT, M * (form.TIP - form.BOLT))
+    # a blade bends as `solver.flaps` has it, drawn as two straight ones: from its bolt to where its painted tip begins, and that on as the bend goes on there
+    begun = 1.0 - M * head.TIPPED / long_
+    high, steep = flaps.shape(begun)[0], flaps.shape(0.5 * (1.0 + begun))[1]
+    hinge = marked(('blade',)) * bolt + marked(('tip',)) * (bolt + long_ * (begun - high / steep))
+    return {'hinge': hinge, 'bends': (marked(('blade',)) * high / begun + marked(('tip',)) * steep) / long_, 'out': whole({kind: out_ for kind in EACH}, 'across'), 'tops': whole({}, 'disc'),
+            'beside': np.stack([0.0 * ups[0], ups[2], -ups[1]]), 'axis': whole(axis, 'up'), 'point': whole(point, 'hub'), 'up': ups, 'hub': whole({}, 'hub'), 'lifted': marked(('cross', 'slider', 'link')) * ups,
             'carried': marked(('rotor', 'cross', *EACH)), 'borne': 1.0 - marked(('motor', 'horn', *SWUNG)), 'swung': marked(SWUNG),
             'pivot': whole(dict.fromkeys(SWUNG, root), 'disc'), 'root': root, 'disc': tops}
 
@@ -178,8 +186,19 @@ def _swung(bent, laid):
     return np.stack([turn[0], -gone[2] / out, gone[1] / out])
 
 
-def _placed_np(turned, pitches, bent, f, laid, lengths):
-    """(turns (n, 3, 3), spots (n, 3)) of every joint (`rows`), the motors `turned` rad on, the blades pitched `pitches` rad and the hubs `bent` (6, n: rad, m), a rotor each."""
+def _flapped(laid, turns, tips):
+    """(what turns each blade as it bends, its hinge's place) with its rotor's head turned by `turns` (`_about`) and its tips' mean height and leans `tips` (3, a joint each), m."""
+    import numpy as np
+    out = np.stack(_on(turns, laid['out']))
+    up, beside = laid['up'], laid['beside']
+    high = tips[0] + tips[1] * out[0] + tips[2] * (out[0] * beside[0] + out[1] * beside[1] + out[2] * beside[2])
+    about = np.stack([out[1] * up[2] - out[2] * up[1], out[2] * up[0] - out[0] * up[2], out[0] * up[1] - out[1] * up[0]])
+    return _about(about, laid['bends'] * high), laid['tops'] + laid['hinge'] * out
+
+
+def _placed_np(turned, pitches, bent, tips, f, laid, lengths):
+    """(turns (n, 3, 3), spots (n, 3)) of every joint (`rows`), the motors `turned` rad on, the blades pitched `pitches` rad, the hubs `bent` (6, n: rad, m) and the blades' `tips` stood off their
+    discs (3, n: all round, along the arm and beside it, m), a rotor each."""
     import numpy as np
     slider, links, lever, horn, near, far = linked(pitches, f, lengths)
     leant, lean = _leant(near, far, f['rest'])
@@ -189,7 +208,7 @@ def _placed_np(turned, pitches, bent, f, laid, lengths):
         """A number a rotor for each of ONCE and EACH, as the joints lie."""
         return np.concatenate([*once, *(np.stack([v] * form.BLADES, 1).reshape(-1) for v in each)])
     rolls = -about * lengths[-1]
-    angle = every((f['side'] * turned, still, still, still, lever, lean, horn, rolls, rolls, *(still,) * len(GIVEN)), (f['way'] * pitches, f['way'] * pitches, f['way'] * links))
+    angle = every((f['side'] * turned, still, still, still, lever, lean, horn, rolls, rolls, *(still,) * len(GIVEN)), (f['way'] * pitches, f['way'] * pitches, f['way'] * pitches, f['way'] * links))
     before, after = ONCE.index('rod'), len(ONCE) - ONCE.index('rod') - 1 + form.BLADES * len(EACH)
 
     def rod(v):
@@ -201,6 +220,10 @@ def _placed_np(turned, pitches, bent, f, laid, lengths):
     head = _about(laid['up'], laid['carried'] * every((about,) * len(ONCE), (about,) * len(EACH)))
     spot = _on(head, [moved[k] - back[k] for k in range(3)])
     columns = [_on(head, [row[k] for row in own]) for k in range(3)]
+    flaps_, hinged = _flapped(laid, head, np.stack([every((v,) * len(ONCE), (v,) * len(EACH)) for v in tips]))
+    columns = [_on(flaps_, column) for column in columns]
+    round_ = _on(flaps_, [laid['hub'][k] + spot[k] - hinged[k] for k in range(3)])
+    spot = [hinged[k] + round_[k] - laid['hub'][k] for k in range(3)]
     by = [every((v,) * len(ONCE), (v,) * len(EACH)) for v in (*bent, *_swung(bent, laid))]
     way = [laid['borne'] * by[k] + laid['swung'] * by[6 + k] for k in range(3)]                # what the frame's giving turns each joint by, and moves it
     size = np.sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2])
@@ -239,20 +262,20 @@ def rimmed(rims, hubs, bent=None):
 
 @functools.cache
 def _compiled():
-    """`_placed_np` compiled on the motors' turns, the pitches and the hubs' bends it is told, and those three's own room."""
+    """`_placed_np` compiled on the motors' turns, the pitches, the hubs' bends and the blades' it is told, and those four's own room."""
     from coaxial.model.blocks import numpy as np
     from tools.cores import bodied
-    return bodied.on_args(_placed_np, 'heliquad_placed', (0, 1, 2)), np.zeros(len(form.ROTORS)), np.zeros(len(form.ROTORS)), np.zeros((6, len(form.ROTORS)))
+    return bodied.on_args(_placed_np, 'heliquad_placed', (0, 1, 2, 3)), np.zeros(len(form.ROTORS)), np.zeros(len(form.ROTORS)), np.zeros((6, len(form.ROTORS))), np.zeros((3, len(form.ROTORS)))
 
 
 def placed(turned, pitches, bent=None):
     """(turns (n, 3, 3), spots (n, 3)) of the joints `rows`, the motors `turned` rad on and the blades pitched `pitches` rad, a rotor each, and the frame `bent` as its flight tells
-    (`flexed.Flexed.told`), straight where none is told: a piece at rest at x is at turn x + spot."""
-    fn, turns, pitched, gave = _compiled()
-    turns[:], pitched[:], gave[:] = turned, pitches, 0.0
+    (`flexed.Flexed.told`) and its 'blades' (`blades.Blades.told`), straight where none is told: a piece at rest at x is at turn x + spot."""
+    fn, turns, pitched, gave, tips = _compiled()
+    turns[:], pitched[:], gave[:], tips[:] = turned, pitches, 0.0, 0.0
     if bent is not None:
-        gave[:3], gave[3:] = bent['turn'].T, bent['move'].T
-    return fn(turns, pitched, gave, _frames(), _laid(), _measures())
+        gave[:3], gave[3:], tips[:] = bent['turn'].T, bent['move'].T, bent.get('blades', 0.0)
+    return fn(turns, pitched, gave, tips, _frames(), _laid(), _measures())
 
 
 def ahead(rims, hubs):

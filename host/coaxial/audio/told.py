@@ -9,7 +9,7 @@ from machine.aircraft import touched, weather
 
 #: The places: the state's time, the scene it is of, the craft's place, speed, turn (nine), way through the air in the world,
 #: controls, the air's unrest, m/s rms, then each drive's rad/s and A - four drives' at the most -; whether it flies its course, the wind at a man's
-#: height, x and z, and in the trees' crowns, m/s; whether it has struck and its blades whip about; what its rubbing on the ground takes, W, how fast that
+#: height, x and z, and in the trees' crowns, m/s; how many of its heads have struck and whip about, each by its speed over the first's; what its rubbing on the ground takes, W, how fast that
 #: slides, m/s, how hard it bears there, N, how fast a part of it fell on that, m/s, how high what slides sounds over a skid (`machine.aircraft.touched`).
 T, SCENE, AT, VEL, TURN, AIR, CONTROLS, ROUGH, DRIVES, ABOUT = 0, 1, 2, 5, 8, 17, 20, 24, 25, 33
 #: ... and how many.
@@ -29,7 +29,7 @@ def raw(state, scene):
     return [state['t'], float(scene), *map(float, frame['at']), *map(float, frame['vel']), *map(float, frame['turn'].ravel()),
             *(float(v) - u for v, u in zip(frame['vel'], wind)), *map(float, frame.get('controls', (0.0,) * 4)[:4]), rough,
             *drives, *([0.0] * (ABOUT - DRIVES - len(drives))), float(bool(state.get('lined'))), near[0], near[2], math.hypot(high[0], high[2]),
-            float(bool((state['flight'].get('wreck') or {}).get('whips'))), *map(float, frame.get('touched', touched.NOTHING))]
+            float((state['flight'].get('wreck') or {}).get('whips') or 0.0), *map(float, frame.get('touched', touched.NOTHING))]
 
 
 def heard_by(kind):

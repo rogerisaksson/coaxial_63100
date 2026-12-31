@@ -52,7 +52,7 @@ class Sky(quad.Sky):
         setattr(self, self._force_key, 0.0)
         init_sky(self, mjcf(things), SKID_M + FOOT_M, {'disc': GRAZE_M})
 
-    def bladed(self, whole):
+    def bladed(self, whole, _heads=()):
         """Whether its blades are on, that bear it where its disc comes on something and hold its frame against turning over: by a whole head's a wreck stood
         upright on its skids."""
         self.model.geom('disc').contype = self.model.geom('disc').conaffinity = int(whole)
@@ -187,7 +187,7 @@ class Sky(quad.Sky):
             self._substep(f_t, lift, wx, wy, wz, dk, ab0, ab1=ab1 - self.brake, ab2=ab2, **self._wrench())
             self._scrubbed(dt / n)
 
-    def thrown(self, push, off):
+    def thrown(self, push, off, _head=0):
         """The frame hit once by its own blades: `push` N s in the world, `off` its hub, m, the world's ways."""
         body, up, xm = 1, self._disc[0], self._xm
         kg, about = self.model.body_mass[body], self.model.body_inertia[body]

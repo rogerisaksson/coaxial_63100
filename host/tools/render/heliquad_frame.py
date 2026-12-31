@@ -22,7 +22,7 @@ if __package__ in (None, ''):
 from machine.aircraft import heliquad_form as form  # noqa: E402
 from machine.body import mechatronics, structural  # noqa: E402
 from tools.dev import background  # noqa: E402
-from tools.render import heliquad_barrel as barrel, heliquad_hatch, heliquad_hull as hull, heliquad_knot as knot, heliquad_meshed, shells, topo_rings  # noqa: E402
+from tools.render import heliquad_barrel as barrel, heliquad_hatch, heliquad_knot as knot, heliquad_meshed, shells, topo_rings  # noqa: E402
 
 M = 1e-3
 #: A roll-wrapped carbon tube as it is sold, (E, G), Pa; a rotor's shaft's steel. known(shape: a common tube's, most of its cloth along it and round it)
@@ -52,7 +52,7 @@ DRIVE_KG, DRIVE_KG_M2, TRAY_KG, HUNG_KG = 0.65, 9e-4, 0.16, 0.9
 #: The loads: every rotor up, g; how much of its spin's whole moment a disc of two blades swings up to as the frame turns (`heliquad_form.TURNED`), twice in each of its turns.
 G_UP, SWUNG = 7.0, 2.0
 #: The barrels' line round the hull, part by part from its belly's corner to its hump's top: a part's name, how thick it is, mm.
-PARTS = (('chine', hull.WALL), ('side', hull.WALL), ('shelf', 4.0), ('hump', hull.WALL), ('hump', hull.WALL))
+PARTS = (('chine', barrel.WALLED), ('side', barrel.WALLED), ('shelf', 4.0), ('hump', barrel.WALLED), ('hump', barrel.WALLED))
 #: The lips beside the pack, mm.
 LIPPED = barrel.HUMP[0] - heliquad_hatch.LIP
 
@@ -119,7 +119,7 @@ class Built:
 
 def line(z):
     """The middle of the barrels' wall at `z`, on the right from the belly's corner to the hump's top, [(x, y)]: one more than PARTS."""
-    half = 0.5 * hull.WALL
+    half = 0.5 * barrel.WALLED
     corners, (_foot, (x, side), (back, top)) = form.corners(0.0, half), barrel.humped(half)[:3]
     high, rise = barrel.FALLS
     y = min(top, high + rise * max(0.0, abs(z) - barrel.BAY) - half)
@@ -148,7 +148,7 @@ def _named(steps):
     """The part's name and thickness of each stretch of a ring, as `_ring` goes round."""
     half = [part for part, many in zip(PARTS, steps) for _ in range(many)]
     across = max(2, round(2.0 * line(0.0)[0][0] / STEP))
-    return half + [('hump', barrel.BACK)] * across + half[::-1] + [('belly', hull.WALL)] * across
+    return half + [('hump', barrel.BACK)] * across + half[::-1] + [('belly', barrel.WALLED)] * across
 
 
 def _aired(x, y, z):
@@ -351,7 +351,7 @@ def judged(**how):
 
 
 #: The ways it is looked at (`laid`), by name: whole, its hatch off, its openings shut, arms of the next tubes that are sold.
-WAYS = {'whole': {}, 'no hatch': {'hatch': False}, 'no opening': {'holes': False}, 'arms 35 (32)': {'across': 35.0, 'wall': 1.5}, 'arms 50 (47)': {'across': 50.0, 'wall': 1.5}}
+WAYS = {'whole': {}, 'no hatch': {'hatch': False}, 'no opening': {'holes': False}, 'arms 40 (37)': {'across': 40.0, 'wall': 1.5}, 'arms 50 (47)': {'across': 50.0, 'wall': 1.5}}
 
 
 def main(argv=None):

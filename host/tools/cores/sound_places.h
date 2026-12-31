@@ -66,7 +66,7 @@
    (SD_OF_LIMB): how much of what it bears is borne by boards, a share, and where along their bay between two joists, a share; then what is
    about it: which of its engine's fields it flies over, its trees' leaves' Pa a metre off a tree and their Hz, the wind at a man's height, m/s, x
    and z, and how fast that and an ear's own way flutter there, Hz, told as it is heard; the grains its wash throws into its blades a second, and
-   a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m; whether its broken blades whip about; how many tops a second
+   a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m; how many heads' broken blades whip about; how many tops a second
    what of it slides on the ground meets, a large one's knock, Pa a metre off, how loud a part of it fell on that, how loud a beating wing's end of it does each
    beat, how fast what slides goes, m/s, and how high that sounds, over a skid. */
 #define SD_AT      1U

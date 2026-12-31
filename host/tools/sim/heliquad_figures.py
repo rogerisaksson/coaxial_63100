@@ -20,7 +20,10 @@ UP, RIGHT, NEAR, FRONT = (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), 5.0
 CUBE_Z, FLOOR, ROOF = 3.0, 1.45, 5.4
 #: The loops' radius and pace, the funnel's radius, height and pace, m and m/s: 2.7 g and 2.8 toward their middles, with a third of the drives' torque left
 #: over: at 3.8 there was none to bring it back to its circle by.
-LOOP, ROUND = (2.9, 8.8), (2.9, 1.12, 8.8)
+LOOP, ROUND = (2.9, 8.8), (2.9, 1.15, 8.8)
+#: A tic-toc's seconds, how far to either side of level it rocks, rad, and its beats: thrown up at each end, it falls 0.2 m between them. At two beats a second it fell 0.03 and seemed
+#: to hang there on its side.
+TOCS = (2.8, 1.0, 3)
 #: How low it stops on the deck, m: its skids a hand over it; how deep its blades' tips are asked into its pad as it stands on its head there, and what that is of its middle's height.
 SMACK, DEEP = 0.32, 0.005
 ON_HEAD = TIPS_M - DEEP
@@ -54,8 +57,8 @@ def _down_the_runway(laying):
     for _ in range(4):
         laying.loop('loops', middle, NEAR, math.pi, fast)
     laying.spin('rolls', 0.92, 0.0, 1.0, 2.0)
-    laying.go('knife', laying.beside(right=4.6, up=0.4), (4.0, 0.0, 0.0), split=0.4, most_g=4.0)
-    laying.rock('metronome', 1.65, 0.6, 3)
+    laying.go('knife', laying.beside(right=4.6, up=0.4), (3.0, 0.0, 0.0), split=0.4, most_g=4.0)
+    laying.rock('metronome', *TOCS)
     x, y, _z = laying.at
     laying.go('catch', (x - 2.0, y + 0.6, CUBE_Z), signs=(1.0, 1.0), facing=NEAR)
 
@@ -63,26 +66,26 @@ def _down_the_runway(laying):
 def _on_the_spot(laying):
     """Home before the spectator, thrown from side to side there, rolled three times; away from them, flipped twice, then flipped on while its nose goes round.
     known(form: its places, m, its turns, its swing, rad, and its seconds)"""
-    laying.go('home', (0.0, 1.5, CUBE_Z), signs=(1.0, 1.0), facing=NEAR)
-    laying.rock('tic-tocs', 2.2, 0.7, 4)
+    laying.go('home', (0.0, 2.3, CUBE_Z), signs=(1.0, 1.0), facing=NEAR)
+    laying.rock('tic-tocs', *TOCS)
     laying.go('pop', (0.0, 2.4, 1.0), signs=(1.0, 1.0), facing=NEAR)
     laying.go('hop', _run_out(laying, 3.0, 1.2), signs=(1.0, 1.0), most_g=1.6)                    # straight up and gently, so it stands upright where the rolls begin, and the flips
     laying.spin('snap rolls', 1.1, 0.0, 1.0, 3.0)
     laying.go('away', (0.0, 2.2, -CUBE_Z), signs=(1.0, 1.0), facing=NEAR)
     laying.go('hop', _run_out(laying, 2.8, 1.2), signs=(1.0, 1.0), most_g=1.6)
     laying.spin('flips', 1.1, 1.0, 0.0, 2.0)
-    laying.go('hop', _run_out(laying, 3.2, 1.2), signs=(1.0, 1.0), most_g=1.6)
+    laying.go('hop', _run_out(laying, 3.5, 1.2), signs=(1.0, 1.0), most_g=1.6)
     laying.spin('chaos', 2.6, 1.0, 0.0, 3.0, nosed=math.tau)
 
 
 def _round(laying):
     """Round and round before the spectator, its rotors to the middle and its nose down. known(form: its places, m, the thrusts it is sought from)"""
     radius, high, fast = ROUND
-    laying.go('aside', (0.0, 1.6, FRONT - 1.9 * radius), signs=(1.0, 1.0), facing=RIGHT)           # its nose to the middle, that goes down as it leans in
+    laying.go('aside', (0.0, 2.07, FRONT - 1.9 * radius), signs=(1.0, 1.0), facing=RIGHT)           # its nose to the middle, that goes down as it leans in
     laying.go('round', (-radius, high, FRONT - radius), (0.0, 0.0, fast), signs=(1.0, 1.0), begun=((-20.0, 5.0, 25.0), (30.0, 0.0, 10.0)))
     for _ in range(4):
         laying.loop('funnel', (0.0, high, FRONT - radius), UP, math.pi, fast, carried=True)
-    laying.go('stop', (0.0, 2.3, FRONT), signs=(1.0, 1.0), facing=NEAR)
+    laying.go('stop', (0.0, 2.3, FRONT), signs=(1.0, 1.0), facing=NEAR, most_g=3.5)               # its nose comes half round as it brakes: that takes its share of the pull
 
 
 def _on_its_head(laying):

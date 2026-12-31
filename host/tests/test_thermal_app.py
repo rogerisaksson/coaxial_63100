@@ -115,11 +115,27 @@ def test_each_application_sheds_as_its_reasons_say(report, lib):
     report.check('the plate\'s blocks take the hot swap\'s heat too: 4 W in its two switches half as far over its patch',
                  swap[1] < 0.5 * swap[0], '%.0f C over it against %.0f' % (swap[1], swap[0]))
     rows = [[getattr(thermal_app, row)[thermal_app.APPLICATIONS.index(app)] for app in ('joint', 'air_sink')] for row in (
-        'LEG_PATCH_CAP', 'LEG_BRIDGE', 'HOTSWAP_INTO', 'RIGHT_INTO')]
+        'LEG_PATCH_CAP', 'LEG_BRIDGE', 'SHUNTS_OF', 'HOTSWAP_INTO', 'RIGHT_INTO')]
     report.check('a robot\'s joint and a craft carry the one plate: its metal, its bridges, its blocks alike', all(a == b > 0.0 for a, b in rows), str(rows))
     over = [at['driver_v'] - at['patch_v'] for at in (hover[1], sink_hover)]
     report.check('under the finned plate a leg\'s switches are half as far over their patch: its block draws on their tops too',
                  over[1] < 0.5 * over[0], '%.1f C over it against %.1f' % (over[1], over[0]))
+    shunts = [[at['phase_' + leg] - at['patch_' + leg] for leg in 'uvw'] for at in (hover[1], sink_hover)]
+    report.check('... and its shunts too, each leg\'s: the blocks on them, no more than the middle leg\'s two let through',
+                 all(b < 0.5 * a for a, b in zip(*shunts)), ', '.join('%.1f C over it against %.1f' % (b, a) for a, b in zip(*shunts)))
+    pads, told = _shunts_let(), thermal_app.applied(thermal.CFG, 'air_sink')['edges'][thermal_app.EDGE_SHUNT_FIRST]
+    report.check('what a leg\'s shunts give off is what their blocks let through as they are drawn, the least of the three\'s',
+                 abs(told - max(pads)) < 0.1, '%.1f K/W of %s' % (told, ', '.join('%.2f' % x for x in pads)))
+
+
+def _shunts_let():
+    """Each leg's two shunts into their patch, K/W: down the still air's edge, and up their blocks (`board_parts.blocks`) into the plate, the six's own (`inverters.toml`) shared by area."""
+    from machine.body import heat
+    from tools.render import board_parts, board_sink
+    pads = [across * along for _x, _z, across, along, high in board_parts.blocks(1e3 * board_sink.CLEAR_M) if high == board_parts.SHUNT[2]]
+    legs = [sum(pads[k:k + 2]) for k in range(0, len(pads), 2)]
+    under = thermal.CFG['edges'][thermal_app.EDGE_SHUNT_FIRST]
+    return [1.0 / (1.0 / under + pad / (heat.DEFAULT_COOLING['r_shunts_to_sink'] * sum(pads))) for pad in legs]
 
 
 def test_the_stand_in_is_mounted(report, lib):

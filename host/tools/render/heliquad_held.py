@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The heliquad's mechanics held still: solids, crossings, prints, poles, linkage, frame's strength.
+"""The heliquad's mechanics held still: solids, crossings, prints, poles, linkage, legs, strength.
 
     python -X utf8 tools/render/heliquad_held.py [CHECK ...]    # each check and what it found; 1 where one stands
     lines = heliquad_held.faults()                              # what is wrong, a line each: the commit's hook asks this (`tools.dev.crafts_held`)
 
 Every body is one closed solid, and no finite element is run before that holds; no part stands in another, at rest or with the blades pitched as far as they go and the eyes turned to their ends; no print asks for a support; no bare metal of one pole is near
-another's; the frame bears its rotors at their most, and gives no more than a flight can fly on.
+another's; its bows bear a hard landing; the frame bears its rotors at their most, and gives no more than a flight can fly on.
 """
 import argparse
 import functools
@@ -129,7 +129,7 @@ def _ends():
     """[(what is told, its motors' angles, its blades' pitches, its eyes' servos)]: the blades pitched as far as they go either way, and the eyes to every end of theirs."""
     from machine.aircraft import gimbal
     from machine.body import mechatronics
-    most, many = math.radians(float(mechatronics.crafts()['heliquad']['stall_deg'])), len(form.ROTORS)
+    most, many = math.radians(float(mechatronics.crafts()['heliquad']['linkage_deg'])), len(form.ROTORS)
     (left, right), (down, up) = gimbal.seated('heliquad').ends or ((0.0, 0.0),) * 2
     return [('pitched %s, the eyes %s and %s' % (pitched, aside, over), [STOOD[k % len(STOOD)]] * many, [way * most] * many, aim) for k, (pitched, way, aside, over, aim) in enumerate((
         ('up', 1.0, 'left', 'down', (left, down)), ('down', -1.0, 'right', 'up', (right, up)), ('up', 1.0, 'right', 'down', (right, down)), ('down', -1.0, 'left', 'up', (left, up))))]
@@ -145,11 +145,20 @@ def ending(_jobs=None):
     return out
 
 
-def asked():
-    """What a print of the frame may be asked, MPa: what its filament bears across its layers, its weakest way, with the water it takes up in a room, over the parts' margin."""
+def asked(lying=False):
+    """What a print of the frame may be asked, MPa: what its filament bears across its layers, its weakest way, or along them where it is printed `lying` in its loads' plane, with the
+    water it takes up in a room, over the parts' margin."""
     from machine.body import mechatronics, structural
-    _along, across, *_stiff, wet = mechatronics.materials()['filament']['paht_cf']
-    return float(across) * (1.0 - float(wet)) / structural.MARGIN
+    along, across, *_stiff, wet = mechatronics.materials()['filament']['paht_cf']
+    return float(along if lying else across) * (1.0 - float(wet)) / structural.MARGIN
+
+
+def landing(_jobs=None):
+    """[a line]: what a hard landing asks of the bows over what it may."""
+    from machine.body import mechatronics
+    from tools.render import heliquad_gear as gear
+    (mpa, mm), most = gear.landed(float(mechatronics.crafts()['heliquad']['mass_kg'])), asked(lying=True)
+    return ['a landing at %.1f m/s asks %.0f MPa of a bow, %.0f at the most: its feet give %.0f mm' % (gear.LANDS, mpa, most, mm)] if mpa > most else []
 
 
 def bearing(_jobs=None):
@@ -169,7 +178,7 @@ def bearing(_jobs=None):
     return out + (['the modes its flight steps are %.0f %% off its own: heliquad_flexed.py --write' % (100.0 * off)] if off > STEPPED else [])
 
 
-CHECKS = {'solids': closing, 'parts': crossing, 'prints': hanging, 'poles': nearing, 'ends': ending, 'frame': bearing}
+CHECKS = {'solids': closing, 'parts': crossing, 'prints': hanging, 'poles': nearing, 'ends': ending, 'legs': landing, 'frame': bearing}
 
 
 def faults(jobs=None, checks=tuple(CHECKS)):

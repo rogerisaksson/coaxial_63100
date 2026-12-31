@@ -8,8 +8,6 @@
 `CARD` is what the page flies: the 3D routine (`machine.aircraft.heli700`), its sweep and its runs down the runway, its 63100 drive and that one's thermal observer
 warmed on it, then the 16-gate course (`machine.aircraft.course`). The loop is the helicopters' (`terminal.views.helicopter.flight`).
 """
-from typing import Any
-
 from machine.aircraft import compile as aircraft_compile, flightpack, heli700, pull, sweep
 from machine.aircraft.heli700 import scraped, wide
 from terminal.views.helicopter import flight as hflight
@@ -27,21 +25,11 @@ CARD = scraped.on_pad(wide.opened(sweep.opened(heli700.CARD, heli700.SWEEP))) + 
 NEEDS = hflight.NEEDS
 
 
-def _none():
-    """No speed of a propeller's on its own motor."""
-    return 0.0
-
-
 def arm(rig, slot=0, **kw):
     """A stand-in board armed (`quad.flight.arm`) on its own motor under its drive's (`slot`) inertia and drag."""
     rotor_m = kw.pop('rotor_m', heli700.DRIVE_ROTORS[slot])
     kw.setdefault('speed_hz', qflight.GOVERNED_HZ)
-    rotor = qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('heli700'), **kw)
-    # Geared, its motor's speed tells no wash: 22 500 rpm read as 97 m/s over its board. The disc's is told with its airspeed (`Sky.wash`).
-    rotor['washes'] = 0.0
-    own: Any = rotor['rig']
-    own.board.thermal.speed_of = _none
-    return rotor
+    return hflight.geared(qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('heli700'), **kw))
 
 
 def fresh():

@@ -3,6 +3,8 @@ import math
 import sys
 
 from tools.dev.focus import chosen
+from heliquad_forced_kit import (test_a_blade_bends_as_one_marched_does, test_a_loop_told_its_load_ahead_keeps_its_speed, test_the_course_is_sought_by_the_slopes_its_bounds_have,
+                                 test_what_strikes_breaks_its_own_rotor)
 from views_kit import Report
 
 #: How long it is held still after a push, how hard that is, rad/s; how it stands then: how near its attitude, deg, and its place, m.
@@ -16,7 +18,7 @@ PULLS, ASKS, TICK_S, PARTED_DEG, MEET_DEG = (2600.0, 1500.0), 60.0, 0.002, 40.0,
 #: How far a side's two blades are to be apart in step and slipped by so many degrees, m: as built, and as the arms lean in a roll.
 APART = ((0.0, 0.12, 0.08), (40.0, 0.08, 0.05), (60.0, 0.04, 0.025))
 #: A roll as fast as the law asks, rad/s, and how long it is held, s; how far a hub leans in it, deg; how near its hubs come to where the whole of the elements have them, a share.
-ROLLS, ROLLED_S, LEANT_DEG, STANDS = 25.0, 4.0, (5.0, 10.0), 0.02
+ROLLS, ROLLED_S, LEANT_DEG, STANDS = 25.0, 4.0, (4.0, 6.0), 0.02
 
 
 def _held(head, seconds=STOOD_S):
@@ -103,12 +105,9 @@ def test_the_show_is_one_line_it_can_fly(report):
 
 
 def test_the_course_is_one_line_through_every_gate(report):
-    """The kept course: gone through every gate with room at its tips, no frame near a rim. Flown by its law among its gates in still air and in rough: on its line, nothing struck. What
-    its nose is laid by, a system of five bands, is solved as the whole matrix is."""
-    import numpy as np
+    """The kept course: gone through every gate with room at its tips, no frame near a rim. Flown by its law among its gates in still air and in rough: on its line, nothing struck."""
     from machine.aircraft import grounds, raced
     from machine.aircraft.heliquad import laps
-    from machine.sown import uniform
     from tools.sim import heliquad_lap
     plan = laps.whole(raced.LAPS)
     wrong = heliquad_lap.faults(plan)
@@ -117,11 +116,6 @@ def test_the_course_is_one_line_through_every_gate(report):
     for air in (None, 'turbulent', 'gusty'):
         most, hit = heliquad_lap.flown(air)
         report.check('flown in %s air it keeps to it and strikes nothing' % (air or 'still'), hit is None and most < WANDERS_M, 'hit %s, %.2f m off' % (hit, most))
-    rng, n, stiff = np.random.default_rng(3), 60, 40.0
-    weights, wants = uniform(rng, 0.0, 2.0, n), uniform(rng, -1.0, 1.0, n)
-    second = np.eye(n - 2, n) - 2.0 * np.eye(n - 2, n, 1) + np.eye(n - 2, n, 2)
-    off = np.abs(np.linalg.solve(np.diag(weights) + stiff * second.T @ second, weights * wants) - laps.nearest(weights.tolist(), wants.tolist(), stiff)).max()
-    report.check('five bands are solved as the whole matrix is', off < 1e-9, '%.1e apart' % off)
 
 
 def test_a_sides_two_rotors_keep_step(report):
@@ -167,25 +161,28 @@ def test_a_broken_mesh_of_its_frame_is_never_solved(report):
     report.check('and a whole one let through', refused(square, two) == '', refused(square, two))
 
 
-def _rolled(rolls, pull=0.0):
-    """The heliquad's arms after a roll at `rolls` rad/s has been held, its rotors at their speed, each on a `pull`, N."""
-    from machine.aircraft.heliquad import airframe, arms
-    gave = arms.Arms()
-    gave.step([(pull, 0.0)] * airframe.ROTORS, (airframe.GOV_RAD_S,) * airframe.ROTORS, (0.0, 0.0, rolls), round(ROLLED_S / arms.STEP_S))
+def _rolled(rolls):
+    """The heliquad's arms after a roll at `rolls` rad/s has been held, its rotors at their speed, their blades flat and bent as that has them."""
+    from machine.aircraft.heliquad import airframe, arms, blades
+    gave, bends, none = arms.Arms(), blades.Blades(), (0.0,) * airframe.ROTORS
+    for _ in range(round(ROLLED_S / arms.STEP_S)):
+        gave.step([(0.0, 0.0)] * airframe.ROTORS, bends.step(none, (airframe.GOV_RAD_S,) * airframe.ROTORS, none, ((0.0, 0.0, 0.0), (0.0, 0.0, rolls)), gave.bent(), arms.STEP_S))
     return gave
 
 
 def test_the_arms_give_under_their_rotors_and_the_drawing_with_them(report):
-    """A roll leans each disc by its own spin, each against the one beside it: the hubs stand where the finite elements have them, no moment of it is left for the craft, and what is
-    drawn of an arm's end is where the flight has it while its root stands. Let go it is straight."""
+    """A roll leans each disc by its own spin, each against the one beside it: the hubs stand where the finite elements have them, all that is left for the craft is the air's hold on the
+    blades, and what is drawn of an arm's end is where the flight has it while its root stands. Let go it is straight."""
     import numpy as np
     from coaxial.graphics import heliquad_moved as moved
-    from machine.aircraft.heliquad import airframe, arms
+    from machine.aircraft.heliquad import airframe, arms, blades
     gave = _rolled(ROLLS)
     told, loads = gave.told(), gave.loads
     leant = np.degrees(np.sqrt((told['turn'] ** 2).sum(1)))
     report.check('a roll of %.0f rad/s leans every disc' % ROLLS, LEANT_DEG[0] < leant.min() and leant.max() < LEANT_DEG[1], '%s deg' % np.round(leant, 1).tolist())
-    report.check('no moment of that is left for the craft', float(np.abs(loads[:, 3:].sum(0)).max()) < 1e-9, '%s N m' % loads[:, 3:].sum(0).tolist())
+    left, holds = loads[:, 3:].sum(0), np.array([0.0, 0.0, -ROLLS * blades.holds()[2]])
+    report.check("of their spin none is left for the craft, of the air's hold on their blades all", float(np.abs(left - holds).max()) < 1e-6 and float(np.abs(loads[:, 3]).min()) > 40.0,
+                 '%s N m of %.0f each' % (np.round(left, 1).tolist(), float(np.abs(loads[:, 3]).min())))
     held = (arms.rows()['give'] @ loads.reshape(-1)).reshape(-1, 6)
     off = np.abs(np.concatenate([told['move'], told['turn']], 1) - held).max(0) / np.abs(held).max(0)
     report.check('the hubs stand where its finite elements have them', off.max() < STANDS, '%.2f %% off' % (100.0 * off.max()))
@@ -278,7 +275,8 @@ def test_the_linkage_is_one_chain_from_the_servo_to_the_blade(report):
 ROSTER = (test_it_stands_still_on_its_head_as_upright, test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike,
           test_a_tip_on_the_floor_bears_what_a_turning_blade_does, test_the_show_is_one_line_it_can_fly, test_the_course_is_one_line_through_every_gate, test_a_sides_two_rotors_keep_step,
           test_a_broken_mesh_of_its_frame_is_never_solved, test_the_arms_give_under_their_rotors_and_the_drawing_with_them,
-          test_a_front_rotors_blades_go_through_the_rear_ones, test_the_linkage_is_one_chain_from_the_servo_to_the_blade)
+          test_a_front_rotors_blades_go_through_the_rear_ones, test_the_linkage_is_one_chain_from_the_servo_to_the_blade, test_a_blade_bends_as_one_marched_does,
+          test_what_strikes_breaks_its_own_rotor, test_a_loop_told_its_load_ahead_keeps_its_speed, test_the_course_is_sought_by_the_slopes_its_bounds_have)
 
 
 def main(argv=None):

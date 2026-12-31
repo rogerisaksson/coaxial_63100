@@ -32,6 +32,13 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
       a craft's 12. */
   static const float APP_LEG_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 4.0f, 3.0f, 2.0f, 0.0f, 0.0f,
                                                     2.8f, 5.1f };
+  /** A leg's two shunts into the laminate under them, over the still air's 8 K/W: under the
+      finned plate their blocks draw on their tops beside that, 4.8 K/W an outer leg's and 7.2 the
+      middle one's, whose terminal leaves them half as broad: the middle one's, all three, 3.8 in
+      all. Told the laminate alone they stood 49 C over it at 59 A, and a craft's board held its
+      current for them. */
+  static const float APP_SHUNTS_OF[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                                                     0.475f, 0.475f };
   /** The hot swap's two switches into the laminate under them, K/W, 0 the still air's 12, and
       that laminate into the W leg's, 0 the still air's 62: under the finned plate its two
       blocks' 11 off their tops, laid over both edges - 5.8 beside the 12, 5.3 on into the
@@ -71,6 +78,7 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
     {
       cfg->r_edge[leg] = APP_LEG_INTO[app];      /* edges 0..2: a leg into its patch */
     }
+    cfg->r_edge[THERMAL_EDGE_SHUNT_FIRST + leg] *= APP_SHUNTS_OF[app];
     cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + leg] = APP_LEG_MOUNT[app];
     cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + 3 + leg] = APP_RIM_MOUNT[app];
   }

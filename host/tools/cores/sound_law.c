@@ -227,7 +227,7 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   about[SD_B_WIND] = told[SD_D_WIND];
   about[SD_B_WIND + 1U] = told[SD_D_WIND + 1U];
   about[SD_B_WHIPS] = told[SD_D_WHIPS];
-  about[SD_B_DEEP] *= 1.0 - told[SD_D_WHIPS]; /* broken blades have no tips to go by */
+  about[SD_B_DEEP] *= 1.0 - fmin(1.0, told[SD_D_WHIPS]); /* broken blades have no tips to go by */
   about[SD_B_SCRUBS] = fmin(SD_TOPS_MOST * laws[SD_G_RATE], (told[SD_D_SLIDES] / laws[SD_G_TOPS]) * fmax(1.0, told[SD_D_BEARS] / laws[SD_G_BEARS]));
   about[SD_B_SCRUBBED] = laws[SD_G_SCRUB] * sqrt(told[SD_D_SCRUB] / fmax(about[SD_B_SCRUBS], SD_BARE));
   about[SD_B_FALLS] = laws[SD_G_FALLS] * told[SD_D_FELL];

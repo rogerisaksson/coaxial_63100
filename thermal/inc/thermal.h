@@ -55,6 +55,7 @@ typedef enum
 
 /** The first of the mount's six: the stator onto the rim patches U, V, W, left, bottom,
     right, open on a bench. */
+#define THERMAL_EDGE_SHUNT_FIRST 3         /* phase_u/v/w into patch_u/v/w */
 #define THERMAL_EDGE_HOTSWAP          9
 #define THERMAL_EDGE_LEG_BRIDGE_FIRST 10
 #define THERMAL_EDGE_W_TO_RIGHT       13

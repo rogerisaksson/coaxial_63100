@@ -25,6 +25,8 @@ CHEEK, SOFT = 0.22, 1.5
 WALL, DEEP, FOOT, FLOOR, OUT = 1.8, 6.0, (5.0, 1.2), 1.5, 300.0
 #: The glue's room round a foot and under it; how much broader than the foot the skin is doubled under it; a rail's thickness and how far past the skin it goes.
 GLUE, DOUBLED, RAIL = 0.15, 2.5, (1.6, 1.5)
+#: How far what doubles the skin goes into it, to be one with it; longer than any hull is what a side of one is cut by, mm.
+FUSED, LONG = 0.3, 2000.0
 
 
 class Skin(NamedTuple):
@@ -175,5 +177,19 @@ def pocket(skin, rows, holes, *, below=False, gap=None):
     """(what doubles the skin inside under a print through `rows`, what is cut in the skin for its foot and its holes). known(shape: how far into the skin it is
     fused)."""
     start, thick = _behind(gap), FOOT[1]
-    under = _between(skin, skin.wall - 0.3, skin.wall + thick).intersect(_outline(rows, below, start, DOUBLED)).cut(_through(holes, below))
+    under = _between(skin, skin.wall - FUSED, skin.wall + thick).intersect(_outline(rows, below, start, DOUBLED)).cut(_through(holes, below))
     return under, [_between(skin, -1.0, thick + GLUE).intersect(_outline(rows, below, start, GLUE)), _through(holes, below)]
+
+
+def prism(outline):
+    """All over and under an `outline`, points (across, along the hull)."""
+    return on(-OUT).polyline([(x, -z) for x, z in outline]).close().extrude(2.0 * OUT)
+
+
+def inlaid(skin, outlined, *, below=False):
+    """What `scoop` and `pocket` give of a plate laid flush in the skin, whose way through is `outlined`(0), and so many mm outside that `outlined`(more): (the plate, FOOT round that), (what
+    doubles the skin inside under it, [what is cut in the skin for it])."""
+    (broad, thick), side = FOOT, on(-OUT if below else 0.0).rect(4.0 * OUT, 4.0 * OUT + LONG).extrude(OUT)
+    ways = [prism(outlined(more)).intersect(side) for more in (broad, broad + DOUBLED, broad + GLUE, GLUE)]
+    under = _between(skin, skin.wall - FUSED, skin.wall + thick).intersect(ways[1]).cut(ways[3])
+    return _between(skin, 0.0, thick).intersect(ways[0]), (under, [_between(skin, -1.0, thick + GLUE).intersect(ways[2]), ways[3]])

@@ -194,8 +194,10 @@ layouts), taken up with later fields at defaults.
   every screw terminal, `0.5 mm` clear of the capacitors on a small aluminium
   block a half bridge, one a shunt and one on each of the hot swap's two
   switches, glued with an epoxy that conducts heat and no current). A leg's
-  switches go into it at `9 K/W` off their tops, the hot swap's pair at `11`; it
-  adds `22 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air
+  switches go into it at `9 K/W` off their tops, its two shunts at `7.2` at the
+  most (the middle leg's, whose blocks its terminal halves; `4.8` an outer's: `3.8`
+  beside the `8` down the laminate), the hot swap's pair at `11`; it adds
+  `22 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air
   resistance to `0.31x` in rotor wash and flight airspeed and `0.40x` in a
   joint's still air. In
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts

@@ -105,7 +105,7 @@ class Drives(ctypes.Structure):
     """world_drives_t: a parallel pass's rows, its arrays kept by it."""
 
     _fields_ = [('slots', ctypes.POINTER(_I)), ('moe', ctypes.POINTER(_U8)), ('supplied', ctypes.POINTER(_U8)), ('speeds', _FP),
-                ('out', ctypes.POINTER(ctypes.c_double)), ('tripped', ctypes.POINTER(_U))]
+                ('out', ctypes.POINTER(ctypes.c_double)), ('tripped', ctypes.POINTER(_U)), ('shafts', _FP)]
 
 
 #: The structs the C is handed, in stand_mirror_bytes' order (`library`).
@@ -235,29 +235,33 @@ if sys.platform != 'win32':
     os.register_at_fork(after_in_child=DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
 
 
+#: What a pass is told of each rotor's shaft (`drives_pass`), WORLD_DRIVE_SHAFT of them, by the names of its motor's model:
+#: its drag's slope, N m s, what else turns against it, N m, and its bus, V.
+SHAFT = ('b', 'load', 'vdc')
 #: Rotor angle wrap period (rad): exact multiple of 2*pi and geared ornithopter crank ratios (6:1).
 ANGLE_WRAP = 60.0 * math.tau
 
 
 def _batch(rotors, ids, slots):
     """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: the C's call, its
-    rows (`Drives`) and those the pass reads and writes, the drives' locks in the slots' order."""
+    rows (`Drives`) without shafts and with them, and those the pass reads and writes, the drives' locks in the slots' order."""
     n = len(rotors)
     speeds, out, tripped, on = (_F * n)(), (ctypes.c_double * (5 * n))(), (_U * n)(), (_U8 * n)(*([1] * n))
-    drives = Drives((_I * n)(*slots), on, on, speeds, out, tripped)
-    return (ids, slots, library().world_drives_pass, ctypes.byref(drives), speeds, out, tripped,
-            tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
+    shafts, rows = (_F * (len(SHAFT) * n))(), ((_I * n)(*slots), on, on, speeds, out, tripped)
+    return (ids, slots, library().world_drives_pass, (ctypes.byref(Drives(*rows)), ctypes.byref(Drives(*rows, shafts))), speeds, out,
+            tripped, shafts, tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
 
 
-def drives_pass(rotors, periods, tick_s, faults):
-    """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`)."""
+def drives_pass(rotors, periods, tick_s, faults, told=None):
+    """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`), each one's shaft `told` its SHAFT from
+    here on, one after the other, or as its motor's model stands."""
     n = len(rotors)
     if n == 0:
         return
     batch, ids, slots_py = rotors[0].get('_batch'), tuple(map(id, rotors)), tuple([r['slot'] for r in rotors])
     if batch is None or batch[0] != ids or batch[1] != slots_py:
         batch = rotors[0]['_batch'] = _batch(rotors, ids, slots_py)
-    _ids, _slots, fn, drives, speeds, out, tripped, locks = batch
+    _ids, _slots, fn, drives, speeds, out, tripped, shafts, locks = batch
     for k, r in enumerate(rotors):
         speeds[k] = r['ask']
     held = 0
@@ -266,8 +270,12 @@ def drives_pass(rotors, periods, tick_s, faults):
         for lock in locks:
             lock.acquire()
             held += 1
+        if told is not None:
+            shafts[:] = told
+            for k, r in enumerate(rotors):      # a model's own row is laid whole at its next word (`DrivePlant._set_model`)
+                r['rig'].board.drive._model.update(zip(SHAFT, told[len(SHAFT) * k:]))
         with DRIVES_LOCK:
-            fn(drives, n, periods)
+            fn(drives[told is not None], n, periods)
     finally:
         for lock in locks[:held]:
             lock.release()

@@ -19,18 +19,18 @@ from tools.render import gimbal_eyes, heliquad_knot as knot, heliquad_parts as p
 
 #: The densities the pieces are weighed by, kg/m^3: those the library has not (`materials.toml`): a titanium hub with its steel bearings, a moulded plastic and a belt, a box of
 #: electronics, a copper cable in its rubber, the trunk's hose with its two 5.3 mm^2 cores and its pair in it, a camera's motors.
-DENSITY = {'titanium': 5200.0, 'plastic': 1300.0, 'electronics': 1000.0, 'cable': 4000.0, 'hosed': 1300.0, 'motor': 4500.0}
+DENSITY = {'titanium': 5200.0, 'brass': 8500.0, 'plastic': 1300.0, 'electronics': 1000.0, 'cable': 4000.0, 'hosed': 1300.0, 'motor': 4500.0}
 #: ... and by which names that has the rest.
 LIBRARY = {'carbon': 'cf_kg_m3', 'print': 'paht_cf_kg_m3', 'aluminium': 'aluminium_kg_m3', 'steel': 'steel_kg_m3'}
 #: A print's walls, its floor and its roof, mm - four lines of 0.45 -, and what share of what lies within them is a gyroid's: a lump prints as a hard skin on a light core.
 WALLS, FILL = 1.8, 0.20
 #: What each piece is weighed as, by its name less its number; a bought one's mass, kg, is its own.
 MADE_OF = {'tub': 'skin', 'barrel': 'print', 'hatch': 'print', 'hatch pins': 'steel', 'outer plate': 'print', 'joint screws': 'steel', 'tub screws': 'steel', 'clamp bolts': 'steel', 'hooks': 'print', 'collar': 'print', 'eye plate': 'print',
-           'servo plate': 'print', 'canopy': 'skin', 'mouth': 'plastic', 'bezel': 'plastic', 'fins': 'skin', 'fin marks': 'plastic', 'dome': 'plastic', 'panes': 'plastic', 'shroud': 'print', 'scoop': 'print', 'duct': 'print', 'pack scoop': 'print', 'locks': 'steel', 'catches': 'steel', 'eye tray': 'print', 'eye cradle': 'print', 'eye mask': 'print', 'eye screws': 'steel', 'mouth screws': 'steel', 'hook': 'steel', 'stops': 'steel', 'knuckles': 'print',
+           'servo plate': 'print', 'canopy': 'skin', 'mouth': 'plastic', 'bezel': 'plastic', 'fins': 'skin', 'fin marks': 'plastic', 'dome': 'plastic', 'panes': 'plastic', 'shroud': 'print', 'scoop': 'print', 'grille': 'print', 'pack scoop': 'print', 'locks': 'steel', 'catches': 'steel', 'eye tray': 'print', 'eye cradle': 'print', 'eye mask': 'print', 'eye screws': 'steel', 'mouth screws': 'steel', 'hook': 'steel', 'stops': 'steel', 'knuckles': 'print',
            'cowl': 'print', 'lid': 'print',
            'pins': 'steel', 'clamped': 'steel', 'roller': 'aluminium', 'arm': 'aluminium', 'spring': 'steel', 'lever': 'aluminium', 'lever pins': 'steel', 'rod ends': 'steel', 'slider': 'steel', 'link': 'steel',
            'shaft': 'steel', 'pulley': 'print', 'hub': 'titanium', 'rod guides': 'print', 'spider': 'aluminium', 'boom': 'carbon', 'rod': 'carbon', 'belt': 'plastic', 'pinion': 'aluminium',
-           'bow': 'print', 'skid': 'carbon', 'plug': 'plastic', 'bolts': 'steel', 'grip': 'aluminium', 'bolt': 'steel', 'clamp': 'print', 'keepers': 'print',
+           'bow': 'print', 'skid': 'carbon', 'plug': 'plastic', 'bolts': 'steel', 'grip': 'aluminium', 'bolt': 'steel', 'weights': 'brass', 'clamp': 'print', 'keepers': 'print',
            'rods': 'aluminium', 'magnet cap': 'aluminium', 'magnet': 'steel', 'motor screws': 'steel', 'knot screws': 'steel', 'controller': 'electronics', 'receiver': 'electronics', 'converter': 'electronics', 'connector': 'plastic',
            'hose': 'hosed', 'crosses': 'plastic', 'clips': 'plastic', 'power': 'cable', 'serial': 'cable', 'line': 'cable', 'throttle': 'cable', 'aerials': 'cable',
            'pin': 'steel', 'lug': 'steel', 'screw': 'steel', 'boot': 'plastic', 'phase': 'cable'}

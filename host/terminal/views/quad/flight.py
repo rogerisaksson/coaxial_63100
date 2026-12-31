@@ -86,12 +86,12 @@ APPLICATION = 'air_sink'
 
 
 def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, stood=None,
-        *, profile=PROFILE, speed_hz=SPEED_HZ):
+        *, profile=PROFILE, speed_hz=SPEED_HZ, slews=1.0):
     """A stand-in board's stage and drive for flight: its gates on the master's pilot as the board
     reads its chain up (`GateStage.on`), the 63100's model under the propeller's inertia, a flight's
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
     the board's law trips at the first torque -, its own loop on the rotor's speed laid - a slew, the
-    pole pairs, the speed's PI -, the rotor at its idle (`drives.started`) once `go` returns: the flight's
+    pole pairs, the speed's PI at `speed_hz`, `slews` times `pull.slew` -, the rotor at its idle (`drives.started`) once `go` returns: the flight's
     command, every board of a side-by-side arming armed (`armed.armed`). An emulated board's bus
     piloted by `stood` - every board's STO armed, then the bus's pilot once -, else its own; motor
     profile `profile` (defaulting to the shared `PROFILE`).
@@ -101,7 +101,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     if not getattr(rig, 'simulated', True):
         from terminal.views.quad import emulated
         return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go, stood, profile=profile,
-                                     speed_hz=speed_hz)
+                                     speed_hz=speed_hz, slews=slews)
     board = rig.board
     # The board's own seconds and its heat's the flight's from here (`drives.hosted`): on the wall's until the first
     # pass, four boards armed took a run's own seconds of it, and a flight run again was another.
@@ -124,7 +124,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
     kt = 1.5 * pairs * (params.get('motor_lambda') or LAMBDA_WB)
     board.ctrl.load(Feedback(SpeedPI(speed_hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
-                             prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
+                             prefilter=Slew(slews * pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)
     rotor = {'rig': rig, 'rotor': rotor_m, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
              'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None,
@@ -328,9 +328,10 @@ def fallen(rotors, sky, flight, dt):
         sky.step(speeds, dt, flight.get('air'))
 
 
-def step_drives(rotors, periods):
-    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`)."""
-    stand.drives_pass(rotors, periods, TICK_S, FAULTS)
+def step_drives(rotors, periods, shafts=None):
+    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`), told what turns against its shaft where
+    the flight has it (`shafts`)."""
+    stand.drives_pass(rotors, periods, TICK_S, FAULTS, shafts)
 
 
 def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):

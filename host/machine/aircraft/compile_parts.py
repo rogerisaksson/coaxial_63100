@@ -224,5 +224,6 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
             'heliquad': heliquad_form.looks_from(), _big.CRAFT: _big.eyes_at(crafts[_big.CRAFT], float(sh['foot_r_m']))})),
         'instruments': _instruments(ins, g),
         'servos': servoed.racks(crafts, lib['servos']),
+        'blades': {'heliquad': heliquad_blocks.blades(crafts, lib, mat, float(env['air_kg_m3']))},
         'weather': _weather(w, int(qc['rotors'])),
     }

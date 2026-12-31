@@ -258,7 +258,7 @@ def figured(line, m):
 
 
 @functools.lru_cache(maxsize=None)
-def _framed(way):
+def framed(way):
     """(the unit way, across it to its right, up across both) of a window crossed along `way`."""
     way = np.array(way) / blas.norm(way)
     flat = np.array([way[2], 0.0, -way[0]])
@@ -270,7 +270,7 @@ def _framed(way):
 def _swept(window, here, onto, step, share):
     """[(how far past a `window`'s opening a craft comes that goes through it aslant, m; its slopes by the two nodes it goes
     through between)]: `here` off its middle, `share` of the `step` on, a frame parts its reach over the cosine from its way."""
-    (way, right, up), (reach, opening) = _framed(window.way), window.swept
+    (way, right, up), (reach, opening) = framed(window.way), window.swept
     size, through = math.sqrt(blas.dot(step, step)), blas.dot(step, way)
     wide, by_step = reach * size / through, reach / through * (step / size - size / through * way)
     for by, half in ((right, (opening[0],) * 2), (up, opening[1:])):
@@ -285,7 +285,7 @@ def crossings(line, points):
     not taken, a window's node went to a crossing the line never made, and a line that held broke it by 4 m."""
     path, rows, windows = np.vstack([points, points[:1]]) if line.round else points, [], []
     for w, window in enumerate(line.windows):
-        middle, (way, right, up) = np.array(window.middle), _framed(window.way)
+        middle, (way, right, up) = np.array(window.middle), framed(window.way)
         past, far = along(path - middle, way), along(path - middle, path - middle)
         q = np.nonzero((past[:-1] < 0.0) & (past[1:] >= 0.0) & (far[:-1] < NEAR_M * NEAR_M))[0]
         off = np.abs(q - window.near)

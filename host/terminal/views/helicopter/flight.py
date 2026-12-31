@@ -44,6 +44,20 @@ def arm(rig, slot=0, **kw):
     return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 
+def _none():
+    """No speed of a propeller's on its own motor."""
+    return 0.0
+
+
+def geared(rotor):
+    """An armed `rotor` whose motor turns its load by a gear or a belt: that one's speed tells no wash over its board. Told by it, the 700's 22 500 rpm read as 97 m/s, the heliquad's 6 700
+    as 29. The air there is told with the craft's own speed through it (`Sky.wash`)."""
+    rotor['washes'] = 0.0
+    own: Any = rotor['rig']
+    own.board.thermal.speed_of = _none
+    return rotor
+
+
 def fresh(craft=helicopter, needs=NEEDS, top=None):
     """The craft's flights' own before the first: stage, apex, controls, the pack's cells and
     peaks, the wind (`weather.air`), the law's instruments (`senses.eyes`), and the 3D `craft.Core`; `top` the pull
@@ -109,7 +123,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if flight.get('wreck') is not None:
-        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft), falls=wreck.whipped if sky.whips else None)
+        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft), falls=flight.get('whipped', wreck.whipped) if sky.whips else None)
         return CRASHED
     told: Any = senses.told(flight.get('eyes'), frame)
     share = have / (aerokin.HEADROOM * flight['top'])
@@ -187,13 +201,23 @@ class Apart:
         """The drives' own `limits`, rad/s, as the law is told them."""
         return limits
 
-    def asked(self, _rotors, speeds, _dt):
-        """The law's own `speeds`, rad/s."""
-        return speeds
+    def asked(self, _rotors, answer, _dt):
+        """The law's `answer`'s own speeds, rad/s."""
+        return answer.speeds
 
 
 #: The shafts of a flight that has laid none.
 APART = Apart()
+
+
+def _shafts(rotors, drive_rotors, scales, volts):
+    """What turns against each motor's shaft now (`stand.SHAFT`), by its share of `scales`, on a bus at `volts`: told a tick, not a step. A blade of variable pitch takes none to all of
+    a drive's torque in two steps, and a load a step old let its rotor run on and then sink."""
+    told = []
+    for rotor, rm, sc in zip(rotors, drive_rotors, scales):
+        slope = rm.drag * abs(rotor['w'])
+        told += (rm.b + 2.0 * slope, (sc - 2.0) * slope * rotor['w'], volts)
+    return told
 
 
 def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
@@ -211,18 +235,13 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     tops = [min(kept, pull.ceiling(volts, clamp, rm)) for rm in getattr(craft, 'LIGHT_ROTORS', drive_rotors)]
     count, out = max(1, int(round(dt / TICK_S))), None
     along = core.plan(law, row, senses.told(eyes, sky.state(False)), dt, flight['pull'])
-    scales, laden = sky.loads(), getattr(craft, 'laden', _whole)
-    borne = [laden(rm, sc) for rm, sc in zip(drive_rotors, scales)]
-    for rotor, rm, sc in zip(rotors, drive_rotors, scales):
-        w = rotor['w']
-        rotor['rig'].board.drive.model.configure(
-            b=rm.b + 2.0 * rm.drag * abs(w),
-            load=(sc - 2.0) * rm.drag * w * abs(w), vdc=volts)
+    laden = getattr(craft, 'laden', _whole)
+    borne = [laden(rm, sc) for rm, sc in zip(drive_rotors, sky.loads())]
     softly = _softly(craft, sky.state(False)['h'])
     periods, shaft = int(round(TICK_S * inverter.FSW)), flight.get('shaft', APART)
     shaft.caught(rotors)
     for _ in range(count):
-        step_drives(rotors, periods)
+        step_drives(rotors, periods, _shafts(rotors, drive_rotors, sky.loads(), volts))
         limits = [max(craft.IDLE_RAD_S,
                       min(top, r['ask'] + min(softly, pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
@@ -231,7 +250,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
         told: dict[str, Any] = senses.told(eyes, sky.state(False), TICK_S)
         told['given'] = min(pull.given(r['w_hat'], volts, hold, rm) for r, rm, hold in zip(rotors, drive_rotors, holds))
         out = core.step(law, row, told, TICK_S, flight['pull'], shaft.limits([limits[d] for d in sky._turns]), along)
-        for rotor, speed in zip(rotors, shaft.asked(rotors, out.speeds, TICK_S)):
+        for rotor, speed in zip(rotors, shaft.asked(rotors, out, TICK_S)):
             rotor['ask'] = max(craft.IDLE_RAD_S, speed)
         if air is not None:
             weather.blown(air, TICK_S)

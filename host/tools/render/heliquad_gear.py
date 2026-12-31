@@ -1,11 +1,12 @@
-"""The heliquad's landing gear as CAD solids: two skids on two bows across under the belly.
+"""The heliquad's landing gear as CAD solids: two skids on two arches across under the belly.
 
     pieces = heliquad_gear.laid()         # {name: (its group, its ink's name, CadQuery solid)}: bows, skids, bolts
+    mpa, mm = heliquad_gear.landed(9.7)   # what a hard landing of so many kg asks of a bow's print, and how far its feet give
 
-A helicopter's own: a leg's foot sinks into grass, a skid lies on it. A bow is one outline stood out as broad as it is, printed flat on its
-side without a support, its layers along it. The saddle lies on the belly; two bolts a bow, countersunk, go up through saddle and skin into
-bosses in the frame's own barrels (`heliquad_barrel`). The skids are carbon tubes, straight and uncut, held in the
-bows' feet, open under them that the tube touches the floor and no print does; a printed toe turns up ahead of each.
+A helicopter's own: a leg's foot sinks into grass, a skid lies on it. A bow is one arch from skid to skid, thickest amid and thinner to its feet, that springs as a leaf does; two
+shoulders bear the belly on it, and between them it is open, for the pack's scoop breathes there. One outline stood out as broad as it is, a bow is printed flat on its side without a
+support, its layers along it. Two bolts a bow, countersunk deep in the shoulders, go up through the skin into bosses in the frame's own barrels (`heliquad_barrel`). The skids are carbon
+tubes, straight and uncut, held in the bows' feet, open under them that the tube touches the floor and no print does; a printed toe turns up ahead of each.
 """
 import functools
 import math
@@ -16,10 +17,14 @@ from tools.render import heliquad_hull as hull, heliquad_placed as plates
 from tools.render.heliquad_housing import HEAD, INSERT, SUNK, screw
 from tools.render.sketched import across, facing, on
 
-#: A bow: half its middle line, straight from corner to corner, from under the belly out and down to its skid; how thick it is at each; its breadth along the hull; what its
-#: foot has round the tube; its saddle's half width, its head's height and its foot's.
-LINE, THICK, BROAD, FOOT = ((0.0, -66.5), (40.0, -66.5), (72.0, -77.0), (form.FOOT_X, form.FOOT_Y)), (9.0, 9.0, 9.0, 6.5), 18.0, 3.6
-SADDLE = (50.0, -44.0, -68.0)
+#: A bow: half its middle line, straight from corner to corner, from amid the hull out and down to its skid; how thick it is at each; its breadth along the hull; what its
+#: foot has round the tube. Legs 9 mm thick and 18 broad, bent out from under the belly, broke as 9.5 kg fell 11 cm on a hard floor; these stand 30.
+LINE, THICK = ((0.0, -89.5), (30.0, -91.0), (56.0, -96.5), (80.0, -105.5), (95.0, -113.5), (form.FOOT_X, form.FOOT_Y)), (18.0, 18.0, 18.0, 12.0, 9.5, 8.5)
+BROAD, FOOT = 26.0, 3.6
+#: A shoulder's outline on the right, up from the arch round a bolt into the belly, that cuts it; how high its bolt's head sits; from how far out on a bow bends on its own.
+SHOULDER, SEAT, HOLDS = ((24.0, -45.0), (24.0, -61.0), (33.0, -82.0), (46.0, -92.0), (60.0, -96.0), (74.0, -98.0), (60.0, -68.0), (54.0, -37.0), (45.0, -35.0)), -71.0, 50.0
+#: The landing they are made for, their print asked no more than any part of the frame: how fast the craft comes down on a hard floor with its rotors still, m/s - let fall from 11 cm.
+LANDS = 1.5
 #: Where the bows' feet are.
 FEET = ((form.FOOT_X, form.FOOT_Y), (-form.FOOT_X, form.FOOT_Y))
 #: How far under a tube's middle a bow's foot goes, of its radius; a toe's bend: its radius and how far round, deg, in how many facets; a plug: how deep it goes into the tube, how broad it is.
@@ -41,11 +46,10 @@ def _band():
 
 @functools.cache
 def _bent():
-    """A bow's own shape amid the hull: its line made THICK, its saddle, its feet round the tubes, the edges of each chamfered before they are one.
+    """A bow's own shape amid the hull: its line made THICK, its shoulders, its feet round the tubes, the edges of each chamfered before they are one.
     known(shape: its chamfer)"""
-    half, head, foot = SADDLE
     low = -0.5 * BROAD
-    outlines = [facing(low).polyline(_band()).close(), facing(low).polyline([(-half, head), (half, head), (half + 6.0, foot), (-half - 6.0, foot)]).close(),
+    outlines = [facing(low).polyline(_band()).close(), *(facing(low).polyline([(side * x, y) for x, y in SHOULDER]).close() for side in (1.0, -1.0)),
                 *(facing(low).center(*at).polygon(8, 2.0 * (form.FOOT_R + FOOT), circumscribed=True) for at in FEET)]
     band, *more = (outline.extrude(BROAD).edges('<Z or >Z').chamfer(0.8) for outline in outlines)
     first: Any = band.val()
@@ -54,26 +58,44 @@ def _bent():
 
 
 def bow(z):
-    """The bow at `z`, its saddle cut to the belly, its feet bored for the tubes and cut off under them, its bolts' holes. known(shape: how deep the belly is
-    let in, what is cut past it, its bolts' holes and what their heads have round them, mm)"""
+    """The bow at `z`, its shoulders cut to the belly, its feet bored for the tubes and cut off under them, its bolts' holes and the bores their heads go up. known(shape: how deep the
+    belly is let in, what is cut past it, its bolts' holes and what their heads have round them, mm)"""
     solid = _bent().translate((0.0, 0.0, z)).cut(hull.form(-0.2))
     cuts = [facing(z - BROAD).pushPoints(FEET).circle(form.FOOT_R + 0.1).extrude(2.0 * BROAD),
             facing(z - BROAD).center(0.0, form.FOOT_Y - HELD * form.FOOT_R - 20.0).rect(400.0, 40.0).extrude(2.0 * BROAD)]
-    low = LINE[1][1] - 0.5 * THICK[1]
     for x in hull.BOLTS:
-        cuts += [on(low - 5.0).center(x, -z).circle(2.15).extrude(60.0), on(low - 5.0).center(x, -z).circle(HEAD[4] + 0.2).extrude(5.0 + SUNK),
-                 on(low + SUNK).center(x, -z).circle(HEAD[4] + 0.2).workplane(offset=2.2).circle(2.1).loft(ruled=True)]
+        cuts += [on(SEAT - 5.0).center(x, -z).circle(2.15).extrude(60.0), on(SEAT - 60.0).center(x, -z).circle(HEAD[4] + 0.2).extrude(60.0 + SUNK),
+                 on(SEAT + SUNK).center(x, -z).circle(HEAD[4] + 0.2).workplane(offset=2.2).circle(2.1).loft(ruled=True)]
     return plates.less(solid, cuts)
 
 
 def bolts():
     """The bows' bolts from below, M4 countersunk with a hexagon's socket, and the inserts they go in. known(shape: an insert's thread, mm)"""
-    low, out, (hole, long) = LINE[1][1] - 0.5 * THICK[1], on(0.0), INSERT[4]
+    out, (hole, long) = on(0.0), INSERT[4]
     for z in form.BOW_Z:
         for x in hull.BOLTS:
             foot = form.under_at(z, x) + hull.WALL + 4.0
-            out = out.add(screw((x, low, z), (0.0, 1.0, 0.0), 4, foot + long - 0.5 - low)).add(on(foot).center(x, -z).circle(hole).circle(2.05).extrude(long))
+            out = out.add(screw((x, SEAT, z), (0.0, 1.0, 0.0), 4, foot + long - 0.5 - SEAT)).add(on(foot).center(x, -z).circle(hole).circle(2.05).extrude(long))
     return out
+
+
+def landed(kg, falls=LANDS):
+    """(MPa at the most in a bow's print, mm its feet give) as the craft of `kg` comes down flat on a hard floor at `falls` m/s, its rotors still: all of its way and its weight taken up by
+    the two bows. Each is a bar bent by its feet over its shoulders, a skin round a lattice as it is printed. known(form: Euler and Bernoulli's bar, what it holds by its bending)"""
+    from machine.body import mechatronics
+    from tools.render.heliquad_weighed import FILL, WALLS
+    *_across, young, _z, _bent, _zbent, wet = mechatronics.materials()['filament']['paht_cf']
+    soft, most, steps = 0.0, 0.0, 40
+    for (ax, ay), (bx, by), s, t in zip(LINE, LINE[1:], THICK, THICK[1:]):
+        for k in range(steps):
+            u = (k + 0.5) / steps
+            x, thick, ds = ax + (bx - ax) * u, s + (t - s) * u, math.hypot(bx - ax, by - ay) / steps
+            holds = (BROAD * thick ** 3 - (1.0 - FILL) * (BROAD - 2.0 * WALLS) * (thick - 2.0 * WALLS) ** 3) / 12.0
+            arm = form.FOOT_X - max(x, HOLDS)
+            soft, most = soft + arm * arm * ds / (young * (1.0 - wet) * holds), max(most, 0.5 * arm * thick / holds)
+    pull, feet = kg * 9.80665, 2 * len(form.BOW_Z)                                         # N a foot: its work, half of that by how far it gives, is the craft's way and its weight's
+    each = (pull + math.sqrt(pull * pull + 1e3 * feet * kg * falls * falls / soft)) / feet
+    return most * each, soft * each
 
 
 def skid(side):

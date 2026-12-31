@@ -21,7 +21,7 @@ MIRROR_JOIN_S = 5.0
 
 
 def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, *, profile=None,
-                 speed_hz=None):
+                 speed_hz=None, slews=1.0):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair a local C stand-in slot
     for 1 kHz inner substeps; the rotor and stand-in spun up once `go` returns (`quad.flight.arm`).
     The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every board of the
@@ -54,7 +54,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     kt = 1.5 * pairs * (params.get('motor_lambda') or qflight.LAMBDA_WB)
     hz = qflight.SPEED_HZ if speed_hz is None else speed_hz
     board.ctrl.load(Feedback(SpeedPI(hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
-                             prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
+                             prefilter=Slew(slews * pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)
     board.ctrl.off()
     board.ctrl.drop()
@@ -69,7 +69,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     sim = Coaxial63100(execution_mode=SIMULATED).open()
     try:
         rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m, go=spun_up,
-                            profile=profile, speed_hz=hz)
+                            profile=profile, speed_hz=hz, slews=slews)
     except BaseException:
         with suppress(Exception):
             sim.close()

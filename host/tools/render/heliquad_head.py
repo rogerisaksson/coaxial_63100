@@ -29,15 +29,17 @@ BOSS_R, BOSS, AXLE, RUN = 13.0, (-9.0, 11.0), (6.0, 26.5, 3.0, 31.5), (10.5, (14
 #: quarter turn, N m - and its mirror, LTR075M 01.
 ARM, TENSION, SPRING = (1.6, 5.4), 130.0, (8.09, 1.91, 4.25, 10.21, 1.04)
 #: The slider's ring's radius and height; where a grip's ear takes its link, along the blade and behind it; how far over the ring its
-#: cross lies, clear of the fork at any pitch. `servo_deg` of the servo is 5.4 mm of rod, 5.7 of slider and the blade's whole pitch: two blades then ask
-#: 24 N of the slider, their own wish to lie flat.
-RING, EAR, CROSS = (9.6, 7.0), (25.0, 16.0), 7.0
+#: cross lies, clear of the fork at any pitch. `servo_deg` of the servo is 10.2 mm of rod, 7.6 of slider and the blades at their linkage's end: with the weights on their grips two of them
+#: then ask 17 N of the slider, 60 without.
+RING, EAR, CROSS = (11.1, 7.0), (25.0, 16.0), 7.0
 #: A blade's section, a symmetric one as thick as it is: the corners a side it is drawn through; where along the chord it turns, its bolt's place; its root's width and
 #: thickness, and from where on out it is its whole section.
-CORNERS, AXIS, TAB, WHOLE = 18, 0.30, (22.0, 5.0), (58.0, 88.0)
+CORNERS, AXIS, TAB, WHOLE = 18, form.AXIS, (22.0, 5.0), (58.0, 88.0)
 #: A grip: its barrel's radius, from where to where; its fork: the air between its two plates, their thickness, how far out they go. A blade's root is made for a head that lets
 #: it flap: here the frame's turning goes through it, so the plates hold the blade itself past its thin root, where it bears twice as much: 290 MPa at 25 rad/s, not 510.
 BARREL, FORK = (13.0, 13.8, 33.4), (6.7, 3.0, 75.0)
+#: A weight on a grip, a brass slug: its radius, how far out along the blade it stands; what a cm3 of it weighs, g.
+SLUG, BRASS_G_CM3 = (5.0, 21.5), 8.5
 #: How far off the disc the hub's cross bolt goes through its boss and its shaft.
 BOLTED = -4.0
 #: An eye on the pitch's rod: its radius, its thickness, how far off its pin the rod's tube ends - as far as leaves that half a metre, as it is sold - and how far into it its shank goes.
@@ -136,7 +138,7 @@ def slider():
     arc: in it, on a bearing, runs the sleeve that turns with the shaft and carries the pitch's cross (`spider`). known(shape: those holes)."""
     out, high = RING
     ring = on(LEVER[1] - 0.5 * high).circle(out).circle(out - 2.2).extrude(high).edges().chamfer(0.4)
-    return ring.cut(facing(-20.0).center(-0.4, LEVER[1]).slot2D(3.4, 2.5, 0.0).extrude(40.0))
+    return ring.cut(facing(-20.0).center(-0.7, LEVER[1]).slot2D(4.0, 2.5, 0.0).extrude(40.0))
 
 
 @functools.cache
@@ -204,6 +206,11 @@ def grip():
     g = g.union(fork).union(on(-2.5).center(EAR[0], EAR[1] - 4.0).rect(8.0, 16.0).extrude(5.0).edges('|Y').fillet(2.5))
     g = g.cut(on(-0.5 * air).center(far + 50.6, 0.0).rect(100.0, 60.0).extrude(air)).cut(across(near - 1.0).circle(RUN[0]).extrude(far - near - 1.4))
     g = g.cut(on(-20.0).center(form.BOLT, 0.0).circle(1.55).extrude(40.0))
+    low = form.EVENED[1] - 0.5e3 * form.EVENED[0] / (math.pi * SLUG[0] * SLUG[0] * BRASS_G_CM3)                          # a boss a weight, its foot on the bearings' wall
+    for way in (1.0, -1.0):
+        boss = on(RUN[0] + 0.6).center(SLUG[1], 0.0).circle(SLUG[0]).extrude(low - RUN[0] - 0.65).cut(on(RUN[0] + 0.8).center(SLUG[1], 0.0).circle(1.5).extrude(low))
+        g = g.cut(on(RUN[0] + 0.8).center(SLUG[1], 0.0).circle(1.5).extrude(low) if way > 0.0 else on(-low - RUN[0] - 0.8).center(SLUG[1], 0.0).circle(1.5).extrude(low)).union(
+            boss if way > 0.0 else boss.mirror('XZ'))
     return g.cut(on(-1.8).center(*EAR).rect(10.0, 10.0).extrude(3.6)).cut(on(-20.0).center(*EAR).circle(1.1).extrude(40.0))
 
 
@@ -214,6 +221,21 @@ def bolt():
     out = on(-high - 2.4).center(x, 0.0).circle(1.5).extrude(2.0 * high + 4.8).union(on(high).center(x, 0.0).circle(2.75).extrude(2.8)).union(on(-high - 2.4).center(x, 0.0).polygon(6, 6.2).extrude(2.4))
     for low in (0.5 * TAB[1], -0.5 * FORK[0]):
         out = out.union(on(low).center(x, 0.0).circle(5.0).circle(1.5).extrude(0.5 * (FORK[0] - TAB[1])))
+    return out
+
+
+@functools.cache
+def weights():
+    """The two weights on a blade's grip, over its line and under it (`heliquad_form.EVENED`), a brass slug each on a boss of its barrel, an M3 through it: what a blade is flung flat by they
+    take back. known(shape: a slug's edges, its screw's head, how far that goes in, mm)"""
+    grams, off = form.EVENED
+    high, out = 1e3 * grams / (math.pi * SLUG[0] * SLUG[0] * BRASS_G_CM3), None
+    for way in (1.0, -1.0):
+        slug = on(off - 0.5 * high).center(SLUG[1], 0.0).circle(SLUG[0]).extrude(high).edges().chamfer(0.5)
+        slug = slug.cut(on(off + 0.5 * high - 3.0).center(SLUG[1], 0.0).circle(2.85).extrude(4.0)).add(on(off - 0.5 * high - 4.4).center(SLUG[1], 0.0).circle(1.5).extrude(high + 1.4)).add(
+            on(off + 0.5 * high - 3.0).center(SLUG[1], 0.0).circle(2.75).circle(1.5).extrude(2.8))
+        one = slug if way > 0.0 else slug.mirror('XZ')
+        out = one if out is None else out.add(one)
     return out
 
 

@@ -27,7 +27,7 @@ class Core:
     quick = quick(ATT_KP)
 
     def __init__(self):
-        laid: Any = P.buffers(P.MEM_ROTOR, P.OUT_BASE, IN_TOLD)
+        laid: Any = P.buffers(P.MEM_ROTOR, P.OUT_BASE + ROTORS, IN_TOLD)
         self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = laid
         self._step = bodied.on_args(step_arrays, 'heliquad_step_' + HELIQUAD_TAG, (0, 1, 2))
         self.reset()
@@ -89,7 +89,7 @@ class Core:
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`: a speed a rotor, all alike, none over the
         slowest of their `limits`, and the four controls, pitched no further than what the drives give, `state`'s 'given' N m, turns; untold, on
-        war emergency power off a full pack."""
+        war emergency power off a full pack. The answer's `loads`: what those take of each drive, N m."""
         held = (min(limits),) * 2 if limits else None
         P.pack_common(self, law, row, state, dt, pull_max, held, along=along, mv=self._mem_v, iv=self._inp_v)
         P.pack_rotor(self, self._mem_v)
@@ -99,5 +99,5 @@ class Core:
         self._step(self._mem, self._inp, self._out)
         P.unpack_rotor(self, self._mem_v)
         out: Any = P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
-        out.speeds = out.speeds[:1] * ROTORS
+        out.speeds, out.loads = out.speeds[:1] * ROTORS, tuple(self._out_v[P.OUT_BASE:P.OUT_BASE + ROTORS])
         return out

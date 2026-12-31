@@ -17,13 +17,14 @@ APPLICATIONS = ('still', 'airstream', 'enclosure', 'fan_sink', 'cold_plate', 'im
 STILL = APPLICATIONS[0]
 
 #: Per application: the laminate's air path over the still air's and its forced gain per
-#: sqrt(krpm); a leg's switches into their patch, K/W, 0 the still air's, the hot swap's into its own and
-#: that on into the W leg's, up the plate's blocks, 0 the still air's; each leg's patch
+#: sqrt(krpm); a leg's switches into their patch, K/W, 0 the still air's, its shunts' over the still air's, the hot swap's
+#: into its own and that on into the W leg's, up the plate's blocks, 0 the still air's; each leg's patch
 #: and the other rim patches onto the body, K/W, 0 open; the body's (the stator's) air path
 #: over the still air's, the J/K it gains and its forced gain; the bell's air path.
 LAMINATE_AIR = (1.0, 1.0, 3.0, 1.0, 1.0, 0.06, 0.08, 1.0, 1.0)
 LAMINATE_FORCED = (0.3, 1.9, 0.0, 0.3, 0.3, 0.2, 0.2, 0.3, 1.9)
 LEG_INTO = (0.0, 0.0, 4.0, 3.0, 2.0, 0.0, 0.0, 2.8, 5.1)
+SHUNTS_OF = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.475, 0.475)
 HOTSWAP_INTO = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.8, 5.8)
 RIGHT_INTO = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.3, 5.3)
 LEG_MOUNT = (0.0, 0.0, 2.0, 1.5, 1.0, 0.0, 0.0, 2.0, 0.0)
@@ -40,7 +41,7 @@ WASH_M_S_PER_KRPM = (0.0, 4.32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.32)
 LEG_PATCH_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.40, 0.31)
 LEG_PATCH_CAP = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 22.0, 22.0)
 LEG_BRIDGE = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.6, 8.6)
-EDGE_HOTSWAP, EDGE_LEG_BRIDGE_FIRST, EDGE_W_TO_RIGHT = 9, 10, 13
+EDGE_SHUNT_FIRST, EDGE_HOTSWAP, EDGE_LEG_BRIDGE_FIRST, EDGE_W_TO_RIGHT = 3, 9, 10, 13
 
 #: The host's word on the airspeed holds this long, wall s (THERMAL_AIRSPEED_HOLD_MS), and
 #: goes to this at the most, m/s (THERMAL_AIRSPEED_MAX_MM_S).
@@ -78,6 +79,7 @@ def applied(cfg, app):
     for leg in range(3):
         if LEG_INTO[k] > 0.0:
             out['edges'][leg] = LEG_INTO[k]
+        out['edges'][EDGE_SHUNT_FIRST + leg] *= SHUNTS_OF[k]
         out['edges'][EDGE_MOUNT_FIRST + leg] = LEG_MOUNT[k]
         out['edges'][EDGE_MOUNT_FIRST + 3 + leg] = RIM_MOUNT[k]
     if HOTSWAP_INTO[k] > 0.0:

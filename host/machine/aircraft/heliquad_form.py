@@ -16,10 +16,13 @@ from machine import libm
 HUB_X, HUB_Z = 564.37, 257.0
 #: The blades as bought (`propellers.toml`): their tips' radius, their chord, how thick; where their bolt stands and their root ends; how many.
 TIP, CHORD, DEEP, BOLT, ROOT, BLADES = 427.0, 43.0, 6.5, 42.0, 34.5, 2
-#: The arms' height, the drives' axes' too; their tube's radius and wall, a carbon one of 40 (37) mm; how far each is turned about itself, deg: the front
+#: How far back in its chord the line lies that a blade is pitched about, a share; and the two weights on its grip, over that line and under it: each one's, g, and how far off the line it is.
+#: A blade pitched up is flung flat again: at 170 m/s a rotor's two asked 0.87 N m of a servo that stands at 0.91.
+AXIS, EVENED = 0.30, (6.0, 20.0)
+#: The arms' height, the drives' axes' too; their tube's radius and wall, a carbon one of 45 (41) mm, that gives 3/5 of what 40 (37) did; how far each is turned about itself, deg: the front
 #: pair's discs lean back, the rear's ahead, so the four pitches alone turn the nose - by its rotors' drag a quad turns it slowly,
 #: and at no thrust not at all -, and a pitch pushes the frame the way it tilts; a disc's height over its arm, along its shaft.
-BOOM_Y, BOOM_R, BOOM_WALL, CANT_DEG, DISC = 8.0, 20.0, 1.5, 18.0, 70.0
+BOOM_Y, BOOM_R, BOOM_WALL, CANT_DEG, DISC = 8.0, 22.5, 2.0, 18.0, 100.0
 #: From where to where an arm's tube goes: half a metre, from right by the other motor's pulley, its belt and that's guard, to short of the rollers.
 ARM = (18.0, 518.0)
 #: The quickest it rolls or pitches, rad/s, and all that turns with its rotors is made for: its discs' spin then stands against it through the blades' roots
@@ -30,14 +33,15 @@ TURNED = 25.0
 #: moment it is powered. The belt, Gates GT3 1270-5MGT-09: PITCH mm a tooth, WIDE, a length that is sold, BELT teeth. On its board's most a motor
 #: pulls it with 208 N, 1.9 times what Gates rates it for by the hour on so small a pulley, as a helicopter's own belts are run; it hovers on a tenth.
 TEETH, PITCH, WIDE, BELT = (18, 36), 5.0, 9.0, 254
-#: A motor's pulley's middle off its pair's, and its belt's and its arm's; the plate a motor is screwed on, from where to where off that; its
+#: A motor's pulley's middle off its pair's, and its belt's and its arm's; the plate a motor is screwed on, from where to where off that - past the arm and the horn beside it, for a groove for
+#: either in its face hangs over the bed as it is printed -; its
 #: can's radius and length; its board's bare face's place and its radius; a pair's outermost, its board's sink's top.
-PINION_Z, BULK, CAN_R, CAN_L, BOARD_Z, BOARD_R, DRIVE_Z = 7.1, (28.5, 33.5), 24.4, 64.9, 113.0, 50.0, 126.0
+PINION_Z, BULK, CAN_R, CAN_L, BOARD_Z, BOARD_R, DRIVE_Z = 7.1, (30.5, 35.5), 24.4, 64.9, 115.0, 50.0, 128.0
 #: The rollers that lead a belt's strands out of the tube: how far in from the rotor's shaft and how far off the boom's line they
 #: stand; their radius, a 635 bearing's.
 ROLLER_AT, ROLLER_R = (37.02, 25.2), 9.5
-#: The pack: across, up, along, and its middle's height.
-PACK, PACK_Y = (75.0, 50.0, 152.0), 9.0
+#: The pack, three as they are sold beside one another (`crafts.toml`), PACKS of 27 mm: across, up, along, and its middle's height.
+PACKS, PACK, PACK_Y = 3, (81.0, 44.0, 138.0), 6.0
 #: The skids, a helicopter's own, that no foot sinks in: how far out and down their tubes lie, from where to where along, half a metre as it is sold,
 #: their radius and wall; where along the two bows that hold them cross under the belly: at the ends of the box's floor.
 FOOT_X, FOOT_Y, FOOT_Z, FOOT_R, FOOT_WALL, BOW_Z = 105.0, -120.0, (-250.0, 250.0), 6.0, 1.0, (-110.0, 110.0)

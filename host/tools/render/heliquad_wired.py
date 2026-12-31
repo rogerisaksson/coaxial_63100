@@ -15,14 +15,14 @@ import functools
 import math
 
 from machine.aircraft import heliquad_form as form
-from tools.render import board_parts, board_solid, heliquad_barrel as barrel, heliquad_hatch as hatch, heliquad_hull as hull, heliquad_placed as plates, heliquad_shells as shells, scooped, tees
+from tools.render import board_parts, board_solid, heliquad_barrel as barrel, heliquad_hatch as hatch, heliquad_hull as hull, heliquad_placed as plates, scooped, tees
 from tools.render.cabled import ARM, COLLAR, cable, clip, cross, hose, outlet, sleeve, twisted
 from tools.render.craft_boxes import box
 
 #: The servos' hose, one ahead and one aft: its side and height, under the lid's hinge, its radius - the robot's ankle's -, from where to where off the hull's middle: the
 #: leads come down into it through the lid's bay and go on from it by the inner board's rim and through its bulkhead's holes (`heliquad_knot.LIGHT`); where its clips
 #: stand, between the holes in the side.
-SIDE, SIDE_R, SIDED, CLIPPED = (-45.0, 30.6), 3.0, (56.0, 114.0), ((66.5, hatch.LIP), (108.0, shells.RAILED[0]))
+SIDE, SIDE_R, SIDED, CLIPPED = (-45.0, 30.6), 3.0, (56.0, 114.0), ((66.5, hatch.LIP), (108.0, barrel.HUMP[0] - barrel.WALLED))
 #: Where along the hull the converter's lines come down into the trunk.
 TOLD_Z = -90.0
 #: Where a board's pipes leave the trunk, off their boom's middle: plus's, minus's and the bus's lines'; the pipes' radii; how far a supply
@@ -43,9 +43,9 @@ LINED = {1.0: (((-27.6, -38.5, 7.0), (-29.4, -43.0, -1.5), (-25.0, -40.5, -16.5)
 PHASED, PAIRED = (('yellow', 15.1), ('green', 11.5), ('blue', 15.1)), ('yellow', 'brown')
 #: The cables' radii: a power core's, the bus's pair's each wire, a servo's lead, a phase's, an aerial.
 CORE_R, PAIR_R, LEAD_R, PHASE_R, AERIAL_R = 2.0, 0.75, 1.3, 1.6, 0.7
-#: How far behind its arm's line, seen from the craft's middle, a servo's lead comes up along its case's back; the height between the tube and the servos' cases that a lead goes
-#: under them at.
-SERVO_BACK, UNDER = 13.4, 30.7
+#: How far behind its arm's line, seen from the craft's middle, a servo's lead comes up into its case's foot; the height between the tube and the servos' cases that a lead goes under them
+#: at, and how much higher that foot is.
+SERVO_BACK, UNDER, CASED = 14.0, 33.2, 7.75
 
 
 def stations():
@@ -150,8 +150,8 @@ def _board_leads():
 
 
 def _to_servo(hand, end, ahead):
-    """The way of a servo's lead out of the hose to the case's back: past the inner board's rim, over the motor, through the plate, under the case and over the arm's tube, and up
-    behind it. known(shape: the ways the lead is bent)."""
+    """The way of a servo's lead out of the hose to its case: past the inner board's rim, over the motor, through the plate, under the case and over the arm's tube, and up into its
+    foot. known(shape: the ways the lead is bent)."""
     (side, low), (_near, far), (hole, up, _r), z = SIDE, SIDED, barrel.LIGHT, end * form.HUB_Z
     up, back = up + form.BOOM_Y, ahead * form.PINION_Z + end * SERVO_BACK
 
@@ -163,7 +163,7 @@ def _to_servo(hand, end, ahead):
     come += [at(-14.0, up + 13.0, -48.0), at(8.0, up + 8.0, -41.0)] if hand > 0.0 else []
     in_ = end * back
     return [*come, at(hand * hole, up, -1.0 - form.BULK[1]), at(hand * hole, up - 0.5, 0.5 - form.BULK[0]), at(hand * hole, UNDER, 6.0 - form.BULK[0]), at(hand * hole, UNDER, in_ - 6.0), at(
-        hand * hole, UNDER + 1.6, in_ + 0.8), at(hand * hole, UNDER + 9.0, in_ + 1.2)]
+        hand * hole, UNDER + 1.6, in_ + 0.8), at(hand * hole, UNDER + CASED, in_ + 1.2)]
 
 
 def _tray_leads():

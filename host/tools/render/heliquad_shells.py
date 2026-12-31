@@ -51,7 +51,7 @@ DOME, PANE, RIMMED, FLANGE, EASE = ((0.0, 52.0), (44.0, 0.0), (44.0, -58.0), (20
 #: The frame round it: how wide and how high it stands.
 BEZEL, BEZEL_UP = 4.5, 1.6
 #: How tall a print may stand, mm, a common printer's 256 less a skirt; where the tub's nose and the halves are parted for it; a sleeve glued in over a cut.
-BED, TUB_AT, UPPER_AT, SLEEVE, SLEEVE_WALL = 250.0, (292.0,), (-227.0, 231.0), 12.0, 1.4
+BED, TUB_AT, UPPER_AT, SLEEVE, SLEEVE_WALL = 250.0, (292.0,), (-227.0, 208.0), 12.0, 1.4
 #: The rim inside the end of the tub's nose and of its tail that is screwed to a barrel's plate: how broad and how thick, under the clamps; its screws, (x, y) on the right.
 RIM, FIXED = (9.0, 3.0, -26.0), ((50.0, -30.4), (36.0, -42.1), (12.0, -55.0))
 

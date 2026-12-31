@@ -43,7 +43,7 @@ FINER = {'eye dome': (0.05, 0.12)}
 #: The most triangles one piece is drawn in: the longest lead takes 28 000, the whole craft 560 000. A broken solid's mesh is refused before a page or a solver is told it.
 MOST_TRIANGLES = 60_000
 #: The pieces a blade has, their inks.
-BLADED = {'grip': STEEL, 'blade': CARBON, 'tip': inks.ORANGE, 'link': CARBON, 'bolt': inks.BRIGHT}
+BLADED = {'grip': STEEL, 'blade': CARBON, 'tip': inks.ORANGE, 'link': CARBON, 'bolt': inks.BRIGHT, 'weights': BRASS}
 #: What a process that builds a part of the craft takes, GB.
 WORKER_GB = 2.0
 #: How far round the first blade of each rotor stands, deg: a front one a quarter turn off the one's behind it. Their discs cross along one line only, and there the
@@ -66,9 +66,9 @@ def lean(end):
 
 def bladed():
     """{name: (solid, ink)} of what each of a rotor's blades has, along x in the disc's own frame, the rotor turning counter-clockwise seen
-    from over it: its grip, its blade and that's painted tip, its pitch's link."""
+    from over it: its grip and the weights on it, its blade and that's painted tip, its pitch's link."""
     from tools.render import heliquad_head as head
-    return {name: (solid, BLADED[name]) for name, solid in {'grip': head.grip(), **head.tipped(), 'link': head.link(), 'bolt': head.bolt()}.items()}
+    return {name: (solid, BLADED[name]) for name, solid in {'grip': head.grip(), **head.tipped(), 'link': head.link(), 'bolt': head.bolt(), 'weights': head.weights()}.items()}
 
 
 def hubbed(solid, k, j):

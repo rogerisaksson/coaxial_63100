@@ -49,6 +49,16 @@ def _blend_rotor(a, b, k, span):
     return dict(b, **upd)
 
 
+#: What of a craft's give is a place between two states': its hubs' turns and ways, its blades' leans.
+_GIVES = ('turn', 'move', 'blades')
+
+
+def _blend_flex(was, now, k):
+    """What a craft gives `now`, `k` of the way there from what it `was`."""
+    pairs = [(part, was.get(part), now.get(part)) for part in _GIVES]
+    return dict(now, **{part: there + (here - there) * k for part, there, here in pairs if there is not None and here is not None})
+
+
 def blend(a, b, k):
     """The frame, heading, gimbal aim, controls, and rotors `k` of the way from state `a` to `b`:
     places, speeds and the turn - made a rotation again - between them, a rotor's angle on at its
@@ -66,8 +76,7 @@ def blend(a, b, k):
     if _both(fa, fb, 'aim'):
         frame['aim'] = _blend_aim(fa['aim'], fb['aim'], k)
     if _both(fa, fb, 'flex'):
-        was, now = fa['flex'], fb['flex']
-        frame['flex'] = dict(now, turn=was['turn'] + (now['turn'] - was['turn']) * k, move=was['move'] + (now['move'] - was['move']) * k)
+        frame['flex'] = _blend_flex(fa['flex'], fb['flex'], k)
     span = (b['t'] - a['t']) * k
     out: dict[str, Any] = {'frame': frame, 'rotors': [_blend_rotor(ra, rb, k, span) for ra, rb in zip(a['rotors'], b['rotors'])]}
     if _both(a, b, 'heading'):

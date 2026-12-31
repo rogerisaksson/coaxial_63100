@@ -2,18 +2,18 @@
 
     gives = arms.Arms()                                      # still and straight
     shafts, spots, goes = gives.stands()                     # each rotor's shaft and its hub, m, as the arms have them now, and how fast each goes along its shaft, m/s
-    gives.step(rows, speeds, spin, many)                     # so many STEP_S on under each rotor's (thrust, drag) `rows`, the motors' speeds and the craft's own turn, rad/s
+    gives.step(rows, puts, many)                             # so many STEP_S on under each rotor's (thrust, drag) `rows` and what its blades put on its hub (`blades.Blades.step`)
     told = gives.told()                                      # how far each hub has turned and gone: what a picture bends the arms by
 
 As the board's thermal observer is a few nodes of the heat's own field, this is a few modes of the frame's finite elements (`tools.render.heliquad_flexed`, laid in `flex_rows`), stepped by
-`aircraft.flexed`. What loads a hub is its rotor's thrust and drag, and what its disc's own spin does as the craft turns: a roll twists the four arms, each against the one beside it, and no
-moment of that reaches the craft as a whole. What a hub gives comes back to its rotor: a shaft that leans takes its thrust along, a hub that goes along its shaft meets the air it goes into.
+`aircraft.flexed`. What loads a hub is its rotor's thrust and drag, and what its bent blades put on it (`blades`), a gyroscope's as the craft turns: a roll twists the four arms, each against
+the one beside it, and little of that reaches the craft as a whole. What a hub gives comes back to its rotor: a shaft that leans takes its thrust along, a hub that goes along its shaft meets the air it goes into.
 """
 import functools
 
 from machine.aircraft import flexed
 from machine.aircraft.heliquad import flex_rows
-from machine.aircraft.heliquad.airframe import ROTOR_AT, SHAFTS, SPINS, WHIRL
+from machine.aircraft.heliquad.airframe import ROTOR_AT, SHAFTS, SPINS
 from machine.aircraft.quad import STEP_S
 
 #: How many of the frame's modes are stepped, to 90 Hz; the rest answer at once (`flexed.Flexed`).
@@ -49,14 +49,16 @@ class Arms:
             goes.append(vy * sy + vz * sz)
         return shafts, spots, goes
 
-    def step(self, rows_, speeds, spin, many=1):
+    def step(self, rows_, puts, many=1):
         """`many` STEP_S on, the loads held."""
-        p, q, r = spin
-        for load, (thrust, drag), w, (_x, sy, sz), way in zip(self.loads, rows_, speeds, SHAFTS, SPINS):
-            whirl = way * WHIRL * w                                                                 # a disc turns against its drag: what holds back a turn of its shaft
-            load[:] = 0.0, thrust * sy, thrust * sz, whirl * (q * sz - r * sy), way * drag * sy - whirl * p * sz, way * drag * sz + whirl * p * sy
+        for load, (thrust, drag), (fx, fy, fz, mx, my, mz), (_x, sy, sz), way in zip(self.loads, rows_, puts, SHAFTS, SPINS):
+            load[:] = fx, thrust * sy + fy, thrust * sz + fz, mx, way * drag * sy + my, way * drag * sz + mz
         for _ in range(many):
             self._flex.step(self.loads)
+
+    def bent(self):
+        """(how far each hub has turned, rad, and gone, m), a row a hub, as they are now."""
+        return self._flex.turn, self._flex.move
 
     def told(self):
         """How far each hub has turned, rad, and gone, m (`flexed.Flexed.told`)."""

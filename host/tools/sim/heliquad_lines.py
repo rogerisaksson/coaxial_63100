@@ -74,23 +74,27 @@ def faults(laid=None):
     return out
 
 
-def flown(laid, air=None, seed=1, things=()):
+def flown(laid, air=None, seed=1, things=(), clock=None):
     """([(a figure's name, how far off its line it is at the most, m, how long its blades' tips are on the floor in it, s)], what it struck) of a line flown by its law in
-    `air`, on its instruments there, among the `things` that stand: the show's own, no gate, unless told."""
+    `air`, on its instruments there, among the `things` that stand: the show's own, no gate, unless told. `clock` puts the line's clock to the craft after each pass (`laps.clocked`)."""
     rows = line.told(laid)
     sky, core, law = heliquad.Sky(things), heliquad.Core(), aerokin.fresh()
     sky.stand(bool(things))
     blowing, eyes = (weather.air(seed, air), senses.eyes(seed)) if air else (None, None)
-    at, rubs, k = [], [], 0
+    at, rubs, k, t = [], [], 0, 0.0
     sky.reset((float(rows[0, 0]), float(rows[0, 2])))
     sky.turning((GOV_RAD_S,) * len(heliquad.DRIVES))
     while k < len(rows) and sky.hit is None:
         row = dict(heliquad.STUNTS['hover'], told={'rows': rows, 'k': k})
+        begins = k
         for state, _ans in flights.stepped(sky, core, law, row, heliquad.PULL_MAX, blowing, eyes=eyes):
             if k < len(rows):
                 at.append([a - b for a, b in zip(state['at'], rows[k, :3])])
                 rubs.append(bool(state['scrapes']) and state['scrapes'][-1][0] <= RUB_S)
             k += 1
+        t += (k - begins) * line.TICK_S
+        t = clock(laid, t, {'at': sky.state()['at'], 'dt': (k - begins) * line.TICK_S}) if clock else t
+        k = int(round(t / line.TICK_S))
     off, out, begins = np.sqrt((np.array(at) ** 2).sum(1)), [], 0
     for name, end in laid['ends']:
         part = slice(begins, int(round(end / line.TICK_S)))

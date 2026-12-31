@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 from machine.aircraft import heliquad_form as form
-from tools.render import heliquad_hull as hull, heliquad_shells as shells
+from tools.render import heliquad_hull as hull, heliquad_shells as shells, scooped
 from tools.render.heliquad_housing import INSERT, drilled
 from tools.render.heliquad_parts import MOUNTED
 from tools.render.heliquad_placed import TRUNK, TRUNK_R, driven, joined, less, placed
@@ -22,13 +22,15 @@ from tools.render.sketched import across, facing, on
 
 #: Where a barrel ends, on its plate's face toward its arms; the plate's thickness; half the length of the opening over the pack.
 END, PLATE, BAY = form.HUB_Z - form.BULK[0], form.BULK[1] - form.BULK[0], 97.0
+#: How thick its wall is all round, its skin's and what lies inside that, mm: on the skin's 2 a whole turn's 108 N a rotor, one pair across against the other, twisted it 2.4 deg from arms to arms.
+WALLED = 2.8
 #: The hump's outside: half its width, how high that goes, half its back's width, its back's height, that's thickness, for it is all vents; its foot, in the rail; how it falls off to the opening: how high it is
 #: there, and how much it rises a mm on; how deep the beam across the opening's end is.
-HUMP, BACK, FOOT, FALLS, BEAM = (59.0, 34.0, 37.0, 63.0), 3.0, 27.7, (41.5, 0.78), 5.0
+HUMP, BACK, FOOT, FALLS, BEAM = (59.0, 34.0, 37.0, 63.0), 3.0, 27.7, (41.5, 0.85), 3.9
 #: A pillar's radius and its rod's hole's; a web's thickness.
 PILLAR, WEB = (4.6, 2.15), 2.4
 #: The rails under the pack: how far out, their thickness, their top's height and its breadth; how far along the hull they go.
-CRADLE = (37.0, 2.0, -17.2, 11.0, 88.0)
+CRADLE = (37.0, 2.0, -17.2, 11.0, 86.0)
 #: The skids' bolts' bosses: half their breadth, how high they go.
 BOLSTER = (6.2, -31.0)
 #: A lattice's squares' side, their corners' round and its bars' breadth; the floor over an opening in the belly: how high its underside is and how thick; where a hump has one over its motor: from where to
@@ -54,7 +56,7 @@ def humped(within):
     """The hump's outline `within` mm inside itself, more so its back (BACK), as corners (x, y) all round."""
     wide, side, back, top = HUMP
     a = math.atan2(top - side, wide - back)                                                  # its shoulder's lean
-    x, y = wide - within, top - within * BACK / hull.WALL
+    x, y = wide - within, top - within * BACK / WALLED
     off = math.sin(a) * wide + math.cos(a) * side - within                                   # the shoulder's plane, off the hull's middle
     right = [(x, FOOT), (x, (off - math.sin(a) * x) / math.cos(a)), ((off - math.cos(a) * y) / math.sin(a), y)]
     return right + [(-p, q) for p, q in reversed(right)]
@@ -71,7 +73,7 @@ def _fallen(way, drop):
 def _hump(way):
     """The hump over the inner drive, ahead (`way` 1) or aft: a wall round it, its fall to the opening with a beam along its edge, and the lips on beside the pack."""
     from tools.render import heliquad_hatch as hatch
-    wall = hull.WALL
+    wall = WALLED
     high, rise = FALLS
 
     def stood(within, drop):
@@ -92,12 +94,14 @@ def _hump(way):
 def _side(way):
     """The tub's own part of the barrel: its skin and what is in that, and across a pylon's root the wall that goes on straight behind it; past the rails their shelf.
     known(shape: from where on)"""
+    from tools.render import heliquad_scoops as scoops
     low, high = sorted((0.0, way * END))
-    skin = shells.tub().intersect(hull.slab(low, high))
+    skin, inside_ = shells.tub().intersect(hull.slab(low, high)), hull.form(hull.WALL - scooped.FUSED).cut(hull.form(WALLED))
+    lined = hull.cut(inside_.intersect(hull.under(shells.GAP)).intersect(hull.slab(low, high)), [*hull.gills(), *scoops.pockets(False)[1]])
     root = shells.walled().intersect(hull.under(shells.GAP)).intersect(hull.slab(*sorted((way * 170.0, way * END)))).intersect(on(-35.0).rect(4.0 * hull.OUT, 12.0 * hull.OUT).extrude(hull.OUT))
     inside, _foot, top, wall = shells.RAILED
     shelf = [on(FOOT).center(side * 0.5 * (inside + wall), -way * 0.5 * (190.0 + END)).rect(wall - inside, END - 190.0).extrude(top - FOOT).intersect(hull.form(0.5 * hull.WALL)) for side in (1.0, -1.0)]
-    return joined(skin, [root, *(one.cut(shells.railed()) for one in shelf)])
+    return joined(skin, [root, lined, *(one.cut(shells.railed()) for one in shelf)])
 
 
 def _plate(way):

@@ -10,7 +10,7 @@ a rotor's turn: a drive's speed is told by its motor, the picture's rotor by the
 """
 from machine.aircraft import compile as aircraft_compile, heliquad
 from terminal.views.helicopter import flight as hflight
-from terminal.views.heliquad.shaft import Shaft
+from terminal.views.heliquad import shaft, wreck
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import KIND, reset
 
@@ -24,14 +24,15 @@ NEEDS = (0.18, 0.08)
 def arm(rig, **kw):
     """A stand-in board armed (`quad.flight.arm`) under its rotor's load by the belt, on the heliquad's own motor."""
     rotor_m = kw.pop('rotor_m', heliquad.ROTOR)
-    kw.setdefault('speed_hz', qflight.GOVERNED_HZ)
-    return qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('heliquad'), **kw)
+    kw.setdefault('speed_hz', shaft.LOOP_HZ)
+    kw.setdefault('slews', shaft.SLEWS)
+    return hflight.geared(qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('heliquad'), **kw))
 
 
 def fresh():
-    """The heliquad flights' own before the first: its rotors on two shafts, a side's two on each."""
+    """The heliquad flights' own before the first: its rotors on two shafts, a side's two on each, and each breaking by itself where it strikes."""
     flight = hflight.fresh(heliquad, NEEDS)
-    flight['shaft'] = Shaft()
+    flight.update(shaft=shaft.Shaft(), whipped=wreck.whipped)
     return flight
 
 

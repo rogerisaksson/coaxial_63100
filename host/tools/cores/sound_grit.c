@@ -48,11 +48,12 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_HARD         2.2f
 #define SD_CRACKS       0.5f
 /* What breaks as it strikes, skin, blades and plastic, a burst of small cracks and their bits over the ground: how many a second at the most, how loud a
-   large one is, Pa at 1 m, how soon they are fewer by e, s; how many of the hits after it break something more, a share, and what of all there is to break
+   large one is, Pa at 1 m, how soon they are fewer by e, s; how much more of whipping heads it is when another one has struck; how many of the hits after it break something more, a share, and what of all there is to break
    each of those takes: a few, one by one, and then nothing is left; how loud the skin gives way under them, duller, Pa at 1 m. */
 #define SD_SHARDS     1800.0
 #define SD_SHARD_PA   14.0
 #define SD_SHATTERS_S 0.07
+#define SD_ANOTHER    0.5
 #define SD_ANEW       0.35
 #define SD_SPENT      0.25
 #define SD_SPLITS     45.0
@@ -215,15 +216,17 @@ static bool sd_whipped(sd_engine_t *e)
   return hits;
 }
 
-/** What of a wreck breaks over a stretch, put to so `many` knocks a second and how hard all are, `loud`: all at once as it strikes, less and less after. */
+/** What of a wreck breaks over a stretch, put to so `many` knocks a second and how hard all are, `loud`: all at once as a head of it strikes, less and less after,
+    and anew as the next one does. */
 static void sd_shattered(sd_engine_t *e, double *many, double *loud)
 {
   sd_field_t  *f = &e->field;
-  const bool   wreck = e->states[e->heard_row][SD_ABOUT + SD_B_WHIPS] > 0.0;
+  const double heads = e->states[e->heard_row][SD_ABOUT + SD_B_WHIPS];
   const double keeps = wbc_exp(-(double)SD_STRETCH / (SD_SHATTERS_S * e->air[SD_A_RATE]));
-  f->breaks = wreck ? (f->wreck ? (f->breaks * keeps) : 1.0) : 0.0;
-  f->unbroken = f->wreck ? f->unbroken : 1.0;
-  f->wreck = wreck;
+  const bool   anew = heads > (f->heads + SD_ANOTHER);
+  f->breaks = (heads > 0.0) ? (anew ? 1.0 : (f->breaks * keeps)) : 0.0;
+  f->unbroken = anew ? 1.0 : f->unbroken;
+  f->heads = heads;
   if (f->breaks > SD_NO_KNOCK)
   {
     uint32_t x = f->dice;

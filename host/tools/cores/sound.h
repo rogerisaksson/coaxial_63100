@@ -235,9 +235,9 @@ typedef struct
   float      grains;
   double     drags[SD_HUBS]; /* how hard each hub's blades lie on the ground, of the most a blade does, and which of them do */
   uint32_t   lies[SD_HUBS];
-  double     breaks;  /* how much of a wreck breaks now, a share, how much there is left to break, and whether it was one a stretch ago */
+  double     breaks;  /* how much of a wreck breaks now, a share, how much there is left to break, and how many heads whipped a stretch ago */
   double     unbroken;
-  bool       wreck;
+  double     heads;
   uint32_t   fell_in; /* the state a part's fall was last heard of, and each hub's beat then */
   double     beats[SD_HUBS];
   float      hiss[3]; /* how loud what slides on the ground is by now, its knocks a sample, its skin's pitch */

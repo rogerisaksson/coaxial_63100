@@ -112,8 +112,9 @@ def yaw_acc(aero, dynamics):
 
 
 def _missed(aero, targets):
-    """The miss of its attitude that all a craft's drive answers, rad: its own block's, else the crafts'."""
-    return next((block['excursion'] for block in aero.values() if isinstance(block, dict) and 'excursion' in block), math.radians(float(targets['excursion_deg'])))
+    """(the miss of its lean that a craft's whole tilt answers, its own block's or else the crafts'; the miss of its heading that a whole turn does, the crafts'), rad."""
+    common = math.radians(float(targets['excursion_deg']))
+    return next((block['excursion'] for block in aero.values() if isinstance(block, dict) and 'excursion' in block), common), common
 
 
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
@@ -122,7 +123,7 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
     zeta = max(float(targets['damping_ratio']), loops.lqr_zeta(design.ATT_LQR_VEL_W))
     mf, cf, ff = float(targets['motion_factor']), float(targets['cascade_factor']), float(targets['fall_factor'])
     delay_rad = math.radians(float(targets['delay_phase_deg']))
-    excursion = _missed(aero, targets)
+    excursion, turned = _missed(aero, targets)
     dead_s = DEAD_STEPS * gov['step_time'] + servo_hold(aero)
     slew = 'rotor slew' if 'rotors' in aero else 'servo slew'
 
@@ -148,7 +149,7 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
     card_turn = max((math.radians(abs(s.get('turn', 0.0))) for s in (stunts or {}).values()), default=orb_turn)
     yaw_turn = max(orb_turn, card_turn)
     yaw_moment, yaw_rate = drv['yaw']
-    yaw_auth = yaw_moment / body['inertia_yy'] / excursion
+    yaw_auth = yaw_moment / body['inertia_yy'] / turned
     # a rotor craft's yaw loop is a rate's, a winged one's a stiffness: what each is asked for, and what holds it down
     rotors = 'rotors' in aero
     if rotors:

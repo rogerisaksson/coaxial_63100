@@ -30,12 +30,12 @@ def _metres(row, size):
 
 
 def _knots(lines, scales):
-    """(the places of the lap of `lines` from its first gate on, m; each gate's knot among them; its knots' seconds), the frame
-    and its clock sized by `scales`."""
+    """(the places of the lap of `lines` from its first gate on, m; each gate's knot among them; the seconds from each knot to the
+    next), the frame and its clock sized by `scales`."""
     row = lines['lap']
     at, first = _metres(row, scales[0]), row['gates'][0]
-    n = len(at)
-    return at[first:] + at[:first], [(k - first) % n for k in row['gates']], scales[1] * row['pieces'][0][2] / n
+    n, each = len(at), [scales[1] * seconds / spans for _name, spans, seconds in row['pieces'] for _ in range(spans)]
+    return at[first:] + at[:first], [(k - first) % n for k in row['gates']], each[first:] + each[:first]
 
 
 def own():
@@ -46,11 +46,12 @@ def own():
 def kept_lap(lines, scales=(1.0, 1.0)):
     """The lap of a craft's kept `lines` as `course.laid` takes it: its places by its splines, and where along them it crosses
     each gate, the frame and its clock sized by `scales`."""
-    at, gates, step = _knots(lines, scales)
-    n = len(at)
-    table = planned.laid(at[-OVER:] + at + at[:OVER + 1], [k * step for k in range(n + 2 * OVER + 1)])['at']
-    by = step / planned.STEP_S
-    return [planned.on(table, (OVER + k / FINE) * by) for k in range(FINE * n)], [FINE * k for k in gates]
+    at, gates, each = _knots(lines, scales)
+    t = [0.0]
+    for seconds in each[-OVER:] + each + each[:OVER]:
+        t.append(t[-1] + seconds)
+    table = planned.laid(at[-OVER:] + at + at[:OVER + 1], t)['at']
+    return [planned.on(table, (t[OVER + k] + part * each[k] / FINE) / planned.STEP_S) for k in range(len(at)) for part in range(FINE)], [FINE * k for k in gates]
 
 
 def crossed(at, laps):
@@ -70,27 +71,31 @@ def crossed(at, laps):
 class Strung(NamedTuple):
 
     """A flight of some laps end to end: its places, m, at their seconds; when its first lap is joined and its last is left; a
-    lap's seconds."""
+    lap's seconds; and the line and the node of that each place is."""
 
     at: list
     t: list
     joins: float
     leaves: float
     round: float
+    nodes: list
 
 
 def strung(lines, laps, scales=(1.0, 1.0)):
     """The flight of `laps` of the kept `lines`: off the pad, round the lap, out onto the stand (`Strung`)."""
-    at, _gates, step = _knots(lines, scales)
+    at, _gates, each = _knots(lines, scales)
     n, row = len(at), lines['lap']
     first = row['gates'][0]
     t, out_t = ([scales[1] * q for q in planned.times(lines[name]['pieces'])] for name in ('off', 'out'))
     points, joins, left = _metres(lines['off'], scales[0]), t[-1], laps * n - (first - row['leave']) % n
+    nodes, ends = [('off', k) for k in range(len(points))], _metres(lines['out'], scales[0])
     for k in range((row['join'] - first) % n + 1, left + 1):
         points.append(at[k % n])
-        t.append(t[-1] + step)
+        nodes.append(('lap', k % n))
+        t.append(t[-1] + each[(k - 1) % n])
     leaves = t[-1]
-    return Strung(points + _metres(lines['out'], scales[0])[1:], t + [leaves + q for q in out_t[1:]], joins, leaves, n * step)
+    return Strung(points + ends[1:], t + [leaves + q for q in out_t[1:]], joins, leaves,
+                  sum(spans * (scales[1] * seconds / spans) for _name, spans, seconds in row['pieces']), nodes + [('out', k) for k in range(1, len(ends))])
 
 
 @functools.lru_cache(maxsize=4)

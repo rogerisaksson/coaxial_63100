@@ -22,10 +22,10 @@ from tools.render import heliquad_belt
 from tools.render.heliquad_parts import ROD_R
 from tools.render.sketched import across, facing, on
 
-#: A rotor's shaft's radius and its bore's, a 700 helicopter's own main shaft: in a roll of 25 rad/s two blades swing its disc's gyro moment up to 102 N m, 680 MPa
-#: (`tools.render.heliquad_frame`). The two bearings, 12 x 24 x 6, then take 2.1 kN each for moments, 1.4 times what one bears at rest for good: their seat's radius and height;
-#: the foot's end and the tower's top along the shaft, as far apart as the head lets them.
-SHAFT, BEARING, TOWER = (6.0, 3.5), (12.0, 6.0), (-28.0, 27.0)
+#: A rotor's shaft's radius and its bore's: as its blades bend, their disc turns its hub by up to 45 N m, twice that and none twice a turn, and stands 6 cm over the tower's bearing. A 12 mm
+#: one gave 5 mm at a tip under it, 15 (11) mm gives 2.5. The two bearings, 15 x 28 x 7 (61902): their seat's radius and height; the foot's end and the tower's top along the shaft, as far apart
+#: as the pitch's slider lets them.
+SHAFT, BEARING, TOWER = (7.5, 5.5), (14.0, 7.0), (-28.0, 36.0)
 #: The housing: half its height round the pulley, its shells' thickness, what it leaves over the belt's back; its socket on the tube
 #: from where to where, its wall there; where the tube ends; where the housing is flat again past it.
 HIGH, SHELL, GUARD, SOCKET, WALL, TUBE_END, FLAT = 10.1, 2.8, 0.9, (-83.0, -40.4), 3.4, form.ARM[1] - form.HUB_X, -28.0
@@ -37,7 +37,7 @@ WHEEL = form.pulley(form.TEETH[1]) + heliquad_belt.BACK + GUARD + SHELL
 ROUND, POINT = ((0.0, 0.0, WHEEL), (*PIVOT, 12.0), (-90.0, 6.0, 7.0)), math.sqrt(2.0) * WHEEL
 #: The lever's pivot along the boom and over it, the lever's thickness, how high the pitch's rod lies over the boom's middle; the
 #: webs' thickness beside it and the air between.
-LEVER, THICK, ROD_Y, WEB, AIR = (-26.0, 40.0), 5.0, 15.0, 2.75, 0.35
+LEVER, THICK, ROD_Y, WEB, AIR = (-26.0, 50.0), 5.0, 15.0, 2.75, 0.35
 #: The clamp under the socket: how wide it is slit, how thick an ear is and how far down it goes, where along the boom its two screws
 #: draw it, M5s; at 3.5 kN each they hold twice what a disc's gyro moment turns the housing on the tube with. A screw is countersunk,
 #: its head's radius told and what its seat has round it, and goes into a brass insert set in hot: the insert's hole's radius, how long it is; how deep one that is
@@ -46,6 +46,8 @@ SLIT, EAR, DRAWN, INSERT, SUNK = 2.0, (12.0, 13.0), (-75.0, -57.5), {5: (3.4, 9.
 HEAD, EASE = {5: 5.0, 4: 4.0, 3: 3.0, 2.5: 2.35}, 0.1
 #: ... the thread of those two, and how far over an ear's lower end their line is.
 TIGHT, HELD = 5, 6.6
+#: What stands round the tower's bearing's seat and round the foot's, and how much broader both begin on the housing, mm.
+ROUNDED = (4.4, 2.8, 2.1)
 #: The arm's lock's boss on the cowl's face: its radius and how high it stands.
 BOSS = (6.2, 6.8)
 #: The screws that hold the lid, (x, z): at the point, between the strands, in the two corners by the wheel; the posts' radius.
@@ -193,7 +195,8 @@ def _whole():
     r = form.BOOM_R + WALL
     whole = _drop(-HIGH, HIGH).edges('>Y').fillet(5.0).edges('<Y').fillet(1.6)
     whole = whole.union(across(near).circle(r).extrude(far - near)).union(_fairing(r, 36.0, HIGH - 0.4)).union(_ears(r))
-    whole = whole.union(_stood(HIGH - 1.0, top, 18.5, 16.4, 19.0)).union(_stood(1.0 - HIGH, foot, 18.5, 14.8))
+    tower, under, broad = (BEARING[0] + ROUNDED[0], BEARING[0] + ROUNDED[1], BEARING[0] + ROUNDED[0] + ROUNDED[2])
+    whole = whole.union(_stood(HIGH - 1.0, top, broad, tower, 19.0)).union(_stood(1.0 - HIGH, foot, broad, under))
     whole = whole.union(across(far).center(ROD_Y - 1.0, 0.0).circle(6.0).extrude(FLAT - far + 6.0)).union(_boss(*PIVOT))
     root = x - 3.0 - (y + 3.0 - HIGH + 3.0)                                 # as steep as a print may hang out
     for z in (-0.5 * THICK - AIR - WEB, 0.5 * THICK + AIR):                # a fin of two webs, the lever's pivot in its top
@@ -234,8 +237,8 @@ def cowl():
     cuts = [under, across(near - 40.0).rect(200.0, 200.0).extrude(40.0), across(near - 5.0).circle(form.BOOM_R).extrude(TUBE_END - near + 5.0),
             cq.Workplane(obj=cq.Solid.makeCone(form.BOOM_R, form.BOOM_R - 1.5, 1.6, cq.Vector(TUBE_END, 0.0, 0.0), cq.Vector(1.0, 0.0, 0.0))),
             _seat(-2.0, top + 1.0, SHAFT[0] + 0.3), _seat(top - BEARING[1], top + 1.0, BEARING[0]),
-            across(near - 5.0).center(ROD_Y, 0.0).circle(ROD_R + 1.4).extrude(x - near + 14.0), facing(-20.0).center(x, y).circle(1.5).extrude(40.0),
-            facing(-gap).polyline([(x - 11.0, HIGH + 0.6), (x + 11.0, HIGH + 0.6), (x + 11.0, 20.6), (x + 8.6, 21.4), (x + 6.0, 32.0), (x - 6.0, 32.0), (x - 11.0, 22.0)]).close().extrude(2.0 * gap),
+            across(near - 5.0).center(ROD_Y + 0.5, 0.0).circle(ROD_R + 1.9).extrude(x - near + 14.0), facing(-20.0).center(x, y).circle(1.5).extrude(40.0),
+            facing(-gap).polyline([(x - 14.2, HIGH + 0.6), (x + 11.0, HIGH + 0.6), (x + 11.0, 20.6), (x + 8.6, 21.4), (x + 6.0, 32.0), (x - 6.0, 32.0), (x - 14.2, 21.5)]).close().extrude(2.0 * gap),
             on(0.0).center(px, -pz).circle(INSERT[4][0]).extrude(HIGH + BOSS[1] - 1.4), on(0.0).center(PEG[0], -PEG[1]).circle(1.55).extrude(HIGH - 0.8),
             *(on(0.0).center(-back, s * high).circle(1.55).extrude(HIGH - 0.8) for s in (-1.0, 1.0)),
             *(on(-2.0 * HIGH).center(a, -b).circle(INSERT[3][0]).extrude(HIGH + SHELL + INSERT[3][1] + 0.4) for a, b in SCREWS),
