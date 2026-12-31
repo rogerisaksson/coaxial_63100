@@ -11,13 +11,16 @@ import time
 
 @contextlib.contextmanager
 def own_folder(top):
-    """The builds of a check of the builder in `top`, its own: no library of the tree's, none a run counts as compiled."""
+    """The builds of a check of the builder in `top`, its own: no library of the tree's, none a run counts as compiled, and
+    what one warned no host core's warning."""
     from tools.cores import build
-    was, build.OUT = build.OUT, top
+    (was, build.OUT), warned = (build.OUT, top), dict(build.WARNED)
     try:
         yield
     finally:
         build.OUT = was
+        build.WARNED.clear()
+        build.WARNED.update(warned)
 
 
 #: How long a build stands still with every slot of the compilers' gate taken, s, and the most it then takes.

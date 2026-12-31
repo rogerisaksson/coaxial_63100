@@ -1,4 +1,5 @@
 """What of a C source makes its library another: its code, no comment, no line, no tree (test_setup)."""
+import importlib
 import os
 import tempfile
 import time
@@ -58,6 +59,22 @@ def test_a_part_s_c_tells_no_line(report):
     stood = {emit._stood(place) for place in ('/home/runner/work/tree/host/machine/libm.py:40',      # pyright: ignore[reportPrivateUsage]
                                               'D:\\a\\tree\\host\\machine\\libm.py:41', 'C:\\trees\\other\\host\\machine\\libm.py:7')}
     report.check('one note for a file in every tree, at every line', stood == {'machine/libm.py'}, stood)
+
+
+def test_every_host_core_is_built_with_no_warning(report):
+    """Each host core setup lays (`environment.CORES`), built now or found built: none its compiler warned of. Setup takes no
+    other, and no gate asked: a sum of the boards' library, its loop laid flat, was warned of 44 times, every suite green
+    and setup red on all seven systems a day long."""
+    from tools.cores import build
+    from tools.dev import environment
+    if build.find_cc() is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    for core in environment.CORES:
+        importlib.import_module('tools.cores.' + core).ensure()
+    warned = {name: (len(said), said[0]) for name, said in build.WARNED.items() if said}
+    report.check('the host cores built, %d libraries, none with a warning' % len(build.WARNED),
+                 'native_board' in build.WARNED and not warned, warned)
 
 
 def test_a_library_is_told_by_what_it_reads(report):
