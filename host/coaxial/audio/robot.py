@@ -8,8 +8,8 @@ import functools
 import math
 from typing import Any, NamedTuple
 
-from coaxial.audio import acoustics
-from coaxial.audio.laws import C, LAWS, RHO, SLOW, air
+from coaxial.audio import acoustics, trains
+from coaxial.audio.laws import C, LAWS, RHO, SLOW, SOFT, air
 from coaxial.graphics import cloth_weight, sneaker
 from machine.body import build, drives, figure, mechatronics
 from machine.senses import edge
@@ -18,10 +18,11 @@ from tools.cores import sound
 
 #: The robot's joints that have a drive, in its joints' order: its engine's hubs.
 DRIVEN = tuple(joint for joint in figure.JOINTS if not drives.passive(joint))
-#: The motors as made: a stator's slots, a rotor's pole pairs (T-Motor: U8 36N42P, MN6007 24N28P).
-WOUND, MEASURED = {'U8': (36, 21), 'MN6007': (24, 14)}, 'outrunner_8015_21p'
-#: What of a motor's sound gets out of its drive's housing, a share of its pressure.
-HOUSED = 0.5
+#: The motors as made: a stator's slots, a rotor's pole pairs (T-Motor: 36N42P on their 80 mm stators, 24N28P on the smaller; the bought modules' alike, GIM8115, GIM8108 and GIM4310).
+WOUND = {**dict.fromkeys(('U8', 'U8_LITE', 'U10', 'U12', 'R80', 'RO80', 'LA8308', 'G8115', 'G8108'), (36, 21)), **dict.fromkeys(('MN6007', 'R60', 'G4310'), (24, 14))}
+MEASURED = 'outrunner_8015_21p'
+#: A bought module's planets: a stage's ring's teeth and how many go round in it, assumed.
+RING, PLANETS = 60, 3
 #: How much louder its gear is than a housed one with teeth, dB: a strain wave's teeth 65 dB, rollers on smooth rings under 50 (IMSystems).
 ROLLS_DB = -8.0
 #: How fast the air goes through the cloth over a joint, m/s, under so many Pa.
@@ -45,8 +46,8 @@ TIMBER, GLASS, BEDDING, HOME_M2, DULL_HZ = 0.10, 0.05, 0.6, 12.0, 8000.0
 ASIDE, MIC_M = 0.5, 1.2
 #: The floor's own image of what sounds over it: what it gives back, a share, and its pole, Hz: varnished boards.
 FLOOR, FLOOR_HZ = 0.9, 9000.0
-#: Under this many rad/s of its motor a joint's tones go with its turning.
-SLOW_RAD_S = 3.0
+#: Under this many rad/s of its motor a joint's tones go with its turning, and under the next its cogs are the softer; how fast a joint goes at its work, rad/s: a knee's as the robot walks.
+SLOW_RAD_S, SOFT_RAD_S, WORKS_RAD_S = 3.0, 10.0, 3.0
 #: What rubs, m/s, how loud, Pa at 1 m of a metre a second to a power, and its hump, Hz: jeans, sleeves, what it lies on; assumed.
 CLOTH_BY, JEANS_PA, TEE_PA, SHEETS_PA, CLOTH_HZ = 2.0, 1.0e-3, 0.6e-3, 3.0e-3, 4000.0
 #: A sole's own hiss on the boards, its gum and the air pressed out from under it. Laid after forty recorded clips of steps, most of them in hard shoes, 10 dB more an octave higher, the robot clattered.
@@ -145,12 +146,25 @@ def _stands():
     return {joint: placed[joint if joint in placed else last[joint]][0] for joint in DRIVEN}
 
 
+@functools.cache
+def drive(joint):
+    """A driven `joint`'s kind (`trains.Drive`), its motor's turns its hub's: a motor and its box in one housing, clamped in printed pockets."""
+    of, box = motor(joint), float(drives.box(joint)['ratio'])
+    name, _size = drives.of(joint)
+    own = WORKS_RAD_S * box
+    watt = float(mechatronics.library()['motors'][name]['peak_nm']) * own
+    stages = int(drives.box(joint).get('stages', 0))                                   # planets; a wave generator's rollers have none
+    slower = box ** (1.0 / stages) if stages else 1.0
+    wheels = tuple(trains.ringed(RING, slower ** -(k + 1.0), slower ** -float(k), PLANETS, trains.QUICKER ** k) for k in range(stages)) or (trains.geared(box, 1.0),)
+    return trains.Drive(of.pairs, of.slots, 1.0, own, sum(weighs().values()) / len(DRIVEN), watt, 'clamped', wheels, ((1.0, trains.MOTOR_BALLS),), smooth=not stages)
+
+
 def _hub(joint):
     """A driven `joint` as the engine has it."""
     none = (0.0,) * sound.STRIPS
-    drive, box = motor(joint), drives.box(joint)
     return sound.Hub(0, _stands()[joint], figure.IDENT, 0.5 * drives.FRAMES[drives.of(joint)[0]][0], none, none, none, none,
-                     orders=(float(acoustics.MOTOR_ORDERS[0][0] * drive.pairs), float(box['ratio'])), runout=acoustics.RUNOUT)
+                     orders=(float(acoustics.MOTOR_ORDERS[0][0] * motor(joint).pairs), float(drives.box(joint)['ratio'])), runout=acoustics.RUNOUT,
+                     train=trains.of(drive(joint)))
 
 
 @functools.cache
@@ -163,12 +177,12 @@ def worn(joint):
 
 def _law(joint):
     """What the score makes a `joint`'s sound by (sound_score.h's SD_LAW): nothing of a rotor's."""
-    drive = motor(joint)
-    alike = math.sqrt(drive.many)                                                       # two of a pair are heard beside each other
-    whine = HOUSED * alike * acoustics.force_wave_pa(drive.slots, drive.pairs, drive.can_m2, 1.0, 0.0)
+    of = motor(joint)
+    alike = math.sqrt(of.many)                                                          # two of a pair are heard beside each other
+    whine = alike * acoustics.force_wave_pa(of.slots, of.pairs, of.can_m2, 1.0, 0.0)
     rolls = 10.0 ** (ROLLS_DB / acoustics.TENFOLD_DB) * acoustics.gear_pa(1e3)[0]
-    return (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, whine, acoustics.ARMATURE * drive.flux, drive.pairs, 1.0, rolls, *worn(joint),
-            *acoustics.NO_FILM, 0.0, 1.0, 0.0, 1.0, 0.0)         # its board's law makes its cogging good
+    return (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, whine, acoustics.ARMATURE * of.flux, of.pairs, 1.0, rolls, *worn(joint),
+            *acoustics.NO_FILM, 0.0, 1.0, 0.0, 1.0, alike * trains.runs(drive(joint)))         # its board's law makes its cogging good
 
 
 @functools.cache
@@ -231,7 +245,7 @@ class Voice:
         """What the score makes a state's sound by (`tools.cores.sound.Score`)."""
         rubs = ((JEANS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (TEE_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0), (SHEETS_PA, CLOTH_BY, CLOTH_HZ, 0.0, 0.0),
                 (0.0, 1.0, TREAD_HZ, 0.0, 0.0))
-        slow = tuple(SLOW_RAD_S if k == SLOW else v for k, v in enumerate(LAWS))
+        slow = tuple({SLOW: SLOW_RAD_S, SOFT: SOFT_RAD_S}.get(k, v) for k, v in enumerate(LAWS))
         return slow, [v for joint in DRIVEN for v in _law(joint)], [v for rub in rubs for v in (*rub, 0.0)]
 
     def told(self, raw_):

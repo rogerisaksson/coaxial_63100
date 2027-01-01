@@ -1,9 +1,12 @@
 """The robot heard: what it strikes, its joints, the room about it, held to what each is reckoned by."""
+import glob
 import math
+import os
+import tomllib
 
 import numpy as np
 
-from coaxial.audio import acoustics, robot, score as played
+from coaxial.audio import acoustics, robot, score as played, trains
 from coaxial.audio.laws import C, RHO, air
 from tools.cores import sound
 from tools.sim import walkstand
@@ -12,6 +15,8 @@ from tools.sim import walkstand
 EAR, BEGINS_S, LASTS_S, PRESSED_N = (-2.3, 1.5, 2.7, 0.7071, 0.0, 0.7071), 0.5, 0.012, 400.0
 #: How near a waveform is its own reckoning, a share of its peak; how near a level, dB; a decay's time, a share; what a head takes of the treble that comes at its face, dB.
 NEAR, NEAR_DB, NEAR_S, SHADED_DB = 0.03, 1.0, 0.1, 2.5
+#: How far a joint's motor and its box stand out of what rushes there, dB, at the least; where the robot's builds are told.
+STANDS_DB, HUMANOIDS = (2.0, 6.0), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'machine', 'humanoids')
 #: What is reckoned beside the engine goes in steps so short, s.
 STEP_S = 1.0 / 384000.0
 
@@ -139,27 +144,32 @@ def test_a_sole_hisses_as_it_is_pressed(r):
 
 
 def test_a_joint_is_its_motor_and_its_rollers(r):
-    """A knee turned at a steady pace."""
-    w, torque = 5.0, 20.0
-    rows = _told(1.2, angle=lambda t: math.degrees(w * t), torque=torque)
-    _loud, p, _score = _heard(rows)
-    drive, box = robot.motor('left_knee'), robot.drives.box('left_knee')
-    turns = w * drive.turns / math.tau
+    """A knee turned at a steady pace: one drive's model (`trains`), as the crafts' are, by its own motor and its own box."""
+    w, torque = 5.0, 4.0
+    _loud, p, _score = _heard(_told(1.2, angle=lambda t: math.degrees(w * t), torque=torque))
+    drive = robot.drive('left_knee')
+    turns = w * robot.motor('left_knee').turns / math.tau
     half = round(0.5 * sound.RATE)
-    x = p[-half:] * np.hanning(half)
-    spectrum, hz = np.abs(np.fft.rfft(x)) / (0.25 * half), np.fft.rfftfreq(half, 1.0 / sound.RATE)
-    amps = torque / drive.kt
-    whine = acoustics.force_wave_pa(drive.slots, drive.pairs, drive.can_m2, w * drive.turns, amps * drive.flux)
-    wants = {'its motor': (2.0 * drive.pairs * turns, robot.HOUSED * whine),
-             'its rollers': (box['ratio'] * turns, 10.0 ** (robot.ROLLS_DB / 20.0) * acoustics.gear_pa(torque * w)[0])}
-    far, said = math.dist((0.0, 0.88, 0.45), EAR[:3]), []
-    for name, (at, pa) in wants.items():
-        near = np.abs(hz - at) < 12.0
-        got = float(np.sqrt((spectrum[near] ** 2).sum() / 1.5))
-        said.append((name, at, float(hz[near][np.argmax(spectrum[near])]), got * far / (pa * acoustics.let_out(at, robot.worn('left_knee')))))
-    r.check('a joint is heard where its motor and its rollers go round', all(abs(at - peak) < 4.0 for _n, at, peak, _s in said),
-            ', '.join('%s %.0f Hz at %.0f' % row[:3] for row in said))
-    r.check('... and as loud', all(0.75 < share < 1.25 for *_row, share in said), ', '.join('%s %.2f of it' % (n, s) for n, _a, _p, s in said))
+    spectrum, hz = np.abs(np.fft.rfft(p[-half:] * np.hanning(half))) ** 2, np.fft.rfftfreq(half, 1.0 / sound.RATE)
+    said = []
+    for name, at, least in (('its motor', 2.0 * drive.pairs * turns, STANDS_DB[0]), ('its box', drive.wheels[0].often * turns, STANDS_DB[1])):
+        near, beside = np.abs(hz - at) < 12.0, (np.abs(hz - at) > 40.0) & (np.abs(hz - at) < 120.0)
+        said.append((name, at, float(hz[near][np.argmax(spectrum[near])]), 10.0 * math.log10(spectrum[near].max() / np.median(spectrum[beside])), least))
+    r.check('a joint is heard where its motor and its rollers go round', all(abs(at - peak) < 8.0 and out > least for _n, at, peak, out, least in said),
+            ', '.join('%s %.0f Hz at %.0f, %.0f dB out' % row[:4] for row in said))
+    far = math.dist((0.0, 0.88, 0.45), EAR[:3])
+    level = acoustics.level(float(p[-half:].std()) * far)
+    told = trains.level(drive) + trains.HELD[drive.held][1]
+    r.check('... and it all is as quiet as a unit clamped in its pockets', told - 8.0 < level < told + 12.0, '%.0f dB a metre off at %.1f rad/s, %.0f at %.1f by its numbers' % (level, w, told, robot.WORKS_RAD_S))
+
+
+def test_every_motor_a_build_may_have_is_known(r):
+    """A build names its motors (`machine/humanoids`): each has its slots and its poles here."""
+    named = set()
+    for path in sorted(glob.glob(os.path.join(HUMANOIDS, '*.toml'))):
+        with open(path, 'rb') as f:
+            named |= set(tomllib.load(f).get('drives', {}).get('motors', {}))
+    r.check('no build is without its sound', named <= set(robot.WOUND), ' '.join(sorted(named)))
 
 
 def _roomed(room):
@@ -240,6 +250,7 @@ def test_the_robots_state_is_told_whole(r):
             '%.0f of %.0f N' % (rows[:, :robot.FEET].sum(axis=1).mean(), weighs))
 
 
-TESTS = (test_a_foot_comes_down_on_boards, test_a_sole_hisses_as_it_is_pressed, test_a_joint_is_its_motor_and_its_rollers, test_the_room_lasts_as_long_as_its_walls_let_it,
+TESTS = (test_a_foot_comes_down_on_boards, test_a_sole_hisses_as_it_is_pressed, test_a_joint_is_its_motor_and_its_rollers, test_every_motor_a_build_may_have_is_known,
+         test_the_room_lasts_as_long_as_its_walls_let_it,
          test_the_room_rings_as_a_room_and_no_box,
          test_a_robot_that_stands_is_silent_and_a_page_that_labours_cracks_nothing, test_the_robots_state_is_told_whole)

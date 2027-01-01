@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 import sound_field_kit as field
-from coaxial.audio import acoustics, fields, loads, trains, voiced
+from coaxial.audio import acoustics, fields, loads, robot, trains, voiced
 from tools.cores import sound, sound_worn
 from tools.sim import soundbench as bench
 
@@ -26,13 +26,15 @@ COGS, CRAWLS = 60, (37.0, 13.0)
 ROUND = (0.90, 0.94, 0.98, 1.02, 1.06, 1.10)
 #: As it idles it lay so far under its own full speed, dB; those speeds of ours, turns a second, with their amps.
 IDLES_DB, IDLES, FLIES = 32.0, (14.0, 0.2), (413.0, 22.0)
+#: How far under a drive at its work what lies on its frame chatters, dB: a little.
+CHATTER_DB = (-28.0, -8.0)
 
 
 def _drive(tones, rad_s=HEAD_RAD_S, *, framed=False, seconds=2.4):
     """The pressure of the 700's drive alone at 1 m, its `tones` told; its frame's beats or none."""
     hub = voiced.voice('heli700').hubs[0]
-    _plain, beats = hub.train.rings
-    train = hub.train if framed else hub.train._replace(rings=(1.0, tuple((hz, damps, 0.0) for hz, damps, _loud in beats)))
+    frame = hub.train.frame
+    train = hub.train if framed else hub.train._replace(frame=frame._replace(plain=1.0, beats=tuple((hz, damps, 0.0) for hz, damps, _loud in frame.beats), chats=0.0))
     none = (0.0,) * sound.STRIPS
     alone = bench.motor()[1]._replace(orders=hub.orders, train=train, thrust=none, torque=none, volumes=none)
     rig = bench.Rig([alone], bursts=0.0)
@@ -132,13 +134,49 @@ def _rising(voice):
     return [0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, *bench.STILL, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, *drives, *bench.ALONE]
 
 
-def test_a_train_is_laid_whole(r):
-    """Every craft's lines lie within the places there are, and its table has each sound and beat."""
-    for kind in voiced.KINDS:
-        train = voiced.voice(kind).hubs[0].train
-        most = max(round(often * train.turns[into // 2]) for into, often, _loud, _first in train.lines)
-        r.check("the %s's drive is laid in %d turns" % (kind, train.turns[0]), 4 * most <= sound_worn.WORN and len(train.rush[0]) == sound_worn.WEARS, '%d lines, %d cycles at the most' % (len(train.lines), most))
+def test_one_model_has_every_machine(r):
+    """Each craft's and each of the robot's drives is its own numbers (`trains.Drive`) in one builder; its lines lie within the places there are."""
+    told = {kind: voiced.voice(kind).hubs for kind in voiced.KINDS}
+    told['robot'] = robot.Voice().hubs
+    for kind, hubs in told.items():
+        kinds = list(dict.fromkeys(hub.train for hub in hubs if hub.train is not None))
+        most = max(round(often * train.turns[into // 2]) for train in kinds for into, often, _loud, _first in train.lines)
+        room = sound.ROBOT if kind == 'robot' else sound.CRAFT
+        r.check("the %s's drives are laid whole" % kind, 4 * most <= sound_worn.WORN and len(kinds) <= room.trains, '%d of %d kinds, %d cycles at the most' % (len(kinds), room.trains, most))
+
+
+def test_what_is_lighter_rings_higher_and_what_is_printed_less(r):
+    """A frame by its weight and by what it is of."""
+    seven, light, printed = (trains.framed(kg, held, LOUD) for kg, held in ((trains.KG, 'plates'), (trains.KG / 8.0, 'plates'), (trains.KG, 'printed')))
+    r.check('an eighth of the weight rings an octave higher', all(abs(b[0] / a[0] - 2.0) < 1e-9 for a, b in zip(seven.beats, light.beats)), '%.0f and %.0f Hz' % (seven.beats[1][0], light.beats[1][0]))
+    gave = [acoustics.level(math.sqrt(sum(trains.shaken(40.0 * k, frame) for k in range(15, 250)))) for frame in (seven, printed)]
+    r.check('printed composite gives less of a drive than plates', 3.0 < gave[0] - gave[1] < 12.0, '%.1f dB less' % (gave[0] - gave[1]))
+
+
+def _chattered(loud, seed=1):
+    """(what a 700's rush `loud` is heard as, its frame's covers chattering, less the same with none; that rush), Pa."""
+    hub, none = voiced.voice('heli700').hubs[0], (0.0,) * sound.STRIPS
+    got = []
+    for chats in (trains.CHATS, 0.0):
+        train = hub.train._replace(frame=hub.train.frame._replace(chats=chats))
+        alone = bench.motor()[1]._replace(orders=hub.orders, train=train, thrust=none, torque=none, volumes=none)
+        rig = bench.Rig([alone], bursts=0.0, seed=seed)
+        got.append(rig.recorded(lambda _t: bench.Told([sound.Load(HEAD_RAD_S, 0.0, 0.0, tones=(0.0, 0.0, 0.0, 0.0, 0.0, loud))]), 4.0)[round(0.4 * sound.RATE):])
+    return got[0] - got[1], got[1]
+
+
+def test_what_lies_on_a_frame_chatters_a_little(r):
+    """Covers on a frame, gimbals, leads: none as it goes softly, a little as it goes at its work, now this beat and now that."""
+    work = math.sqrt(2.0) * acoustics.pa(trains.RUNS_DB)
+    (faint, soft), (chats, whole), (others, _whole) = _chattered(0.1 * work), _chattered(work), _chattered(work, seed=7)
+    under = acoustics.level(float(chats.std())) - acoustics.level(float(whole.std()))
+    r.check('a frame that hardly shakes has nothing chatter', float(faint.std()) < 1e-3 * float(soft.std()), '%.1e of it' % (faint.std() / soft.std()))
+    r.check('... and at its work a little does', CHATTER_DB[0] < under < CHATTER_DB[1], '%.0f dB under the rest' % under)
+    parts = np.array([part.std() for part in np.array_split(chats, 24)])
+    r.check('... now more, now less, no two starts alike', float(parts.std() / parts.mean()) > 0.25 and abs(float(np.corrcoef(chats, others)[0, 1])) < 0.9,
+            'strays %.2f, %.2f alike' % (parts.std() / parts.mean(), np.corrcoef(chats, others)[0, 1]))
 
 
 TESTS = [test_a_drives_teeth_are_its_own, test_what_rushes_keeps_its_colour, test_a_700s_rush_is_a_filmed_ones, test_a_700s_motor_stands_out_as_a_filmed_ones,
-         test_a_bell_pings_as_its_cogs_come_by, test_a_start_begins_softly, test_a_gear_carries_what_its_motor_gives, test_a_train_is_laid_whole]
+         test_a_bell_pings_as_its_cogs_come_by, test_a_start_begins_softly, test_a_gear_carries_what_its_motor_gives, test_one_model_has_every_machine,
+         test_what_is_lighter_rings_higher_and_what_is_printed_less, test_what_lies_on_a_frame_chatters_a_little]

@@ -194,31 +194,45 @@ typedef struct
   float    blows[SD_STRETCH][SD_KNOCKS];
 } sd_loose_t;
 
-/** A drive's turns (sound_worn.c). */
+/** A kind of drive's turns (sound_worn.c). */
 typedef struct
 {
   float  laid[SD_WORN + 1U][SD_WEARS];
-  float  heard[SD_WEARS][SD_STRETCH];            /* a hub's stretch of it */
-  float  rough[SD_WEARS];                        /* how much of each rushes, whatever it turns by: a share */
-  float  driven[SD_X_ALL][SD_WAYS][SD_STRETCH];  /* what shakes its frame, Pa: the gears', the motors', what rushes */
-  float  over;                                   /* that one's first pole's share a sample, and what all three keep */
-  float  eased[SD_WAYS][3];
-  double under;                                  /* ... and what it is heard under, Hz, as its hub turns so fast, rad/s */
-  double own;
-  double turns_at[SD_WAYS];
-  double strays;                                 /* how far what is thrown a stretch has its turns stray, and a pole's share of it */
+  float  rough[SD_WEARS]; /* how much of each rushes, whatever it turns by: a share */
+  double turns[2];        /* its hub's till its own two sounds come round, and its motor's */
+  double own;             /* how fast its hub goes as its rush is heard as it is told, rad/s */
+  double strays;          /* how far what is thrown a stretch has its turns stray, and a pole's share of it */
   double comes;
-  double held[SD_HUBS][2];
-  double strayed[SD_HUBS][2];                    /* ... and that at this stretch's two ends, a turn of its hub */
-  float  bell[3];                                /* the motors' bells' beat, as the frame's are, and what that keeps */
-  float  belled[SD_WAYS][2];
-  float  turn[SD_RINGING];            /* a beat of that one's: its turn a sample, its half's tangent, one over its whole, how loud */
-  float  part[SD_RINGING];
-  float  loud[SD_RINGING];
-  float  held1[SD_WAYS][SD_RINGING];
-  float  held2[SD_WAYS][SD_RINGING];
-  float  plain; /* what is heard beside them, a share */
-  double turns[2]; /* its hub's till its own two sounds come round, and its motor's; none where no drive is */
+} sd_train_t;
+
+/** ... a machine's, and the frame they shake. */
+typedef struct
+{
+  sd_train_t trains[SD_TRAINS];
+  uint32_t   of[SD_HUBS];                            /* which a hub turns by: SD_TRAINS, none */
+  bool       there;
+  float      heard[SD_WEARS][SD_STRETCH];            /* a hub's stretch of it */
+  float      driven[SD_X_ALL][SD_WAYS][SD_STRETCH];  /* what shakes their frame, Pa: the gears', the motors', what rushes */
+  double     held[SD_HUBS][2];                       /* how far each hub's turns stray, two poles, and that at this stretch's two ends, a turn of it */
+  double     strayed[SD_HUBS][2];
+  double     brisk[SD_WAYS];                         /* how fast the fastest goes of its own speed, and one over how far that is */
+  float      near[SD_WAYS];
+  float      over;                                   /* what rushes is heard over, a pole's share a sample, and under, Hz; what its poles keep */
+  double     under;
+  float      eased[SD_WAYS][3];
+  float      bell[3];                                /* the motors' bells' beat, as the frame's are, and what that keeps */
+  float      belled[SD_WAYS][2];
+  float      turn[SD_RINGING];                       /* a beat of the frame's: its turn a sample, its half's tangent, one over its whole, how loud */
+  float      part[SD_RINGING];
+  float      loud[SD_RINGING];
+  float      held1[SD_WAYS][SD_RINGING];
+  float      held2[SD_WAYS][SD_RINGING];
+  float      plain;                                  /* what is heard beside them, a share */
+  float      holds[SD_RINGING];                      /* how far each swings before what lies on it there chatters, Pa a metre off ... */
+  float      lets[SD_RINGING];                       /* ... by how well that is held just now, a share, and where that goes */
+  float      goes[SD_RINGING];
+  uint32_t   seed;
+  float      chats;                                  /* how loud that is, a share of how far it is past that */
 } sd_worn_t;
 
 /** The field a craft flies over (sound_field.c): as it is laid, `which` one. */
@@ -406,7 +420,8 @@ void sd_hissed(sd_engine_t *e);
 void sd_behind(sd_engine_t *e, const float *restrict far);
 void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out);
 /* sound_worn.c */
-void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rush, const double *rings);
+void sd_wears(sd_engine_t *e, uint32_t kind, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rush);
+void sd_framed(sd_engine_t *e, const uint32_t *of, const double *frame);
 void sd_rushes(sd_engine_t *e, uint32_t way, uint32_t hub, double omega, float from, float to);
 void sd_strayed(sd_engine_t *e);
 void sd_worn(sd_engine_t *e, uint32_t hub, double omega, double whole);

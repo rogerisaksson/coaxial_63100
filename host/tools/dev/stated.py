@@ -110,8 +110,8 @@ CEILING = {
     # its mass and its momentary torque with them, stated where the wave boxes' are derived; 31: each's output's
     # own bearing's two loads, as its maker states them - what no solver derives of a bought unit; 35: each's
     # nose, what stands proud of its body's face at its output's end - its diameter, its length; 41: the screws
-    # each's body is hung by - how many, their circle, their thread
-    'machine/library/gearboxes.toml': 41,
+    # each's body is hung by - how many, their circle, their thread; 43: how many stages of planets each has
+    'machine/library/gearboxes.toml': 43,
     # 41: where a board's protection cuts in over what its bus is run at - the board's own, stated by its maker;
     # 55: board power-input impedance stage from `hot_swap.asc` and `half_bridge.asc` (Cbulk/Rbulk, Cdamp/Rdamp,
     # Rsense, CMC L/K/R, PCB input L, EMI C0G caps, UVLO/OVLO divider ladder, and TVS clamp)

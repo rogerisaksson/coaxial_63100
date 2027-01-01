@@ -153,7 +153,7 @@ static void sd_toned_orders(uint32_t hub, uint32_t way, sd_engine_t *e, double w
                             const double *from, const double *to, float *out)
 {
   const double *laid = e->laid[hub];
-  const bool    worn = e->worn.turns[0] > 0.0;
+  const bool    worn = e->worn.there && (e->worn.of[hub] < SD_TRAINS);
   if (laid[SD_L_SLOWS] > 0.0)
   {
     sd_swung(e, laid);
@@ -166,7 +166,7 @@ static void sd_toned_orders(uint32_t hub, uint32_t way, sd_engine_t *e, double w
   {
     sd_worn(e, hub, omega, whole);
     sd_driven(e, way, from, to);
-    sd_rushes(e, way, hub, omega, sd_rushing(e->worn.rough, from), sd_rushing(e->worn.rough, to));
+    sd_rushes(e, way, hub, omega, sd_rushing(e->worn.trains[e->worn.of[hub]].rough, from), sd_rushing(e->worn.trains[e->worn.of[hub]].rough, to));
   }
   else
   {

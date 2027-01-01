@@ -119,7 +119,8 @@ static void sd_emptied(sd_engine_t *e, uint32_t way)
   (void)memset(&sums->near[SD_SLOPE], 0, SD_HALF * sizeof(float));
   (void)memset(&sums->volume[SD_SLOPE], 0, SD_HALF * sizeof(float));
   (void)memset(&e->pressed[way][e->from], 0, SD_STRETCH * sizeof(float));
-  e->worn.turns_at[way] = 0.0;
+  e->worn.brisk[way] = 0.0;
+  e->worn.near[way] = 0.0f;
   for (uint32_t k = 0U; k < SD_X_ALL; k++)
   {
     (void)memset(e->worn.driven[k][way], 0, sizeof(e->worn.driven[k][way]));
@@ -162,7 +163,7 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
         sd_hub_heard(e, a, w, h, seconds);
       }
     }
-    if (e->worn.turns[0] > 0.0)
+    if (e->worn.there)
     {
       sd_resounds(e, w);
     }
@@ -231,7 +232,7 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   e->from = SD_STRETCH * a;
   sd_stirred(e);
   sd_hissed(e);
-  if (e->worn.turns[0] > 0.0)
+  if (e->worn.there)
   {
     sd_strayed(e);
   }

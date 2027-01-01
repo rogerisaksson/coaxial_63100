@@ -99,7 +99,10 @@
 #define SD_H_STALL  10U
 #define SD_H_TONES  11U
 
-/* A drive's turns (sound_worn.c): so many places round; each one's sounds; its frame's beats; what shakes that. */
+/* A drive's turns (sound_worn.c): so many kinds of it in a machine; so many places round; each one's sounds; its frame's beats; what shakes that. */
+#ifndef SD_TRAINS
+#define SD_TRAINS 1U
+#endif
 #define SD_WORN     16384U
 #define SD_WEARS    4U
 #define SD_Y_TEETH  0U

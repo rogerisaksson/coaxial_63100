@@ -64,6 +64,7 @@ class Size(NamedTuple):
     blades: int = 3
     lanes: int = 16
     limbs: int = 1
+    trains: int = 1
 
     @property
     def state(self):
@@ -79,11 +80,11 @@ class Size(NamedTuple):
     def flags(self):
         """What the compiler is told of it: nothing of a craft's, sound_places.h's own."""
         return () if self == CRAFT else ('-DSD_HUBS=%dU' % self.hubs, '-DSD_BLADES=%dU' % self.blades, '-DSD_LANES=%dU' % self.lanes,
-                                         '-DSD_LIMBS=%dU' % self.limbs)
+                                         '-DSD_LIMBS=%dU' % self.limbs, '-DSD_TRAINS=%dU' % self.trains)
 
 
 #: A craft's engine; the robot's: its driven joints, none a blade, its feet, its arms, its shanks, its seat and its back.
-CRAFT, ROBOT = Size(), Size(hubs=23, blades=1, lanes=4, limbs=8)
+CRAFT, ROBOT = Size(), Size(hubs=23, blades=1, lanes=4, limbs=8, trains=6)
 #: ... and a craft's state's doubles, as its engine hears it and as its flight tells it.
 HUBS, STATE, RAW = CRAFT.hubs, CRAFT.state, CRAFT.raw
 
@@ -171,7 +172,7 @@ class Hub(NamedTuple):
     eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz, and by
     how much of its load that does; a wing's `film`: how much later than its root its tip turns over, rad, how much of
     what that meets there tears, a share, and what it gives the air as it snaps over, of its load; what is `loose` at
-    it; what its drive lays round its turns (`train`)."""
+    it; what its kind of drive lays round its turns (`train`)."""
 
     blades: int
     at: tuple
@@ -356,9 +357,7 @@ class Engine:
         self._raw, self.at = _aligned(lib.sd_bytes())
         lib.sd_begin(self.at, len(hubs), _doubles([v for hub in hubs for v in laid(hub)]), _doubles([v for colour in body for v in colour]),
                      _doubles(air), seed)
-        train = next((hub.train for hub in hubs if hub.train is not None), None)
-        if train is not None:
-            sound_worn.laid(lib, self.at, train, _doubles)
+        sound_worn.laid(lib, self.at, [hub.train for hub in hubs], (size.trains, size.hubs), _doubles)
         self._state, self._ears = (ctypes.c_double * size.state)(), (ctypes.c_double * (2 * EAR))()
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()

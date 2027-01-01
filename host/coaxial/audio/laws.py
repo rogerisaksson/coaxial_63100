@@ -19,7 +19,7 @@ LET_GO = (0.40, 0.45)
 #: Under this many rad/s a hub's noise and tones go with its turning; where that stands in LAWS (SD_G_SLOW).
 SLOW_RAD_S, SLOW = 50.0, 18
 #: Under this, rad/s of its motor, a craft's cogs are the softer the slower: a 700 filmed as it starts.
-SOFT_RAD_S = 290.0
+SOFT_RAD_S, SOFT = 290.0, 52
 #: What is left of how a drive runs as its motor lets go of it, a power's share: that 700 as it came down, at the same turns of its head.
 COASTS = 0.33
 #: States further apart than this are another flight's, s: a rotor's wash as its thrust holds it. The least wash a change is told of, m/s.

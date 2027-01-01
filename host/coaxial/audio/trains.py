@@ -1,13 +1,15 @@
-"""What a craft's drive lays round its hub's turns: teeth, belts, balls, magnets; and how it rushes.
+"""A drive's sound by its own numbers, whichever machine's: magnets, teeth, belts, balls, its frame.
 
-    train = trains.heli700(head_rad_s, pairs, slots)         # a `Train`, its first hub's (`sound.Hub`)
-    pa = trains.runs(trains.RUNS_DB['heli700'], rad_s)       # Pa at 1 m a rad/s of its motor to 3/2
+    drive = trains.Drive(pairs=5, slots=12, motor=11.6, own=230.0, kg=6.75, watt=3800.0, wheels=(trains.Wheel(..), ..), balls=((11.6, 0.5), ..))
+    train = trains.of(drive)                                 # its `Train`: every hub's that turns by it (`sound.Hub`)
+    pa = trains.runs(drive)                                  # how loud it runs, Pa at 1 m a rad/s of its motor to 3/2
 """
 import functools
 import math
+from typing import NamedTuple
 
 from coaxial.audio import acoustics
-from tools.cores.sound_worn import COGS, PULLS, RUNS, TEETH, WORN, Train
+from tools.cores.sound_worn import COGS, PULLS, RUNS, TEETH, WORN, Frame, Train
 
 #: A tooth's overtones over its first, shares.
 OVERTONES = (1.0, 0.45, 0.25, 0.12)
@@ -17,8 +19,8 @@ BESIDE, LESS, LOWER = 4, 0.6, 0.7
 PINION, WHEEL, PLANETS, ROLLER, LOOP = 0.45, 0.3, 0.5, 0.45, 0.4
 #: How loud a second set of teeth is, and a motor's, a roller's and a slow shaft's balls; assumed.
 QUICKER, MOTOR_BALLS, ROLLER_BALLS, SLOW_BALLS = 0.7, 0.5, 0.45, 0.3
-#: The turns of its hub in which a drive comes round, near enough: a 700's belt does in ten.
-TURNS = {'heli700': 9, 'helicopter': 5, 'heliquad': 7, 'ornithopter': 7, 'quad': 16, 'aerobat': 16}
+#: The fewest and the most turns of its hub a drive is laid in, and how many of its quickest wheel's overtones find room there: a 700's belt comes round in ten.
+TURNS, ROOMS = (5, 16), 2
 #: How often a turn eight balls pass their outer and their inner ring, and turn themselves.
 BALLS, BALL_OVERTONES, INNER = (3.05, 4.95, 2.0), (1.0, 0.6, 0.35), 0.3
 #: How loud a motor is at so many of its electrical turns, dB: a 700's filmed as it starts, but the sixth's: our board's own law leaves 14 dB less of them than a bridge that steps.
@@ -54,12 +56,17 @@ WHOLE, PURE = math.sqrt(0.5 * (1.0 + acoustics.MESH_SECOND ** 2)), math.sqrt(0.5
 #: What is heard of a drive beside its frame's beats, a share.
 PLAIN = 0.8
 #: A 700's frame's beats, Hz, one over their Q and how loud: with those, what rushes on its pad is a filmed 700's to 0.3 dB.
-BEATS = ((195.0, 0.32, 0.20), (535.0, 0.47, 2.35), (1027.0, 0.28, 1.97), (1350.0, 0.23, 1.99),
-         (2742.0, 0.21, 1.54), (3954.0, 0.15, 2.23), (4900.0, 0.18, 1.00), (7527.0, 0.14, 2.06))
-#: How much higher and louder than a 700's each craft's frame rings; a thorax of film hardly does.
-FRAMES = {'heli700': (1.0, 1.0), 'helicopter': (1.25, 1.0), 'heliquad': (0.85, 1.0), 'ornithopter': (1.5, 0.2), 'quad': (1.6, 1.0), 'aerobat': (1.3, 1.0)}
-#: How loud a drive runs at 1 m at its craft's own speed, whatever it carries, dB(A); assumed.
-RUNS_DB = {'heli700': 71.0, 'helicopter': 69.0, 'heliquad': 67.0, 'ornithopter': 61.0, 'quad': 55.0, 'aerobat': 57.0}
+BEATS = ((195.0, 0.32, 0.20), (535.0, 0.45, 2.05), (1027.0, 0.28, 1.85), (1350.0, 0.23, 1.99),
+         (2742.0, 0.21, 1.40), (3954.0, 0.15, 2.23), (4900.0, 0.18, 1.00), (7527.0, 0.14, 2.06))
+#: That 700, kg, and what its motor gives at the most, W: a frame so much lighter rings by the cube root of that higher.
+KG, WATT = 6.75, 3780.0
+#: What a drive is held in: how much more goes of each of a frame's beats and of its bell's a turn than in that one's plates of carbon, how loud it is beside that, dB. Assumed: printed
+#: composite takes up what carbon rings with, a unit closed in its own housing and clamped in pockets of that gives it little, and a thorax of film is hardly there.
+HELD = {'plates': (1.0, 0.0), 'printed': (2.0, -6.0), 'clamped': (2.5, -14.0), 'film': (1.5, -10.0)}
+#: How loud that drive runs at 1 m at its own speed, whatever it carries, dB(A), assumed; one with no wheels, its balls alone, is so much quieter.
+RUNS_DB, BARE_DB = 71.0, -12.0
+#: How far past its own run's rms a beat of a frame swings before what lies there chatters, and how loud that is of what it is past that: covers on a frame, a gimbal, a lead. Assumed.
+HOLDS, CHATS = 1.7, 1.5
 #: The most cycles a line has in all the turns laid: four places each.
 MOST = WORN // 4
 #: A step round a circle that falls on no place twice.
@@ -68,9 +75,61 @@ STEP = 0.6180339887498949
 MIXED, WORD = ((16, 0x85EBCA6B), (13, 0xC2B2AE35)), 0xFFFFFFFF
 
 
-def runs(db, rad_s):
-    """What is `db` loud a metre off at `rad_s` of its motor, Pa at its peak a rad/s to 3/2: as a filmed 700's grows."""
-    return math.sqrt(2.0) * acoustics.pa(db) / (rad_s * math.sqrt(rad_s))
+class Wheel(NamedTuple):
+
+    """Teeth that bite, a belt's or rollers that pass: into TEETH by what its drive carries, or into RUNS by how fast it goes."""
+
+    into: int
+    #: How often a turn of its hub, and how loud beside the drive's first.
+    often: float
+    loud: float
+    #: Each wheel it goes round: ((its turns a turn, how far out of true), ...).
+    outs: tuple
+
+
+class Drive(NamedTuple):
+
+    """A kind of drive, whatever it turns."""
+
+    pairs: int
+    slots: int
+    #: The motor's turns a turn of its hub, and how fast that hub goes at its work, rad/s.
+    motor: float
+    own: float
+    #: What it shakes, kg; what its motor gives at the most, W; what it is held in (HELD).
+    kg: float
+    watt: float
+    held: str = 'plates'
+    wheels: tuple = ()
+    #: Each bearing's (turns a turn, how loud); whether nothing in it has teeth.
+    balls: tuple = ()
+    smooth: bool = False
+
+
+def ringed(teeth, goes, sun, planets, loud=1.0):
+    """A ring's `teeth` in which so many `planets` go round `goes` times a turn of the hub, their sun `sun` times."""
+    return Wheel(TEETH, teeth * goes, loud, ((planets * goes, PLANETS), (sun - goes, PINION), (goes, WHEEL)))
+
+
+def geared(teeth, pinion, loud=1.0):
+    """A hub's wheel of so many `teeth`, its pinion `pinion` turns a turn of it."""
+    return Wheel(TEETH, float(teeth), loud, ((pinion, PINION), (1.0, WHEEL)))
+
+
+def belted(into, teeth, small, roller=0.0, loud=1.0):
+    """A belt of which so many `teeth` go by a turn of the hub, its small wheel `small` turns and what leads it `roller`."""
+    return Wheel(into, float(teeth), loud, ((small, PINION), (1.0, WHEEL), *(((roller, ROLLER),) if roller else ())))
+
+
+def level(drive):
+    """How loud the `drive` runs at 1 m at its own speed in plates, dB(A): by what it gives and what it has to turn."""
+    return RUNS_DB + 10.0 * math.log10(drive.watt / WATT) + BARE_DB * drive.smooth
+
+
+def runs(drive):
+    """... Pa at its peak a rad/s of its motor to 3/2: as a filmed 700's grows."""
+    fast = drive.own * drive.motor
+    return math.sqrt(2.0) * acoustics.pa(level(drive)) / (fast * math.sqrt(fast))
 
 
 def _heard(hz):
@@ -79,18 +138,43 @@ def _heard(hz):
     return over / (1.0 + over) / (1.0 + under) ** 2
 
 
-def _shaken(hz, beats):
-    """How loud a frame of those `beats` has what shakes it at `hz`, a power's share."""
-    told = [loud * damps * 1j * x / (1.0 - x * x + damps * 1j * x) for x, damps, loud in ((hz / at, damps, loud) for at, damps, loud in beats)]
-    return abs(PLAIN + sum(told[::2]) - sum(told[1::2])) ** 2
+def _rings(hz, beat):
+    """What a `beat` of a frame has at `hz` of what shakes that."""
+    at, damps, loud = beat
+    x = hz / at
+    return loud * damps * 1j * x / (1.0 - x * x + damps * 1j * x)
+
+
+def _shaken(hz, plain, beats):
+    """What a frame of those `beats`, and `plain` beside them, has of what shakes it at `hz`, a power's share."""
+    told = [_rings(hz, beat) for beat in beats]
+    return abs(plain + sum(told[::2]) - sum(told[1::2])) ** 2
+
+
+def shaken(hz, frame):
+    """... that `frame` (`Frame`)."""
+    return _shaken(hz, frame.plain, frame.beats)
 
 
 @functools.cache
 def _rushed(beats):
-    """(The rms of what rushes; what a frame of those `beats` makes of that, a share)."""
-    each = [_heard(CELL_HZ * (k + 0.5)) for k in range(int(LAST_HZ / CELL_HZ))]
-    shaken = sum(v * _shaken(CELL_HZ * (k + 0.5), beats) for k, v in enumerate(each))
-    return math.sqrt(WHITE * sum(each) / len(each)), math.sqrt(shaken / sum(each))
+    """(The rms of what rushes; what a frame of those `beats` makes of that, a share; what each of them has of it, rms)."""
+    at = [CELL_HZ * (k + 0.5) for k in range(int(LAST_HZ / CELL_HZ))]
+    each = [_heard(hz) for hz in at]
+    whole = sum(v * _shaken(hz, PLAIN, beats) for hz, v in zip(at, each))
+    swung = tuple(math.sqrt(WHITE * sum(v * abs(_rings(hz, beat)) ** 2 for hz, v in zip(at, each)) / len(each)) for beat in beats)
+    return math.sqrt(WHITE * sum(each) / len(each)), math.sqrt(whole / sum(each)), swung
+
+
+@functools.cache
+def framed(kg, held, loud):
+    """The `Frame` of a machine of `kg` whose drives are `held` so and run so `loud`, Pa at their peak at 1 m."""
+    higher, (damps, db) = (KG / kg) ** (1.0 / 3.0), HELD[held]
+    beats = tuple((hz * higher, min(1.0, damp * damps), ring) for hz, damp, ring in BEATS)
+    rms, whole, swung = _rushed(beats)
+    share, rushes = 10.0 ** (db / acoustics.TENFOLD_DB) / whole, loud * ROUGH[RUNS] / math.hypot(1.0, ROUGH[RUNS]) * WHOLE / rms
+    bell = BELL[0] * higher, min(1.0, BELL[1] * damps), BELL[2] / damps
+    return Frame(RUSHES_HZ, bell, PLAIN * share, tuple((hz, damp, ring * share) for hz, damp, ring in beats), tuple(HOLDS * rushes * swings * share for swings in swung), CHATS)
 
 
 def _strays(k):
@@ -104,10 +188,9 @@ class Round:
 
     """A drive's turns as they are laid, a line after another, each begun elsewhere in its cycle."""
 
-    def __init__(self, turns, motor, rad_s):
-        """`turns` of a hub that is flown at `rad_s`, its `motor` so many a turn."""
-        self.turns, self.motor, self.own, self.lines, self.knocks = (turns, MOTOR_TURNS / motor), motor, rad_s, [], []
-        self.once = 1.0 / turns
+    def __init__(self, turns, motor):
+        """`turns` of a hub, its `motor` so many a turn."""
+        self.turns, self.motor, self.lines, self.knocks = (turns, MOTOR_TURNS / motor), motor, [], []
 
     def line(self, into, often, loud):
         """One that swings `often` a turn, none too quick for its places."""
@@ -146,79 +229,32 @@ class Round:
             at = (k + 0.5 + OFF * _strays(k + COMES)) / (cogs * MOTOR_TURNS)
             self.knocks += [(COGS, at, own * loud, wide) for loud, wide in KNOCK]
 
-    def as_train(self, kind, pairs, slots):
-        """The `Train` of the craft `kind`, its motor's pole `pairs` and `slots` told."""
-        self.wound(pairs, slots)
-        self.cogged(pairs, slots)
+    def balanced(self):
+        """(The lines, the knocks, how much of each sound rushes), as loud together as SHARES has them."""
         most = {into: share * (WHOLE if into in (TEETH, RUNS) else PURE) for into, share in SHARES.items()}
         sums = {into: math.sqrt(sum(0.5 * line[2] ** 2 for line in self.lines if line[0] == into)) for into in most}
         sums[COGS] = math.sqrt(KNOCKED * sum(loud * loud * wide for _into, _at, loud, wide in self.knocks))
         less = {into: most[into] / math.hypot(1.0, ROUGH[into]) / held if held else 0.0 for into, held in sums.items()}
         lines = tuple((into, often, loud * less[into], first) for into, often, loud, first in self.lines)
         knocks = tuple((into, at, loud * less[into], wide) for into, at, loud, wide in self.knocks)
-        higher, louder = FRAMES[kind]
-        beats = tuple((hz * higher, damps, loud * louder) for hz, damps, loud in BEATS)
-        rms, whole = _rushed(beats)
-        rush = tuple(ROUGH[into] * sums[into] * less[into] / rms for into in (TEETH, RUNS, PULLS, COGS)), *RUSHES_HZ, RUSHES_AT * self.own, STRAYS / self.motor, STRAYS_HZ
-        return Train(self.turns, lines, knocks, rush, (BELL[0] * higher, *BELL[1:]), (PLAIN / whole, tuple((hz, damps, loud / whole) for hz, damps, loud in beats)))
+        return lines, knocks, tuple(ROUGH[into] * sums[into] * less[into] for into in (TEETH, RUNS, PULLS, COGS))
 
 
 @functools.cache
-def heli700(head_rad_s, *poles):
-    """The 700's: two stages of planets in one ring, and its tail's belt over its rollers."""
-    from machine.aircraft.heli_form import form
-    gears, belt, rollers = form.GEARS, form.BELT, form.ROLLERS
-    (sun, _planet), (slow_sun, _slow_planet) = gears.stages
-    inner = 1.0 + gears.ring / slow_sun
-    motor = inner * (1.0 + gears.ring / sun)
-    roller, small = belt.pitch * belt.pulleys[0] / (math.tau * rollers.r), belt.pulleys[0] / belt.pulleys[1]
-    train = Round(TURNS['heli700'], motor, head_rad_s)
-    train.meshed(TEETH, float(gears.ring), 1.0, ((float(gears.planets), PLANETS), (inner - 1.0, PINION), (train.once, LOOP)))
-    train.meshed(TEETH, gears.ring * inner, QUICKER, ((gears.planets * inner, PLANETS), (motor - inner, PINION), (inner, WHEEL)))
-    train.meshed(RUNS, float(belt.pulleys[0]), 1.0, ((small, PINION), (roller, ROLLER), (1.0, WHEEL), (train.once, LOOP)))
-    for turned, loud in ((motor, MOTOR_BALLS), (roller, ROLLER_BALLS), (small, SLOW_BALLS)):
-        train.balled(turned, loud)
-    return train.as_train('heli700', *poles)
-
-
-@functools.cache
-def helicopter(head_rad_s, motor, teeth, small, *poles):
-    """The 550's: a wheel of `teeth`, and a tail's belt whose wheel does `small` turns a turn."""
-    from coaxial.audio import loose
-    train = Round(TURNS['helicopter'], motor, head_rad_s)
-    train.meshed(TEETH, float(teeth), 1.0, ((motor, PINION), (1.0, WHEEL)))
-    train.meshed(RUNS, loose.BELT_550.teeth * small, 1.0, ((small, PINION), (1.0, WHEEL), (train.once, LOOP)))
-    for turned, loud in ((motor, MOTOR_BALLS), (small, SLOW_BALLS)):
-        train.balled(turned, loud)
-    return train.as_train('helicopter', *poles)
-
-
-@functools.cache
-def heliquad(rotor_rad_s, *poles):
-    """The heliquad's: a belt from each motor out along its boom, over the rollers that lead it."""
-    from machine.aircraft import heliquad_form as form
-    motor, teeth = form.TEETH[1] / form.TEETH[0], float(form.TEETH[1])
-    roller = teeth * form.PITCH / (math.tau * form.ROLLER_R)
-    train = Round(TURNS['heliquad'], motor, rotor_rad_s)
-    train.meshed(TEETH, teeth, 1.0, ((motor, PINION), (1.0, WHEEL), (roller, ROLLER), (train.once, LOOP)))
-    train.meshed(RUNS, teeth, QUICKER, ((roller, ROLLER), (train.once, LOOP)))
-    for turned, loud in ((motor, MOTOR_BALLS), (roller, ROLLER_BALLS), (1.0, SLOW_BALLS)):
-        train.balled(turned, loud)
-    return train.as_train('heliquad', *poles)
-
-
-@functools.cache
-def ornithopter(beat_rad_s, motor, teeth, *poles):
-    """The ornithopter's: a wheel of `teeth` that does a turn a beat."""
-    train = Round(TURNS['ornithopter'], motor, beat_rad_s)
-    train.meshed(TEETH, float(teeth), 1.0, ((motor, PINION), (1.0, WHEEL)))
-    train.balled(motor, MOTOR_BALLS)
-    return train.as_train('ornithopter', *poles)
-
-
-@functools.cache
-def direct(kind, rad_s, *poles):
-    """That of a propeller on its motor's own shaft: its balls and its magnets."""
-    train = Round(TURNS[kind], 1.0, rad_s)
-    train.balled(1.0, MOTOR_BALLS)
-    return train.as_train(kind, *poles)
+def of(drive):
+    """The `Train` of a `drive`."""
+    quickest = max([1.0, *(wheel.often for wheel in drive.wheels)])
+    least, most = TURNS
+    turns = max(least, min(most, int(MOST / (ROOMS * quickest))))
+    laid = Round(turns, drive.motor)
+    for wheel in drive.wheels:
+        laid.meshed(wheel.into, wheel.often, wheel.loud, (*wheel.outs, (1.0 / turns, LOOP)))
+    for turned, loud in drive.balls:
+        laid.balled(turned, loud)
+    laid.wound(drive.pairs, drive.slots)
+    laid.cogged(drive.pairs, drive.slots)
+    lines, knocks, rough = laid.balanced()
+    frame = framed(drive.kg, drive.held, math.sqrt(2.0) * acoustics.pa(level(drive)))
+    rms = _rushed(BEATS)[0]
+    rush = tuple(share / rms for share in rough), RUSHES_AT * drive.own, STRAYS / drive.motor, STRAYS_HZ
+    return Train(laid.turns, lines, knocks, rush, frame)

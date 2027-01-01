@@ -110,6 +110,18 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 - Going to and fro between belly and pad a sound put out 1, 2.9, 4.9 and 6.8 kHz by 3 to
   7 dB, bands the film has not. A belly is round: a quarter of it comes back at 9 cm, where
   three quarters did.
+- One model has every drive (`trains.Drive`, `trains.of`): its magnets and slots, its
+  motor's turns a turn, its wheels' teeth, its balls, what it gives at the most, what it
+  shakes and what holds it. No craft has lines of its own there, nor has the robot: 23
+  joints are three kinds of drive, four on the bought modules, GIM8115-36, GIM8108-36
+  and GIM4310-40, two stages of planets each, whose motors had had no sound at all. A
+  frame rings by the cube root of its weight: 1.5, 1.5, 0.9, 1.5 and 1.5 of a 700's for
+  the 1.6, 1.25, 0.85, 1.5 and 1.3 laid by ear. Printed composite gives 6 dB less than
+  plates of carbon, a closed unit clamped in pockets of it 14; both assumed.
+- Something on a frame always buzzes a little: covers, gimbals, leads. Where one of the
+  frame's eight beats swings further than what lies there is held, that strikes on and
+  off, and how well it is held strays by itself, each beat's by its own dice. None of it
+  is heard at a crawl, 9 to 25 dB under the rest at work, and no two flights' are alike.
 - What whines on a filmed 3D helicopter is the tail. Followed through both films
   by the turns of the head, the tones stand at 29.4, 39.2 and 49.0 a turn in the
   first, the tail's blades' third to fifth at 4.9 to 1, 5.1, 3.6 and 2.1 dB over

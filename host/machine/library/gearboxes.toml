@@ -48,6 +48,7 @@ ratio = 45.0
 [P36_96]
 diameter_m = 0.096
 ratio = 36.0
+stages = 2
 efficiency = 0.90
 backlash_deg = 0.25
 l10_cycles = 2.0e6
@@ -64,6 +65,7 @@ mount = [8, 0.084, "M4"]
 [P40_57]
 diameter_m = 0.057
 ratio = 40.0
+stages = 2
 efficiency = 0.90
 backlash_deg = 0.25
 l10_cycles = 2.0e6
