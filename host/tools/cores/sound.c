@@ -80,17 +80,18 @@ void sd_cut(sd_engine_t *e)
   }
 }
 
-/** The airframe's noises a stretch from end `a`, heard along way `way`. */
+/** The airframe's noises a stretch from end `a`, heard along way `way`, as loud whatever craft sheds them. */
 static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
 {
   const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
   const double  ways[4] = {at[0][SD_F_FAR], at[1][SD_F_FAR], at[2][SD_F_FAR], at[3][SD_F_FAR]};
+  const double  goes[2] = {sd_own_way(e, 0U), sd_own_way(e, 1U)};
   sd_smooth(e->into, ways, e->far, SD_STRETCH);
   sd_behind(e, e->far);
   for (uint32_t k = 0U; k < SD_BODY; k++)
   {
-    const float first = (float)at[1][SD_F_NOISE + k];
-    const float on = (float)(at[2][SD_F_NOISE + k] - at[1][SD_F_NOISE + k]);
+    const float first = (float)(goes[0] * at[1][SD_F_NOISE + k]);
+    const float on = (float)(goes[1] * at[2][SD_F_NOISE + k]) - first;
     if ((first + on) > 0.0f)
     {
       for (size_t i = 0U; i < SD_STRETCH; i++)

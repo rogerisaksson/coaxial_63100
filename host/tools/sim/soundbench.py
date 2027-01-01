@@ -222,8 +222,8 @@ def headed(collective, m_s=0.0):
     return voice.hubs, told
 
 
-def beaten(hubs=None, rig=None, film=True, stroke=1.0):
-    """The ornithopter's pressure as it flies on evenly at a `stroke`, its `hubs` its own."""
+def beaten(hubs=None, rig=None, film=True, stroke=1.0, wind=True):
+    """The ornithopter's pressure as it flies on evenly at a `stroke`, its `hubs` its own, the `wind` in its frame with it."""
     voice, none = voiced.voice('ornithopter'), (0.0,) * 3
     row = [0.0, 0.0, 0.0, HUNG_M, 0.0, *none, *STILL, 0.0, 0.0, BEAT_M_S, stroke, 0.0, 0.0, 0.0, 0.1, *(BEAT_RAD_S, BEAT_AMPS) * 2, *(0.0,) * 4, *ALONE]
     hubs = [hub if film else hub._replace(film=(0.0,) * len(hub.film)) for hub in hubs or voice.hubs]
@@ -234,6 +234,8 @@ def beaten(hubs=None, rig=None, film=True, stroke=1.0):
         for hub in range(len(voice.hubs)):
             now[sound.MOVES + hub * sound.OF_HUB + HISS] *= film
             now[sound.MOVES + hub * sound.OF_HUB + GUST] *= film
+        for noise in range(sound.NOISES):
+            now[sound.MOVES + sound.HUBS * sound.OF_HUB + 2 * noise] *= wind
         return now
     return rig.recorded(told, BEAT_S)[round(SETTLED_S * sound.RATE):]
 

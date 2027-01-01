@@ -14,6 +14,8 @@ LEVEL, USED = 0.01, 1.26e-5
 GAIN = LEVEL / USED ** 0.25 * (1.0 + 4e-4 / USED) ** 0.15
 #: What of the weather's wind and the trees an ear is given (sound_field.c's SD_GROUND_GAIN).
 HUSHED = 16.0 * LEVEL / GAIN
+#: ... and of the wind of its own way (SD_OWN_GAIN).
+RODE = 2.5 * LEVEL / GAIN
 #: The wind a man has in a wind of so many m/s, and what of it is let through: by a root of it about this much (SD_BREEZE_M_S).
 BREEZE_M_S = 3.0
 #: An ear at a man's height that looks along z, its right hand x.
@@ -141,7 +143,7 @@ def test_the_wind_is_heard(r):
         return _heard(_field(), _still(0.0, 50.0, 400.0), 24.0, about=(0.0, 0.0, 0.0, x, z, 0.0, 0.0, 0.0), ear=ear, bursts=acoustics.BURSTS)
     # a man has a wind by a root of it: to have so much there is to blow that much' square
     blows = acoustics.EAR_M_S ** 2 / BREEZE_M_S
-    faces, aside, rides = (x / HUSHED for x in (blown(0.0, -blows), blown(blows, 0.0), blown(0.0, 0.0, _rode(9.4))))
+    faces, aside, rides = (x / given for x, given in ((blown(0.0, -blows), HUSHED), (blown(blows, 0.0), HUSHED), (blown(0.0, 0.0, _rode(9.4)), RODE)))
     loud = bench.level_db(faces[:, 0])
     # the bass under SD_LEAST_HZ is let go, and what the second pole takes.
     r.check('a wind an ear faces is as loud as it was measured', -5.5 < loud + acoustics.CAP_DB - acoustics.EAR_DB < -1.0,
@@ -150,6 +152,22 @@ def test_the_wind_is_heard(r):
     r.check('... 8 dB more in the head\'s lee', abs(lee - 7.6) < 2.0, '%+.1f dB' % lee)
     less = loud - bench.level_db(rides[:, 0])
     r.check("... its own way's by so much more", abs(less + acoustics.RIDES_DB) < 2.0, '%.1f dB' % -less)
+
+
+def test_every_craft_has_one_wind(r):
+    """Every craft sheds the same wind, as loud beside a loud craft as beside a quiet one."""
+    voices = {kind: voiced.voice(kind) for kind in voiced.KINDS}
+    sheds = {(tuple(voice.laws()[2]), voice.body, voice.washed) for voice in voices.values()}
+    r.check('one frame in the wind for all', len(sheds) == 1 and len(voices) == 6, '%d of %d crafts' % (len(sheds), len(voices)))
+    usual, goes = voiced.air(), 20.0
+    def rides(tone):
+        return _heard(_field(), lambda t: ((0.0, 1.7, 4.0 + goes * t), (0.0, 0.0, goes)), 7.0, ear=_rode(goes), rise=usual.rise, fall=usual.fall,
+                      noises=((0.02, 5000.0),), load=sound.Load(205.0, 0.0, 0.0, tones=(tone,)))[round(3.0 * sound.RATE):, 0]
+    with ThreadPoolExecutor(3) as pool:
+        heard = list(pool.map(rides, (0.02, 0.2, 2.0)))
+    frame, past = [bench.level_db(x, 3000.0) for x in heard], [_third(x, 100.0) for x in heard]
+    r.check('... as loud beside a loud one as beside a quiet one', max(frame) - min(frame) < 1.0 and max(past) - min(past) < 1.0,
+            'the frame\'s %s dB, the ear\'s %s, 40 dB between the crafts' % tuple(' '.join('%.1f' % v for v in of) for of in (frame, past)))
 
 
 def test_the_trees_sough(r):
@@ -283,7 +301,7 @@ def test_a_hall_rings_as_it_is_flown_through(r):
             engine.block(0.2 + k * 0.01, 0.21 + k * 0.01, ear, ear)
             out.append(np.array(engine.out, float))
         y = np.concatenate(out).reshape(-1, 2)[96000:, 0]
-        return float(np.sqrt(np.mean((y / np.sqrt(1.0 - y * y) / GAIN) ** 2)))
+        return float(np.sqrt(np.mean((y / np.sqrt(1.0 - y * y) / GAIN / RODE) ** 2)))
     middle, near = (x, 2.5, z), (x - 3.0, 1.7, z - 3.0, *EAR[3:])
     alone = 1.0 / math.dist(middle, near[:3])
     got, want = heard(middle, near), math.hypot(alone, room.loud)
@@ -296,6 +314,6 @@ def test_a_hall_rings_as_it_is_flown_through(r):
     r.check('... and out in the open none', 0.88 < got < 1.03, '%.3f of what comes straight' % got)
 
 
-TESTS = [test_a_wall_gives_a_sound_back, test_a_sound_stands_under_a_low_belly, test_the_wind_is_heard, test_the_trees_sough,
+TESTS = [test_a_wall_gives_a_sound_back, test_a_sound_stands_under_a_low_belly, test_the_wind_is_heard, test_every_craft_has_one_wind, test_the_trees_sough,
          test_a_quiet_ground_stays_as_it_is,
          test_a_head_comes_round_after_its_eyes, test_a_blade_swings_as_a_fork, test_a_hall_rings_as_it_is_flown_through]

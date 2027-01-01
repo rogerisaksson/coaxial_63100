@@ -22,8 +22,8 @@ from tools.cores import sound
 _LIB, _CRAFTS = mechatronics.library(), mechatronics.crafts()
 #: The quad's arms as drawn (`coaxial.graphics.quadcopter`), m: half their width, their plate's middle up.
 QUAD_ARM_HALF_M, QUAD_ARM_UP_M = 0.0173, 0.011
-#: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m; its length and its boom's height, m; the pitches its blades' strips are laid at, rad.
-CANOPY_HALF_M, CANOPY_GAP_M, CANOPY_LONG_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.35, 0.04, math.radians(7.0), math.radians(8.0)
+#: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m; its boom's height, m; the pitches its blades' strips are laid at, rad.
+CANOPY_HALF_M, CANOPY_GAP_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.04, math.radians(7.0), math.radians(8.0)
 #: How long along the wind the holes through a canopy's skin are under its scoops, m, as the 700's are drawn (`tools/render/heli_shells.py`).
 SCOOPED_M = 0.039
 #: Laid by ear, as the helicopters' are: how much less the quad's and the aerobat's propellers hiss, dB, and how much of what a quad's blades meet over its arms is heard, a share.
@@ -38,8 +38,6 @@ HISSES_DB, TAIL_HEARD = -2.0, 0.5
 BOOM_LOWER_M, FLAPS, BLADE_550_KG = 0.06, 1.14, 0.110
 #: How much more load one blade has than the next, a share: a rotor's tracked by eye, assumed, a propeller's balanced by hand; the quad's and the aerobat's turns a second.
 UNEVEN, PROP_UNEVEN, QUAD_TURNS, PLANE_TURNS = 0.015, 0.02, 75.0, 72.0
-#: Which way a wing's chord lies in its craft: up its thrust, as the aerobat's, or ahead; what of the aerobat's propeller's wash its legs, its wheels, its tail and its wing stand in, a share.
-AHEAD_UP, AHEAD_ON, PLANE_WASHED = 1, 2, (0.9, 0.9, 0.7, 0.35)
 #: The aerobat's cowl behind its propeller, m: half its width, its gap; half the disc's wash past it goes free.
 COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
 #: A wing's chord along its span over its greatest; its thickness over its chord; its beat each side, rad; its mean area over its chord x span; what its plan is cut in.
@@ -57,15 +55,10 @@ HULL = (1.2, 1240.0)
 BEAT_PEAK = 2.4
 #: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's can, m.
 MODULE_M, LEAST_PINION, SHAFT_M = 1e-3, 12, 0.008
-#: Each craft's rods in the wind: how wide across it, m, how long in all, m, and their lift's swing, a coefficient.
-RODS = {'quad': ((0.0346, 1.68, 0.3), (0.012, 0.5, 0.3), (0.10, 0.25, 0.3)),            # arms, legs, hub
-        'helicopter': ((0.02, 0.85, 0.3), (0.012, 0.6, 0.3), (0.16, 0.35, 0.3)),        # boom, skids, canopy
-        'heli700': ((2.0 * heli_form.BOOM.r, heli_form.BOOM.root - heli_form.BOOM.end, 0.3), (2.0 * heli_form.SKIDS.r, 0.6, 0.3),
-                    (2.0 * max(at.half for at in heli_form.CANOPY), heli_form.CANOPY[0].z - heli_form.CANOPY[-1].z, 0.3)),          # ... and the 700's
-        'heliquad': ((2e-3 * heliquad_form.BOOM_R, 4e-3 * (heliquad_form.HUB_X - heliquad_form.RIBS[2][1]), 0.3), (0.012, 1.0, 0.3),
-                     (2e-3 * max(row[1] for row in heliquad_form.RIBS), 1e-3 * (heliquad_form.RIBS[0][0] - heliquad_form.RIBS[-1][0]), 0.3)),          # arms, skids, hull
-        'ornithopter': ((0.11, 0.5, 0.2), (0.01, 0.8, 0.3), (0.03, 0.4, 0.2)),          # pod, legs, abdomen
-        'aerobat': ((0.012, 0.5, 0.3), (0.075, 0.15, 0.3), (0.02, 0.6, 0.1))}           # legs, wheels, tail
+#: Every craft's airframe in the wind, the 700's boom, skids and canopy: how wide, m, how long, m, their lift's swing, a coefficient; that canopy's hum.
+RODS = ((2.0 * heli_form.BOOM.r, heli_form.BOOM.root - heli_form.BOOM.end, 0.3), (2.0 * heli_form.SKIDS.r, 0.6, 0.3),
+        (2.0 * max(at.half for at in heli_form.CANOPY), heli_form.CANOPY[0].z - heli_form.CANOPY[-1].z, 0.3))
+HUM = loose.hollow(heli_form.CANOPY[0].z - heli_form.CANOPY[-1].z, max(at.half for at in heli_form.CANOPY), SCOOPED_M)
 
 
 @functools.cache
@@ -109,7 +102,7 @@ def _quad():
 
     def works(seen):
         return [(w, quad.K_THRUST * w * w * quad.inflow(seen.along, w), quad.K_DRAG * w * w, amps, 0.0) for w, amps in seen.drives]
-    return Voice(tuple(hubs), len(hubs), works, tuple(Made(_eased(part, QUAD_EASED_DB), motor, arm, Wash()) for _ in hubs), RODS['quad'])
+    return Voice(tuple(hubs), len(hubs), works, tuple(Made(_eased(part, QUAD_EASED_DB), motor, arm, Wash()) for _ in hubs), RODS, hollow=HUM)
 
 
 def head_gear():
@@ -122,8 +115,7 @@ class Shape(NamedTuple):
     """What a helicopter sounds by of its form: half its canopy's width, how far under its disc that's top is, its tail
     rotor's hub, half its boom's width, how far beside the tail's blades its middle is, m; the pitches its head's and
     its tail's blades' strips are laid at, rad: a hover's; the teeth its head's wheel passes a turn; how far under its
-    disc its boom is, m; how often a blade of its flaps a turn, its weight, kg; its tail's belt and its boom (`loose`);
-    its canopy's length, half its width and its mouth's length, m."""
+    disc its boom is, m; how often a blade of its flaps a turn, its weight, kg; its tail's belt and its boom (`loose`)."""
 
     canopy_half: float
     canopy_gap: float
@@ -138,7 +130,6 @@ class Shape(NamedTuple):
     blade_kg: float
     belt: loose.Belt
     boom: loose.Tube
-    hollow: tuple
 
 
 def _swashed(kind, heli, shape, torqued):
@@ -162,14 +153,14 @@ def _swashed(kind, heli, shape, torqued):
         return [(turned, heli.rotor_thrust(coll, seen.along, seen.level, w), torque, amps, torque * turned),
                 (w * heli.TAIL_GEAR, heli.K_TAIL * w * w * tail_pitch, share * heli.TAIL_DRAG * w * w / heli.TAIL_GEAR, 0.0, 0.0)]
     made = (Made(head, motor, (shape.canopy_half, shape.canopy_gap, 1.0), Wash()), Made(tail, None, (shape.boom_half, shape.boom_gap, 1.0), Wash()))
-    return Voice(hubs, 1, works, made, RODS[kind], hollow=loose.hollow(*shape.hollow))
+    return Voice(hubs, 1, works, made, RODS, hollow=HUM)
 
 
 def _helicopter():
     """The helicopter's, as `coaxial.graphics.helicopter` draws it."""
     heli = importlib.import_module('machine.aircraft.helicopter.airframe')
     shape = Shape(CANOPY_HALF_M, CANOPY_GAP_M, (0.0, BOOM_UP_M, -heli.TAIL_M), TAIL_BOOM_HALF_M, TAIL_GAP_M, HEAD_RAD, TAIL_RAD, wheel_teeth(heli.MAIN_GEAR),
-                  CANOPY_GAP_M + BOOM_LOWER_M, FLAPS, BLADE_550_KG, loose.BELT_550, loose.BOOM_550, (CANOPY_LONG_M, CANOPY_HALF_M, SCOOPED_M))
+                  CANOPY_GAP_M + BOOM_LOWER_M, FLAPS, BLADE_550_KG, loose.BELT_550, loose.BOOM_550)
     return _swashed('helicopter', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w))
 
 
@@ -179,7 +170,7 @@ def _heli700():
     half, top = max(at.half for at in heli_form.CANOPY), max(at.top for at in heli_form.CANOPY)
     shape = Shape(half, heli_form.DISC - top, (tail.x, tail.y - heli_form.DISC + heli.DISC_M, tail.z), heli_form.BOOM.r, abs(tail.x), HEAD_700_RAD, TAIL_700_RAD,
                   heli_form.GEARS.ring, heli_form.DISC - heli_form.BOOM.y, float(_CRAFTS['heli700']['flap_per_rev']),
-                  float(_CRAFTS['heli700']['blade_kg']), loose.BELT_700, loose.BOOM_700, (heli_form.CANOPY[0].z - heli_form.CANOPY[-1].z, half, SCOOPED_M))
+                  float(_CRAFTS['heli700']['blade_kg']), loose.BELT_700, loose.BOOM_700)
     return _swashed('heli700', heli, shape, lambda seen, w: heli.rotor_drag(*seen.controls[:3], w, seen.along, seen.level))
 
 
@@ -204,8 +195,7 @@ def _heliquad():
             out.append((w / gear, craft.rotor_thrust(pitch, seen.along, seen.level, w), torque, amps, torque * w / gear))
         return out
     shell = acoustics.cloth(*HULL, laws.RHO, laws.C)
-    wide, long_, _swings = RODS['heliquad'][-1]
-    return Voice(hubs, len(hubs), works, tuple(Made(part, motor, arm, Wash(), shell, teeth) for _ in hubs), RODS['heliquad'], hollow=loose.hollow(long_, 0.5 * wide, SCOOPED_M))
+    return Voice(hubs, len(hubs), works, tuple(Made(part, motor, arm, Wash(), shell, teeth) for _ in hubs), RODS, hollow=HUM)
 
 
 def _wide(x):
@@ -246,7 +236,7 @@ def _ornithopter():
         shares = [(w * w / square if square > 0.0 else 0.5) for w, _amps in seen.drives]
         return [(w / gear, share * lift, BEAT_PEAK * share * drag, amps, share * drag * w / gear) for (w, amps), share in zip(seen.drives, shares)]
     shell = acoustics.cloth(*THORAX, laws.RHO, laws.C)
-    return Voice(hubs, 2, works, (Made(pair, motor, shell=shell, teeth=teeth, hops=(HOPS, 0.5 * orni.MASS_KG)),) * 2, RODS['ornithopter'], (4.0 * span * chord, chord, AHEAD_ON))
+    return Voice(hubs, 2, works, (Made(pair, motor, shell=shell, teeth=teeth, hops=(HOPS, 0.5 * orni.MASS_KG)),) * 2, RODS, hollow=HUM)
 
 
 def _aerobat():
@@ -261,8 +251,7 @@ def _aerobat():
         (w, amps), (throttle, elev, ail, _rudder) = seen.drives[0], seen.controls
         share = plane.aero_inflow(math.copysign(seen.along, seen.along * throttle), seen.level, w)
         return [(w, plane.K_THRUST * w * w * throttle * share, plane.prop_drag(share, elev, ail, w), amps, 0.0)]
-    return Voice((hub,), 1, works, (Made(_eased(part, PLANE_EASED_DB), motor, (COWL_HALF_M, COWL_GAP_M, COWL_SHARE), Wash()),), RODS['aerobat'],
-                 (plane.WING_AREA, plane.WING_CHORD, AHEAD_UP), PLANE_WASHED)
+    return Voice((hub,), 1, works, (Made(_eased(part, PLANE_EASED_DB), motor, (COWL_HALF_M, COWL_GAP_M, COWL_SHARE), Wash()),), RODS, hollow=HUM)
 
 
 #: The least an ear out in a field opens up for, dB(A): that field's own quiet.

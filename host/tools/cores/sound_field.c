@@ -21,6 +21,8 @@
 #define SD_BREEZE_M_S 3.0
 /* What stands about is heard as loud whatever flies there, at so much of the engine's level. */
 #define SD_GROUND_GAIN 16.0
+/* The wind of one's own way, past the ear and the craft's frame, as an ear used to 78 dB(A) has it, the 700's. */
+#define SD_OWN_GAIN 2.5
 /* A gust comes to each tree as the wind carries it there (Taylor's): so long after it is told where the field has its middle, s, in a wind of so much at the least, m/s. */
 #define SD_CARRIED_S   8.0
 #define SD_CARRIED_M_S 1.0
@@ -348,6 +350,12 @@ static void sd_row_heard(const sd_engine_t *e, uint32_t a, uint32_t k, const flo
   }
 }
 
+/** What of the wind of its own way comes out over what of the craft does at end `end`; in a room, all. */
+double sd_own_way(const sd_engine_t *e, uint32_t end)
+{
+  return e->field.there ? ((SD_OWN_GAIN * e->air[SD_A_LEVEL]) / e->ear.opens[end]) : 1.0;
+}
+
 /** A stretch of the field from end `a` at both ears: what comes back off its walls, duller. */
 void sd_field_heard(sd_engine_t *e, uint32_t a)
 {
@@ -357,8 +365,8 @@ void sd_field_heard(sd_engine_t *e, uint32_t a)
   const double level = SD_GROUND_GAIN * e->air[SD_A_LEVEL];
   const float  still = (float)(level / e->ear.opens[0]);
   const float  still_on = (float)(level / e->ear.opens[1]) - still;
-  const float  goes = fminf(1.0f, still);
-  const float  goes_on = fminf(1.0f, still + still_on) - goes;
+  const float  goes = (float)sd_own_way(e, 0U);
+  const float  goes_on = (float)sd_own_way(e, 1U) - goes;
   float        back[SD_STRETCH];
   float        own[SD_STRETCH];
   float        blows[2][SD_STRETCH];

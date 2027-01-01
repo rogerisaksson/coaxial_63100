@@ -337,6 +337,7 @@ void sd_echoed(sd_engine_t *e, uint32_t a);
 void sd_fielded(sd_engine_t *e, const double *field);
 void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear);
 void sd_field_heard(sd_engine_t *e, uint32_t a);
+double sd_own_way(const sd_engine_t *e, uint32_t end);
 /* sound_grit.c */
 void   sd_gritted(sd_engine_t *e, uint32_t a);
 void   sd_trapped(sd_engine_t *e, uint32_t a);

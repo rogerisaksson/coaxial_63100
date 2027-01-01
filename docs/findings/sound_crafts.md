@@ -244,6 +244,12 @@ propeller. None of it was heard, nor any craft's skids.
   assumed; one that rides along is let have 6 dB more of its own way's, laid by ear:
   4 to 10 dB under a craft at 20 m/s, where a film's microphone's basket had it 13 to 22. The
   wind a man has swings by a root of the weather's, 2.5 s late.
+- Every craft has one wind of its own way, the 700's: past its boom, its skids and its
+  canopy, and that canopy's hum. Each had rods of its own before: at 20 m/s they lay
+  from -28 dB under a full sample, the ornithopter's, to -14, the heliquad's, the
+  aerobat's alone in the treble, and a loud craft pressed its own wind down. Frame and
+  ear have as much as an ear used to 78 dB(A) has: 40 dB between two crafts move neither
+  by 1 dB.
 - The trees are cones: a spruce's needles, each a rod a millimetre thick that
   sheds at 0.2 of the wind over that, 1 kHz at 5 m/s. Their power is Fegeant's by
   way of Bolin (KTH TRITA-AVE 2006:86): 12 dB and an octave more in twice the
