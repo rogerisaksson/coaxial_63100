@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import numpy as np
 
-from coaxial.audio import fields, score as played, told, voiced
+from coaxial.audio import fields, lounge, score as played, told, voiced
 from machine.aircraft import touched
 from tools.cores import sound
 from tools.sim import flac, sound_rows, soundbench, walkstand
@@ -35,6 +35,8 @@ WIND = (2.0, 1.0, 3.0)
 EYE = (0.0, 1.7, 0.0, 1.0, 0.0, 0.0)
 #: The states and the frames a second, how far ahead the states are told and the card is filled, s, and how long is heard past the plan.
 STATES, FRAMES, TOLD_S, CARD_S, AFTER_S = 50.0, 30.0, 0.25, 0.03, 0.2
+#: How long the lodge's tune is heard, s, and the seed it is played by.
+TUNE_S, TUNE = 20.0, 1
 #: The octaves a sound is told by, Hz.
 OCTAVES = (63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
 #: The least one is told as, dB under a full sample.
@@ -85,6 +87,12 @@ def benched(scene):
     return np.concatenate([block for rig in rigs for block in rig.stereo]).reshape(-1, 2)
 
 
+def tuned(_name):
+    """What plays in the robot's lodge by itself (`coaxial.audio.lounge`), as loud as a pascal is a whole sample."""
+    tune = lounge.Lounge(sound.library(sound.ROBOT), TUNE)
+    return np.concatenate([np.array(tune.block()) for _ in range(round(TUNE_S / lounge.BLOCK_S))]).reshape(-1, 2)
+
+
 def octaves(x):
     """How loud the sound `x` is in each of OCTAVES, dB under a full sample."""
     power = (np.abs(np.fft.rfft(x, axis=0)) ** 2).sum(axis=1) * 2.0 / len(x) ** 2
@@ -94,7 +102,7 @@ def octaves(x):
 
 
 #: What makes each sound: the crafts the stand, the robot a stand of its own, the rest the bench by its scenes that leave one.
-MAKES = {**dict.fromkeys(voiced.KINDS, flown), 'robot': lambda _name: walkstand.walked(),
+MAKES = {**dict.fromkeys(voiced.KINDS, flown), 'robot': lambda _name: walkstand.walked(), 'lounge': tuned,
          **dict.fromkeys(('brake', 'propeller', 'wind', 'pull', 'beat'), benched)}
 SOUNDS = tuple(MAKES)
 

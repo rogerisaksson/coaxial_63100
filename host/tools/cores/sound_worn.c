@@ -33,7 +33,7 @@
 #define SD_LETS_ON 268435456U
 #define SD_A_EVEN   3.0 /* one over white noise's mean square, one either way */
 /* How much that swells once a turn of its hub, a share, and the less so the faster it turns past so many rad/s. */
-#define SD_SWELLS    0.2
+#define SD_SWELLS    0.12
 #define SD_SWELLS_BY 25.0
 #define SD_A_THIRD   0.3333333333333333
 #define SD_A_RUSH  1664525U

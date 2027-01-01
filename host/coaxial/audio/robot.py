@@ -6,9 +6,10 @@
 """
 import functools
 import math
+import time
 from typing import Any, NamedTuple
 
-from coaxial.audio import acoustics, trains
+from coaxial.audio import acoustics, lounge, trains
 from coaxial.audio.laws import C, LAWS, RHO, SLOW, SOFT, air
 from coaxial.graphics import cloth_weight, sneaker
 from machine.body import build, drives, figure, mechatronics
@@ -40,16 +41,22 @@ SEAT_PADS, SEAT_SHARE = 4, 2.0 / 3.0
 BOARD_M, JOISTS_M, SPRUCE_PA, SPRUCE_KG_M3, BOARDS_LOSE = 2.0 * room.DECK_T, 0.9, 11.0e9, 470.0, 0.35
 #: How much of its sole is down as a blow comes, a share of it: an edge of its ball, the rest rolled on after.
 COMES_DOWN = 0.1
-#: What the lodge takes of a sound that meets it at 500 Hz, a share (Kuttruff, Room Acoustics, table 10.1's kinds); what a home's own cloth and things take beside those, m2.
-TIMBER, GLASS, BEDDING, HOME_M2, DULL_HZ = 0.10, 0.05, 0.6, 12.0, 8000.0
+#: What the lodge takes of a sound that meets it at 500 Hz, a share (Kuttruff, Room Acoustics, table 10.1's kinds).
+TIMBER, GLASS, BEDDING, DULL_HZ = 0.10, 0.05, 0.6, 8000.0
+#: What a home takes in all, m2 a m2 of its floor: Britain's living rooms, 0.33 s in 39 m3 (Burgess and Utley), 2.5 m high.
+FURNISHED = 1.2
 #: How much of the room a listener at a screen is given, a share, assumed. How far off the robot it is listened to, m, at the most.
-ASIDE, MIC_M = 0.5, 1.2
+ASIDE, MIC_M = 0.4, 1.2
 #: The floor's own image of what sounds over it: what it gives back, a share, and its pole, Hz: varnished boards.
 FLOOR, FLOOR_HZ = 0.9, 9000.0
-#: Under this many rad/s of its motor a joint's tones go with its turning, and under the next its cogs are the softer; how fast a joint goes at its work, rad/s: a knee's as the robot walks.
-SLOW_RAD_S, SOFT_RAD_S, WORKS_RAD_S = 3.0, 10.0, 3.0
-#: What rubs, m/s, how loud, Pa at 1 m of a metre a second to a power, and its hump, Hz: jeans, sleeves, what it lies on; assumed.
-CLOTH_BY, JEANS_PA, TEE_PA, SHEETS_PA, CLOTH_HZ = 2.0, 1.0e-3, 0.6e-3, 3.0e-3, 4000.0
+#: Under this many rad/s of its motor a joint's tones go with its turning, and under the next its cogs are the softer.
+SLOW_RAD_S, SOFT_RAD_S = 3.0, 10.0
+#: What rubs, m/s, how loud, Pa at 1 m of a metre a second to a power: jeans, sleeves, what it lies on; assumed.
+CLOTH_BY, JEANS_PA, TEE_PA, SHEETS_PA = 2.0, 0.5e-3, 0.3e-3, 1.5e-3
+#: Where a cloth's rubbing has its hump, Hz, and its colour (sound_places.h's SD_COLOUR): filmed jeans' third octaves to 0.6 dB, as they are however fast those rub.
+CLOTH_HZ, CLOTH_COLOUR = 607.0, (14.1, 0.62, 1.71, 40.0)
+#: What is noise about it, each of its own colour: three cloths, its soles.
+BODY = (CLOTH_COLOUR,) * 3 + (sound.PLAIN,)
 #: A sole's own hiss on the boards, its gum and the air pressed out from under it. Laid after forty recorded clips of steps, most of them in hard shoes, 10 dB more an octave higher, the robot clattered.
 TREAD_PA, TREAD_HZ = 6.0e-10, 500.0
 #: How far off a thigh's joint the thighs meet, a knee's and an elbow's cloth folds, a sleeve hangs off its shoulder, m.
@@ -151,7 +158,7 @@ def drive(joint):
     """A driven `joint`'s kind (`trains.Drive`), its motor's turns its hub's: a motor and its box in one housing, clamped in printed pockets."""
     of, box = motor(joint), float(drives.box(joint)['ratio'])
     name, _size = drives.of(joint)
-    own = WORKS_RAD_S * box
+    own = of.turns * math.radians(drives.speed(joint))
     watt = float(mechatronics.library()['motors'][name]['peak_nm']) * own
     stages = int(drives.box(joint).get('stages', 0))                                   # planets; a wave generator's rollers have none
     slower = box ** (1.0 / stages) if stages else 1.0
@@ -221,7 +228,7 @@ def lodge():
     timber = wide * long_ + 2.0 * long_ * math.hypot(0.5 * wide, ridge) + 2.0 * long_ * high + gable
     bed = 4.0 * room.BED[0] * room.BED[2]
     volume = long_ * gable
-    takes = TIMBER * timber + GLASS * gable + BEDDING * bed + HOME_M2
+    takes = max(FURNISHED * wide * long_, TIMBER * timber + GLASS * gable + BEDDING * bed)
     return sound.Room(ASIDE * acoustics.room_share(takes), acoustics.lasts_s(volume, takes, C), DULL_HZ, volume)
 
 
@@ -240,6 +247,8 @@ class Voice:
         self.hubs = tuple(_hub(joint) for joint in DRIVEN)
         self.motors = tuple(motor(joint) for joint in DRIVEN)
         self.last: Any = None
+        #: What plays in the lodge beside the robot (`lounge.Lounge`), None.
+        self.plays: Any = None
 
     def laws(self):
         """What the score makes a state's sound by (`tools.cores.sound.Score`)."""
@@ -298,5 +307,8 @@ def _bears(raw_):
 def heard_by(_kind='robot'):
     """(the engine the robot is heard by in the lodge, None where this host makes none; its `Voice`)."""
     voice = Voice()
-    made = sound.engine(voice.hubs, air(FLOOR, FLOOR_HZ, strays=0.0), size=sound.ROBOT)
-    return made.within(ground(), lodge()) if made is not None else None, voice
+    made = sound.engine(voice.hubs, air(FLOOR, FLOOR_HZ, strays=0.0), BODY, size=sound.ROBOT)
+    if made is None:
+        return None, voice
+    voice.plays = lounge.Lounge(made.lib, time.time_ns() % (1 << 32))
+    return made.within(ground(), lodge()), voice

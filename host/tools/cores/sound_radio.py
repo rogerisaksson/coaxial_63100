@@ -100,6 +100,11 @@ def laid(told):
     return [*out, float(SLOW)]
 
 
+def _told(*values):
+    """`values` to twelve digits, doubles in a row: two hosts' own mathematics part after them."""
+    return (ctypes.c_double * len(values))(*(float('%.12g' % v) for v in values))
+
+
 def typed(lib):
     """What `lib`'s functions take."""
     vp, f64, u32 = ctypes.c_void_p, ctypes.c_double, ctypes.c_uint32
@@ -121,8 +126,7 @@ class Set:
     def __init__(self, lib, told, seed):
         self.lib, self._raw = lib, (ctypes.c_double * (lib.sr_bytes() // 8 + 1))()
         self.at = ctypes.addressof(self._raw)
-        places = [float('%.12g' % v) for v in laid(told)]
-        lib.sr_begin(self.at, (ctypes.c_double * len(places))(*places), seed)
+        lib.sr_begin(self.at, _told(*laid(told)), seed)
         #: The last block, left and right a sample.
         self.out = (ctypes.c_float * (2 * BLOCK))()
 
@@ -139,11 +143,11 @@ class Set:
 
     def beep(self, after_s, hz, slides, rings_s, loud):
         """A beep `after_s` from now, from `hz` to `slides`, that rings `rings_s`."""
-        self.lib.sr_beep(self.at, (ctypes.c_double * 5)(after_s * ROOM, hz / ROOM, slides / ROOM, math.exp(-1.0 / (rings_s * ROOM)), loud))
+        self.lib.sr_beep(self.at, _told(after_s * ROOM, hz / ROOM, slides / ROOM, math.exp(-1.0 / (rings_s * ROOM)), loud))
 
     def pad(self, k, hz, loud, bright, seconds):
         """The pad `k` on its way to as `loud` and as `bright`, Hz; another `hz` is taken while it is silent alone."""
-        self.lib.sr_pad(self.at, k, (ctypes.c_double * 4)(hz / ROOM, loud, bright / ROOM, seconds * RATE / BLOCK))
+        self.lib.sr_pad(self.at, k, _told(hz / ROOM, loud, bright / ROOM, seconds * RATE / BLOCK))
 
     def goes(self, which, loud, seconds):
         """RUMBLE or RAIN on its way to as `loud`."""

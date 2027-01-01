@@ -13,6 +13,11 @@ from tools.sim import walkstand
 
 #: An ear so far off its pelvis, m; the pulse a foot is pressed with: when it begins, how long it lasts, s, how much, N.
 EAR, BEGINS_S, LASTS_S, PRESSED_N = (-2.3, 1.5, 2.7, 0.7071, 0.0, 0.7071), 0.5, 0.012, 400.0
+#: A pair of jeans rubbed, filmed: what a hertz has of it by third octaves, dB; how near those the robot's come, rms and at the most.
+JEANS_DB = {198: -12, 250: -8, 315: -4, 397: -3, 500: -3, 630: -1, 794: 0, 1000: -1, 1260: -2, 1587: -4, 2000: -6, 2520: -8, 3175: -10, 4000: -12, 5040: -14, 6350: -17, 8000: -20, 10079: -22}
+FILMED_DB = (1.5, 3.5)
+#: How long Britain's furnished living rooms last, and Denmark's, s (Burgess and Utley, 39 m3; 50 m3); what comes past 50 ms under what comes straight, dB, at the least.
+FURNISHED_S, LATE_DB = (0.33, 0.56), 9.0
 #: How near a waveform is its own reckoning, a share of its peak; how near a level, dB; a decay's time, a share; what a head takes of the treble that comes at its face, dB.
 NEAR, NEAR_DB, NEAR_S, SHADED_DB = 0.03, 1.0, 0.1, 2.5
 #: How far a joint's motor and its box stand out of what rushes there, dB, at the least; where the robot's builds are told.
@@ -27,7 +32,7 @@ class Rustles(robot.Voice):
 
     def laws(self):
         whole, joints, rubs = super().laws()
-        return whole, [0.0 if k % sound.LAW in (12, 16) else v for k, v in enumerate(joints)], rubs
+        return whole, [0.0 if k % sound.LAW in (12, 16, 22, 26) else v for k, v in enumerate(joints)], rubs
 
 
 def _octave(hz, middle):
@@ -35,9 +40,9 @@ def _octave(hz, middle):
     return (hz >= middle / math.sqrt(2.0)) & (hz < middle * math.sqrt(2.0))
 
 
-def _heard(rows, *, ground=None, room=None, seconds=1.0, voiced=robot.Voice):
+def _heard(rows, *, ground=None, room=None, seconds=1.0, voiced=robot.Voice, ear=EAR):
     voice, k, loud, pressed = voiced(), 0, [], []
-    engine = sound.engine(voice.hubs, sound.Air(C, RHO, floor=0.0), size=sound.ROBOT)
+    engine = sound.engine(voice.hubs, sound.Air(C, RHO, floor=0.0), robot.BODY, size=sound.ROBOT)
     assert engine is not None
     score = played.Score(engine.within(ground, room), voice)
     for n in range(round(seconds / played.BLOCK_S)):
@@ -45,7 +50,7 @@ def _heard(rows, *, ground=None, room=None, seconds=1.0, voiced=robot.Voice):
         while k < len(rows) and rows[k][robot.T] <= now + walkstand.TOLD_S:
             score.took([rows[k]], [])
             k += 1
-        score.frame([now, now, 0.0, *EAR])
+        score.frame([now, now, 0.0, *ear])
         loud.append(score.block(now + walkstand.CARD_S, True, walkstand.CARD_S) or 0.0)
         pressed.append(np.array(engine.pressed()[0], float))
     return np.array(loud), np.concatenate(pressed), score
@@ -160,7 +165,18 @@ def test_a_joint_is_its_motor_and_its_rollers(r):
     far = math.dist((0.0, 0.88, 0.45), EAR[:3])
     level = acoustics.level(float(p[-half:].std()) * far)
     told = trains.level(drive) + trains.HELD[drive.held][1]
-    r.check('... and it all is as quiet as a unit clamped in its pockets', told - 8.0 < level < told + 12.0, '%.0f dB a metre off at %.1f rad/s, %.0f at %.1f by its numbers' % (level, w, told, robot.WORKS_RAD_S))
+    r.check('... and it all is under what a unit clamped in its pockets is at its own speed', level < told, '%.0f dB a metre off at %.0f rad/s of its motor, %.0f at %.0f' % (level, math.tau * turns, told, drive.own))
+
+
+def test_jeans_rub_as_filmed_ones(r):
+    """The robot's thighs by each other at a steady pace, its motors silent."""
+    _loud, p, _score = _heard(_told(3.0, angle=lambda t: math.degrees(4.0 * t), joint='left_hip'), seconds=2.8, voiced=Rustles)
+    p = p[round(0.4 * sound.RATE):]
+    power, hz = np.abs(np.fft.rfft(p * np.hanning(len(p)))) ** 2, np.fft.rfftfreq(len(p), 1.0 / sound.RATE)
+    third = 2.0 ** (1.0 / 6.0)
+    got = np.array([10.0 * math.log10(float(power[(hz >= at / third) & (hz < at * third)].mean())) for at in JEANS_DB]) - np.array(list(JEANS_DB.values()), float)
+    off = got - got.mean()
+    r.check('jeans rub as filmed ones do', float(off.std()) < FILMED_DB[0] and float(np.abs(off).max()) < FILMED_DB[1], '%.1f dB off, %.1f at the most' % (off.std(), np.abs(off).max()))
 
 
 def test_every_motor_a_build_may_have_is_known(r):
@@ -180,7 +196,7 @@ def _roomed(room):
 def test_the_room_lasts_as_long_as_its_walls_let_it(r):
     """A room laid a second long and so loud."""
     room, stops = sound.Room(1.6, 1.0, 1e6, 96.0), 1.6
-    inside = _heard(_told(3.0, angle=lambda t: math.degrees(5.0 * min(t, stops)), joint='left_hip'), room=room, seconds=2.8, voiced=Rustles)[0]
+    inside = _heard(_told(3.0, angle=lambda t: math.degrees(25.0 * min(t, stops)), joint='left_hip'), room=room, seconds=2.8, voiced=Rustles)[0]
     after, steady = np.arange(len(inside)) * played.BLOCK_S, float(np.median(inside[110:150]))
     span = (inside > steady - 35.0) & (inside < steady - 5.0) & (after > stops)
     slope = np.polyfit(after[span], inside[span], 1)[0]
@@ -194,7 +210,11 @@ def test_the_room_lasts_as_long_as_its_walls_let_it(r):
     more, wants = sums[0] - sums[1], 10.0 * math.log10(1.0 + (room.loud * far) ** 2)
     r.check('and is as much louder as its walls give back', -NEAR_DB < more - wants < SHADED_DB, '%.1f dB, %.1f asked' % (more, wants))
     lodge = robot.lodge()
-    r.check("the lodge is a furnished timber room", 0.4 < lodge.lasts_s < 0.8 and 0.5 < lodge.loud < 1.0, '%s' % (lodge,))
+    r.check('the lodge lasts as long as furnished living rooms do', FURNISHED_S[0] < lodge.lasts_s < FURNISHED_S[1], '%.2f s' % lodge.lasts_s)
+    rings = np.array(_roomed(lodge).clicked(lodge.lasts_s), float).reshape(-1, 2) ** 2
+    late = lodge.loud ** 2 * float(rings[round(0.05 * sound.RATE):].sum() / rings.sum())
+    under = -10.0 * math.log10(late * robot.MIC_M ** 2)
+    r.check("... and what comes after is far under what comes straight, where its page's ear hangs", under > LATE_DB, '%.0f dB under' % under)
 
 
 def test_the_room_rings_as_a_room_and_no_box(r):
@@ -218,13 +238,14 @@ def test_the_room_rings_as_a_room_and_no_box(r):
 
 
 def test_a_robot_that_stands_is_silent_and_a_page_that_labours_cracks_nothing(r):
-    """The stand's walk: silent while it stands, a step's thump and a joint's whine as it walks."""
-    rows = walkstand.states()
-    whole, p, _score = _heard(rows, ground=robot.ground(), room=robot.lodge(), seconds=5.0)
-    lossy, q, _lossy = _heard([row for n, row in enumerate(rows) if n % 5 != 3], ground=robot.ground(), room=robot.lodge(), seconds=5.0)
+    """The stand's walk where its page's ear hangs: silent while it stands, a step's thump and a joint's whine as it walks."""
+    rows, place = walkstand.states(), robot.heard_from((walkstand.EYE, walkstand.RIGHT), walkstand.STANDS_M)
+    ear = (*place[0], *place[1])
+    whole, p, _score = _heard(rows, ground=robot.ground(), room=robot.lodge(), seconds=5.0, ear=ear)
+    lossy, q, _lossy = _heard([row for n, row in enumerate(rows) if n % 5 != 3], ground=robot.ground(), room=robot.lodge(), seconds=5.0, ear=ear)
     r.check('a robot that stands still makes no sound', whole[10:90].max() < 1.0, '%.1f dB(A)' % whole[10:90].max())
     walks = whole[120:390]
-    r.check('one that walks is heard, its steps over its joints', 30.0 < np.median(walks) < 60.0 and walks.max() - np.median(walks) > 3.0,
+    r.check('one that walks is heard, its steps well over its joints, and those under a talk in the next room', 20.0 < np.median(walks) < 35.0 and walks.max() - np.median(walks) > 8.0,
             '%.0f dB(A), its steps %.0f' % (np.median(walks), walks.max()))
     sharp, sharper = (float(np.abs(np.diff(x[60000:180000], 2)).max()) for x in (p, q))
     r.check('states lost on the way are bridged', abs(np.median(lossy[120:390]) - np.median(walks)) < 1.5 and sharper < 1.5 * sharp,
@@ -251,6 +272,7 @@ def test_the_robots_state_is_told_whole(r):
 
 
 TESTS = (test_a_foot_comes_down_on_boards, test_a_sole_hisses_as_it_is_pressed, test_a_joint_is_its_motor_and_its_rollers, test_every_motor_a_build_may_have_is_known,
+         test_jeans_rub_as_filmed_ones,
          test_the_room_lasts_as_long_as_its_walls_let_it,
          test_the_room_rings_as_a_room_and_no_box,
          test_a_robot_that_stands_is_silent_and_a_page_that_labours_cracks_nothing, test_the_robots_state_is_told_whole)

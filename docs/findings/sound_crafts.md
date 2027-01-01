@@ -128,9 +128,18 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   either end of a ruled line. A head is run up as a filmed 700 is (`runup.py`,
   youtu.be/EwNmlqAcezw): its motor let in softly, 20 to 37 turns a second in 1.7 s, held
   there half a second as its drive locks, then by one power to its speed, the film's in
-  13 s. The 700 takes 11.5, the others 5. The most a motor takes till it lifts is 31 A for
+  13 s. The 700 takes 11.5, the 550 5. The most a motor takes till it lifts is 31 A for
   62, 19 for 53 and 43 for 90, and a head leaves its pad at 97 % of its speed, not by the
   clock.
+- A heliquad's four motors go a third as fast as a 700's. Let in by that one's own rad/s
+  they crept for four seconds and came from 290 to 937 in 1.2, 20 dB a second, and the
+  blades drowned them at once. Let in by their share of its speed they go evenly, in
+  eight seconds, 7 dB a second. In their hull they stand 6 dB under a 700's at the last,
+  all four, where its blades, their tips at 200 m/s for 182, stand 15 over.
+- The quad stood, turned at its idle after 0.4 s and was at a punch's 370 rad/s 0.3 s on.
+  That vector is turned up in 0.74 s now, a 700's least, and the propellers are run up in
+  three, to where they bear four fifths of it: what flies it asks for nothing on a floor,
+  pressed down. The show's line begins from there as it did.
 - A 700 off its pad was heard to break off and clatter: its pitch went from none to one and
   a half times its weight in 0.1 s, and 0.8 s on its show began. That pitch is let in over
   1.8 s (`runup.let_in_s`), light on its skids after half a second, and it hangs for one

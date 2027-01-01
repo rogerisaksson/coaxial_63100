@@ -44,7 +44,7 @@
 #define SR_HALL  8192U
 #define SR_PADS  12U
 #define SR_OVERS 8U
-#define SR_BEEPS 8U
+#define SR_BEEPS 16U
 /* What goes from as loud as it is to as loud as asked (sr_goes): the hull's rumble, the rain. */
 #define SR_RUMBLE 0U
 #define SR_RAIN   1U

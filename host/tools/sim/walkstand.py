@@ -20,8 +20,8 @@ SWINGS = {'left_hip': (24.0, 1, 0.0, 30.0), 'right_hip': (24.0, 1, 0.5, 30.0), '
           'waist': (3.0, 1, 0.1, 6.0), 'spine': (1.5, 2, 0.3, 20.0)}
 #: The hips and the knees sat, deg; where the pelvis stands and sits in the lodge, m.
 SAT, STANDS_M, SITS_M = {'left_hip': -80.0, 'right_hip': -80.0, 'left_knee': 85.0, 'right_knee': 85.0}, (0.0, 0.88, 0.45), 0.62
-#: The ear: as far off and as high as its page's, its right hand's way.
-EYE = (-2.3, 1.5, 2.7, 0.7071, 0.0, 0.7071)
+#: The page's eye, and its right hand's way: the ear hangs on the way there (`robot.heard_from`).
+EYE, RIGHT = (-2.3, 1.5, 2.7), (0.7071, 0.0, 0.7071)
 #: The states and the frames a second, how far ahead those are told and the card is filled, s.
 STATES, FRAMES, TOLD_S, CARD_S = 60, 30.0, 0.06, 0.03
 
@@ -71,12 +71,13 @@ def states():
     return told
 
 
-def walked():
-    """The plan as a page has it played: a row a sample, the left ear and the right."""
+def walked(plays=None):
+    """The plan as a page has it played, what `plays` beside it (`lounge.Lounge`) or nothing: a row a sample, the left ear and the right."""
     (engine, voice), out, frames = robot.heard_by(), [], 0
     if engine is None:
         raise RuntimeError('no C compiler here: no engine')
-    score, rows = played.Score(engine, voice), states()
+    voice.plays = plays
+    score, rows, where = played.Score(engine, voice), states(), STANDS_M
     for n in range(round((ENDS_S - TOLD_S) / played.BLOCK_S)):
         now = n * played.BLOCK_S
         while rows and rows[0][robot.T] <= now + TOLD_S:
@@ -84,8 +85,10 @@ def walked():
             last, bears = voice.bears(raw)
             score.state(raw[robot.SCENE], sound.alike(voice.told(raw)))
             score.bears(raw[robot.SCENE], last, sound.alike(bears))
+            where = raw[robot.AT:robot.VEL]
         while frames / FRAMES <= now:
-            score.frame([frames / FRAMES, frames / FRAMES, 0.0, *EYE])
+            ear, right = robot.heard_from((EYE, RIGHT), where)
+            score.frame([frames / FRAMES, frames / FRAMES, 0.0, *sound.alike(ear), *right])
             frames += 1
         score.block(now + CARD_S, True, CARD_S)
         out.append(np.array(engine.out))

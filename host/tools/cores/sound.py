@@ -310,6 +310,7 @@ def library(size=CRAFT):
     lib.sd_said.argtypes, lib.sd_said.restype = [vp, vp], None
     lib.sd_block.argtypes, lib.sd_block.restype = [vp, f64, f64, vp, f64, vp], f64
     lib.sd_pressed.argtypes, lib.sd_pressed.restype = [vp, vp], None
+    lib.sd_beside.argtypes, lib.sd_beside.restype = [vp, vp], None
     lib.sd_score_bytes.argtypes, lib.sd_score_bytes.restype = [], ctypes.c_size_t
     lib.sd_score_begin.argtypes, lib.sd_score_begin.restype = [vp, vp, vp, vp, vp], None
     lib.sd_score_state.argtypes, lib.sd_score_state.restype = [vp, f64, vp], None
@@ -392,6 +393,10 @@ class Engine:
         """The next block into `out`."""
         self._ears[:EAR], self._ears[EAR:] = ear0, ear1
         return self.lib.sd_block(self.at, t0, t1, self._ears, fade, self.out)
+
+    def beside(self, heard):
+        """What else plays there over the next block, `heard` at either ear, Pa (a `sound_radio.Set`'s `out`)."""
+        self.lib.sd_beside(self.at, heard)
 
     def pressed(self):
         """The last block's pressure at the head's middle, Pa, before what the air and the floor take."""

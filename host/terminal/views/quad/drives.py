@@ -20,8 +20,8 @@ from tools.cores.stand import ANGLE_WRAP
 
 #: Where a rotor's drive stands, but for a start's own (`Start`).
 REST, DRIVEN, FREE = 'at rest', 'driven', 'free'
-#: A start's current, A; how long a quad's vector is turned up, s; the share of that an arming's turns up in; a rotor at rest, rad/s.
-START_A, START_S, TURNED_UP, STILL_RAD_S = 15.0, 0.4, 0.75, 0.5
+#: A start's current, A; how long a quad's vector needs to be turned up, s, and the least any is given; the share of that an arming's turns up in; a rotor at rest, rad/s.
+START_A, START_S, EASY_S, TURNED_UP, STILL_RAD_S = 15.0, 0.4, 0.74, 0.75, 0.5
 #: How long the start's current is let go in, s; the least of its mean pace a vector is hurried on by, a share; a rotor's loop's ticks a second.
 FADED_S, LEAST_EASED, LOOP_HZ = 0.3, 0.05, 1000
 #: What rubs in an outrunner of these crafts' size as it turns with nothing driving it, its bearings, its iron and a gear's teeth, N m: assumed.
@@ -124,8 +124,8 @@ def rested(rotor, volts, dt):
 
 
 def start_s(rotor):
-    """How long a rotor's vector is turned up, s: a quad's, by the rotor's inertia, its pull-out torque's margin the same."""
-    return START_S * max(1.0, rotor.get('rotor', pull.ROTOR).j / pull.ROTOR.j)
+    """How long a rotor's vector is turned up, s: a quad's, by the rotor's inertia, its pull-out torque's margin the same or more."""
+    return max(EASY_S, START_S * rotor.get('rotor', pull.ROTOR).j / pull.ROTOR.j)
 
 
 def _begun(rotor, amps, volts):
@@ -197,6 +197,13 @@ def spooled(rotor, volts, dt, idle):
     if was < up_s <= now:
         _caught(rotor)
     rotor['run'] = DRIVEN if there else now
+
+
+def run_up(rotor, volts, dt, up):
+    """A driven rotor on from its idle a pass, no faster than `up` has it (`machine.aircraft.runup.Up`), to its top."""
+    asked(rotor, min(up.top, rotor['ask'] + up.quick(rotor['ask']) * dt), dt)
+    _laid(rotor, volts)
+    turned(rotor, dt)
 
 
 def started(rotor, idle):

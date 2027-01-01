@@ -347,6 +347,8 @@ typedef struct
   float       rubbed[SD_RING];                    /* ... and what slides on the ground: from there it comes one way alone */
   float       dry[SD_RING];                       /* ... and all that comes straight, by when it is heard */
   float       around[SD_STRETCH][2];              /* what comes to both ears by neither way */
+  float       beside[SD_BLOCK][2];                /* ... and what else plays there over the block, Pa, where it `plays` */
+  bool        plays;
   sd_unrest_t unrest;
   float       forks[SD_WAYS][SD_LANES][2][SD_FORKS]; /* each blade's swings, as they go and as they stand */
   float       struck_by[SD_HALF];                    /* what strikes a blade, a share of its load, and what that gives */
@@ -369,6 +371,7 @@ void   sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double 
 void   sd_cut(sd_engine_t *e);
 double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double fade, float *out);
 void   sd_pressed(const sd_engine_t *e, float *out);
+void   sd_beside(sd_engine_t *e, const float *heard);
 /* sound_struck.c */
 void sd_grounded(sd_engine_t *e, const double *ground);
 void sd_rested(sd_engine_t *e);

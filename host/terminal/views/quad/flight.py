@@ -20,7 +20,7 @@ from coaxial.model.thermal import MOTOR
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.body import heat as mheat
 from machine.aircraft import (aerobatics, aerokin, compile as aircraft_compile, course, flightpack, line_rows, planned, pull, quad,
-                              repertoire, senses, weather)
+                              repertoire, runup, senses, weather)
 from machine.rig.controller import Feedback
 from machine.rig.parts import Gain, Slew, SpeedPI
 from terminal.views.quad import drives
@@ -55,6 +55,8 @@ SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
 
 #: A rotor is asked no slower than this while the quad flies, rad/s: its idle.
 LEAST_RAD_S = quad.IDLE_RAD_S
+#: How long the quad's propellers are run up on its pad, s, and what of it they come to bear there, a share: the rest holds it where a gust would push it.
+RUNS_UP_S, BORNE = 3.0, 0.8
 #: The motor's flux linkage, Wb, where none is told.
 LAMBDA_WB = 0.002
 
@@ -134,6 +136,22 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
         board.thermal.fast_forward(warm_s, live=True)
         flying.step_sink(rotor, 0.0, flightpack.open_volts(1.0), warm_s, 0.0, quad.COOLING)
     return rotor
+
+
+@functools.lru_cache(maxsize=8)
+def _up(idle, bears):
+    return runup.within(idle, bears, RUNS_UP_S)
+
+
+def run_up():
+    """How its propellers are run up on its pad (`runup.Up`), as it is sized: from their idle to what bears BORNE of it."""
+    return _up(quad.IDLE_RAD_S, quad.speed_for(BORNE * quad.MASS_KG * quad.GRAVITY / len(quad.ROTOR_AT)))
+
+
+def spun(rotors):
+    """Whether its rotors are driven, and as fast as it leaves its pad on."""
+    least = run_up().lifts(math.inf)
+    return all(r['run'] == drives.DRIVEN and r['w'] >= least for r in rotors)
 
 
 def asked(rotor, speed):
@@ -273,14 +291,14 @@ def step(rotors, sky, route, law, flight, clock, dt):
     told = senses.told(flight.get('eyes'), frame)
     route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                          spent=spent)
-    name, row = aerobatics.fly(route, clock, words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors), drives.standing(rotors))
+    name, row = aerobatics.fly(route, clock, words(law, spent, fit), spun(rotors), drives.standing(rotors))
     if aerobatics.ground(route) != was_on:
         sky.stand(lined(route))
         flying.stood(sky, route, law, flight, begun)
         rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
     waits = aerobatics.waited(route)
-    if not readied(rotors, sky, flight, waits, dt):
+    if not readied(rotors, sky, flight, waits, dt) and not ran_up(rotors, sky, flight, waits, dt):
         core = flight['core']
         spool = tuple(max(s) for s in zip(*[aerokin.spooled(
             r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
@@ -305,15 +323,29 @@ def begun(law, flight):
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 
-def fallen(rotors, sky, flight, dt):
-    """A wreck `dt` s on: its rotors let go (`drives.fallen`), the pack's bus and the boards' heat with them, the frame where
-    it falls in the flight's air."""
-    ran(rotors, sky, flight, dt, quad.COOLING, drives.fallen)
+def _blown(rotors, sky, flight, dt):
+    """The frame `dt` s on on its rotors as they turn, in the flight's air, none of its law."""
     speeds = [r['w'] for r in rotors]
     if hasattr(sky, '_rotors'):
         sky.step(speeds, dt, flight.get('air'), driven=True)
     else:
         sky.step(speeds, dt, flight.get('air'))
+
+
+def ran_up(rotors, sky, flight, waits, dt):
+    """The quad on its pad `dt` s on, its propellers run up (`run_up`), where its card `waits` for them."""
+    if 'turning' not in waits:
+        return False
+    ran(rotors, sky, flight, dt, quad.COOLING, functools.partial(drives.run_up, up=run_up()))
+    _blown(rotors, sky, flight, dt)
+    return True
+
+
+def fallen(rotors, sky, flight, dt):
+    """A wreck `dt` s on: its rotors let go (`drives.fallen`), the pack's bus and the boards' heat with them, the frame where
+    it falls in the flight's air."""
+    ran(rotors, sky, flight, dt, quad.COOLING, drives.fallen)
+    _blown(rotors, sky, flight, dt)
 
 
 def step_drives(rotors, periods, shafts=None):

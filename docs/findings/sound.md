@@ -77,7 +77,8 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 - What rushes keeps its colour whatever turns. Laid round the turns it rose in pitch with
   them, and that was the chip. The film's is even to 6 dB from 0.6 to 4 kHz at every speed,
   comes up by 10 dB an octave of speed, its treble last, and at a crawl is a fifth louder
-  once a turn of the head. The wind had a third and more of it under 2 kHz at 3 s, under a
+  once a turn of the head, ours an eighth: seen as stripes, a fifth was taken for a
+  filter's or a bridge's. The wind had a third and more of it under 2 kHz at 3 s, under a
   tenth from 6 s on, and is taken off. Ours is white noise through two corners and the
   frame's eight beats: on the pad no third octave from 630 Hz to 10 kHz lies 2 dB off.
 - Told by its steady speed, 16 to 30 s, to a four thousandth of a motor's turn: that
@@ -116,8 +117,15 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   joints are three kinds of drive, four on the bought modules, GIM8115-36, GIM8108-36
   and GIM4310-40, two stages of planets each, whose motors had had no sound at all. A
   frame rings by the cube root of its weight: 1.5, 1.5, 0.9, 1.5 and 1.5 of a 700's for
-  the 1.6, 1.25, 0.85, 1.5 and 1.3 laid by ear. Printed composite gives 6 dB less than
-  plates of carbon, a closed unit clamped in pockets of it 14; both assumed.
+  the 1.6, 1.25, 0.85, 1.5 and 1.3 laid by ear. Printed composite is shaken as plates of
+  carbon are and rings half as long; a closed unit clamped in pockets of it gives 14 dB
+  less, two fifths as high; both assumed.
+- How loud a drive runs goes by its motor's torque and the square of how fast that goes. A
+  700's 71 dB at 1.42 N m and 25 400 rpm gives 52 at 1 N m and 3 510, where the maker of a
+  joint's motor with planets has 55 dB at 65 cm of one, 51 at a metre, and at the most 60
+  of the next, 56 (CubeMars, AK80-9). By its watts alone that motor had 61.
+- What a pulse's width is rounded by is not heard: the board counts a duty in 65 536ths of
+  a tick and carries the rest into the next period (`board_pwm.c`).
 - Something on a frame always buzzes a little: covers, gimbals, leads. Where one of the
   frame's eight beats swings further than what lies there is held, that strikes on and
   off, and how well it is held strays by itself, each beat's by its own dice. None of it
@@ -209,6 +217,9 @@ microphone does, on the way to the page's eye, 1.2 m off the robot at the most.
   through at 100 Pa (measured, 27 to 42) and takes 5 dB of a tone at 500 Hz, 9
   at 1 kHz and 12 at 2; a tee takes one. Rubbed, cloth goes by the speed squared,
   as a sportswear's 16 dB from 0.2 to 0.5 m/s has it; how loud is assumed.
+  Jeans filmed as they are rubbed (youtu.be/Lwl3L8rB2HM) have their most at
+  800 Hz, 6 dB less an octave over that, and the same colour all through a
+  stroke. Ours lie 0.6 dB off; they had theirs at 4 kHz.
 - **A step** is the force on the foot, told a pass apart - a thousand times a
   second -, through the sole's spring into the lodge's boards. A foot with its
   shank on a sneaker's sole, 20 mm at the heel and 13 at the ball, beats at
@@ -218,20 +229,29 @@ microphone does, on the way to the page's eye, 1.2 m off the robot at the most.
   beat is not struck, so no two steps are alike. A mattress lets nothing through.
 - **A sole hisses** as it is pressed, by how fast the force comes on: gum, and
   the air from under it. How loud, and that it is dull, are assumed.
-- **The room** is the lodge's own boards, panes and bed, 13 m2 of open window in
-  96 m3, and 12 m2 more for what a home has in it: a sound lasts 0.6 s, where
-  measured living rooms have 0.5. Each of 64 lines is an echo, as late as the
-  echoes of a room so large come in, and is turned into all the others. Who
-  listens at a screen is given half of it, assumed: in the room itself two ears
-  set aside what comes after (Koenig, JASA 22, 61).
+- **The room** is the lodge's, 96 m3, and takes what Britain's furnished living
+  rooms do, 1.2 m2 of open window a m2 of floor: 0.33 s in 39 m3 at 500 Hz
+  (Burgess and Utley). Spain's have 0.45 in 50 and Denmark's 0.55. A sound
+  lasts 0.43 s in ours. Each of 64 lines is an echo, as late as the echoes of a
+  room so large come in, and is turned into all the others. Who listens at a
+  screen is given two fifths of it, assumed: in the room itself two ears set
+  aside what comes after (Koenig, JASA 22, 61). What comes past 50 ms is 12 dB
+  under what comes straight.
+- **Something plays** there, faint (`lounge.py`): strings, a vibraphone, a bass
+  and an ether wave on the cabin's own set, twelve chords of seven seconds at 72
+  to the minute, never twice the same and nothing recorded. 40 dB(A) at either
+  ear is 14 under one who talks at ease a metre off (ISO 9921) and no word is
+  lost to it; no half second is 6 dB over its middle and next to nothing is
+  over 4 kHz. A telephone's volume can be set by it.
 
-| 1.2 m off, dB(A) | half a second's middle | the loudest |
+| 1.2 m off, dB(A), walking 0.69 m/s | its middle | the loudest |
 | --- | --- | --- |
+| all of it, nothing playing | 29 | 49, a step |
+| ... its joints alone | 23 | 32 |
+| ... its clothes alone | 21 | 42 |
+| on the bought modules, all of it | 33 | 47, a step |
+| ... its joints alone | 29 | 38 |
 | standing | none | none |
-| walking, 0.8 m/s | 37 to 43 | 51, a step |
-| ... its joints alone | 36 to 41 | 49 |
-| sitting down, rising | 16 to 37 | 53, a step |
-| moving in the bed | 15 to 40 | 48 |
 
 A quadruped of 15 kg was measured at 73.5 dB(A) on a wooden floor half a metre
 from its feet, 0.5 m/s, 83 at the most, and 8 less on a gait taught to be quiet
@@ -239,6 +259,12 @@ from its feet, 0.5 m/s, 83 at the most, and 8 less on a gait taught to be quiet
 
 What misled:
 
+- The stand heard the robot from its page's eye, 3.3 m off, where that page's ear
+  hangs 1.2 m off at the most: the room lay 7 dB over the robot, and was heard
+  as too much echo for a furnished one.
+- A joint ran as loud as its watts had a 700's drive, and that at a walk's 3 rad/s:
+  31 dB(A) of hiss between two steps, 41 on the bought modules. By its motor's
+  torque and speed, at its pack's whole voltage, it has 27 and 29, lower.
 - The first lodge sounded like a tin container. Sixteen lines have 0.55 tones a
   hertz, each 1.9 Hz broad, and ring one by one; a room so large has 7.5 at
   500 Hz. Held to noise:

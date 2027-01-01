@@ -28,6 +28,8 @@ ROUND = (0.90, 0.94, 0.98, 1.02, 1.06, 1.10)
 IDLES_DB, IDLES, FLIES = 32.0, (14.0, 0.2), (413.0, 22.0)
 #: How far under a drive at its work what lies on its frame chatters, dB: a little.
 CHATTER_DB = (-28.0, -8.0)
+#: A bought joint's motor with its planets, dB a metre off: 55 and at the most 60 at 65 cm (CubeMars, AK80-9).
+MAKERS_DB = (51.3, 56.3)
 
 
 def _drive(tones, rad_s=HEAD_RAD_S, *, framed=False, seconds=2.4):
@@ -145,12 +147,21 @@ def test_one_model_has_every_machine(r):
         r.check("the %s's drives are laid whole" % kind, 4 * most <= sound_worn.WORN and len(kinds) <= room.trains, '%d of %d kinds, %d cycles at the most' % (len(kinds), room.trains, most))
 
 
-def test_what_is_lighter_rings_higher_and_what_is_printed_less(r):
+def test_a_joints_motor_is_as_loud_as_its_maker_has_it(r):
+    """One law from a 700's drive to a robot's joint: a motor of 1 N m with its planets at 3 510 rpm."""
+    fast = 3510.0 / 60.0 * math.tau
+    unit = trains.Drive(21, 36, 1.0, fast, 0.485, 1.0 * fast)
+    told = trains.level(unit)
+    r.check("a joint's motor is as loud as its maker measured", MAKERS_DB[0] - 2.0 < told < MAKERS_DB[1] + 2.0, '%.1f dB(A) a metre off, theirs %.1f to %.1f' % (told, *MAKERS_DB))
+
+
+def test_what_is_lighter_rings_higher_and_what_is_printed_shorter(r):
     """A frame by its weight and by what it is of."""
     seven, light, printed = (trains.framed(kg, held, LOUD) for kg, held in ((trains.KG, 'plates'), (trains.KG / 8.0, 'plates'), (trains.KG, 'printed')))
     r.check('an eighth of the weight rings an octave higher', all(abs(b[0] / a[0] - 2.0) < 1e-9 for a, b in zip(seven.beats, light.beats)), '%.0f and %.0f Hz' % (seven.beats[1][0], light.beats[1][0]))
-    gave = [acoustics.level(math.sqrt(sum(trains.shaken(40.0 * k, frame) for k in range(15, 250)))) for frame in (seven, printed)]
-    r.check('printed composite gives less of a drive than plates', 3.0 < gave[0] - gave[1] < 12.0, '%.1f dB less' % (gave[0] - gave[1]))
+    r.check('printed composite rings half as long as plates', all(abs(b[1] / a[1] - 2.0) < 1e-9 for a, b in zip(seven.beats, printed.beats) if b[1] < 1.0))
+    gave = [acoustics.level(math.sqrt(sum(trains._heard(40.0 * k) * trains.shaken(40.0 * k, frame) for k in range(1, 1200)))) for frame in (seven, printed)]
+    r.check('... and is as loud with what rushes', abs(gave[0] - gave[1]) < 0.5, '%.1f dB less' % (gave[0] - gave[1]))
 
 
 def _chattered(loud, seed=1):
@@ -179,4 +190,4 @@ def test_what_lies_on_a_frame_chatters_a_little(r):
 
 TESTS = [test_a_drives_teeth_are_its_own, test_what_rushes_keeps_its_colour, test_a_700s_rush_is_a_filmed_ones, test_a_700s_motor_stands_out_as_a_filmed_ones,
          test_a_bell_pings_as_its_cogs_come_by, test_a_start_begins_softly, test_a_gear_carries_what_its_motor_gives, test_one_model_has_every_machine,
-         test_what_is_lighter_rings_higher_and_what_is_printed_less, test_what_lies_on_a_frame_chatters_a_little]
+         test_a_joints_motor_is_as_loud_as_its_maker_has_it, test_what_is_lighter_rings_higher_and_what_is_printed_shorter, test_what_lies_on_a_frame_chatters_a_little]

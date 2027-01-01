@@ -218,6 +218,11 @@ static void sd_surrounded(sd_engine_t *e, uint32_t a)
   {
     sd_field_heard(e, a);
   }
+  for (size_t i = 0U; e->plays && (i < SD_STRETCH); i++)
+  {
+    e->around[i][0] += e->beside[e->from + i][0];
+    e->around[i][1] += e->beside[e->from + i][1];
+  }
 }
 
 /* Stretch `a` of the block heard into `out`, the ear used to it as it goes: how loud the block is with it. */
@@ -284,7 +289,15 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
     e->ear.gain = 0.0;
     e->ear.fade = 0.0;
   }
+  e->plays = false;
   return (10.0 / SD_LN_10) * wbc_log(fmax(heard, SD_SILENT) / SD_SILENT);
+}
+
+/** What else plays where the craft is heard over the next block, Pa: a sample at the left ear, one at the right. */
+void sd_beside(sd_engine_t *e, const float *heard)
+{
+  (void)memcpy(e->beside, heard, sizeof(e->beside));
+  e->plays = true;
 }
 
 /** The last block's pressure at the head's middle, Pa: the straight way's samples, then the floor's. */

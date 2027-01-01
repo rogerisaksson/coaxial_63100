@@ -187,7 +187,7 @@ def test_craft_course_startup_after_stunts(report):
 
     s_quad = drives.start_s({'rotor': pull.ROTOR})
     s_main = drives.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})       # its tail on the belt, one drive
-    scale_ok = abs(s_quad - drives.START_S) < 1e-9 and s_main > 3.5 * s_quad and len(helicopter.DRIVES) == 1
+    scale_ok = abs(s_quad - drives.EASY_S) < 1e-9 and s_main > 3.5 * drives.START_S and len(helicopter.DRIVES) == 1
 
     outcomes = {}
     for name, craft, mod in (('helicopter', helicopter, hflown),

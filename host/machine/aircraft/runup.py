@@ -13,8 +13,8 @@ from machine.aircraft.repertoire import LIFT
 RUNS_UP_S, SPUN = 5.0, 0.97
 #: A 700 filmed as it starts: its motor's rad/s, and what it speeds up by there, rad/s^2, till its drive has locked.
 LET_IN = ((87.0, 50.0), (130.0, 55.0), (170.0, 75.0), (212.0, 70.0), (232.0, 35.0), (248.0, 35.0))
-#: ... past that, rad/s, and how much of the most it is sped up by there, a share.
-LOCKED = ((290.0, 0.8), (460.0, 0.8), (520.0, 1.0))
+#: ... past that, rad/s, and how much of the most it is sped up by there, a share; how fast it goes at the last, rad/s.
+LOCKED, FAST = ((290.0, 0.8), (460.0, 0.8), (520.0, 1.0)), 2660.0
 #: The last share of the way, come over slower and slower, and the least it ends on, a share of the most.
 LANDS, ENDS = 0.08, 0.05
 #: The steps its time is summed in, and how often the most is halved in between.
@@ -33,16 +33,18 @@ def _between(rows, w):
 
 class Up(NamedTuple):
 
-    """A head's way from its `idle` to its `top`, rad/s, at the `most`, rad/s^2."""
+    """A head's way from its `idle` to its `top`, rad/s, at the `most`, rad/s^2, its motor as fast as that 700's or so much `slower`, a share."""
 
     idle: float
     top: float
     most: float
+    slower: float = 1.0
 
     def quick(self, w):
         """The most it is sped up by at `w`, rad/s^2."""
         onto = (self.top - w) / (LANDS * (self.top - self.idle))
-        return min(_between((*LET_IN, *((at, share * self.most) for at, share in LOCKED)), w), self.most * max(ENDS, onto))
+        rows = *((at, up * self.slower) for at, up in LET_IN), *((at, share * self.most) for at, share in LOCKED)
+        return min(_between(rows, w / self.slower), self.most * max(ENDS, onto))
 
     def lifts(self, fastest):
         """How fast it turns before it leaves its pad, rad/s, where its pack gives it `fastest`."""
@@ -59,10 +61,10 @@ def let_in_s(card):
     return next(ramp for name, _flown, _lasts, ramp, _gate in card if name == LIFT)
 
 
-def within(idle, top, seconds=RUNS_UP_S):
-    """The `Up` that has a head from its `idle` where it may lift in so many `seconds`."""
+def within(idle, top, seconds=RUNS_UP_S, slower=1.0):
+    """The `Up` that has a head from its `idle` where it may lift in so many `seconds`, its motor so much `slower` than that 700's, a share."""
     low, high = 0.0, top * top / idle
     for _ in range(HALVES):
         most = 0.5 * (low + high)
-        low, high = (low, most) if Up(idle, top, most).takes() < seconds else (most, high)
-    return Up(idle, top, high)
+        low, high = (low, most) if Up(idle, top, most, slower).takes() < seconds else (most, high)
+    return Up(idle, top, high, slower)

@@ -14,7 +14,7 @@ FLOWN_S, OVER, UNDER_DB, STARTS = 9.0, 1.3, 30.0, (0.02, 0.04)
 SOFT = ('ornithopter', 'aerobat')
 WINDOW = 10
 #: The governed heads, how long each has till it lifts, s, and how much of the drive's clamp one may take till then.
-HEADS, TAKES = {'helicopter': 12.0, 'heliquad': 12.0, 'heli700': 17.0}, 0.6
+HEADS, TAKES = {'helicopter': 12.0, 'heliquad': 15.0, 'heli700': 17.0}, 0.6
 #: A 700 filmed as it starts: its motor's turns a second by the seconds from where it did so many, till its drive had locked; how near ours comes, a share.
 FILMED, FILMED_FROM, NEAR = {0.5: 24.0, 1.0: 30.0, 1.4: 34.0, 1.7: 37.0, 2.0: 39.0, 2.3: 43.0}, 20.0, 0.1
 
@@ -40,6 +40,26 @@ def test_a_craft_is_run_up_softly(report):
         report.check('%s: run up no faster than it is told while the floor bears it' % kind, bool(up) and max(up) < OVER * craft.RUNS_UP_RAD_S2,
                      '%.0f rad/s2 at the most, told %.0f' % (max(up, default=math.nan), craft.RUNS_UP_RAD_S2))
         report.check('%s: and it is off it by then, nothing struck' % kind, rows[-1][2] > 2.0 * stands and f.flight['wreck'] is None, '%.2f m up' % rows[-1][2])
+
+
+def test_the_quad_is_run_up_softly(report):
+    """The quad's page's flight from its pad: its propellers up by their curve, and only then off it."""
+    from machine.aircraft import quad
+    from terminal.views.quad import flight as page, flying
+    f, rows, up = flying.Flight(quad, page, len(quad.ROTOR_AT)), [], page.run_up()
+    try:
+        while f.t < FLOWN_S and f.sky.state(False)['h'] < quad.SKID_M + quad.FOOT_M:
+            f.step()
+            rows.append((f.t, [r['w'] for r in f.rotors], f.sky.state(False)['h'], f.flight['stage']))
+    finally:
+        f.close()
+    spooled = [(t, max(w), min(w), h) for t, w, h, stage in rows if stage == 'spool']
+    on = [(a, b) for a, b in zip(spooled, spooled[WINDOW:]) if a[1] > 1.05 * up.idle]
+    over = max((b[1] - a[1]) / (b[0] - a[0]) / max(up.quick(a[1]), up.quick(b[1])) for a, b in on)
+    report.check("the quad's propellers are run up by their curve", over < OVER, '%.2f of that at the most' % over)
+    report.check('... all alike, and it stands there', max(a[1] - a[2] for a in spooled) < 1.0 and max(abs(a[3]) for a in spooled) < 1e-3, '%.1f mm up' % (1e3 * max(a[3] for a in spooled)))
+    since = next(t for t, w, _h, _stage in rows if max(w) > 0.0)
+    report.check('... and then it lifts', rows[-1][3] != 'spool' and page.RUNS_UP_S < rows[-1][0] - since < 2.0 * page.RUNS_UP_S, '%.1f s after they began to turn' % (rows[-1][0] - since))
 
 
 def test_a_head_is_run_up_on_a_curve(report):

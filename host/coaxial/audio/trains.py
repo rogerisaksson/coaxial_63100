@@ -58,11 +58,12 @@ PLAIN = 0.8
 #: A 700's frame's beats, Hz, one over their Q and how loud: with those, what rushes on its pad is a filmed 700's to 0.3 dB.
 BEATS = ((195.0, 0.32, 0.20), (535.0, 0.45, 2.05), (1027.0, 0.28, 1.85), (1350.0, 0.23, 1.99),
          (2742.0, 0.21, 1.40), (3954.0, 0.15, 2.23), (4900.0, 0.18, 1.00), (7527.0, 0.14, 2.06))
-#: That 700, kg, and what its motor gives at the most, W: a frame so much lighter rings by the cube root of that higher.
-KG, WATT = 6.75, 3780.0
-#: What a drive is held in: how much more goes of each of a frame's beats and of its bell's a turn than in that one's plates of carbon, how loud it is beside that, dB. Assumed: printed
-#: composite takes up what carbon rings with, a unit closed in its own housing and clamped in pockets of that gives it little, and a thorax of film is hardly there.
-HELD = {'plates': (1.0, 0.0), 'printed': (2.0, -6.0), 'clamped': (2.5, -14.0), 'film': (1.5, -10.0)}
+#: That 700, kg, what its motor gives at the most, W, and how fast that goes, rad/s: a frame so much lighter rings by the cube root of that higher.
+KG, WATT, FAST = 6.75, 3780.0, 2662.0
+#: What a drive is held in: how much more goes of each of a frame's beats and of its bell's a turn than in that one's plates of carbon, how loud it is beside that, dB, and how much
+#: lower all of it is heard, a ratio. Assumed: printed composite is shaken as plates are and rings half as long, a thorax of film is hardly there, and a unit closed in its own housing and
+#: clamped in pockets gives those little, its hiss least: they are a third as stiff for their weight and lie under cloth.
+HELD = {'plates': (1.0, 0.0, 1.0), 'printed': (2.0, 0.0, 1.0), 'clamped': (2.5, -14.0, 0.4), 'film': (1.5, -10.0, 1.0)}
 #: How loud that drive runs at 1 m at its own speed, whatever it carries, dB(A), assumed; one with no wheels, its balls alone, is so much quieter.
 RUNS_DB, BARE_DB = 71.0, -12.0
 #: How far past its own run's rms a beat of a frame swings before what lies there chatters, and how loud that is of what it is past that: covers on a frame, a gimbal, a lead. Assumed.
@@ -122,8 +123,8 @@ def belted(into, teeth, small, roller=0.0, loud=1.0):
 
 
 def level(drive):
-    """How loud the `drive` runs at 1 m at its own speed in plates, dB(A): by what it gives and what it has to turn."""
-    return RUNS_DB + 10.0 * math.log10(drive.watt / WATT) + BARE_DB * drive.smooth
+    """How loud the `drive` runs at 1 m at its own speed in plates, dB(A): by its motor's torque and the square of how fast that goes."""
+    return RUNS_DB + 10.0 * math.log10(drive.watt / WATT * drive.own * drive.motor / FAST) + BARE_DB * drive.smooth
 
 
 def runs(drive):
@@ -132,9 +133,9 @@ def runs(drive):
     return math.sqrt(2.0) * acoustics.pa(level(drive)) / (fast * math.sqrt(fast))
 
 
-def _heard(hz):
-    """What of what rushes is let through at `hz`, a power's share."""
-    over, under = ((hz / at) ** 2 for at in RUSHES_HZ)
+def _heard(hz, lower=1.0):
+    """What of what rushes, so much `lower` than a 700's, is let through at `hz`, a power's share."""
+    over, under = ((hz / (at * lower)) ** 2 for at in RUSHES_HZ)
     return over / (1.0 + over) / (1.0 + under) ** 2
 
 
@@ -157,10 +158,10 @@ def shaken(hz, frame):
 
 
 @functools.cache
-def _rushed(beats):
-    """(The rms of what rushes; what a frame of those `beats` makes of that, a share; what each of them has of it, rms)."""
+def _rushed(beats, lower=1.0):
+    """(The rms of what rushes so much `lower`; what a frame of those `beats` makes of that, a share; what each of them has of it, rms)."""
     at = [CELL_HZ * (k + 0.5) for k in range(int(LAST_HZ / CELL_HZ))]
-    each = [_heard(hz) for hz in at]
+    each = [_heard(hz, lower) for hz in at]
     whole = sum(v * _shaken(hz, PLAIN, beats) for hz, v in zip(at, each))
     swung = tuple(math.sqrt(WHITE * sum(v * abs(_rings(hz, beat)) ** 2 for hz, v in zip(at, each)) / len(each)) for beat in beats)
     return math.sqrt(WHITE * sum(each) / len(each)), math.sqrt(whole / sum(each)), swung
@@ -169,12 +170,13 @@ def _rushed(beats):
 @functools.cache
 def framed(kg, held, loud):
     """The `Frame` of a machine of `kg` whose drives are `held` so and run so `loud`, Pa at their peak at 1 m."""
-    higher, (damps, db) = (KG / kg) ** (1.0 / 3.0), HELD[held]
+    damps, db, lower = HELD[held]
+    higher = lower * (KG / kg) ** (1.0 / 3.0)
     beats = tuple((hz * higher, min(1.0, damp * damps), ring) for hz, damp, ring in BEATS)
-    rms, whole, swung = _rushed(beats)
+    rms, whole, swung = _rushed(beats, lower)
     share, rushes = 10.0 ** (db / acoustics.TENFOLD_DB) / whole, loud * ROUGH[RUNS] / math.hypot(1.0, ROUGH[RUNS]) * WHOLE / rms
     bell = BELL[0] * higher, min(1.0, BELL[1] * damps), BELL[2] / damps
-    return Frame(RUSHES_HZ, bell, PLAIN * share, tuple((hz, damp, ring * share) for hz, damp, ring in beats), tuple(HOLDS * rushes * swings * share for swings in swung), CHATS)
+    return Frame(tuple(hz * lower for hz in RUSHES_HZ), bell, PLAIN * share, tuple((hz, damp, ring * share) for hz, damp, ring in beats), tuple(HOLDS * rushes * swings * share for swings in swung), CHATS)
 
 
 def _strays(k):
@@ -255,6 +257,6 @@ def of(drive):
     laid.cogged(drive.pairs, drive.slots)
     lines, knocks, rough = laid.balanced()
     frame = framed(drive.kg, drive.held, math.sqrt(2.0) * acoustics.pa(level(drive)))
-    rms = _rushed(BEATS)[0]
+    rms = _rushed(BEATS, HELD[drive.held][2])[0]
     rush = tuple(share / rms for share in rough), RUSHES_AT * drive.own, STRAYS / drive.motor, STRAYS_HZ
     return Train(laid.turns, lines, knocks, rush, frame)

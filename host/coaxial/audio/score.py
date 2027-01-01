@@ -20,7 +20,7 @@ class Score(sound.Score):
 
     def __init__(self, engine, voice):
         super().__init__(engine, *voice.laws())
-        self.voice, self._bears = voice, getattr(voice, 'bears', None)
+        self.voice, self._bears, self._plays = voice, getattr(voice, 'bears', None), getattr(voice, 'plays', None)
 
     def took(self, states, frames):
         """What the page has told since."""
@@ -30,3 +30,9 @@ class Score(sound.Score):
                 self.bears(raw[flown.SCENE], *self._bears(raw))
         for frame in frames:
             self.frame(frame)
+
+    def block(self, wall, on=True, ahead=0.0):
+        """The next block (`sound.Score.block`), with what plays there beside its craft."""
+        if self._plays is not None:
+            self.engine.beside(self._plays.block())
+        return super().block(wall, on, ahead)

@@ -57,7 +57,10 @@ PUSHED_M = PUSH * INERTIA[0]
 K_YAW_DRAG = 2.0 * ROTORS * INDUCED_DRAG * K_DRAG * GEAR * TURN * _C
 #: The craft's motor under its rotor, the can's and the blades' inertia at its shaft; its top on a full pack on war emergency power, its blades flat.
 ROTOR = pull.drive(_CR['rotor_inertia'], K_DRAG, aircraft_compile.motor_of('heliquad'))[0]
-W_TOP, RUN_UP = pull.ceiling(pull.FULL_VOLTS, pull.I_WEP, pull.laden(ROTOR, PROFILE_DRAG)), runup.within(IDLE_RAD_S, GOV_RAD_S)
+W_TOP = pull.ceiling(pull.FULL_VOLTS, pull.I_WEP, pull.laden(ROTOR, PROFILE_DRAG))
+#: How long its four heads wind up, s, and how: by a 700's curve, at their own motors' share of its speed.
+WINDS_S = 8.0
+RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S, WINDS_S, GOV_RAD_S / runup.FAST)
 #: What a rotor's load is reckoned by, let slow to HEAD_LEAST of its governed speed by a pull past what its drive holds (`pitched`); no air met.
 HEAD_LEAST = 0.9
 HEAD = pitched.head(ROTOR, K_EACH, ROTOR_R, RHO, (PROFILE_DRAG, INDUCED_DRAG), HEAD_LEAST * GOV_RAD_S)
