@@ -13,7 +13,7 @@ from machine.aircraft.heli_form import form, weighed_rows
 from tools.cores.sound_loose import Loose, Strand
 
 #: A metre off, Pa, assumed: a blade's click in its grip, a servo's tremble, a loose screw's first bounce, a tooth of the belt that skips, a strand's blow for a metre a second.
-CLICK_PA, SHAKE_PA, SCREW_PA, SKIP_PA, BLOW_PA = 0.045, 0.02, 0.03, 0.3, 0.015
+CLICK_PA, SHAKE_PA, SCREW_PA, SKIP_PA, BLOW_PA = 0.045, 0.02, 0.015, 0.3, 0.015
 #: A lead in the canopy between two ties: how often it swings, Hz, the room it has to either side, m, how far its frame's shake takes it, m, and how its swing is damped, over a turn's: assumed.
 LEAD_HZ, LEAD_ROOM_M, LEAD_RUNS_M, LEAD_DAMPS = 22.0, 0.002, 0.0003, 0.2
 #: What the canopy's shell rings at, Hz, and one over its Q: a cable's knock in a carbon frame and a small screw's in a shell, both filmed.

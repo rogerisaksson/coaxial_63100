@@ -206,7 +206,8 @@ def test_craft_course_startup_after_stunts(report):
             tail_restarted = False
             tail_done = False
             max_h, max_gate, saw_lap = 0.0, 0, False
-            for _ in range(round((LAUNCHES_S + craft.W_TOP / getattr(craft, 'RUNS_UP_RAD_S2', math.inf)) / qflown.STEP_S)):
+            runs_up_s = craft.RUN_UP.takes() if hasattr(craft, 'RUN_UP') else craft.W_TOP / craft.RUNS_UP_RAD_S2
+            for _ in range(round((LAUNCHES_S + runs_up_s) / qflown.STEP_S)):
                 fl.step()
                 spooling = fl.flight['stage'] == 'spool' and fl.rotors[0]['run'] != drives.DRIVEN and len(fl.rotors) > 1
                 tail = spooling and fl.rotors[1]['run'] == drives.DRIVEN

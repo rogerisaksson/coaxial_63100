@@ -14,8 +14,8 @@ TOLD_S, STEP_S = 0.02, 0.002
 STEPS = round(TOLD_S / STEP_S)
 #: How what touches goes over the floor: how much of its hold is heard, a share, and how high: a skid drags, a soft wheel rolls, a tail's edge scrapes.
 DRAGS, ROLLS, SCRAPES = (1.0, 1.0), (0.01, 0.25), (0.4, 1.35)
-#: What goes slower than this stands, m/s.
-STANDS_M_S = 0.01
+#: What goes slower than this stands, and what comes down slower than the other stood there, m/s: two steps' gain of its weight.
+STANDS_M_S, SETTLES_M_S = 0.01, 0.04
 #: So little rubbing is none, W; nothing on the floor.
 NONE = 1e-12
 NOTHING = (0.0, 0.0, 0.0, 0.0, DRAGS[1])
@@ -71,7 +71,7 @@ class Bore:
         was = self.kept[-1][1] if self.kept and now - self.kept[-1][0] < 1.5 * STEP_S else ()
         watt = newton * sum(rub * slides for _part, rub, _v, slides in on) / len(on)
         by = watt * sum(slides for _part, _rub, _v, slides in on) / len(on)
-        fell = max([gains - v for part, _rub, v, _slides in on if part not in was], default=0.0)
+        fell = max([gains - v for part, _rub, v, _slides in on if part not in was and gains - v > SETTLES_M_S], default=0.0)
         high = watt * sum(self.skins[part] for part, *_rest in on) / len(on)
         self.kept.append((now, [part for part, *_rest in on], watt, by, newton, max(0.0, fell), high))
 

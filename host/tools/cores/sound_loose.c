@@ -14,8 +14,9 @@
 #define SD_TURNS_OVER 0.1
 #define SD_STEERS     20.0
 #define SD_SHAKES     90.0
-/* How often a turn of the head the screw is shaken loose. */
-#define SD_SHAKEN 0.12
+/* How often a turn of the head the screw is shaken loose, and the turns a second it lies still till: there a head 0.8 mm out shakes it as hard as it weighs. */
+#define SD_SHAKEN 0.05
+#define SD_LIES   17.6
 /* A strand sinks out by what it is thrown at over so many times its swing's square: a string's. So little of its pull is always left. As far out as this over its room it strikes as hard as it can. */
 #define SD_STRING   32.0
 #define SD_SLACKEST 0.03
@@ -154,11 +155,12 @@ static void sd_shaken(sd_engine_t *e)
   const float  rate = (float)e->air[SD_A_RATE];
   const double turns = fabs(sd_hub_of(e, 0U)[SD_H_OMEGA]) / TWO_PI;
   const double screw = e->laid[0][SD_L_SCREW];
+  const double over = 1.0 - ((SD_LIES * SD_LIES) / fmax(turns * turns, SD_NO_SWING));
   const float  shaken = (float)(((screw > 0.0) ? SD_SHAKEN : 0.0) * ((turns * (double)SD_STRETCH) / e->air[SD_A_RATE]));
-  const bool   loose = (sd_shared_out(&f->dice) < shaken) && (l->hard[0] <= 0.0f);
+  const bool   loose = (sd_shared_out(&f->dice) < shaken) && (over > 0.0) && (l->hard[0] <= 0.0f);
   const float  size = sd_shared_out(&f->dice);
   const float  wide = sd_shared_out(&f->dice);
-  l->hard[0] = loose ? (((float)screw * (size * size)) * l->luck) : l->hard[0];
+  l->hard[0] = loose ? (((float)(screw * sqrt(over)) * (size * size)) * l->luck) : l->hard[0];
   l->apart[0] = loose ? ((sd_screwed.first + (sd_screwed.further * wide)) * rate) : l->apart[0];
   l->till[0] = loose ? (wide * (float)SD_STRETCH) : l->till[0];
 }

@@ -143,6 +143,11 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   screw bounces in the canopy. How loose is each flight's own, 0.3 to 1.2 of what is
   told; the tests' luck stands. How loud is assumed: sensed as the head comes up and
   runs down, lost in flight.
+- A click at 3 s, 22 dB out of a crawling 700, was no loose thing: as its simulator took
+  its first step the skids were told as come down at 2 cm/s, where they had stood all along.
+  What comes down slower than 4 cm/s stood there. The screw lies still till the head shakes
+  it harder than it weighs, 17.6 turns a second with a hub 0.8 mm out, and bounces less than
+  half as often after that, 6 dB softer: it was as loud at one turn a second as at 36.
 - A 700 filmed in its stunts (youtube.com/shorts/igguL-NB6Q0) rattles less than ours did.
   Neither the grips' clicks nor the belt were heard there, thirty times as loud nor at all:
   the tail was, a tenth to more than half of the whole. Six turns to one of the head, its
