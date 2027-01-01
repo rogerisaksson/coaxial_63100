@@ -55,20 +55,21 @@ FLIES = """
 import collections, sys
 from tools.cores import bodied
 from tools.sim import pace
-ran, numpys = collections.Counter(), bodied.Compiled._numpys
+ran, met, numpys = collections.Counter(), set(), bodied.Compiled._numpys
 def counted(self, args):
-    ran[self.name] += 1
+    met.add(self)
+    ran[self.name] += self.c is not None
     return numpys(self, args)
 bodied.Compiled._numpys = counted
 r = pace.Flown(sys.argv[1], blind=True)
 r.go(float(sys.argv[2]))
 r.data.qvel[:6] = 0.0, -12.0, 0.0, 6.0, 0.5, 5.0
 r.go(6.0)
-print('in Python', dict(ran), 'wrecked' * bool(r.flight.flight['crashes']))
+print('in Python', sorted(+ran), 'never loaded', sorted(p.name for p in met if p.c is None), 'built', sorted(p.name for p in met if p.job), 'wrecked' * bool(r.flight.flight['crashes']))
 r.close()
 """
-#: Each craft's card flown, s; calls a part may run in Python while its library loads; a cold build's most, s.
-FLOWN_S, LOADS, BUILDS_S = 12.0, 40, 900.0
+#: Each craft's card flown, s; a cold build's most, s.
+FLOWN_S, BUILDS_S = 12.0, 900.0
 
 
 def test_a_craft_said_done_flies_on_its_c(report):
@@ -85,8 +86,7 @@ def test_a_craft_said_done_flies_on_its_c(report):
     with ThreadPoolExecutor(len(kinds)) as pool:
         told = list(pool.map(flown, kinds))
     for kind, said in zip(kinds, told):
-        ran = [int(word.strip('{},')) for word in said.partition('in Python')[2].replace(':', ' ').split() if word.strip('{},').isdigit()]
-        report.check('%s: none of its parts is left to Python' % kind, 'in Python' in said and sum(ran) <= LOADS, said[-200:])
+        report.check('%s: none of its parts is left to Python, goes back to it or is built as it flies' % kind, 'in Python [] never loaded [] built []' in said, said[-200:])
 
 
 def _told(program, *args):
