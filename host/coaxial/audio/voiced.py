@@ -103,7 +103,7 @@ def _quad():
         out = math.hypot(x, z)                        # the arm runs from its hub to the middle
         hubs.append(sound.Hub(2, (x, quad.DISC_M, z), (ACROSS, (0.0, 0.0, spin), UP), quad.DISC_R, *blade, orders=(motor.order,),
                               passed=(-x / out, -z * spin / out), first=float(k), colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN,
-                              forks=forked.stiff(quad.DISC_R, part.chord_m, QUAD_TURNS), train=trains.direct('quad', QUAD_TURNS * math.tau)))
+                              forks=forked.stiff(quad.DISC_R, part.chord_m, QUAD_TURNS), train=trains.direct('quad', QUAD_TURNS * math.tau, motor.pairs, motor.slots)))
 
     def works(seen):
         return [(w, quad.K_THRUST * w * w * quad.inflow(seen.along, w), quad.K_DRAG * w * w, amps, 0.0) for w, amps in seen.drives]
@@ -142,7 +142,7 @@ def _swashed(kind, heli, shape, torqued):
     gear, parts = heli.MAIN_GEAR, _LIB['propellers']
     motor = Motor(aircraft_compile.motor_of(kind), gear)
     blade, head = rotor(heli.ROTOR_R, float(parts[_CRAFTS[kind]['main_rotor']]['chord_m']), shape.head_rad)
-    train = trains.heli700(heli.GOV_RAD_S / gear) if kind == 'heli700' else trains.helicopter(heli.GOV_RAD_S / gear, gear, shape.teeth, heli.TAIL_GEAR * gear)
+    train = trains.heli700(heli.GOV_RAD_S / gear, motor.pairs, motor.slots) if kind == 'heli700' else trains.helicopter(heli.GOV_RAD_S / gear, gear, shape.teeth, heli.TAIL_GEAR * gear, motor.pairs, motor.slots)
     small, tail = rotor(heli.TAIL_R, float(parts[_CRAFTS[kind]['tail_rotor']]['chord_m']), shape.tail_rad)
     hubs = (sound.Hub(2, (0.0, heli.DISC_M, 0.0), (ACROSS, AHEAD, UP), heli.ROTOR_R, *blade, orders=(motor.order, shape.teeth),
                       passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, train=train,
@@ -188,7 +188,7 @@ def _heliquad():
     fork = forked.hinged(craft.GOV_RAD_S / gear / math.tau, part, (FLAPS, float(spec['blade_kg'])), gear * craft.K_DRAG * craft.GOV_RAD_S ** 2)
     grips = loose.grips(craft.MASS_KG / craft.ROTORS, craft.GRAVITY)
     hubs = tuple(sound.Hub(craft.BLADES, at, (ACROSS, (0.0, -spin * az, spin * ay), shaft), craft.ROTOR_R, *blade, orders=(motor.order, teeth), passed=(-side, 0.0),
-                           first=0.25 * math.pi * (1.0 + end), colour=acoustics.ROTOR_COLOUR, train=trains.heliquad(craft.GOV_RAD_S / gear), uneven=UNEVEN, forks=fork, loose=grips)     # a side's two a quarter of a turn apart
+                           first=0.25 * math.pi * (1.0 + end), colour=acoustics.ROTOR_COLOUR, train=trains.heliquad(craft.GOV_RAD_S / gear, motor.pairs, motor.slots), uneven=UNEVEN, forks=fork, loose=grips)     # a side's two a quarter of a turn apart
                  for at, shaft, spin, (side, end) in zip(craft.ROTOR_AT, craft.SHAFTS, craft.SPINS, craft.SIDES) for _across, ay, az in (shaft,))
     arm = 1e-3 * heliquad_form.BOOM_R, 1e-3 * (heliquad_form.DISC - heliquad_form.BOOM_R), 1.0
 
@@ -228,7 +228,7 @@ def _ornithopter():
     heaves = 2.0 * slows * (orni.ROTOR.j - orni.ROTOR_INERTIA) / (gear * orni.K_DRAG)
     hubs = tuple(sound.Hub(2, (0.0, orni.SHOULDER_Y, z), (ACROSS, UP, AHEAD), span, *blade, orders=(motor.order, teeth),
                            beat=WING_BEAT, first=turn, colour=acoustics.FILM_COLOUR, slows=slows, heaves=heaves, led=idle / gear,
-                           flips=acoustics.FLIPS, flip=acoustics.FLIP, train=trains.ornithopter(orni.GOV_RAD_S / gear, gear, teeth),
+                           flips=acoustics.FLIPS, flip=acoustics.FLIP, train=trains.ornithopter(orni.GOV_RAD_S / gear, gear, teeth, motor.pairs, motor.slots),
                            film=(acoustics.FILM_LAGS, acoustics.FILM_TEARS, acoustics.FILM_SNAPS))
                  for z, turn in ((orni.FORE_Z, 0.0), (orni.AFT_Z, math.pi)))            # the pairs in antiphase
 
@@ -252,7 +252,7 @@ def _aerobat():
     blade, part = propeller(2.0 * plane.PROP_R, plane.BLADE_PITCH)
     hub = sound.Hub(2, (0.0, plane.PROP_Z, 0.0), (ACROSS, AHEAD, UP), plane.PROP_R, *blade, orders=(motor.order,),
                     colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN, forks=forked.stiff(plane.PROP_R, part.chord_m, PLANE_TURNS),
-                    train=trains.direct('aerobat', PLANE_TURNS * math.tau))
+                    train=trains.direct('aerobat', PLANE_TURNS * math.tau, motor.pairs, motor.slots))
 
     def works(seen):
         (w, amps), (throttle, elev, ail, _rudder) = seen.drives[0], seen.controls

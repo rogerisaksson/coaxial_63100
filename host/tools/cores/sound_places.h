@@ -104,8 +104,8 @@
 #define SD_WEARS    4U
 #define SD_Y_TEETH  0U
 #define SD_Y_RUNS   1U
-#define SD_Y_SWINGS 2U
-#define SD_Y_STRAYS 3U
+#define SD_Y_PULLS  2U
+#define SD_Y_COGS   3U
 #define SD_RINGING  8U
 
 /* A hub as laid: its blades, its beat's rad (none: it turns), its place and three axes, the way of what its blades pass (cos, sin), its edgewise air's radius, its turn as it begins, rad; its strips. */

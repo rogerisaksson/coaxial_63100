@@ -50,7 +50,8 @@ class Desk:
         self.playback, self.shown, self.told, self.scene = Playback.steady(lambda _a, _b, _k: {}), [], -STATE_S, 0
         self.beat, self.drawing, self.frame, self.asked = Beat(FRAME_S), 0.0, 0, collections.deque(maxlen=ASKED)
         voice = voiced.voice(KIND)
-        engine = voiced.engine(voice.hubs, voiced.air()._replace(strays=0.0))              # through still air: a tone is the page's to hold
+        pure = [hub._replace(train=None) for hub in voice.hubs]                           # one tone of its motor's, to be followed
+        engine = voiced.engine(pure, voiced.air()._replace(strays=0.0))                    # through still air: a tone is the page's to hold
         assert engine is not None
         self.score = score.Score(engine, voice)
 

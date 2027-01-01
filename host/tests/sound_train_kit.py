@@ -11,6 +11,14 @@ from tools.sim import soundbench as bench
 HEAD_RAD_S, LOUD = 200.0, 0.1
 #: The 700's ring's teeth, and its planets, by which those swing.
 RING, PLANETS = 57, 3
+#: Four outrunners filmed on benches: how far their loudness strays, a share, and how peaked they are.
+FILMED, BAND_HZ = ((0.50, 3.9), (0.44, 2.7), (0.53, 3.8), (0.46, 3.3)), (300.0, 6000.0)
+#: Turns a second they were filmed at, and the lines looked at.
+FILMED_TURNS, EVERY = (20.0, 43.0), (8, 60)
+#: Turns a second of one that crawls, and how peaked two filmed so are; the samples a knock has there.
+CRAWLS, CRAWLED, KNOCKS = 9.0, (5.9, 11.2), 178
+#: How far past a turn nothing of its own table lies, that holds four of them.
+BETWEEN = 0.37
 
 
 def _drive(tones, rad_s=HEAD_RAD_S, *, framed=False, seconds=2.4):
@@ -50,14 +58,36 @@ def test_what_runs_rises_with_its_speed(r):
     r.check('at half the speed what runs lies an octave lower', abs(math.log2(middles[0] / middles[1]) - 1.0) < 0.1, '%.0f and %.0f Hz' % tuple(middles))
 
 
-def test_a_motors_pull_is_not_pure(r):
-    """Magnets and shafts are not even: a motor's tone has others a turn of the motor away."""
-    x = _drive((LOUD, 0.0, 0.0, 0.0, 0.0, 0.0))
-    first, motor = voiced.voice('heli700').hubs[0].orders[0] * HEAD_RAD_S / math.tau, voiced.voice('heli700').made[0].motor.turns * HEAD_RAD_S / math.tau
-    bare, beside = bench.tone(x, first), 0.5 * (bench.tone(x, first + motor) + bench.tone(x, first - motor))
-    r.check("a motor's tone has a tenth of it a turn beside it", 0.05 < beside / bare < 0.25, '%.2f' % (beside / bare))
-    rough = math.sqrt(max(0.0, _within(x, first - 7.0 * motor, first + 7.0 * motor) ** 2 - _within(x, first - 2.0, first + 2.0) ** 2)) / _within(x, first - 2.0, first + 2.0)
-    r.check('... and what strays about it', 0.15 < rough < 0.6, '%.2f' % rough)
+def _beaten(x):
+    """(how far its loudness strays, a share; how peaked it is) of the pressure `x` between BAND_HZ."""
+    f = np.fft.fftfreq(len(x), 1.0 / sound.RATE)
+    band = np.fft.ifft(np.where((f > BAND_HZ[0]) & (f < BAND_HZ[1]), 2.0 * np.fft.fft(x), 0.0))
+    loud = np.abs(band)
+    return float(loud.std() / loud.mean()), float(np.abs(band.real).max() / band.real.std())
+
+
+def test_a_motor_is_heard_at_every_turn_of_its_own(r):
+    """Outrunners filmed on their benches: a line at each turn of theirs, no four pure tones."""
+    gear = voiced.voice('heli700').made[0].motor.turns
+    for turns in FILMED_TURNS:
+        x, n = _drive((LOUD, 0.0, 0.0, LOUD, 0.0, 0.0), turns * math.tau / gear), range(EVERY[0], EVERY[1])
+        lines = np.array([bench.tone(x, k * turns) for k in n])
+        beside = np.array([bench.tone(x, (k + BETWEEN) * turns) for k in n])
+        r.check('at %g turns a second each of its turns is a line' % turns, float(np.mean(lines > 3.0 * beside)) > 0.9, '%.0f %% of %d' % (100.0 * np.mean(lines > 3.0 * beside), len(lines)))
+        loudest = float(np.percentile(20.0 * np.log10(lines / lines.max()), 25.0))
+        r.check('... a quarter of them 17 to 30 dB under the loudest, as filmed', -32.0 < loudest < -15.0, '%.1f dB' % loudest)
+        strays, peaked = _beaten(x)
+        r.check('... and it growls as they do', 0.40 < strays < 0.60 and 2.5 < peaked < 4.6, '%.2f and %.1f, the films\' %s' % (strays, peaked, ' '.join('%.2f and %.1f' % row for row in FILMED)))
+
+
+def test_a_crawling_motor_knocks(r):
+    """At a crawl an outrunner is heard blow by blow, uneven ones, as its bridge lets current in."""
+    gear = voiced.voice('heli700').made[0].motor.turns
+    x = _drive((0.0, 0.0, 0.0, LOUD, 0.0, 0.0), CRAWLS * math.tau / gear, framed=True)
+    _strayed, peaked = _beaten(x)
+    r.check('a crawling motor knocks, its peaks as a filmed one\'s', 4.0 < peaked < 11.5, '%.1f, the films\' %s' % (peaked, ' '.join('%.1f' % v for v in CRAWLED)))
+    each = np.abs(x[:len(x) // KNOCKS * KNOCKS]).reshape(-1, KNOCKS).max(axis=1)
+    r.check('... no two knocks alike', float(each.std() / each.mean()) > 0.2, '%.2f' % (each.std() / each.mean()))
 
 
 def test_a_frame_rings_at_its_beats(r):
@@ -90,9 +120,9 @@ def test_a_train_is_laid_whole(r):
     """Every craft's lines lie within the places there are, and its table has each sound and beat."""
     for kind in voiced.KINDS:
         train = voiced.voice(kind).hubs[0].train
-        most = max(round(often * train.turns) for _into, often, _loud, _first in train.lines)
-        r.check("the %s's drive is laid in %d turns" % (kind, train.turns), 4 * most <= sound_worn.WORN and len(train.rolls) == sound_worn.WEARS, '%d lines, %d cycles at the most' % (len(train.lines), most))
+        most = max(round(often * train.turns[into // 2]) for into, often, _loud, _first in train.lines)
+        r.check("the %s's drive is laid in %d turns" % (kind, train.turns[0]), 4 * most <= sound_worn.WORN and len(train.rolls) == sound_worn.WEARS, '%d lines, %d cycles at the most' % (len(train.lines), most))
 
 
-TESTS = [test_a_drives_teeth_are_its_own, test_what_runs_rises_with_its_speed, test_a_motors_pull_is_not_pure, test_a_frame_rings_at_its_beats,
+TESTS = [test_a_drives_teeth_are_its_own, test_what_runs_rises_with_its_speed, test_a_motor_is_heard_at_every_turn_of_its_own, test_a_crawling_motor_knocks, test_a_frame_rings_at_its_beats,
          test_a_gear_carries_what_its_motor_gives, test_a_train_is_laid_whole]

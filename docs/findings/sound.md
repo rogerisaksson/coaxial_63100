@@ -67,13 +67,26 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 - A start of bare tones is heard as a game's sound chip. What a drive has besides is
   laid round its turns till all of it comes round (`trains.py`, `sound_worn.c`), nine
   of a 700's head: each tooth unlike the next, its planets and pinions either side of
-  the teeth's lines, the tail's belt over its rollers, balls in their races, magnets
-  not as strong. Read by the head's own turn, all of it rises with that. A tenth of
-  the motor's tone stands a turn of it to either side, and what rolls lies an octave
-  lower at half the speed. The frame rings at eight beats, 6 dB over what lies between.
-- The motor's tone stands 15 dB over the roar beside it as the 700 hangs by its pad,
+  the teeth's lines, the tail's belt over its rollers, balls in their races. Read by
+  the head's own turn, all of it rises with that: what rolls lies an octave lower at
+  half the speed. The frame rings at eight beats, 6 dB over what lies between.
+- Four outrunners filmed on benches with no load have no four tones but a line at every
+  turn of their shaft. One of seven pole pairs at 43 turns a second (youtu.be/wZ810eGoykE
+  from 34 s) has them from 12 to 49 a turn 11 to 20 dB under the loudest, that at six
+  times its electrical turn; 3 times is 6 dB under that, 4 times 10, 14 times 4. Another
+  at 20 (LM9sHoysKD8) has 36 a turn 2 dB under, 24 a turn 7: its slots'. At a crawl, 13,
+  the loudest is its cogs', 84 a turn, and 2 turns past them 4 dB under. Their loudness
+  strays by 0.44 to 0.53 of its mean and their peaks stand 2.7 to 3.9 over their rms; so
+  laid, a motor of ours has 0.50 and 3.1 to 4.2, where four tones had none of it. Begun
+  each at one and the same angle, the lines are a click a turn.
+- At a crawl a motor is blows, not a tone: its bridge lets current into one winding
+  after another. The first of those films, idling from 26 s, has peaks 11 over its rms,
+  uneven and not in time, a thud at 250 Hz and a click 15 dB under it up to 4 kHz. So
+  are a motor's cogs laid, each a thud with a click on it, by 7 dB unlike and a quarter
+  of their way off their place; with its speed they run together.
+- The motor's sound stands 15 dB over the roar beside it as the 700 hangs by its pad,
   where it was 7 and sank in it as the current fell from 62 to 14 A. In a hard
-  figure the roar has it, 0.3 dB, as on the films.
+  figure the roar has it, as on the films.
 - What whines on a filmed 3D helicopter is the tail. Followed through both films
   by the turns of the head, the tones stand at 29.4, 39.2 and 49.0 a turn in the
   first, the tail's blades' third to fifth at 4.9 to 1, 5.1, 3.6 and 2.1 dB over

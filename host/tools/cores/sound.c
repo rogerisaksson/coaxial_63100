@@ -158,7 +158,7 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
         sd_hub_heard(e, a, w, h, seconds);
       }
     }
-    if (e->worn.turns > 0.0)
+    if (e->worn.turns[0] > 0.0)
     {
       sd_resounds(e, w);
     }
