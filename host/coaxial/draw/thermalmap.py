@@ -300,6 +300,11 @@ def _density(celsius):
 MASKS = {}
 _FRAMES = {}
 
+#: The board's heatsink, shares of its radius from its middle out over the legs, and across: its plate's pieces, its fins' middles.
+SINK_PLATE = ((0.12, 0.35, -0.88, 0.88), (0.35, 0.58, -0.76, 0.76), (0.58, 0.69, -0.11, 0.11),
+              (0.58, 0.73, -0.62, -0.47), (0.58, 0.73, 0.47, 0.62))
+SINK_FINS = (0.17, 0.29, 0.41, 0.53, 0.65)
+
 #: A frame's dot rows: the top across row 1, the bottom across row 2, the
 #: sides down a lane - right-angled corners, `U+2856 U+2812 U+2812 U+28B2` over `U+2827 U+2824 U+2824 U+283C`.
 #: Sampled from millimetres the corners came out ragged.
@@ -377,12 +382,21 @@ def draw_frame(rows, rect, lane, cells, down):
             mark(r, c1, lane[1], y)
 
 
-def mask(cells, down, marks):
+def _finned(rows, wide, high):
+    """The heatsink's fins across the dots `rows`."""
+    for out in SINK_FINS:
+        j = round(0.5 * (high - 1 - out * high))
+        for near, far, left, right in SINK_PLATE:
+            for i in range(round(0.5 * (wide - 1 + left * wide)), round(0.5 * (wide - 1 + right * wide)) + 1) if near < out < far else ():
+                rows[j][i] = MARK if rows[j][i] != OFF else OFF
+
+
+def mask(cells, down, marks, finned=False):
     """What every dot is by geometry alone - off the board, field, or a
-    mark: the rim, the bore's edge, a frame's line - and which cells a
-    label covers.
+    mark: the rim, the bore's edge, a frame's line, the heatsink's fins -
+    and which cells a label covers.
     """
-    key = (cells, down, marks)
+    key = (cells, down, marks, finned)
     got = MASKS.get(key)
     if got is not None:
         return got
@@ -410,6 +424,8 @@ def mask(cells, down, marks):
     for rect, lane in zip(rects, lanes):
         draw_frame(rows, rect, lane, cells, down)
         draw_frame(frows, rect, lane, cells, down)
+    for dots in (rows, frows) if finned else ():
+        _finned(dots, wide, high)
 
     labels = {}
     for (label, _refs, where, _margin), box in zip(marks, boxes):
@@ -428,10 +444,10 @@ def mask(cells, down, marks):
     return got
 
 
-def _braille_rows(grid, marks=MARKS):
+def _braille_rows(grid, marks=MARKS, finned=False):
     """Colour rows: 16x-FSAA L2-optimal rim and per-dot blue-noise halftone."""
     down, cells = len(grid), len(grid[0])
-    key = (cells, down, tuple(marks or ()))
+    key = (cells, down, tuple(marks or ()), finned)
     _mask_rows, labels = mask(*key)
     fmask = _FRAMES[key]
     from coaxial.draw import smooth
@@ -464,8 +480,8 @@ def _ramp_rows(grid):
 
 def render(nodes, board_c, cells=None, colour=None, layout=None, title=None,
            reserve=None, *, trailing=2, aspect=CELL_ASPECT, margin=0,
-           marks=MARKS):
-    """The board as a thermal picture."""
+           marks=MARKS, finned=False):
+    """The board as a thermal picture, its heatsink's fins over it where it is `finned`."""
     if colour is None:
         colour = bool(getattr(sys.stdout, 'isatty', lambda: False)())
     if cells is None:
@@ -482,7 +498,7 @@ def render(nodes, board_c, cells=None, colour=None, layout=None, title=None,
     out = []
     if title:
         out.extend(['  ' + title, ''])
-    art = _braille_rows(grid, marks) if colour else _ramp_rows(grid)
+    art = _braille_rows(grid, marks, finned) if colour else _ramp_rows(grid)
     rail = _rail(len(art), colour)
     out.extend(row + '  ' + tag for row, tag in zip(art, rail))
     out.extend([''] * trailing)

@@ -43,6 +43,7 @@ appends; MAJOR breaks a codec.
 | 36 | device 12 CTRL kind 11 Rate: a whole angle's rise over a pass |
 | 37 | device 11 `state` appends `u8 boot`, the bootloader's own version, the application's reply too; a blank node sends no exception (BOOT.md) |
 | 38 | gate op 11 the lease, op 12 the stall (test builds alone); gate op 0 appends `u8 lapsed` |
+| 39 | thermal op 15 takes 9, the board's heatsink in still air |
 
 MAJOR 2: thermal nodes went per leg, indices repurposed.
 A host ignores fields past the last known.

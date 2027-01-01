@@ -186,7 +186,8 @@ layouts), taken up with later fields at defaults.
   `hold_amps` that keeps `THERMAL_HOLD_S = 0.5 s` to throttle, applies WEP
   override (op `14`) and airspeed (op `16`), and configures mounting boundaries
   (`thermal_application`: `still`, `airstream`, `enclosure`, `fan_sink`,
-  `cold_plate`, `immersion_pao`, `immersion_oil`, `joint`, `air_sink`). The
+  `cold_plate`, `immersion_pao`, `immersion_oil`, `joint`, `air_sink`,
+  `still_sink`: a bench's board with its heatsink on, H on the THERMAL OBSERVER). The
   board's own heatsink is on it in every craft (`THERMAL_APP_AIR_SINK`) and on
   the robot's joints (`THERMAL_APP_JOINT`): a 25 g finned aluminium plate over
   the power stage (`tools/render/board_sink.py`: from the middle hole to the
@@ -198,8 +199,8 @@ layouts), taken up with later fields at defaults.
   most (the middle leg's, whose blocks its terminal halves; `4.8` an outer's: `3.8`
   beside the `8` down the laminate), the hot swap's pair at `11`; it adds
   `22 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air
-  resistance to `0.31x` in rotor wash and flight airspeed and `0.40x` in a
-  joint's still air. In
+  resistance to `0.31x` in rotor wash and flight airspeed and `0.40x` in still
+  air, a joint's and a bench's. In
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts
   coaxially on the aluminium stator housing (`~250 J/K` body sink, `2.0 K/W` leg
   gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias beside the plate's blocks - `2.8` a leg,

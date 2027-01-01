@@ -13,6 +13,7 @@ a pole marked each metre up and what stands about the course are the quad's worl
 import math
 import weakref
 
+from coaxial.draw.thermalmap import SINK_FINS, SINK_PLATE
 from coaxial.graphics import craft_view, gpu_motion, shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.craft_view import BLADES_RAD_S as BLADES_RAD_S, RIM_EVERY as RIM_EVERY, RIM_INK as RIM_INK
@@ -31,10 +32,8 @@ SIGHT, REACH = craft_view.SIGHT, 0.8
 #: stator (68 mm) and the finned heatsink under it, a shaft, a leg, a hub, m.
 MOTOR_R, MOTOR_L, BOARD_R, BOARD_H = 0.021, 0.027, 0.034, 0.005
 SINK_R, SINK_H, SHAFT_R = 0.032, 0.006, 0.004
-#: The heatsink, shares of its board's radius.
-SINK_PLATE = ((0.12, 0.35, -0.88, 0.88), (0.35, 0.58, -0.76, 0.76), (0.58, 0.69, -0.11, 0.11),
-              (0.58, 0.73, -0.62, -0.47), (0.58, 0.73, 0.47, 0.62))
-SINK_BASE, SINK_FINS, SINK_FIN = 0.20, (0.17, 0.29, 0.41, 0.53, 0.65), 0.017
+#: The heatsink's base, a share of its height; half a fin, a share of its board's radius.
+SINK_BASE, SINK_FIN = 0.20, 0.017
 LEG_R, HUB_R = 0.006, 0.014
 
 #: A Hunter long-range quad, measured off a model, cm: its motors' reach from the middle; its

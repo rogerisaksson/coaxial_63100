@@ -12,33 +12,33 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
       housing, three times; oil's natural convection 100-150 W/m^2 K against air's 7 with
       its radiation, a sixteenth and a twelfth. */
   static const float APP_LAMINATE_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 3.0f, 1.0f, 1.0f,
-                                                        0.06f, 0.08f, 1.0f, 1.0f };
+                                                        0.06f, 0.08f, 1.0f, 1.0f, 1.0f };
   /** The laminate's forced gain per sqrt(krpm): behind the stator a third of the stator's;
       in the wash 1.9 - a hover's 1 470 rpm at 2.5 K/W, the slipstream going as the rotor's
       speed and h as its root; sealed none; the oil stirred. */
   static const float APP_LAMINATE_FORCED[THERMAL_APPS] = { 0.3f, 1.9f, 0.0f, 0.3f, 0.3f,
-                                                           0.2f, 0.2f, 0.3f, 1.9f };
+                                                           0.2f, 0.2f, 0.3f, 1.9f, 0.3f };
   /** A leg's switches into the laminate under them, K/W, 0 the still air's 12. */
   static const float APP_LEG_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 4.0f, 3.0f, 2.0f, 0.0f, 0.0f,
-                                                    2.8f, 5.1f };
+                                                    2.8f, 5.1f, 5.1f };
   /** A leg's two shunts into the laminate, over still air's 8 K/W; under the plate 4.8 an outer leg's, 7.2. */
   static const float APP_SHUNTS_OF[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-                                                     0.475f, 0.475f };
+                                                     0.475f, 0.475f, 0.475f };
   /** The hot swap's two switches into the laminate under them, K/W, 0 the still air's 12. */
   static const float APP_HOTSWAP_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                        5.8f, 5.8f };
+                                                        5.8f, 5.8f, 5.8f };
   static const float APP_RIGHT_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                      5.3f, 5.3f };
+                                                      5.3f, 5.3f, 5.3f };
   /** Each leg's patch onto the body, K/W, 0 open: a gap pad under the leg. */
   static const float APP_LEG_MOUNT[THERMAL_APPS] = { 0.0f, 0.0f, 2.0f, 1.5f, 1.0f, 0.0f, 0.0f,
-                                                     2.0f, 0.0f };
+                                                     2.0f, 0.0f, 0.0f };
   /** The other rim patches onto the body, K/W, 0 open: their standoffs. */
   static const float APP_RIM_MOUNT[THERMAL_APPS] = { 0.0f, 0.0f, 20.0f, 20.0f, 20.0f,
-                                                     0.0f, 0.0f, 20.0f, 0.0f };
+                                                     0.0f, 0.0f, 20.0f, 0.0f, 0.0f };
   /** A rotor's wash over its speed, m/s per krpm, where the wash is the air: twice the induced
       speed, 6.35 m/s at a hover's 1 470 rpm; 0 where the air is not a rotor's. */
   static const float APP_WASH_M_S_PER_KRPM[THERMAL_APPS] = { 0.0f, 4.32f, 0.0f, 0.0f, 0.0f,
-                                                             0.0f, 0.0f, 0.0f, 4.32f };
+                                                             0.0f, 0.0f, 0.0f, 4.32f, 0.0f };
 
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
@@ -79,21 +79,21 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
       the wash the motor's own air forced harder; in oil as the laminate, a little less; a
       joint's holder and box 250 J/K, the holder's skin beside the motor's. */
   static const float APP_BODY_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 0.6f, 0.25f, 0.03f,
-                                                    0.1f, 0.12f, 0.8f, 1.0f };
+                                                    0.1f, 0.12f, 0.8f, 1.0f, 1.0f };
   static const float APP_BODY_CAPACITY[THERMAL_APPS] = { 0.0f, 0.0f, 270.0f, 180.0f, 100.0f,
-                                                         0.0f, 0.0f, 250.0f, 0.0f };
+                                                         0.0f, 0.0f, 250.0f, 0.0f, 0.0f };
   static const float APP_BODY_FORCED[THERMAL_APPS] = { 0.5f, 1.5f, 0.0f, 0.0f, 0.0f,
-                                                       0.2f, 0.2f, 0.5f, 1.5f };
+                                                       0.2f, 0.2f, 0.5f, 1.5f, 0.5f };
   /** The bell's air path over the still air's: in oil as the body's. */
   static const float APP_BELL_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.12f,
-                                                    1.0f, 1.0f };
-  /** The power stage's finned plate (board_sink.py). */
+                                                    1.0f, 1.0f, 1.0f };
+  /** The power stage's finned plate (board_sink.py): a joint's and a bench's in still air, a craft's in its wash. */
   static const float APP_LEG_PATCH_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-                                                         1.0f, 1.0f, 0.40f, 0.31f };
+                                                         1.0f, 1.0f, 0.40f, 0.31f, 0.40f };
   static const float APP_LEG_PATCH_CAP[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                         0.0f, 0.0f, 22.0f, 22.0f };
+                                                         0.0f, 0.0f, 22.0f, 22.0f, 22.0f };
   static const float APP_LEG_BRIDGE[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                      0.0f, 0.0f, 8.6f, 8.6f };
+                                                      0.0f, 0.0f, 8.6f, 8.6f, 8.6f };
 
   for (int leg = 0; leg < 3; leg++)
   {

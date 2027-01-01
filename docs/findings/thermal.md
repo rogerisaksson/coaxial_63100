@@ -69,13 +69,19 @@ docs/architecture/thermals.md). The board's other findings:
 | Application | Legs, C |
 | --- | --- |
 | still air | 184 |
+| ... its heatsink on | 108 |
 | a hover's wash, 1 470 rpm | 115 |
+| ... its heatsink on | 63 |
 | sealed finned housing | 74 |
 | a fan's sink | 53 |
 | cold plate | 37 |
 | PAO | 76 |
 | transformer oil | 80 |
 
+- H on the THERMAL OBSERVER page puts the board's own heatsink on it and takes it off: op
+  15 takes still air with the plate as it takes the wash with it (MINOR 39), the plant of a
+  stand-in's or an emulated board with it, and the identification starts over. In a joint,
+  a housing or a bath the plate is no choice, and H is not on the bar.
 - A record load or defaults lays the observer's network anew; the old one ran
   until a boot.
 - A world mounts the board: the world's JSON names the link and the application,

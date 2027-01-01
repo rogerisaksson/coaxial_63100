@@ -1,4 +1,4 @@
-"""The thermal observer's page: the board's halftone map, its evidence, its headroom, the legs heating together."""
+"""The thermal observer's page: its halftone map, its evidence, its headroom, its legs' heat."""
 import math
 import sys
 
@@ -428,7 +428,42 @@ def test_the_thermal_load_heats_the_legs_together(report):
                  '%.0f %%' % (100.0 * spread))
 
 
+def test_h_puts_the_heatsink_on_the_board_and_takes_it_off(report):
+    """H on the page: the board told of it, and its box, its bar and its map by what the board then says."""
+    from coaxial import Coaxial63100
+    from coaxial.draw import thermalmap
+    from machine.rig.modes import SIMULATED
+    from terminal.ui import bindings
+    from terminal.ui.screen import plain
+    from terminal.ui.stage import stage
+    from terminal.views import show_thermal_observer as page
+    from terminal.views.thermal import boxes
+    rig, seen = Coaxial63100(execution_mode=SIMULATED).open(), []
+    try:
+        watched = page._Watched(rig, None, stage(), (2.0, 'assumed'))
+        for _press in range(3):
+            watched.sample()
+            seen.append((rig.board.thermal.identification()['application'], dict(boxes.envelope_rows(watched.ident))['heatsink'],
+                         [word for key, word in bindings.shown(page.PAD, {'watched': watched})['bar'] if key == 'H'], watched.quiet))
+            bindings.act_on(page.PAD, 'h', {'watched': watched})
+        rig.board.thermal.configure(application='joint')
+        watched.ident_at = float('-inf')
+        watched.sample()
+        joint = rig.board.thermal.identification()['application'], watched.sink_word()
+    finally:
+        rig.close()
+    report.check('H: the heatsink on, and off again, as the board says', seen == [
+        ('still', 'off', ['HEATSINK'], None), ('still_sink', 'on', ['HEATSINK'], None), ('still', 'off', ['HEATSINK'], None)], seen)
+    report.check("... no choice in a robot's joint, whose holder it is", joint == ('joint', None), joint)
+    warm = dict.fromkeys(thermalmap.PATCH_CENTRE, 40.0)
+    bare, finned = ([plain(row) for row in thermalmap.render(warm, 40.0, cells=88, colour=True, finned=on).split('\n')] for on in (False, True))
+    differ = [k for k, (a, b) in enumerate(zip(bare, finned)) if a != b]
+    half = len([row for row in bare if row.strip()]) / 2.0
+    report.check("its fins lie over the legs' half of the map alone", 3 <= len(differ) <= len(thermalmap.SINK_FINS) and max(differ) < half, (differ, half))
+
+
 ROSTER = (test_the_thermal_map_is_a_halftone_with_its_parts_marked,
+          test_h_puts_the_heatsink_on_the_board_and_takes_it_off,
           test_the_thermal_page_shows_its_evidence,
           test_the_headroom_box_carries_a_solid_bar_with_a_tip,
           test_the_thermal_load_heats_the_legs_together)

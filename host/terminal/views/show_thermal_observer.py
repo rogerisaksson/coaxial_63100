@@ -3,11 +3,12 @@
 The estimates come off the wire (0x6E device 8, the firmware's observer at
 10 Hz), never recomputed here. The AFE is put back as found: on, it takes the
 gate drivers' supply away; off, there is no NTC and the observer runs open on
-power and time. `--switch` drives the load from inside this view - a real
+power and time. H tells the observer its board's heatsink is on it, or off. `--switch` drives the load from inside this view - a real
 board's with the break in circuit - and the gates go down in the same
 `finally` that restores the screen.
 """
 import argparse
+import collections
 import math
 import sys
 import time
@@ -21,7 +22,7 @@ from coaxial.draw import cross_section, gauges
 from coaxial.draw.thermalmap import CELL_ASPECT, render
 from coaxial.devices.gates import hold_s
 from coaxial.errors import NoReplyError, RigError
-from coaxial.model import thermal
+from coaxial.model import thermal, thermal_app
 from coaxial.model.thermal import IDENT_MARGIN_FLOOR
 from terminal.loader import answer
 from terminal.ui import aspect as _aspect, screen
@@ -59,6 +60,14 @@ PAGE_CYCLE_AMPS = 30.0 * math.sqrt(2.0)
 #: How often the page asks for the identification, seconds. The
 #: identification moves once a sample - every thirty seconds on the board.
 IDENT_EVERY_S = 5.0
+#: How many presses of H wait for the board's next look at the most.
+ASKS = 8
+
+
+#: The page's own key, on the bar where the heatsink is a choice (`thermal_app.sink_turned`).
+PAD = bindings.page((
+    ('BOARD', 'H', "the board's heatsink on, or off", (('H', lambda state: state['watched'].sink_word()),),
+     bindings.cased('h', bindings.once(bindings.did(lambda state: state['watched'].turn_sink())))),))
 
 
 def evidence_class(level):
@@ -90,8 +99,8 @@ def evidence_rows(ident, colour=True):
     return ['', '   %s %s' % (label, bar)]
 
 
-def picture(state, console, reserve, aspect=CELL_ASPECT):
-    """The board and its scale."""
+def picture(state, console, reserve, aspect=CELL_ASPECT, finned=False):
+    """The board and its scale, its heatsink's fins over it where it is `finned`."""
     nodes = state['nodes']
     board_c = nodes.get('board')
     if board_c is None:
@@ -103,7 +112,7 @@ def picture(state, console, reserve, aspect=CELL_ASPECT):
     # in the caller's reserve.
     return [''] + render(nodes, board_c=board_c, colour=console,
                          margin=beside(), reserve=reserve,
-                         trailing=0, aspect=aspect).split('\n')
+                         trailing=0, aspect=aspect, finned=finned).split('\n')
 
 
 #: PE15 up behind AFE_ON before the latch is cleared, s (tools/bench/switch.py).
@@ -217,6 +226,28 @@ class _Watched:
         self.load, self.asked_at = None, float('-inf')
         #: How often that duty is asked again, s: the stage's lease held at the feed's looks (`gates.hold_s`).
         self.every_s = hold_s(1.0 / FEED_HZ)
+        #: What is to be told the board at its next look (H), and what was told it of its heatsink.
+        self.asks, self.told = collections.deque(maxlen=ASKS), None
+
+    def _mounted(self):
+        """What the observer has its board mounted in, None till it has said."""
+        return (self.ident or {}).get('application')
+
+    def sink_word(self):
+        """What H is called: none where the board's heatsink is no choice."""
+        return 'HEATSINK' if thermal_app.sink_turned(self._mounted()) else None
+
+    def turn_sink(self):
+        """H: the heatsink asked on the board, or off it; the feed tells the board at its next look."""
+        self.asks.append(self._sink_turned)
+
+    def _sink_turned(self):
+        """The observer told its board's heatsink is on, or off, and asked again what it knows."""
+        app = thermal_app.sink_turned(self._mounted())
+        if app is not None:
+            self.rig.board.thermal.configure(application=app)
+            self.told, self.ident_at = app, float('-inf')
+            self._identified()
 
     def held(self, load):
         """The switched `load` held from now: asked again each `every_s` of the board's own time, as the stage's lease
@@ -233,14 +264,16 @@ class _Watched:
                 self.rig.write(analog=self.load)
             if self.motor is not None:
                 self.motor()
-            got = self.rig.board.thermal.state()
             self._identified()
+            while self.ident and self.asks:
+                self.asks.popleft()()
+            got = self.rig.board.thermal.state()
             self.boxes = status_boxes(got, self.rig.board.thermal.budget(), self.aspect, ident=self.ident,
                                       hint=self.hint, afe=self.afe)
             # Everything in the frame that is not picture, so `render` can size the
             # board to what is left.
             self.body = picture(got, self.board_view.is_terminal, HEAD_LINES + 1 + FOOT_LINES + GAUGE_LINES,
-                                self.aspect[0] / 2.0)
+                                self.aspect[0] / 2.0, finned=bool(self._mounted()) and thermal_app.sinked(self._mounted()))
             self.quiet = None
         except (NoReplyError, RigError) as exc:
             self.quiet = self.quiet or (time.monotonic(), str(exc))
@@ -276,7 +309,8 @@ class _Watched:
             since, why = self.quiet
             boxes = [hud('LINK', [Text('quiet %.0f s' % (time.monotonic() - since),
                                        style='alarm'), Text(why)])] + boxes
-        return frame_of(self.board_view, self.rig.origin, 'THERMAL OBSERVER', '\n'.join(art), boxes, bindings.BARE)
+        return frame_of(self.board_view, self.rig.origin, 'THERMAL OBSERVER', '\n'.join(art), boxes,
+                        bindings.shown(PAD, {'watched': self}))
 
 
 def _undone(steps):
@@ -327,11 +361,14 @@ def main():
             if load is not None:
                 switch_on(rig, origin, load)
                 watched.held(load)
-            leaving = run_view(board_view, console, 1.0 / max(a.hz, LEAST_HZ), a.frames, watched.draw)
+            leaving = run_view(board_view, console, 1.0 / max(a.hz, LEAST_HZ), a.frames, watched.draw,
+                               pad=PAD, state={'watched': watched})
         except RigError as exc:
             done.append(('switching', 'FAILED: %s' % exc))
         finally:
             feed.stop()
+            if watched.told:
+                done.append(('heatsink', '%s, kept till the board starts anew' % ('on' if thermal_app.sinked(watched.told) else 'off')))
             done += _undone([lambda: put_back(rig, load), *([lambda: stop_motor(rig)] if motor is not None else []),
                              lambda: afe_back(rig, was_on)])
             sys.stdout.write('\n')

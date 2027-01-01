@@ -9,6 +9,7 @@ from coaxial.devices.thermal import at_trip_cap
 from coaxial.draw import gauges
 from coaxial.draw.thermalmap import MARKS
 from coaxial.kalman import thermal_ident
+from coaxial.model import thermal_app
 from coaxial.model.thermal import ALL_NODES, pretty
 from terminal.ui.stage import hud
 
@@ -146,7 +147,8 @@ def envelope_rows(ident):
     if ident.get('margin_floor') is not None:
         rows.append(('floor', '%.2f' % ident['margin_floor']))
     if ident.get('application'):
-        rows.append(('mounted', ident['application'].replace('_', ' ')))
+        rows += [('mounted', thermal_app.unsinked(ident['application']).replace('_', ' ')),
+                 ('heatsink', 'on' if thermal_app.sinked(ident['application']) else 'off')]
     rows.append(('innovation', '%.2f K' % ident.get('innovation_k', 0.0)))
     sigma = ident.get('sigma') or {}
     if sigma and ident.get('ambient_sigma') is not None:
