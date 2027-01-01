@@ -84,7 +84,8 @@ def test_a_loop_told_its_load_ahead_keeps_its_speed(report):
         """How much of its speed a rotor loses at the most."""
         loop, slew = SpeedPI(shaft.LOOP_HZ, pull.I_WEP, ROTOR.kt, ROTOR.j, ROTOR.b, ROTOR.drag), Slew(shaft.SLEWS * pull.slew(pull.I_WEP, math.inf, ROTOR))
         feeds, w, least = shaft.Shaft(), GOV_RAD_S, 1.0
-        slew.y = loop.was = GOV_RAD_S
+        slew.step(0.0, GOV_RAD_S, stands=GOV_RAD_S)
+        loop.step(0.0, GOV_RAD_S, GOV_RAD_S)
         loop.x = COMES[0] / ROTOR.kt - ROTOR.drag * GOV_RAD_S * GOV_RAD_S / ROTOR.kt
         for k in range(int((WATCHED_S + IN_S) / PASS_S)):
             load = COMES[0] + (COMES[1] - COMES[0]) * min(1.0, max(0.0, k * PASS_S - 0.5 * WATCHED_S) / IN_S)
