@@ -42,7 +42,8 @@
 #define SD_D_BEARS  7U
 #define SD_D_FELL   8U
 #define SD_D_SKIN   9U
-#define SD_RAW      (SD_D_ABOUT + 10U)
+#define SD_D_LOOSE  10U
+#define SD_RAW      (SD_D_ABOUT + 11U)
 /* What its limbs bear, told apart: so many a second, so many kept. */
 #define SD_PASS_HZ 1000.0
 #define SD_PASSES  4096U

@@ -27,6 +27,10 @@
 #define SD_CREEPS 0.5
 #define SD_STRIDE 3.0
 #define SD_SHRILL 1.6
+/* What is loose in a craft knocks its hull once a state, a printed box: what of that is a thud and what each beat of its skin has, the low ones most. A belt that is whipped round in
+   its housing, assumed. */
+#define SD_THUMPS 0.5f
+static const float sd_clatters[SD_SKINS] = {1.0f, 0.9f, 0.6f, 0.35f};
 /* So little of it is none, Pa. So many stretches after its last a slide may be on its way yet. */
 #define SD_NO_HISS 1e-5f
 #define SD_UNDERWAY 400U
@@ -58,8 +62,29 @@ static bool sd_rides(sd_field_t *f, float often, float loud)
   return f->hiss[0] > 0.0f;
 }
 
+/** What is loose in the craft knocks its hull, `loud` Pa a metre off: a thud, and the hull's skin's beats each at some place of the stretch, its pitch as it is laid but where that slides. */
+static void sd_clattered(sd_engine_t *e, float loud, bool slides)
+{
+  sd_field_t *f = &e->field;
+  uint32_t    x = f->dice;
+  x ^= x << 13U;
+  x ^= x >> 17U;
+  x ^= x << 5U;
+  f->dice = x;
+  if (!slides)
+  {
+    f->hiss[2] = 1.0f;
+    sd_skinned(e);
+  }
+  f->thud[0] += SD_THUMPS * loud;
+  for (uint32_t k = 0U; k < SD_SKINS; k++)
+  {
+    f->loose.blows[(x >> (4U * k)) % SD_STRETCH][SD_SKINNED + k] += sd_clatters[k] * loud;
+  }
+}
+
 /** What bears on the ground over the stretch from end `a`, into what is struck: as many knocks as tops it meets, by their sizes' squares, on its skin's beats
-    (`loose.blows`, laid empty by `sd_shook`); a fall once as its state is come to; a wing's end of it once a beat. Whether there was any. */
+    (`loose.blows`, laid empty by `sd_shook`); a fall once as its state is come to, and what is loose in it; a wing's end of it once a beat. Whether there was any. */
 bool sd_scrubbed(sd_engine_t *e, uint32_t a)
 {
   sd_field_t   *f = &e->field;
@@ -70,6 +95,7 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   const float   goes = (f->hiss[0] - was) / (float)SD_STRETCH;
   const bool    fresh = e->heard_row != f->fell_in;
   const float   falls = fresh ? (float)about[SD_B_FALLS] : 0.0f;
+  const float   loose = fresh ? (float)about[SD_B_LOOSE] : 0.0f;
   bool          drums = false;
   if (often > 0.0f)
   {
@@ -101,9 +127,13 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
     drums = (bool)((int)drums | (int)comes);
   }
   f->thud[0] += falls;
+  if (loose > 0.0f)
+  {
+    sd_clattered(e, loose, often > 0.0f);
+  }
   f->fell_in = e->heard_row;
   f->rubs = hisses ? SD_UNDERWAY : (f->rubs - ((f->rubs > 0U) ? 1U : 0U));
-  return hisses || (falls > 0.0f) || drums;
+  return hisses || (falls > 0.0f) || (loose > 0.0f) || drums;
 }
 
 /** What slides on the ground, into what comes straight this stretch from end `a`: from the ground itself, so by no way off that besides, nor round under a belly.

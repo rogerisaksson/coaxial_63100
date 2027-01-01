@@ -205,6 +205,10 @@ class Apart:
         """The law's `answer`'s own speeds, rad/s."""
         return answer.speeds
 
+    def tells(self, _rotors, _told):
+        """Nothing more of its drives than the law is told."""
+        return {}
+
 
 #: The shafts of a flight that has laid none.
 APART = Apart()
@@ -215,7 +219,7 @@ def _shafts(rotors, drive_rotors, scales, volts):
     a drive's torque in two steps, and a load a step old let its rotor run on and then sink."""
     told = []
     for rotor, rm, sc in zip(rotors, drive_rotors, scales):
-        slope = rm.drag * abs(rotor['w'])
+        slope = rm.drag * abs(rotor['w']) * (sc != 0.0)     # a motor with nothing on it: its bearings alone
         told += (rm.b + 2.0 * slope, (sc - 2.0) * slope * rotor['w'], volts)
     return told
 
@@ -249,6 +253,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
         sky.turning(rotors[d]['w'] for d in sky._turns)
         told: dict[str, Any] = senses.told(eyes, sky.state(False), TICK_S)
         told['given'] = min(pull.given(r['w_hat'], volts, hold, rm) for r, rm, hold in zip(rotors, drive_rotors, holds))
+        told.update(shaft.tells(rotors, told))
         out = core.step(law, row, told, TICK_S, flight['pull'], shaft.limits([limits[d] for d in sky._turns]), along)
         for rotor, speed in zip(rotors, shaft.asked(rotors, out, TICK_S)):
             rotor['ask'] = max(craft.IDLE_RAD_S, speed)

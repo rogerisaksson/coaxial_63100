@@ -1,6 +1,6 @@
 # Findings: heliquad
 
-The quad of variable pitch, 9.7 kg (`machine.aircraft.heliquad`): four coaxial
+The quad of variable pitch, 9.8 kg (`machine.aircraft.heliquad`): four coaxial
 boards and their motors in one hull, a belt out through an arm to each rotor,
 its solids in `tools/render/heliquad_*.py`. The quad of fixed propellers stands
 beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
@@ -42,6 +42,9 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
 - The two discs of a side lean 18 deg from one another and cross along one line.
   In step their blades are never nearer than 129 mm there; slipped by 60 deg 52
   mm, by 75 deg 16; they meet from 80. A tooth of the belt is 10 deg.
+- Nothing but the motors' step keeps them so, and each pass of a flight looks how
+  near they come, arms and blades bent as they are (`crossed`, 2 us in C). Where
+  blade meets blade they break, and the craft falls.
 
 ## Frame
 
@@ -87,9 +90,10 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   A side's blades pass 129 mm apart as built, in step; a roll takes that to 84 on
   the one side and 168 on the other. Slipped by the 15 deg the rotors part at the
   most it is 76, and they meet from 80, leant or not.
-- A tenth of a gram between two blades shakes a hub 0.13 mm at their 75 turns a
-  second, 2.9 g, whose arms swing at 71 to 81: a damper hung on an arm takes a
-  third of that and nothing of the flight's. Balance the blades.
+- A tenth of a gram between two blades shakes a hub 0.1 mm at their 75 turns a
+  second, 2.2 g. The helicopter's damper, 12 g an arm, takes nothing of that and 60 g
+  a quarter, for no arm swings there by itself; with the whole frame damped five
+  times as much the course is flown the same. Balance the blades.
 - What a printer bridges is a window's breadth, not its wall's: judged by how
   broad a hanging face is, thirty straight heads went by, a wall 2 mm thick over
   40 mm of nothing. A round chamfer's facets lean a hair past its 45 deg.
@@ -154,6 +158,18 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
   load told ahead by what the law asks (`shaft.Shaft.fed`), they part by 26 at the
   most. Told the plant every 20 ms and not each pass, the same load threw it off as
   well: the drives' own pass takes it now, in C (`world_drives_pass`).
+- What leads the step is each board's own position sensor, the magnet on its
+  motor's end (`shaft.Placed`). The drive's observer counts the same turns: where
+  the sensor parts from that by 0.35 rad the count leads, and a show with one
+  stuck is flown whole, 4.6 deg out of step at the most.
+- A dead drive counts nothing. Where that told its sensor for broken, the rotor
+  beside it was led into its blades: there the sensor is believed.
+- The page's angle was a motor's speed at each pass's end times the pass. Kept in
+  step by that, the motors themselves went 42 deg of a rotor apart in 12 s of the
+  show, and nothing showed it. The angle is the plant's shaft now: 3 deg at the
+  most in the show, 26 in 24 laps' hardest bends.
+- Let out of step (Y on the page) a side's two stay near until the first hard
+  figure loads one more than the other, 6 s into the show, and meet there.
 - Short of torque a rotor sinks, a slower one asks more pitch, and that loads it
   more: on a tenth more margin 92 % of its speed is the least where it was 85.
 
@@ -222,3 +238,37 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
 - A figure's worth of memory: the kernel's work is shared out to processes held
   to 3 GB each; a broken solid or a mesh out of all proportion is refused before
   the elements or the flow ask for any (`cad.sound`).
+
+## A rotor lost
+
+- A rod, a drive or a rotor's blades broken as the craft flies (B on the page,
+  `Heads.lose`), nobody tells it so. Three signs do (`watched`), of what each
+  board has: the craft is thrown by what its four rotors do not turn it by; that
+  rotor's drive turns nothing, or hunts as only a motor without its rotor can; its
+  board's own instruments rattle. The part and the rotor are named in 10 to 40 ms,
+  and in the show and the laps, in rough air, nothing wrongly.
+- What knocks about throws the craft too: with a rattle for a sign of its own a
+  belt that lashed at one rotor was told as a rod broken at the one across.
+- Three rotors hold lift, roll and pitch, whichever is lost; the nose is left
+  (`limp`). A rotor whose rod is gone turns on in step, its two blades free: they
+  lie flat and bear as air comes up through their disc, for they are pitched
+  about 0.275 of their chord. A hair further back, or with 6 g on their grips for
+  3, they ran to their stop in 20 ms, 350 N on one corner.
+- One whose drive is dead is turned by the air, 0.3 to 0.6 of its speed in 5 m/s
+  from below, and its motor with it by the belt: so that board still tells how
+  its blades stand, and the rotor beside it is led by that, clear of them.
+- Bare, a corner bears nothing: the craft turns at 15 rad/s about an axis leant 6
+  deg, so that the rotor across bears too, and holds its height so.
+- A belt gone, nothing tells how that rotor stands. A side's blades cross, and
+  meet 0.18 s later, 80 deg out of step. Reckoned by its own drag alone the rotor
+  beside it was led clear of it for 2 s: one hundredth of drag more or less, or
+  four thousandths of its speed at the start, takes that. No way home, then.
+- The way home goes over the trees and ends on the show's pad, for a gate stands
+  over the course's. A free or a bare rotor needs no height for that. One the air
+  turns does: from four metres and more the craft stands at home or on the way
+  there, from two in a figure it strikes.
+- Down, a rotor that nothing drives would turn for a minute yet: the four press
+  the craft on the floor with 40 N each, that one's pitch brakes it in 1.5 s, and
+  the one beside it goes down in step.
+- A motor that has lost its rotor has a fifteenth of the inertia its loop was laid
+  for, and hunts at 90 A till it is let go.

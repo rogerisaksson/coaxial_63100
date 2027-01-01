@@ -233,6 +233,7 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   about[SD_B_FALLS] = laws[SD_G_FALLS] * told[SD_D_FELL];
   about[SD_B_SLIDES] = told[SD_D_SLIDES];
   about[SD_B_SKIN] = told[SD_D_SKIN];
+  about[SD_B_LOOSE] = told[SD_D_LOOSE];
   about[SD_B_GRIT] /= fmax(about[SD_B_GRAINS], SD_BARE); /* the mean of those blades' that have them */
   if (f->there)
   {

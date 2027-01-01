@@ -17,7 +17,7 @@ from machine.solver import aero as solver_aero, aero_flaps as flaps, contacts, d
 
 #: The motors and the boards by their places are weighed; so are the rotors' heads: a case, a pulley, a hub, grips and
 #: blades, kg each, how large a box that fills, m, and where its middle is, (in from the rotor's shaft, up from its arm's line), mm; the drawing's metres a millimetre.
-HEAD_KG, HEAD_M, HEAD_AT, M = 0.562, 0.10, (9.4, 54.9), 1e-3
+HEAD_KG, HEAD_M, HEAD_AT, M = 0.550, 0.10, (9.4, 54.9), 1e-3
 #: The rest - the hull and what is in it - fills a box: its width, its height and its length, m: so lumped the craft turns as its solids do
 #: (`tools/render/heliquad_weighed.py`) to half a hundredth about every axis.
 HULL_M = (0.137, 0.169, 0.795)

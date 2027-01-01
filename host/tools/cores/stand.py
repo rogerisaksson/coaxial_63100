@@ -235,6 +235,9 @@ if sys.platform != 'win32':
     os.register_at_fork(after_in_child=DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
 
 
+#: What a pass says of each drive, in order (world_drive.h's WORLD_DRIVE_TOLD): its motor's rad/s electrical, as it turns and as the law has it, its id and iq, A, its fault, and its shaft, rad:
+#: where that stands, on through its turns; as its board's position sensor reads it within one, as its observer counts it on ('placed').
+PASS_ROW = ('omega', 'omega_hat', 'id', 'iq', 'fault', 'shaft', 'sensed', 'counted')
 #: What a pass is told of each rotor's shaft (`drives_pass`), WORLD_DRIVE_SHAFT of them, by the names of its motor's model:
 #: its drag's slope, N m s, what else turns against it, N m, and its bus, V.
 SHAFT = ('b', 'load', 'vdc')
@@ -246,13 +249,13 @@ def _batch(rotors, ids, slots):
     """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: the C's call, its
     rows (`Drives`) without shafts and with them, and those the pass reads and writes, the drives' locks in the slots' order."""
     n = len(rotors)
-    speeds, out, tripped, on = (_F * n)(), (ctypes.c_double * (5 * n))(), (_U * n)(), (_U8 * n)(*([1] * n))
+    speeds, out, tripped, on = (_F * n)(), (ctypes.c_double * (len(PASS_ROW) * n))(), (_U * n)(), (_U8 * n)(*([1] * n))
     shafts, rows = (_F * (len(SHAFT) * n))(), ((_I * n)(*slots), on, on, speeds, out, tripped)
     return (ids, slots, library().world_drives_pass, (ctypes.byref(Drives(*rows)), ctypes.byref(Drives(*rows, shafts))), speeds, out,
             tripped, shafts, tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
 
 
-def drives_pass(rotors, periods, tick_s, faults, told=None):
+def drives_pass(rotors, periods, faults, told=None):
     """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`), each one's shaft `told` its SHAFT from
     here on, one after the other, or as its motor's model stands."""
     n = len(rotors)
@@ -285,14 +288,15 @@ def drives_pass(rotors, periods, tick_s, faults, told=None):
         r = rotors[k]
         if tripped[k]:
             r['rig'].gates.off()
-        base = 5 * k
+        base = len(PASS_ROW) * k
         w = out[base] / r['pairs']
         r['w'] = w
         r['w_hat'] = out[base + 1] / r['pairs']
-        r['angle'] = (r['angle'] + w * tick_s) % wrap
+        r['angle'] = (out[base + 5] - r['zero']) % wrap
         iq_val = out[base + 3]
         r['iq'] = iq_val
         r['amps'] = hypot(out[base + 2], iq_val)
+        r['placed'] = out[base + 6], out[base + 7]
         fc = out[base + 4]
         r['fault'] = None if (fc == 0.0 and no_zero) else faults.get(int(fc))
 

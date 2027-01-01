@@ -36,9 +36,9 @@ from terminal.views.quad.emulated import Mirrored
 REST_S = 0.004
 
 #: What a state carries of a rotor, of the flight and of its air: what the page draws.
-ROTOR = ('w', 'angle', 'amps', 'fault', 'budget', 'board_c', 'cooling', 'ident')
+ROTOR = ('w', 'angle', 'amps', 'fault', 'budget', 'board_c', 'cooling', 'ident', 'own', 'gone')
 FLIGHT = ('stage', 'apex', 'share', 'over', 'lap', 'row', 'cells', 'peak', 'controls', 'wreck',
-          'crashes')
+          'crashes', 'synced')
 AIR = ('kind', 'kept', 'for', 'come', 'blows', 'wind', 'steady')
 
 #: A flight's longest silence linking, s: Renode's start to its board on the bus 10.5 s quiet, 20.8 loaded.
@@ -94,13 +94,16 @@ def stood(sky, route, law, flight, begun):
 
 
 def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun, falls=None):
-    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`, or as `falls` has it); CRASH_S on, the craft on its spot, its
-    rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where
-    none does."""
+    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`, or as `falls` has it); CRASH_S on, the craft is `mended`."""
     flight['wreck']['for'] += dt
     if flight['wreck']['for'] < qflight.CRASH_S:
         (falls or qflight.fallen)(rotors, sky, flight, dt)
         return
+    mended(rotors, sky, route, law, flight, clock, begun=begun)
+
+
+def mended(rotors, sky, route, law, flight, clock, *, begun):
+    """The craft whole on its spot, its rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where none does."""
     pads = [k for k, waits in enumerate(route['plan']['waits'][:route['row'] + 1]) if 'fit' in waits]
     aerobatics.begun(route, max(pads, default=0), clock)
     stood(sky, route, law, flight, begun)
@@ -244,7 +247,12 @@ class Flight:
 
     def apply(self, command):
         """{'reset': True}: the craft's program begun again on its spot, a new epoch; {'told': a word of its repertoire's
-        `acts`}: that flown, after what it was told before (`repertoire.heard`); {'wind': True}: the air it flies in kept."""
+        `acts`}: that flown, after what it was told before (`repertoire.heard`); {'wind': True}: the air it flies in kept;
+        {'breaks': a part}: that of it broken as it flies, and {'sync': True}: its rotors held in step no more, or again, of a craft that has such (`heliquad.flight`)."""
+        if command.get('breaks') and 'breaks' in self.flight:
+            self.flight['breaks'] = command['breaks']
+        if command.get('sync') and 'synced' in self.flight:
+            self.flight['synced'] = not self.flight['synced']
         if command.get('wind'):
             weather.kept(self.flight['air'])
         if command.get('reset'):

@@ -35,6 +35,8 @@ RING, EAR, CROSS = (11.1, 7.0), (25.0, 16.0), 7.0
 #: A blade's section, a symmetric one as thick as it is: the corners a side it is drawn through; where along the chord it turns, its bolt's place; its root's width and
 #: thickness, and from where on out it is its whole section.
 CORNERS, AXIS, TAB, WHOLE = 18, form.AXIS, (22.0, 5.0), (58.0, 88.0)
+#: How far behind the line a blade is pitched about its bolt stands, mm: let go by its rod it lies near flat then (`heliquad_form.AXIS`).
+BOLT_BACK = (form.HOLED - form.AXIS) * form.CHORD
 #: A grip: its barrel's radius, from where to where; its fork: the air between its two plates, their thickness, how far out they go. A blade's root is made for a head that lets
 #: it flap: here the frame's turning goes through it, so the plates hold the blade itself past its thin root, where it bears twice as much: 290 MPa at 25 rad/s, not 510.
 BARREL, FORK = (13.0, 13.8, 33.4), (6.7, 3.0, 75.0)
@@ -205,7 +207,7 @@ def grip():
     fork = on(-high).polyline(plan + [(x, -z) for x, z in reversed(plan)]).close().extrude(2.0 * high).edges('>Y or <Y').chamfer(0.9)
     g = g.union(fork).union(on(-2.5).center(EAR[0], EAR[1] - 4.0).rect(8.0, 16.0).extrude(5.0).edges('|Y').fillet(2.5))
     g = g.cut(on(-0.5 * air).center(far + 50.6, 0.0).rect(100.0, 60.0).extrude(air)).cut(across(near - 1.0).circle(RUN[0]).extrude(far - near - 1.4))
-    g = g.cut(on(-20.0).center(form.BOLT, 0.0).circle(1.55).extrude(40.0))
+    g = g.cut(on(-20.0).center(form.BOLT, -BOLT_BACK).circle(1.55).extrude(40.0))
     low = form.EVENED[1] - 0.5e3 * form.EVENED[0] / (math.pi * SLUG[0] * SLUG[0] * BRASS_G_CM3)                          # a boss a weight, its foot on the bearings' wall
     for way in (1.0, -1.0):
         boss = on(RUN[0] + 0.6).center(SLUG[1], 0.0).circle(SLUG[0]).extrude(low - RUN[0] - 0.65).cut(on(RUN[0] + 0.8).center(SLUG[1], 0.0).circle(1.5).extrude(low))
@@ -217,10 +219,10 @@ def grip():
 @functools.cache
 def bolt():
     """A blade's bolt, an M3 through its fork, its nut and the two washers that fill the fork beside the thin root. known(shape: its head, its washers)."""
-    high, x = 0.5 * FORK[0] + FORK[1], form.BOLT
-    out = on(-high - 2.4).center(x, 0.0).circle(1.5).extrude(2.0 * high + 4.8).union(on(high).center(x, 0.0).circle(2.75).extrude(2.8)).union(on(-high - 2.4).center(x, 0.0).polygon(6, 6.2).extrude(2.4))
+    high, at = 0.5 * FORK[0] + FORK[1], (form.BOLT, -BOLT_BACK)
+    out = on(-high - 2.4).center(*at).circle(1.5).extrude(2.0 * high + 4.8).union(on(high).center(*at).circle(2.75).extrude(2.8)).union(on(-high - 2.4).center(*at).polygon(6, 6.2).extrude(2.4))
     for low in (0.5 * TAB[1], -0.5 * FORK[0]):
-        out = out.union(on(low).center(x, 0.0).circle(5.0).circle(1.5).extrude(0.5 * (FORK[0] - TAB[1])))
+        out = out.union(on(low).center(*at).circle(5.0).circle(1.5).extrude(0.5 * (FORK[0] - TAB[1])))
     return out
 
 
@@ -264,7 +266,7 @@ def blade():
     loop = [((x - AXIS) * c, y * c) for x, y in half] + [((x - AXIS) * c, -y * c) for x, y in reversed(half[:-1])]
     solid = cq.Workplane('ZY', origin=(begins, 0.0, 0.0)).moveTo(*loop[0]).spline(loop[1:], includeCurrent=True).close().extrude(begins - tip)
     nose, back = AXIS * c, -(1.0 - AXIS) * c                                 # on() has what is behind the axis under it
-    plan = on(-c).polyline([(begins, 0.5 * wide), (whole - 12.0, nose), (tip - 18.0, nose), (tip, 0.45 * nose), (tip - 2.0, 0.8 * back), (tip - 9.0, back), (
-        whole + 14.0, back), (begins, -0.5 * wide)]).close().extrude(2.0 * c)
-    root = on(-0.5 * thin).center(0.5 * (form.ROOT + begins + 14.0), 0.0).rect(begins + 14.0 - form.ROOT, wide).extrude(thin).edges('|Y and <X').fillet(7.0)
-    return solid.intersect(plan).union(root).cut(on(-c).center(form.BOLT, 0.0).circle(1.5).extrude(2.0 * c))
+    plan = on(-c).polyline([(begins, 0.5 * wide - BOLT_BACK), (whole - 12.0, nose), (tip - 18.0, nose), (tip, 0.45 * nose), (tip - 2.0, 0.8 * back), (tip - 9.0, back), (
+        whole + 14.0, back), (begins, -0.5 * wide - BOLT_BACK)]).close().extrude(2.0 * c)
+    root = on(-0.5 * thin).center(0.5 * (form.ROOT + begins + 14.0), -BOLT_BACK).rect(begins + 14.0 - form.ROOT, wide).extrude(thin).edges('|Y and <X').fillet(7.0)
+    return solid.intersect(plan).union(root).cut(on(-c).center(form.BOLT, -BOLT_BACK).circle(1.5).extrude(2.0 * c))

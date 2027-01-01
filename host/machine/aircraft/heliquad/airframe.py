@@ -79,6 +79,27 @@ lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 SWINGS = (_CR['hub_z'] * _C + DISC_M * _S, _CR['hub_x'] * _S, _CR['hub_x'] * _C)
 _SLOPE = ROTORS * K_EACH / (INFLOW_J0 * PITCH_PER_RAD)
 DAMP = tuple(_SLOPE * arm * arm for arm in SWINGS)
+
+
+def _turned_in_air():
+    """(N m a (rad/s)^2, N m a rad/s) the air holds a turn of the craft about its upright axis back by: its hull's side, its arms' and its heads' as they go round, by the square of that; its discs
+    gone edge on, by it. known(form: a bluff body's drag, 1.2 of a flat side's and 1.1 of a round tube's, summed out from the axis; what a rotor's blades drag edge on, twice their own power's
+    by the tips' speed squared)"""
+    mm, slices, half = 1e-3, 200, 0.5 * RHO
+    low, high = form.RIBS[-1][0], form.RIBS[0][0]
+    along = [low + (high - low) * (k + 0.5) / slices for k in range(slices)]
+    hull = sum((form.rib(z)[2] - form.rib(z)[3]) * abs(z) * z * z for z in along) * (high - low) / slices
+    arm = 2.0 * form.BOOM_R * (form.HUB_X * form.HUB_X * form.HUB_X * form.HUB_X) / 4.0
+    far = math.hypot(form.HUB_X, form.HUB_Z)
+    head = _HEAD_MM2 * far * far * far
+    own = PROFILE_DRAG * K_DRAG * GOV_RAD_S * GOV_RAD_S * GOV_RAD_S * 2.0 / (GOV_RAD_S * TIP_R * GOV_RAD_S * TIP_R)
+    return half * mm * mm * mm * mm * mm * (1.2 * hull + 1.1 * ROTORS * (arm + head)), ROTORS * own * mm * mm * far * far
+
+
+#: A head's side to the air as it goes round, mm^2: its housing's 60 by 20 and its shaft with its hub, 30 by 100.
+_HEAD_MM2 = 60.0 * 20.0 + 30.0 * 100.0
+#: What the air holds a turn of the nose back by, N m a (rad/s)^2 and a rad/s: nothing beside a turn's whole, and all there is on three rotors.
+AIR_TURNS = _turned_in_air()
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']
 ROLL_KP, ROLL_KD = _IMP['stiffness']['attitude_roll'], _IMP['damping']['attitude_roll']
 YAW_KP, YAW_KD = _IMP['stiffness']['attitude_yaw'], _IMP['damping']['attitude_yaw']
@@ -134,12 +155,12 @@ def rotor_thrust(pitch, air, across, w):
     return K_EACH * w * w * pulled(pitch, air, w) * rotor_edge(across, w)
 
 
-def rotored(speeds, controls, airs, across, near):
-    """[(a rotor's thrust along its shaft, N, its drag about that, N m)]: each at its motor's speed of `speeds`, its blades pitched by `controls`, the air through its disc `airs`, m/s along
-    its shaft, `across` over all, m/s, and `near` what the floor adds, a share a disc. A blade past its stall gives no more."""
+def rotored(speeds, pitched_, airs, across, near):
+    """[(a rotor's thrust along its shaft, N, its drag about that, N m)]: each at its motor's speed of `speeds`, its blades `pitched_` so much of the collective's whole, the air through its disc
+    `airs`, m/s along its shaft, `across` over all, m/s, and `near` what the floor adds, a share a disc. A blade past its stall gives no more."""
     edge = rotor_edge(across, sum(speeds) / len(speeds))
     return [(rotor_thrust(p, air, across, w) * more, GEAR * K_DRAG * w * w * pitched.load(HEAD, pulled(p, air, w), air, edge, w))
-            for w, p, air, more in zip(speeds, pitches(controls), airs, near)]
+            for w, p, air, more in zip(speeds, pitched_, airs, near)]
 
 
 def pushed(rows, shafts=SHAFTS, spots=ROTOR_AT, puts=((0.0,) * 6,) * ROTORS):

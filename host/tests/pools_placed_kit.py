@@ -74,7 +74,7 @@ def begun(mask):
     for slot in SLOTS:
         drives.world_drive_init(slot, TS)
     drives.world_drives_pass(stand.Drives((ctypes.c_int * 2)(*SLOTS), (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_uint8 * 2)(1, 1),
-                                          (ctypes.c_float * 2)(), (ctypes.c_double * 10)(), (ctypes.c_uint32 * 2)()), 2, 1)
+                                          (ctypes.c_float * 2)(), (ctypes.c_double * (2 * len(stand.PASS_ROW)))(), (ctypes.c_uint32 * 2)()), 2, 1)
     print(json.dumps([_held(thread, mask) for thread in _threads() - was]))
 
 

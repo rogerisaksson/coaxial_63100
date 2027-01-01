@@ -54,7 +54,7 @@ def _flight_rows(rotors, frame, flight, flown_mod, raised):
     pulled = 'WEP %.1fs' % flight['over'] if over else 'pull %.0f%%' % (100.0 * flight['share'])
     return [
         ('stage', Text(('%s %s' % (name, said.struck(flight))).upper().strip(), style='alarm'
-                       if name in ('full tilt', 'burn', 'swap', 'cool', flown.CRASHED)
+                       if name in ('full tilt', 'burn', 'swap', 'cool', 'limping home', 'down on three', flown.CRASHED)
                        else 'value')),
         *raised,
         ('tilt', '%8.1f deg, %.2f m off' % (tilt, math.hypot(frame['at'][0], frame['at'][2]))),
@@ -71,8 +71,10 @@ def _flight_rows(rotors, frame, flight, flown_mod, raised):
 
 
 def _rotor_row(label, rotor):
-    """The ROTORS box's row of one rotor: its speed, current, what its board spends, its thermal observer's word."""
+    """The ROTORS box's row of one rotor: its speed, current, what its board spends, its thermal observer's word; of one that has lost a part, how fast its blades turn, and which."""
     budget = rotor['budget'] or {}
+    if rotor.get('gone'):
+        return label, Text('%4.0f rpm %4.1f A  %s LOST' % (rotor['own'][0] * 60.0 / math.tau, rotor['amps'], rotor['gone'].upper()), style='alarm')
     held = budget.get('hold_amps', pull.I_MAX) < pull.I_MAX
     hot = rotor['amps'] >= HOT_SHARE * pull.I_MAX or held or budget.get('tripped')
     return label, Text('%4.0f rpm %4.1f A %3.0f%% %s' % (

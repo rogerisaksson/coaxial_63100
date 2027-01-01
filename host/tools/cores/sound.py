@@ -32,12 +32,12 @@ FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-
 #: its hubs, a hub's, a limb's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
-MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 77, 9, 4, 2, 16
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 77, 9, 4, 2, 17
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's: a craft's state as its flight tells it before its hubs, a hub's of that, a hub's law, the laws' numbers, a noise's, a
 #: frame's doubles; the passes a second a limb's force is told at; what is told of what is about a craft.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 26, 52, 6, 9, 1000.0, 10
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 26, 52, 6, 9, 1000.0, 11
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.

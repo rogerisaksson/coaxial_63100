@@ -271,12 +271,14 @@ uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, floa
     out[2] = (double)b->law.model.id;
     out[3] = (double)b->law.model.iq;
     out[4] = (double)b->law.fault;
+    out[5] = b->shaft;
+    out[6] = (double)shaft_deg(b) * (TAU_D / TURN_DEG);
+    out[7] = ((TAU_D * (double)b->law.turns) + (double)b->law.theta_hat) / (double)b->law.model.p.pole_pairs;
   }
   return tripped;
 }
 
 #define WORLD_DRIVE_WORKERS 3
-#define WORLD_DRIVE_TOLD    5      /* a pass's words of a drive (`world_drive_pass`) */
 
 /* How long each side of a hand-over stays awake before it sleeps: spinning on Windows, where a wake is dearer than a pass;
    elsewhere the asking side alone, its core yielded. */

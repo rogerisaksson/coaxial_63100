@@ -86,12 +86,12 @@ def stated(rotor):
 
 def turned(rotor, dt):
     """A rotor `dt` s on by the flight's clock - not the wall's: the pass's seconds, however late -: its speed as it turns
-    and as its board estimates it, one read of its model, and what its board says (`stated`)."""
+    and as its board estimates it, one read of its model, its shaft from where it was armed, and what its board says (`stated`)."""
     drive = rotor['rig'].board.drive
     drive.paced(dt)
     motor = drive.model.read()
     w = motor['omega'] / rotor['pairs']
-    rotor.update(w=w, w_hat=(motor.get('omega_hat') or 0.0) / rotor['pairs'], angle=(rotor['angle'] + w * dt) % ANGLE_WRAP)
+    rotor.update(w=w, w_hat=(motor.get('omega_hat') or 0.0) / rotor['pairs'], angle=(drive._mech - rotor['zero']) % ANGLE_WRAP)
     return stated(rotor)
 
 

@@ -83,8 +83,13 @@ int world_drive_window(int i, double *out);
 /** Slot `i`'s loop as it stands into `out` (WORLD_DRIVE_LOOP_ROW); how many. */
 int world_drive_loop_read(int i, double *out);
 
+/** A flight pass's words of a drive, in order (`PASS_ROW`, tools.cores.stand): the model's rad/s electrical, the law's estimate
+    of that, the model's id and iq, A, the law's fault; and its shaft, rad mechanical: where it stands, on through its turns, as
+    the board's A1335 reads that, within one, and as the law's observer counts it, on through them. */
+#define WORLD_DRIVE_TOLD 8
+
 /** One flight pass of slot `i` for `periods`: updates speed setpoint if `speed >= 0.0f`,
-    runs the law and loop, and writes [omega, omega_hat, id, iq, fault] into `out`. */
+    runs the law and loop, and writes WORLD_DRIVE_TOLD words into `out`. */
 uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, float speed, double *out);
 
 /** What a parallel pass is told of its slots and answers in, a row of each a slot: a host lays
@@ -95,7 +100,7 @@ typedef struct
   const uint8_t *moe;         /**< the stage driven */
   const uint8_t *supplied;    /**< its gate drivers fed */
   const float   *speeds;      /**< the speed setpoint, < 0 as it stands */
-  double        *out;         /**< world_drive_pass's five, or NULL */
+  double        *out;         /**< world_drive_pass's WORLD_DRIVE_TOLD, or NULL */
   uint32_t      *tripped;     /**< how many periods tripped, or NULL */
   const float   *shafts;      /**< WORLD_DRIVE_SHAFT of each, its motor's from this pass on, or NULL: as they stand */
 } world_drives_t;

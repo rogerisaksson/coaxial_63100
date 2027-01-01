@@ -39,11 +39,20 @@ def _both(a, b, key):
     return a.get(key) is not None and b.get(key) is not None
 
 
+def bladed(rotor):
+    """(how far round a `rotor`'s blades are, rad, and how fast they turn, rad/s, as their motor's): their own where that is told apart ('own'), else their motor's."""
+    w, angle = rotor.get('own') or (rotor['w'], rotor['angle'])
+    return angle, w
+
+
 def _blend_rotor(a, b, k, span):
     """A rotor `k` of the way from `a` to `b`, `span` s on: its speed and its current between them, its angle on at its
-    speed."""
+    speed, and its blades' own where they are told apart."""
     w_a, w_b = a['w'], b['w']
     upd = {'w': w_a + (w_b - w_a) * k, 'angle': (a['angle'] + 0.5 * (w_a + w_b) * span) % ANGLE_WRAP}
+    if _both(a, b, 'own'):
+        (from_, at), (to, _there) = a['own'], b['own']
+        upd['own'] = from_ + (to - from_) * k, (at + 0.5 * (from_ + to) * span) % ANGLE_WRAP
     if _both(a, b, 'amps'):
         upd['amps'] = a['amps'] + (b['amps'] - a['amps']) * k
     return dict(b, **upd)

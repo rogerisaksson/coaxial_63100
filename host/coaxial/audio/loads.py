@@ -162,10 +162,10 @@ class Voice(NamedTuple):
         ups = [max(0.0, high + _raised(stands, hub.at)) for hub in self.hubs]
         loads = [filmed(made.part, load(made.part, w, thrust, torque, _tones(made, w, amps, watt), seen._replace(up=up), wash=made.wash, beneath=made.beneath),
                         watt) for made, up, (w, thrust, torque, amps, watt) in zip(self.made, ups, self.works(seen))]
-        field, x, z, crowns, whips, watt, slides, bears, fell, skin = raw[told.ABOUT:told.RAW]
+        field, x, z, crowns, whips, watt, slides, bears, fell, skin, loose = raw[told.ABOUT:told.RAW]
         ends = [scrub.drums(made.hops[0], made.hops[1], thrust, bears / len(self.made), w) for made, (w, thrust, *_rest) in zip(self.made, self.works(seen))]
         about = (field, acoustics.needles_pa(crowns, RHO, C), acoustics.needles_hz(crowns), x, z, 0.0, *self._thrown(stands, ups, loads), max(_dips(hub, stands, high) for hub in self.hubs) * (1.0 - min(1.0, whips)), whips,
-                 *scrub.scrubbed(watt, slides, bears), scrub.fallen(fell), max(ends), slides, skin)
+                 *scrub.scrubbed(watt, slides, bears), scrub.fallen(fell), max(ends), slides, skin, loose)
         return sound.about(sound.state(raw[told.T], raw[told.AT:told.VEL], raw[told.VEL:told.TURN], raw[told.TURN:told.AIR], through, loads,
                            shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen), self.hollow)), about)
 

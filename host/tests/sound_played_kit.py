@@ -39,7 +39,7 @@ def _raw(t, scene):
     a = ROUND * t + scene
     vel = (OFF_M * ROUND * math.cos(a), 0.0, -OFF_M * ROUND * math.sin(a))
     return [t, float(scene), OFF_M * math.sin(a), UP_M, OFF_M * math.cos(a), *vel, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, *vel,
-            0.6, 0.0, 0.0, 0.0, 0.1, DRIVE, 20.0, *(0.0,) * 6, 0.0, 2.0, 1.0, 3.0, 0.0, *touched.NOTHING]
+            0.6, 0.0, 0.0, 0.0, 0.1, DRIVE, 20.0, *(0.0,) * 6, 0.0, 2.0, 1.0, 3.0, 0.0, *touched.NOTHING, 0.0]
 
 
 class Desk:

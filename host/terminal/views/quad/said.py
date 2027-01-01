@@ -5,7 +5,7 @@ GO = ('CONVERGING', 'STABLE')
 
 #: What the craft struck, in words (`quad.Sky.hit`); a gate by its number.
 STRUCK = {'tree': 'into a tree', 'house': 'into a house', 'car': 'into a car',
-          'mast': 'into the mast', 'floor': 'on the floor'}
+          'mast': 'into the mast', 'floor': 'on the floor', 'boom': 'into a boom', 'blades': 'blades into blades'}
 
 
 def struck(flight):

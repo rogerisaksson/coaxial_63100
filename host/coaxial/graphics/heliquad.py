@@ -8,10 +8,12 @@ speed rad/s, can C, board C[, sink C]), each can, board and heatsink painted its
 what a CAD program built (`tools.render.heliquad_solid`), each corner lit by its own surface's normal, and all of it that moves moves on its
 own joint (`heliquad_moved`): bells, belts' pulleys, heads, and the pitch's linkage from the servo's horn out to the blade. A rotor slower
 than BLADES_RAD_S shows its blades; faster, the disc they sweep, leant as its boom is turned. A rotor's thrust is an arrow along its
-shaft, down it where the blades are pitched so.
+shaft, down it where the blades are pitched so. A rotor that has lost its belt or its drive (`pose`'s 'gone') shows its blades however fast they turn, for they are the slower ones; one that has
+lost those has none, nor a disc.
 """
 import functools
 import math
+from typing import Any
 
 from machine.rig import ansi
 from coaxial.graphics import craft_view, eyes_moved, heliquad_moved, shapes, told_rows
@@ -26,6 +28,10 @@ SIGHT, REACH = craft_view.SIGHT, 1.22
 DOME = ('dome', 0.34)
 #: The layer that is the whole craft in a few faces kept in the tree, still and whole: the front page's small picture, drawn before any page has made the solids.
 SMALL = 'small'
+#: What leaves a rotor to the air: its blades are shown, slower than the others'.
+SLOWED = ('belt', 'drive')
+#: The joints that are a blade's own, that go with it.
+BLADED = ('blade', 'tip')
 #: How those are seated in its nose.
 SEAT = gimbal.seated('heliquad')
 #: An arrow of a rotor's thrust, m a newton.
@@ -155,6 +161,21 @@ def eyes():
     return [Told(_own((kind, 0), told)) for kind in eyes_moved.LOOKS]
 
 
+def _gone(pose):
+    """What each rotor has lost (`heliquad.heads.LOST`), or None."""
+    whole: Any = (None,) * heliquad.ROTORS
+    return pose.get('gone') or whole
+
+
+def _seen(row, see, rotors, gone):
+    """Whether the joint `row` is drawn in the layer `see`: a fast rotor's blades are its disc but in the bare one, and none are where they are `gone`."""
+    kind, k = row[:2]
+    if kind not in BLADED:
+        return True
+    slow = see == 'bare' or kind == 'tip' or gone[k] in SLOWED or abs(rotors[k][1]) < BLADES_RAD_S
+    return slow and gone[k] != 'blades'
+
+
 def _posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the frame at its pose and every joint where the motors' angles and the pitch
     the servos hold and the frame's giving have it (`heliquad_moved`); a fast rotor's blades are the disc they sweep, but in the bare layer."""
@@ -165,7 +186,7 @@ def _posed(pose, rotors, dense, see='shell'):
     for (kind, k, *_blade), part, _at in drawn:
         if kind == 'motor' and rotors[k][2] is not None:                    # a can turns: its heat is painted on it here
             part.materials[slice(*part.span('can%d' % k))] = paint(ansi.thermal_rgb(rotors[k][2]))
-    shown = [(part, *at) for row, part, at in drawn if see == 'bare' or row[0] != 'blade' or abs(rotors[row[1]][1]) < BLADES_RAD_S]
+    shown = [(part, *at) for row, part, at in drawn if _seen(row, see, rotors, _gone(pose))]
     looks = zip(eyes(), *eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
     return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [*shown, *looks])
 
@@ -187,7 +208,8 @@ def ahead():
 
 def _discs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: each fast rotor's swept disc, leant on its boom and with that as it gives, its rim dotted."""
-    return swept_rings(pose, zip(zip(*heliquad_moved.rimmed(*_rings(), pose.get('flex'))), rotors), m, cam, centre)
+    swept = zip(zip(*heliquad_moved.rimmed(*_rings(), pose.get('flex'))), rotors, _gone(pose))
+    return swept_rings(pose, [(ring, rotor) for ring, rotor, gone in swept if gone not in (*SLOWED, 'blades')], m, cam, centre)
 
 
 def _arrows(pose, thrusts, m, cam, centre):

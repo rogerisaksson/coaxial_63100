@@ -45,6 +45,8 @@ GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
 RUBS = (25.0, 7.0, 12.0, 0.4)
 #: How high what rubs there sounds, in turn: a skid, a wheel, a tail's edge.
 SKINS = tuple(high for _share, high in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
+#: How loud what is broken and loose in it knocks at the most, Pa a metre off.
+KNOCK_PA = 30.0
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -249,7 +251,7 @@ def _flown(kind, voice, t, fast=9.0, up=5.0):
     drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
     return [t, 0.0, 10.0 * math.sin(a), up, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
             0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives, 1.0, 2.0, -1.0, 4.0, float(t > WHOLE_S),
-            *(size * max(0.0, math.sin(4.0 * t)) for size in RUBS), SKINS[int(2.0 * t) % len(SKINS)]]
+            *(size * max(0.0, math.sin(4.0 * t)) for size in RUBS), SKINS[int(2.0 * t) % len(SKINS)], KNOCK_PA * max(0.0, math.sin(7.0 * t))]
 
 
 def _by_lift(row):

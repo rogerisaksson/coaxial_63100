@@ -68,7 +68,7 @@
    and z, and how fast that and an ear's own way flutter there, Hz, told as it is heard; the grains its wash throws into its blades a second, and
    a large one's knock, Pa a metre off; how deep in the ground its heads' lowest tips are, m; how many heads' broken blades whip about; how many tops a second
    what of it slides on the ground meets, a large one's knock, Pa a metre off, how loud a part of it fell on that, how loud a beating wing's end of it does each
-   beat, how fast what slides goes, m/s, and how high that sounds, over a skid. */
+   beat, how fast what slides goes, m/s, and how high that sounds, over a skid; how loud what is broken and loose in it knocks it, Pa a metre off, once a state. */
 #define SD_AT      1U
 #define SD_VEL     4U
 #define SD_TURN    7U
@@ -94,7 +94,8 @@
 #define SD_B_DRUMS  13U
 #define SD_B_SLIDES 14U
 #define SD_B_SKIN   15U
-#define SD_STATE   (SD_ABOUT + 16U)
+#define SD_B_LOOSE  16U
+#define SD_STATE   (SD_ABOUT + 17U)
 /* A blade's tip over the radius its edgewise air is told at. */
 #define SD_TIPS 1.4285714285714286
 /* A hub's of a state: rad/s, N, N m, its hiss Pa at 1 m, that one's hump Hz, its gusts' share of its load and their Hz, how far

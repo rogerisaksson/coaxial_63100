@@ -18,7 +18,7 @@ from coaxial.graphics import craft_view, foc_panel, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad, repertoire
 from machine.body.heat import AMBIENT_C
 from terminal.loader import answer
-from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
+from terminal.ui import ahead as _ahead, bindings, chrome, recorder, renodes, worlds as _worlds
 from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
 from terminal.ui.beat import drawn_at, drawn_next
 from terminal.ui.console_mouse import WHEEL_STEP
@@ -281,8 +281,8 @@ class CraftPage:
     keys hold. `draws` the craft's own (compose, thrusts, look), `linked` (the flight apart, the drawing, the states
     first said, its origin), `home` (the reach framed, m, and the side stood on, deg) before its course."""
 
-    def __init__(self, console, craft, flown_mod, draws, linked, home, *, loud=False):
-        self.console, self.flown = console, flown_mod
+    def __init__(self, console, craft, flown_mod, draws, linked, home, *, loud=False, pad=craft_keys.PAD):
+        self.console, self.flown, self.pad = console, flown_mod, pad
         self.compose, self.thrusts, self.look = draws
         self.apart, self.drawing, said, self.origin = linked
         self.near_m, self.base_yaw = home
@@ -350,7 +350,7 @@ class CraftPage:
         reach, centre = self.look(camera, {'heading': now['heading']}, flight['row'], frame, chased, dt)
         self.asked.append((now, camera['yaw'], heard.view_of(reach, centre, camera['yaw'], camera['pitch'], craft_view.SIGHT)))
         return self.drawing.drawn(
-            frame, [(r['angle'], r['w'], (r['budget'] or {}).get('winding_c'), r['board_c'],
+            frame, [(*blended.bladed(r), (r['budget'] or {}).get('winding_c'), r['board_c'],
                      (r.get('cooling') or {}).get('sink_c'))
                     for r in rotors], width, height, yaw=camera['yaw'], pitch=camera['pitch'],
             reach=reach, centre=centre, colour=self.console.is_terminal, lit=True,
@@ -395,7 +395,7 @@ class CraftPage:
             self.held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))
         return self.compose(self.console, self.origin, shown['rotors'], shown['frame'], shown['flight'],
-                            self._traced(shown['t']), shown['t'], art=art, yaw=yaw, pad=self.dock.helped(self.held, craft_keys.PAD),
+                            self._traced(shown['t']), shown['t'], art=art, yaw=yaw, pad=self.dock.helped(self.held, bindings.shown(self.pad, self.held)),
                             under=self.dock.box(self.held, width) if below else None, under_rows=below)
 
     def close(self, emu, renode_n, note=None):
@@ -422,7 +422,7 @@ class CraftPage:
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, look_fn,
-                   base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None):
+                   base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None, pad=craft_keys.PAD):
     """Interactive terminal view for any coaxial aircraft (`quad`, `helicopter`, `ornithopter`, `aerobat`)."""
     labels = getattr(flown_mod, 'ROTORS', ROTORS)
     p = argparse.ArgumentParser(description=(doc or '').splitlines()[0])
@@ -440,14 +440,14 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     apart, drawing, said, origin, emu = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
     renode_n = int((said[0].get('renodes') if said else None) or (len(labels) if emu else 0))
     page = CraftPage(board_view, craft, flown_mod, (compose_fn, thrusts_fn, look_fn), (apart, drawing, said, origin),
-                     (near_m, base_yaw), loud=board_view.is_terminal and not args.frames)
+                     (near_m, base_yaw), loud=board_view.is_terminal and not args.frames, pad=pad)
     if args.prompt:
         page.dock.submit(page.held, args.prompt)
     leaving = None
     try:
         with recorder.kept(lambda: recorder.ended(page.held)):
             leaving = run_view(board_view, board_view.is_terminal, 1.0 / max(args.hz, 0.5), args.frames, page.draw,
-                               on_input=lambda _keys, moved: wheeled(page.zoomed, moved), pad=craft_keys.PAD,
+                               on_input=lambda _keys, moved: wheeled(page.zoomed, moved), pad=pad,
                                state=page.held, mouse=True, select=frozenset(), scroll_keys=False)
     finally:     # a flight's fault (`flying.Flight.said`) on to the loader's edge, as at its linking
         page.close(emu, renode_n, close_note)

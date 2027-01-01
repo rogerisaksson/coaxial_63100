@@ -204,16 +204,16 @@ motor = "outrunner_4035_7p"
 rotor = "rotor_427_2b"
 # The blades' pitch, a servo a rotor on a rod in the boom: servo_deg of its 50 each way brings them to the linkage's end, 1650 deg/s of a blade. A tail's servo, for it does what a tail's does:
 # the micro one before it, 0.07 s and 0.9 N m, turned a blade by 870, and at 7 g its craft was 0.4 m off a line this one holds to 0.2. The 700's own tail servo, 0.039 s, flies it no better and is
-# too tall for its hull. Flung flat again by their own weight two blades would ask 1.5 N m of its 1.5; with the weights on their grips (`heliquad_form.EVENED`) 0.6 either way. servo_volts: its own bus, a 2S
-# HV pack's whole 8.4 V.
+# too tall for its hull. Flung flat again by their own weight two blades would ask 1.6 N m of its 1.5 at the linkage's end; with the weights on their grips (`heliquad_form.EVENED`) 1.1, and 0.7 as they
+# lift. servo_volts: its own bus, a 2S HV pack's whole 8.4 V.
 pitch_servo = "X15_855X"
 servo_deg = 20.5
 servo_volts = 8.4
 # Weighed of its solids (`tools/render/heliquad_weighed.py`): the motors 1.80 kg, their boards with their sinks 0.8, the packs 1.07, the servos 0.18, the rotors with their belts, hubs, shafts
 # and housings 2.6, the four arms 0.84, the printed frame 1.15, the hull on it with its scoops and its dome 0.65, the wiring in its hose 0.35, the skids 0.15, the eyes on their gimbal 0.05;
 # a heavy one carries another pack.
-mass_kg = 9.82
-heavy_kg = 10.89
+mass_kg = 9.78
+heavy_kg = 10.85
 # The three packs (`flight_pack`), kg.
 pack_kg = 1.065
 # The blades' pitch, deg: all four's together on the thrust its numbers are told by, what a tilt adds to a pair and takes of the other, what a turn does, and where the section stalls. At 14 a

@@ -5,6 +5,7 @@ import sys
 from tools.dev.focus import chosen
 from heliquad_forced_kit import (test_a_blade_bends_as_one_marched_does, test_a_loop_told_its_load_ahead_keeps_its_speed, test_the_course_is_sought_by_the_slopes_its_bounds_have,
                                  test_what_strikes_breaks_its_own_rotor)
+from heliquad_lost_kit import test_a_lost_rotor_is_told_and_flown_home
 from views_kit import Report
 
 #: How long it is held still after a push, how hard that is, rad/s; how it stands then: how near its attitude, deg, and its place, m.
@@ -65,7 +66,7 @@ def test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike(report):
     for (x, _y, _z), (_ax, _ay, az), spin, pitch in zip(airframe.ROTOR_AT, airframe.SHAFTS, airframe.SPINS, airframe.pitches(controls)):
         thrust = airframe.rotor_thrust(pitch, 0.0, 0.0, speeds[0])
         lean, drag = lean - x * thrust * az, drag + spin * pitch * pitch
-    _push, moment, _lift = airframe.pushed(airframe.rotored(speeds, controls, still, 0.0, (1.0,) * airframe.ROTORS))
+    _push, moment, _lift = airframe.pushed(airframe.rotored(speeds, airframe.pitches(controls), still, 0.0, (1.0,) * airframe.ROTORS))
     report.check('its thrust and its drag turn its nose one way', lean > 0.0 and drag > 0.0 and moment[1] > lean, '%.1f N m of %.1f' % (lean, moment[1]))
     ways = heliquad_moved._frames()['way'].tolist()
     report.check('a rotor is drawn turning against its drag on the frame', ways == [-spin for spin in airframe.SPINS], str(ways))
@@ -128,7 +129,7 @@ def test_a_sides_two_rotors_keep_step(report):
         """How far the two part over a spool up and a second's flight, deg of the rotor."""
         side, rotors, most = shaft.Side(), [{'angle': 0.0, 'w': 0.5 * speed} for _ in PULLS], 0.0
         for _ in range(1000):
-            asks = side.asked(rotors, speed, TICK_S) if held else [speed] * len(rotors)
+            asks = side.asked(rotors, [rotor['angle'] for rotor in rotors], speed, TICK_S) if held else [speed] * len(rotors)
             for rotor, ask, pull in zip(rotors, asks, PULLS):
                 rotor['w'] += TICK_S * max(-pull, min(pull, ASKS * (ask - rotor['w'])))
                 rotor['angle'] = (rotor['angle'] + TICK_S * rotor['w']) % math.tau
@@ -276,7 +277,8 @@ ROSTER = (test_it_stands_still_on_its_head_as_upright, test_a_rotor_turns_the_no
           test_a_tip_on_the_floor_bears_what_a_turning_blade_does, test_the_show_is_one_line_it_can_fly, test_the_course_is_one_line_through_every_gate, test_a_sides_two_rotors_keep_step,
           test_a_broken_mesh_of_its_frame_is_never_solved, test_the_arms_give_under_their_rotors_and_the_drawing_with_them,
           test_a_front_rotors_blades_go_through_the_rear_ones, test_the_linkage_is_one_chain_from_the_servo_to_the_blade, test_a_blade_bends_as_one_marched_does,
-          test_what_strikes_breaks_its_own_rotor, test_a_loop_told_its_load_ahead_keeps_its_speed, test_the_course_is_sought_by_the_slopes_its_bounds_have)
+          test_what_strikes_breaks_its_own_rotor, test_a_loop_told_its_load_ahead_keeps_its_speed, test_the_course_is_sought_by_the_slopes_its_bounds_have,
+          test_a_lost_rotor_is_told_and_flown_home)
 
 
 def main(argv=None):

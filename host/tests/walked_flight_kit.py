@@ -27,7 +27,7 @@ class Drive:
 
     def __init__(self):
         self.mode, self.amps, self.w, self.to, self.accel, self.loop, self.ask = CUT, 0.0, 0.0, 0.0, 0.0, False, 0.0
-        self.model = self
+        self.model, self._mech = self, 0.0
 
     def write(self, id_ref=None, iq_ref=None, omega_target=None, accel=None, **_theta):
         self.amps = abs(id_ref) if id_ref is not None else self.amps if iq_ref is None else abs(iq_ref)
@@ -68,6 +68,7 @@ class Drive:
             self.w = self.ask
         else:
             self.w = max(0.0, self.w - FALL_RAD_S2 * dt)
+        self._mech += self.w * dt
 
 
 class Loop:
@@ -118,7 +119,7 @@ def rotor(heat=None):
     board = types.SimpleNamespace(drive=drive, ctrl=Loop(drive), thermal=heat or Heat(), host_clock=Told(),
                                   gate_drivers=types.SimpleNamespace(renew=lambda: None))
     return {'rig': types.SimpleNamespace(board=board), 'rotor': pull.ROTOR, 'pairs': 1.0, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
-            'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None, 'budget': {}, 'ident': {}}
+            'amps': 0.0, 'angle': 0.0, 'zero': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None, 'budget': {}, 'ident': {}}
 
 
 def _flags(r):

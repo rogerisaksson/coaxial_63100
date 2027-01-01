@@ -4,7 +4,7 @@
 
 The quad's, the helicopter's, the ornithopter's and the aerobat's alike (`show_quad.run_craft_view`):
 the view's zoom (`zoomed`, k), R's recording (`record`), the flight's commands (`send`,
-`flying.Flight.apply`), its prompt (`dock`, `prompted.Dock`), open taking every key; every other key kept for the
+`flying.Flight.apply`; B's and Y's the heliquad's alone, BREAKS), its prompt (`dock`, `prompted.Dock`), open taking every key; every other key kept for the
 recording's next row (`show_quad.flown_row`).
 """
 from coaxial.graphics import quadcopter
@@ -58,3 +58,22 @@ ROWS = (
     ('FLIGHT', 'A', 'the flight laid anew', (('A', 'RESET'),), _cased('a', _did(lambda held: held['send'](reset=True)))),
 )
 PAD = bindings.page(ROWS, take=_keyed)
+#: ... and the heliquad's besides, whose rotors are held in step and may break (`heliquad.flight.BREAKS`): each part, and the bar's word for it.
+PARTS = (('drive', 'A DRIVE'), ('blades', 'BLADES'), ('rod', 'A ROD'), ('belt', 'A BELT'), ('sensor', 'A SENSOR'))
+
+
+def _breaks(held, key, _now):
+    """The part chosen broken, or by the key in upper case the next one chosen."""
+    chosen = held.get('part', 0)
+    if key.isupper():
+        held['part'] = (chosen + 1) % len(PARTS)
+    else:
+        held['send'](breaks=PARTS[chosen][0])
+
+
+BREAKS = bindings.page((
+    *ROWS,
+    ('FLIGHT', 'B', 'a rotor broken as the craft flies, SHIFT+B what of one: a drive, blades or a rod, and the craft limps home; a belt, and blades meet blades; a position sensor, and the count takes over',
+     (('B', lambda held: 'BREAK ' + PARTS[held.get('part', 0)][1]),), _cased('b', _breaks)),
+    ('FLIGHT', 'Y', "a side's two rotors held in step by their motors' position sensors, or not, and their blades meet", (('Y', 'SYNC'),), _cased('y', _did(lambda held: held['send'](sync=True)))),
+), take=_keyed)

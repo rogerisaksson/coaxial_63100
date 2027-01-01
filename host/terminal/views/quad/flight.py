@@ -10,7 +10,6 @@ boards and their observers warmed on it, then the course (machine.aircraft.cours
 card's row made a payload (machine.aircraft.aerokin) and the core's passes on it (aero/), each rotor's loop
 after the thrust it is given.
 """
-import ctypes
 import functools
 import math
 
@@ -130,7 +129,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
              'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None,
              'budget': {}, 'ident': {}, 'board_c': None,
              'cooling': mheat.cooling_state(cooling=quad.COOLING),
-             'slot': drive._slot, 'buf': (ctypes.c_double * 5)()}
+             'slot': drive._slot, 'zero': drive._mech}
     if go is not None:
         go()
     drives.started(rotor, quad.IDLE_RAD_S)
@@ -331,7 +330,7 @@ def fallen(rotors, sky, flight, dt):
 def step_drives(rotors, periods, shafts=None):
     """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`), told what turns against its shaft where
     the flight has it (`shafts`)."""
-    stand.drives_pass(rotors, periods, TICK_S, FAULTS, shafts)
+    stand.drives_pass(rotors, periods, FAULTS, shafts)
 
 
 def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):

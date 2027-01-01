@@ -173,11 +173,11 @@ def _check_drives(report):
     for slot in SLOTS:
         lib.world_drive_init(slot, TS)
     # asked highest slot first: the locks are still taken lowest first
-    rotors = [{'slot': slot, 'ask': 0.0, 'pairs': 1.0, 'angle': 0.0,
+    rotors = [{'slot': slot, 'ask': 0.0, 'pairs': 1.0, 'zero': 0.0,
                'rig': _Named(gates=_Named(off=lambda: None),
                              board=_Named(drive=_Named(_lock=_Lock(slot, told, stand.DRIVES_LOCK))))}
               for slot in reversed(SLOTS)]
-    stand.drives_pass(rotors, 1, TS, {})
+    stand.drives_pass(rotors, 1, {})
     low, high = SLOTS
     report.check("drives_pass holds each rotor's own lock, lowest slot first, before the workers' lock",
                  told[:2] == [('taken', low, False), ('taken', high, False)]
@@ -186,7 +186,7 @@ def _check_drives(report):
     done = threading.Event()
 
     def _pass():
-        stand.drives_pass(rotors, 1, TS, {})
+        stand.drives_pass(rotors, 1, {})
         done.set()
 
     with held:
@@ -199,7 +199,7 @@ def _check_drives(report):
 
     def _both():
         tripped = (ctypes.c_uint32 * 2)()
-        out = (ctypes.c_double * 10)()
+        out = (ctypes.c_double * (2 * len(stand.PASS_ROW)))()
         lib.world_drives_pass(stand.Drives((ctypes.c_int * 2)(*SLOTS), (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_uint8 * 2)(1, 1),
                                            (ctypes.c_float * 2)(), out, tripped), 2, 1)
         return True

@@ -16,9 +16,10 @@ from machine import libm
 HUB_X, HUB_Z = 564.37, 257.0
 #: The blades as bought (`propellers.toml`): their tips' radius, their chord, how thick; where their bolt stands and their root ends; how many.
 TIP, CHORD, DEEP, BOLT, ROOT, BLADES = 427.0, 43.0, 6.5, 42.0, 34.5, 2
-#: How far back in its chord the line lies that a blade is pitched about, a share; and the two weights on its grip, over that line and under it: each one's, g, and how far off the line it is.
-#: A blade pitched up is flung flat again: at 170 m/s a rotor's two asked 0.87 N m of a servo that stands at 0.91.
-AXIS, EVENED = 0.30, (6.0, 20.0)
+#: How far back in its chord the line lies that a blade is pitched about, a share, and where its bolt's hole is as it is bought; and the two weights on its grip, over that line and under it: each
+#: one's, g, and how far off the line it is. A blade pitched up is flung flat again: a rotor's two, bare, would ask 1.6 N m of a servo that stands at 1.5. On weights of 6 g, pitched about its
+#: own bolt, that held it less than its lift turned it: let go by its rod it went to its stop in 20 ms, 350 N on one corner. So it lies near flat and lifts by the air that comes up through it.
+AXIS, HOLED, EVENED = 0.275, 0.30, (3.0, 20.0)
 #: The arms' height, the drives' axes' too; their tube's radius and wall, a carbon one of 45 (41) mm, that gives 3/5 of what 40 (37) did; how far each is turned about itself, deg: the front
 #: pair's discs lean back, the rear's ahead, so the four pitches alone turn the nose - by its rotors' drag a quad turns it slowly,
 #: and at no thrust not at all -, and a pitch pushes the frame the way it tilts; a disc's height over its arm, along its shaft.
@@ -81,6 +82,12 @@ def hub_z(end, ahead):
 def pulley(teeth):
     """The radius a belt runs at round a pulley of `teeth`, mm."""
     return teeth * PITCH / math.tau
+
+
+def solved():
+    """How many places its blades may have for one place of a motor within its turn: one, where a blade's pitch round the rotor is a whole number of the motor's turns. A motor's sensor tells that turn
+    and no more, and the belt is laid on with both at their marks."""
+    return TEETH[1] // math.gcd(BLADES * TEETH[0], TEETH[1])
 
 
 def gear():

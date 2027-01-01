@@ -46,6 +46,10 @@ def _wait_kept(*objs):
                     entry[3]['done'].wait()
 
 
+def _nothing(_frame, _dt):
+    """A core all of whose C its every pass asks for."""
+
+
 def warm_core(core, sky, law, flight, models=()):
     """Bind compiled `bodied`/`aero`/`stand` C libraries, `pull.links` tables of the rotors' `models`, and cooling
     imports at boot - before any board is armed (`flying.Flight`)."""
@@ -62,6 +66,7 @@ def warm_core(core, sky, law, flight, models=()):
         for _ in range(2):
             along = core.plan(law, aerobatics.PRESSED, frame, qflight.STEP_S, flight['pull']) if hasattr(core, 'plan') else None
             core.step(law, aerobatics.PRESSED, frame, qflight.TICK_S, flight['pull'], along=along)
+        getattr(core, 'ahead', _nothing)(frame, qflight.TICK_S)
         core.reset()
         law.clear()
         law.update(aerokin.fresh())
