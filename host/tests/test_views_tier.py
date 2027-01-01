@@ -327,8 +327,19 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     import subprocess
     import sys as _sys
     from machine.process import aside
-    s_a, s_b = object(), object()
-    env_a, env_b = aside.shared_env(s_a), aside.shared_env(s_b)
+    s_a, s_b, kept = object(), object(), aside.KEPT
+    try:
+        aside.KEPT = 0
+        alone = [int((aside.shared_env(s) or {}).get(placed.ASIDE, '0'), 16) for s in (s_a, s_b)]
+        held = len(aside.OWN)
+        for s in (s_a, s_b):
+            aside.release_shared(s)
+        report.check('an aside has a core of its own while the host has more than its pages are to keep, and gives it back',
+                     (len(set(alone)) == held == 2 and not alone[0] & alone[1] or not held) and not aside.OWN, '%s %d' % (['%x' % mask for mask in alone], held))
+        aside.KEPT = len(placed.cores()) + 1
+        env_a, env_b = aside.shared_env(s_a), aside.shared_env(s_b)
+    finally:
+        aside.KEPT = kept
     shared = int((env_a or {}).get(placed.ASIDE, '0'), 16)
     try:
         cmd = 'import sys; from machine.process import aside, placed; o, a = aside._place_aside(); print(int(o), int(a), f"{placed.now():x}", flush=True); sys.stdin.read()'

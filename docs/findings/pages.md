@@ -83,6 +83,17 @@ The terminal's pages and what they draw. The host's other findings:
   first frame took 2.8 s for 0.55, each after it 62 ms for 27. What is built is
   loaded now, and a core neither built nor to be built says so
   (`tools.cores.found`).
+- The front page said a machine done by its sources' stamp alone: one whose
+  libraries were gone, whose solids were not made, or whose cores a pull had left
+  behind was let go, and a craft chosen so flew on numpy's own, x0.17 to x0.20 of
+  real time for its first seconds. A machine's mark says all it was compiled on
+  now (`tools.cores.marks`): the stamp, each library, the sources beside it, the
+  card's CuPy. An entry waits while any of that is missing, queued too, and the one
+  asked for is compiled next; sources that move under an open page are looked at
+  every 3 s; a part that stays Python's is said on the entry, and in a page's
+  corner how many run so now. Held by flying each craft its entry lets go.
+- A part laid anew at each pass binds its C each time: 1 ms, and the way home on
+  three rotors went at x1.2 where it goes at x2.3 with the part kept.
 - A core the compiler refuses ended the terminal: the front page's frame asked
   for the drawings' core anew each time, its sixteen sources compiled eight
   times in ten seconds, and raised what the compiler said. The bar before it

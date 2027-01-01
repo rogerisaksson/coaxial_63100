@@ -23,6 +23,10 @@ LOOK_S = float(EY['look_s'])
 REACH_M = math.hypot(X_M[1] - X_M[0], Z_M[1] - Z_M[0])
 
 
+#: How far apart two pictures of noise are laid to match (`matched_once`), px.
+NOISE_PX = 12
+
+
 def focal():
     """The focal length, px."""
     return (H / 2.0) / libm.tan(math.radians(FOVY_DEG) / 2.0)
@@ -38,6 +42,17 @@ def eye_pose(head, turn=None, at=gimbal.EYES):
                   [2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)]])
     turn = gimbal.mounted() if turn is None else turn
     return np.asarray(head['pos'], float) + blas.mm(R, np.asarray(at, float)), blas.mm(R, turn)
+
+
+def matched_once():
+    """A look's match whole, of two pictures of noise a few pixels apart as the robot's gimbals hold its eyes at rest: where a card answers each kernel of it is built, and kept by CuPy for
+    every process after. Begun as the robot's eyes opened it was 13 s of its first look."""
+    np, fine = numpy_once(), epipolar.FINE
+    noise = np.random.default_rng(1).integers(0, 255, (H, W + NOISE_PX, 3), dtype='uint8').repeat(fine, 0).repeat(fine, 1)
+    left, right = noise[:, :fine * W], noise[:, fine * NOISE_PX:]
+    (lr, lc), (rr, rc) = [(gimbal.eye(side, (0.0, 0.0), True), gimbal.place(side, (0.0, 0.0), True)) for side in ('left', 'right')]
+    *look, laid = epipolar.matched(left, right, lr, rr, rc - lc)
+    squint.Squint().told(laid, look, (lr, rr, rc - lc), (0.0, 0.0))
 
 
 class Seen:

@@ -273,11 +273,21 @@ def _started():
             return
 
 
+#: How many of the parts this process has met run in Python now (`bodied`).
+_PYTHON = [0]
+
+
 def _told():
-    """The terminal this process is of told how many builds it has queued and under way (`under_way.tell`)."""
+    """The terminal this process is of told how many builds it has queued and under way, and how many parts it runs in Python (`under_way.tell`)."""
     with _LOCK:
         many = sum(not job['cached'] and not job['done'].is_set() for job in BUILDING.values())
-    under_way.tell(many)
+    under_way.tell(many, _PYTHON[0])
+
+
+def in_python(many):
+    """So `many` of the parts this process has met run in Python now: its terminal told."""
+    _PYTHON[0] = many
+    _told()
 
 
 def unbuilt():

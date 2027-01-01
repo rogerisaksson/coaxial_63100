@@ -11,6 +11,7 @@ import sys
 import numpy as np
 
 from tools.dev.focus import chosen
+from card_look_kit import test_a_look_on_the_card_is_the_processors
 from gynoid_kit import Report
 import sight_opengl_kit
 
@@ -391,7 +392,7 @@ def test_the_robots_gaze_follows_its_walk(report):
                  and st['explore'] is not None, 'anchor %s, exploring %s' % (st['anchor'], st['explore']))
 
 
-ROSTER = [test_the_stereo_holds_to_the_depth, test_the_robots_squint_told_from_its_pictures, test_the_robots_eyes_as_built_and_told,
+ROSTER = [test_the_stereo_holds_to_the_depth, test_a_look_on_the_card_is_the_processors, test_the_robots_squint_told_from_its_pictures, test_the_robots_eyes_as_built_and_told,
           test_the_robots_gaze_explores_then_holds, test_the_robots_saccades_and_fixations, test_the_robots_gaze_scans_then_fixes,
           test_the_robots_gaze_leads_its_walk, test_the_robots_gaze_follows_its_walk]
 

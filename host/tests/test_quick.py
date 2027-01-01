@@ -240,7 +240,7 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
     done_seen = []
     with compiling.LOCK:
         compiling.STATE['robot'] = [0.5, 'WALKING', 0.0]
-        compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
+        compiling.STATE['quad'] = [0.0, compiling.WAITING, 0.0]
     try:
         said = warmed.told(FakeProc('done robot 39 0 0 4.2\n'),
                            done=lambda m: (done_seen.append(m), compiling.STATE.pop(m, None)))
@@ -249,9 +249,9 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
         newer = FakeProc('')
         with compiling.LOCK:
             compiling.RUN[0], compiling.ITS[0] = newer, ('robot',)
-            compiling.STATE.update(robot=[0.0, 'WAITING', 0.0], raster=[0.1, 'MESH', 0.0])
+            compiling.STATE.update(robot=[0.0, compiling.WAITING, 0.0], raster=[0.1, 'MESH', 0.0])
         compiling.read(FakeProc('step robot 0.5 STANDING\ndone robot 39 0 0 4.2\n'), ['robot'])
-        kept_newer = compiling.STATE['robot'][1] == 'WAITING' and compiling.RUN[0] is newer
+        kept_newer = compiling.STATE['robot'][1] == compiling.WAITING and compiling.RUN[0] is newer
         compiling.stop()
         stop_own = 'raster' in compiling.STATE and 'robot' not in compiling.STATE
     finally:

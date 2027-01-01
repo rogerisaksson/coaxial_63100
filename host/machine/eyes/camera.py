@@ -25,7 +25,7 @@ from typing import NoReturn
 
 from machine import libm_bound
 from machine.process import aside
-from machine.eyes import sight, sight_eyes
+from machine.eyes import sight, sight_eyes, stereo
 from machine.errors import MachineError
 
 #: What MuJoCo's scene reads of the robot's world's data as its eyes draw it (`sight_eyes.Eyes`): the robot's
@@ -75,7 +75,7 @@ def main():
     least bit off, the same scene; none without it -, so one drawn here moved the robot's door errand's end. The
     robot's card's start moves no frame and no match - the same to the bit over 40 frames - but its second look is its
     own 0.5 s sooner, and by the wall's time, as by its loop's pace, its eyes' frames tell its errands' ends."""
-    # placed on the shared `Aside` helper core (`aside.serve`), off active loop caches and Renode buses
+    # off the card its stereo's match is eight threads': a cache group of its own where the host has one to spare
     keep, kept = sight.Keep(), {}
 
     def took(ask):
@@ -93,7 +93,7 @@ def main():
         seen = None if lane is None else (lane,) + keep.relief.told(lane)
         return sight_eyes.told(keep), keep.view(), keep.map.looks, keep.fix, seen
     try:
-        aside.serve(took)
+        aside.serve(took, wide=stereo.card() is None)
     finally:
         if 'world' in kept:
             kept['world'].eyes.close()

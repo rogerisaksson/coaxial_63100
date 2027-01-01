@@ -3,7 +3,6 @@
     kept.warm(part)                                 # a part laid (`bodied.Compiled`): its kind's libraries kept loading
     kept.store(part, prog, info, specs, lib, cfn)   # a part held: its program and its build, here and on disk
     got = kept.taken(part, args, Bound)             # (program, info, specs, its Bound on `args`), None where none fits
-    kept.current(); kept.marked()                   # whether the robot's parts were compiled whole under this stamp
     kept.told({'DIP_M': 0.0})                       # a run's own numbers in the law's modules: its parts apart from the sources'
 
 Each laying of the robot's world made its law's parts anew, and each traced and held its program again: 33
@@ -12,7 +11,8 @@ program held fits another part of its function, its name, its inputs and its bod
 its checks (`bound.Bound.fits`); the robot's body's constants of the same bits (`same`) are taken as another
 laying's body's own objects, that body bound anew. Kept on disk beside the libraries (KEPT) under the stamp of
 every source a trace reads and the host it was held on (`stamp`): one of them changed, none is taken; a nested
-function's, never - its cells were its process's.
+function's, never - its cells were its process's. A function of a module the stamp does not read, a drawing's, is
+kept by the sources that one is read of besides (`tools.cores.beside`). A machine's parts compiled whole: `tools.cores.marks`.
 """
 import atexit
 from concurrent.futures import ThreadPoolExecutor
@@ -32,7 +32,7 @@ import types
 import numpy as np
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import beside, build
 
 #: Where held programs are kept between processes: a file a kind, beside the libraries they are built in.
 KEPT = os.path.join(build.OUT, 'kept')
@@ -243,42 +243,8 @@ def _file(part):
     if '<' in getattr(fn, '__qualname__', '<'):
         return None
     kind = '%s.%s|%s|%s|%s|%s' % (fn.__module__, fn.__qualname__, part.name, tuple(part.inputs), part.body is not None,
-                                  mechatronics.ROBOT)
+                                  mechatronics.ROBOT) + ''.join('|' + beside.holds(path) for path in beside.of(fn.__module__, SOURCES))
     return os.path.join(folder(), hashlib.sha1(kind.encode()).hexdigest()[:20] + '.pkl')
-
-
-def _compiled(machine=None):
-    """The file that tells the stamp `machine`'s parts were last compiled whole under (`tools.sim.warmed`): a craft by
-    its kind, the robot (None) by its active build."""
-    from machine.body import mechatronics
-    return os.path.join(folder(), '%s.compiled' % (machine or mechatronics.ROBOT))
-
-
-def current(machine=None):
-    """Whether `machine`'s parts (the robot's, None) were compiled whole under this stamp: its page's first pass on
-    their C."""
-    try:
-        with open(_compiled(machine), encoding='ascii') as f:
-            return f.read().strip() == stamp()
-    except (OSError, ValueError):
-        return False
-
-
-def marked(machine=None):
-    """This stamp written as the one `machine`'s parts (the robot's, None) were compiled whole under - written whole,
-    then put in place."""
-    flush()
-    path = _compiled(machine)
-    whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    try:
-        with open(whole, 'w', encoding='ascii') as f:
-            f.write(stamp())
-        os.replace(whole, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(whole)
-        raise
 
 
 def kept(path):

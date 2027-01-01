@@ -14,7 +14,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 WAY_C = os.path.join(_HERE, 'way.c')
 WAY_SHAPED_C = os.path.join(_HERE, 'way_shaped.c')
 WAY_SEARCH_C = os.path.join(_HERE, 'way_search.c')
-WAY_SOURCES = [WAY_C, WAY_SHAPED_C, WAY_SEARCH_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
+WAY_NARROW_C = os.path.join(_HERE, 'way_narrow.c')
+WAY_SOURCES = [WAY_C, WAY_SHAPED_C, WAY_SEARCH_C, WAY_NARROW_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
 WAY_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 WAY_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
              '-fvect-cost-model=dynamic') + build.native()
@@ -52,6 +53,8 @@ def library():
         f64, f64, f64, vp,
     ]
     lib.wy_gaps.restype = i32
+    lib.wy_barred.argtypes = [i32, vp, vp, vp, i32, vp, vp, vp, vp, i32, vp]
+    lib.wy_barred.restype = i32
     lib.wy_astar.argtypes = [
         vp, i32, i32, i32, i32, i32, i32,
         vp, vp, vp, vp, i32, vp,
@@ -92,6 +95,22 @@ def apart(points, centres, axes, half):
         lib.wy_apart(n_pts, pts.ctypes.data, m_things, c_arr.ctypes.data,
                      ax_arr.ctypes.data, hf_arr.ctypes.data, out.ctypes.data)
     return out
+
+
+def barred(cost, base, points, boxes, told, ways) -> bool:
+    """`cost`'s finite cells - where `base` is given, those infinite in it - made infinite in C where the least gap over the `ways` (m, 2), at their place in `points`, among the `boxes`
+    (centres, halves, turns) is too narrow, as `pullback.bar_impassable`'s own loop does bit for bit: `told` the floor, the band over it from and to, the farthest a side is looked and the width
+    that bars. Whether it did: not without C, nor a map laid another way, nor among more boxes than it takes."""
+    lib = library()
+    if lib is None or cost.dtype != np.float64 or not cost.flags.c_contiguous:
+        return False
+    centre, half, turn = (_f64(a, -1) for a in boxes)
+    pts, along, words = _f64(np.asarray(points)[:, :2], -1, 2), _f64(ways, -1, 2), _f64(told, -1)
+    under = None if base is None else _f64(base, -1)
+    if len(pts) < cost.size or (under is not None and under.size != cost.size):
+        raise ValueError('way.barred: %d places for a map of %d' % (len(pts), cost.size))
+    return lib.wy_barred(cost.size, cost.ctypes.data, 0 if under is None else under.ctypes.data, pts.ctypes.data, centre.size // 3, centre.ctypes.data, half.ctypes.data, turn.ctypes.data,
+                         words.ctypes.data, len(along), along.ctypes.data) == 0
 
 
 def _seen_of(seen, n_pts: int):

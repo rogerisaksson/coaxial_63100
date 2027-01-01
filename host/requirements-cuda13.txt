@@ -1,0 +1,4 @@
+# CuPy for a CUDA card from Turing on, whose driver is CUDA 13's: laid by setup where the card's driver says so
+# (host/tools/setup/packages.py, CARDS), what for is requirements-cuda12.txt's. Its [ctk] extra is CUDA's own runtime as
+# wheels, which CuPy loads from there where no CUDA toolkit is installed (CUDA_PATH unset).
+cupy-cuda13x[ctk]>=14.2

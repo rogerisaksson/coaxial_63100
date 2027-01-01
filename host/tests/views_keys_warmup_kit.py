@@ -35,15 +35,18 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
         for name, m in ours.items():
             m.current = kept[2][name]
 
-    # A craft queued as WAITING behind a compiling humanoid must remain pickable without locking out the view.
-    from terminal import loader, menu, menu_roster
+    # A craft queued behind the robot is not chosen before its C is here, and is compiled next for the asking.
+    from terminal import menu, menu_roster
     quad_at = menu_roster.MACHINES.index('heliquad')
     with compiling.LOCK:
         compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
-        compiling.STATE['heliquad'] = [0.0, 'WAITING', 0.0]
+        compiling.STATE['heliquad'] = [0.0, compiling.WAITING, 0.0]
+    asked, sooner = [], compiling.sooner
     try:
+        compiling.sooner = asked.append
         quad_pick = menu.chosen({'picked': 0, 'who': None}, quad_at)
     finally:
+        compiling.sooner = sooner
         with compiling.LOCK:
             compiling.STATE.pop('robot', None)
             compiling.STATE.pop('heliquad', None)
@@ -57,10 +60,10 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
         compiling.done('test_dummy')
     flown, walked = {'raster', *cold.FLOWN}, {'raster', *cold.WALKED, 'robot_meshes'}
     report.check('a task a core, by what the page asked for is drawn and flown or walked with; the front page has them all, and '
-                 'queued crafts are never locked behind humanoid compile',
+                 'a queued craft asked for is compiled before the robot, and not chosen till then',
                  has_api and set(quad_keys) == flown | {'law'} and set(robot_keys) == walked | {'law'}
                  and set(keys) - {'images'} == flown | walked
-                 and len(keys) == len(set(keys)) and quad_pick == loader.FIRST + quad_at,
+                 and len(keys) == len(set(keys)) and quad_pick is None and asked == ['heliquad'],
                  f'has_api={has_api} keys={keys} quad_keys={quad_keys} robot_keys={robot_keys} quad_pick={quad_pick}')
 
 

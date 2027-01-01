@@ -162,19 +162,20 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *
 _STEPS = {'up': -1, 'down': 1}
 
 
-def _blocking(at):
-    """Whether entry `at` is actively compiling its own dependency right now (queued entries stay pickable)."""
-    if at >= len(NEEDS):
-        return False
-    return any(compiling.blocking(target) for target in NEEDS[at])
+def _waits(at):
+    """What entry `at`'s page asks for that is not here yet (`compiling.busy`)."""
+    return [target for target in (NEEDS[at] if at < len(NEEDS) else ()) if compiling.busy(target)]
 
 
 def chosen(nav, at):
     """The page at `at` chosen: its code, its second question opened (`nav['who']`), or QUIT's 'quit'; none while
-    its own dependency actively compiles (`_blocking`), the cursor on it."""
+    what it asks for is not all here (`_waits`), the cursor on it - what is queued of that compiled next."""
     if at == len(ENTRIES):
         return 'quit'
-    if _blocking(at):
+    waits = _waits(at)
+    for target in waits:
+        compiling.sooner(target)
+    if waits:
         nav['picked'] = at
         return None
     nav['picked'], nav['who'] = at, _second_question(loader.FIRST + at)
@@ -252,7 +253,7 @@ FRAME_S = 0.045
 def _hovered(nav, now, warmer):
     """The page the cursor has rested on for HOVER_DELAY_S made ready ahead by `warmer`, unless it waits for a compile."""
     at = nav['picked']
-    if at < len(PAGE_NAMES) and (now - PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(at):
+    if at < len(PAGE_NAMES) and (now - PICK_STATE['t']) >= HOVER_DELAY_S and not _waits(at):
         warmer.maybe_start(loader.HOVER_AHEAD.get(PAGE_NAMES[at]), PAGE_NAMES[at])
 
 

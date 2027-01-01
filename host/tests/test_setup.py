@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 
 from setup_current_kit import (test_a_build_s_compiler_is_laid_where_no_cube_cmake_is,
                                test_a_module_that_does_not_import_is_named,
@@ -116,7 +117,7 @@ def test_what_both_setups_lay_is_named_once(report):
                  {name: sorted(set(shared.STEPS) - had) for name, had in runs.items()})
     asked = {os.path.basename(p) for p in
              (os.path.join(HOST, n) for n in os.listdir(HOST)) if re.match(r'requirements-.*\.txt$', os.path.basename(p))}
-    held = {file for file, _word, _what in packages.SETS} | {'requirements-linux.txt'}
+    held = {file for file, _word, _what in packages.SETS} | {file for _able, _since, file in packages.CARDS} | {'requirements-linux.txt'}
     report.check('every requirements file beside the host\'s is a set of setup\'s', asked == held, asked ^ held)
     linux = [m for m in system.MANAGERS if m not in ('brew', 'pkg')]
     lacks = [(need, m) for need in system.TERMINAL + system.FIRMWARE + system.GATE for m in linux
@@ -133,6 +134,30 @@ def test_what_both_setups_lay_is_named_once(report):
         report.check('the MuJoCo an Intel Mac builds is the one every other machine installs',
                      re.search(r'^mujoco==%s(?:;.*)?$' % re.escape(physics.RELEASE), f.read(), re.M) is not None
                      and physics.RELEASE in physics.LIBRARY)
+
+
+def test_a_card_is_laid_the_cupy_it_takes(report):
+    """Setup lays CuPy by itself where the driver tells of a card that CUDA takes, and that CUDA's (`packages.CARDS`): 13's from Turing on, 12's for those before it, none for one older or for
+    a driver that fails. A machine with no driver's program - every one of CI's - is asked nothing, told nothing and laid nothing."""
+    told = {'8.9, 591.10': 'requirements-cuda13.txt', '6.1, 582.78': 'requirements-cuda12.txt', '8.9, 560.35.03': 'requirements-cuda12.txt', '7.0, 582.78\n8.6, 582.78': 'requirements-cuda12.txt',
+            '3.5, 475.14': '', '': '', 'NVIDIA-SMI has failed because it could not communicate with the driver': '', '[N/A], 580.1': ''}
+    got = {words: packages.taken(words) for words in told}
+    report.check("each card its own CUDA's CuPy, or none", got == told, {words: file for words, file in got.items() if file != told[words]})
+    rows = []
+    laid = SimpleNamespace(check=True, row=lambda *row: rows.append(row), left=lambda *words, **_kw: rows.append(words))
+    was = packages.shutil.which, packages.ran.asked, packages._lacks     # pyright: ignore[reportPrivateUsage]
+    try:
+        packages.shutil.which = lambda _name: None
+        packages.ran.asked = lambda *_a, **_kw: rows.append('asked') or (0, '8.9, 591.10')
+        packages.carded(laid)
+        bare = list(rows)
+        packages.shutil.which, packages._lacks = lambda _name: 'nvidia-smi', lambda _file, pinned=False: 'cupy-cuda12x'     # pyright: ignore[reportPrivateUsage]
+        packages.ran.asked = lambda *_a, **_kw: (0, '6.1, 582.78')
+        packages.carded(laid)
+    finally:
+        packages.shutil.which, packages.ran.asked, packages._lacks = was     # pyright: ignore[reportPrivateUsage]
+    report.check('a machine with no card is asked and told nothing', bare == [], bare)
+    report.check('one with a card is told what it lacks, and how', len(rows) == 2 and 'requirements-cuda12.txt' in rows[1][0], rows)
 
 
 def _git(folder, *words):
@@ -230,7 +255,7 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
     report.check("setup's python range is CI's", [depends.met('%d.%d' % v, '>=3.12') for v in pythons.gate()] == [True] * 2)
 
 
-ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
+ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_card_is_laid_the_cupy_it_takes, test_a_step_s_rows_reach_the_setup_that_ran_it,
           test_windows_setup_takes_a_step_s_rows_whole,
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,

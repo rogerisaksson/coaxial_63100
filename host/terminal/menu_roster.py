@@ -45,6 +45,11 @@ def _compiling(at, now=None):
     return None
 
 
+def _slow(at):
+    """Why some of entry `at`'s machine runs in Python on this host, '' where none of it does."""
+    return compiling.slow(MACHINES[at]) if at < len(MACHINES) else ''
+
+
 def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
@@ -72,17 +77,18 @@ def _row(i, since, plan, wide, pages, now, beam_d):
     if busy is not None:
         return Text.assemble((' ' if since is None else '>', 'greyed'), (spun(i, now), 'value'), ' ',
                              (key, 'greyed'), ('  ', ''), (name.ljust(wide), 'greyed'), (kana, 'greyed'),
-                             ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
+                             ' ', menu_nodes.row_rack(plan, picked=False), ('  ' + busy, 'label'))
+    slow = _slow(i)
     if since is not None:
         return chrome_row.teletype_pick(SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)], key, name, wide,
-                                        kana_raw, 12, what.upper(), age=max(0.0, now - since), now=now,
+                                        kana_raw, 12, slow or what.upper(), age=max(0.0, now - since), now=now,
                                         rack=menu_nodes.row_rack(plan, picked=True))
     row = Text('   ')
     chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'), (kana, 'frame.hud')),
                             beam_d, 'menu.scan', 'frame.hud')
     row.append(' ')
     row.append_text(menu_nodes.row_rack(plan, picked=False))
-    row.append('  ' + what.upper(), style='label')
+    row.append('  ' + (slow or what.upper()), style='alarm' if slow else 'label')
     return row
 
 

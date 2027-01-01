@@ -1,0 +1,12 @@
+# CuPy for a CUDA card of an architecture before Turing, which CUDA 13 has let go: a GTX 10's Pascal, a Volta, a Maxwell.
+# Setup lays it where the card's driver says so (host/tools/setup/packages.py, CARDS), and nowhere else: with no card the
+# robot's stereo matches on the CPU, its bits the same. Two of CUDA's own libraries come with it and no more of its toolkit:
+#
+#   cupy-cuda12x             the robot's stereo's match and its pictures' laying (machine.eyes.stereo, .epipolar, .squint): a
+#                            look took 105 ms on a GTX 1080 Ti where the processor's took 340; the aerobat's SE(3) MPC
+#                            (machine.aircraft.se3mpc)
+#   nvidia-cuda-nvrtc-cu12   what compiles its kernels, where no CUDA toolkit is installed (CUDA_PATH unset)
+#
+# Some 450 MB. CuPy is MIT, NVRTC under NVIDIA's own licence; neither is shipped with the project.
+cupy-cuda12x>=14.2
+nvidia-cuda-nvrtc-cu12>=12.9

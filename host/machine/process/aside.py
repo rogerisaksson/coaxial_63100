@@ -31,10 +31,23 @@ _PROC_STAT = '/proc/%d/stat'
 _SHARED_LOCK = threading.Lock()
 _LIVE: set[int] = set()
 CLAIMED: list = [0, None]
+#: {an aside: what holds the core it has to itself}, and how many cores the host is to have left to its pages for that.
+OWN: dict = {}
+KEPT = 6
+
+
+def _own_core(owner):
+    """A core for the aside of `owner` alone, its processors, where the host has more than KEPT left; 0 where not. The robot's planners, its wear and its camera's map shared one
+    thread: each waited for the others, and the robot's loop for it, up to 1.6 s."""
+    mask, held = placed.claim() if placed.free_processors().bit_count() > KEPT else (0, None)
+    if held is not None:
+        OWN[id(owner)] = held
+    return mask
 
 
 def shared_env(owner):
-    """Claim one shared physical core on first live sibling `Aside` and return an env carrying `placed.ASIDE`."""
+    """An env carrying `placed.ASIDE`, the core the aside of `owner` is placed on: its own (`_own_core`), else one that
+    the first live sibling claims for all of them."""
     with _SHARED_LOCK:
         _LIVE.add(id(owner))
         try:
@@ -43,6 +56,9 @@ def shared_env(owner):
             inherited = 0
         if inherited:
             return None
+        alone = _own_core(owner)
+        if alone:
+            return dict(os.environ, **{placed.ASIDE: '%x' % alone})
         mask, held = placed.claim() if CLAIMED[1] is None else (0, None)
         if mask and held is not None:
             CLAIMED[0], CLAIMED[1] = mask, held
@@ -52,23 +68,27 @@ def shared_env(owner):
 
 
 def release_shared(owner):
-    """Release `owner` from live sibling `Aside` processes and free the shared core when none remain."""
-    held = None
+    """Release `owner` from live sibling `Aside` processes, its own core with it, and free the shared core when none remain."""
+    held, alone = None, []
     with _SHARED_LOCK:
         if owner is not None:
             _LIVE.discard(id(owner))
+        alone += [OWN.pop(one) for one in ((id(owner),) if owner is not None else tuple(OWN)) if one in OWN]
         if (owner is None or not _LIVE) and CLAIMED[1] is not None:
             held = CLAIMED[1]
             CLAIMED[0], CLAIMED[1] = 0, None
-    if held is not None:
-        placed.free(held)
+    for one in (*alone, held):
+        placed.free(one)
 
 
 atexit.register(release_shared, None)
 
 
-def _place_aside(fast: bool = False):
-    """Place a sibling `Aside` process onto `placed.ASIDE` (fast SMT lane when `fast` is True)."""
+def _place_aside(fast: bool = False, wide: bool = False):
+    """Place a sibling `Aside` process onto `placed.ASIDE` (fast SMT lane when `fast` is True), one that is `wide` onto a cache
+    group of its own where the host has one to spare."""
+    if wide and placed.spared() and placed.placed(cache=True):
+        return True, True
     try:
         shared = int(os.environ.get(placed.ASIDE, '0'), 16)
     except ValueError:
@@ -349,14 +369,15 @@ def _watch_parent():
     threading.Thread(target=_poll, name='aside-parent-watch', daemon=True).start()
 
 
-def serve(answer, ready=SILENT, spin=0.0):
+def serve(answer, ready=SILENT, spin=0.0, wide=False):
     """This process a module served: `ready` said first where given, then each ask off stdin answered on
     stdout, pickled; None, stdin's end or its asker gone (`_said`) ends it. This process's prints go to
-    stderr: its stdout is its answers'. Placed a core apart from the robot's others (`placed`). Up to `spin` s
+    stderr: its stdout is its answers'. Placed a core apart from the robot's others (`placed`), on a cache group of
+    its own where its work is `wide`, of many threads. Up to `spin` s
     after each answer its core kept awake, polling for the next ask (`_spun`): blocked on its pipe that long the core
     slept, and the robot's vision apart took a seated look in 980 us where its own process took 410."""
     _watch_parent()
-    _held, alone = _place_aside(fast=spin > 0.0)
+    _held, alone = _place_aside(fast=spin > 0.0, wide=wide)
     spin_s = spin * float(alone)
     out, inp, sys.stdout = sys.stdout.buffer, sys.stdin.buffer, sys.stderr
     if ready is not SILENT and not _said(out, ready):

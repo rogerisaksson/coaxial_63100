@@ -2,6 +2,7 @@
 import sys
 
 from tools.dev.focus import chosen
+from cores_told_kit import test_a_mark_stands_on_all_a_machines_parts, test_no_machine_is_chosen_before_its_c_is_here
 from views_keys_warmup_kit import (test_a_refused_core_is_named_till_it_is_read,
                                    test_cold_warmup_covers_sim_cores_and_robot_meshes, test_q_ends_what_a_task_runs)
 from views_kit import Report, ansi_plain, front_cut, looked_round, typed
@@ -372,6 +373,7 @@ def test_the_help_leaves_the_list_whole(report):
 
 
 ROSTER = (test_a_page_its_keys_the_terminals_after, test_esc_the_front_page, test_a_compiling_machines_entry_waits,
+          test_no_machine_is_chosen_before_its_c_is_here, test_a_mark_stands_on_all_a_machines_parts,
           test_leaving_sweeps_no_board_never_opened, test_tab_and_help_in_any_mode,
           test_the_robots_modes_before_its_rows, test_folded_into_the_page, test_the_drawing_takes_the_columns_room,
           test_a_paste_is_never_typed, test_a_chord_rearms_the_terminal, test_pre_menu_braille_warmup_bar,

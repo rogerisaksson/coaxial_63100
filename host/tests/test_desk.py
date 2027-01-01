@@ -161,13 +161,13 @@ import sys, time
 import numpy as np
 from tools.cores import bodied, build, under_way
 build.OUT, said, tell = sys.argv[1], [], under_way.tell
-under_way.tell = lambda many: (said.append(many), tell(many))
+under_way.tell = lambda many, python: (said.append('%d/%d' % (many, python)), tell(many, python))
 def turned(a, b):
     return np.sqrt(a * a + 1.0) * np.cos(b)
 part, a = bodied.on_args(turned, 'desk_turned', (0, 1)), np.linspace(0.0, 1.0, 8)
 part.wait(a, a)
 print('told', *said, flush=True)
-under_way.tell(3)
+under_way.tell(3, 2)
 sys.stdin.readline()
 """
 
@@ -198,8 +198,8 @@ def test_a_page_says_while_its_c_is_compiled(report):
                 time.sleep(0.05 * (not said))
             shown = corner.label(), corner.style_name()
             run.kill()
-        report.check('a process tells each part it builds as it begins and as it is built', len(told) >= 2 and int(told[0]) >= 1 and told[-1] == '0', told)
-        report.check('the page beside it says so in its corner', said[1:] == ' COMPILING 3 C PARTS' and 'COMPILING' in shown[0] and shown[1] == 'rate.warn', (said, shown))
+        report.check('a process tells each part it builds as it begins and as it is built, and that it runs in Python till then', len(told) >= 3 and told[0][0] == '1' and '1/1' in told and told[-1] == '0/0', told)
+        report.check('the page beside it says so in its corner', said[1:] == ' COMPILING 3 C PARTS, 2 PARTS IN PYTHON' and 'COMPILING' in shown[0] and shown[1] == 'rate.warn', (said, shown))
         report.check('and no more once that is gone', compiling.glance(200.0) == '', compiling.glance(201.0))
     finally:
         os.environ.pop(placed.INTERACTIVE, None)

@@ -2,8 +2,7 @@
 
 A stereo pair on the robot's head (`machine/eyes/sight.py`,
 `machine/eyes/stereo.py`, `physics.SIGHT`), rendered from the world by MuJoCo,
-the disparity by block matching on the card (`wgpu` WGSL compute / `cupy`) or
-numpy, the depth from the disparity, the points into a map the robot keeps of
+the disparity by semi-global matching on a CUDA card (CuPy) or the processor (C), the depth from the disparity, the points into a map the robot keeps of
 the room (`machine/world/room.py`), the map's things told by shape and colour,
 a way planned round them, and the page's picture of the robot's view
 (`coaxial/graphics/inset.py`); test_sight.py holds the chain. Nothing of the
@@ -13,11 +12,23 @@ robot's own reads the world's geometry.
 
 | | |
 | --- | --- |
-| cameras | two on the head, 0.1 m apart, 60 deg high, 320 x 240, looking 15 deg down |
-| a look | 3.6 ms on the card (both renders 2.0 ms, 3-stage WGSL/CuPy block matching 1.60 ms; 95.6 ms on CPU, 99.85 % kept agreement, max 0.0173 px) |
+| cameras | two on the head, 0.064 m apart, 60 deg high, 640 x 480, looking 15 deg down |
+| a look | 105 ms on a GTX 1080 Ti, 41 of it the match; 280 on eight of the processor's threads, 62 the match; the same bits (`card_look_kit`) |
 | kept | 50 % of the pixels: textured (a window's spread over 1.5), unique (the next best 1.15 times the best, off the best's own neighbours) and picked back by the right eye within a pixel |
 | depth | within 1.4 % of the renderer's at the median, 3.3 % at the ninth decile |
 
+- A look is due every 0.5 s. On one thread with the robot's planners and its wear
+  it took 0.6 to 1.6 s, and its loop stood and waited: x0.27 to x0.74 of real
+  time, x0.57 through the door. Each helper has a core of its own now where the
+  host has six left, a camera with no card a cache group (`aside`, `placed`):
+  x1.7 standing with the card, x1.1 without.
+- The planes' turning, a stack of arrays, went to the products' numpy twin: 29
+  ms an eye, 1 as one long row in C. On the card it raised, for a card's array
+  is none of numpy's: with a CuPy laid the robot's eyes did not open.
+- CUDA 13 takes no card before Turing, CUDA 12 does: setup asks the card's driver
+  and lays the CuPy it takes (`packages.CARDS`), none on a machine without one.
+- A CuPy builds each kernel at its first call, 13 s of a first look. They are
+  built with the robot's parts, before its entry on the front page is let go.
 - A checker texture repeats: block matching matched a square to the next and
   the map filled with phantoms (1 747 cells); so did speckles laid 12 a
   face, 4.5 px apart at 3.4 m. A cube's speckles on one scale in space

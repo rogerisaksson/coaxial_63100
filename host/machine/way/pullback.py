@@ -183,13 +183,17 @@ def _bar_row(cost, base, boxes, grid_pts, floor: float, i: int, wayfinder):
 
 
 def bar_impassable(cost, grid_pts, things, floor: float, *, base=None):
-    """Set finite cells of `cost` (optionally where `base` is `inf`) to `inf` when under `CONTORTED`."""
+    """Set finite cells of `cost` (optionally where `base` is `inf`) to `inf` when under `CONTORTED`: in C all at once
+    (`way_narrow.c`), cell by cell where none is. A plan that found no way through a door square on asked for 24 800 gaps so,
+    3.8 s of the planner's process, and the robot's loop stood for its answer."""
     if not things:
         return
     from machine.law import schema
     from machine.way import wayfinder
+    from tools.cores import way
     boxes = schema.room(things)
-    if int(boxes['count']) <= 0:
+    told = floor, *wayfinder.BAND, wayfinder.NOMINAL, wayfinder.CONTORTED
+    if int(boxes['count']) <= 0 or way.barred(cost, base, grid_pts, (boxes['centre'], boxes['half'], boxes['R']), told, _DIRS_8):
         return
     for i in range(cost.shape[0]):
         _bar_row(cost, base, boxes, grid_pts, floor, i, wayfinder)

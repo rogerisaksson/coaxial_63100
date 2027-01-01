@@ -240,14 +240,14 @@ ERRANDS = dict({'stand': _stand, 'walk': _walk, 'door': _door, 'chair': _chair, 
 
 
 def warm(names):
-    """The machines errands `names` lay compiled first where behind their sources' stamp (`kept.current`), in a
+    """The machines errands `names` lay compiled first where behind their sources' stamp (`marks.stands`), in a
     process of their own (`python -m tools.sim.warmed`, as the robot's page compiles them before laying the robot):
     timed in a tree whose parts are behind, an errand times numpy's own run of them - the robot's bits the same,
     x0.5 of the robot's warm pace. Returns the warm's line, None where each was current."""
     import subprocess
     from tools import REPO
-    from tools.cores import kept
-    late = [m for m in sorted({(ROBOT, n)[n in CRAFTS] for n in names}) if not kept.current((None, m)[m in CRAFTS])]
+    from tools.cores import kept, marks
+    late = [m for m in sorted({(ROBOT, n)[n in CRAFTS] for n in names}) if not marks.stands((None, m)[m in CRAFTS])]
     if not late:
         return None
     host, began = os.path.join(REPO, 'host'), time.perf_counter()
@@ -256,7 +256,7 @@ def warm(names):
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding='utf-8',
                           errors='replace', check=False)
     kept.stamp.cache_clear()
-    still = [m for m in late if not kept.current((None, m)[m in CRAFTS])]
+    still = [m for m in late if not marks.stands((None, m)[m in CRAFTS])]
     return 'warmed %s in %.1f s%s' % (' '.join(late), time.perf_counter() - began,
                                       '' if not still else ', still behind: %s (exit %d) %s'
                                       % (' '.join(still), done.returncode, done.stderr.strip()[-200:]))

@@ -2,7 +2,7 @@
 
     placed.placed()            # helper: 1 thread on a claimed core, off loop caches
     placed.placed(True)        # RT loop: dedicated LLC group, main thread on first fast core
-    placed.placed(cache=True)  # camera/vision: dedicated LLC group
+    placed.placed(cache=True)  # the robot's camera: an LLC group of its own where the pages keep one (`spared`)
     placed.placed(ui=True)     # terminal UX: UI thread on claimed core, pool across non-loop cores
     placed.free_processors()   # 1 thread per free physical core off core 0, loops, claimed cores
     mask, held = placed.claim()
@@ -51,6 +51,10 @@ _CORED: list = []
 
 #: Which processors each process takes, of masks alone (`machine.process.core_masks`).
 apart, chosen, core, left = core_masks.apart, core_masks.chosen, core_masks.core, core_masks.left
+
+
+#: How many cache groups a helper that takes one leaves the pages.
+PAGES_KEEP = 2
 
 
 class _Throttling(ctypes.Structure):
@@ -466,8 +470,15 @@ def _settled(found, caches, own, fast, loop, page):
     return held
 
 
+def spared(host=None):
+    """Whether a cache group may be taken beside the loops' and leave the pages two: the robot's camera matches its two
+    pictures on eight threads, and on the one thread its helpers share a look took 0.6 to 1.6 s where the next is due in 0.5."""
+    _found, caches = topology() if host is None else host
+    return sum(not taken(group) for group in caches) > PAGES_KEEP
+
+
 def placed(loop=False, host=None, cache=False, ui=False, aside: bool | str = False):
-    """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for camera/vision,
+    """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for a helper that fills one,
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
     if host is None:
         raised(ui=ui)

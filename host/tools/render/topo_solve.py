@@ -6,7 +6,7 @@
 The processor lays the stiffness matrix and solves it by Jacobi-preconditioned conjugate gradients (scipy) - or, `thin`, a plate a
 voxel thick, by one sparse factor for all its loads: a plate bends thousands of times softer than it stretches, and the
 steps go with the root of that; a side plate of 3 700 voxels took 26 s in steps, 0.4 by its factor, 4e-6 apart. With
-FE_GPU set to 1 and a card that answers (`host/requirements-gpu.txt`), the same iteration runs on the card with no
+FE_GPU set to 1 and a card that answers (`host/requirements-cuda13.txt`, `-cuda12`), the same iteration runs on the card with no
 matrix laid - each voxel's 24 x 24 stiffness gathered, applied and scattered - in a few arrays the size of the mesh.
 
 A factorised matrix fills: the knee's spigot held 4.3 GB at 2 mm and 9.9 at 1.5, all of a desk's at 1, where these steps hold 38 kB a voxel. What no
@@ -16,7 +16,7 @@ Jacobi's step divides by it -, a load that is no number or that pulls at nothing
 from machine.errors import MachineError
 from tools.dev import background
 
-#: The environment's word that solves on a CUDA card (`host/requirements-gpu.txt`): 1 there, the processor else.
+#: The environment's word that solves on a CUDA card (its CuPy, `tools.setup.packages.CARDS`): 1 there, the processor else.
 FE_GPU = 'COAXIAL_FE_GPU'
 #: The most steps a load case's conjugate gradients take.
 STEPS_MOST = 8000

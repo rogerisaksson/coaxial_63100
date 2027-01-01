@@ -9,6 +9,7 @@
 import threading
 import time
 
+from terminal import compiling
 from terminal import loader
 from terminal import menu_hover
 from terminal import menu_link
@@ -18,6 +19,8 @@ from terminal import stand
 from terminal import tier
 from terminal.ui import worlds
 
+#: How often the sources are looked at, s: a pull beside an open terminal leaves its machines' C behind.
+LOOK_S = 3.0
 #: How often a `--frames` run looks whether the link's first identity has come, s; how long the way out waits for the
 #: page's threads, s, all of them together.
 IDENTITY_POLL_S, LEAVE_S = 0.05, 0.15
@@ -38,11 +41,18 @@ class Watch:
         menu_thumbs.reset_stop()
         self.broker_thr = threading.Thread(target=menu_link.watch_broker, args=(self.stop,), daemon=True)
         self.broker_thr.start()
+        threading.Thread(target=self._looking, daemon=True).start()
         self._link_up()
         self.warm_thr = threading.Thread(target=stand.warm, args=(None if self.args.frames else self.stop,), daemon=True)
         self.warm_thr.start()
         if self.reads:
             threading.Thread(target=loader.preload, args=(self.state,), daemon=True).start()
+
+    def _looking(self):
+        """The machines asked for again as the sources move (`compiling.look`), till the page is left."""
+        machines = [machine for machine in (getattr(page, 'COMPILED', None) for page in loader.pages()) if machine is not None]
+        while not self.stop.wait(LOOK_S):
+            compiling.look(machines)
 
     def _link_up(self):
         """The pages' port asked what answers on it; the stand-in's identity read where the pages run on that."""

@@ -178,6 +178,10 @@ the machine ([body](body.md), [emulation](emulation.md),
   of real time. The robot's run and every pair's clearance the same at each law
   pass of the five scenes. The brace's python beside the C
   (`machine.law.brace`), motion at the cap.
+- A plan that finds no way through a door square on opens the cells the robot could
+  turn its chest through, and asks of each how narrow it is over eight ways:
+  24 800 gaps, one at a time 3.8 s of the planner's process, and the robot's loop
+  stood for its answer. All at once in C 19 ms, the same bits (`narrowed`).
 - The gap of the robot's wayfinder compiled from numpy a room's size a part
   (`wayfinder.gap` on every box, those out of the band masked, the same as
   compacting them in 100 000 fuzzed rooms): the robot's loop 527 -> 502 us a

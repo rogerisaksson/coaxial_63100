@@ -1,7 +1,7 @@
 # shared.ps1 - the steps alike on every system, run by a python (host/tools/setup/shared.py): the hooks, the user's
 # PATH, the packages, Renode, the model, the gate in containers, the cores, the images, the papers; and the tasks, those
 # steps and this setup's own areas side by side (host/tools/setup/tasks.py). Their rows and what they leave to do are
-# taken into this report; host/requirements.txt and its optional sets (requirements-gpu.txt, requirements-3d.txt,
+# taken into this report; host/requirements.txt and its optional sets (requirements-cuda13.txt, requirements-cuda12.txt, requirements-gpu.txt, requirements-3d.txt,
 # requirements-leaks.txt, requirements-hangs.txt, requirements-face.txt, requirements-linux.txt) are laid there.
 
 function Get-Runner {

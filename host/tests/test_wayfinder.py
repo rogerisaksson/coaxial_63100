@@ -15,6 +15,9 @@ from wayfinder_rest_kit import (test_contorted_width_impassable_and_no_oscillati
                                 test_flow_bends_by_sherman_morrison_and_bakes_past_140_ms)
 from test1_doorway_kit import test_test1_door_sill_and_table_corner
 
+#: How many rooms of boxes the narrow cells are asked in, the first with none; how many cells a side of the map.
+NARROW_ROOMS, NARROW_CELLS = 8, 9
+
 
 def test_the_wayfinder_gauges_the_robots_way(report):
     """The wayfinder's gauge (`machine.way.wayfinder`): the free width across the robot's way through a
@@ -186,6 +189,43 @@ def test_the_robots_wayfinder_apart(report):
                  and math.isclose(c['dkappa-max'], 1.0 / route.ARC_M / (0.5 * se2.BRAKE_S), abs_tol=0.01), str(c))
 
 
+def test_what_is_too_narrow_is_barred_at_once(report):
+    """A cost map's cells too narrow for the robot's chest turned any way (`pullback.bar_impassable`), barred in C all at once and cell by cell: one map, bit for bit, among boxes square, turned
+    and tipped, a cell within one, no box at all - over all its finite cells, and over those alone that another map shuts."""
+    import numpy as np
+    from machine.law import schema
+    from machine.way import pullback
+    from tools.cores import way
+    dice, off, shut, real = np.random.default_rng(1), [], 0, (schema.room, way.barred)
+    points = np.stack(np.meshgrid(np.linspace(-3.0, 3.0, NARROW_CELLS), np.linspace(-3.0, 3.0, NARROW_CELLS), indexing='ij'), -1).reshape(-1, 2)
+    try:
+        for room in range(NARROW_ROOMS):
+            count = 24 * (room > 0)
+            turns = [_turned(y, x * (room % 2)) for y, x in zip(sown.uniform(dice, 0.0, 6.28, count), sown.uniform(dice, -0.3, 0.3, count))] if room != 2 else [np.eye(3)] * count
+            boxes = {'centre': sown.uniform(dice, -3.0, 3.0, (count, 3)) * (1.0, 0.33, 1.0) + (0.0, 1.0, 0.0), 'half': sown.uniform(dice, 0.05, 0.6, (count, 3)),
+                     'R': np.array(turns).reshape(count, 3, 3), 'count': max(1, count)}
+            schema.room = lambda _things, boxes=boxes: boxes
+            cost, base = sown.uniform(dice, 0.0, 1.0, (NARROW_CELLS, NARROW_CELLS)), np.zeros((NARROW_CELLS, NARROW_CELLS))
+            cost[cost > 0.9], base[sown.uniform(dice, 0.0, 1.0, base.shape) > 0.4] = np.inf, np.inf
+            for under in (None, base):
+                maps = [cost.copy(), cost.copy()]
+                for answers, one in zip((real[1], lambda *_asks: False), maps):
+                    way.barred = answers
+                    pullback.bar_impassable(one, points, ['a thing'], 0.0, base=under)
+                off += [(room, under is None)] * (not np.array_equal(*maps))
+                shut += int(np.isinf(maps[0]).sum() - np.isinf(cost).sum())
+    finally:
+        schema.room, way.barred = real
+    report.check('a map is barred in C as cell by cell', not off and shut > 0, 'off in %s; %d cells barred' % (off, shut))
+
+
+def _turned(y, x):
+    """A box's turn, `y` rad about the vertical after `x` about its side."""
+    import numpy as np
+    (cy, sy), (cx, sx) = (np.cos(y), np.sin(y)), (np.cos(x), np.sin(x))
+    return np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]]) @ np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]])
+
+
 def test_the_robots_gaps_as_numpys_einsums(report):
     """The robot's gaps to its things (`footprint.gaps`, its sums over pairs written out, the robot's things'
     arrays laid once a list) and its floor's distances to them (`obstacles.apart`, the same) as numpy's einsums
@@ -250,7 +290,7 @@ def test_the_robots_gaps_as_numpys_einsums(report):
                  '%(apart)d apart' % tally)
 
 
-ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_what_was_felt_cuts_the_way_into_it_alone,
+ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_what_is_too_narrow_is_barred_at_once, test_what_was_felt_cuts_the_way_into_it_alone,
           test_the_robots_map_keeps_what_its_looks_told, test_the_robots_wayfinder_apart,
           test_the_robots_gaps_as_numpys_einsums, test_the_planner_and_errand_rows_do_not_toggle,
           test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again,

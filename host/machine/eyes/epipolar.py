@@ -103,6 +103,17 @@ def _planes(left_R, right_R, line):
     return B, np.column_stack([e1, np.cross(e3, e1), e3]), libm.arcsin(max(-1.0, min(1.0, float(blas.mm(o, e1)))))
 
 
+def _turned(rays, m, xp):
+    """The planes' `rays` (H, W, 3) @ `m` (3, 3) on array module `xp`, by `blas.mm`'s own sum, from nought and each term in turn: in C as one long row of them - a stack went to
+    its numpy twin, 29 ms an eye -, on the card an array at a time."""
+    if xp is numpy_once():
+        return blas.mm(rays.reshape(-1, 3), m).reshape(rays.shape)
+    out = xp.zeros(rays.shape)
+    for k, row in enumerate(xp.asarray(m)):
+        out += rays[..., k:k + 1] * row
+    return out
+
+
 class Laid:
 
     """The robot's eyes' pictures laid on its epipolar planes: the planes' frame `planes` (3, 3) in the
@@ -166,7 +177,7 @@ class Laid:
         turned `R` (its axes the columns), (H, W) whether it falls on it, and its four areas' (flat places (4, H W) on
         the finer picture's FINE x FINE sums `_areas`, weights (4, H W) in 2^BITS squared) about it there."""
         xp = self.xp
-        d = blas.mm(rays, xp.asarray(blas.mm(R.T, self.planes).T))
+        d = _turned(rays, blas.mm(R.T, self.planes).T, xp)
         from tools.cores import vision
         got = vision.epi_from_d(d, H, W, F, BITS, FINE) if xp is numpy_once() else None
         if got is not None:

@@ -11,16 +11,20 @@ walked), its processes where the system moves them over every processor it is gi
 (`placed.FLOAT`, `spread`), stood and walked (ERRANDS), each build told as it lands (`built`): each part its law
 meets traced, their builds as wide as the host's batch (`held.widened`) and waited for, each held bit for bit by the
 passes after (`bodied.met`) - a shape met once and not again left to hold where it is met, its library built. No build
-left, the stamp is marked (`kept.marked`) and the robot's page's first pass takes them all. A craft (`pace.CRAFTS`) is
-flown FLOWN_S as its page flies it (`pace.Flown`) and its parts compiled the same way, each machine its own mark.
+left, what they stand on is marked (`tools.cores.marks`) and the robot's page's first pass takes them all. A craft (`pace.CRAFTS`) is
+flown FLOWN_S as its page flies it (`pace.Flown`) and its parts compiled the same way, each machine its own mark; then the
+solids its page draws it of are made. The cores every page calls are built first, and the robot's kernels on a card last. A
+machine is behind while any of that is not here: its parts, a library of theirs, its solids, a core, its card's.
 
     python -X utf8 -m tools.sim.warmed [MACHINE ...]   # each named in turn, or every one, where behind: a line a step
-    warmed.current('quad')                              # whether its parts are its sources' (`kept.current`)
+    warmed.current('quad')                              # whether all it asks for is here, its sources' own
+    warmed.moved()                                      # what of the sources a pull or an edit moves: another, asked anew
     warmed.ensure(step)                                 # the robot's compiled where behind, apart; `step(share, text)`
     run = warmed.started(machines); warmed.told(run, step)   # several apart, `step(machine, share, text)` as they go
 """
 import argparse
 import functools
+import importlib.util
 import os
 import subprocess
 import sys
@@ -29,6 +33,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools import REPO  # noqa: E402
 from tools.sim import pace  # noqa: E402
 
 #: What the robot does while its parts are met: (what, its twist, the robot's seconds of it).
@@ -43,6 +48,8 @@ LAYING, BUILT_FROM, BUILT_TO, HOLDING = 0.02, 0.05, 0.25, 0.96
 #: laid and walked, and each craft, flown.
 ROBOT = pace.ROBOT
 MACHINES = (ROBOT,) + pace.CRAFTS
+#: The core that is a board's own, built for a page that reads one.
+BOARD = 'native_library'
 #: A craft's flight while its parts are met, s of its time.
 FLOWN_S = 2.0
 #: A line the compile prints for its page: STEP machine share text, then DONE machine held numpy under seconds.
@@ -50,25 +57,69 @@ STEP, DONE = 'step', 'done'
 
 
 def _mark(machine):
-    """`machine`'s mark in the kept store (`kept.current`): the robot's its active build's (None), a craft's its kind."""
+    """`machine`'s mark in the kept store (`marks.stands`): the robot's its active build's (None), a craft's its kind."""
     return None if machine == ROBOT else machine
 
 
-def current(machine=ROBOT):
-    """Whether `machine`'s parts were compiled whole under its sources' stamp (`kept.current`), the stamp read
-    anew: the terminal outlives the sources it opened on."""
+def _drawing(machine):
+    """The module that draws the craft `machine`, where it draws it of solids (its `meshes_current`) this Python has the kernel for."""
+    from machine.aircraft import CRAFTS
+    from tools.dev.suites_views import CAD
+    module = importlib.import_module('coaxial.graphics.' + CRAFTS[machine]) if machine in CRAFTS else None
+    return module if hasattr(module, 'meshes_current') and importlib.util.find_spec(CAD) is not None else None
+
+
+def _solid(machine):
+    """Whether the solids the page of `machine` draws it of are made, where it draws one so."""
+    drawing = _drawing(machine)
+    return drawing is None or drawing.meshes_current()
+
+
+def _card(machine):
+    """The CuPy the card's part of `machine` is built with, '' where no card has any: the robot's eyes match on it (`stereo.card`)."""
+    from machine.eyes import stereo
+    return stereo.cupy() if machine == ROBOT else ''
+
+
+def _cores():
+    """The cores a page calls that are not built as their sources stand, by name: the board's library is asked for apart."""
+    from tools.dev.environment import CORES
+    return [name for name in CORES if name != BOARD and not importlib.import_module('tools.cores.' + name).current()]
+
+
+def moved():
+    """What tells the sources as they stand (`kept.stamp`) and the commit they are of: another as either has moved."""
     from tools.cores import kept
     kept.stamp.cache_clear()
-    return kept.current(_mark(machine))
+    try:
+        return kept.stamp(), os.stat(os.path.join(_git(), 'index')).st_mtime_ns
+    except OSError:
+        return kept.stamp(), 0
+
+
+def _git():
+    """The folder of this tree's own git: a worktree's is named by its .git, a file."""
+    at = os.path.join(REPO, '.git')
+    if os.path.isdir(at):
+        return at
+    with open(at, encoding='utf-8') as f:
+        return os.path.join(REPO, f.read().partition('gitdir:')[2].strip())
+
+
+def current(machine=ROBOT):
+    """Whether all that the page of `machine` asks for is here as its sources stand (`behind`)."""
+    return not behind((machine,))
 
 
 def behind(machines=MACHINES):
-    """Those of `machines` behind their sources' stamp (`current`), the stamp read anew once, in the order asked: the
-    terminal's crafts ahead of the robot (`terminal.compiling.start`) compiled so. In MACHINES' order the robot's
+    """Those of `machines` that miss something their page asks for - a part's C or its library (`marks.stands`), the solids
+    it is drawn of, a core -, the sources' stamp read anew once, for the terminal outlives those it opened on; in the order
+    asked: the terminal's crafts ahead of the robot (`terminal.compiling.start`) compiled so. In MACHINES' order the robot's
     minute went first, the crafts said done on the front page behind it, and a craft's page compiled its own."""
-    from tools.cores import kept
+    from tools.cores import kept, marks
     kept.stamp.cache_clear()
-    return [machine for machine in dict.fromkeys(machines) if machine in MACHINES and not kept.current(_mark(machine))]
+    asked = [machine for machine in dict.fromkeys(machines) if machine in MACHINES]
+    return asked if asked and _cores() else [machine for machine in asked if not (marks.stands(_mark(machine), _card(machine)) and _solid(machine))]
 
 
 def spread(above=False):
@@ -146,7 +197,6 @@ def _flown(r, seconds):
 
 def _drawn(machine, _r):
     """The C the drawing of a craft moves its joints by built and held, where it has some (its `ahead`)."""
-    import importlib
     from machine.aircraft import CRAFTS
     getattr(importlib.import_module('coaxial.graphics.' + CRAFTS[machine]), 'ahead', lambda: None)()
 
@@ -174,10 +224,11 @@ def _laid(machine):
 def compiled(machine=ROBOT, width=None):
     """`machine` laid, each part it meets doing what it does compiled: (share, text) as it goes; its end (held,
     numpy's, under way, seconds) - its stamp marked where no build is left."""
-    from tools.cores import bodied, held, kept
+    from tools.cores import bodied, held, marks
     from tools.dev import background
     began, since = time.perf_counter(), bodied.made()
     held.widened(width or background.widths()[0])
+    bodied.pythons(afresh=True)
     yield LAYING, 'LAYING THE %s' % machine.upper()
     r, doings = _laid(machine)
     try:
@@ -196,6 +247,10 @@ def compiled(machine=ROBOT, width=None):
                 yield share + half, '%s: HELD %d OF %d' % (what.upper(), got, got + numpy + under)
                 if not held.unbuilt() and not under:
                     break
+        if _card(machine):
+            from machine.eyes import sight_eyes
+            yield HOLDING, "THE CARD'S KERNELS"
+            sight_eyes.matched_once()
         if machine == ROBOT and isinstance(r, pace.Run) and 'wear' in r.s:
             import numpy as np
             from machine.identify import regressor
@@ -209,18 +264,19 @@ def compiled(machine=ROBOT, width=None):
                            frames=frames, wait=True)
             regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None,
                            frames=frames, wait=True)
+        # held here, for a part goes with what it was laid for; those made for a machine before this one may be this one's too
+        parts, left = bodied.parts(), bodied.pythons()
     finally:
         r.close()
     got, numpy, under = bodied.met(since)
     if not held.unbuilt() and not under:
-        kept.marked(_mark(machine))
+        marks.laid(_mark(machine), parts, left, _card(machine))
     return got, numpy, under, time.perf_counter() - began
 
 
 def started(machines):
     """The terminal's compile of `machines` begun in a process of its own (its robot's processes unplaced, this tree's modules), above normal:
     its process, its lines for `told`."""
-    from tools import REPO
     from machine.process import placed
     host = os.path.join(REPO, 'host')
     base_env = {k: v for k, v in os.environ.items() if k != placed.INTERACTIVE}
@@ -279,6 +335,25 @@ def ensure(step=lambda share, text: None, machines=(ROBOT,)):
     return not behind(late), '; '.join(said.values()) or fault or 'ended without a word'
 
 
+def _said(machine, share, text):
+    """A step of the compile of `machine` told its page: a line (`told`)."""
+    print('%s %s %.3f %s' % (STEP, machine, share, text), flush=True)
+
+
+def _cores_built(machine):
+    """The cores that are not as their sources stand built, each told on `machine`, the first that waits for them."""
+    for name in _cores():
+        _said(machine, LAYING, 'CORE %s' % name.upper())
+        importlib.import_module('tools.cores.' + name).ensure()
+
+
+def _solids_made(machine):
+    """The solids the page of `machine` draws it of made, each step told, where they are not."""
+    drawing = _drawing(machine)
+    if drawing is not None and not drawing.meshes_current():
+        drawing.warm_meshes(lambda share, text: _said(machine, share, 'SOLIDS: %s' % str(text).upper()))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('machines', nargs='*', help='those compiled where behind (%s), every one unless named'
@@ -290,21 +365,19 @@ def main(argv=None):
     if unknown:
         parser.error('no machine %s: %s' % (', '.join(unknown), ', '.join(MACHINES)))
     from machine.process import placed
-    from tools.cores import raster, vision, way
-    for mod in (raster, vision, way):
-        if not mod.current():
-            mod.ensure()
     late = behind(args.machines or MACHINES)
     os.environ.setdefault(placed.FLOAT, '1')
     if late:
         spread(args.above)
+        _cores_built(late[0])
     for machine in late:
         steps = compiled(machine, args.width or None)
         try:
             while True:
-                print('%s %s %.3f %s' % ((STEP, machine) + next(steps)), flush=True)
+                _said(machine, *next(steps))
         except StopIteration as end:
             got, numpy, under, seconds = end.value
+        _solids_made(machine)
         print('%s %s %d %d %d %.1f' % (DONE, machine, got, numpy, under, seconds), flush=True)
     return 0 if not behind(late) else 1
 

@@ -32,6 +32,8 @@ _LAST = [0.0]
 #: This process's parts while they live: what a warm counts (`met`); how many were made, each's place among them.
 _MADE: Any = weakref.WeakSet()
 _COUNT = [0]
+#: Those of them that were called and ran numpy's own, on no C yet: a page says how many (`held.in_python`).
+_PYTHONS: Any = weakref.WeakSet()
 
 
 def on_body(fn, name, inputs=(1, 2), fresh=2, seed=1, body=0):
@@ -50,13 +52,24 @@ def made():
     return _COUNT[0]
 
 
+def parts(since=0):
+    """This process's parts made since the `since`-th (`made`), those that live yet, as they were made."""
+    return sorted((part for part in list(_MADE) if part.order >= since), key=lambda part: part.order)
+
+
+def pythons(afresh=False):
+    """This process's parts that were called and ran numpy's own, on no C yet, as they were made; told `afresh`, those called from now on alone."""
+    ran = sorted(_PYTHONS, key=lambda part: part.order)
+    if afresh:
+        _PYTHONS.clear()
+    return ran
+
+
 def met(since=0):
     """(held, numpy's, under way) of this process's parts made since the `since`-th (`made`) and called so far: their
     C held, staying numpy's (`why`), traced or taken and not yet either - a part never called is none of them."""
     held_, numpy_, under = 0, 0, 0
-    for part in list(_MADE):
-        if part.order < since:
-            continue
+    for part in parts(since):
         if part.c is not None:
             held_ += 1
         elif part.why is not None:
@@ -105,6 +118,16 @@ class Compiled(_PART):
     def stands(self, stage, c=None):
         """The part at `stage` from now on, `c` its C where that is held."""
         self.stage, self.c = stage, c
+        if c is not None and self in _PYTHONS:
+            _PYTHONS.discard(self)
+            held.in_python(len(_PYTHONS))
+
+    def _numpys(self, args):
+        """A call run by numpy's own, its page told from the first on."""
+        if self.c is None and self not in _PYTHONS:
+            _PYTHONS.add(self)
+            held.in_python(len(_PYTHONS))
+        return self.fn(*args)
 
     @property
     def made(self):
@@ -139,7 +162,7 @@ class Compiled(_PART):
                 print('%s stays numpy: %s' % (self.name, e), file=sys.stderr)
             c = self.c
             kept = None if c is None else c.fits(args)
-        return self.fn(*args) if c is None or kept is None else c(args)
+        return self._numpys(args) if c is None or kept is None else c(args)
 
     def wait(self, *args):
         """Built and held at `args` now: its C (Bound), or why it stays numpy raised."""

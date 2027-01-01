@@ -387,6 +387,17 @@ def _gpu_solver():
     return solver
 
 
+def cupy():
+    """The CuPy that is laid on this machine, its distribution and its version, '' where none is: no card asked."""
+    from importlib import metadata
+    for name in ('cupy-cuda13x', 'cupy-cuda12x'):
+        try:
+            return '%s %s' % (name, metadata.version(name))
+        except metadata.PackageNotFoundError:
+            continue
+    return ''
+
+
 def card():
     """CuPy where the robot's stereo's card answers (`_gpu_solver`), None on the CPU: COAXIAL_GPU=0 or no card,
     CI's."""
