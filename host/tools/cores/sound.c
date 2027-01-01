@@ -219,7 +219,6 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
   e->ear.opens[0] = e->ear.opens[1];
   e->ear.opens[1] = sd_opened(e);
-  const double next = faded * e->ear.opens[1];
   e->from = SD_STRETCH * a;
   sd_stirred(e);
   sd_hissed(e);
@@ -243,11 +242,10 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   {
     sd_settled(e);
   }
-  const double square = sd_headphones(e, a + 1U, e->ear.gain, next, &out[2U * SD_STRETCH * a]);
+  const double square = sd_headphones(e, a + 1U, faded, &out[2U * SD_STRETCH * a]);
   e->ear.now += SD_NOW * (square - e->ear.now);
   e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->ear.level);
   e->ear.level = fmin(e->ear.level, SD_SINKS * fmax(e->ear.now, least));
-  e->ear.gain = next;
   return heard + (square / (double)SD_STRETCHES);
 }
 

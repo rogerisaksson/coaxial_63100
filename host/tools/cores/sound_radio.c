@@ -54,6 +54,7 @@ void sr_begin(sr_radio_t *r, const double *laid, uint32_t seed)
   (void)memcpy(&r->laid, laid, sizeof r->laid);
   r->dice = (seed ^ SR_SEED) | 1U;
   r->level = 1.0f;
+  sl_begin(&r->ends, r->laid.rate * (double)(SR_FINER * SR_TWICE));
 }
 
 uint32_t sr_free(const sr_radio_t *r)

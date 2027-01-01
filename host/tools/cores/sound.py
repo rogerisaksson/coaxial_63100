@@ -20,7 +20,7 @@ from tools.cores import build, found, sound_loose, sound_radio
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
     'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
     'sound_grit.c', 'sound_loose.c', 'sound_scrub.c', 'sound_radio.c', 'sound_hall.c',
-    'sound_ear.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
+    'sound_ear.c', 'sound_last.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest (`ccode.included`).
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
@@ -315,6 +315,9 @@ def library(size=CRAFT):
     lib.sd_score_frame.argtypes, lib.sd_score_frame.restype = [vp, vp], None
     lib.sd_score_block.argtypes, lib.sd_score_block.restype = [vp, f64, f64, f64, vp], f64
     lib.sd_voiced.argtypes, lib.sd_voiced.restype = [vp, vp, vp], None
+    lib.sl_bytes.argtypes, lib.sl_bytes.restype = [], ctypes.c_size_t
+    lib.sl_begin.argtypes, lib.sl_begin.restype = [vp, f64], None
+    lib.sl_let.argtypes, lib.sl_let.restype = [vp, vp, ctypes.c_size_t], None
     sound_radio.typed(lib)
     return lib
 

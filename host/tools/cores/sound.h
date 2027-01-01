@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "sound_last.h"
 #include "sound_places.h"
 
 /* A uniform word's share of all there are. */
@@ -79,9 +80,10 @@ typedef struct
   float  damp[4];       /* one over a pair's Q */
   float  part[4];       /* one over a pair's whole */
   float  corner;        /* the head's shadow's corner */
+  sl_last_t ends;
   double level;         /* the weighed pressure's mean square the ear is used to, Pa2, and what that is just now */
   double now;
-  double opens[2];      /* what comes out of a pascal by that, at a stretch's two ends, and what of that is let out */
+  double opens[2];      /* what comes out of a pascal by that, at a stretch's two ends; what of that is let out now, and by a block's end, shares */
   double gain;
   double fade;
 } sd_ear_t;
@@ -317,7 +319,7 @@ typedef struct
 /* sound_ear.c */
 void   sd_eared(sd_engine_t *e);
 void   sd_settled(sd_engine_t *e);
-double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float *out);
+double sd_headphones(sd_engine_t *e, uint32_t a, double fade, float *out);
 
 /* sound.c */
 size_t sd_bytes(void);

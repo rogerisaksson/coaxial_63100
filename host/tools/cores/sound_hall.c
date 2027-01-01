@@ -269,6 +269,7 @@ void sr_block(sr_radio_t *r, double was, double gain, float *out)
   {
     sr_rained(r, rain, raining, out);
   }
+  sl_let(&r->ends, out, SR_BLOCK);
   const float from = (float)was;
   const float on = (float)((gain - was) / (double)SR_BLOCK);
   for (uint32_t i = 0U; i < SR_BLOCK; i++)

@@ -10,6 +10,8 @@
 #define TWO_PI 6.283185307179586
 /* What is under this many Hz is let go, a steady load's own pressure with it. */
 #define SD_LEAST_HZ 60.0
+/* One over the square of what the loudest comes to, 0.85 of the card: the last step turns its parts about, and a peak of them grows by a sixth. */
+#define SD_BENDS 1.384f
 /* One over the two pairs' Q, Butterworth's of four poles. */
 #define SD_DAMPED_1 1.847759065022573f
 #define SD_DAMPED_2 0.7653668647301796f
@@ -31,6 +33,7 @@ void sd_eared(sd_engine_t *e)
   const double        rate = e->air[SD_A_RATE];
   const float         turn = (float)lm_tan_near((ONE_PI * SD_LEAST_HZ) / rate);
   ear->turn = turn;
+  sl_begin(&ear->ends, rate);
   ear->corner = (float)((2.0 * e->air[SD_A_C]) / (e->air[SD_A_HEAD] * rate));
   for (uint32_t k = 0U; k < SD_HEARD; k++)
   {
@@ -200,13 +203,14 @@ static double sd_weighed(sd_ear_t *ear, const float (*restrict in)[SD_EARS])
   return ((0.5 * SD_WEIGHT) * SD_WEIGHT) * ((double)square / (double)SD_STRETCH);
 }
 
-/** Both ways' stretch from end `a` at the two ears into `out`; the weighed pressure's mean square, Pa2. */
-double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float *out)
+/** Both ways' stretch from end `a` at the two ears into `out`, faded to `fade`; the weighed pressure's mean square, Pa2. */
+double sd_headphones(sd_engine_t *e, uint32_t a, double fade, float *out)
 {
   sd_ear_t    *ear = &e->ear;
-  const double past = next - gain;
-  const float  from = (float)gain;
-  const float  on = (float)past;
+  const float  from = (float)ear->opens[0];
+  const float  on = (float)(ear->opens[1] - ear->opens[0]);
+  const float  was = (float)ear->gain;
+  const float  fades = (float)(fade - ear->gain);
   float        come[SD_STRETCH][SD_HEARD];
   float        felt[SD_STRETCH][SD_EARS];
   sd_dulled(e, a);
@@ -220,8 +224,16 @@ double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float
     for (size_t k = 0U; k < SD_EARS; k++)
     {
       const float loud = felt[i][k] * (from + (on * e->into[i]));
-      out[(SD_EARS * i) + k] = loud / sqrtf(1.0f + (loud * loud));
+      out[(SD_EARS * i) + k] = loud / sqrtf(1.0f + ((SD_BENDS * loud) * loud));
     }
   }
+  sl_let(&ear->ends, out, SD_STRETCH);
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    const float heard = was + (fades * e->into[i]); /* the last of all: nothing is left where it is faded out */
+    out[SD_EARS * i] *= heard;
+    out[(SD_EARS * i) + 1U] *= heard;
+  }
+  ear->gain = fade;
   return sd_weighed(ear, (const float (*)[SD_EARS])felt);
 }

@@ -6,6 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "sound_last.h"
+
 /* A block's samples at the card's rate, at the room's and at the set's, and how many of the finer one each one is. */
 #define SR_BLOCK 960U
 #define SR_TWICE 2U
@@ -132,6 +134,7 @@ typedef struct
   float     low[SR_SIDES][2];
   float     wet[SR_SIDES][2];
   float     drop[SR_SIDES][3];
+  sl_last_t ends;
 } sr_radio_t;
 
 /* sound_radio.c: the set */

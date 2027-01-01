@@ -13,7 +13,6 @@
 #define SD_NEXT   0.6666666666666666
 #define SD_AFTER  0.08333333333333333
 #define SD_BEND   1.3333333333333333
-#define SD_MIDDLE 2.5
 /* What blades displace is unheard past so many times their turn, more by the fourth power of what is left to the sound's speed, at the most this much of that. */
 #define SD_DISPLACES 8.0
 #define SD_QUICKEST  0.9
@@ -150,14 +149,16 @@ static void sd_pressure(const sd_sums_t *sums, float share, const float *restric
   const float  k1 = k[0] * (float)SD_NEXT;
   const float  k2 = k[0] * (float)SD_AFTER;
   const float  kn = k[1];
-  const float  v0 = k[2] * (float)SD_MIDDLE;
   const float  v1 = k[2] * (float)SD_BEND;
   const float  v2 = k[2] * (float)SD_AFTER;
   float        bend[SD_HALF];
   for (size_t j = 0U; j < SD_HALF; j++)
   {
     const float slope = (k1 * (load[j + 3U] - load[j + 1U])) - (k2 * (load[j + 4U] - load[j]));
-    bend[j] = ((v1 * (volume[j + 3U] + volume[j + 1U])) - (v2 * (volume[j + 4U] + volume[j]))) - (v0 * volume[j + 2U]);
+    const float here = volume[j + 2U];
+    const float next = (volume[j + 3U] - here) - (here - volume[j + 1U]); /* near ones' differences are exact */
+    const float after = (volume[j + 4U] - here) - (here - volume[j]);
+    bend[j] = (v1 * next) - (v2 * after);
     out[j] = slope + (kn * near[j + 2U]);
   }
   float y = eased[0];

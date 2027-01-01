@@ -269,6 +269,15 @@ one after that seen in 45.
   8 kHz came up by 1 to 3 and 16 kHz by 4 to 8. At 48 what is laid between two
   samples, and every pole near half the rate, had taken that. At 192 kHz 16 kHz has
   1.5 more, for three times the work. A craft takes 4 to 7 % of a core where 2 to 4 did.
+- Floats round off 80 dB under two blades now, where it was 42: what the blades push
+  aside is a bend of near equal numbers, scaled up first and taken from each other
+  after. Near ones' differences are exact, so they are taken first. Told by the same
+  engine built in doubles: through a start and a climb, -84 dB of the card for -68.
+- The last step of every sound (`sound_last.c`) lets go of both ends. Under 15 Hz:
+  the cabin had a tenth of its pressure under 10 Hz, and the heliquad's thumps, bent
+  by the limiter, stood 2.8 % of the card off its middle; now 62 dB and more under
+  the rest. Over 24 kHz by Bessel's four poles: 1 dB at 16 kHz, 32 at 40. At 20 Hz
+  instead of 15 the thumps' parts were turned about so far that peaks went past full.
 - A noise comes in bursts, and how loud one seed's is over a second strays 1.8 dB: a
   wing's growth by the wind's fifth power is read without them, 15.05 dB to 0.3.
 - A block of 10 ms takes 0.08 to 0.19 ms of one core, a craft, its states told

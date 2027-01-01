@@ -13,6 +13,7 @@ from tools.dev.focus import chosen
 from sound_field_kit import TESTS as FIELD_TESTS
 from sound_grains_kit import test_grains_knock_in_low_blades
 from sound_ground_kit import TESTS as GROUND_TESTS
+from sound_last_kit import TESTS as LAST_TESTS, ends_db
 from sound_loose_kit import TESTS as LOOSE_TESTS
 from sound_radio_kit import TESTS as RADIO_TESTS
 from sound_noise_kit import (test_a_vector_holds_a_beat_even, test_a_wing_hisses_from_where_it_is, test_blades_a_wing_and_rods_in_the_wind,
@@ -283,10 +284,12 @@ def test_every_craft_is_heard_without_a_crack(r):
             pressures.append(np.array(engine.pressed()[0], float))
         x, p = np.concatenate(blocks), np.concatenate(pressures)[round(0.1 * sound.RATE):]
         sharp = np.abs(np.diff(p, 2))
-        joint = np.isin(np.arange(len(sharp)) % 120, (117, 118, 119, 0))
+        joint = (np.arange(len(sharp)) + 3) % sound.STRETCH < 4
         r.check('the %s is heard' % kind, bool(np.isfinite(x).all()) and np.abs(x).max() < 1.0 and 40.0 < float(np.median(loud)) < LOUDEST.get(kind, 80.0)
                 and np.percentile(sharp[joint], 99.5) < 1.5 * np.percentile(sharp[~joint], 99.5) and sharp.max() < 25.0 * np.percentile(sharp, 90.0),
                 '%.0f dB(A), joints %.2g, between %.2g, most %.2g' % (np.median(loud), np.percentile(sharp[joint], 99.5), np.percentile(sharp[~joint], 99.5), sharp.max()))
+        under, over = ends_db(x[::2])
+        r.check('... and gives a speaker nothing that no ear has of it', under < -45.0 and over < -70.0, '%.0f dB under ten hertz, %.0f over forty kilohertz' % (under, over))
 
 
 TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_brake, test_a_motor_is_heard_from_its_first_turn, test_a_propeller_on_the_bench,
@@ -296,7 +299,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *FIELD_TESTS, test_grains_knock_in_low_blades, *GROUND_TESTS, *LOOSE_TESTS, *ROBOT_TESTS, *RADIO_TESTS]
+         test_a_host_with_no_card_flies_silent, *LAST_TESTS, *FIELD_TESTS, test_grains_knock_in_low_blades, *GROUND_TESTS, *LOOSE_TESTS, *ROBOT_TESTS, *RADIO_TESTS]
 
 
 def main(argv=None):
