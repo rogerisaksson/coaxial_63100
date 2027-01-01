@@ -21,9 +21,7 @@ from tools.cores import bodied
 
 
 def steered(tau, turned, spin, w, *, lift, gives):
-    """The cyclic (about x, about z) for the moments `tau`, N m, on the frame at motor speed `w`, the head's resistance to the turn asked, `turned`, rad/s, held
-    against besides (`airframe.mast_moment`): its blades bend the mast by no more than BENDS_NM as the frame turns now, `spin`, and on a pull of `lift` N are held
-    off the boom (`airframe.held_back`); no more than a whole one whichever way it goes, each axis by what its cyclic `gives`."""
+    """The cyclic (about x, about z) for the moments `tau`, N m, on the frame at motor speed `w`."""
     whole, hold = K_CYC * w * w, (w * (AGAINST * spin[0] + ACROSS * spin[2]), w * (AGAINST * spin[2] - ACROSS * spin[0]))
     x = max(-held_back(lift, w), tau[0] + w * (AGAINST * turned[0] + ACROSS * turned[1]) - hold[0])
     z = tau[1] + w * (AGAINST * turned[1] - ACROSS * turned[0]) - hold[1]
@@ -61,8 +59,7 @@ class Core:
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
 
     def _slew_rate(self, raw_r, row, dt, *, update=True):
-        """The rate its nose is asked to come round at, one through a whole figure: gathered and let go of with a flip, a pirouette stood at its fastest just as
-        that did, and its blades bent the mast by half as much again."""
+        """The rate its nose is asked to come round at, one through a whole figure."""
         rate = (1.0 - float(row['height'] < 0.0)) * slew_val(self.head_rate, raw_r, YAW_ACC * dt)
         if update:
             self.head_rate = rate
@@ -111,8 +108,7 @@ class Core:
         return plan_hold(self, along, dt)
 
     def setpoint(self, law, row, state, turn, u, dt, pull_max, *, along=None):
-        """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
-        c, s, rate, along, a_ff)` for the inner dynamic SE(3) loop (`se3`)."""
+        """Outer guidance and setpoint regulation on SE(3)."""
         drag = 0.5 * RHO * BODY_CDA / MASS_KG * math.hypot(*u)
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
         along = self.plan(law, row, state, dt, pull_max) if along is None else step_hold(self, along, dt)
@@ -152,9 +148,7 @@ class Core:
 
     def se3(self, state, turn, spin, u, r_des, w_ff, f_des, *, stunt, inv, rate, along, reach, limits=None,
             a_ff=(0.0, 0.0, 0.0), falling=False):
-        """Inner dynamic SE(3) control and rotor/swash allocation for `(r_des, w_ff, f_des)`; `falling` a fall
-        or its burn (`aerokin.climb`), the head held at its boost for the collective to arrest it. The collective pitched no further than
-        the head and its drive bear (`airframe.pitched`): what a pilot of the class calls managing it."""
+        """Inner dynamic SE(3) control and rotor/swash allocation for `(r_des, w_ff, f_des)`."""
         f_limit = MASS_KG * WHOLE_MS2
         f_des = max(-f_limit, min(f_limit, f_des))
         er, self.flip_sense = sensed_error(so3_error(turn, r_des), self.flip_sense,
@@ -194,7 +188,7 @@ class Core:
         return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
 
     def _stood(self, law, row, limits, head):
-        """The answer on the floor: the drive governed or idling as `row` asks, the turns and the filter cleared."""
+        """The answer on the floor."""
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
         self.gate_rate, self.was_stunt, self.osc_off, self.stunt_u, self.head_rate = 0.0, False, (0.0,) * 7, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.f_fed = None, P.UPRIGHT, (0.0, 0.0, 0.0), None, None

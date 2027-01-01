@@ -7,8 +7,7 @@ from sound_field_kit import _field, _heard, _still
 from coaxial.audio import scrub
 from machine.aircraft import touched
 
-#: A craft's slide told, m/s, how long it takes to stand first, s, how near its weight and its rubbing it is told, a share; a drop, m; how far under what it is in the
-#: air a sound is none, a share of it.
+#: A craft's slide told, m/s, how long it takes to stand first, s, how near its weight and its rubbing it is told, a share; a drop, m; how far under what it is in the air a sound is none, a share of it.
 SLIDES_M_S, STANDS_S, NEAR, DROP_M, NONE = 3.0, 0.5, 0.1, 0.05, 1e-6
 #: How much a filmed slide's loudness spreads from a millisecond to the next, over its mean (youtube.com/shorts/igguL-NB6Q0), and how near ours is; a millisecond's samples.
 FILMED, EVEN, MILLI = 0.50, 0.15, 48
@@ -28,8 +27,7 @@ def _stood():
 
 
 def test_what_bears_on_the_ground_is_told(r):
-    """The quad on its skids bears its weight and rubs nothing; slid, its hold takes its friction by its speed; dropped, it falls as fast as that takes; in the air there is
-    nothing."""
+    """The quad on its skids bears its weight and rubs nothing."""
     sky, quad = _stood()
     weight = quad.MASS_KG * quad.GRAVITY
     watt, _slides, newton, fell, _skin = sky.state()['touched']
@@ -53,7 +51,7 @@ def test_what_bears_on_the_ground_is_told(r):
 
 
 def test_what_slides_meets_the_tops(r):
-    """The law's own: a sharp top each TOPS_M, each as hard as what it takes; twice as fast on twice the W as hard a knock, twice as often; hardly any on grass."""
+    """The law's own: a sharp top each TOPS_M, each as hard as what it takes."""
     (many, loud), (often, same) = scrub.scrubbed(20.0, 5.0), scrub.scrubbed(40.0, 10.0)
     r.check('a sharp top each %.0f mm, as hard whatever its speed' % (1e3 * scrub.TOPS_M), abs(many * scrub.TOPS_M - 5.0) < 1e-9 and often == 2.0 * many and abs(same / loud - 1.0) < 1e-9,
             '%.0f and %.0f a second, %.2f Pa' % (many, often, loud))
@@ -64,7 +62,7 @@ def test_what_slides_meets_the_tops(r):
 
 
 def test_a_touch_is_heard(r):
-    """What slides on the ground is heard, twice as hard a knock twice as loud; a fall is heard once; with nothing on the ground there is nothing."""
+    """What slides on the ground is heard, twice as hard a knock twice as loud; a fall is heard once."""
     many = 600.0
     quiet, slid, harder, fell = (_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + told_)[:, 0] for told_ in (
         (0.0, 0.0, 0.0), (many, 0.05, 0.0, 0.0, 1.0, 1.0), (many, 0.1, 0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.3)))
@@ -75,7 +73,7 @@ def test_a_touch_is_heard(r):
 
 
 def test_a_slide_is_as_even_as_one_filmed(r):
-    """A 700 on its skids at 1 m/s hisses: from a millisecond to the next its loudness spreads as one's that lands sliding, filmed; a knock each 8 mm it was coarse."""
+    """A 700 on its skids at 1 m/s hisses."""
     newton, slides, skin = 6.0 * 9.81, 1.0, 1.0
     many, loud = scrub.scrubbed(0.35 * newton * slides, slides, newton)
     heard = np.diff(np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float))
@@ -94,14 +92,14 @@ def _middle_hz(slides, skin=1.0):
 
 
 def test_a_slide_sinks_in_pitch_as_it_slows(r):
-    """The tops of the ground come and go under a skid by its speed, so its pitch sinks as it comes to a stand: filmed from 2.2 kHz to 1.1, at one pitch it crunched."""
+    """The tops of the ground come and go under a skid by its speed."""
     fast, slow = _middle_hz(3.0), _middle_hz(0.3)
     r.check('a slide sinks in pitch as it slows', SINKS[0] < fast / slow < SINKS[1], '%.0f Hz at 3 m/s, %.0f at 0.3' % (fast, slow))
 
 
 
 def test_a_wheel_rolls_and_an_edge_scrapes(r):
-    """The aerobat's wheels rumble and its tail's thin edges scrape, neither as a helicopter's skids drag: each has its own pitch, and a wheel rubs with a hundredth."""
+    """The aerobat's wheels rumble and its tail's thin edges scrape, neither as a helicopter's skids drag."""
     from machine.aircraft.aerobat import sky as plane
     sky = plane.Sky()
     names = [sky.model.geom(g).name for g in sky.bore.rubs]
@@ -112,7 +110,7 @@ def test_a_wheel_rolls_and_an_edge_scrapes(r):
 
 
 def test_a_craft_at_rest_lets_the_ground_go(r):
-    """What bore on the floor is told no more once the craft rests and nothing of it is stepped: its clock stands then, and the last of a landing was told on for as long."""
+    """What bore on the floor is told no more once the craft rests and nothing of it is stepped."""
     sky, _quad = _stood()
     sky.data.qvel[0] = SLIDES_M_S
     sky.bore.clear()

@@ -3,10 +3,6 @@
 
     python -X utf8 tools/render/heli_checked.py        # each fault a line; none, nothing
     faults()                                           # [a line each]
-
-Every part is of closed solids, or nothing else of it is asked. What stands in another as it is to is told in MEANT, with why. The rest is asked of the CAD's kernel wherever two parts' faces cross (`crossings`), of the prints as they
-stand on their beds (`craft_prints`), of the linkage through all its travel (`heli_solids.swung`), of the leads' lines (`heli_leads`, `banded`) and of their ends
-(`heli_wired.loose`).
 """
 import os
 import sys
@@ -30,8 +26,7 @@ MEANT = {
     ('boot plus', 'boot minus'): 'two soft boots side by side', ('bus yellow', 'bus brown'): 'a pair wound tight', ('box case', 'box plug'): 'the sockets in their box',
     ('board terminals', 'board capacitors'): 'as the board is drawn', ('belt', 'pulley'): PRESSED, ('belt', 'belt rollers'): PRESSED, ('belt', 'tail pulley'): PRESSED,
     ('hood', 'hood liner'): SOFT, ('bubble', 'hood pads'): SOFT}
-#: The least room the swashplate keeps over the frame, and it, its horns and its rods off the canopy's edge, through all their travel, mm; the least a lead keeps off a part it does not go
-#: into, and the tightest it is bent, of its radius.
+#: The least room the swashplate keeps over the frame, and it and its rods off the canopy's edge, mm; the least a lead keeps off a part, mm, and its tightest bend, of its radius.
 OVER_MM, OFF_MM, LED_MM, BENT = 8.0, 1.5, 0.2, 2.5
 #: How coarse a solid is drawn to be tried, mm and rad: what crosses so is asked of the kernel.
 COARSE = 0.4

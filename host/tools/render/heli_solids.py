@@ -8,10 +8,6 @@
     python -X utf8 tools/render/heli_solids.py --write            # each part's mass, middle and inertia laid in weighed_rows.py for the flight
 
     solids()                                                      # {a part's name: its `Part`}, mm, the form's axes; each built once, and kept
-
-Every part is of the form's numbers (`machine.aircraft.heli_form.form`): turned, stood, lofted and bored as a CAD program does it (`heli_drive`,
-`heli_rotor`, `heli_tail`, `heli_frame`). A bought part - the motor, a servo, a pack, the board - is its envelope and weighs what its maker says; a part made
-here weighs what it holds of its material (materials.toml).
 """
 import argparse
 import functools
@@ -51,7 +47,7 @@ NOTICE = "What the 700 class helicopter's parts weigh: written by tools/render/h
 
 @functools.lru_cache(maxsize=1)
 def _made_by():
-    """A fingerprint of what the parts are made by: every drawing module's text, the form's and its tables', the library's, the kernel's own number."""
+    """A fingerprint of what the parts are made by."""
     import cadquery
     from machine.body import mechatronics
     from tools.render import roomed
@@ -67,7 +63,7 @@ def _text(path):
 
 
 def _built(name):
-    """The part `name`'s solid as the kernel's own bytes, built where it is not kept yet for what it is made by (`roomed.kept`)."""
+    """The part `name`'s solid as the kernel's own bytes, built."""
     import numpy as np
     from tools.render import roomed
 
@@ -86,7 +82,7 @@ def _laid(name):
 
 @functools.lru_cache(maxsize=1)
 def solids():
-    """{a part's name: its `Part`}: those not kept yet built side by side first, as many as there is room for."""
+    """{a part's name: its `Part`}: those not kept yet built side by side first."""
     import cadquery as cq
     from tools.dev import background
     from tools.render import roomed
@@ -143,7 +139,7 @@ def balanced(rows):
 
 
 def poking():
-    """[(a part, how far it is within the canopy's shell, mm; under nought, in it or out)]: those under it that the shell does not clear."""
+    """[(a part, how far it is within the canopy's shell, mm; under nought, in it or out)]."""
     import numpy as np
     from tools.render import heli_canopy
     hidden = {name: cad.told(part.solid).reshape(-1, 3) for name, part in solids().items() if name.startswith(HIDDEN)}
@@ -153,14 +149,13 @@ def poking():
 
 
 def travel():
-    """(how far the swashplate goes up and down, mm, how far it tilts, rad) at the craft's full collective and cyclic."""
+    """(how far the swashplate goes up and down, mm, how far it tilts, rad) at the craft's full controls."""
     up, _level = linked.swash((1.0, 0.0, 0.0, 0.0))
     return hs.mm(up), math.atan(math.hypot(*linked.swash((0.0, 1.0, 0.0, 0.0))[1]))
 
 
 def swung():
-    """[(the collective and the cyclic asked, a share each; the least room under the swashplate, mm; the least from it, its servos' horns and rods to
-    the canopy's skin, mm)] through its travel, each part moved as the linkage has it (`linked.moved`)."""
+    """[(the collective and the cyclic asked, the least room under the swashplate and to the canopy, mm)]."""
     import numpy as np
     from tools.render import heli_canopy
     roof = hs.MM * max(y for _z, y in form.SIDE.outline)

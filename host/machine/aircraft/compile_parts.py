@@ -162,8 +162,7 @@ def _stereo(board):
 
 
 def _seats(crafts, mounts):
-    """{a craft: how its own camera is seated where it is not the crafts' shared one: where, m (`mounts`), how far under its way it looks, rad, what share of
-    its frame's lean ahead it takes, how far its servos go and how fast they turn}: a stereo board's."""
+    """{a craft: how its own camera is seated where it is not the crafts' shared one}."""
     return {name: {'mount': mounts[name], 'tilt': math.radians(float(gm['tilt_deg'])), 'bow': float(gm['bow_share']), 'paired': True,
                    'ends': tuple(tuple(math.radians(float(x)) for x in pair) for pair in gm['ends_deg']), 'rate': math.radians(float(gm['turn_deg_s']))}
             for name, gm in ((name, craft.get('gimbal') or {}) for name, craft in crafts.items()) if 'ends_deg' in gm}

@@ -1,14 +1,4 @@
-"""The form of a 700 class helicopter of our own: one axis from the board to the head, a printed frame.
-
-Metres: x right, y up from the ground under the skids, z ahead of the mast. What its class is bought by - the rotors, the blades, the
-motor, the servos, the packs - has its class's sizes; all else is drawn here, its sides shaped by their loads
-(`tools/render/heli_plate.py`). CAD builds it whole and weighs it (`tools/render/heli_solids.py`).
-
-Up the mast's axis: the inverter's board, the motor under a planetary gear, the tail's pulley, the mast's two bearings, the swashplate and
-the head. The boom is a straight carbon tube; the tail's belt comes off a pulley wider than that and is led into it between two rollers.
-Two sides stand on their own legs, the board and the motor hung in the arch between those, the canopy over the upper half alone, one line
-from the nose over the mast into the boom. Three servos stand as a star about the mast, two of them in the sides' windows.
-"""
+"""The form of a 700 class helicopter of our own: one axis from the board to the head, a printed frame."""
 import math
 from typing import NamedTuple
 
@@ -43,7 +33,8 @@ class Blade(NamedTuple):
 
 class Gears(NamedTuple):
 
-    """A planetary gear, a module of a millimetre: the teeth of its one ring, of each stage's (sun, planets), and how many of those."""
+    """A planetary gear, a module of a millimetre: the teeth of its one ring, of each stage's (sun, planets), and how
+    many of those."""
 
     ring: int
     stages: tuple
@@ -52,8 +43,9 @@ class Gears(NamedTuple):
 
 class Swash(NamedTuple):
 
-    """The swashplate: its standing ring's radius and top, half its thickness, how far out the balls of the servos' rods stand; the
-    turning star's ball a blade's link stands on: how far across, toward its blade, and how far ahead of the mast."""
+    """The swashplate: its standing ring's radius and top, half its thickness, how far out the balls of the servos' rods
+    stand; the turning star's ball a blade's link stands on: how far across, toward its blade, and how far ahead of the
+    mast."""
 
     r: float
     y: float
@@ -73,8 +65,8 @@ class Servo(NamedTuple):
 
 class Star(NamedTuple):
 
-    """The swashplate's servos about the mast: their backs' radius, their feet's height, their horns' radius, each one's bearing, deg from
-    ahead to the right."""
+    """The swashplate's servos about the mast: their backs' radius, their feet's height, their horns' radius, each one's
+    bearing, deg from ahead to the right."""
 
     back: float
     foot: float
@@ -84,7 +76,8 @@ class Star(NamedTuple):
 
 class Boom(NamedTuple):
 
-    """The boom, a roll-wrapped tube: its root's and its end's z, its radius, its wall, its height at the root, how much it rises of its length."""
+    """The boom, a roll-wrapped tube: its root's and its end's z, its radius, its wall, its height at the root, how much
+    it rises of its length."""
 
     root: float
     end: float
@@ -96,8 +89,8 @@ class Boom(NamedTuple):
 
 class Belt(NamedTuple):
 
-    """A toothed belt, as it is bought: its pitch, its teeth, its breadth; how many teeth its two pulleys have, the mast's and the tail's; what its slack
-    strand is held taut by, N."""
+    """A toothed belt, as it is bought: its pitch, its teeth, its breadth; how many teeth its two pulleys have, the
+    mast's and the tail's; what its slack strand is held taut by, N."""
 
     pitch: float
     teeth: int
@@ -108,7 +101,8 @@ class Belt(NamedTuple):
 
 class Rollers(NamedTuple):
 
-    """The two rollers that lead the tail's belt into the boom: how far out and how far behind the mast their axes stand, their radius."""
+    """The two rollers that lead the tail's belt into the boom: how far out and how far behind the mast their axes
+    stand, their radius."""
 
     out: float
     back: float
@@ -136,7 +130,8 @@ class Side(NamedTuple):
 
 class Groove(NamedTuple):
 
-    """Where a side servo's horn and rod go in a side's outside: z from and to, from which height up, and the x it is cut to."""
+    """Where a side servo's horn and rod go in a side's outside: z from and to, from which height up, and the x it is
+    cut to."""
 
     aft: float
     ahead: float
@@ -154,7 +149,8 @@ class Pad(NamedTuple):
 
 class Pack(NamedTuple):
 
-    """The packs of eight cells of 5 Ah and of seven, as the class's hardest flown are sold: half their breadth, their heights, their length, their aft ends' z."""
+    """The packs of eight cells of 5 Ah and of seven, as the class's hardest flown are sold: half their breadth, their
+    heights, their length, their aft ends' z."""
 
     half: float
     up: tuple
@@ -173,7 +169,8 @@ class Tray(NamedTuple):
 
 class Skids(NamedTuple):
 
-    """The skids: how far out they stand, their tube's radius, z from and to where they lie on the ground, their nose's (y, z)."""
+    """The skids: how far out they stand, their tube's radius, z from and to where they lie on the ground, their nose's
+    (y, z)."""
 
     out: float
     r: float
@@ -192,8 +189,8 @@ class Bows(NamedTuple):
 
 class Section(NamedTuple):
 
-    """A section of the canopy, eight straight sides: its z, its bottom's and its top's height, half its breadth, how much its upper corners are cut off
-    and its lower ones, at 45 degrees."""
+    """A section of the canopy, eight straight sides: its z, its bottom's and its top's height, half its breadth, how
+    much its upper corners are cut off and its lower ones, at 45 degrees."""
 
     z: float
     bottom: float
@@ -205,8 +202,9 @@ class Section(NamedTuple):
 
 class Collar(NamedTuple):
 
-    """The canopy's opening about the mast: its radius, from which height up; ahead of where the canopy parts it closes to a point: half its breadth there, how much of
-    the way back from its point it is wide, either side, and how much of that way is left off its point."""
+    """The canopy's opening about the mast: its radius, from which height up; ahead of where the canopy parts it closes
+    to a point: half its breadth there, how much of the way back from its point it is wide, either side, and how much of
+    that way is left off its point."""
 
     r: float
     foot: float
@@ -217,8 +215,8 @@ class Collar(NamedTuple):
 
 class Arch(NamedTuple):
 
-    """How the canopy's opening below closes ahead: the z of its point, the height that is told from, and how much of the way behind the point it goes round
-    the skin either side: out and up from there together."""
+    """How the canopy's opening below closes ahead: the z of its point, the height that is told from, and how much of
+    the way behind the point it goes round the skin either side: out and up from there together."""
 
     point: float
     foot: float
@@ -228,8 +226,7 @@ class Arch(NamedTuple):
 #: The rotors' radii, the disc's height.
 ROTOR, TAIL_ROTOR, DISC = 0.789, 0.152, 0.315
 MAIN_BLADE, TAIL_BLADE = Blade(length=0.700, chord=0.062, thick=0.12), Blade(length=0.115, chord=0.032, thick=0.12)
-#: On the mast's axis: the inverter's board, as high as its library says with its parts and its heatsink, its thin laminate in that and the finned
-#: strip under its power stage; the motor's can, the gear, the tail's pulley, the mast, its upper bearing's block.
+#: On the mast's axis; the motor's can, the gear, the tail's pulley, the mast, its upper bearing's block.
 BOARD, LAMINATE = Round(r=0.050, foot=0.030, top=0.045), Round(r=0.050, foot=0.0419, top=0.0435)
 SINK = Block(across=0.034, along=0.0125, foot=0.030, top=0.0379)
 MOTOR, GEAR = Round(r=0.02785, foot=0.048, top=0.1085), Round(r=0.032, foot=0.1085, top=0.1425)
@@ -240,8 +237,7 @@ GEARS = Gears(ring=57, stages=((21, 18), (27, 15)), planets=3)
 MAIN_GEAR = math.prod(1.0 + GEARS.ring / sun for sun, _planet in GEARS.stages)
 SWASH = Swash(r=0.034, y=0.253, half=0.010, ball=0.042, star=(0.0265, 0.014))
 SERVO, SERVOS = Servo(up=0.040, wide=0.020, deep=0.038), Star(back=0.0145, foot=0.165, horn=0.0555, bearings=(0.0, 120.0, 240.0))
-#: The tail's belt, a size the class's own is sold in (HTD, 3 mm), its slack strand held taut by a sprung roller - slack at 2.1 N m on the tail,
-#: where a show asks 1.4: at 150 N a tenth of its pull was left there, and it skips from that -, and the pulley on the mast, as round as its teeth make it; how many turns the tail rotor makes one of the head's.
+#: The tail's belt, a size the class's own is sold in (HTD, 3 mm), its slack strand held taut by a sprung roller - slack at 2.1 N m on the tail, where a show asks 1.4.
 BELT = Belt(pitch=0.003, teeth=687, wide=0.009, pulleys=(66, 11), taut=200.0)
 PULLEY, TAIL_BELT = Round(r=BELT.pitch * BELT.pulleys[0] / math.tau, foot=0.1450, top=0.1558), BELT.pulleys[0] / BELT.pulleys[1]
 #: The boom, its two clamps' z from and to, half their height; its end stands where the belt's length has the tail.
@@ -268,25 +264,20 @@ SCREWS = {'gear': ((-0.026, 0.116), (0.026, 0.116), (-0.026, 0.135), (0.026, 0.1
           'rail': ((0.044, 0.065), (0.070, 0.065), (0.128, 0.065)),
           'skid': ((-0.083, 0.030), (-0.083, 0.043), (0.110, 0.030), (0.110, 0.043)),
           'servo': ((0.0375, 0.1607), (0.022, 0.1607))}
-#: Two packs in series side by side, fifteen cells, the one of eight to the right, on a deck over the sides' rails, that stands on two walls screwed to those; the
-#: electronics hang under it, between the walls. The packs' bays are open behind, for a longer pack.
+#: Two packs in series side by side, fifteen cells, the one of eight to the right, on a deck over the sides' rails.
 PACK, TRAY = Pack(half=0.024, up=(0.059, 0.052), long=0.155, aft=0.0575), Tray(foot=0.109, thick=0.0030, aft=0.056)
 SKIDS = Skids(out=0.093, r=0.006, aft=-0.155, ahead=0.145, nose=(0.020, 0.176))
 BOWS = Bows(at=(0.110, -0.083), top=(0.0435, 0.037))
-#: Where the two axes of its stereo camera's gimbal cross, ahead of the packs, the middle of the round dome it looks out of too (`tools.render.domed`): its glass is alike before
-#: the lenses wherever they look. Where the canopy ends round it: square, at that dome's rim.
+#: Where its gimbal's two axes cross, the middle of its round dome too; where the canopy ends round it.
 EYES, FACE = Point(x=0.0, y=0.0875, z=0.2600), 0.2541
-#: The canopy, nose to back: flat from one of these to the next, an insect's: a head as broad as the two packs, its foremost section the least there is round its dome's rim, the back. The shell,and
-#: as thick as that is at its edges and in the bubble's frame, where it is taken hold of and borne.
+#: The canopy, nose to back, flat from one of these to the next; its shell's thickness and its edges'.
 CANOPY = tuple(Section(*row) for row in (
     (FACE, 0.0295, 0.1455, 0.0606, 0.0340, 0.0340), (0.2085, 0.0300, 0.1765, 0.0615, 0.0120, 0.0260),
     (0.1050, 0.0320, 0.2030, 0.0635, 0.0200, 0.0260), (0.0435, 0.0540, 0.2240, 0.0660, 0.0340, 0.0300), (-0.0500, 0.0770, 0.2285, 0.0620, 0.0330, 0.0300),
     (-0.1060, 0.0910, 0.2150, 0.0530, 0.0300, 0.0300), (-0.1930, 0.1301, 0.1789, 0.0244, 0.0143, 0.0143)))
 SHELL, EDGE = 0.0020, 0.0030
-#: Where the canopy parts, straight across, z: the bubble ahead of it is one print stood on that rim, the hood behind one stood on its tail, as tall as the
-#: printer has room for either.
+#: Where the canopy parts, straight across, z.
 PART = 0.0435
-#: The canopy stands neither under its belly's line (z, y) nor about the mast over the collar. As it is printed neither edge hangs over more than 45 degrees:
-#: both close ahead to a point.
+#: The canopy stands neither under its belly's line (z, y) nor about the mast over the collar. As it is printed neither edge hangs over more than 45 degrees: both close ahead to a point.
 BELLY = ((0.215, 0.060), (0.145, 0.060), (0.110, 0.070), (0.0435, 0.098), (-0.030, 0.119), (-0.110, 0.134), (-0.190, 0.148), (-0.240, 0.1485))
 COLLAR, ARCH = Collar(r=0.072, foot=0.1900, rim=0.0610, slope=0.88, blunt=0.003), Arch(point=0.2075, foot=0.0310, slope=0.95)

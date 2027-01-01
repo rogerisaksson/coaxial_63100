@@ -20,8 +20,7 @@ FROM_M, TO_M, HOME_M = 10.0, -11.0, 6.0
 #: The tic-toc's first swing goes 35 degrees past its others: begun OVER_M over the height it scrapes at, it is down to that in
 #: DOWN_S.
 OVER_M, DOWN_S = 0.25, 1.0
-#: As it rocks, its pull goes from side to side across its way: its miss of its line is taken back at BACK_K, 1/s, and no faster than BACK_M_S. Taken back as
-#: read, the beat with it, at 1.5 a second and more, the 700 went 1.5 m aside with a tip too deep in the runway, 9 runs of 9.
+#: As it rocks, its pull goes from side to side across its way.
 BACK_K, BACK_M_S = 1.0, 0.4
 #: The weave: its half width across the line, m, its beat, rad/s, its speed along the runway, m/s, and the seconds it comes to
 #: them in from the tic-toc's the other way, its nose brought round: asked at once, the pull that took put the tail's fin in the runway. The helicopter's
@@ -52,15 +51,14 @@ def going(route, way, across):
 
 
 def eased_back(route, across, hz):
-    """How fast a helicopter that rocks `hz` times a second over its nose is asked across its line, m/s, to come back onto it from `across`, m: read over a beat."""
+    """How fast it is asked across its line, m/s, to come back from `across`, m, at a rock of `hz`."""
     dt = route['seen']['dt']
     route['aside'] = aside = route.get('aside', across) + min(1.0, dt * hz) * (across - route.get('aside', across))
     return max(-BACK_M_S, min(BACK_M_S, -BACK_K * aside))
 
 
 def toc(route, now):
-    """The tic-toc's row (`aerobatics.fly`'s giver): rocked over its nose, that ahead, walked down the runway;
-    `there` past TO_M, its beat whole."""
+    """The tic-toc's row (`aerobatics.fly`'s giver)."""
     row, beats = STUNTS['runway_toc'], (now - route['at']) * TICTOC_HZ
     along, across = told_along(route)
     whole = abs(beats - round(beats)) <= 0.5 * route['seen']['dt'] * TICTOC_HZ
@@ -83,8 +81,7 @@ def weave(route, now):
         route, came + (_UP * ALONG_M_S - came) * on, wide * BEAT_RAD_S * libm.cos(beat) + on * ACROSS_K * (side - across)))
 
 
-#: The runs as a card's rows, from where the sweep ends (`sweep.Swept`'s `then`): down to the runway with the nose along it,
-#: the tic-toc, the weave, and home over the middle from where that is left.
+#: The runs as a card's rows, from where the sweep ends (`sweep.Swept`'s `then`): down to the runway with the nose along it, the tic-toc, the weave, and home over the middle from where that is left.
 RUNS = (('nose in', dict(STUNTS['hover'], **dict(zip('xz', airfield.placed(FROM_M, 0.0))), height=0.6, face=_DOWN_IT, facing=1.0),
          0.6, 0.6, 'held'),
         ('tic-toc run', toc, 0.0, 0.0, 'there'), ('blade scrape', weave, 0.0, 0.0, 'there'),

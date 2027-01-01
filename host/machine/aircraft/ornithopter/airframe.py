@@ -59,7 +59,7 @@ GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
 PULL_MAX, YAW_ACC = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG, solved.yaw_acc(AERO, DYNAMICS)
 F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['ornithopter'])
 PITCH_PER_RAD = BLADE_PITCH / math.tau
-#: The wings are run up softly while the skids bear the craft, rad/s^2 of their motors: from a stand to their governor in RUNS_UP_S. Asked it at once they were there in 0.2 s.
+#: The wings are run up softly while the skids bear the craft, rad/s^2 of their motors.
 RUNS_UP_S = 1.8
 RUNS_UP_RAD_S2 = GOV_RAD_S / RUNS_UP_S
 TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO

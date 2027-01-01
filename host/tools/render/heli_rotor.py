@@ -3,9 +3,6 @@
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}
     rod(bearing)             # a servo's rod: (its foot on the horn, its head under the swashplate's ball), mm, laid ahead of the mast
     hub_bored()              # the hole of the bolt that holds the head on the mast
-
-The swashplate's standing ring is held by the three servos' rods; its star turns in it with the mast and stands a ball under each blade's
-arm, so that a blade's link runs steep. A blade is a loft of symmetric sections.
 """
 import math
 
@@ -18,19 +15,15 @@ from tools.render.heli_crowns import AHEAD, BACK, starred
 BLADE_KG, SLEEVES_KG = float(mechatronics.crafts()['heli700']['blade_kg']), 0.0032
 #: A servo's horn's thickness; how much of it is taken off about its ball, on the inner side, that goes by the frame's web, mm.
 HORN_DEEP, HORN_THIN = 3.5, 1.2
-#: The swashplate's standing ring's bore, a bearing's seat; its star's hub in that, and how far the hub goes down in the ring; how far within the ring's
-#: faces the bearing lies; the ring's bosses about its balls' pins; the star's arms' radius, mm.
+#: The swashplate's standing ring's bore, a bearing's seat; its star's hub in that and how far down it goes; how far within its faces the bearing lies; its bosses; the star's arms' radius, mm.
 RING_BORE, STAR_HUB, STAR_DOWN, BEARING_IN, RING_BOSS, STAR_ARM = 18.5, 15.0, 8.0, 1.5, 4.0, hs.mm(linkage.STAR_ARM)
 #: The ball the star tilts on, that slides on the mast: its radius, half its height, its play, its room on the mast, mm.
 TILTS, TILTS_HALF, TILTS_PLAY, MAST_ROOM = 12.0, 7.5, 0.1, 0.05
-#: The head's hub: half its breadth, height and length, its corners' round; the neck under it the mast's end is held in: its radius, how far down under the
-#: spindle it goes, and how far under that the bolt across both is, mm.
+#: The head's hub; the neck under it the mast's end is held in.
 HUB, HUB_ROUND, NECK_R, NECK_DOWN, BOLT_DOWN = form.Point(x=19.0, y=12.0, z=12.5), 5.0, 13.0, 26.0, 19.0
 #: The spindle's half length and radius: a blade bends it by 100 N m, 590 MPa. The hard sleeves it sits in at either end of the hub: from and to, their radius.
 SPINDLE, SPINDLE_R, SLEEVE, SLEEVE_R = 46.0, 6.0, (11.0, 19.0), 9.0
-#: A grip on the spindle: from and to where it is round, its radius, its bore, how deep that is; from where it is square, half its square, how far that goes past
-#: the blade's bolt; its bearings in that bore, from and to: two about the spindle, one that holds the blade's pull against a washer; that one's radius and
-#: thickness, its screw's size and length; the blade's slot: from and to off the bolt, half its height; the bolt's radius, mm.
+#: A grip on the spindle: where it is round, its radius, its bore and its depth; where it is square, half its square, how far past the blade's bolt; its bearings in that bore, mm.
 GRIP, GRIP_R, GRIP_BORE, BORED, SQUARE, SQUARE_HALF, PAST = (20.0, 56.0), 12.5, 9.0, 54.0, 50.0, 11.0, 8.0
 BEARINGS, WASHER_R, WASHER, END_SCREW, END_LONG = ((21.0, 25.0), (30.0, 34.0), (40.5, 45.5)), 8.5, 1.5, 5, 25.0
 SLOT, SLOT_HALF, BOLT = (-14.0, 9.0), 6.05, 2.5
@@ -134,7 +127,7 @@ def _ringed(side, near, far, r=SLEEVE_R):
 
 
 def _borne(side):
-    """A grip's bearings on the spindle, the washer that holds the blade's pull and its screw in the spindle's end."""
+    """A grip's bearings on the spindle."""
     y, out = hs.mm(form.DISC), [_ringed(side, near, far, GRIP_BORE) for near, far in BEARINGS]
     washer = hs.bar((side * SPINDLE, y, 0.0), (side * (SPINDLE + WASHER), y, 0.0), WASHER_R).cut(hs.bar((0.0, y, 0.0), (side * hs.ALL, y, 0.0), fasteners.PASSED[END_SCREW]))
     return hs.joined([*out, washer, fasteners.capped((side * (SPINDLE + WASHER), y, 0.0), (-side, 0.0, 0.0), END_SCREW, END_LONG)])
@@ -189,7 +182,8 @@ def _link(side):
 
 
 def foil(chord, thick):
-    """A symmetric NACA section [(ahead, up)] mm, `thick` of its chord, its trailing edge a tenth of that blunt: known(NACA's four digits)."""
+    """A symmetric NACA section [(ahead, up)] mm, `thick` of its chord.
+    known(NACA's four digits)"""
     def half(u):
         return 5.0 * thick * chord * (0.2969 * math.sqrt(u) - 0.1260 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1015 * u ** 4)
     us = [0.5 * (1.0 - math.cos(math.pi * k / STEPS)) for k in range(STEPS + 1)]

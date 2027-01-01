@@ -3,24 +3,16 @@
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}
     body(ears)               # a servo as it is bought, laid ahead of the mast: its case with its ribbed middle, its ears, its spline
     starred(solid, bearing)  # a part laid ahead of the mast turned to its place in the star
-
-The lower crown is a floor between the sides with a bay for each servo, walls half way up it; the upper one is the block of the mast's upper bearing,
-grown out over each. A servo is held by its four ears, two screws into each crown, so the three tie the two together about the mast. Both print as they
-stand, flat side down, and ask for no support.
 """
 from machine.aircraft.heli_form import form, linkage
 from tools.render import ball_links, cad_shapes as hs, fasteners, heli_screws
 
 #: What a maker says a servo weighs, kg.
 SERVO_KG = 0.0732
-#: A servo's ears: how far off its back they are, their thickness, how far over its case each way; their holes either side of its middle, how far over it
-#: they stand, their radius; how its case is parted off its back: the ribbed middle from and to, a rib's pitch, breadth and depth; the top's step round
-#: the shaft: its height, half its length, mm.
+#: A servo's ears: how far off its back, their thickness, how far over its case; their holes' places and radius; where its case is parted off its back, mm.
 EARS, EAR, EAR_UP, HOLES, HOLE_UP, HOLE_R = 27.0, 2.5, 7.0, 5.0, 4.5, 2.1
 MIDDLE, RIB, RIB_WIDE, RIB_DEEP, STEP, STEP_LONG = (8.0, 26.0), 3.0, 1.4, 1.0, 2.5, 11.0
-#: A bay: its wall, its room round a case, how high its walls go, a share of the servo; the crowns' bore about the mast; the lower one's floor's foot, how
-#: far about the mast that is whole; how much its bays' lower corners are cut, that stand in the sides' windows'; the upper one's top over a bay; the
-#: notches in the lower one for the leads of the servos behind: in from the side, and ahead, mm.
+#: A bay: its wall, its room round a case, its walls' height, a share of the servo; the crowns' bore about the mast; the lower one's foot; its lower corners' cut, mm.
 WALL, ROOM, HALF_UP, BORE, FLOOR, ROUND, CORNER, LID = 2.5, 0.15, 0.45, 9.5, 156.5, 24.0, 4.0, 213.0
 NOTCH = 6.0, 3.0
 #: The mast's upper bearings, two of 15 x 28 x 7 in one seat: their radius, how far within their block's faces they lie, mm.
@@ -66,7 +58,7 @@ def body(ribbed):
 
 
 def _bay(bearing, ups, r1, half, r0=0.0, *, cut=0.0):
-    """A bay's block ahead of the mast, turned to its `bearing`; its two lower edges out along it `cut` aslant."""
+    """A bay's block ahead of the mast, turned to its `bearing`."""
     out = hs.block((-half, half), ups, (r0, r1))
     return starred(out.edges('|Z').edges('<Y').chamfer(cut) if cut > 0.0 else out, bearing)
 
@@ -81,7 +73,7 @@ def _seats(out, y):
 
 
 def _lower():
-    """The lower crown: its floor from side to side ahead, round the mast and out under each servo, two walls up beside that."""
+    """The lower crown."""
     half, foot, top, back, _face = _stands()
     side, rim = hs.mm(form.SIDE.inside), back + EARS
     out = hs.block((-side, side), (FLOOR, foot), (back, rim)).union(hs.disc(ROUND, FLOOR, foot))

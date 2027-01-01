@@ -3,9 +3,6 @@
     solid = cabled.cable([(0, 0, 0), (0, 0, 40), (20, 0, 60)], 2.0)      # a cable of that radius through those points
     a, b = cabled.twisted(points, 0.75)                                  # the two wires of a pair along them
     crests, valleys = cabled.hose((0, 0, -90), (0, 0, 90), 7.0)          # a hose lying straight from one point to another
-
-A pair is twisted so that what one wire picks up the other does too; a hose is the robot's (`tees`): a crest and a valley turn
-about, a pitch each.
 """
 import contextlib
 import math
@@ -16,8 +13,7 @@ from tools.render import cad, tees
 
 #: How far a pair goes for a turn of its two wires about one another, mm; the drawing's millimetres a metre.
 LAY, MM = 11.0, 1e3
-#: Half a cross's length along its hose, a fitting's length and how far it stands out of the pipe, how far an outlet's pipe goes past its last leaving,
-#: from where to where off the trunk a leaving's collar is and how far it stands out; a stem's collar, from where to where under its top, how far out.
+#: A cross's half length along its hose; a fitting's length and how far it stands out; how far an outlet's pipe goes past its last leaving; a leaving's collar; a stem's.
 ARM, FITTING, LEAVE, COLLAR, NECK = 13.0, (6.0, 1.2), 12.0, (3.0, 4.5, 0.7), (4.0, 2.0, 1.6)
 #: A pipe's wall where a lead goes in at its mouth, and how deep it is drawn hollow there; a sleeve's play on its hose.
 MOUTH, PLAY = (0.8, 6.0), 0.05
@@ -30,9 +26,8 @@ SOUND = 0.02
 
 
 def cable(points, r):
-    """A cable of radius `r` swept along a spline through `points` (x, y, z): of the kernel's two ways to carry its section along - without a turn of its own, or
-    turned as the line bends - the one that gives a solid as large as its length asks; the first folds on some lines that bend all ways, the second on some
-    that bend over. known(form: a cylinder's volume)."""
+    """A cable of radius `r` swept along a spline through `points` (x, y, z).
+    known(form: a cylinder's volume)"""
     import cadquery as cq
     path = [cq.Vector(*p) for p in points]
     edge: Any = cq.Edge.makeSpline(path)
@@ -47,8 +42,8 @@ def cable(points, r):
 
 
 def twisted(points, r):
-    """The two wires, `r` each, of a pair twisted along a spline through `points`: each a circle swept along its own helix round that
-    line, a turn every LAY, touching all the way. known(shape: ten sections a turn, a hair between the wires)."""
+    """The two wires, `r` each, of a pair twisted along a spline through `points`.
+    known(shape: ten sections a turn, a hair between the wires)"""
     import cadquery as cq
     import numpy as np
     line: Any = cq.Edge.makeSpline([cq.Vector(*p) for p in points])
@@ -76,8 +71,7 @@ def pipe(a, b, r):
 
 
 def hose(a, b, r):
-    """(its crests, its valleys) of a corrugated hose of radius `r` lying straight from `a` to `b`: the robot's, a crest and a valley turn
-    about, a pitch each (`tees.hose`), hollow for its leads."""
+    """(its crests, its valleys) of a corrugated hose of radius `r` lying straight from `a` to `b`."""
     import cadquery as cq
     a, b = cq.Vector(*a), cq.Vector(*b)
     pitch, long = MM * tees.PITCH * r / (MM * tees.HOSE_R), (b - a).Length
@@ -90,8 +84,8 @@ def hose(a, b, r):
 
 
 def _fitted(at, r, low, high, ends):
-    """A black pipe along z at `at` (x, y) from `low` to `high`, a fitting on each end the hose goes on from and a plug where it ends.
-    known(shape: the fittings' chamfers)."""
+    """A black pipe along z at `at` (x, y) from `low` to `high`.
+    known(shape: the fittings' chamfers)"""
     import cadquery as cq
     (x, y), (long, proud) = at, FITTING
     body = cq.Workplane('XY', origin=(x, y, low)).circle(r + 0.6).extrude(high - low)
@@ -102,8 +96,7 @@ def _fitted(at, r, low, high, ends):
 
 
 def outlet(at, r, leaves, ends):
-    """A trunk's pipe at a board, the trunk along z at `at` (x, y), `r` wide: straight through, and out of it to the left a pipe for each of `leaves` (z, its
-    radius): plus's, minus's, the bus's lines'. `ends`: whether the hose goes on ahead and aft."""
+    """A trunk's pipe at a board, the trunk along z at `at` (x, y), `r` wide."""
     (x, y), zs, (near, far, out), (wall, deep) = at, [z for z, _wide in leaves], COLLAR, MOUTH
     body = _fitted(at, r, min(zs) - LEAVE, max(zs) + LEAVE, ends)
     for z, wide in leaves:
@@ -114,7 +107,7 @@ def outlet(at, r, leaves, ends):
 
 
 def cross(at, r, stem, z, top):
-    """A T-cross on a trunk along z at `at` (x, y), `r` wide: at `z`, its stem, `stem` wide, up to `top`, a collar round it."""
+    """A T-cross on a trunk along z at `at` (x, y), `r` wide."""
     (x, y), (low, high, out), (wall, deep) = at, NECK, MOUTH
     body = _fitted(at, r, z - ARM, z + ARM, (True, True)).union(pipe((x, y, z), (x, top, z), stem)).union(pipe((x, top - low, z), (x, top - high, z), stem + out))
     return body.cut(pipe((x, top - deep, z), (x, top + 1.0, z), stem - wall))
@@ -126,8 +119,7 @@ def sleeve(a, b, r):
 
 
 def clip(x, y, z, r, way, stand):
-    """A clip round a hose along z at (`x`, `y`, `z`): the robot's ring, a quarter of it open away from the wall, its stem to the wall that lies `stand` off
-    `way`, a unit (x, y); where the ring itself meets the wall it is flat there."""
+    """A clip round a hose along z at (`x`, `y`, `z`)."""
     import cadquery as cq
     air, wall, wide, stem = (MM * v for v in tees.CLIP)
     out, (u, v) = r + air + wall, way

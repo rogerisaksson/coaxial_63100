@@ -9,7 +9,7 @@ SUNK_M = 0.03
 
 
 def test_each_craft_moves_clear_of_itself_and_stands_on_its_feet(report):
-    """Blades, wings and surfaces through their whole ways, the frame's lowest its feet, a quad's arms under its rotors at their most (`tools.render.crafts_drawn`)."""
+    """Blades, wings and surfaces through their whole ways, the frame's lowest its feet."""
     from tools.render import crafts_drawn
     for name in crafts_drawn.CRAFTS:
         wrong = crafts_drawn.faults(name)

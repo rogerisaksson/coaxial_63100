@@ -104,8 +104,7 @@ def _planes(left_R, right_R, line):
 
 
 def _turned(rays, m, xp):
-    """The planes' `rays` (H, W, 3) @ `m` (3, 3) on array module `xp`, by `blas.mm`'s own sum, from nought and each term in turn: in C as one long row of them - a stack went to
-    its numpy twin, 29 ms an eye -, on the card an array at a time."""
+    """The planes' `rays` (H, W, 3) @ `m` (3, 3) on array module `xp`, by `blas.mm`'s own sum."""
     if xp is numpy_once():
         return blas.mm(rays.reshape(-1, 3), m).reshape(rays.shape)
     out = xp.zeros(rays.shape)

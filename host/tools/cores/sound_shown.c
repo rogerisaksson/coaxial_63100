@@ -1,24 +1,21 @@
-/** sound_shown.c - what a page shows when, off its frames: between two the way from one to the next, past the last on at the page's pace. */
+/** sound_shown.c - what a page shows when, off its frames. */
 #include "sound_score.h"
 
 #include <math.h>
 #include <string.h>
 
-/* A page that has shown nothing for this long stands still, s; so does one whose flight's time went slower than the least pace over this
-   long, s; the pace is read over a run of frames so long, s; its bounds. */
+/* A page that has shown nothing for this long stands still, s. */
 #define SD_STILL_S 0.6
 #define SD_STOOD_S 0.4
 #define SD_RUN_S   0.45
 #define SD_CRAWLS  0.2
 #define SD_RACES   1.5
-/* How much later than its picture the craft is heard (SD_BEHIND_S), more by a share of how long a frame stands: midway between what goes
-   unnoticed at thirty frames a second, what a terminal takes to draw one in it; at six a frame is seen half its time after its own. */
+/* How much later than its picture the craft is heard (SD_BEHIND_S), more by a share of how long a frame stands; at six a frame is seen half its time after its own. */
 #define SD_STANDING 0.2
 /* An ear so fast between two pictures has been cut, m/s. */
 #define SD_CUT_M_S 40.0
 
-/** The run a pace is read over, begun anew where the page showed nothing for a while or another scene, else let go of what is past it but
-    for the last. */
+/** The run a pace is read over, begun anew where the page showed nothing or another scene. */
 static void sd_run(sd_shown_t *s, double seen, double scene)
 {
   const double gone = (s->runs > 0U) ? (seen - s->run[s->runs - 1U][0]) : 0.0;
@@ -83,7 +80,7 @@ void sd_showed(sd_shown_t *s, const double *frame)
   s->runs++;
 }
 
-/** What is seen at `wall` on the way from the frame `a` to the one after it, `b`, or on past that at the page's `pace`. */
+/** What is seen at `wall` on the way from the frame `a` to the one after it, `b`. */
 static void sd_between(const double *a, const double *b, double wall, double pace, sd_view_t *view)
 {
   const double over = b[SD_S_SEEN] - a[SD_S_SEEN];
@@ -117,7 +114,7 @@ static uint32_t sd_of_scene(const sd_shown_t *s, double scene, uint32_t *of)
   return n;
 }
 
-/** What is to be seen at `wall` as `now` tells, into `view`; false where the page stands still or has shown nothing. */
+/** What is to be seen at `wall` as `now` tells, into `view`. */
 bool sd_seen(const sd_shown_t *s, double wall, double now, sd_view_t *view)
 {
   uint32_t due = 0U;

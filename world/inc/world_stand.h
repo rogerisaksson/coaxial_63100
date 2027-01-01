@@ -110,8 +110,7 @@ void world_stand_wep(int i, uint32_t ms);
 /** The grant of emergency power still to run, ms of the pair's clock; 0, none. */
 uint32_t world_stand_wep_left(int i);
 
-/** What a board tells its drive's junction observer of its heat each poll: into `ntc_c` the NTC as last read, C, NAN where
-    none is, into `leg_k_per_w` a leg's switches' way out, K/W, none's 0. */
+/** What a board tells its drive's junction observer of its heat each poll. */
 void world_stand_drive(int i, float *ntc_c, float *leg_k_per_w);
 
 /** The host's word on the airspeed, m/s, held `hold_ms`; the truth's own air, m/s. */

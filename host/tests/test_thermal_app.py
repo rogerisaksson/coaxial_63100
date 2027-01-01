@@ -129,7 +129,7 @@ def test_each_application_sheds_as_its_reasons_say(report, lib):
 
 
 def _shunts_let():
-    """Each leg's two shunts into their patch, K/W: down the still air's edge, and up their blocks (`board_parts.blocks`) into the plate, the six's own (`inverters.toml`) shared by area."""
+    """Each leg's two shunts into their patch, K/W: down the still air's edge."""
     from machine.body import heat
     from tools.render import board_parts, board_sink
     pads = [across * along for _x, _z, across, along, high in board_parts.blocks(1e3 * board_sink.CLEAR_M) if high == board_parts.SHUNT[2]]
@@ -185,8 +185,6 @@ def test_the_heat_dry_loss_scales_with_bus_voltage(report, _lib):
 
 
 def test_a_joints_switches_shed_as_its_board_has_it(report, _lib):
-    """The robot's drives' heat (`machine.body.heat`) has a joint's switches' way out as the board's own observer has a leg's
-    there: the vias under them and the heatsink's block over them. In still air's a joint's switches bound all it held."""
     from machine.body import drives, heat, mechatronics
     leg = thermal_app.applied(thermal.CFG, 'joint')['edges'][0]
     report.check("a joint's switches' way out is its board's own", abs(heat.LEGS * heat.INTO_K_W / leg - 1.0) < 0.02,

@@ -42,10 +42,10 @@ INTO_M, INTO = 1.0, 0.85
 
 class By(NamedTuple):
 
-    """What a course is laid by: its craft (`quad_figures.Craft`); what that is asked on the lap and on the ways at its ends
-    (`leasttime_bounds.Limits`); the room its tips have in a gate's frame and past what stands, m; how much lower than the gates'
-    own the line's heights are, m; what is left of a gate's opening at the least beside a craft gone through it aslant, m, or None
-    where that is not held: the quad's reach is half a gate's."""
+    """What a course is laid by: its craft (`quad_figures.Craft`); what that is asked on the lap and on the ways at its
+    ends (`leasttime_bounds.Limits`); the room its tips have in a gate's frame and past what stands, m; how much lower
+    than the gates' own the line's heights are, m; what is left of a gate's opening at the least beside a craft gone
+    through it aslant, m, or None where that is not held: the quad's reach is half a gate's."""
 
     craft: Any
     limits: Any
@@ -58,8 +58,8 @@ class By(NamedTuple):
 
 class Kept(NamedTuple):
 
-    """A way of a lap like it to begin from: its line's pieces' seconds and spans in their order, its places a node; the seconds
-    of the lap it went in place of. The way keeps its own nodes: read on half as many it held, and no more on the lap's own again."""
+    """A way of a lap like it to begin from: its line's pieces' seconds and spans in their order, its places a node. The
+    way keeps its own nodes: read on half as many it held, and no more on the lap's own again."""
 
     seconds: tuple
     spans: tuple
@@ -68,8 +68,7 @@ class Kept(NamedTuple):
 
 
 def again(line, kept):
-    """The `kept` way's places read at the nodes of `line`, piece by piece as far on, bent over its whole length to where and how
-    fast the lap goes that it meets: begun with a metre's jump there, its pull turned over at a node, and no more seconds mended it."""
+    """The `kept` way's places read at the nodes of `line`, bent to where the lap it meets goes."""
     def on(spans):
         """How far on each node of pieces of so many `spans` is, a piece one."""
         return np.concatenate([[0.0], *(k + np.arange(1, n + 1) / n for k, n in enumerate(spans))])
@@ -89,8 +88,7 @@ def own():
 
 
 def window(k, near, by):
-    """Gate `k` as a window its room inside its frame, near node `near`: one on the floor has none under it, one as narrow as
-    the craft's reach is gone through LEAST_M off its middle at the most."""
+    """Gate `k` as a window its room inside its frame, near node `near`."""
     x, y, z, heading, size = grounds.GATES[k]
     half, turned = max(LEAST_M, size / 2.0 - by.craft.reach - by.gate), math.radians(heading)
     under = half if y > size / 2.0 else max(LEAST_M, min(half, y - GATE_LOW_M))
@@ -100,8 +98,7 @@ def window(k, near, by):
 
 
 def posts(by):
-    """The posts of the gate the pad stands in, more rods for `quad_figures.standing`: no way at a lap's ends goes through that as a
-    window, and one gone aside too soon struck it; none where a course is not held to what a craft sweeps (`By.aslant`)."""
+    """The posts of the gate the pad stands in, more rods for `quad_figures.standing`."""
     x, _y, z, heading, size = grounds.GATES[0]
     turned, half = math.radians(heading), size / 2.0
     return [] if by.aslant is None else [(x + s * half * math.cos(turned), z - s * half * math.sin(turned), by.craft.reach + by.aslant, size)
@@ -126,7 +123,7 @@ def lapped(seconds):
 
 
 def lap_on(seconds, near, nodes=LAP_NODES, by=None):
-    """The lap's line at `seconds` on so many `nodes`, its gates crossed near the ones `near`, laid `by` the quad unless told."""
+    """The lap's line at `seconds` on so many `nodes`."""
     by = by or own()
     return lt.Line(by.limits, [bd.Piece(nodes, seconds)], [window(k, q, by) for k, q in enumerate(near)], None, LAP_LOW_M,
                    standing(grounds, craft=by.craft, room=by.room), tips(nodes, craft=by.craft))
@@ -138,9 +135,7 @@ def _way(lap, points, k, sign):
 
 
 def way_at(lap, points, between, *, seconds, near, off, by=None, nodes=END_NODES):
-    """The line of `seconds` and JOINED spans of the lap's own `between` two of the lap's nodes that leaves it or joins it:
-    `off` the pad into it, or out of it onto the stand, through the opening of the gate that is in, on so many `nodes`; its gates
-    crossed near the ones `near` gives of how far past the first they are."""
+    """The line that joins or leaves the lap `between` two of its nodes, in `seconds` of its own."""
     by, (a, b) = by or own(), between
     passed = [(k, (w.near - a) % lap.n) for k, w in enumerate(lap.windows) if k]
     crossed = [window(k, near(past), by) for k, past in passed if 0 < past < b - a]
@@ -157,8 +152,7 @@ def way_at(lap, points, between, *, seconds, near, off, by=None, nodes=END_NODES
 
 
 def off_near(step, join_s, nodes=END_NODES):
-    """Near which of its `nodes` the pad's way joining the lap `join_s` s on crosses a gate, by how many lap's nodes, `step` s each,
-    past its first the gate is."""
+    """Near which of its `nodes` the pad's way joining the lap `join_s` s on crosses a gate."""
     return lambda past: round(nodes * (OFF_GATES + (1.0 - OFF_GATES) * past * step / join_s))
 
 
@@ -168,8 +162,7 @@ def out_near(step, seconds, nodes=END_NODES):
 
 
 def off_the_pad(lap, points, by=None, kept=None):
-    """[(a line from the pad into the lap that holds, its points, the lap's node it joins at)]; begun from a `Kept` one alone where
-    told."""
+    """[(a line from the pad into the lap that holds, its points, the lap's node it joins at)]."""
     step, first, pad = lap.line_seconds() / lap.n, lap.windows[0].near, np.array([0.0, PAD_UP_M, 0.0])
     tries, joins = [], []
     for join_s in JOIN_S if kept is None else ():
@@ -189,8 +182,7 @@ def off_the_pad(lap, points, by=None, kept=None):
 
 
 def onto_the_stand(lap, points, by=None, kept=None):
-    """[(a line out of the lap to a stand over the pad that holds, its points, the lap's node it leaves at)]; begun from a `Kept`
-    one alone where told."""
+    """[(a line out of the lap to a stand over the pad, its points, the lap's node it leaves at)]."""
     step, first, stand = lap.line_seconds() / lap.n, lap.windows[0].near, np.array(STAND)
     tries, leaves = [], []
     for leave_s in LEAVE_S if kept is None else ():

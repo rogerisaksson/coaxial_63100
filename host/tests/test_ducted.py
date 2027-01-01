@@ -30,8 +30,7 @@ def _run(kinds, **told):
 
 
 def test_a_square_ducts_air_runs_as_it_is_known_to(report):
-    """Settled, its middle runs 2.096 times its mean; as much goes out as came in, but for what the air thins on its way; fins along half its length hold it back,
-    fins with no drag do not."""
+    """Settled, its middle runs 2.096 times its mean."""
     from tools.render import ducted_wgsl as card
     free = _run(_duct())
     if free is None:
@@ -59,7 +58,7 @@ def _box(low, high):
 
 
 def test_what_is_solid_is_told_by_its_faces(report):
-    """The cells whose middles lie in a box, and not those in a box within it whose faces look the other way; the same laid out a few triangles at a time."""
+    """The cells whose middles lie in a box."""
     import numpy as np
     from tools.render import ducted
     lo, shape, h = np.zeros(3), (30, 24, 40), 0.5
@@ -103,7 +102,7 @@ def _refused(run):
 
 
 def test_a_broken_mesh_is_refused_before_a_cell_is_laid(report):
-    """A mesh open to the grid's columns, a corner that is no number, a grid out of all proportion: refused by name, the last with no memory asked for."""
+    """A mesh open to the grid's columns, a corner that is no number, a grid out of all proportion."""
     import numpy as np
     from tools.render import ducted
     lo, shape, h = np.zeros(3), (20, 20, 20), 1.0
@@ -119,7 +118,6 @@ def test_a_broken_mesh_is_refused_before_a_cell_is_laid(report):
 
 
 def test_the_fins_drag_is_two_plates(report):
-    """What a step takes between plates 2 mm apart at 10 m/s, off what is known of settled air between two plates: twelve times its thickness by the gap squared."""
     from tools.render import ducted
     got = ducted.finned(2e-3, 1.0, 10.0, 1e-3)
     asked = 12.0 * 1.5e-5 / 2e-3 ** 2 * ducted.SPEED * 1e-3 / 10.0

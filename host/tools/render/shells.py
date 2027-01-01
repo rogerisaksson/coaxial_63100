@@ -7,11 +7,6 @@
     moved = frame.freely({node: six})                         # its nodes' moves under loads with nothing holding it
     hz, shapes = frame.modes(6)                               # its first bending and twisting modes, free
     mpa = frame.stress(moved)                                 # each triangle's von Mises stress on its worse face
-
-A plate's triangle is Batoz's discrete Kirchhoff one - no shear, its slopes held along its sides, right for a thin plate where a
-solid's brick locks -, its plane's a constant strain's, its turn about its own normal held by a small share of its stiffness.
-A frame in the air is held by nothing: its loads are put against its own mass's being hurried on (inertia relief), so what
-is left bends and twists it alone.
 """
 from typing import Any
 
@@ -40,8 +35,8 @@ def _side(p, a, b):
 
 
 def bent(p, stiff):
-    """(k (n, 9, 9), B at the middles (n, 3, 9)): Batoz's triangles `p` (n, 3, 2) of the bending stiffness `stiff` (3, 3), their
-    ways a corner its lift, its slope across y and its slope along x turned over. known(form: Batoz's shape functions)."""
+    """(k (n, 9, 9), B (n, 3, 9)): Batoz's triangles `p` of the bending stiffness `stiff`.
+    known(form: Batoz's shape functions)"""
     (x23, y23, l23), (x31, y31, l31), (x12, y12, l12) = _side(p, 1, 2), _side(p, 2, 0), _side(p, 0, 1)
     twice = x31 * y12 - x12 * y31
     (p4, p5, p6), (t4, t5, t6) = ([-6.0 * x / h for x, h in ((a, l23), (b, l31), (c, l12))] for a, b, c in ((x23, x31, x12), (y23, y31, y12)))
@@ -77,7 +72,7 @@ def drawn(p, stiff):
 
 
 def _axes(points, triangles):
-    """Each triangle's own axes, a row each (n, 3, 3), its last its normal, and its corners in them (n, 3, 2)."""
+    """Each triangle's own axes, a row each (n, 3, 3), its last its normal."""
     a, b, c = (points[triangles[:, k]] for k in range(3))
     x = b - a
     x = x / np.linalg.norm(x, axis=1)[:, None]
@@ -173,8 +168,7 @@ class Frame:
         return coo_matrix((values, (rows, cols)), shape=(n, n)).tocsc(), np.repeat(self.mass, 3, 1).reshape(-1) + 1e-12
 
     def _factored(self, matrix):
-        """The factors of a `matrix` of its unknowns, symmetric and none of its own moves free: ordered as one, a fourth of the numbers and a third of the time its columns' own
-        order takes. No more than MOST_GB is asked for it, and a frame of more nodes than MOST_NODES is refused: what one takes grows faster than its nodes."""
+        """The factors of a `matrix` of its unknowns, symmetric and none of its own moves free."""
         from scipy.sparse.linalg import splu
         if len(self.points) > MOST_NODES:
             raise MachineError('refused: a frame of %d nodes, %d at the most: is its mesh as coarse as meant?' % (len(self.points), MOST_NODES))
@@ -190,8 +184,7 @@ class Frame:
         return out.reshape(-1, 6)
 
     def freely(self, loads):
-        """The moves (n, 6) of its nodes under `loads` {node: six forces and moments}, hurried on by what of them is left over:
-        what bends it and twists it alone, its own moves as one body taken out; (n, 6, k) of k loads at once, (6, k) a node."""
+        """The moves (n, 6) of its free nodes under `loads`, its moves as one body taken out."""
         from scipy.sparse import diags
         stiff, mass = self.laid()
         many = np.shape(next(iter(loads.values())))[1:]
@@ -219,8 +212,7 @@ class Frame:
         return np.sqrt(np.maximum(squares[order], 0.0)) / (2.0 * np.pi), shapes[:, order].reshape(-1, 6, many)
 
     def skinned(self, shapes):
-        """How much each mode of `shapes` (n, 6, many) moves the skins along their own normals, squared and over their faces: a beam's
-        by what it shows to the side it swings to. m^2 a kg of a mass-normalised shape: what a skin radiates by."""
+        """How much each mode of `shapes` moves the skins along their normals, squared, m^2 a kg."""
         out = np.zeros(shapes.shape[2])
         for triangles, whole, *_rest in self.skins:
             normal = whole[:, 2, :3]
@@ -250,9 +242,7 @@ class Frame:
 
 
 def reduced(frame, hubs, many=24, damping=DAMPED):
-    """The rows a craft keeps of its `frame` (`Frame`) at its `hubs` (node numbers): {'hz' and 'damping' a mode,
-    'shapes' (6 n, many) a mode's move and turn at each hub, mass-normalised, 'skin' the shells' normal move squared over their
-    faces a mode, m^2/kg, 'give' (6 n, 6 n) each hub's whole move and turn a unit of each hub's load}."""
+    """The rows a craft keeps of its `frame` (`Frame`) at its `hubs` (node numbers)."""
     hz, shapes = frame.modes(many)
     at = np.concatenate([shapes[h] for h in hubs])
     give = frame.freely(dict(zip(hubs, np.eye(len(at)).reshape(len(hubs), 6, -1))))[list(hubs)].reshape(len(at), -1)

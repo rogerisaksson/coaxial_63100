@@ -3,10 +3,6 @@
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}: cowl, lid, the metal in them
     laid(solid)              # what is made on the boom's own line, the shaft at nought, put where it stands
     screwed(solid)           # the lid's screws' holes through what it holds outside it, the fin
-
-The clamp is the crafts' own: a socket round the tube, split under, two ears drawn together by two screws in brass inserts, a pin through its side into
-the tube. The cowl is printed stood on that socket, the boom's way up, and asks for no support: it narrows from the tube to the belt's drop, its far end
-is a point, the tower to the rotor and the crank's lugs grow out at 45 degrees, a bearing's seat has a drop's roof. The lid lies on its inside.
 """
 import math
 
@@ -19,8 +15,7 @@ HALF, SKIN, WHEEL, ROOT, ROOT_AT = 8.4, 2.6, 17.0, 9.0, 48.0
 SOCKET, WALL, STEP, FAIRED, FAIRED_UP = 32.0, 3.4, 1.5, 12.0, 16.0
 #: The clamp's screws off the socket's open end, mm.
 DRAWN = (7.5, 23.0)
-#: The tower to the rotor: from and to across, clear of the pitch's collar at its nearest; its foot's radius and its top's; the lid's foot over the housing's
-#: side and its two radii.
+#: The tower to the rotor: from and to across, clear of the pitch's collar at its nearest; its foot's radius and its top's; the lid's foot over the housing's side and its two radii.
 TOWER, TOWER_R, FOOT, FOOT_R = (-7.4, -21.4), (12.5, 9.6), 5.4, (8.8, 8.6)
 #: The shaft's room; its two bearings: their radius, their bore's and their breadth.
 SHAFT_ROOM, BEARING = 0.3, (6.5, 3.0, 5.0)
@@ -48,8 +43,7 @@ def laid(solid):
 
 
 def _drop(half, within=0.0):
-    """The drop the belt runs in, `half` either way across, `within` mm inside it: round the pulley, a point behind it at 45 degrees, its sides on
-    into the socket."""
+    """The drop the belt runs in, `half` either way across, `within` mm inside it."""
     r, root = WHEEL - within, ROOT - within
     lean = math.asin((r - root) / ROOT_AT)
     side = [(r * math.cos(lean), r * math.sin(lean)), (root * math.cos(lean), ROOT_AT + root * math.sin(lean))]
@@ -68,7 +62,7 @@ def _fairing(r, up, half):
 
 
 def _stood(low, high, radii, back):
-    """A cone across from `low` to `high`, and its ramp: the same from `back` nearer the boom, that nothing of it hangs out past 45 degrees."""
+    """A cone across from `low` to `high`, and its ramp."""
     import cadquery as cq
     way = cq.Vector(1.0, 0.0, 0.0)
     rings = [[cq.Wire.makeCircle(r, cq.Vector(x, 0.0, z), way) for x, z, r in ((low, at, radii[0]), (high, 0.0, radii[1]))] for at in (0.0, back)]
@@ -77,7 +71,7 @@ def _stood(low, high, radii, back):
 
 
 def _seat(x0, x1, r):
-    """A bearing's seat across from `x0` to `x1`: round, with a drop's blunted point away from the socket, its roof two sides at 45 degrees."""
+    """A bearing's seat across from `x0` to `x1`."""
     side, far = r * math.sqrt(0.5), r + BLUNT
     roof = [(0.0, 0.0), (-side, side), (-far, 2.0 * side - far), (-far, far - 2.0 * side), (-side, -side)]
     return hs.bar((x0, 0.0, 0.0), (x1, 0.0, 0.0), r).union(hs.slab([roof], x0, x1))
@@ -125,18 +119,18 @@ def _whole():
 
 
 def _parting():
-    """All that is the lid's: outside the room on the side away from the rotor, from short of the socket to the point."""
+    """All that is the lid's."""
     return hs.block((HALF - SKIN, hs.ALL), (-hs.ALL, hs.ALL), (-hs.ALL, _tube() - 1.5))
 
 
 def _bored():
-    """The way the boom's tube goes in, and where its end stands: a step that a cone leads up to, for the print."""
+    """The way the boom's tube goes in, and where its end stands."""
     near, tube = _tube(), hs.mm(form.BOOM.r)
     return hs.bar((0.0, 0.0, near), (0.0, 0.0, hs.ALL), tube + TIGHT).union(hs.bar((0.0, 0.0, near), (0.0, 0.0, near - STEP), tube, tube - STEP))
 
 
 def _cowl():
-    """The shell round the belt but its lid: walls, posts, the socket and its clamp, the tower to the rotor, the crank's lugs."""
+    """The shell round the belt but its lid."""
     (whole, room), tower = _whole(), TOWER[1]
     near, tube, (seat, _bore, broad) = _tube(), hs.mm(form.BOOM.r), BEARING
     out = whole.cut(room)

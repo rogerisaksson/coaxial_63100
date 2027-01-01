@@ -2,13 +2,6 @@
 
     moved(controls, head, tail)     # {a part that moves: (its turn (3, 3), how far it goes, m (3,))}, the head and the tail rotor turned so far, rad
     swash(controls)                 # the swashplate: (how far up, m, its slope across and ahead)
-
-`controls` are the sky's: the collective, the cyclic about x and about z, the tail's pitch, each a share of its most. The three servos' horns lift the
-standing ring by its balls; the star turns in it with the head and lifts each blade's arm by a link; the grip turns on the spindle. The tail's servo pulls
-a rod along the boom; a bell crank slides a collar on the shaft, and that turns the tail's grips by a link each. The head turns from x toward z, a blade
-on the right going ahead: clockwise from above, as the class does. The tail rotor's lower blade goes ahead, into the main rotor's wash.
-
-A page poses them a frame, so they are one pass over arrays, `posed`, compiled (`tools.cores.bodied`).
 """
 import functools
 import math
@@ -20,8 +13,7 @@ from machine.aircraft.so3_step import dot3, mat_mul, rot_x, rot_y, rot_z
 
 #: How many numbers a part is told in: its turn's three rows, how far it goes.
 TOLD, TURNED = 12, 9
-#: The way (x, z) a blade points as a whole cyclic pitches it most: a blade is highest behind for a nose let down and on the right for a roll away from there,
-#: and pitched `linkage.LAG` before that.
+#: The way (x, z) a blade points as a whole cyclic pitches it most.
 LETS, ROLLS = ((libm.cos(at - lk.LAG), libm.sin(at - lk.LAG)) for at in (-0.5 * math.pi, 0.0))
 
 
@@ -41,7 +33,7 @@ def _pinned(turn, at, up: Any = 0.0):
 
 
 def _strung(a, b, p, q):
-    """A bar whose ends `a` and `b` go to `p` and `q`: each place of it as far as its share of the way between them."""
+    """A bar whose ends `a` and `b` go to `p` and `q`."""
     import numpy as np
     way = b - a
     each = ((q - p) - way) / dot3(way, way)
@@ -49,7 +41,7 @@ def _strung(a, b, p, q):
 
 
 def _asked(lets, rolls):
-    """The way (x, z) a blade points as the cyclic pitches it most, as long as the share of it asked, one at the most."""
+    """The way (x, z) a blade points as the cyclic pitches it most, as long as the share asked."""
     import numpy as np
     x, z = lets * LETS[0] + rolls * ROLLS[0], lets * LETS[1] + rolls * ROLLS[1]
     size = np.maximum(1.0, np.sqrt(x * x + z * z))
@@ -57,8 +49,7 @@ def _asked(lets, rolls):
 
 
 def swash(controls):
-    """The swashplate's height over where it stands level, m, and its slope across and ahead: what lifts the star's balls, which lead their blades, as
-    their arms are asked."""
+    """The swashplate's height over where it stands level, m, and its slope across and ahead."""
     x, z = _asked(controls[1], controls[2])
     (across, ahead), lift = form.SWASH.star, lk.ARM.z * libm.sin(lk.CYCLIC)
     square = across * across + ahead * ahead
@@ -89,7 +80,7 @@ def _servos(ring):
 
 
 def _head(controls, head, ring):
-    """What turns with the mast, turned `head`: the star in the `ring`, the hub, the grips with their arms and blades, the links."""
+    """What turns with the mast, turned `head`."""
     import numpy as np
     turned, still, (x, z) = rot_y(-head), np.zeros(3), _asked(controls[1], controls[2])
     star = mat_mul(ring[0], turned), ring[1]
@@ -134,7 +125,7 @@ def _parts(controls, head, tail):
 
 
 def posed(told, out):
-    """Every part that moves laid in `out`, TOLD numbers each, for the four controls, the head's turn and the tail rotor's `told`."""
+    """Every part that moves laid in `out`, TOLD numbers each, for the four controls."""
     for k, (turn, at) in enumerate(_parts(told[0:4], told[4], told[5]).values()):
         out[TOLD * k:TOLD * k + TURNED], out[TOLD * k + TURNED:TOLD * (k + 1)] = turn.reshape(TURNED), at
 
@@ -160,6 +151,6 @@ def moved(controls, head=0.0, tail=0.0):
 
 
 def ahead():
-    """The C the parts are moved by built and held now: moved once as a page is laid and not again, it was under way for ever, and the terminal would not start."""
+    """The C the parts are moved by built and held now."""
     told, out, pose, _at = _laid()
     pose.wait(told, out)

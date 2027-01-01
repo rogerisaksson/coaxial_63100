@@ -30,8 +30,7 @@ def _metres(row, size):
 
 
 def _knots(lines, scales):
-    """(the places of the lap of `lines` from its first gate on, m; each gate's knot among them; the seconds from each knot to the
-    next), the frame and its clock sized by `scales`."""
+    """(the places of the lap from its first gate on, m; each gate's knot; the seconds from each knot on)."""
     row = lines['lap']
     at, first = _metres(row, scales[0]), row['gates'][0]
     n, each = len(at), [scales[1] * seconds / spans for _name, spans, seconds in row['pieces'] for _ in range(spans)]
@@ -44,8 +43,7 @@ def own():
 
 
 def kept_lap(lines, scales=(1.0, 1.0)):
-    """The lap of a craft's kept `lines` as `course.laid` takes it: its places by its splines, and where along them it crosses
-    each gate, the frame and its clock sized by `scales`."""
+    """The lap of a craft's kept `lines` as `course.laid` takes it."""
     at, gates, each = _knots(lines, scales)
     t = [0.0]
     for seconds in each[-OVER:] + each + each[:OVER]:
@@ -55,8 +53,7 @@ def kept_lap(lines, scales=(1.0, 1.0)):
 
 
 def crossed(at, laps):
-    """The seconds a flight of `laps` whose places are `at`, a row every `planned.STEP_S`, goes through each gate at, in the
-    order it is flown from the second on."""
+    """The seconds a flight of `laps` whose places are `at`."""
     out, j, near = [], 0, quad.scales()[0] * grounds.GATE_M
     for k in range(1, laps * len(grounds.GATES)):
         x, _y, z, heading, _size = grounds.GATES[k % len(grounds.GATES)]
@@ -70,8 +67,8 @@ def crossed(at, laps):
 
 class Strung(NamedTuple):
 
-    """A flight of some laps end to end: its places, m, at their seconds; when its first lap is joined and its last is left; a
-    lap's seconds; and the line and the node of that each place is."""
+    """A flight of some laps end to end: its places, m, at their seconds; when its first lap is joined and its last is
+    left; a lap's seconds; and the line and the node of that each place is."""
 
     at: list
     t: list
@@ -100,8 +97,7 @@ def strung(lines, laps, scales=(1.0, 1.0)):
 
 @functools.lru_cache(maxsize=4)
 def whole(laps):
-    """The flight of `laps` as one line (`planned.laid`) with 'crossed', the seconds it goes through each gate at, 'round',
-    a lap's seconds, and 'skips', (from, to): where a lap yet to come is left out by its clock put a lap on."""
+    """The flight of `laps` as one line (`planned.laid`)."""
     lines, scales = own()
     flight = strung(lines, laps, scales)
     plan = planned.laid(flight.at, flight.t)
@@ -109,7 +105,7 @@ def whole(laps):
 
 
 def left_out(route, plan, run):
-    """The laps of the flight on `plan` at its clock `run`: spent, a lap yet to begin is left out, the clock put past it."""
+    """The laps of the flight on `plan` at its clock `run`."""
     lap, (low, high) = route.get('lap'), plan['skips']
     was = (lap, {})[int(lap is None)]
     skip = int(bool(route['seen'].get('spent'))) * int(low <= run['t']) * int(run['t'] <= high)
@@ -118,8 +114,7 @@ def left_out(route, plan, run):
 
 
 def counted(route, plan, run, of):
-    """The route told where on `plan` its flight of so many laps is: the lap it is on, `of` how many, the gate it flies to; `lapped`
-    held once the clock is at its end."""
+    """The route told where on `plan` its flight of so many laps is."""
     passed, gates = bisect.bisect_right(plan['crossed'], run['t']), len(grounds.GATES)
     route['lap'] = {'began': route['at'], 'of': of, 'gate': (passed + 1) % gates,
                     'laps': max(0, min(of - 1, passed // gates - (LAPS - of)))}

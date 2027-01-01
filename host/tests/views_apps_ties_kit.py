@@ -10,16 +10,11 @@ def page_of(tree, name):
 
 
 def craft_of(name):
-    """The craft the page `name` flies: the control system it lays (its COMPILED), the quad's page the heliquad, the helicopter's the 700 class one."""
+    """The craft the page `name` flies."""
     return importlib.import_module('terminal.pages.%s' % name).COMPILED
 
 
 def test_each_page_comes_to_its_own(report):
-    """The atlas's ties from symbol to symbol (tools/dev/atlas_calls.py) take a page's `run` to what it calls,
-    none to the menu that starts every page nor to what a module imported runs as a script: the robot's pass's
-    makers all the robot's, its law, stack and senses its own alone; the crafts' own the flyers' and
-    theirs alone, none of them coming to its law; each craft's loop - the tick its view gives its runner,
-    the sky and law it steps - in its system (terminal/views/atlas/apps.py, tools/dev/atlas_flow.py)."""
     import ast
     from terminal.views.atlas import apps, scene
     from tools.dev import atlas_calls, atlas_flow, atlas_tree

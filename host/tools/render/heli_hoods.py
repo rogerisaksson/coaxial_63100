@@ -3,32 +3,22 @@
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}
     snapped(solid)           # the bubble's skin cut for the two buttons it snaps on: a hole each in a dish for a finger
     fastened(solid)          # the hood's cut for its two studs, the ring that holds the boom put in its end
-
-The bubble slides on from ahead, over the ball, onto a yoke a side: a button on a sprung tongue gives way under its rim and springs out into its hole. Both
-pressed in it comes off, and the packs lie bare on their tray. The hood goes aft along the boom, a quarter of a turn on a stud a side and on one
-upright behind the mast first: what one of them lost would let shake loose under the rotor two still hold. Then the servos, the swashplate, the gear and the belt's rollers are at hand. The yokes stand out from the sides where the two meet.
-
-Nothing of either lies hard on the frame: both are drawn onto soft prints, so nothing rattles. A strip on each yoke's rim under both; a ring round the
-eyes' mount in the bubble's nose (`heli_eyes`), two pads a side between that and the tray's edges; a liner on the boom the hood's end springs over.
 """
 import math
 
 from machine.aircraft.heli_form import form
 from tools.render import cad_shapes as hs, fasteners, heli_canopy, heli_frame, heli_screws, honeycombs, quarter_turn
 
-#: A yoke's web across: half its thickness, up to which height it goes, how much broader it is where it meets its foot and its rim; its foot on the side: its
-#: thickness, from and to up and along, mm; the screws of the sides' that hold it.
+#: A yoke's web across; its foot on the side: its thickness, from and to up and along, mm; the screws of the sides' that hold it.
 WEB, WEB_TOP, FLARE, FOOT, FOOT_UP, FOOT_LONG, FOOT_SCREWS = 2.0, 189.0, 1.5, 3.5, (109.0, 141.0), (18.0, 52.0), ('gear',)
-#: The post's rim under the skins: its thickness; [(up, how far aft of where the canopy parts, how far ahead)]: broader no faster than up; the web's window: its middle and its
-#: half height, a diamond, mm, as broad as this share of its height.
+#: The post's rim under the skins; [(up, how far aft of where the canopy parts, how far ahead)]; the web's window.
 RIM, RIM_ROWS, WINDOW = 2.5, ((123.0, 2.0, 2.0), (138.0, 16.0, 20.0), (174.0, 16.0, 20.0), (189.0, 4.0, 6.0)), (160.0, 9.0)
 DIAMOND = 0.62
 #: The soft strip on the rim, as thick as the rim's room to the skins, and how much it is pressed, mm.
 STRIP, PRESSED = 1.2, 0.1
 #: Where a stud stands: how high, how far aft of the parting, mm.
 STUD = (157.0, 10.5)
-#: The bubble's snap: its tongue's middle ahead of the parting, half its breadth, the slit beside it; [(up, its thickness)] from its root up; its button: how high, its
-#: radius; the dish round its hole: the wall left in it and its radius; how far the button stands out of that, the hole's room, mm.
+#: The bubble's snap; [(up, its thickness)] from its root up; its button; the dish round its hole; how far the button stands out of that, the hole's room, mm.
 TONGUE, TONGUE_HALF, SLIT, TONGUE_ROWS = 10.5, 5.0, 1.2, ((134.0, 2.5), (146.0, 1.8), (171.0, 1.8))
 BUTTON, BUTTON_R, DISH, DISH_R, PROUD, HOLE = 163.0, 4.6, 1.5, 9.0, 0.8, 0.3
 #: The tail's grip: its length, how far under the boom's middle it reaches, how much tighter than the boom it is there, half the gap at its top; its liner, mm.
@@ -37,8 +27,7 @@ GRIP_LONG, GRIP_UNDER, TIGHTER, GRIP_GAP, LINER = 10.0, 6.0, 0.3, 10.0, 1.2
 CLIP, PADS_AT = (12.0, 2.5, 2.4), (120.0, 192.0)
 #: Where along the canopy parts, mm.
 PART = hs.mm(form.PART)
-#: The hood's third stud, upright behind the mast: where along; its post on the boom's clamps: its two feet, from and to out and how thick; its legs, how thick; its head
-#: under the skin, half its breadth and half its length; its four screws, out and off its middle along, mm.
+#: The hood's third stud, upright behind the mast: where along; its post's feet and legs; its head under the skin; its four screws, mm.
 BACK, POST_FEET, POST_FOOT, POST_LEG, POST_HEAD, POST_SCREWS = -83.0, (14.0, 30.0), 5.0, 4.0, (15.0, 13.0), (23.0, 14.5)
 
 
@@ -52,7 +41,7 @@ def _edge(within, height, along):
 
 
 def _band(rows, side):
-    """What lies under the skin over `rows` [(up, from and to along off where the canopy parts, from and to within the skin)]: bent there, as the skin is."""
+    """What lies under the skin over `rows` [(up, along from and to, within the skin from and to)]."""
     import cadquery as cq
     import numpy as np
     out = []
@@ -86,7 +75,7 @@ def _tongue_room(near, far, side):
 
 
 def _button(side):
-    """The button on its tongue: square aft, where the bubble's hole bears on it; aslant ahead, where the rim rides over it, and below, for the print."""
+    """The button on its tongue: square aft, where the bubble's hole bears on it."""
     along, foot = PART + TONGUE, _edge(_skin(), BUTTON, PART + TONGUE)
     top, out = foot + STRIP + DISH + PROUD, hs.THROUGH + BUTTON_R
     solid = hs.bar((side * (foot - hs.THROUGH), BUTTON, along), (side * top, BUTTON, along), BUTTON_R)
@@ -106,7 +95,7 @@ UPRIGHT, ACROSS = (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)
 
 
 def _web(side):
-    """A yoke's web: from the side's outside to the rim, leant as the canopy parts, sloped under so that it prints, a window in it."""
+    """A yoke's web."""
     import cadquery as cq
     out, low, skin = hs.mm(form.SIDE.outside), FOOT_UP[0], _skin()
     far = _edge(skin, low + 16.0, PART)
@@ -128,8 +117,7 @@ def _web(side):
 
 
 def _yoke(side):
-    """A yoke, printed as it stands: its foot on the side's outside, its web, the rim with a stud's hole and its wire's rivets' behind where the canopy
-    parts, the bubble's sprung tongue ahead of that."""
+    """A yoke, printed as it stands."""
     out, skin = hs.mm(form.SIDE.outside), _skin()
     (low, high), (aft, ahead) = FOOT_UP, FOOT_LONG
     foot = hs.prism([(aft, low), (ahead, low), (ahead, high), (aft, high)], 'x', side * out, side * (out + FOOT), 0.0, hs.OUTER + hs.OUTER)
@@ -151,7 +139,7 @@ def _strip(side):
 
 
 def snapped(solid):
-    """The bubble's top with a dish for a finger either side, thin in its middle, and in that the hole its button springs out in."""
+    """The bubble's top with a dish for a finger either side, thin in its middle."""
     along = PART + TONGUE
     face, deep = _edge(0.0, BUTTON, along), hs.mm(form.EDGE) - DISH
     r = 0.5 * (DISH_R * DISH_R + deep * deep) / deep
@@ -162,7 +150,7 @@ def snapped(solid):
 
 
 def fastened(solid):
-    """The hood's top bored for its three studs, each with a flat under its head and a finger's room round it; the ring that holds the boom in its end."""
+    """The hood's top bored for its three studs."""
     for at, way, _wire in _studs():
         solid = solid.cut(quarter_turn.hole(at, way)).cut(quarter_turn.dish(at, way))
     return solid.union(_grip())
@@ -175,7 +163,7 @@ def _on_boom():
 
 
 def _grip():
-    """Within the hood's end two halves of a ring on the boom's liner, that go on under its middle and there press on it."""
+    """Within the hood's end two halves of a ring on the boom's liner."""
     ends, y = _on_boom()
     out = hs.block((-hs.ALL, hs.ALL), (y - GRIP_UNDER, hs.ALL), ends).intersect(_inside(0.5 * form.SHELL))
     axis, r = (heli_frame.boom_axis(ends[0] - hs.THROUGH), heli_frame.boom_axis(ends[1] + hs.THROUGH)), hs.mm(form.BOOM.r) + LINER
@@ -223,8 +211,7 @@ def back_way():
 
 
 def _post():
-    """What the hood's third stud goes in: a gate over the boom's clamps' ears, its feet screwed down on those, its head as the skin leans, soft on top. The room in it is
-    closed above by a gable, so that it prints standing."""
+    """What the hood's third stud goes in."""
     (at, way), foot = _back_at(), hs.mm(form.BOOM.y + form.CLAMP_HALF)
     (near, far), half, behind = POST_FEET, POST_HEAD[0], _skin()
     z = (hs.mm(form.CLAMPS[1][0]), hs.mm(form.CLAMPS[0][1]))

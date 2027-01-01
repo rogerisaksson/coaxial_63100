@@ -335,7 +335,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         for s in (s_a, s_b):
             aside.release_shared(s)
         report.check('an aside has a core of its own while the host has more than its pages are to keep, and gives it back',
-                     (len(set(alone)) == held == 2 and not alone[0] & alone[1] or not held) and not aside.OWN, '%s %d' % (['%x' % mask for mask in alone], held))
+                     len({mask for mask in alone if mask}) == held and not alone[0] & alone[1] and not aside.OWN, '%s %d' % (['%x' % mask for mask in alone], held))
         aside.KEPT = len(placed.cores()) + 1
         env_a, env_b = aside.shared_env(s_a), aside.shared_env(s_b)
     finally:

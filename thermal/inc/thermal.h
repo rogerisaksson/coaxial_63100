@@ -327,8 +327,7 @@ typedef enum
     (thermal_app.c, ballpark). Still air leaves it as it is. */
 void thermal_application(thermal_cfg_t *cfg, thermal_app_t app);
 
-/** The worst of the three legs' switches' ways out in `cfg`, K/W: what the drive's own junction observer is told, that
-    bears the worst phase. */
+/** The worst of the three legs' switches' ways out in `cfg`, K/W. */
 float thermal_leg_path(const thermal_cfg_t *cfg);
 
 /** The rotor speed whose wash alone is the air `load` puts over the board, rpm: its rotor's,

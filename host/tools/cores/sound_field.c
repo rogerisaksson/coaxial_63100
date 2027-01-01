@@ -1,4 +1,4 @@
-/** sound_field.c - what stands about a craft heard: its sound come back off walls, a hall it flies into, the wind in the trees and at the ear. */
+/** sound_field.c - what stands about a craft heard. */
 #include "sound.h"
 
 #include <math.h>
@@ -9,31 +9,24 @@
 /* A wave's length at 1 kHz, m: by it and its two legs a way back off a wall takes so much of that (Fresnel's), and this more, m. */
 #define SD_WAVE_M 0.34
 #define SD_BRIM_M 0.3
-/* A hall's window, three metres square, lets a sound through as it fills the ball round what is before it, either way: half as loud so far off, m. Let in
-   within half a metre of the wall, the hall's ring struck in as an ear flew through one. */
+/* A hall's window, three metres square, lets a sound through as it fills the ball round what is before it, either way: half as loud so far off, m. */
 #define SD_WINDOW_M 0.7
-/* A sound bends round a house, over it or beside it (Maekawa's screens): half shut off by so much of a way round, m, half a wave at 1.7 kHz. By how long
-   its way through the house was, a craft was cut off as it came behind one. */
+/* A sound bends round a house, over it or beside it (Maekawa's screens): half shut off by so much of a way round, m, half a wave at 1.7 kHz. */
 #define SD_BENDS_M 0.1
-/* A wind at an ear falls off by a second pole over so many times its Hz: 32 dB down four octaves over that it was measured. One's own way's flutters at so
-   much of its Hz more slowly, a share: assumed, as in a film's microphone's basket. */
+/* A wind at an ear falls off by a second pole over so many times its Hz. One's own way's flutters at so much of its Hz more slowly, a share: assumed, as in a film's microphone's basket. */
 #define SD_SOFT   2.5
 #define SD_SLOWER 0.5
-/* A man turns his back on a gust and leans out of a lull: the wind he has follows the weather's this late, s, and swings by a root of it about so much,
-   m/s. */
+/* A man turns his back on a gust and leans out of a lull: the wind he has follows the weather's this late, s, and swings by a root of it about so much, m/s. */
 #define SD_BREEZE_S   2.5
 #define SD_BREEZE_M_S 3.0
-/* What stands about is heard as loud whatever flies there, at so much of the engine's level: as an ear used to 52 dB has it. Let out as the ear opened up
-   for a craft, a wind that blew no harder rose by 13 dB while a rotor ran down. */
+/* What stands about is heard as loud whatever flies there, at so much of the engine's level. */
 #define SD_GROUND_GAIN 16.0
-/* A gust comes to each tree as the wind carries it there (Taylor's): so long after it is told where the field has its middle, s, in a wind of so much
-   at the least, m/s. */
+/* A gust comes to each tree as the wind carries it there (Taylor's): so long after it is told where the field has its middle, s, in a wind of so much at the least, m/s. */
 #define SD_CARRIED_S   8.0
 #define SD_CARRIED_M_S 1.0
 /* A cut moves the picture and nobody: what stands about in the one place gives way to what does in the other over so long, s. */
 #define SD_COMES_S 1.5
-/* What an ear has of a sound by the side it comes from, its head's shadow's treble's share of it: of a craft's, of a leaf's; of a wind over a head
-   how much more an ear in its lee has than one that faces it: 8 dB. */
+/* What an ear has of a sound by the side it comes from, its head's shadow's treble's share of it; of a wind over a head how much more an ear in its lee has than one that faces it: 8 dB. */
 #define SD_SHADED_CRAFT 0.5
 #define SD_SHADED_LEAF  0.9
 #define SD_LEE          1.4
@@ -45,8 +38,7 @@
 /* So little is not heard, Pa. */
 #define SD_UNHEARD 1e-6f
 
-/** The fields laid: what a wall gives back and what is paved, the wind at an ear, the leaves' colour and that one's, then what stands on each: its
-    boxes, its hall, what is paved, its trees; a lane of noise more for each of the leaves' and of the ears'. */
+/** The fields laid. */
 void sd_fielded(sd_engine_t *e, const double *field)
 {
   sd_field_t   *f = &e->field;
@@ -83,7 +75,7 @@ static double sd_in(double x)
   return 0.5 + ((0.5 * x) / sqrt(1.0 + (x * x)));
 }
 
-/** How much of a hall `box` a `place` has through its windows, a share: all of it inside; none where there is no hall. */
+/** How much of a hall `box` a `place` has through its windows, a share: all of it inside. */
 static double sd_inside(const double *box, const double *place)
 {
   const double x = fmax(0.0, fabs(place[0] - box[0]) - box[SD_HALVES]);
@@ -92,7 +84,7 @@ static double sd_inside(const double *box, const double *place)
   return fmin(1.0, box[1]) / (1.0 + (wbc_hypot(wbc_hypot(x, z), y) / SD_WINDOW_M));
 }
 
-/** How much longer a way from `from` to `to` is round the box `box` than straight, m: over it or past the nearer of its sides. */
+/** How much longer a way from `from` to `to` is round the box `box` than straight, m. */
 static double sd_round(const double *box, const double *from, const double *to)
 {
   const double x = to[0] - from[0];
@@ -126,7 +118,7 @@ static double sd_shut_off(const sd_field_t *f, const double *from, const double 
   return round / (round + SD_BENDS_M);
 }
 
-/** How many ends before `now` what the ear had straight by then had left the craft at its time `left`, sought from `back` on. */
+/** How many ends before `now` what the ear had by then had left the craft, sought from `back` on. */
 static double sd_since(const sd_engine_t *e, uint32_t now, double left, double back)
 {
   const double   each = (double)SD_STRETCH / e->air[SD_A_RATE];
@@ -143,7 +135,7 @@ static double sd_since(const sd_engine_t *e, uint32_t now, double left, double b
   return at;
 }
 
-/** What comes by `row`: `late` samples behind and `loud`, at either ear by its lag and its `shaded` share of the head's shadow, that `head` tells. */
+/** What comes by `row`. */
 static void sd_come(const double *head, double late, double loud, double shaded, float *row)
 {
   for (uint32_t k = 0U; k < 2U; k++)
@@ -153,8 +145,7 @@ static void sd_come(const double *head, double late, double loud, double shaded,
   }
 }
 
-/** What comes back off wall `k` to the ear `ear` at `t`, end `end` of a block: a way to that ear's image behind the wall, as much of it as the wall is
-    wide and high enough for where it meets it. */
+/** What comes back off wall `k` to the ear `ear` at `t`, end `end` of a block. */
 static void sd_walled(sd_engine_t *e, uint32_t end, uint32_t k, double t, const double *ear)
 {
   static const double middle[3] = {0.0, 0.0, 0.0};
@@ -184,7 +175,7 @@ static void sd_walled(sd_engine_t *e, uint32_t end, uint32_t k, double t, const 
   sd_come(head, f->backs[k] * (double)SD_STRETCH, ((f->gives * along) * (under * faces)) / far, SD_SHADED_CRAFT, f->rows[end][k]);
 }
 
-/** The wind in the crowns told on, `loud` what it has of a tree a metre off; the trees heard before a cut kept as they were. */
+/** The wind in the crowns told on, `loud` what it has of a tree a metre off. */
 static void sd_blew(sd_engine_t *e, bool cut, double loud)
 {
   sd_field_t    *f = &e->field;
@@ -201,7 +192,7 @@ static void sd_blew(sd_engine_t *e, bool cut, double loud)
   f->ends++;
 }
 
-/** How loud the wind has a tree at `at`: as it had one there where the wind told now comes from. */
+/** How loud the wind has a tree at `at`. */
 static double sd_carried(const sd_engine_t *e, const double *at)
 {
   const sd_field_t *f = &e->field;
@@ -215,7 +206,7 @@ static double sd_carried(const sd_engine_t *e, const double *at)
   return one + ((f->blew[(from - 1U) % SD_BLEW] - one) * (ago - whole));
 }
 
-/** What the wind makes of tree `k`, `has` a metre off, at the ear `ear`, end `end` of a block: how loud it is there. */
+/** What the wind makes of tree `k`, `has` a metre off, at the ear `ear`, end `end` of a block. */
 static double sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double *ear, double has)
 {
   sd_field_t       *f = &e->field;
@@ -240,8 +231,7 @@ static double sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double 
   return loud;
 }
 
-/** The trees at the ear `ear`, end `end` of a block, and each of their lanes' tone: its needles shed the faster the harder it blows where that is loudest,
-    so by a root of how loud the wind has it. */
+/** The trees at the ear `ear`, end `end` of a block, and each of their lanes' tone. */
 static void sd_wooded(sd_engine_t *e, uint32_t end, const double *ear, const double *state)
 {
   sd_field_t *f = &e->field;
@@ -261,8 +251,7 @@ static void sd_wooded(sd_engine_t *e, uint32_t end, const double *ear, const dou
   }
 }
 
-/** A wind told a `row`, how loud at either ear: its speed's square `goes2`, `x` of that to the right; by it to a power, `less` of that, more in the head's
-    lee. */
+/** A wind told a `row`, how loud at either ear: its speed's square `goes2`, `x` of that to the right. */
 static void sd_at_ears(const sd_field_t *f, double x, double goes2, double less, float *row)
 {
   const double goes = sqrt(goes2);
@@ -274,9 +263,7 @@ static void sd_at_ears(const sd_field_t *f, double x, double goes2, double less,
   row[3] = (float)(loud * (1.0 + (SD_LEE * fmax(0.0, lee))));
 }
 
-/** The air past the ear `ear`, end `end` of a block, each a row: the weather's, whatever that ear does, and its own way's, as much more as it is let
-    have (`wind`'s last). Both come over it slowly: a view that swung back seven metres a second for one had the wind gone and come again. How fast that
-    flutters is told in the `state` heard. */
+/** The air past the ear `ear`, end `end` of a block, each a row. */
 static void sd_blown_past(sd_engine_t *e, uint32_t end, const double *ear, double *state)
 {
   sd_field_t   *f = &e->field;
@@ -301,8 +288,7 @@ static void sd_blown_past(sd_engine_t *e, uint32_t end, const double *ear, doubl
   sd_at_ears(f, -past, own, wbc_exp(-f->wind[3]), f->rows[end][SD_BLOWS + 1U]);
 }
 
-/** The field told at time `t` to an ear at `ear` (its place, its right hand's way, its speed), as end `end` of a block, the craft told there: when what
-    it hears straight had left that, what comes back off each wall, the trees, the wind at both its sides, how far in a hall the craft is and it. */
+/** The field told at time `t` to an ear at `ear` (its place, its right hand's way, its speed). */
 void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear)
 {
   sd_field_t    *f = &e->field;
@@ -331,7 +317,7 @@ void sd_field_told(sd_engine_t *e, uint32_t end, double t, const double *ear)
   f->hard[end] = sd_hard(f, f->which, craft[0] + ((ear[0] - craft[0]) * under), craft[2] + ((ear[2] - craft[2]) * under));
 }
 
-/** A `ring` as an ear has it by what `from` tells at a stretch's one end and `to` at its other, its `side`'s, put to `out`. */
+/** A `ring` as an ear has it by what `from` tells at a stretch's one end and `to` at its other. */
 static void sd_drawn(const sd_engine_t *e, const float *restrict ring, const float *from, const float *to, uint32_t side, float *restrict out)
 {
   const int32_t         at = (int32_t)(e->at % SD_RING) + (int32_t)SD_RING;
@@ -351,7 +337,7 @@ static void sd_drawn(const sd_engine_t *e, const float *restrict ring, const flo
   }
 }
 
-/** What row `k` tells an ear, its `side`'s, over the stretch from end `a`, off `ring`, put to `out` where it is heard at all. */
+/** What row `k` tells an ear. */
 static void sd_row_heard(const sd_engine_t *e, uint32_t a, uint32_t k, const float *ring, uint32_t side, float *out)
 {
   const float *from = e->field.rows[a][k];
@@ -362,8 +348,7 @@ static void sd_row_heard(const sd_engine_t *e, uint32_t a, uint32_t k, const flo
   }
 }
 
-/** A stretch of the field from end `a` at both ears: what comes back off its walls, duller; its trees and the weather's wind, that one softer, as loud out
-    whatever the ear is used to; the wind of one's own way as the craft is, and no louder than that. */
+/** A stretch of the field from end `a` at both ears: what comes back off its walls, duller. */
 void sd_field_heard(sd_engine_t *e, uint32_t a)
 {
   sd_field_t  *f = &e->field;

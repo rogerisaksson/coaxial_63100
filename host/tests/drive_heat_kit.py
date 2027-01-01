@@ -44,13 +44,12 @@ def test_thermal_observer_and_ceiling(r, lib):
 
 
 def test_the_way_out_as_the_board_is_mounted(r, lib):
-    """The junction observer told a leg's switches' way out: in still air the chain it was told on, to the bit; under the
-    board's heatsink, on a craft and on a joint, more amps at the same ceiling; a way that is none, none."""
+    """The junction observer told a leg's switches' way out."""
     d, (still, craft, joint) = Drive(lib), (thermal_app.applied(thermal.CFG, app)['edges'][0]
                                             for app in ('still', 'air_sink', 'joint'))
 
     def ceiling():
-        """The amps its junctions hold for ever at 25 C, the link at 48 V: the inverse's own, solved over a long while."""
+        """The amps its junctions hold for ever at 25 C."""
         d.thermal_params(horizon_s=LONG_S)
         d.thermal_init(25.0)
         d.params(i_max=90.0, i_trip=200.0)

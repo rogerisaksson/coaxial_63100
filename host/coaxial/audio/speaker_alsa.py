@@ -9,8 +9,7 @@ import time
 LIBRARY, DEVICE = 'libasound.so.2', b'default'
 #: ALSA's own numbers (pcm.h): a stream that plays, floats low byte first, frames whole, a rate it may resample to.
 PLAYBACK, FLOATS, WHOLE, RESAMPLED = 0, 14, 3, 1
-#: ... a stream's state that has all it needs and waits to be started; a block's frames, over a period of the card's to wait at the
-#: least.
+#: ... a stream's state that has all it needs and waits to be started; a block's frames, over a period of the card's to wait at the least.
 PREPARED, SPARE = 2, 480
 #: What ALSA's library says of a host with no card goes to the page's terminal unless it is told where: here, nowhere.
 _SAY = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p)
@@ -62,7 +61,7 @@ class Card:
         return told
 
     def _again(self, told):
-        """What a call told; a stream run dry, or one the host slept through, begun again, as if it had told none."""
+        """What a call told."""
         if told < 0:
             self._held(self._lib.snd_pcm_recover(self._pcm, int(told), 1))
             return 0
@@ -80,7 +79,7 @@ class Card:
         return max(0, frames.value) / self.rate if self._lib.snd_pcm_delay(self._pcm, ctypes.byref(frames)) == 0 else 0.0
 
     def put(self, floats, frames):
-        """`frames` of the stereo `floats` handed to the card, started where it stands: of itself it waits till it is full."""
+        """`frames` of the stereo `floats` handed to the card, started where it stands."""
         self._again(self._lib.snd_pcm_writei(self._pcm, floats, frames))
         if self._lib.snd_pcm_state(self._pcm) == PREPARED:
             self._again(self._lib.snd_pcm_start(self._pcm))

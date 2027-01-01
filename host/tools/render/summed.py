@@ -1,9 +1,6 @@
 """Whether a solid is all that it was joined and cut of: each union and each cut held by its volumes.
 
     lost = summed.lost(lambda: heliquad_housing.cowl.__wrapped__())     # [a line]: a boolean whose volumes do not add up, and where it was asked
-
-A kernel that joins two bodies whose faces lie on one another may leave a part out and call what is left a valid solid: a housing had no tower for its shaft's bearing so, on one machine, and
-had it on another. What two bodies join to is as large as both less what they share, and what is cut is less by what it shared with the tool: the kernel is asked for that too, by itself.
 """
 import os
 import traceback
@@ -26,13 +23,13 @@ def _asked():
 
 
 def _apart(name, body, tools, got, share):
-    """How far, mm3, what a boolean `got` of a `body` and its `tools` is from what they are: together, less what the body `share`s with them."""
+    """How far, mm3, what a boolean `got` of a `body` and its `tools` is from what they are."""
     own, more, common = _volume(body), sum(map(_volume, tools)), sum(_volume(share(body, tool)) for tool in tools)
     return _volume(got) - (own + more - common if name == 'fuse' else own - common), MM3 + SHARE * max(own, more)
 
 
 def lost(made):
-    """[a line]: each union, and each cut by one tool, that `made`() asks for and whose volumes do not add up. A cut by many at once is not told: they share one another's."""
+    """[a line]: each union, and each cut by one tool."""
     from cadquery.occ_impl import shapes
     out, busy = [], []
 

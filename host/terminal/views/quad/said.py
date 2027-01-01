@@ -15,8 +15,7 @@ def struck(flight):
 
 
 def observers(rotors):
-    """The four observers in a row's words: who is stable, who converges, of how many where
-    one is UNCERTAIN yet. `4 of 4 converging` it said whatever they were."""
+    """The four observers in a row's words."""
     states = [(r['ident'] or {}).get('state') for r in rotors]
     known, stable = sum(s in GO for s in states), states.count('STABLE')
     if stable == len(states):

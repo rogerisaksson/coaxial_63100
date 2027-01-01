@@ -2,10 +2,6 @@
 
     air = crossed.passes(motors, shafts, spots, tips)      # m, for each pair of PAIRS: the least air between the front rotor's blades' middles and the rear one's, as both go round
     met = crossed.met(air)                                 # the rotors whose blades touch: every pair's that come nearer than TOUCH_M
-
-A side's two discs lean 36 degrees on one another and cross along one line between their hubs: each rotor's blades go through there twice a turn, the other's a quarter of a turn later. Nothing but
-the two motors' step holds them so. A motor's place tells its blades': its belt turns the rotor once while the motor turns twice, and after half a turn of the rotor the other blade stands where the
-first did, so one place of the motor is one place of the blades (`heliquad_form.solved`).
 """
 import functools
 import math
@@ -40,7 +36,7 @@ def passes_np(inp, out):
     cos, sin = libm.cos(at), libm.sin(at)
     blade = across[:, None, :] * (cos * on - sin * off) + beside[:, None, :] * (sin * on + cos * off)
     a, b = blade[:, :, fore], blade[:, :, aft]
-    # two lines through two hubs, no longer than their blades: where each is nearest the other
+    # two lines through two hubs: where each is nearest the other
     along, off_a, off_b = np.sum(a * b, 0), np.sum(a * gap[:, None], 0), np.sum(b * gap[:, None], 0)
     u = np.clip((along * off_b - off_a) / np.maximum(1e-9, 1.0 - along * along), -_TIP, _TIP)
     v = np.clip(along * u + off_b, -_TIP, _TIP)
@@ -58,8 +54,7 @@ def _compiled():
 
 
 def passes(motors, shafts, spots, tips):
-    """[m] for each of PAIRS: the least air between their blades' middles as both go round, the `motors` at so many rad, each rotor's shaft and hub as its arm has them (`arms.Arms.stands`), its
-    tips as high off its disc as `tips` (`blades.Blades.told`)."""
+    """[m] for each of PAIRS: the least air between their blades' middles as both go round."""
     step, inp, out = _compiled()
     inp[0:I_SHAFTS], inp[I_SHAFTS:I_SPOTS], inp[I_SPOTS:I_TIPS], inp[I_TIPS:] = motors, [v for row in shafts for v in row], [v for row in spots for v in row], tips.reshape(-1)
     step(inp, out)

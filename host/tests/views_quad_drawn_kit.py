@@ -3,8 +3,7 @@ from views_kit import typed
 
 
 def test_u_undresses_the_crafts(report):
-    """U steps the layers round, in upper case one back; each craft's hull is seen through, its frame thins to its shafts, its pack shows
-    between, the motors and their 63100 boards stay till bare, and every layer draws."""
+    """U steps the layers round, in upper case one back."""
     from coaxial.graphics import aerobat, helicopter, ornithopter, quadcopter
     from coaxial.graphics.lit import paint
     from terminal.views.quad import keys
@@ -35,7 +34,7 @@ def test_u_undresses_the_crafts(report):
 
 
 def test_avionics_tapes_radar_scope_and_wind_wake(report):
-    """Course speed/alt tapes, G-load edge bar, Aliens gate radar (`M`), scope graticule/peak, and wind wake."""
+    """Course speed/alt tapes, G-load edge bar, Aliens gate radar (`M`), scope graticule/peak."""
     from coaxial.graphics import avionics
     from machine.aircraft import grounds
     from terminal.views.quad import keys, traces, wind

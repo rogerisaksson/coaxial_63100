@@ -232,8 +232,7 @@ def _warmest(peak_c, rotors):
 
 
 def _meshed(posed_fn, see, clear, raster, clocked):
-    """(depth, colour) of a craft as the layer `see` shows it: `posed_fn` its mesh a layer, `raster` that drawn, blurred by the clock it is told. 'sheer': its airframe and its pack,
-    and the craft whole laid over them by SHEER; and over whatever is whole the layer of it that is `clear`."""
+    """(depth, colour) of a craft as the layer `see` shows it, blurred by its clock."""
     from tools.cores import raster_under
     posed = posed_fn('shell' if see == 'sheer' else see)
     blurred = posed[5] if len(posed) > 5 else None
@@ -250,8 +249,7 @@ def _meshed(posed_fn, see, clear, raster, clocked):
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
                  posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0, clear=None, seat=gimbal.SHARED):
-    """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat; `clear`, (the layer of it that is
-    transparent, what share of what lies behind it covers), laid over the rest; `seat`, how its camera sits in its frame (`gimbal.Seat`)."""
+    """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat."""
     from coaxial.model.blocks import numpy as np
     m = shapes.view(yaw, pitch)
     fine = engine.fine(engine.camera(width, height, reach, distance=sight * reach, zoom=lens))
@@ -263,8 +261,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
     far = float(np.linalg.norm(at - centre)) + base_reach
 
     def raster(mesh, clocked, blurred):
-        """(depth, colour) of a posed mesh; where its posing tells one the indices its motion blur draws: its own frame, a part
-        moving past what a frame samples drawn sharp as a rotor past BLADES_RAD_S is drawn as its ring."""
+        """(depth, colour) of a posed mesh; where its posing tells one the indices its motion blur draws."""
         positions, normals, uv, materials, index = mesh[:5]
         return raster_mesh(positions, normals, uv, materials, index, m, fine, centre=tuple(centre), reach=far, card=lit, clock=clocked, blurred=blurred)
     depth, rgb = _meshed(functools.partial(posed_fn, pose, rotors, False), see, clear, raster, clock if world else None)

@@ -1,6 +1,4 @@
-"""What rattles, grinds, hums or falls still on a craft: a bare blade, a slack belt, a tip, a canopy.
-
-The 700 on `tools/sim/soundbench.py`'s own ground, an ear that is not getting used to it, as tests/test_sound.py, whose kit this is."""
+"""What rattles, grinds, hums or falls still on a craft: a bare blade, a slack belt, a tip, a canopy."""
 import math
 
 import numpy as np
@@ -16,8 +14,7 @@ EAR = (-6.0, 1.7, -6.0, math.sqrt(0.5), 0.0, -math.sqrt(0.5), 0.0, 0.0, 0.0)
 
 
 def _heard(voice, pose, seconds=1.5, seed=1):
-    """What of the craft of `voice` is heard as it is told, `pose(t)`: (how high its middle is, its lean, its motor's rad/s, its collective, its tail's pitch, how
-    fast it flies ahead, m/s); after half a second, and its luck."""
+    """What of the craft of `voice` is heard as it is told, `pose(t)`."""
     engine = fields.outdoors('heli700', voiced.engine(voice.hubs, voiced.air()._replace(rise=0.0, fall=0.0, level=0.01), seed, voice.body))
     ear, out, said = sound.alike(EAR), [], 0
     for k in range(round(seconds * 100)):
@@ -37,7 +34,7 @@ def _treble(x):
 
 
 def test_a_bare_blade_falls_still(r):
-    """A blade that bears nothing hisses less the slower it goes, its flow smooth to its edge; one that bears its craft as before."""
+    """A blade that bears nothing hisses less the slower it goes, its flow smooth to its edge."""
     part = voiced.voice('heli700').made[0].part
     def share(turns, newtons):
         tip = turns * part.reach_m
@@ -55,8 +52,7 @@ def _loosened(voice, pose, seconds=1.5, seed=1):
 
 
 def test_what_is_loose_rattles(r):
-    """A lead in the canopy strikes as the head's turns pass its own swing, a belt's slack strand as the tail's do: there, and not beside it; each flight has its
-    own luck, the same luck the same bits; under a rotor that bears all of it is lost."""
+    """A lead in the canopy strikes as the head's turns pass its own swing."""
     voice = voiced.voice('heli700')
     lone = [voice._replace(hubs=tuple(hub._replace(loose=hub.loose._replace(clicks=0.0, shakes=0.0, screw=0.0) if h == k else sound_loose.Loose())
                                       for h, hub in enumerate(voice.hubs))) for k in (0, 1)]
@@ -80,7 +76,7 @@ def test_what_is_loose_rattles(r):
 
 
 def test_a_belt_hangs_by_its_pull(r):
-    """The 700's belt as its form has it: a strand's swing off its pull and its weight, slack where the tail's wheel pulls twice what it is held taut by."""
+    """The 700's belt as its form has it."""
     belt, strand = loose.BELT_700, voiced.voice('heli700').hubs[1].loose.strand
     r.check('its strands have room in the boom, more to one another than to its wall', 0.004 < belt.rooms[0] < belt.rooms[1] < 0.025, '%.1f and %.1f mm' % tuple(1e3 * v for v in belt.rooms))
     r.check('it swings as a string does', math.isclose((2.0 * belt.free_m * strand.hz) ** 2 * belt.kg_m, belt.taut, rel_tol=1e-9), '%.1f Hz' % strand.hz)
@@ -89,7 +85,7 @@ def test_a_belt_hangs_by_its_pull(r):
 
 
 def test_a_canopy_hums_by_the_wind(r):
-    """A canopy hums a quarter of a wave high, loudest in the wind its scoops' holes shed as often in; a gust has a wind louder and higher at once."""
+    """A canopy hums a quarter of a wave high, loudest in the wind its scoops' holes shed as often in."""
     voice = voiced.voice('heli700')
     _pa, _by, _hz, _hz_by, _chord, at = voice.hollow
     still = voice._replace(hollow=(0.0, *voice.hollow[1:]))
@@ -113,7 +109,7 @@ def test_a_canopy_hums_by_the_wind(r):
 
 
 def test_a_tip_grinds_where_it_reaches_the_ground(r):
-    """A head that leans has its tips by the ground twice a turn: over it they are silent, in it they grind, as hard as they are deep, and once a blade."""
+    """A head that leans has its tips by the ground twice a turn."""
     voice = voiced.voice('heli700')
     hub = voice.hubs[0]
     def leant(deep):

@@ -2,13 +2,6 @@
 
     pieces = gimbal_eyes.laid(y, z)       # {name: (its group, its ink's name, CadQuery solid)}, its axes crossing there, looking ahead, z
     ribs = gimbal_eyes.ribs(-26.0)        # the two ribs the pan's servo hangs its ears on, that far behind the axes: the craft's own bulkhead grows them
-
-The pan's servo stands between those ribs, its shaft up; on its horn a tray, that the tilt's servo lies in, its long side aft; on that one's horn a cradle, a screw its axle on the
-other side, that the camera's board is screwed on. The two axes cross, and what is round them lies within the radius the board's back turns at, so it needs no more room than the board
-itself: SWEPT from the crossing. That is the middle of the dome it looks out of (`domed`), a dome camera's as bought: its glass lies alike before the lenses wherever they look, so what it does to
-their pictures is measured once, where flat panes would each shift them their own way, the two lenses behind different ones. No motor rolls it: the picture is turned as it is read, its
-horizon told by the board's own IMU. Over the board a mask, that only the two lenses look out of, a lit ring round each. Every print stands on a flat side and asks for no support; what the
-makers of the servo and of the dome do not tell is read off pictures and off their like: measure those bought.
 """
 import functools
 import math
@@ -16,13 +9,11 @@ import math
 from tools.render import domed
 from tools.render.sketched import across, facing, on, rod
 
-#: The servo, an ES9051: its case along, across and up to its shoulder; its shaft from its case's end; its gears' tower, a round about the shaft as broad as the case and a lesser one
-#: beside it: where and what radius, and how high; its spline's radius and height; its ears' tips from the shaft, their thickness, their lower side over its bottom; their holes' places.
+#: The servo, an ES9051: its case; its shaft from its case's end; its gears' tower, where, its radii and height; its spline's radius and height, mm.
 CASE, SHAFT, TOWER, SPLINE, TIPS, EAR, HOLES = (19.74, 8.34, 20.2), 4.17, (4.3, 2.9, 3.05), (1.95, 3.3), (-20.2, 8.8), (1.2, 14.25), (-18.0, 6.6)
 #: The horn on that: its hub's radius, its arm's length off the shaft and that's width at its end, how thick that is; its outer face over the tower's top.
 HORN = (3.1, 13.3, 3.8, 1.4, 3.8)
-#: The camera, an IMX219-83 stereo board: across, up, thick; its lenses either side of its middle and over it; a lens's holder, across and deep, and its head, its radius and where it ends,
-#: both off the board's face; the two of its holes it is held by: aside, up; their radius; where it has the others.
+#: The camera, an IMX219-83 stereo board: across, up, thick; its lenses' places; a lens's holder and head; the two holes it is held by, mm.
 BOARD, BASE, LENS_UP, HOLDER, HEAD, HELD, HOLE, OTHERS = (85.0, 24.0, 1.6), 60.0, 2.0, (13.2, 9.5), (7.0, 17.5), (10.6, 10.0), 1.1, ((10.6, -3.7), (40.65, 10.0), (40.65, -3.7))
 #: What stands on it: (its ink, aside, up, across, high, deep): the ribbons' plugs, the IMU's, two chips.
 STANDS = (('plug', 30.2, -8.8, 13.2, 6.2, 2.6), ('plug', -30.2, -8.8, 13.2, 6.2, 2.6), ('plug', 0.0, -8.6, 12.4, 8.0, 5.0), ('chip', -10.9, 4.9, 4.8, 4.9, 1.2), ('chip', 0.0, 4.9, 3.4, 3.4, 1.0))
@@ -34,8 +25,7 @@ TILT_X, PAN_Y = 10.7, -14.0
 WALL, ROOM, BOTTOM, NOSE, BLOCK = 1.6, 0.1, 3.2, 9.7, 4.6
 #: The cradle: its arms' thickness, what it has of air to the tray, its back's thickness, its legs' outer sides, its lower edge, its bar's lower edge, its hubs' radius.
 ARM, AIR, BED, LEG, LOW, BAR, HUB = 3.0, 0.5, 3.0, 24.3, -8.0, 7.6, 5.4
-#: The mask: how far off the board's face its own is, its thickness, its lower and its upper edge from the lenses, half its breadth at its face and at the board, what is cut off its corners;
-#: what a lens has round it; its lit rings: inside and outside, how proud.
+#: The mask: how far off the board's face, its thickness, its edges from the lenses, its half breadth; its corners; a lens's room; its lit rings, mm.
 MASK, SHEET, EDGES, HALF, CORNER, ROUND, RING = 11.4, 1.2, (-9.5, 11.5), (37.5, 42.5), 6.0, 0.5, (7.9, 9.6, 0.5)
 #: The ribs under the pan's servo's ears: how thick each is and how deep.
 RIB = (4.4, 10.0)
@@ -43,21 +33,21 @@ RIB = (4.4, 10.0)
 PILOT, M2, HEADED, INSERT = 0.65, 1.0, (1.9, 1.3), (1.6, 3.0)
 #: What is bought of it, kg: a servo with its lead, the camera, by a piece each is told by.
 KG = {'eye pan': 0.0046, 'eye tilt': 0.0046, 'eye barrels': 0.023, 'eye dome': 0.046}
-#: How far from the axes' crossing anything that turns comes; how far the servos may go and nothing of it meets, deg either way of the pan and of the sight's tilt: what a craft's seat may ask
-#: (`machine.aircraft.gimbal`).
+#: How far from the axes' crossing anything that turns comes; how far the servos may go and nothing of it meets, deg either way of the pan and of the sight's tilt.
 SWEPT, ENDS = 47.2, ((-60.0, 60.0), (-25.0, 60.0))
 #: The wall a craft hangs all this on, behind it: where its fore side is, and its upper edge, from the crossing, so that nothing that turns meets it.
 WALLED = (-26.0, -16.0)
 
 
 def _put(solid, at, along, up):
-    """`solid` out of a servo's own frame: its shaft's foot, on its tower's top, `at`, its case's long side the way `along`, its shaft the way `up`."""
+    """`solid` out of a servo's own frame."""
     import cadquery as cq
     return solid.newObject([solid.val().moved(cq.Location(cq.Plane(origin=at, xDir=along, normal=up)))])
 
 
 def servo():
-    """The servo in a frame of its own: its shaft up z, its tower's top at the origin, its case out along x. known(shape: how round its corners are)"""
+    """The servo in a frame of its own.
+    known(shape: how round its corners are)"""
     import cadquery as cq
     (long, broad, high), (beside, lesser, rise), (low, thick) = CASE, TOWER, (TIPS, EAR[0])
     top, foot, flat = -rise, -rise - high, cq.Workplane('XY')
@@ -69,7 +59,8 @@ def servo():
 
 
 def horn(more=0.0):
-    """The horn on it, its arm along x, `more` mm larger all round: a hub and an arm that narrows to its end. known(shape: what it stands off the tower)"""
+    """The horn on it, its arm along x, `more` mm larger all round.
+    known(shape: what it stands off the tower)"""
     import cadquery as cq
     (hub, long, wide, thick, top), flat = HORN, cq.Workplane('XY')
     arm = flat.workplane(offset=top - thick).polyline([(0.0, -hub - more), (long - 0.5 * wide, -0.5 * wide - more), (long + more, 0.0), (long - 0.5 * wide, 0.5 * wide + more), (0.0, hub + more)]).close().extrude(thick)
@@ -92,8 +83,8 @@ def _bottom():
 
 
 def tray():
-    """What the tilt's servo lies in, on the pan's horn: a box open to the right, its nose a round about the tilt's axis, the horn let in under it; printed stood on its left side,
-    all walls that way. known(shape: how far back it goes past the servo, how round its corners are, a screw's way down to the horn)"""
+    """What the tilt's servo lies in, on the pan's horn.
+    known(shape: how far back it goes past the servo, how round its corners are, a screw's way down to the horn)"""
     left, seat, half, aft = _bottom() - BOTTOM, _bottom() + EAR[1], 0.5 * CASE[1] + ROOM + WALL, TIPS[0] - 0.4
     box = across(left).center(0.0, 0.5 * (aft + NOSE)).rect(2.0 * half, NOSE - aft).extrude(seat - left).edges('|X').edges('<Z').fillet(2.0).intersect(
         across(left).circle(NOSE).extrude(seat - left).union(across(left).center(0.0, aft - 1.0).rect(4.0 * half, -2.0 * aft + 2.0).extrude(seat - left)))
@@ -106,8 +97,8 @@ def tray():
 
 
 def cradle():
-    """What the camera's board is screwed on: a bar behind its upper edge and a leg either side of the tray, an arm aft from each, the horn let into the right one; printed lying on
-    its fore side. known(shape: its arms' outlines, how round their corners are)"""
+    """What the camera's board is screwed on.
+    known(shape: its arms' outlines, how round their corners are)"""
     y, top = LIFT - LENS_UP, LIFT - LENS_UP + 0.5 * BOARD[1]
     right, left = TILT_X + HORN[4] - HORN[3], _bottom() - BOTTOM - AIR
     back = facing(BACK - BED).polyline([(-LEG, LOW), (left, LOW), (left, BAR), (right, BAR), (right, LOW), (LEG, LOW), (LEG, top - 3.0), (LEG - 3.0, top), (3.0 - LEG, top), (-LEG, top - 3.0)]).close().extrude(BED)
@@ -121,7 +112,8 @@ def cradle():
 
 
 def _camera():
-    """{name: (ink, solid)} of the camera: its board drilled, its plugs, its chips, its lenses' holders and their heads, their glass. known(shape: a head's mouth and its glass)"""
+    """{name: (ink, solid)} of the camera.
+    known(shape: a head's mouth and its glass)"""
     y, face = LIFT - LENS_UP, BACK + BOARD[2]
     lenses, holes = [(s * 0.5 * BASE, LIFT) for s in (1.0, -1.0)], [(s * x, y + v) for s in (1.0, -1.0) for x, v in (HELD, *OTHERS)]
     board = facing(BACK).center(0.0, y).rect(*BOARD[:2]).extrude(BOARD[2]).cut(facing(BACK - 1.0).pushPoints(holes).circle(HOLE).extrude(2.0 * BOARD[2]))
@@ -136,8 +128,8 @@ def _camera():
 
 
 def mask():
-    """What hides the board: a face the two lenses look out of, its edges leant back to the board's ends, open under it for the ribbons; a post down to either screw; printed lying on
-    its face. known(shape: how far up its sides go square, a post's radius, how far past it a cut goes, mm)"""
+    """What hides the board.
+    known(shape: how far up its sides go square, a post's radius, how far past it a cut goes, mm)"""
     face, (low, high), (fore, aft) = BACK + BOARD[2] + MASK, EDGES, HALF
     foot, top, bottom, spots = BACK + BOARD[2] + 0.2, LIFT + high, LIFT + low, [(s * 0.5 * BASE, LIFT) for s in (1.0, -1.0)]
     plan = [(-aft, foot), (aft, foot), (aft, foot + 0.3 * MASK), (fore, face), (-fore, face), (-aft, foot + 0.3 * MASK)]
@@ -159,7 +151,8 @@ def _screws():
 
 
 def ribs(start):
-    """The two ribs the pan's servo hangs its ears on, from `start` on ahead, to grow out of a wall there and be printed as that lies. known(shape: how far on past the servo)"""
+    """The two ribs the pan's servo hangs its ears on, from `start` on ahead.
+    known(shape: how far on past the servo)"""
     (thick, deep), y, on_ = RIB, PAN_Y - TOWER[2] - CASE[2] + EAR[1], 0.5 * CASE[1]
     out = None
     for tip, hole, way in ((-TIPS[1], -HOLES[1], 1.0), (-TIPS[0], -HOLES[0], -1.0)):
@@ -170,7 +163,8 @@ def ribs(start):
 
 @functools.cache
 def _pieces():
-    """{name: (group, ink, solid)} of the eyes, their axes crossing at the origin. known(shape: how far through a cut goes)"""
+    """{name: (group, ink, solid)} of the eyes, their axes crossing at the origin.
+    known(shape: how far through a cut goes)"""
     spots, face, (near, far, proud) = [(s * 0.5 * BASE, LIFT) for s in (1.0, -1.0)], BACK + BOARD[2] + MASK, RING
     lit = facing(face).pushPoints(spots).circle(far).extrude(proud).cut(facing(face - 1.0).pushPoints(spots).circle(near).extrude(5.0))
     held = {'eye pan': ('inside', 'black', _panned(servo())), 'eye pan horn': ('inside', 'plug', _put(horn(), (0.0, PAN_Y, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))),
@@ -182,5 +176,5 @@ def _pieces():
 
 @functools.cache
 def laid(y, z):
-    """{name: (its group, its ink's name, its solid)} of the eyes, their axes crossing at the height `y`, `z` ahead, looking straight ahead."""
+    """{name: (its group, its ink's name, its solid)} of the eyes, their axes crossing `z` ahead at `y`."""
     return {name: (group, ink, solid.translate((0.0, y, z))) for name, (group, ink, solid) in _pieces().items()}

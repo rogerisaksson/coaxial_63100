@@ -3,8 +3,6 @@
     solid = sketched.on(12.0).circle(4.0).extrude(3.0)        # a disc lying at the height 12, stood up from there
     solid = sketched.facing(-5.0).rect(8.0, 2.0).extrude(9.0) # a bar from 5 behind the middle, on ahead
     solid = sketched.rod((0, 0, 0), (0, 10, 20), 1.5)         # a rod from one point to another
-
-Primitives alone: what a part is made of is drawn on one of these and stood, turned or cut.
 """
 
 

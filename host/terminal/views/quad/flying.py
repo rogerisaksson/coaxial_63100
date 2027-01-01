@@ -69,8 +69,7 @@ def _copy(val):
 
 
 def board_airflow(rotor, through):
-    """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash - its own motor's speed's where that turns the
-    propeller over it, none a geared one's, whose disc's is told with the airspeed (`Sky.wash`)."""
+    """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash."""
     from coaxial.model import thermal_app
     rpm = abs(float(rotor.get('w') or 0.0)) * rotor.get('washes', 1.0) * 60.0 / math.tau
     wash = thermal_app.WASH_M_S_PER_KRPM[thermal_app.APPLICATIONS.index(qflight.APPLICATION)] * rpm / 1000.0
@@ -94,7 +93,7 @@ def stood(sky, route, law, flight, begun):
 
 
 def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun, falls=None):
-    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`, or as `falls` has it); CRASH_S on, the craft is `mended`."""
+    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`, or as `falls` has it)."""
     flight['wreck']['for'] += dt
     if flight['wreck']['for'] < qflight.CRASH_S:
         (falls or qflight.fallen)(rotors, sky, flight, dt)
@@ -103,7 +102,7 @@ def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun, falls=None):
 
 
 def mended(rotors, sky, route, law, flight, clock, *, begun):
-    """The craft whole on its spot, its rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where none does."""
+    """The craft whole on its spot."""
     pads = [k for k, waits in enumerate(route['plan']['waits'][:route['row'] + 1]) if 'fit' in waits]
     aerobatics.begun(route, max(pads, default=0), clock)
     stood(sky, route, law, flight, begun)
@@ -246,9 +245,7 @@ class Flight:
             raise
 
     def apply(self, command):
-        """{'reset': True}: the craft's program begun again on its spot, a new epoch; {'told': a word of its repertoire's
-        `acts`}: that flown, after what it was told before (`repertoire.heard`); {'wind': True}: the air it flies in kept;
-        {'breaks': a part}: that of it broken as it flies, and {'sync': True}: its rotors held in step no more, or again, of a craft that has such (`heliquad.flight`)."""
+        """{'reset': True}: the craft's program begun again on its spot, a new epoch."""
         if command.get('breaks') and 'breaks' in self.flight:
             self.flight['breaks'] = command['breaks']
         if command.get('sync') and 'synced' in self.flight:

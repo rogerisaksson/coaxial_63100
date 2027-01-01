@@ -6,10 +6,6 @@
     gives.told()                                                    # each rotor's tips: how high they stand all round, and how much higher along the arm and beside it, m
     asked(thrusts, speeds, pitches)                                 # what each rotor's servo holds against its blades, N m
     gives.spare()                                                   # the least air between a rotor's blades and its own boom, m
-
-A blade is a beam bolted at its root (`solver.aero_flaps`). The pull bends it up, what it is flung out with holds it down, and once a turn it goes up and comes down: its craft turns, and a blade is a
-gyroscope that goes its own way; it goes edge on through the air, and the side that goes into that pulls more than the side that goes with it. What stands still over the frame of that comes round
-as the first of its swings does (`solver.aero.disc_held`), in a hundredth of a second. The hub is turned back by what the air and the gyroscope have on the blades, not by how they bend.
 """
 import functools
 
@@ -26,30 +22,26 @@ BENT = aircraft_compile.part('blades')['heliquad']
 #: Slower than this, rad/s, a rotor is reckoned to turn so fast: as good as still.
 _SLOW = 0.02 * GOV_RAD_S / GEAR
 _ROTORS = len(SHAFTS)
-#: Where along a blade its air over its own boom is looked at, shares of it from its bolt on; the disc over the boom's skin, the boom from the hull on, m; how much of a blade's chord hangs
-#: under its line pitched up and pitched down, and half its depth, m.
+#: Where along a blade its air over its own boom is looked at, shares; the disc over the boom's skin, the boom from the hull on, m; a chord's hang under its line, and half its depth, m.
 LOOKED = (0.5, 0.75, 1.0)
 _MM = 1e-3
 OVER, ARM = _MM * (form.DISC - form.BOOM_R), _MM * (form.HUB_X - form.ARM[0])
 HANGS, HALF = (_MM * form.CHORD * (1.0 - form.AXIS), _MM * form.CHORD * form.AXIS), 0.5 * _MM * form.DEEP
 
 
-#: What a rotor's blades are flung flat by, kg m^2: their chords', less their grips' weights' (`heliquad_form.EVENED`); how far behind the quarter of their chord, where they lift, they are
-#: pitched about, m; the servo's own turn a turn of the blade.
+#: What a rotor's blades are flung flat by, kg m^2; how far behind the quarter of their chord, where they lift, they are pitched about, m; the servo's own turn a turn of the blade.
 _GRAM = 1e-3
 FLAT = form.BLADES * (_GRAM * _MM * _MM) * (1e3 * KG * form.CHORD * form.CHORD / 12.0 - 2.0 * form.EVENED[0] * form.EVENED[1] * form.EVENED[1])
 BEHIND, SERVED = _MM * form.CHORD * (form.AXIS - 0.25), SERVO_DEG / LINKAGE_DEG
 
 
 def asked(thrusts, speeds, pitches):
-    """What each rotor's servo holds, N m, its blades pulling `thrusts` N at `pitches` of the collective's whole, their motors at `speeds`: they are flung flat again, and lift ahead of the line
-    they are pitched about."""
+    """What each rotor's servo holds, N m."""
     return [(0.5 * FLAT * (w / GEAR) * (w / GEAR) * libm.sin(2.0 * COLL_RAD * pitch) - BEHIND * thrust) / SERVED for thrust, w, pitch in zip(thrusts, speeds, pitches)]
 
 
 def spared_np(pitch, up, lean, gone, turned, looked=LOOKED):
-    """The least air between each rotor's blades and its own boom, m: blades pitched `pitch` rad, their tips `up` m all round and `lean` more along x, their hub `gone` along its shaft, m, and
-    `turned` out along x, rad, `looked` at so far out. The boom bends from the hull out to where its end has gone and turned."""
+    """The least air between each rotor's blades and its own boom, m."""
     import numpy as np
     side = np.array([row[0] for row in SIDES], dtype=float)
     out = side * turned
@@ -64,14 +56,13 @@ def spared_np(pitch, up, lean, gone, turned, looked=LOOKED):
 
 
 def _over(turns):
-    """What holds a blade flat over one a turn, turning at `turns` rad/s: the slower, the more its own stiffness is of it."""
+    """What holds a blade flat over one a turn, turning at `turns` rad/s."""
     share = GOV_RAD_S / GEAR / turns
     return BENT['stiff'] * share * share + BENT['flung']
 
 
 def driven_np(turns, pitch, thrust, speed, spin):
-    """(where each rotor's lean is held, along the arm and beside it, and its tips' mean height, m; the call that tells its hub's moment, the frame's axes, N m, leant so) of rotors turning at
-    `turns` rad/s, their blades pitched `pitch` rad and pulling `thrust` N, the craft's middle going at `speed` through the air, m/s, and turning at `spin`, rad/s, the frame's axes."""
+    """(where each rotor's lean is held and its tips' mean height, m; what tells its hub's moment)."""
     import numpy as np
     (vx, vy, vz), (p, q, r) = speed, spin
     x, y, z = (np.array([row[k] for row in ROTOR_AT], dtype=float) for k in range(3))
@@ -97,9 +88,7 @@ def driven_np(turns, pitch, thrust, speed, spin):
 
 
 def bent_np(mem, inp, out):
-    """Each rotor's lean `mem` (2, n: along the arm and beside it, m of the tip) a step on, and `out` (10, n): its hub's push across the shaft and its moment, the frame's axes, N and N m, then
-    its tips' mean height and its lean, m, and its blades' least air over its own boom, m. `inp` (9 n + 7): the motors' speeds, rad/s, the blades' pitch, rad, the thrusts, N, how far each
-    arm's end has turned, rad, and gone, m, a hub's three together, then the middle's speed through the air, m/s, and the craft's turning, rad/s, the frame's axes, and the step, s."""
+    """Each rotor's lean `mem` a step on, and `out` (10, n): its hub's push and moment, its blades' air, m."""
     import numpy as np
     n = _ROTORS
     turns, pitch, thrust, dt = np.maximum(inp[0:n] / GEAR, _SLOW), inp[n:2 * n], inp[2 * n:3 * n], inp[9 * n + 6]
@@ -121,7 +110,7 @@ def bent_np(mem, inp, out):
 
 
 def craft_np(turns, pitch, thrust, speed, spin):
-    """What the four rotors' blades, come to where they are held, turn the craft by, N m about its axes (`driven_np`)."""
+    """What the four rotors' blades turn the craft by, N m about its axes (`driven_np`)."""
     import numpy as np
     ha, hb, _up, hub = driven_np(turns, pitch, thrust, speed, spin)
     mx, my, mz = hub(ha, hb)
@@ -130,7 +119,7 @@ def craft_np(turns, pitch, thrust, speed, spin):
 
 @functools.cache
 def holds():
-    """What the blades hold a turn of the craft back by at the governed speed, N m a rad/s about x, y and z."""
+    """What the blades hold a turn of the craft back by at the governed speed, N m a rad/s."""
     import numpy as np
     ones = np.ones(_ROTORS)
     return tuple(-float(craft_np(GOV_RAD_S / GEAR * ones, 0.0 * ones, 0.0 * ones, (0.0, 0.0, 0.0), spin)[k]) for k, spin in enumerate(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))))
@@ -138,7 +127,7 @@ def holds():
 
 @functools.cache
 def backs():
-    """What the blades turn the craft's nose up by as it goes along that at the governed speed, N m a m/s: (a N of all four's pull, a m/s of the air through it)."""
+    """What the blades turn the craft's nose up by as it goes along that at the governed speed, N m a m/s."""
     import numpy as np
     ones, turns, each = np.ones(_ROTORS), GOV_RAD_S / GEAR, K_EACH * GOV_RAD_S * GOV_RAD_S
     pulled = craft_np(turns * ones, COLL_RAD * ones, each * ones, (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))[0]
@@ -167,8 +156,7 @@ class Blades:
         self._mem[:], self._out[:], self._out[9] = 0.0, 0.0, OVER
 
     def step(self, thrusts, speeds, pitches, moves, arms, dt):
-        """`dt` s on: the rotors' `thrusts`, N, their motors' `speeds`, their blades' `pitches`, of the collective's whole, how the craft `moves` - its middle's speed through the air, m/s, and
-        its turning, rad/s, the frame's axes - and its `arms` as they have given (`arms.Arms.bent`). A row a hub: what that is pushed by, N, and turned by, N m."""
+        """`dt` s on under the rotors' `thrusts`, `speeds` and `pitches`, as the craft `moves`."""
         n, inp = _ROTORS, self._inp
         inp[:n], inp[n:2 * n], inp[2 * n:3 * n], inp[9 * n:] = speeds, pitches, thrusts, (*moves[0], *moves[1], dt)
         inp[n:2 * n] *= COLL_RAD
@@ -177,7 +165,7 @@ class Blades:
         return self._out[:6].T.tolist()
 
     def told(self):
-        """(3, a rotor each): how high its tips stand off its disc all round, m, and how much higher along x and beside that."""
+        """(3, a rotor each): how high its tips stand off its disc all round, m."""
         return self._out[6:9].copy()
 
     def nearest(self):

@@ -95,8 +95,7 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
 
 
 def test_a_landed_crafts_rotors_stand_before_it_goes_on(report):
-    """A flight's last row waits for its rotors: let go once its seconds are up, they run down, each pass slower and never round the other way, and
-    the next flight's ground is laid when they stand. Put there at their idle, they stopped between two pictures and their sound was cut."""
+    """A flight's last row waits for its rotors."""
     from coaxial import Coaxial63100
     from machine.aircraft import aerobatics, flightpack
     from machine.rig.modes import SIMULATED

@@ -275,7 +275,7 @@ def unpack_rotor(core, mv):
 
 
 def pack_head(core, mv):
-    """Pack what the helicopter's law reckons its head by into `mv`: the moment on its mast, its motor's speed a pass ago."""
+    """Pack what the helicopter's law reckons its head by into `mv`."""
     mv[M_MAST], mv[M_MAST + 1], mv[M_W_WAS] = core.mast[0], core.mast[1], core.w_was
 
 

@@ -4,10 +4,7 @@ import os
 
 from machine.errors import MachineError
 
-#: The crafts' texts (lisp/aircraft), each kind's own by its kind - the quad and the heliquad, that the quad's page flies; the 550 class helicopter,
-#: and the 700 class one of our own, that its page flies -: COAXIAL_QUAD, COAXIAL_HELIQUAD, COAXIAL_HELICOPTER, COAXIAL_HELI700, COAXIAL_ORNITHOPTER or COAXIAL_AEROBAT
-#: in the environment names another a process flies as that kind - a variant, `<own>_<variant>.lisp`: its own vehicle (its blocks: frame, rotors, governor, masses)
-#: on its kind's flights (lisp/aircraft/flights/<own>.lisp).
+#: The crafts' texts (lisp/aircraft), each kind's own, or the one its COAXIAL_ variable names.
 LISP = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'lisp', 'aircraft')
 CRAFTS = {'quad': 'quadcopter', 'heliquad': 'heliquad', 'helicopter': 'helicopter', 'heli700': 'heli700', 'ornithopter': 'ornithopter', 'aerobat': 'aerobat'}
 #: How many boards each kind flies on, one a motor (its airframe's DRIVES): told here for a page that counts them and flies none.

@@ -1,19 +1,7 @@
 """The 700 class helicopter drawn: a machine of our own, its CAD solids' faces.
 
-A canopy over a skeleton of a frame on its skids, the 63100 board hung in the arch between their legs, motor and head on one axis; what stands behind the
-panes is seen through them.
-
     lines = render(pose, rotors, 96, 40, lit=gpu.LitRaster())   # the GPU's lit raster
     lines = render(pose, rotors, 96, 40)                        # the helicopter's dots splatted here
-
-`pose` is `machine.aircraft.heli700.Sky.state()`'s, its 'turn', 'at' and 'controls'; `rotors` its one
-drive's (angle rad, speed rad/s, can C, board C[, sink C]), its can, board and heatsink painted
-their heat (`ansi.thermal_rgb`). What the controls move is drawn as they have it (`heli_form.linked`): the
-servos' horns, the swashplate, the links and the grips, the tail's crank and collar, and the eyes in its nose's dome on their two servos as
-the pose's 'aim' has them look (`eyes_moved`). A rotor slower than
-BLADES_RAD_S shows its blades; faster, the disc they sweep, its rim dotted where the frame does not cover
-it, and its head as a stroboscope would light it, turning slowly. The collective's arrow points up the mast
-on positive pitch and down it when inverted on negative pitch.
 """
 import functools
 import math
@@ -25,12 +13,10 @@ from coaxial.graphics.quadcopter import ARROW_M_PER_N, BLADES_RAD_S, CELLS, Mesh
 from machine.aircraft import gimbal, heli700 as heli_phys
 from machine.aircraft.heli_form import form, linkage, linked, solid_rows
 
-#: The camera: the eye's distance in reaches framed, and the reach the helicopter fills, m - the main rotor's tips 0.78 m out, the
-#: tail rotor 0.98 behind.
+#: The camera: the eye's distance in reaches framed, and the reach the helicopter fills, m - the main rotor's tips 0.78 m out, the tail rotor 0.98 behind.
 SIGHT, REACH = craft_view.SIGHT, 1.05
 
-#: What the sky flies and stands on, m: the main rotor's disc on the mast and its radius, the tail rotor's radius, the ground under the feet; the
-#: form stands on that ground, its mast where the craft balances.
+#: What the sky flies and stands on, m; the form stands on that ground, its mast where the craft balances.
 DISC_M, ROTOR_R, TAIL_R = heli_phys.DISC_M, heli_phys.ROTOR_R, heli_phys.TAIL_R
 GROUND = heli_phys.SKID_M + heli_phys.FOOT_M
 #: The layer that is seen through, the panes and the dome, and the share of what lies behind one that it covers; how the eyes are seated.
@@ -49,7 +35,7 @@ MESHES: dict = {}
 
 
 def _placed(corners):
-    """The form's `corners` (n, 3) m, y up from the ground, in the helicopter's axes, y up from where it balances."""
+    """The form's `corners` (n, 3) m, y up from the ground."""
     from coaxial.model.blocks import numpy as np
     return corners - np.array((0.0, GROUND, 0.0))
 
@@ -65,8 +51,7 @@ def _solids():
 
 
 def heli_parts(see='shell'):
-    """[(name, mesh)]: what of the helicopter stands still, in its own axes, x across, y up, z ahead; `see` a layer: all but its panes, the panes
-    alone, the airframe without its canopy, the pack's cells lit in it, bare what turns on the mast's axis, and the tail's."""
+    """[(name, mesh)]: what of the helicopter stands still, in its own axes, x across, y up, z ahead."""
     keep = {'shell': lambda name: not name.startswith(GLASS[0]), GLASS[0]: lambda name: name.startswith(GLASS[0]),
             'bare': lambda name: name.startswith(BARE)}.get(see, lambda name: not name.startswith(CANOPY))
     return [(name, told_rows.meshed(CELLS if see == 'pack' and name.startswith('pack') else ink, _placed(corners), faces))
@@ -92,7 +77,7 @@ def _built(which, see):
 
 @functools.cache
 def looking():
-    """[the `Mesh` of each joint of the eyes' (`eyes_moved.LOOKS`)], looking straight ahead, in the helicopter's own axes, once."""
+    """[the `Mesh` of each joint of the eyes' (`eyes_moved.LOOKS`)], looking straight ahead."""
     held = {}
     for name, ink, corners, faces in _solids():
         if name in eyes_moved.LOOKING:
@@ -101,8 +86,7 @@ def looking():
 
 
 def _spun(rotors, clock):
-    """((how far, rad, how fast, rad/s) of the head, of the tail rotor) as their drive, the first of `rotors`, turns them: past what shows its blades as a
-    stroboscope would light them at `clock`, s."""
+    """((how far, rad, how fast, rad/s) of the head, of the tail rotor) as their drive."""
     angle, w, *_heat = rotors[0]
     w_head = w / heli_phys.MAIN_GEAR
     head = math.tau * STROBE_HZ * clock if abs(w_head) >= BLADES_RAD_S else angle / heli_phys.MAIN_GEAR
@@ -110,8 +94,7 @@ def _spun(rotors, clock):
 
 
 def _posed(pose, rotors, dense, see='shell', clock=0.0):
-    """(positions, normals, uv, materials, index) in the world: the helicopter frame at `pose`, each part its controls move where they have
-    it, the eyes where they look, and a slow rotor's blades."""
+    """(positions, normals, uv, materials, index) in the world."""
     if see == GLASS[0]:
         return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), [])
     eyes = zip(*eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
@@ -132,7 +115,7 @@ def _swept():
 
 
 def _discs(pose, rotors, m, cam, centre):
-    """[(dots, ink)]: when turning faster than BLADES_RAD_S, the ring the main rotor's tips sweep and the tail rotor's upright one, their rims dotted."""
+    """[(dots, ink)]: when turning faster than BLADES_RAD_S."""
     return swept_rings(pose, zip(_swept(), _spun(rotors, 0.0)), m, cam, centre)
 
 
@@ -144,8 +127,7 @@ ARROWS = ((HUB_AT, 1, 0, LIFT_M_PER_N), (TAIL_AT, 0, 2, ARROW_M_PER_N))
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
            see='shell', lens=1.0, field=None, wind=None, clock=0.0):
-    """The 3D helicopter at `pose` on its `rotors`, `width` x `height` cells, `reach` m framed
-    about `centre` from SIGHT reaches off through a `lens` that much nearer: lines."""
+    """The 3D helicopter at `pose` on its `rotors`, `width` x `height` cells: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
                         see=see, lens=lens, posed_fn=lambda p, r, dense, layer: _posed(p, r, dense, layer, clock), discs_fn=_discs,
@@ -159,7 +141,7 @@ def ahead():
 
 
 def warm(lit=None):
-    """Warm helicopter frame, stopped blades, course track/gates, and GPU/cffi pipelines inside `Ahead.serve`."""
+    """The helicopter's frame, blades, course and pipelines warmed inside `Ahead.serve`."""
     from coaxial.graphics.gpu_motion import warm_craft
     ways = next((getattr(r[1], 'ways', None) for r in heli_phys.COURSE_CARD if 'lapped' in str(r[4]).split()), True)
     warm_craft(render, len(heli_phys.DRIVES), lit, ways=ways or True)

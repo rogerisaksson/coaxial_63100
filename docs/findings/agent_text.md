@@ -81,6 +81,14 @@ the answers judged by the checks themselves. How many broke the rule:
 shows: changes made before their cause was proven, hacks, and comments that tell
 a history. The long text stands again, with a rule against such comments.
 
+**What those comments were.** The commits of the crafts and their sound had laid
+4 917 comments and docstrings in two days, 2 795 of them past one line of 100
+characters: 628 000 characters, one in five of a comment's words a history. They
+were cut to what the code cannot say, 300 000 characters fewer, and each file's
+code was held the same by its syntax tree with no comment in it. A record keeps
+its fields' units, a constant its own, and the tags the constants' audit reads
+stand as they were.
+
 ## What the pages are worth
 
 **By what was read.** Three days of sessions, 24 to 26 December, 4 230 tool

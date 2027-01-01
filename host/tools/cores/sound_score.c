@@ -1,4 +1,4 @@
-/** sound_score.c - what of a flight is played when: the craft after its picture, what turns on it by the card's clock, a block at a time. */
+/** sound_score.c - what of a flight is played when. */
 #include "sound_score.h"
 
 #include <math.h>
@@ -8,15 +8,14 @@
 #define SD_CAUGHT_S   0.12
 #define SD_RATE_EASED 0.2
 #define SD_RATE_MOST  2.0
-/* The craft and the ear led: what each is off its place by made up in this long, s, no faster than this over its own speed, m/s; its speed,
-   and a hand's way, eased by this share a block; an ear that leaps so far is another view, m. */
+/* The craft and the ear led: an error made up in this long, s, no faster than this, m/s; a speed and a hand's way eased by this share a block; a leap that is another view, m. */
 #define SD_LED_S      0.15
 #define SD_HASTE_M_S  15.0
 #define SD_EASED      0.2
 /* A head follows what its eyes do this much later, s: they are there first, and what goes past fast is off to a side till it has come round. */
 #define SD_HEAD_S     0.22
 #define SD_LEAP_M     5.0
-/* A block heard this far off when it was due, s: the card ran dry between; how much of a block's is taken for the clocks' drift. */
+/* A block heard this far off when it was due, s: the card ran dry between; how much of a block's is the clocks' drift. */
 #define SD_BROKE_S 0.03
 #define SD_DRIFT   0.01
 /* How many more blocks back the craft is told of as it begins than its sound takes; states no further apart than this are one flight's, s. */
@@ -28,8 +27,7 @@ size_t sd_score_bytes(void)
   return sizeof(sd_score_t);
 }
 
-/** A score begun, silent till the page shows something of a flight it has the states of: the `laws`' numbers, each hub's `law`, how its
-    airframe `shed`s. */
+/** A score begun, silent till the page shows something of a flight it has the states of. */
 void sd_score_begin(sd_score_t *s, sd_engine_t *engine, const double *laws, const double *law, const double *shed)
 {
   (void)memset(s, 0, sizeof(*s));
@@ -83,8 +81,7 @@ static uint32_t sd_back(const sd_score_t *s, uint32_t of, uint32_t back)
   return (s->said[of] - back) % SD_STATES;
 }
 
-/** A state of `scene` kept with that one's as its craft sounds then: another flight's, or one come back to, is flown anew, in the place of
-    the oldest. */
+/** A state of `scene` kept with that one's as its craft sounds then. */
 void sd_score_state(sd_score_t *s, double scene, const double *raw)
 {
   uint32_t     of = sd_flight(s, scene);
@@ -101,8 +98,7 @@ void sd_score_state(sd_score_t *s, double scene, const double *raw)
   s->said[of]++;
 }
 
-/** The passes of flight `of` nobody told of, after the last told on to `from`: straight from what the limbs bore then to what they `bear` next.
-    A page that labours lets states go. */
+/** The passes of flight `of` nobody told of, after the last told on to `from`. */
 static void sd_bridged(sd_score_t *s, uint32_t of, double from, const double *bears)
 {
   const double   was = s->passed[of][1];
@@ -121,7 +117,7 @@ static void sd_bridged(sd_score_t *s, uint32_t of, double from, const double *be
   }
 }
 
-/** Flight `of` told on by passes from after `from`: begun there where this is its first state, bridged to there where some were let go. */
+/** Flight `of` told on by passes from after `from`. */
 static void sd_passed_on(sd_score_t *s, uint32_t of, double from, const double *bears)
 {
   if (s->said[of] <= 1U)
@@ -138,7 +134,7 @@ static void sd_passed_on(sd_score_t *s, uint32_t of, double from, const double *
   }
 }
 
-/** What the limbs bear in the flight of `scene` whose state was told last: `passes` rows, a pass apart, the last of them at its time `last`. */
+/** What the limbs bear in the flight of `scene`: `passes` rows, the last at its time `last`. */
 void sd_score_bears(sd_score_t *s, double scene, double last, uint32_t passes, const double *bears)
 {
   const uint32_t of = sd_flight(s, scene);
@@ -159,8 +155,7 @@ void sd_score_bears(sd_score_t *s, double scene, double last, uint32_t passes, c
   }
 }
 
-/** What the limbs bear at each sample of a block of flight `of` from where the last one ended to its time `to`: smooth through the passes
-    told, a cubic spline by four of them; as they were told last where the page is past that. */
+/** What the limbs bear at each sample of a block to its time `to`: a cubic spline by four passes. */
 static void sd_borne(sd_score_t *s, uint32_t of, double to)
 {
   const double from = s->borne;
@@ -194,7 +189,7 @@ void sd_score_frame(sd_score_t *s, const double *frame)
   sd_showed(&s->shown, frame);
 }
 
-/** The state of flight `of` at its time `t` into `row`: between two of its own, before the first as that, past the last straight on. */
+/** The state of flight `of` at its time `t` into `row`. */
 static void sd_flown(const sd_score_t *s, uint32_t of, double t, double *row)
 {
   const uint32_t most = (s->said[of] < SD_STATES) ? s->said[of] : SD_STATES;
@@ -264,7 +259,7 @@ static void sd_put(sd_led_t *led, const double *row, double rate)
   }
 }
 
-/** What is seen in `view` taken up from nothing at `wall`: the craft told as far back as its sound comes from. */
+/** What is seen in `view` taken up from nothing at `wall`. */
 static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, double wall)
 {
   const double block = sd_block_s(s);
@@ -294,7 +289,7 @@ static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, doubl
   }
 }
 
-/** The flight's time, the craft and the ear a block on, after what is seen in `view`; on as they were where that is NULL. */
+/** The flight's time, the craft and the ear a block on, after what is seen in `view`. */
 static void sd_goes_on(sd_score_t *s, const sd_view_t *view, uint32_t of)
 {
   const double  block = sd_block_s(s);
@@ -356,7 +351,7 @@ static double sd_played(sd_score_t *s, const sd_view_t *view, bool goes_on, floa
   return loud;
 }
 
-/** The next block into `out`, heard from `wall` on, `ahead` s from now, where it is `on`: how loud, dB(A), under none where nothing is. */
+/** The next block into `out`, heard from `wall` on, `ahead` s from now, where it is `on`. */
 double sd_score_block(sd_score_t *s, double wall, double on, double ahead, float *out)
 {
   const double block = sd_block_s(s);

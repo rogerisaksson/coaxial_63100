@@ -3,8 +3,6 @@ import ctypes
 
 
 def test_world_drives_pass_matches_serial(report, _lib):
-    """Batched `world_drives_pass` across four disjoint slots and duplicate slots matches
-    `world_drive_pass` bit for bit."""
     from tools.cores import stand
     slib = stand.library()
     ts, periods = 20e-6, 100
@@ -40,8 +38,6 @@ def test_world_drives_pass_matches_serial(report, _lib):
 
 
 def test_a_pass_told_its_shafts_is_one_of_motors_laid_so(report, _lib):
-    """What a pass is told turns against each shaft, and its bus, is in that motor alone from that pass on, as if its model were
-    laid so before it; a pass told nothing leaves it."""
     from tools.cores import stand
     from tools.cores.drive import HOLD
     slib = stand.library()

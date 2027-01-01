@@ -71,7 +71,7 @@ def _flight_rows(rotors, frame, flight, flown_mod, raised):
 
 
 def _rotor_row(label, rotor):
-    """The ROTORS box's row of one rotor: its speed, current, what its board spends, its thermal observer's word; of one that has lost a part, how fast its blades turn, and which."""
+    """The ROTORS box's row of one rotor."""
     budget = rotor['budget'] or {}
     if rotor.get('gone'):
         return label, Text('%4.0f rpm %4.1f A  %s LOST' % (rotor['own'][0] * 60.0 / math.tau, rotor['amps'], rotor['gone'].upper()), style='alarm')

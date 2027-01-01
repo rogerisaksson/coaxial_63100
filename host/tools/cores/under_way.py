@@ -38,7 +38,7 @@ def tell(many, python=0):
 
 
 def _read(path):
-    """What the file at `path` says (`tell`), none where its process is gone - the file let go then - or it is being written."""
+    """What the file at `path` says (`tell`), none where its process is gone or it is being written."""
     from tools.dev import census
     try:
         if census.alive(int(path.rsplit('_', 1)[1])):
@@ -52,7 +52,7 @@ def _read(path):
 
 
 def told():
-    """(How many parts of their C this terminal's processes build now, how many of those they have met they run in Python)."""
+    """(how many parts of their C this terminal's processes build now, how many they run in Python)."""
     whose = _terminal()
     try:
         names = [name for name in os.listdir(FOLDER) if whose and name.startswith(whose + '_')]

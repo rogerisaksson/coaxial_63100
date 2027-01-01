@@ -4,9 +4,6 @@
     catch(at, out, along, behind) # that wire, bent back to a rivet at either end on the face `behind` in from the skin's outside
     hole(at, out, more)           # what is cut for its shank
     dish(at, out)                 # what is cut of all that stands over the skin there: a flat under its head, room for a finger round it
-
-A finger lifts the ring laid on its head and turns it: the slot in the shank's end takes the wire in and leads it a quarter of a turn round to a notch, where
-the wire has sprung a little and holds it. One of a size for every craft.
 """
 from typing import Any, cast
 
@@ -14,8 +11,7 @@ from tools.render import cad_shapes as hs
 
 #: The stud's head's radius and how proud that is, its rim's round; its shank's radius and how far in it goes; the slot in its head.
 HEAD, PROUD, SOFT, SHANK, DEEP, SLOT = 6.6, 1.5, 1.0, 3.0, 11.5, (1.6, 9.9, 0.8)
-#: The ring: its radius and its wire's. The wire it goes round: its radius, how far in from the skin's outside it lies, half its length, how much of that is straight;
-#: a rivet's radius and its head's, how far it goes through what holds it.
+#: The ring: its radius and its wire's; the wire it goes round: its radius, its depth in the skin, half its length, its straight; a rivet's radius, head and reach, mm.
 RING, RING_WIRE, WIRE, WIRE_IN, HALF, STRAIGHT, RIVET, RIVET_HEAD, THROUGH = 4.8, 0.8, 0.9, 8.6, 10.0, 0.55, 1.5, 2.4, 1.2
 #: How far a rivet's head goes on past the wire, mm.
 RIVETED = 0.4
@@ -45,7 +41,7 @@ def hole(at, out, more=0.15):
 
 
 def dish(at, out):
-    """What is cut of a skin and of all over it for a stud's head: a flat for that to lie on, as broad as a finger at its ring needs."""
+    """What is cut of a skin and of all over it for a stud's head."""
     return hs.bar(at, _off(at, (out, REACHED)), HEAD + FINGER)
 
 
@@ -77,7 +73,7 @@ def catch(at, out, along, behind):
 
 
 def seats(at, out, along, behind):
-    """What is cut for the rivets in what holds them, its back `behind` in from the skin's outside: a hole each and a flat for its head."""
+    """What is cut for the rivets in what holds them, its back `behind` in from the skin's outside."""
     return hs.joined(hs.bar(foot, _off(foot, (out, -hs.ALL)), RIVET) if flat is None else hs.bar(_off(foot, (out, -behind)), _off(foot, (out, -behind - DEEP)), flat)
                      for foot in rivets(at, along) for flat in (None, RIVET_HEAD + PLAY))
 

@@ -2,15 +2,11 @@
 
     solid = eased.eased(solid, (0, 0, 1))         # every such edge cut off by EASE mm, or filled where it is an inner one, the print standing that way up
     left = eased.sharp(solid, (0, 0, 1))          # [(its length, the angle of the metal at it, deg, where it is)] of those that are left
-
-A nozzle that turns on the spot leaves a blob outside and a hole inside, and there a crack begins. An edge counts where both its faces are broader than a few lines of
-plastic: a thin wall's own end is a turn whatever is done to it. Each corner is a three-sided bar along its edge, and all of them are taken away, or grown on, at once.
 """
 import math
 from typing import Any, NamedTuple
 
-#: How much is cut off a corner along either face, mm; the sharpest turn that is none, deg; how long an edge is at the least and how broad both its faces, mm; the least share of it that
-#: goes up.
+#: How much is cut off a corner along either face, mm; the sharpest turn that is none, deg; how long an edge is at the least and how broad both its faces, mm; the least share of it that goes up.
 EASE, BLUNT, LONG, BROAD, UPRIGHT = 0.8, 91.0, 3.5, 2.5, 0.5
 #: How many times the corners are looked for: a bar beside a knife's edge leaves another.
 TIMES = 2
@@ -20,7 +16,8 @@ OVER = (0.1, 0.5)
 
 class Corner(NamedTuple):
 
-    """An edge up a print: its two ends, the ways into its two faces from it, units, whether metal is within the turn or all but that, and the angle of the lesser of the two, deg."""
+    """An edge up a print: its two ends, the ways into its two faces from it, units, whether metal is within the turn or
+    all but that, and the angle of the lesser of the two, deg."""
 
     ends: tuple
     into: tuple
@@ -29,7 +26,7 @@ class Corner(NamedTuple):
 
 
 def _into(face, edge, way):
-    """The way into a plane `face` from its straight `edge`, whose own way is `way`: to the left of it as it goes round that face, seen from outside."""
+    """The way into a plane `face` from its straight `edge`, whose own way is `way`."""
     from tools.render import cad
     own = next(e for e in face.Edges() if e.wrapped.IsSame(edge.wrapped))
     line = cad.kernel('BRepAdaptor').BRepAdaptor_Curve(own.wrapped)
@@ -40,7 +37,7 @@ def _into(face, edge, way):
 
 
 def _corners(shape, up):
-    """[Corner] of the straight edges of a CAD `shape` that go up it, between two plane faces, and turn as sharply as BLUNT.
+    """[Corner] of the straight edges of a CAD `shape` that go up it, between two plane faces.
     known(form: a unit way's length, none where a face is so narrow that the kernel has no way out of it)"""
     import cadquery as cq
     from tools.render import cad
@@ -66,7 +63,7 @@ def _corners(shape, up):
 
 
 def sharp(solid, up):
-    """[(how long, mm, the angle, deg, where its middle is)] of a CadQuery `solid`'s corners as it stands `up`, the longest first."""
+    """[(how long, mm, the angle, deg, where its middle is)] of a CadQuery `solid`'s corners."""
     told = [(round((c.ends[1] - c.ends[0]).Length, 1), round(c.turn), tuple(round(v, 1) for v in ((c.ends[0] + c.ends[1]) * 0.5).toTuple())) for value in solid.vals() for c in _corners(value, up)]
     return sorted(told, reverse=True)
 
@@ -82,7 +79,8 @@ def _bar(corner, ease):
 
 
 def _under(body, up):
-    """All that is under the bed a `body` stands on, as it stands `up`: a bar along an edge that leans goes down past that. known(shape: how broad and how deep it is)"""
+    """All that is under the bed a `body` stands on, as it stands `up`.
+    known(shape: how broad and how deep it is)"""
     import cadquery as cq
     way = cq.Vector(*up).normalized()
     low = min(vertex.Center().dot(way) for vertex in body.Vertices())
@@ -99,7 +97,7 @@ def _broken(body, up, ease):
 
 
 def eased(solid, up, ease=EASE):
-    """A CadQuery `solid`, a print that stands `up`, its corners broken by `ease` mm, and then those that this left."""
+    """A CadQuery `solid`, a print that stands `up`, its corners broken by `ease` mm."""
     out: list[Any] = [body for value in solid.vals() for body in value.Solids()]
     for _again in range(TIMES):
         out = [_broken(body, up, ease) for body in out]

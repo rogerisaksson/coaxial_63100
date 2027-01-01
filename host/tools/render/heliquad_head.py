@@ -3,13 +3,6 @@
     pieces = heliquad_head.sprung()                # {name: solid}: the belt's roller on its arm, the arm's spring, its lock
     solid = heliquad_head.lever()                  # the pitch's lever on the housing's fin
     solid = heliquad_head.blade()                  # a blade along x, turning about its own middle of mass
-
-The frame is the head's own: x out along the boom from the rotor's shaft, y up it, the slack strand of its belt on +z; the other
-hand's is this one in a mirror. The belt comes out of the boom's tube between two rollers onto the rotor's pulley, all of it in
-the housing (`heliquad_housing`). The roller on the slack strand is on an arm. A spring turns it and so sets the belt's tension as
-Gates has it for this one, and the arm's own bolt locks it there: sprung in flight it would give way when a motor brakes and the
-slack strand is the one that pulls.
-The pitch is a tail rotor's: a rod in the boom, a lever, a slider round the shaft, a cross and three links up to the grips.
 """
 import functools
 import math
@@ -19,26 +12,17 @@ from tools.render.heliquad_housing import AIR, HIGH, LEVER, PEG, PIVOT, ROD_Y, S
 from tools.render.heliquad_parts import PIN_R
 from tools.render.sketched import across, facing, on, rod
 
-#: A hub's boss's radius, its underside and its top off the disc; its axles, one a blade, turned of one piece with it: their radius, how far out they go, their thread's
-#: radius and end. As the frame rolls at 25 rad/s a disc of two blades swings between nothing and 102 N m on it, half at either axle: 300 MPa of titanium. The
-#: bearings on an axle: two 12 x 21 x 5 and one that takes the blade's pull, 1.24 kN: their outer radius, where each begins, how wide it is.
+#: A hub's boss's radius, its underside and its top off the disc; its axles, one a blade: their radius, how far out they go, their thread's radius and end, mm.
 BOSS_R, BOSS, AXLE, RUN = 13.0, (-9.0, 11.0), (6.0, 26.5, 3.0, 31.5), (10.5, (14.8, 20.0, 25.4), 5.0)
-#: The arm's two plates' thickness and their places off the belt's middle; the tension it sets a strand to, N, by Gates' formula for
-#: a GT3 belt: 0.812 of one and a half times the motor's most, 2.98 N m, over its pulley's diameter, and what the belt's own
-#: weight throws out; the spring that does, Lee Spring LTL075M 01 - its radius, its wire, its coils, how high it is, its torque a
-#: quarter turn, N m - and its mirror, LTR075M 01.
+#: The arm's two plates' thickness and places off the belt's middle, mm; the tension it sets a strand to, N, by Gates' formula for a GT3 belt.
 ARM, TENSION, SPRING = (1.6, 5.4), 130.0, (8.09, 1.91, 4.25, 10.21, 1.04)
-#: The slider's ring's radius and height; where a grip's ear takes its link, along the blade and behind it; how far over the ring its
-#: cross lies, clear of the fork at any pitch. `servo_deg` of the servo is 9.5 mm of rod, 7.6 of slider and the blades at their linkage's end: with the weights on their grips two of them
-#: then ask 17 N of the slider, 60 without.
+#: The slider's ring's radius and height; where a grip's ear takes its link; how far over the ring its cross lies, clear of the fork at any pitch, mm.
 RING, EAR, CROSS = (11.1, 7.0), (25.0, 16.0), 7.0
-#: A blade's section, a symmetric one as thick as it is: the corners a side it is drawn through; where along the chord it turns, its bolt's place; its root's width and
-#: thickness, and from where on out it is its whole section.
+#: A blade's section, a symmetric one as thick as it is; where along the chord it turns, its bolt's place; its root's width and thickness, and from where on out it is its whole section.
 CORNERS, AXIS, TAB, WHOLE = 18, form.AXIS, (22.0, 5.0), (58.0, 88.0)
 #: How far behind the line a blade is pitched about its bolt stands, mm: let go by its rod it lies near flat then (`heliquad_form.AXIS`).
 BOLT_BACK = (form.HOLED - form.AXIS) * form.CHORD
-#: A grip: its barrel's radius, from where to where; its fork: the air between its two plates, their thickness, how far out they go. A blade's root is made for a head that lets
-#: it flap: here the frame's turning goes through it, so the plates hold the blade itself past its thin root, where it bears twice as much: 290 MPa at 25 rad/s, not 510.
+#: A grip; its fork. A blade's root is made for a head that lets it flap.
 BARREL, FORK = (13.0, 13.8, 33.4), (6.7, 3.0, 75.0)
 #: A weight on a grip, a brass slug: its radius, how far out along the blade it stands; what a cm3 of it weighs, g.
 SLUG, BRASS_G_CM3 = (5.0, 21.5), 8.5
@@ -63,8 +47,8 @@ def loaded():
 
 
 def _roller(x, z):
-    """A roller on its pin, a flat sleeve on two bearings, as wide as the belt and a little more, three holes in it to draw it off by.
-    known(shape: its rounds, its holes)."""
+    """A roller on its pin, a flat sleeve on two bearings.
+    known(shape: its rounds, its holes)"""
     wide, r = form.WIDE + 1.4, form.ROLLER_R
     solid = on(-0.5 * wide).center(x, -z).circle(r).circle(5.0).extrude(wide).edges().chamfer(0.4)
     solid = solid.cut(on(-wide).center(x, -z).polarArray(0.5 * (r + 5.0), 0.0, 360.0, 3).circle(1.1).extrude(2.0 * wide))
@@ -73,16 +57,15 @@ def _roller(x, z):
 
 @functools.cache
 def rollers():
-    """{'fixed', 'sprung'}: the two rollers, the one on the strand that pulls in the housing, the other on the arm."""
+    """{'fixed', 'sprung'}: the two rollers, the one on the strand that pulls in the housing."""
     (back, high) = form.ROLLER_AT
     return {'fixed': _roller(-back, -high), 'sprung': _roller(-back, high)}
 
 
 @functools.cache
 def sprung():
-    """{'arm', 'spring'}: the slack strand's roller's arm, two plates on a post, and the spring round the post, wound; the screw through
-    the post (`heliquad_housing.pins`) clamps the arm between the shells once the spring has set it. known(shape: the plates' ends'
-    rounds, the post's bore, mm)."""
+    """{'arm', 'spring'}: the slack strand's roller's arm, two plates on a post.
+    known(shape: the plates' ends' rounds, the post's bore, mm)"""
     import cadquery as cq
     (px, pz), (back, high), (thick, off), (r, wire, coils, tall, _torque) = PIVOT, form.ROLLER_AT, ARM, SPRING
     way, far = math.degrees(math.atan2(pz - high, back + px)), math.hypot(back + px, pz - high)
@@ -106,8 +89,8 @@ def sprung():
 
 @functools.cache
 def lever():
-    """The pitch's lever, its pivot at LEVER between the housing's webs: a leg down onto the rod, an arm out to the shaft, forked round
-    it, a pin on each tine's end in the slider's ring. known(shape: its legs, its eyes and its fork, mm)."""
+    """The pitch's lever, its pivot at LEVER between the housing's webs.
+    known(shape: its legs, its eyes and its fork, mm)"""
     x, y = LEVER
     leg = facing(-0.5 * THICK).center(x, 0.5 * (y + ROD_Y)).slot2D(y - ROD_Y + 7.0, 7.0, 90.0).extrude(THICK)
     wide, inside = RING[0] + 5.5, RING[0] + 0.8
@@ -120,8 +103,8 @@ def lever():
 
 @functools.cache
 def lever_pins():
-    """The lever's two pins: its pivot through both webs of the housing's fin, and the one the rod's eye is on. known(shape: a pin's
-    fit, mm)"""
+    """The lever's two pins.
+    known(shape: a pin's fit, mm)"""
     x, y = LEVER
     half = 0.5 * THICK + AIR + WEB
     return facing(-half).center(x, y).circle(1.48).extrude(2.0 * half).add(facing(-0.5 * THICK).center(x, ROD_Y).circle(PIN_R).extrude(THICK))
@@ -136,8 +119,8 @@ def eye(x=0.0, y=0.0):
 
 @functools.cache
 def slider():
-    """The slider's ring on the shaft over the housing, that the lever's fork holds and does not turn, its two holes as long as the fork's pins go in on their
-    arc: in it, on a bearing, runs the sleeve that turns with the shaft and carries the pitch's cross (`spider`). known(shape: those holes)."""
+    """The slider's ring on the shaft over the housing, that the lever's fork holds and does not turn.
+    known(shape: those holes)"""
     out, high = RING
     ring = on(LEVER[1] - 0.5 * high).circle(out).circle(out - 2.2).extrude(high).edges().chamfer(0.4)
     return ring.cut(facing(-20.0).center(-0.7, LEVER[1]).slot2D(4.0, 2.5, 0.0).extrude(40.0))
@@ -145,7 +128,8 @@ def slider():
 
 @functools.cache
 def shaft():
-    """A rotor's shaft from under its lower bearing up through its hub, hollow, its hub's bolt's hole through it. known(shape: how far past each it goes)."""
+    """A rotor's shaft from under its lower bearing up through its hub, hollow.
+    known(shape: how far past each it goes)"""
     tube = on(TOWER[0] - 2.0).circle(SHAFT[0]).circle(SHAFT[1]).extrude(form.DISC + 6.0 - TOWER[0] + 2.0).edges('>Y').chamfer(0.5)
     return tube.cut(facing(-20.0).center(0.0, form.DISC + BOLTED).circle(2.05).extrude(40.0))
 
@@ -159,7 +143,8 @@ def _starred(solid, arm, turned=0.0):
 
 @functools.cache
 def hub():
-    """A rotor's hub on its shaft, a cross bolt through both: a boss, an axle a blade with its thread, and the bearings on it. known(shape: its bolt, its nuts)."""
+    """A rotor's hub on its shaft, a cross bolt through both.
+    known(shape: its bolt, its nuts)"""
     (low, top), (r, out, thread, end), (wide, spots, long) = BOSS, AXLE, RUN
     boss = on(low).circle(BOSS_R).extrude(top - low).edges().chamfer(1.4)
     axle = across(r).circle(r).extrude(out - r).union(across(out - 1.0).circle(thread).extrude(end - out + 1.0))
@@ -174,8 +159,8 @@ def hub():
 
 @functools.cache
 def spider():
-    """The pitch's cross on the slider's sleeve, `LEVER` over its boom, from its disc: an arm a blade out to its ear's link, a ball at its
-    end. known(shape: its sleeve and its arms, mm)."""
+    """The pitch's cross on the slider's sleeve, `LEVER` over its boom, from its disc.
+    known(shape: its sleeve and its arms, mm)"""
     import cadquery as cq
     low, inside, (out, high) = LEVER[1] - form.DISC, SHAFT[0] + 0.15, RING
     sleeve = on(low - 0.5 * high - 2.0).circle(out - 2.4).circle(inside).extrude(high + CROSS + 3.0)
@@ -189,7 +174,8 @@ def spider():
 
 @functools.cache
 def link():
-    """The link of the blade along x, from the cross's ball straight up to its grip's ear. known(shape: a link's rod and its ends, mm)."""
+    """The link of the blade along x, from the cross's ball straight up to its grip's ear.
+    known(shape: a link's rod and its ends, mm)"""
     import cadquery as cq
     (x, z) = EAR
     return rod((x, -LINK, -z), (x, 0.0, -z), 1.1).union(cq.Workplane('XY').sphere(2.9).translate((x, -LINK, -z))).union(
@@ -198,8 +184,8 @@ def link():
 
 @functools.cache
 def grip():
-    """A blade's grip on its axle, along x: a barrel over its bearings, a fork of two long plates with its bolt, an ear for the pitch's link. known(shape: its plates'
-    outline, its rounds, mm)."""
+    """A blade's grip on its axle, along x.
+    known(shape: its plates' outline, its rounds, mm)"""
     (r, near, far), (air, thick, lip), half = BARREL, FORK, 0.5 * TAB[0]
     g = across(near).circle(r).extrude(far - near).edges().chamfer(1.0)
     plan = [(far - 3.0, half), (form.BOLT + 6.0, half), (lip - 6.0, half + 2.5), (lip, half - 2.0)]
@@ -218,7 +204,8 @@ def grip():
 
 @functools.cache
 def bolt():
-    """A blade's bolt, an M3 through its fork, its nut and the two washers that fill the fork beside the thin root. known(shape: its head, its washers)."""
+    """A blade's bolt, an M3 through its fork.
+    known(shape: its head, its washers)"""
     high, at = 0.5 * FORK[0] + FORK[1], (form.BOLT, -BOLT_BACK)
     out = on(-high - 2.4).center(*at).circle(1.5).extrude(2.0 * high + 4.8).union(on(high).center(*at).circle(2.75).extrude(2.8)).union(on(-high - 2.4).center(*at).polygon(6, 6.2).extrude(2.4))
     for low in (0.5 * TAB[1], -0.5 * FORK[0]):
@@ -228,8 +215,8 @@ def bolt():
 
 @functools.cache
 def weights():
-    """The two weights on a blade's grip, over its line and under it (`heliquad_form.EVENED`), a brass slug each on a boss of its barrel, an M3 through it: what a blade is flung flat by they
-    take back. known(shape: a slug's edges, its screw's head, how far that goes in, mm)"""
+    """The two weights on a blade's grip, over its line and under it (`heliquad_form.EVENED`).
+    known(shape: a slug's edges, its screw's head, how far that goes in, mm)"""
     grams, off = form.EVENED
     high, out = 1e3 * grams / (math.pi * SLUG[0] * SLUG[0] * BRASS_G_CM3), None
     for way in (1.0, -1.0):
@@ -242,8 +229,8 @@ def weights():
 
 
 def section(thick, corners):
-    """A NACA 00xx, `thick` of its chord: [(how far back, half its thickness)], from its nose, shares of the chord.
-    known(the NACA four-digit thickness)."""
+    """A NACA 00xx, `thick` of its chord.
+    known(the NACA four-digit thickness)"""
     out = []
     for k in range(corners + 1):
         x = 0.5 * (1.0 - math.cos(math.pi * k / corners))
@@ -259,8 +246,8 @@ def tipped():
 
 @functools.cache
 def blade():
-    """A bought blade along x, AXIS of its chord on the axis, its nose toward -z, the way a rotor turns that is seen to go round by the left: a straight
-    symmetric section, its root a flat tab with its bolt's hole that widens into it, its tip's corners cut. known(shape: its outline's corners, mm)."""
+    """A bought blade along x, AXIS of its chord on the axis, its nose toward -z.
+    known(shape: its outline's corners, mm)"""
     import cadquery as cq
     c, half, (wide, thin), (begins, whole), tip = form.CHORD, section(form.DEEP / form.CHORD, CORNERS), TAB, WHOLE, form.TIP
     loop = [((x - AXIS) * c, y * c) for x, y in half] + [((x - AXIS) * c, -y * c) for x, y in reversed(half[:-1])]

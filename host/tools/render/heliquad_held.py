@@ -3,9 +3,6 @@
 
     python -X utf8 tools/render/heliquad_held.py [CHECK ...]    # each check and what it found; 1 where one stands
     lines = heliquad_held.faults()                              # what is wrong, a line each: the commit's hook asks this (`tools.dev.crafts_held`)
-
-Every body is one closed solid, and no finite element is run before that holds; no part stands in another, at rest or with the blades pitched as far as they go and the eyes turned to their ends; no print asks for a support; no bare metal of one pole is near
-another's; its bows bear a hard landing; the frame bears its rotors at their most, and gives no more than a flight can fly on.
 """
 import argparse
 import functools
@@ -71,7 +68,7 @@ def hanging(_jobs=None):
 
 
 def _poles():
-    """{a pole: [(its piece, whether it is bare, its body)]}: the supply's two, the three phases at each board, and the sinks."""
+    """{a pole: [(its piece, whether it is bare, its body)]}: the supply's two."""
     from tools.render import heliquad_solid
     held = heliquad_solid.bodies()
     pieces = {pole: [('%s %s' % (kind, pole), kind != 'power') for kind in ('lug', 'screw', 'power')] for pole in ('plus', 'minus')}
@@ -81,8 +78,7 @@ def _poles():
 
 
 def nearing(_jobs=None):
-    """[a line]: bare metal of one pole nearer than AIR to another's: a lug, a screw or a sink, and any lead of another pole. The kernel measures those alone whose faces as they
-    are drawn may come so near: it takes most of a second a pair."""
+    """[a line]: bare metal of one pole nearer than AIR to another's."""
     from tools.render import clips, heliquad_solid
     out, gap = [], 1e-3 * (AIR + 2.0 * heliquad_solid.FINE)
     poles = {pole: [(name, bare, body, clips.boxed(1e-3 * body.faces)) for name, bare, body in pieces] for pole, pieces in _poles().items()}
@@ -95,7 +91,7 @@ def nearing(_jobs=None):
 
 
 def _moved(turned, pitches, aim):
-    """({a part: its bodies}, the names of those that have moved) of the craft, its motors `turned` rad on, its blades pitched `pitches` rad, its eyes' two servos at `aim`."""
+    """({a part: its bodies}, the names of those that have moved) of the craft."""
     import cadquery as cq
     import numpy as np
     from coaxial.graphics import eyes_moved, heliquad_moved
@@ -126,7 +122,7 @@ STOOD = (0.4, 2.1)
 
 
 def _ends():
-    """[(what is told, its motors' angles, its blades' pitches, its eyes' servos)]: the blades pitched as far as they go either way, and the eyes to every end of theirs."""
+    """[(what is told, its motors' angles, its blades' pitches, its eyes' servos)] at every end."""
     from machine.aircraft import gimbal
     from machine.body import mechatronics
     most, many = math.radians(float(mechatronics.crafts()['heliquad']['linkage_deg'])), len(form.ROTORS)
@@ -146,8 +142,7 @@ def ending(_jobs=None):
 
 
 def asked(lying=False):
-    """What a print of the frame may be asked, MPa: what its filament bears across its layers, its weakest way, or along them where it is printed `lying` in its loads' plane, with the
-    water it takes up in a room, over the parts' margin."""
+    """What a print of the frame may be asked, MPa."""
     from machine.body import mechatronics, structural
     along, across, *_stiff, wet = mechatronics.materials()['filament']['paht_cf']
     return float(along if lying else across) * (1.0 - float(wet)) / structural.MARGIN

@@ -4,9 +4,6 @@
     disc.v0(w), disc.edge(m_s, w), disc.thrust(coll, along, m_s, w)                     # at `w` rad/s of its motor
     clear = cleared(hull, radius=.., up_m=.., tail_m=.., half_m=.., stands_m=.., skim_m=..)
     clear.tan(h, v, inverted, skim, fore)                                               # the most it may lean, a tangent
-
-Each beside its twin for the compiled laws (`v0_np(disc, w)`, `edge_np`, `tan_np(clear, ..)`): the same steps on numpy's
-arrays, to the bit, a function a compiled step calls by its name.
 """
 import math
 from typing import NamedTuple
@@ -17,8 +14,9 @@ MARGIN_M, LOOK_S = 0.025, 0.15
 
 class Disc(NamedTuple):
 
-    """What a disc's air is reckoned by: its advance ratio of no thrust and that a rad/s of its motor over the still air's, its
-    edgewise lift's most, its tips' m a radian of its motor, the wake's own speed, m/s, its thrust a (rad/s)^2, N."""
+    """What a disc's air is reckoned by: its advance ratio of no thrust and that a rad/s of its motor over the still
+    air's, its edgewise lift's most, its tips' m a radian of its motor, the wake's own speed, m/s, its thrust a
+    (rad/s)^2, N."""
 
     j0: float
     per_rad: float
@@ -43,9 +41,9 @@ class Disc(NamedTuple):
 
 class Clear(NamedTuple):
 
-    """How a helicopter stands over the floor, m: its fin's reach aft, how far that is under it upright and inverted, its disc's rim
-    from its middle and the cosine and sine of how far over the disc's plane that lies, its disc's radius, what it stands on, and
-    how deep a row that skims asks its blades' tips."""
+    """How a helicopter stands over the floor, m: its fin's reach aft, how far that is under it upright and inverted,
+    its disc's rim from its middle and the cosine and sine of how far over the disc's plane that lies, its disc's
+    radius, what it stands on, and how deep a row that skims asks its blades' tips."""
 
     fin_reach: float
     fin_up: float
@@ -58,8 +56,7 @@ class Clear(NamedTuple):
     skim: float
 
     def tan(self, h, v, inv, skim=0.0, fore=1.0):
-        """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor - the disc's rim `skim` in it as
-        far as the row skims, and then the fin by how much of the tilt lies `fore` and aft, which is what lowers it."""
+        """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor."""
         y_cg = max(0.0, h + min(0.0, v) * LOOK_S) + self.stands
         fin_drop = self.fin_up + inv * (self.fin_inv - self.fin_up)
         margin, reach = MARGIN_M - skim * (MARGIN_M + self.skim), self.fin_reach * (1.0 - skim * (1.0 - fore))
@@ -101,8 +98,7 @@ def tan_np(clear, h, v, inv, skim, fore):
 
 
 def cleared(hull, *, radius, up_m, tail_m, half_m, stands_m, skim_m):
-    """The `Clear` of a helicopter whose `hull` is laid in shares of its rotor's `radius` (`compile.part('mujoco')`): its disc `up_m` over
-    its middle and `half_m` thick to either side, its tail rotor `tail_m` behind."""
+    """The `Clear` of a helicopter whose `hull` is laid in shares of its rotor's `radius`."""
     tip = up_m + half_m
     rim = math.hypot(radius, tip)
     return Clear(tail_m + hull['fin_size'][2] * radius, (hull['fin_size'][1] - hull['fin_y']) * radius,

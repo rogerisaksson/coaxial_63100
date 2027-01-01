@@ -1,4 +1,4 @@
-/** sound_unrest.c - what in a craft's air is never even: its noises' bursts, the eddies its blades cut, the air its sound comes through. */
+/** sound_unrest.c - what in a craft's air is never even. */
 #include "sound.h"
 
 #include <math.h>
@@ -11,16 +11,12 @@
 #define SD_EVENLY 8.0654896e-10f
 /* The slowest of the scales, Hz, each twice as fast as the one before: a swing in some seconds, and a stretch's own half rate. */
 #define SD_SLOWEST_HZ 0.7
-/* The eddies a disc's blades cut stand in it as long as its wash takes to carry one through: about so fast they turn over, Hz. Eddy by eddy
-   round the disc, by Kolmogorov's law of how much each size has, its number to -5/6; less of a blade is in a smaller one, by a root of that; and a
-   blade answers a shorter gust with less, by another's root (Sears). */
+/* The eddies a disc's blades cut turn over about so fast, Hz; Kolmogorov's law of how much each size has, to -5/6; how much less a small one has of a blade. */
 #define SD_STANDS_HZ 2.5
 #define SD_SIZED     (-1.5833333333333333)
 /* What of a blade's unrest is the disc's own standing eddies, met again by the blade after it, its square; the rest is that blade's. */
 #define SD_MET_AGAIN 0.65
-/* How much of that the wind at an ear has - a head stands in its own still air - and a tree's needles, thousands that each have their own; of the three
-   slowest, under 4 Hz, so much of that yet: stands of trees recorded swell by 0.02 to 0.1 of their power an octave there and 0.05 to 0.2 over it. Laid
-   as patches that hung still and let go, they crackled. */
+/* How much of that the wind at an ear has - a head stands in its own still air - and a tree's needles, thousands that each have their own; of the three slowest, under 4 Hz, so much of that yet. */
 #define SD_CALMER 0.4f
 #define SD_SOUGHS 0.45f
 #define SD_SLOWLY 3U
@@ -48,7 +44,7 @@ static float sd_left_of(const sd_engine_t *e, double hz)
   return (float)wbc_exp(-((TWO_PI * hz) * (double)SD_STRETCH) / e->air[SD_A_RATE]);
 }
 
-/** The unrest laid: how fast each scale turns over, how much of the eddies each size has; its dice, by the engine's own `seed`. */
+/** The unrest laid: how fast each scale turns over, how much of the eddies each size has. */
 void sd_unrested(sd_engine_t *e, uint32_t seed)
 {
   sd_unrest_t *u = &e->unrest;
@@ -81,8 +77,7 @@ void sd_unrested(sd_engine_t *e, uint32_t seed)
   }
 }
 
-/** Each lane's bursts a stretch on: what of its noise comes now, by swings an octave apart that each have as much of its power's logarithm - an
-    eddy breaks into eddies, and each has its share of the one before (Kolmogorov and Obukhov, 1962) -, its power's mean one. */
+/** Each lane's bursts a stretch on. */
 static void sd_burst(sd_engine_t *e)
 {
   sd_unrest_t *u = &e->unrest;
@@ -128,8 +123,7 @@ void sd_stirred(sd_engine_t *e)
   sd_stood_by(e);
 }
 
-/** What the unrest adds to blade `b`'s load, a share of it, at every other sample of the stretch: the eddies of its disc by where round that it
-    is - the blade after it meets the same -, and its own `lane`'s. */
+/** What the unrest adds to blade `b`'s load, a share of it, at every other sample of the stretch. */
 void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane)
 {
   sd_unrest_t          *u = &e->unrest;
@@ -165,9 +159,7 @@ void sd_buffeted(sd_engine_t *e, uint32_t hub, uint32_t lane)
   }
 }
 
-/** The air on way `w` swung on to the next end: how much longer it makes the way, m, for a root of its metres, one's rms, and how fast that goes, a
-    second; and how much of its treble it lets through, as far one way as the other. Eddies large enough to bend a way go past it no faster than
-    SD_PAST_HZ: smoothed by two poles there. Swung on by leaps 400 times a second, the way had a standing helicopter's blades hiss at 30 dB(A). */
+/** The air on way `w` swung on to the next end. */
 void sd_wafted(sd_engine_t *e, uint32_t end, uint32_t w)
 {
   sd_unrest_t       *u = &e->unrest;

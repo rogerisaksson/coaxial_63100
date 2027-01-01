@@ -1,4 +1,4 @@
-/** sound_ear.c - what reaches a head's two ears of a sound's ways, and how loud an ear has it: too low let go, weighed, used to. */
+/** sound_ear.c - what reaches a head's two ears of a sound's ways, and how loud an ear has it. */
 #include "sound.h"
 
 #include <math.h>
@@ -8,8 +8,7 @@
 
 #define ONE_PI 3.141592653589793
 #define TWO_PI 6.283185307179586
-/* What is under this many Hz is let go, a steady load's own pressure with it: a desk's loudspeaker gives little there and an ear has
-   75 dB of it as 39, yet a wing's beat of it pressed all the rest down under the soft bound 34 times a second. */
+/* What is under this many Hz is let go, a steady load's own pressure with it. */
 #define SD_LEAST_HZ 60.0
 /* One over the two pairs' Q, Butterworth's of four poles. */
 #define SD_DAMPED_1 1.847759065022573f
@@ -46,7 +45,7 @@ void sd_eared(sd_engine_t *e)
   }
 }
 
-/** The head as if it had stood in a flight's first sample before: what a flight before it left there would step. */
+/** The head as if it had stood in a flight's first sample before. */
 void sd_settled(sd_engine_t *e)
 {
   sd_ear_t *ear = &e->ear;
@@ -79,7 +78,7 @@ void sd_settled(sd_engine_t *e)
   ear->low2[1] = whole;
 }
 
-/** Each way's stretch at the head, dulled by the air it has come through and the floor's by the floor, after what was there before. */
+/** Each way's stretch at the head, dulled by the air it has come through, the floor's by the floor. */
 static void sd_dulled(sd_engine_t *e, uint32_t a)
 {
   sd_ear_t *ear = &e->ear;
@@ -108,8 +107,7 @@ static void sd_dulled(sd_engine_t *e, uint32_t a)
   }
 }
 
-/** What the lane `k` of an ear and a way hears of it a stretch from end `a`, as late as the head has it, under the shelf of the head's
-    shadow - twice the sound's speed over the head's radius its corner - as far as that goes by the samples alone. */
+/** What the lane `k` of an ear and a way hears of it a stretch from end `a`, under the head's shadow. */
 static void sd_shaded(const sd_engine_t *e, uint32_t a, uint32_t k, float *before, float (*restrict out)[SD_HEARD])
 {
   const uint32_t        w = k / SD_EARS;
@@ -141,8 +139,7 @@ static void sd_shaded(const sd_engine_t *e, uint32_t a, uint32_t k, float *befor
   }
 }
 
-/** A stretch at both ears: each lane's shadow's own pole, the ways summed and what else is `around`, what is too low let go by two pairs of
-    poles, the second a sample after the first. */
+/** A stretch at both ears. */
 static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], const float (*restrict around)[SD_EARS], float (*restrict out)[SD_EARS])
 {
   const float back = (ear->corner - 2.0f) / (ear->corner + 2.0f);
@@ -176,7 +173,7 @@ static void sd_reached(sd_ear_t *ear, const float (*restrict in)[SD_HEARD], cons
   }
 }
 
-/** The mean square of a stretch at both ears as an ear weighs it, Pa2: the A curve's six poles, each a sample after the one before. */
+/** The mean square of a stretch at both ears as an ear weighs it, Pa2. */
 static double sd_weighed(sd_ear_t *ear, const float (*restrict in)[SD_EARS])
 {
   float square = 0.0f;
@@ -203,8 +200,7 @@ static double sd_weighed(sd_ear_t *ear, const float (*restrict in)[SD_EARS])
   return ((0.5 * SD_WEIGHT) * SD_WEIGHT) * ((double)square / (double)SD_STRETCH);
 }
 
-/** Both ways' stretch from end `a` at the head's two ears, `gain` to `next` over the stretch, held under one softly, into `out`; the weighed
-    pressure's mean square given back, Pa2. */
+/** Both ways' stretch from end `a` at the two ears into `out`; the weighed pressure's mean square, Pa2. */
 double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float *out)
 {
   sd_ear_t    *ear = &e->ear;

@@ -17,8 +17,7 @@
 #define SD_GUSTS_BY 0.3333333333333333
 /* The most a pole stands at, of the samples a second. */
 #define SD_POLE_MOST 0.45
-/* What a lane remembers of its noise: its two poles and its resonance's two; its loudness's sum doubled so often: 2^20 samples, past
-   the slowest pole's. */
+/* What a lane remembers of its noise: its two poles and its resonance's two; its loudness's sum doubled so often: 2^20 samples, past the slowest pole's. */
 #define SD_KEEPS   4U
 #define SD_DOUBLED 20U
 /* One over the rms of a noise and its cube together, of one's rms. */
@@ -33,8 +32,7 @@ static float sd_pole(double hz, double rate)
   return (float)(x / (1.0 + x));
 }
 
-/** One lane's filter at a hump, each pole a trapezoid's - a step's own flattened out over 4 kHz, 5 dB too bright -: its poles' shares a
-    sample, its resonance's turn, one over that one's whole and how much of it is heard. */
+/** One lane's filter at a hump, each pole a trapezoid's. */
 typedef struct
 {
   double over;
@@ -62,7 +60,7 @@ static sd_filter_t sd_filter(const double *colour, double hump, double rate)
   return f;
 }
 
-/** A sample `w` through the filter `f`, what it `keeps` on: what comes out, as `sd_hissed` lays it a lane. */
+/** A sample `w` through the filter `f`, what it `keeps` on. */
 static double sd_through(const sd_filter_t *f, double *keeps, double w)
 {
   const double over = f->over * (w - keeps[0]);
@@ -109,8 +107,7 @@ static void sd_squared(double a[SD_KEEPS][SD_KEEPS])
   }
 }
 
-/** One over the rms of white noise of one's through the filter `f`: what the filter keeps of all the samples before summed by
-    doubling, the filter itself asked for its matrix a column at a time. */
+/** One over the rms of white noise of one's through the filter `f`. */
 static float sd_whole(const sd_filter_t *f)
 {
   double on[SD_KEEPS][SD_KEEPS];
@@ -147,7 +144,7 @@ static float sd_whole(const sd_filter_t *f)
   return (float)(1.0 / sqrt(fmax(square, SD_NONE)));
 }
 
-/** Lane `k` coloured `of` and told by the state's places from `told` on, and how loud it is by its hump. */
+/** Lane `k` coloured `of` and told by the state's places from `told` on, and how loud it is. */
 void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32_t gusts)
 {
   e->hump[k] = hump;
@@ -163,8 +160,7 @@ void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32
   }
 }
 
-/** The lanes laid, one a blade there is and then the airframe's: a blade's colour its hub's, the airframe's noises' as `body` has them,
-    SD_COLOUR each. */
+/** The lanes laid, one a blade there is and then the airframe's. */
 void sd_coloured(sd_engine_t *e, const double *body)
 {
   uint32_t k = 0U;
@@ -197,8 +193,7 @@ static float sd_slow_whole(double slow)
   return (float)(sqrt(((left * left) * left) / (1.0 + (a * a))) / (slow * slow));
 }
 
-/** How much higher a wind's lane `k` sounds now, a ratio: a gust that has it louder goes faster, and sheds as much oftener; a hollow's hum the less the narrower
-    that is. A blade's goes by its own speed, and in a room no wind blows. */
+/** How much higher a wind's lane `k` sounds now, a ratio. */
 static double sd_howls(const sd_engine_t *e, uint32_t k)
 {
   const sd_unrest_t *u = &e->unrest;
@@ -207,7 +202,7 @@ static double sd_howls(const sd_engine_t *e, uint32_t k)
   return wind ? wbc_exp((SD_GUSTS_BY * fmin(1.0, e->colour[SD_C_DAMP][k])) * gust) : 1.0;
 }
 
-/** The lanes' filters laid by the state the craft is heard in and the gusts in its wind, the trees' each by its own tone. */
+/** The lanes' filters laid by the state the craft is heard in and the gusts in its wind. */
 static void sd_filtered(sd_engine_t *e)
 {
   const double   rate = e->air[SD_A_RATE];
@@ -242,8 +237,7 @@ static void sd_filtered(sd_engine_t *e)
   e->laid_row = e->heard_row;
 }
 
-/** A stretch of every lane: white noise in its source's colour about its hump, beside it the blade's gusts, two slow poles. Each brought to
-    an rms of one as it goes in: scaled as it came out, a new state's hump stepped a blade's load and cracked. */
+/** A stretch of every lane. */
 static void sd_shaped(sd_engine_t *e, size_t lanes)
 {
   const float *restrict over = e->coef[SD_F_OVER];
@@ -292,7 +286,7 @@ static void sd_shaped(sd_engine_t *e, size_t lanes)
   }
 }
 
-/** The noise of hub `hub`'s wings where they beat crackled as dry film is, that buckles crease by crease: its own cube in it, no louder. */
+/** The noise of hub `hub`'s beating wings crackled as dry film is, its own cube in it. */
 static void sd_crackled(sd_engine_t *e, uint32_t hub)
 {
   const double  *laid = e->laid[hub];
@@ -309,7 +303,7 @@ static void sd_crackled(sd_engine_t *e, uint32_t hub)
   }
 }
 
-/** Every lane a stretch on by the craft's state now heard, its blade's hiss or the airframe's shedding, in its bursts into its ring. */
+/** Every lane a stretch on by the craft's state now heard. */
 void sd_hissed(sd_engine_t *e)
 {
   if (e->laid_row != e->heard_row)
@@ -333,7 +327,7 @@ void sd_hissed(sd_engine_t *e)
   }
 }
 
-/** Where in the rings a noise heard at each sample left, off how `far` its source is then, and how far between two there. */
+/** Where in the rings a noise heard at each sample left, off how `far` its source is then. */
 void sd_behind(sd_engine_t *e, const float *restrict far)
 {
   const double          each = e->air[SD_A_RATE] / e->air[SD_A_C];

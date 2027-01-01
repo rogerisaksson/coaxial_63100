@@ -36,8 +36,7 @@ SETS = (
 WORDS = tuple(word for _file, word, _what in SETS if word)
 #: The set a card's driver alone makes of use, and the driver's program.
 CARD, DRIVER = 'requirements-gpu.txt', 'nvidia-smi'
-#: The CuPy of each CUDA that setup lays by itself where a card takes it, the newest first: the least of a card's architecture - its compute capability, CUDA 13 takes none before
-#: Turing's 7.5 -, the least of its driver's release, and the requirements.
+#: The CuPy of each CUDA setup lays where a card takes it, the newest first: the least compute capability, the least driver release, the requirements.
 CARDS = ((7.5, 580, 'requirements-cuda13.txt'), (5.0, 527, 'requirements-cuda12.txt'))
 #: What is asked of the driver's program: a line a card, its compute capability and its driver's release.
 ASKS = ('--query-gpu=compute_cap,driver_version', '--format=csv,noheader')
@@ -54,7 +53,7 @@ def _pip(file):
 
 
 def taken(told):
-    """The requirements of CARDS that the card the driver's words `told` tell of takes, the first of several; '' where they tell of none, or of one too old for all."""
+    """The requirements of CARDS that the card the driver's words `told` tell of takes."""
     for line in told.splitlines():
         cap, _comma, release = line.partition(',')
         try:
@@ -66,7 +65,7 @@ def taken(told):
 
 
 def card():
-    """The requirements of the CuPy this machine's card takes (`taken`); '' where no driver's program is, CI's machines' among them."""
+    """The requirements of the CuPy this machine's card takes (`taken`)."""
     return '' if shutil.which(DRIVER) is None else taken(ran.asked((DRIVER, *ASKS))[1])
 
 
@@ -141,7 +140,7 @@ def requirements(report):
 
 
 def carded(report):
-    """The card's CuPy laid where it was not, on a machine whose card takes one (`card`): without it the robot's stereo is the processor's, three times as long. Any other machine is told nothing of it."""
+    """Any other machine is told nothing of it."""
     file = card()
     lacks = _lacks(file) if file else ''
     if not file:
@@ -160,7 +159,7 @@ def carded(report):
 
 
 def beside(report, asked):
-    """The sets of SETS: those the words `asked` name laid, the rest told where they are not here; what is for the newest cards alone, to those."""
+    """The sets of SETS: those the words `asked` name laid, the rest told where they are not here."""
     newest = card()
     for file, word, what in SETS:
         if file == CARD and newest != CARDS[0][-1]:

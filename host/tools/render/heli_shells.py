@@ -4,11 +4,6 @@
     SCOOPS, scoop_way(name)  # the scoops glued on, which way up each is printed
     PANES                    # {a flat pane: (its stretch between two sections, which of the canopy's sides)}
     way(name)                # which way is out of a pane, that it is printed lying on
-
-Every side of the canopy is flat between two sections, so each pane is: printed lying on a smooth plate a see-through filament is clearest. One colour a print. The
-frame's windows are L shaped at their edge: a pane is laid in from outside on a ledge all round, glued there and flush. A window is square ahead, so that no
-post is broader than it has to be there, and closes aft to a point: the frame is printed stood on its end ahead, and asks for no support. Round the opening in that end lies the rim of a bought
-dome, that the eyes look out of from its middle (`heli_eyes`), clamped there by a ring screwed on from inside. What the frame and the hood are held by is cut in them by `heli_hoods`.
 """
 import functools
 import math
@@ -18,8 +13,7 @@ from tools.render import cad_shapes as hs, craft_inks, domed, gimbal_eyes, heli_
 
 #: How far in from an opening's edge the hood's wall is thick, and behind where the canopy parts, where the yokes bear, mm.
 RIMMED, BORNE = 8.0, 22.0
-#: A frame's bar beside a window: half of it, the other half its neighbour's; the ledge a pane lies on: how broad; the pane's thickness; the glue's line; the least a window's
-#: corners behind are cut off, mm.
+#: A frame's bar beside a window; the ledge a pane lies on; the pane's thickness; the glue's line; the least a window's corners behind are cut off, mm.
 BAR, LEDGE, PANE, GLUE, CORNER = 2.0, 2.0, 1.8, 0.15, 5.0
 #: The canopy's sides by where their first corner stands in its section (`heli_canopy.corners`).
 TOP_R, TOP, TOP_L, SIDE_L, SIDE_R = 0, 1, 2, 3, 7
@@ -29,23 +23,20 @@ PANES = {'roof': (2, TOP)}
 ROOF_HALF = 15.0
 #: The bubble's end, that the dome's rim lies on: how thick, mm; where the ring is screwed on, deg up from the right round the dome's middle: where the end's corners leave room beside the rim.
 LIP, SCREWED = 3.0, (23.0, 114.0, 203.0, 294.0)
-#: The panes in its sides, each on the right and on the left: the stretch it lies in, its outline [(z, up)] mm, square ahead, where one looks, closed aft at 45 degrees, for the frame is printed on its end ahead.
+#: The panes in its sides, right and left: the stretch each lies in, its outline [(z, up)] mm, closed aft at 45 degrees for its print.
 WINDOWS = {'flank': (2, ((225.0, 97.0), (210.0, 159.0), (138.0, 173.0), (109.0, 144.0), (109.0, 137.0), (149.0, 97.0))),
            'mast': (3, ((102.5, 113.0), (102.5, 178.5), (96.0, 180.0), (69.0, 153.0), (69.0, 146.5)))}
-#: The scoops, each a print of its own glued on: the stretch and the side it stands on, where on that its mouth and its end are, along [z], from and to across it off the side's middle [mm],
-#: how high its mouth is. Two on the roof for the packs' air, two low on the flanks for the motor's.
+#: The scoops, each a print glued on: the stretch and the side it stands on, its mouth and its end along [z], across it off the side's middle [mm], how high its mouth is.
 SCOOPS = {'scoop pack R': (2, TOP, (196.0, 126.0), (-41.0, -21.0), 13.0), 'scoop pack L': (2, TOP, (196.0, 126.0), (21.0, 41.0), 13.0),
           'scoop motor R': (2, SIDE_R, (200.0, 122.0), (-51.0, -23.0), 20.0), 'scoop motor L': (2, SIDE_L, (200.0, 122.0), (23.0, 51.0), 20.0)}
 #: A scoop's wall, its foot's breadth all round, how much its outer edges are cut off, how far its mouth leans back a millimetre up; how much of its length its hole through the skin is.
 SCOOPED, SCOOP_FOOT, SCOOP_CUT, SCOOP_LEAN, SCOOP_HOLE = 2.0, 3.0, 5.0, 0.35, (0.12, 0.62)
-#: ... how high it is at its end, mm, and so far on toward its mouth, a share of the way, to that share of its height; how high the room in it is at the least and how much of that its edges'
-#: cut takes at the most; how far down in the skin it stands, mm.
+#: ... how high it is at its end, mm, and so far toward its mouth, a share, to that share of its height; the least room in it and its edges' cut; how far down in the skin it stands, mm.
 SCOOP_ENDS, SCOOP_RISES, SCOOP_LEAST, SCOOP_ASLANT, SCOOP_SUNK = 0.6, (0.55, 0.8), 0.3, 0.45, 0.4
 #: A height within the canopy all its sides are out from, mm.
 WITHIN_UP = 120.0
 PANES.update({'side %s %s' % (name, word): (row[0], side) for name, row in WINDOWS.items() for word, side in (('R', SIDE_R), ('L', SIDE_L))})
-#: The hood's nacelles, a side each: the stretch of its side they stand on; [(z, how far out)]; from and to up; their upper and lower edges' slant; their wall; how far
-#: the mouth is raked: ahead a millimetre up; the hole in the hood behind them: from and to along and up, mm.
+#: The hood's nacelles, a side each: the stretch they stand on; [(z, how far out)]; from and to up; their edges' slant; their wall; the mouth's rake; the hole behind them, mm.
 NACELLE, NACELLE_UP, NACELLE_SLANT, NACELLE_WALL, RAKED, BREATHES = ((-74.0, 0.4), (-34.0, 13.0), (-10.0, 16.0), (24.0, 16.0)), (137.0, 185.0), 9.0, 2.0, 0.30, ((-34.0, 14.0), (143.0, 176.0))
 #: ... from how far out that hole goes; how broad a nacelle's room is at the least, mm, and how much of that its edges' slant takes at the most.
 BREATHES_FROM, NACELLE_LEAST, NACELLE_ASLANT = 40.0, 0.4, 0.8
@@ -70,7 +61,7 @@ def inner(far):
 
 
 def _under(more=0.0):
-    """What is open under the belly's line, `more` mm past its edge, closed ahead by two planes as steep as the arch has them, up the skin as fast as out."""
+    """What is open under the belly's line, `more` mm past its edge, closed ahead by two planes."""
     import cadquery as cq
     line, (point, foot, slope) = [(z, y + more) for z, y in (hs.mm(p) for p in form.BELLY)], (*hs.mm(form.ARCH[:2]), form.ARCH.slope)
     aft, point = 2.0 * hs.mm(form.CANOPY[-1].z), point + more / slope
@@ -94,7 +85,7 @@ def _along(near, far):
 
 
 def _inset(line, by):
-    """The convex outline `line` [(u, v)], gone round by the left, `by` a side's own number of mm within each of its sides."""
+    """The convex outline `line` [(u, v)], gone round by the left, `by` a side's own mm within each side."""
     import numpy as np
     p = np.array(line, float)
     way = np.roll(p, -1, axis=0) - p
@@ -133,7 +124,7 @@ def _pointed(line):
 
 @functools.lru_cache(maxsize=None)
 def _flat(name):
-    """(a place on a pane's outside, its ways across, ahead and out; the outline of its window's room on that, ahead closed to a point)."""
+    """(a place on a pane's outside, its ways across, ahead and out; its window's room's outline)."""
     import numpy as np
     stretch, side = PANES[name]
     fore, aft = form.CANOPY[stretch - 1].z, form.CANOPY[stretch].z
@@ -172,7 +163,7 @@ def way(name):
 
 
 def _ring():
-    """The bezel that holds the dome's rim, a print of its own colour, a facet from each of the canopy's end's sides up on the glass (`domed.bezel`)."""
+    """The bezel that holds the dome's rim, a print of its own colour."""
     _x, y, _z = heli_eyes.middle()
     return heli_eyes.at_middle(domed.bezel([(float(hs.MM * x), float(hs.MM * up) - y) for x, up in heli_canopy.corners(form.FACE)[0]], SCREWED))
 
@@ -188,7 +179,7 @@ def _dome():
 
 
 def _plated():
-    """The plates over the hood's back: each rises from nothing as it goes ahead and ends square, so that the hood prints with them, tail down."""
+    """The plates over the hood's back."""
     import cadquery as cq
     import numpy as np
     out = None
@@ -212,7 +203,7 @@ def _on(side, stretch):
 
 
 def _scooped(name, within, foot=0.0):
-    """A scoop's body `within` mm in from its outside: from nothing at its end up to its mouth, its outer edges cut off; or its foot alone, `foot` mm broader all round."""
+    """A scoop's body `within` mm in from its outside."""
     import cadquery as cq
     stretch, side, (mouth, end), (left, right), high = SCOOPS[name]
     at, across, ahead, out = _on(side, stretch)
@@ -288,7 +279,7 @@ def _bubble():
 
 
 def _nacelled(side, within):
-    """The body of a nacelle on the hood's side, `within` mm in from its outside: broader no faster than it goes ahead, its mouth raked."""
+    """The body of a nacelle on the hood's side, `within` mm in from its outside."""
     import cadquery as cq
     import numpy as np
     (low, high), slant = NACELLE_UP, NACELLE_SLANT
@@ -303,7 +294,7 @@ def _nacelled(side, within):
 
 
 def _nacelle(side):
-    """A nacelle: a scoop open ahead, that leads the air of its way through the hood's side onto the servos and the motor under them."""
+    """A nacelle: a scoop open ahead, onto the servos and the motor under the hood."""
     (low, high), front = NACELLE_UP, NACELLE[-1][0]
     solid = _nacelled(side, 0.0).cut(_nacelled(side, NACELLE_WALL))
     rake = [(front, low), (front - RAKED * (high - low), high), (front + hs.ALL, high), (front + hs.ALL, low)]
@@ -326,7 +317,7 @@ def _gills(side):
 
 
 def _hood():
-    """The hood: thin in its fields, thick at every edge, open over its sides from the mast to where the canopy parts, so that it draws off aft."""
+    """The hood: thin in its fields, thick at every edge, open from the mast to where the canopy parts."""
     part, tail, shell, edge = (hs.mm(v) for v in (form.PART, form.CANOPY[-1].z, form.SHELL, form.EDGE))
     field = inner(shell).intersect(_along(tail + RIMMED, part - BORNE)).cut(_under(RIMMED)).cut(_about(RIMMED))
     out = inner(0.0).intersect(_along(-hs.ALL, part)).cut(inner(edge).union(field)).union(_plated()).cut(_under()).cut(_about())

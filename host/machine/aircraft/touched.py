@@ -5,9 +5,6 @@
     bore.took(now, newton, ((shape, (u, v, w)), ...))    # a simulator's step (`quad.Sky._struck`): how hard the floor bears it, how fast each shape on that goes there
     watt, slides, newton, fell, skin = bore.told(now)    # over the last TOLD_S: what the rubbing takes, how fast that slides, how hard all of it bears, how fast a part
                                                          # that came down on the floor fell, how high what rubs it sounds
-
-What touches bears a like share each of what the floor bears. A blade on the floor is not told: its own sound goes by how deep its tip is. A wheel rolls, and rubs with
-a hundredth of its hold (ROLLS).
 """
 import collections
 import math
@@ -15,10 +12,9 @@ import math
 #: A state is told each of these, s, and what bears on the floor over the last of them; the simulator's step.
 TOLD_S, STEP_S = 0.02, 0.002
 STEPS = round(TOLD_S / STEP_S)
-#: How what touches goes over the floor: how much of its hold it is heard to rub that with, a share, and how high that sounds over a skid. A skid drags; a soft wheel rolls,
-#: rubs with a hundredth of its hold and rumbles; the thin edge of a tail scrapes, less and higher. All but the skid's assumed.
+#: How what touches goes over the floor: how much of its hold is heard, a share, and how high: a skid drags, a soft wheel rolls, a tail's edge scrapes.
 DRAGS, ROLLS, SCRAPES = (1.0, 1.0), (0.01, 0.25), (0.4, 1.35)
-#: What goes slower than this stands, m/s: the simulator's own hold creeps by a millimetre a second under a craft at rest, and was heard to tick.
+#: What goes slower than this stands, m/s.
 STANDS_M_S = 0.01
 #: So little rubbing is none, W; nothing on the floor.
 NONE = 1e-12
@@ -34,15 +30,14 @@ def sparked(scrapes, now):
 
 
 def rubbing(model, shares, floor):
-    """{shape: what it rubs the `floor` with of what that bears} by its share in `shares`: its friction there, the world `model`'s, of the two shapes' the one laid before the
-    other, or the larger."""
+    """{shape: what it rubs the `floor` with of what that bears} by its share in `shares`."""
     laid = list(zip(model.geom_priority.tolist(), model.geom_friction[:, 0].tolist()))
     under = laid[floor]
     return {g: share * hold for g, own in enumerate(laid) for share in (shares.get(g),) if share is not None for _before, hold in (max(own, under),)}
 
 
 def goes(turn, at, speeds, place):
-    """(u, v, w), m/s in the world: how fast a frame goes at `place`, m, its middle `at`, turned by `turn`'s nine, at `speeds`, m/s and rad/s about its own axes."""
+    """(u, v, w), m/s in the world."""
     rx, ry, rz = place[0] - at[0], place[1] - at[1], place[2] - at[2]
     wx = turn[0] * speeds[3] + turn[1] * speeds[4] + turn[2] * speeds[5]
     wy = turn[3] * speeds[3] + turn[4] * speeds[4] + turn[5] * speeds[5]
@@ -51,14 +46,14 @@ def goes(turn, at, speeds, place):
 
 
 def bore(model, names, deep, floor, skids, parts):
-    """A `Bore` of the shapes of the world `model` that may touch its `floor`, those of `names` in `deep` but a disc: the `skids` and the other `parts`, each as it goes over that (DRAGS)."""
+    """A `Bore` of the shapes of `model` that may touch its `floor`, each as it goes over that (DRAGS)."""
     how = {g: skids if name.startswith('skid') else parts for g, name in enumerate(names) if name in deep and not name.startswith('disc')}
     return Bore(rubbing(model, {g: share for g, (share, _high) in how.items()}, floor), {g: high for g, (_share, high) in how.items()})
 
 
 class Bore:
 
-    """What bears on the floor, a simulator's step each, the last TOLD_S of them: (when, what is on it, W, W by m/s, N, m/s fell, W by skin) a row."""
+    """What bears on the floor, a simulator's step each, the last TOLD_S of them."""
 
     def __init__(self, rubs, skins):
         self.rubs, self.skins = rubs, skins
@@ -69,8 +64,7 @@ class Bore:
         self.kept.clear()
 
     def took(self, now, newton, on, gains=0.0):
-        """The step made to `now` kept: the floor bears `newton`, `on` it ((shape, how fast it goes there), ...), as what it met there changed its fall by `gains`,
-        m/s in the step."""
+        """The step made to `now` kept."""
         on = [(part, rub, v, slides * (slides > STANDS_M_S)) for part, (u, v, w) in on for rub, slides in ((self.rubs.get(part), math.hypot(u, w)),) if rub is not None]
         if not on:
             return
@@ -82,7 +76,7 @@ class Bore:
         self.kept.append((now, [part for part, *_rest in on], watt, by, newton, max(0.0, fell), high))
 
     def told(self, now):
-        """(W, m/s, N, m/s, a share) over the last TOLD_S to `now`: the rubbing's and the bearing's means, how fast what rubs slides, the hardest fall, how high it sounds."""
+        """(W, m/s, N, m/s, a share) over the last TOLD_S to `now`."""
         rows = [row for row in self.kept if row[0] > now - TOLD_S + 0.5 * STEP_S]
         if not rows:
             return NOTHING

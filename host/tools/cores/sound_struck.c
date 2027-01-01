@@ -1,4 +1,4 @@
-/** sound_struck.c - what a craft's limbs strike: each one's force through its sole's give into boards on joists, rung, and that sole's hiss. */
+/** sound_struck.c - what a craft's limbs strike. */
 #include "sound.h"
 
 #include <math.h>
@@ -9,7 +9,7 @@
 #define ONE_PI 3.141592653589793
 #define TWO_PI 6.283185307179586
 
-/** What is struck laid by its numbers `ground` (SD_GROUND): each limb's sole's beat, then the boards', once to four times over their bay. */
+/** What is struck laid by its numbers `ground` (SD_GROUND): each sole's beat, then the boards'. */
 void sd_grounded(sd_engine_t *e, const double *ground)
 {
   sd_ground_t *g = &e->ground;
@@ -36,7 +36,7 @@ void sd_grounded(sd_engine_t *e, const double *ground)
   e->strikes[0] = g->there; /* what lies on the floor comes one way alone */
 }
 
-/** Every limb as if it had borne what it bears at the block's first sample for long: nothing swings. */
+/** Every limb as if it had borne what it bears at the block's first sample for long. */
 void sd_rested(sd_engine_t *e)
 {
   sd_ground_t *g = &e->ground;
@@ -48,9 +48,7 @@ void sd_rested(sd_engine_t *e)
   (void)memset(e->struck, 0, sizeof(e->struck));
 }
 
-/** How much each beat of the boards has of each limb where that stands in the state the craft is heard in: none on a joist, the first
-    all of it midway between two; the higher a beat, the less of it is heard for the parts of the bay that go the other way. A sole hisses
-    on boards wherever it stands on them. */
+/** How much each beat of the boards has of each limb. */
 static void sd_under(sd_engine_t *e)
 {
   sd_ground_t  *g = &e->ground;
@@ -68,8 +66,7 @@ static void sd_under(sd_engine_t *e)
   }
 }
 
-/** One of the sole's or the boards' beats a sample on under `x`, a limb a lane: what swings under its beat into `low`, how fast that goes, over
-    the beat, into `goes`, what swings over it into `high`. */
+/** One of the sole's or the boards' beats a sample on under `x`, a limb a lane. */
 static inline void sd_beaten_on(sd_ground_t *g, uint32_t b, const float *restrict x, float *restrict low, float *restrict goes, float *restrict high)
 {
   const float *restrict turn = g->turn[b];
@@ -90,8 +87,7 @@ static inline void sd_beaten_on(sd_ground_t *g, uint32_t b, const float *restric
   }
 }
 
-/** A stretch of what the limbs strike, as it is heard a metre off, into its ring: each limb's force as its sole gives it on to the boards,
-    how each beat of those throws the air, and the hiss of a sole by how fast that force comes on, to the power 1.5: none as the sole springs back. */
+/** A stretch of what the limbs strike, as it is heard a metre off, into its ring. */
 void sd_struck(sd_engine_t *e)
 {
   sd_ground_t   *g = &e->ground;

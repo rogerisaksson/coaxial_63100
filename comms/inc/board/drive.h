@@ -25,7 +25,7 @@ float Board_DriveWep(void);
 /** Anchor the drive's real-time junction observer to the PCB NTC temperature (deg C). */
 void Board_DriveSetPcbTemp(float t_ntc);
 
-/** Tell that observer a leg's switches' way out as the board is mounted, K/W: the thermal network's edge of a leg. */
+/** A leg's switches' way out as the board is mounted, K/W: the thermal network's edge of a leg. */
 void Board_DriveSetLegPath(float k_per_w);
 
 /** The current its junctions let the drive carry now, A. */

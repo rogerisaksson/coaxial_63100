@@ -2,12 +2,6 @@
 
     watch = watched.Watch()
     lost = watch.step(state, wind, controls, dt)      # a pass on, the `controls` those the state was flown on: None, or (`heads.LOST` or 'drive', which rotor)
-
-Three things tell it. The craft is thrown: what turns it is set against what its four rotors turn it by, as their servos stand by now, and what is left, along one rotor's own arms and as large as
-half of what that rotor should bear, is that rotor's. A drive says odd things on its bus: it turns nothing, or its speed goes up and down as no motor's can that has its rotor on. And that drive's
-own board's instruments rattle: something loose knocks about at its end of the hull. In rough and hard flying the craft is thrown for a moment by what no reckoning has - three of its own roughness
-for 12 ms at the most in the show and the laps -, so alone that has to stand for 20 ms; where that rotor's drive is odd too, 8 do. Thrown, with an odd drive, a rotor has lost its blades, any other
-its rod: what knocks about throws the craft as well, so a rattle alone hurries nothing. A drive that is odd and rattles, and whose corner bears yet, has lost its belt. One that is dead says so.
 """
 import functools
 
@@ -20,26 +14,24 @@ from machine.aircraft.heliquad.limp import BY
 
 #: Over how long what is left is told, s, and how rough that is; how rough it is taken for as a flight begins, N m.
 TOLD_S, ROUGH_S, CALM_NM = 0.010, 1.5, 2.0
-#: A rotor is lost where it lacks so much of what it should bear, a share, at the least so much, N, along its own arms to so much (a cosine), over so many times the roughness, for so long, s.
+#: A rotor is lost where it lacks so much of what it should bear, a share, at the least so much, N, to so much a cosine, over so many times the roughness, for so long, s.
 LACKS, LEAST_N, ALONG, ROUGHER, STANDS_S = 0.5, 8.0, 0.9, 3.0, 0.020
-#: ... and so much of what the four bear in the mean: at 7 g in rough air the reckoning was a fifth of that off for 20 ms, and a rotor that bore next to nothing there was called lost for it.
+#: ... and so much of what the four bear in the mean.
 OF_ALL = 0.35
 #: ... and for how long where its drive is odd besides, s.
 SEEN_S = 0.008
-#: A drive turns nothing under so much of what its bare blades take, a share, over so long, s; or where its speed changed, within LATELY_S, as its rotor would by this many times all it gives: twice
-#: that is the most, its blades' whole drag beside it, and a motor alone goes fifteen times as quickly - its loop then hunts. Odd so, and rattling, for so long while its corner bears, it is a belt, s.
+#: A drive turns nothing under so much of its bare blades' drag, a share, over so long, s; or where its speed changed by so many times what it gives, within LATELY_S.
 TURNS_NOTHING, BORNE_S, HURRIES, LATELY_S, SURE_S = 0.5, 0.010, 3.0, 0.020, 0.012
-#: A board rattles where its instruments were shaken within LATELY_S by so many times what they are as a rule, and by so much at the least, m/s^2.
+#: A board rattles where it was shaken within LATELY_S by so many times the usual, and so much at the least, m/s^2.
 LOUDER, LOUD_M_S2 = 3.0, 5.0
 _BARE_NM, _MOST_NM = HEAD.profile * K_DRAG * GOV_RAD_S * GOV_RAD_S, pull.I_WEP * ROTOR.kt
-#: A pass's input: the frame's turn, its turning, its speed, the wind, the pitches its servos hold, its motors' speeds, the seconds; what is kept: the turning before, what is left, its roughness,
-#: whether a pass was, how long each rotor has lacked; what is told: how much each lacks, what each should bear, N, and how long it has lacked so, s.
+#: A pass's input: the frame's turn, its turning, its speed, the wind, the pitches its servos hold, its motors' speeds, the seconds; what is kept.
 I_SPIN, I_VEL, I_WIND, I_STOOD, I_SPEEDS, I_DT, TOLD = 9, 12, 15, 18, 22, 26, 27
 M_LEFT, M_ROUGH, M_BEGUN, M_LACKED, KEPT = 3, 6, 7, 8, 12
 
 
 def watched_np(mem, inp, out):
-    """A pass: `out` (3, ROTORS): what each rotor lacks, what it should bear, N, and for how long that has told."""
+    """A pass: `out` (3, ROTORS)."""
     import numpy as np
     turn, spin, wind = inp[0:9].reshape(3, 3), inp[I_SPIN:I_SPIN + 3], inp[I_WIND:I_WIND + 3]
     stood, w, dt = inp[I_STOOD:I_STOOD + ROTORS], np.maximum(inp[I_SPEEDS:I_SPEEDS + ROTORS], 1.0), inp[I_DT]
@@ -91,8 +83,7 @@ class Watch:
         self.shaken, self.rule, self.sure = [0.0] * ROTORS, [LOUD_M_S2 / LOUDER] * ROTORS, [0.0] * ROTORS
 
     def step(self, state, wind, controls, dt):
-        """`dt` s on: the `state` as it is told now, flown on the law's `controls`: (what is lost, which rotor), or None. The state's 'drives' the motors' speeds, rad/s, its 'borne' what each
-        drive gives, N m, its 'dead' the drives whose boards say so, its 'shakes' how hard each board's instruments are shaken, m/s^2."""
+        """`dt` s on: the `state` as it is told now, flown on the law's `controls`."""
         speeds = state['drives']
         self._rack.load[:] = blades.asked(self._out[1].tolist(), speeds, self._stood)
         self._stood = pitches(self._rack.step(controls, dt))
@@ -104,8 +95,7 @@ class Watch:
         return self._named(state.get('dead') or (), self._rattles(state.get('shakes') or (0.0,) * ROTORS, dt), dt)
 
     def _named(self, dead, rattles, dt):
-        """(what is lost, which rotor) by the signs there are now, `dt` s on, or None: the drives whose boards say they are `dead`, which of them `rattles`, and what `step` has reckoned of the
-        craft's being thrown and of its drives."""
+        """(what is lost, which rotor) by the signs there are now, `dt` s on, or None."""
         odd = [nm < TURNS_NOTHING * _BARE_NM or more > HURRIES * _MOST_NM for nm, more in zip(self.borne, self.hurried)]
         lacked = self._out[2].tolist()
         self.sure = [(had + dt) * (strange and loud and lacks == 0.0) for had, strange, loud, lacks in zip(self.sure, odd, rattles, lacked)]
@@ -115,14 +105,14 @@ class Watch:
         return lost[0] if lost else None
 
     def _rattles(self, shakes, dt):
-        """Whether something loose knocks about where each drive's board is, its instruments shaken by `shakes` m/s^2 now."""
+        """Whether something loose knocks about."""
         self.shaken = [max(now, had * (1.0 - dt / LATELY_S)) for now, had in zip(shakes, self.shaken)]
         loud = [felt > max(LOUD_M_S2, LOUDER * rule) for felt, rule in zip(self.shaken, self.rule)]
         self.rule = [rule + (now - rule) * dt / ROUGH_S * (not said) for now, rule, said in zip(shakes, self.rule, loud)]
         return loud
 
     def _drives(self, state, speeds, dt):
-        """What each drive gives its rotor past its own bearings and what hurries it on, N m, over the last BORNE_S, and the most that has hurried it, N m, of late."""
+        """What each drive gives its rotor past its bearings, N m, over the last BORNE_S, and the most of late."""
         given, were = state.get('borne'), self._were or speeds
         self._were, hurries = speeds, [ROTOR.j * (w - was) / dt for w, was in zip(speeds, were)]
         self.hurried = [max(abs(nm), had * (1.0 - dt / LATELY_S)) for nm, had in zip(hurries, self.hurried)]

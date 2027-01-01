@@ -7,7 +7,7 @@ import types
 
 class Run:
 
-    """A compile's process as `compiling` reads it: the lines laid in `told`, ended by None or by its closing."""
+    """A compile's process as `compiling` reads it."""
 
     def __init__(self, machines):
         self.machines, self.told, self.pid = tuple(machines), queue.Queue(), 0
@@ -27,8 +27,7 @@ class Run:
 
 
 def test_a_mark_stands_on_all_a_machines_parts(report):
-    """`marks.laid`: a machine's parts said compiled stand while the stamp does, each part's library and each source beside the stamp's as it was; one library gone or one source
-    changed, and the machine is behind. Those left to numpy are named."""
+    """`marks.laid`. Those left to numpy are named."""
     from coaxial.graphics import heliquad_moved
     from tools.cores import beside, kept, marks
     was = kept.KEPT, beside.of
@@ -58,8 +57,7 @@ def test_a_mark_stands_on_all_a_machines_parts(report):
 
 
 def test_no_machine_is_chosen_before_its_c_is_here(report):
-    """The front page asks of each machine whether all its page asks for is here, and compiles those behind, the crafts ahead of the robot: till then an entry is greyed and not chosen,
-    queued or compiled. The one that is asked for is compiled next, none let go meanwhile; done, it is chosen. Sources that move under the open page have all of them asked again."""
+    """The front page asks of each machine whether all its page asks for is here."""
     from terminal import compiling, menu, menu_roster
     from tools.cores import marks
     from tools.sim import warmed

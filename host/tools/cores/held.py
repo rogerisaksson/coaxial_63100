@@ -278,7 +278,7 @@ _PYTHON = [0]
 
 
 def _told():
-    """The terminal this process is of told how many builds it has queued and under way, and how many parts it runs in Python (`under_way.tell`)."""
+    """The terminal this process is of told how many builds it has queued and under way."""
     with _LOCK:
         many = sum(not job['cached'] and not job['done'].is_set() for job in BUILDING.values())
     under_way.tell(many, _PYTHON[0])

@@ -351,7 +351,7 @@ def _cut():
         gp[ys, xs] = gpx[tree.query(np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS])[1]]
         t = np.maximum(np.clip((g - ADJ_PX) / BAND_PX, 0.0, 1.0), recess)
         wt = t * t * (3.0 - 2.0 * t)
-        m = (phi[a] - psi < -(gp + wt * (g - gp))) & ~obst & ~(frames if a == 'MOUTH_LOOP' else False)
+        m = (phi[a] - psi < -(gp + wt * (g - gp))) & ~obst & ~(frames if a == 'MOUTH_LOOP' else np.zeros_like(obst))
         if a in MIDLINE:
             m = _slot(a, m, phi, gp, med)
             h = int(MID_PX * SS)

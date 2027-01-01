@@ -1,12 +1,5 @@
 """The machines' control systems compiled behind the front page: its entries greyed till each is done.
 
-The pages that lay a machine's control system say which (their COMPILED: the robot, a craft). As its front page opens the
-terminal asks of each whether all its page asks for is here - its parts' C, their libraries, its solids, the cores
-(`tools.sim.warmed.behind`) -, and compiles those behind, one after another in a process of its own (`start`): the crafts
-first, the robot last, one that is asked for before the rest (`sooner`). What each waits for is kept here (STATE) for the
-front page to show on the machine's entry, greyed and not chosen till all of it is here (`busy`, `said`); sources that move
-under an open terminal, a pull's, have it asked again (`look`); the terminal on its way out ends it (`stop`).
-
     compiling.start(['robot', 'quad'])      # asked beside the page; those behind compiled apart, told here as they go
     compiling.busy('robot')                 # whether it waits yet: asked, queued or compiled
     compiling.sooner('quad')                # queued, it is compiled next
@@ -86,9 +79,7 @@ def done(target):
 
 
 def start(machines):
-    """Each of `machines` asked beside the page whether all it asks for is here (`warmed.behind`), its entry waiting for the
-    answer, and those behind compiled in a process of their own, fast crafts ahead of the slower robot so aircraft never
-    sit behind humanoid builds: the thread that does, None where a compile is under way."""
+    """Each of `machines` asked beside the page whether all it asks for is here (`warmed.behind`)."""
     from tools.sim import warmed
     asked = [m for m in dict.fromkeys(machines) if m in warmed.MACHINES and m != warmed.ROBOT] + [m for m in (warmed.ROBOT,) if m in machines]
     began = time.monotonic()
@@ -103,7 +94,7 @@ def start(machines):
 
 
 def _asked(asked, gen):
-    """Each of `asked` let go where all it asks for is here, the rest compiled: of the generation `gen`, or nobody's any more."""
+    """Each of `asked` let go where all it asks for is here, the rest compiled."""
     from tools.sim import warmed
     _SEEN[0], late = warmed.moved(), []
     try:
@@ -122,7 +113,7 @@ def _asked(asked, gen):
 
 
 def _noted(machines):
-    """What of each of `machines` stays Python's own here, and that one is behind though its compile is over, kept for its entry (`slow`)."""
+    """What of each of `machines` stays Python's own here."""
     from tools.cores import marks
     from tools.sim import warmed
     late = set(warmed.behind(machines))
@@ -150,8 +141,7 @@ def _begun(ordered, gen):
 
 
 def look(machines):
-    """`machines` asked for again (`start`) where the sources have moved since they were: a pull under an open terminal left
-    every entry said done, and the craft chosen flew on numpy's own, x0.2 of real time, till its C was built."""
+    """`machines` asked for again (`start`) where the sources have moved since they were."""
     from tools.sim import warmed
     with LOCK:
         still = RUN[0] is None and not any(machine in STATE for machine in machines)
@@ -160,8 +150,7 @@ def look(machines):
 
 
 def sooner(machine):
-    """`machine` compiled next where it waits behind others: the compile ended where it is - what it has built is kept - and
-    begun again with that one first."""
+    """`machine` compiled next where it waits behind others."""
     with LOCK:
         its = [m for m in ITS[0] if m in STATE]
         if STATE.get(machine, (0.0, ''))[1] != WAITING or its[:1] == [machine]:
@@ -220,8 +209,7 @@ def slow(machine):
 
 
 def said(machine, now=None):
-    """What `machine`'s entry says while it waits - for an answer, for its turn, for its compile's last step - and for how
-    long, None when it is done."""
+    """What `machine`'s entry says while it waits and for how long, None when it is done."""
     with LOCK:
         got = STATE.get(machine)
     if got is None:
@@ -246,8 +234,7 @@ def glance(now=None):
 
 
 def stop(holds=()):
-    """The compile ended where it runs: its machines left as they stand, compiled again when next behind - its own
-    entries let go, but those that one begun anew `holds`, and not those a warm-up still building (`note`) holds."""
+    """The compile ended where it runs: its machines left as they stand, compiled again when next behind."""
     with LOCK:
         _GEN[0] += 1
         run, its = RUN[0], ITS[0]

@@ -14,9 +14,7 @@
 #define SD_AFTER  0.08333333333333333
 #define SD_BEND   1.3333333333333333
 #define SD_MIDDLE 2.5
-/* What blades displace has nothing to be heard over so many times their turn, more by the fourth power of what is left of the sound's speed where they
-   have theirs, at the most this much of that; what there is, is its rounding differenced twice, 26 dB from 4 to 12 kHz ten metres off however slow
-   they go: a hiss that came up as a rotor ran down. The slowest that is told of, rad/s. */
+/* What blades displace is unheard past so many times their turn, more by the fourth power of what is left to the sound's speed, at the most this much of that. */
 #define SD_DISPLACES 8.0
 #define SD_QUICKEST  0.9
 #define SD_CREEPS    1.0
@@ -25,7 +23,7 @@
 #define SD_TAP_2 (-0.09765625f)
 #define SD_TAP_3 0.01171875f
 
-/** `n` samples on the curve from `a` to `b` whose slopes there are `da` and `db`, over the stretch, `into` how far on each is. */
+/** `n` samples on the curve from `a` to `b` whose slopes there are `da` and `db`. */
 static void sd_curved(const float *restrict into, const double *of, float *restrict out, size_t n)
 {
   const float from = (float)of[0];
@@ -46,8 +44,7 @@ void sd_smooth(const float *restrict into, const double *ends, float *restrict o
   sd_curved(into, of, out, n);
 }
 
-/** A beat's turns `turn` as its wings' mass has them: slower by `slows` of its mean through a stroke's middle, where the mass goes
-    fastest, and faster at the stroke's ends, their energy and the motor's one and the same twice a beat. */
+/** A beat's turns `turn` as its wings' mass has them. */
 static void sd_heaved(float slows, float *restrict turn)
 {
   const float by = -slows / (2.0f * SD_TURN_RAD);
@@ -57,8 +54,7 @@ static void sd_heaved(float slows, float *restrict turn)
   }
 }
 
-/** What the strips are told at every other sample off the turn and the distance: the turn's cosine and sine, one over the distance;
-    the air edgewise over the turn's rate. */
+/** What the strips are told at every other sample off the turn and the distance. */
 static void sd_halved(sd_engine_t *e)
 {
   const float *restrict turn = e->turn;
@@ -85,8 +81,7 @@ static void sd_halved(sd_engine_t *e)
   }
 }
 
-/** What hub `hub`'s blades are told by over the stretch from end `a` along way `way`, at every other sample: what goes smoothly through the
-    ends before and after, what does not straight. */
+/** What hub `hub`'s blades are told by over the stretch from end `a` along way `way`. */
 static void sd_laid_rows(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub)
 {
   const double *from = e->told[a][way][hub];
@@ -110,8 +105,7 @@ static void sd_laid_rows(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub)
   sd_halved(e);
 }
 
-/** Hub `hub`'s stretch of `seconds` along way `way` from end `a`: its turn and its distance a sample a place on the curves their rates
-    give - the doppler -, and what its blades are told by where it has any. The whole turns the turn is told past. */
+/** Hub `hub`'s stretch of `seconds` along way `way` from end `a`. */
 double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds)
 {
   const double *from = e->told[a][way][hub];
@@ -133,9 +127,7 @@ double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double s
   return whole;
 }
 
-/** The strips' pressure at every other sample, `out`, off their sums: the load's change over the sound's speed, the near sum itself, the
-    volume's second change (Farassat's formulation 1 on the ear's own clock), that through two poles, `share` a sample, that hold what they had in
-    `eased`; `k` those three's scales. */
+/** The strips' pressure at every other sample, `out`, off their sums. */
 static void sd_pressure(const sd_sums_t *sums, float share, const float *restrict k, float *restrict eased, float *restrict out)
 {
   const float *restrict load = sums->load;
@@ -176,7 +168,7 @@ static void sd_between(const float *restrict p, float *restrict out)
   }
 }
 
-/** The first `kept` of `row` made its last ones, a stretch on; as its first is, where nothing was before. */
+/** The first `kept` of `row` made its last ones, a stretch on. */
 static void sd_kept(float *row, size_t kept, bool first)
 {
   if (first)
@@ -188,7 +180,7 @@ static void sd_kept(float *row, size_t kept, bool first)
   }
 }
 
-/** The share a sample, `half` of them a second, of the poles that what the blades displace goes by at end `end` along way `way`. */
+/** The share a sample, `half` of them a second, of the poles of what the blades displace. */
 static float sd_displaced(const sd_engine_t *e, uint32_t end, uint32_t way, double half)
 {
   double fastest = SD_CREEPS;
@@ -202,9 +194,7 @@ static float sd_displaced(const sd_engine_t *e, uint32_t end, uint32_t way, doub
   return (float)(x / (1.0 + x));
 }
 
-/** The stretch's sums along way `way` from end `a`, `rate` samples a second, into what is heard along it, SD_SLOPE and SD_TAPS half samples late; the
-    last of them kept for the next - a flight's `first` stretch as if it had stood at its first sample before: from none to a load
-    in a sample was a crack of 130 dB. */
+/** The stretch's sums along way `way` from end `a` into what is heard along it. */
 void sd_radiated(sd_engine_t *e, uint32_t a, uint32_t way, double rate, bool first)
 {
   sd_sums_t   *sums = &e->sums[way];

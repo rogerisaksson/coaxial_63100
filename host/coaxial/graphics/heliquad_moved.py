@@ -3,14 +3,6 @@
     kind, k = heliquad_moved.moves('lever2')               # which joint a piece is on, and whose rotor's; None for one that stands
     rows = heliquad_moved.rows()                           # every joint: (kind, rotor[, blade])
     turns, spots = heliquad_moved.placed(turned, pitches)  # where they are, a motor's turn and a pitch a rotor, rad: x' = turn x + spot, m; `bent` as the frame gives
-
-One closed chain from the servo to the blade, as `tools.render.heliquad_head` builds it: the horn turns and draws its rod along the arm,
-the rod turns the lever over the housing, the lever's fork lifts the slider along the shaft, the slider lifts the cross and its links, and
-they turn the grips, each about its own blade's line. Every stage is solved for the rods between them, that are as long as they were built:
-none is a line drawn by hand. A motor turns its bell, its shaft and its pinion; the belt turns the rotor's pulley, its shaft, its hub, its
-cross, its links and its grips, twice as slow, and the two rollers it runs on. All of it is told by the plant alone: the angle each
-motor stands at and the pitch its servo holds. As the frame gives (`machine.aircraft.heliquad.arms`) an arm swings about its root in the hull, and all on its end goes with its
-hub. All the joints are reckoned at once, in C (`tools.cores.bodied`).
 """
 import functools
 import math
@@ -36,7 +28,7 @@ PIECES = {'grip': ('grip', 'bolt', 'weights'), 'blade': ('blade',), 'tip': ('tip
 
 
 def moves(name):
-    """(the joint a piece `name` is on, its rotor), or None for one that stands; a joint of the eyes' is no rotor's: 0."""
+    """(the joint a piece `name` is on, its rotor), or None for one that stands."""
     if name in LOOKING:
         return LOOKING[name], 0
     kind = JOINTS.get(name[:-1])
@@ -51,9 +43,7 @@ def rows():
 
 @functools.cache
 def _frames():
-    """What the rotors' joints stand on, m and units in the craft's axes, each (3, a rotor each): {'hub' its shaft's foot on its arm's line, 'up' its
-    shaft's way, 'out' along its arm, 'across' the third of them, 'way' it turns, 'side', 'pivot' the lever's, 'near' and 'far' the rod's two
-    ends at rest, 'rest' its way there, 'horn' the servo's spline}."""
+    """What the rotors' joints stand on, m and units in the craft's axes, each (3, a rotor each)."""
     from coaxial.model.blocks import numpy as np
     from tools.render import heliquad_housing as housing, heliquad_knot as knot, heliquad_parts as parts
     side, end, ahead = (np.array([row[n] for row in form.ROTORS]) for n in (1, 2, 3))
@@ -88,10 +78,7 @@ def _bladed():
 
 @functools.cache
 def _laid():
-    """The joints as they stand (`rows`), (3, a joint each): {'axis' each turns about - the rod's is its chain's -, 'point' on it, 'up' its rotor's shaft, 'hub' that's
-    foot, 'lifted' what a metre of the slider moves it, 'pivot' what the arms' giving turns it about; (a joint each) 1 where its rotor carries it round 'carried', where it goes
-    with its hub 'borne', where it swings with its arm 'swung'; (3, an arm each) its 'root', its 'disc'; and of a blade, its way 'out' at rest, its disc's middle 'tops', the way 'beside' its
-    arm there, how far out it 'hinge's as it bends, m, and by how much it 'bends', rad a metre of its tip (`solver.aero_flaps`)}."""
+    """The joints as they stand (`rows`), (3, a joint each)."""
     from coaxial.model.blocks import numpy as np
     from tools.render import heliquad_head as head
     f, (outs, balls) = _frames(), _bladed()
@@ -129,7 +116,7 @@ def _laid():
 
 @functools.cache
 def _measures():
-    """The linkage's lengths, m: the grip's ear and its link, how far the lever's pivot is in and how far over the rod, the horn's; the rod's squared, and the rollers' turns a turn of the rotor."""
+    """The linkage's lengths, m."""
     from tools.render import heliquad_head as head, heliquad_housing as housing, heliquad_parts as parts
     f = _frames()
     return (M * head.EAR[1], M * head.LINK, -M * housing.LEVER[0], M * (housing.LEVER[1] - housing.ROD_Y), M * parts.HORN,
@@ -150,8 +137,7 @@ def _on(turn, v):
 
 
 def linked(pitches, f, lengths):
-    """How far each stage has gone for blades pitched `pitches`, rad, a rotor each: (m the slider is up the shaft; rad the links lean; rad the lever about its pivot; rad the horn
-    about its spline; the rod's two ends, near and far, (3, n) m). Each is the one place the next rod's length allows; `f` is `_frames`', `lengths` `_measures`'."""
+    """How far each stage has gone for blades pitched `pitches`, rad, a rotor each."""
     import numpy as np
     ear, link, into, drop, arm, long2, _rolls = lengths
     aside = ear * (1.0 - libm.cos(pitches))                                 # the ear goes round, the ball under it straight up
@@ -167,7 +153,7 @@ def linked(pitches, f, lengths):
 
 
 def _leant(near, far, rest):
-    """(the axis (3, n), the angle) the rod has turned about from its way at `rest` to the one from `near` to `far`."""
+    """(the axis (3, n), the angle) the rod has turned about from its way at `rest`."""
     import numpy as np
     way = far - near
     way = way / np.sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2])
@@ -187,7 +173,7 @@ def _swung(bent, laid):
 
 
 def _flapped(laid, turns, tips):
-    """(what turns each blade as it bends, its hinge's place) with its rotor's head turned by `turns` (`_about`) and its tips' mean height and leans `tips` (3, a joint each), m."""
+    """(what turns each blade as it bends, its hinge's place)."""
     import numpy as np
     out = np.stack(_on(turns, laid['out']))
     up, beside = laid['up'], laid['beside']
@@ -197,8 +183,7 @@ def _flapped(laid, turns, tips):
 
 
 def _placed_np(turned, pitches, bent, tips, f, laid, lengths):
-    """(turns (n, 3, 3), spots (n, 3)) of every joint (`rows`), the motors `turned` rad on, the blades pitched `pitches` rad, the hubs `bent` (6, n: rad, m) and the blades' `tips` stood off their
-    discs (3, n: all round, along the arm and beside it, m), a rotor each."""
+    """(turns (n, 3, 3), spots (n, 3)) of every joint (`rows`) at these turns, pitches, bends and tips."""
     import numpy as np
     slider, links, lever, horn, near, far = linked(pitches, f, lengths)
     leant, lean = _leant(near, far, f['rest'])
@@ -262,15 +247,14 @@ def rimmed(rims, hubs, bent=None):
 
 @functools.cache
 def _compiled():
-    """`_placed_np` compiled on the motors' turns, the pitches, the hubs' bends and the blades' it is told, and those four's own room."""
+    """`_placed_np` compiled on the motors' turns, the pitches."""
     from coaxial.model.blocks import numpy as np
     from tools.cores import bodied
     return bodied.on_args(_placed_np, 'heliquad_placed', (0, 1, 2, 3)), np.zeros(len(form.ROTORS)), np.zeros(len(form.ROTORS)), np.zeros((6, len(form.ROTORS))), np.zeros((3, len(form.ROTORS)))
 
 
 def placed(turned, pitches, bent=None):
-    """(turns (n, 3, 3), spots (n, 3)) of the joints `rows`, the motors `turned` rad on and the blades pitched `pitches` rad, a rotor each, and the frame `bent` as its flight tells
-    (`flexed.Flexed.told`) and its 'blades' (`blades.Blades.told`), straight where none is told: a piece at rest at x is at turn x + spot."""
+    """(turns (n, 3, 3), spots (n, 3)) of the joints `rows`."""
     fn, turns, pitched, gave, tips = _compiled()
     turns[:], pitched[:], gave[:], tips[:] = turned, pitches, 0.0, 0.0
     if bent is not None:

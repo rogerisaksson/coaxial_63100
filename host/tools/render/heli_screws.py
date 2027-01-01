@@ -20,7 +20,7 @@ def screwed(solid, x0, x1, kinds, r=fasteners.PASSED[SIZE]):
 
 
 def seated(solid, side, kinds):
-    """`solid`, that lies between the sides from -`side` to `side`, bored at both ends for the inserts the sides' screws of `kinds` go in."""
+    """`solid`, between the sides from -`side` to `side`, bored at both ends for the screws of `kinds`."""
     for kind in kinds:
         for z, y in form.SCREWS[kind]:
             for way in (1.0, -1.0):

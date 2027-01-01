@@ -87,7 +87,7 @@ HOLD = (AB_CFG['lqr_kp'], AB_CFG['lqr_kd'], AB_CFG['lqr_home_k'])
 #: The aerobat's board turns its 17x8 propeller on the 63100's can; the propeller's top on the flight's
 #: clamp and a full pack's volts, as the page's drive has it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG, aircraft_compile.motor_of('aerobat'))
-#: The throttle is opened softly while the wheels bear the craft, rad/s^2: from its idle to all it has in RUNS_UP_S. Asked its pull at once it was there in 0.2 s.
+#: The throttle is opened softly while the wheels bear the craft, rad/s^2.
 RUNS_UP_S = 2.0
 RUNS_UP_RAD_S2 = W_TOP / RUNS_UP_S
 #: The aerobat's one drive, a 63100, by name: its tractor propeller.

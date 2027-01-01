@@ -206,7 +206,7 @@ def _dynamics(out, c):
 
 
 def _kinematics(out, c):
-    """The kinematics' blocks whole, and the craft's lap and its turn's rate named; a hingeless helicopter's figures too (`_tumbles`)."""
+    """The kinematics' blocks whole, and the craft's lap and its turn's rate named."""
     if any(b not in out for b in KIN_BLOCKS):
         raise SyntaxError('missing kinematics blocks')
     h = out['horizontal']
@@ -218,8 +218,7 @@ def _kinematics(out, c):
 
 
 def _tumbles(tumbled, tictoc_hz):
-    """The figures a helicopter turns itself over in on its cyclic (`solver.tumbles`), named: how long half a turn over takes it from rest to rest, s, once round and
-    twice, and that back, turns a second, and over - and as it pirouettes besides; how long its tic-tocs in a row take, whole beats."""
+    """The figures a helicopter turns itself over in on its cyclic (`solver.tumbles`), named."""
     half_s, piro_s = (tumbles.over_s(tumbled, math.radians(deg_s), design.HELI_OVER_SHARE) for deg_s in (0.0, design.HELI_PIRO_DEG_S))
     return {'TOCS_S': design.HELI_TOCS / tictoc_hz, 'SNAP_S': half_s, 'SNAP_ONCE_S': 2.0 * half_s, 'SNAP_TWICE_S': 4.0 * half_s, 'SNAP_BACK': -0.5 / half_s, 'SNAP_OVER': 0.5 / half_s,
             'TUMBLE_S': piro_s, 'TUMBLE_ONCE_S': 2.0 * piro_s, 'TUMBLE_TWICE_S': 4.0 * piro_s, 'TUMBLE_BACK': -0.5 / piro_s}

@@ -3,11 +3,6 @@
 
     lines = crafts_held.asked(paths)                  # what is wrong with each craft the changed `paths` reach, a line each: the pre-commit hook's
     python -X utf8 host/tools/dev/crafts_held.py      # every craft, changed or not; 1 where something is wrong
-
-The heliquad and the 700 class helicopter by their solids (`tools.render.heliquad_held`, `heli_checked`): no part in another at rest or at the ends of its ways, no print that asks for a
-support, no bare pole near another's, no lead that rubs, a frame that bears its rotors. The crafts drawn of primitives by their faces (`tools.render.crafts_drawn`): nothing that moves goes through the frame, the feet
-are the lowest, a quad's arms bear its rotors. What they do moving is their suites', flown in MuJoCo. Each is tried in a process of its own that holds itself to its
-memory, once for its files as they stand (KEPT); those of solids need the CAD kernel, and are told where this Python has none.
 """
 import hashlib
 import importlib.util
@@ -38,7 +33,7 @@ CRAFTS = {
     **{name: ('tools.render.crafts_drawn', (name,), (
         'host/tools/render/crafts_drawn.py', 'host/tools/render/clips.py', 'host/machine/aircraft/%s' % name, 'host/coaxial/graphics/%s.py' % drawn))
        for name, drawn in (('quad', 'quadcopter'), ('helicopter', 'helicopter'), ('ornithopter', 'ornithopter'), ('aerobat', 'aerobat'))}}
-#: Where what a craft's files were as nothing was found wrong is kept; how long one may take, s: the heliquad's parts cut anew and tried, on a loaded desk.
+#: Where what a craft's files were as nothing was found wrong is kept; how long one may take, s.
 KEPT, MOST_S = os.path.join(REPO, '.cache', 'crafts_held.json'), 1800
 
 
@@ -83,7 +78,7 @@ def tried(name):
 
 
 def asked(paths, say=print):
-    """[a line]: what is wrong with each craft the changed `paths` reach; one whose files stand as they did when nothing was found wrong is not tried again."""
+    """[a line]: what is wrong with each craft the changed `paths` reach."""
     kept, out = _held(), []
     for name in reached(paths):
         now = _digest(name)

@@ -1,4 +1,4 @@
-/** sound_blade.c - a blade's sound by Farassat's formulation 1, strip by strip: its load and its air where each strip's sound left. */
+/** sound_blade.c - a blade's sound by Farassat's formulation 1, strip by strip. */
 #include "sound.h"
 
 #include <math.h>
@@ -11,17 +11,14 @@
 #define SD_HISSES 2U
 /* What of a hiss goes out in the blade's own plane, of what goes off it (Lowson's, NASA TM-80200 equation 8). */
 #define SD_FLAT 0.1f
-/* A beating wing's work by the cube of its speed over the mean of that, nineteen twentieths of it all; and what its film gives back as its load turns
-   over at a stroke's end, the rest, over that pulse's mean: assumed. */
+/* A beating wing's work by the cube of its speed over its mean, a share; what its film gives back over a stroke's end: assumed. */
 #define SD_WORKED  2.24f
 #define SD_LETS_GO 0.21f
 
 /* One over the crest of a pulse one way and back, x / (1 + x^2)^2. */
 #define SD_CREST 3.0792014f
 
-/** How a wing's lift lies over its beat: by the square of how fast it goes, a share of the mean, and as it turns over at the
-    stroke's ends, over in `narrow` at its tip, `out` there (one over the square of the share of its speed that lasts to); its beat's half, rad, and
-    which side it is, 1 the right and -1 the left; how its film comes after, tears its vortex and snaps over. */
+/** How a wing's lift lies over its beat. */
 typedef struct
 {
   float strokes;
@@ -63,8 +60,7 @@ static sd_strip_t sd_strip(const sd_engine_t *e, const double *laid, uint32_t s)
   return k;
 }
 
-/** What strikes the blade that `past` has where it is, a share of its load, seven tenths out: the air's unrest, the vortex before it, the body half a
-    turn on. */
+/** What strikes the blade that `past` has where it is, a share of its load, seven tenths out. */
 static void sd_strikes(sd_engine_t *e, const double *laid, const float *restrict past)
 {
   const float           out = (float)laid[SD_L_RADIUS];
@@ -88,7 +84,7 @@ static void sd_strikes(sd_engine_t *e, const double *laid, const float *restrict
   }
 }
 
-/** What the blade of `lane` adds to its load as it gives way, a fork's, struck; none where it is stiff. */
+/** What the blade of `lane` adds to its load as it gives way, a fork's, struck. */
 static void sd_gives_way(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane)
 {
   const double *laid = e->laid[hub];
@@ -103,8 +99,7 @@ static void sd_gives_way(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t la
   }
 }
 
-/** Blade `b` of hub `hub` as its strips share it (sd_blade_t) along way `way`, its load swung by the air's unrest and by how it gives way, no two of
-    its hub's bearing the same. */
+/** Blade `b` of hub `hub` as its strips share it (sd_blade_t) along way `way`. */
 static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
 {
   const double         *laid = e->laid[hub];
@@ -153,9 +148,7 @@ static void sd_pointed(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t b)
   }
 }
 
-/** Where strip `k` of a turning blade was as its own sound left, heard with its hub's: a step of Newton's from the hub's own moment by
-    how much nearer the ear the strip is; how far it then points to the ear, how far it goes that way, how much nearer than the hub it
-    is, a share. */
+/** Where strip `k` of a turning blade was as its own sound left: a step of Newton's. */
 static void sd_found(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_blade_t *restrict b, sd_strips_t *restrict m)
 {
   const float           r = k->r;
@@ -202,8 +195,7 @@ static void sd_found(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_bl
   }
 }
 
-/** What strip `k` found there (`sd_found`) is heard of: its speed's share in the air edgewise, its load by what it passes; its load's
-    share toward the ear and its volume, over the distance and one less its speed that way. */
+/** What strip `k` found there (`sd_found`) is heard of. */
 static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_blade_t *restrict b, sd_strips_t *restrict m)
 {
   const sd_strip_t      p = *k;
@@ -248,10 +240,7 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_HALF], const sd_b
   }
 }
 
-/** One strip `k` of a beating wing `wing`: its plane the hub's two first axes, the wing's angle in it its beat's half times the crank's
-    sine; its lift up the second axis and its drag along its own way by the square of how fast it goes. The wing turns back into the vortex of the stroke
-    before, its root by a little of its way, slowly - it hums -, its tip through all of that and tears it: by `unrest`, how much of that there is
-    this turn, then what it is torn by. */
+/** One strip `k` of a beating wing `wing`. */
 static void sd_beaten(const sd_strip_t *k, const sd_wing_t *wing, const float (*w)[SD_HALF], const float *restrict lift, const float (*unrest)[SD_HALF],
                       sd_strips_t *restrict m)
 {
@@ -327,9 +316,7 @@ static void sd_summed(const sd_strip_t *k, const float *restrict near, const sd_
   }
 }
 
-/** A turning blade's hiss as its strip is heard, `near` one over how far off its hub is: by the cube of how fast it goes and the square of its load
-    where it passes something - between an attached blade's root of it and a stalling one's fifth power -, most off its plane, `n3` of it, and ahead of
-    its edge; louder as it comes and softer as it goes, by its doppler's square, as a force that moves is (Lowson, 1965). */
+/** A turning blade's hiss as its strip is heard, `near` one over how far off its hub is. */
 static void sd_hiss(const float *restrict hiss, const float *restrict n3, const float *restrict near, const sd_strips_t *restrict m, float *restrict out)
 {
   for (size_t j = 0U; j < SD_HALF; j++)
@@ -342,8 +329,7 @@ static void sd_hiss(const float *restrict hiss, const float *restrict n3, const 
   }
 }
 
-/** ... and a beating wing's, whose plane is across its way: a film, it rustles by the root of the work it does just then, its drag's by the cube of how
-    fast it goes, and of what it gives back as its load turns over at a stroke's end. */
+/** ... and a beating wing's, whose plane is across its way. */
 static void sd_whoosh(const float *restrict hiss, const sd_wing_t *wing, const sd_strips_t *restrict m, float *restrict out)
 {
   const float narrow = wing->narrow;
@@ -357,7 +343,7 @@ static void sd_whoosh(const float *restrict hiss, const sd_wing_t *wing, const s
   }
 }
 
-/** A hiss's envelope laid at every sample, straight between; the one before the stretch `was`, its last now. */
+/** A hiss's envelope laid at every sample, straight between. */
 static void sd_enveloped(const float *restrict half, float *was, bool first, float *restrict env)
 {
   const float before = first ? half[0] : *was;
@@ -371,8 +357,7 @@ static void sd_enveloped(const float *restrict half, float *was, bool first, flo
   *was = half[SD_HALF - 1U];
 }
 
-/** How late a blade's hiss comes, from where its strip is and not its hub: heard as from there, a wing over hard ground hissed through one comb that
-    crept as it sank. */
+/** How late a blade's hiss comes, from where its strip is and not its hub. */
 static void sd_strip_behind(sd_engine_t *e, float *was, bool first)
 {
   const float *restrict near = e->rows[SD_R_NEAR];
@@ -387,7 +372,7 @@ static void sd_strip_behind(sd_engine_t *e, float *was, bool first)
   sd_behind(e, far);
 }
 
-/** What the wing of `lane` meets as it turns over, at every other sample into `out`: how much of that there is, as its noise bursts; what tears it. */
+/** What the wing of `lane` meets as it turns over, at every other sample into `out`. */
 static void sd_torn(const sd_engine_t *e, uint32_t lane, float (*out)[SD_HALF])
 {
   const float from = e->unrest.burst[0][lane];
@@ -399,7 +384,7 @@ static void sd_torn(const sd_engine_t *e, uint32_t lane, float (*out)[SD_HALF])
   }
 }
 
-/** Every blade of hub `hub` heard a stretch along way `way`: its strips into the sums, its hiss into what is heard. */
+/** Every blade of hub `hub` heard a stretch along way `way`. */
 void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
 {
   float          unrest[2][SD_HALF];

@@ -3,8 +3,6 @@
     marks.laid('quad', parts, left)  # a craft's parts (`bodied.parts`) compiled, those `left` to numpy: what they stand on, written beside what is kept
     marks.stands('quad')             # whether it all does yet: its page's first pass is on their C
     marks.numpys('quad')             # the names of those of them that stay numpy's here
-
-The robot's, of its active build, go by no name (None).
 """
 import contextlib
 import json
@@ -31,20 +29,19 @@ def _mark(machine):
 
 
 def stands(machine=None, card=''):
-    """Whether all that `machine`'s parts were compiled whole on stands yet: the stamp (`kept.stamp`), the library of each, each source beside the stamp's, and the `card`'s CuPy it was built
-    with. By the stamp alone a machine was said done whose libraries were gone, and flew on numpy's own, x0.2 of real time."""
+    """Whether all that `machine`'s parts were compiled whole on stands yet."""
     told = _mark(machine)
     return told.get('stamp') == kept.stamp() and told.get('card', '') == card and all(map(os.path.isfile, told['libs'])) and all(
         beside.holds(path) == held for path, held in told['read'].items())
 
 
 def numpys(machine=None):
-    """The names of `machine`'s parts that stay numpy's on this host, as its last compile had them."""
+    """The names of `machine`'s parts that stay numpy's on this host."""
     return tuple(_mark(machine).get('numpy', ()))
 
 
 def laid(machine, parts, left=(), card=''):
-    """What `machine`'s `parts` (`bodied.Compiled`), compiled whole, stand on written down, the names of those `left` to numpy and the `card`'s CuPy: written whole, then put in place."""
+    """What `machine`'s `parts` (`bodied.Compiled`), compiled whole, stand on written down."""
     kept.flush()
     told = {'stamp': kept.stamp(), 'libs': sorted({part.c.lib._name for part in parts if part.c is not None}),
             'read': {path: beside.holds(path) for part in parts for path in beside.of(part.fn.__module__, kept.SOURCES)},

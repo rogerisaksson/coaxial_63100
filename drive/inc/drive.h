@@ -294,7 +294,7 @@ typedef struct
   float eps_amps;                    /**< last demodulated error, A */
   float ih;                          /**< last HF current amplitude, A */
   float e_bemf;                      /**< last back-EMF angle error, rad */
-  float omega_pulled;                /**< how fast the angle's pulls turn the loop's frame beside omega_hat, by what its current has followed, rad/s */
+  float omega_pulled;                /** < how fast the angle's pulls turn the loop's frame beside omega_hat. */
   float bemf_speed;                  /**< |back-EMF| / lambda, filtered: the rotor's speed as its voltage says it, rad/s */
   uint32_t turns;                    /**< theta_hat's whole turns, modulo 2^32: theta_hat + 2 pi turns runs on through its wraps */
 
@@ -368,8 +368,7 @@ void drive_thermal_lay(drive_t *d);
 /** Anchor the slowest Cauer node boundary to sampled PCB temperature `t_ntc` (deg C). */
 void drive_set_pcb_temp(drive_t *d, float t_ntc);
 
-/** Lay the junction observer's way out as the board is mounted: `k_per_w` a leg's switches' into what the NTC reads,
-    K/W, the thermal network's edge of a leg. Nought, less or no number: as it was. */
+/** Lay the junction observer's way out as the board is mounted. */
 void drive_set_leg_path(drive_t *d, float k_per_w);
 
 /** Set the continuous War Emergency Power escalation parameter `gamma_wep` in [0, 1]. */

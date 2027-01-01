@@ -2,25 +2,15 @@
 
     tris, bearing = board_sink.laid(slot, model, phases, parts)    # `boards` hands its model, its phases' terminals, its parts
     kept, middles, base, bearing, (m3, face_m2, skin_m2) = board_sink.cut(...)      # the same, its cells and what it is
-
-One plate from the board's middle hole to its rim, clear of the parts under it: each height those parts stand to is tried, the
-plate cut CLEAR_M round what stands taller - a screw terminal, its live lug and the driver put to it; a plug; a capacitor's
-end -, and the one with the most skin to the air up to the drive's back kept. Nothing of it touches a capacitor: it stands on
-small aluminium blocks (`board_parts.blocks`), one a half bridge, one a shunt and one on each of the hot swap's two switches, that the
-whole link's current goes through and a tongue of the plate goes out over; as far off the terminals, glued under and over with an
-epoxy that conducts heat and no current, and neither dries out as a grease does nor creeps as a pad.
 """
 import math
 
 from tools.render import board_parts
 from tools.render import mounting as m
 
-#: What the plate keeps round whatever stands up through it, m: three times what creeps over a dirty board's face at the bus's
-#: 65 V, a lug turned askew under its screw and a strand out of its barrel in it.
+#: What the plate keeps round whatever stands up through it, m.
 CLEAR_M = 0.003
-#: The base BASE_M, AIR_M over the parts it is clear of, its fins FIN_M thick FIN_PITCH apart up to the board's full height;
-#: trimmed RIM_M inside the rim and HOLE_M off the middle's hole; clear-anodised aluminium; the glue's line under a block and
-#: over it, GLUE_M; m.
+#: The base BASE_M, AIR_M over the parts it clears, its fins FIN_M thick FIN_PITCH apart; trimmed RIM_M inside the rim and HOLE_M off the hole; the glue's line under a block.
 BASE_M, AIR_M, FIN_M, FIN_PITCH, RIM_M, HOLE_M, GLUE_M = 0.0015, 0.0005, 0.001, 0.003, 0.002, 0.001, 0.0001
 ALUMINIUM = (168, 172, 178)
 #: How much broader than its block the tongue over a switch past the plate's straight edge is, a side, m.
@@ -39,13 +29,13 @@ def _faces(mask):
 
 
 def _tallest(grid, reach):
-    """Each cell of `grid`, those `reach` from its edge left out, the tallest of the cells within `reach` of it."""
+    """Each cell of `grid`, those `reach` from its edge left out."""
     from numpy.lib.stride_tricks import sliding_window_view
     return sliding_window_view(grid, (2 * reach + 1, 2 * reach + 1)).max(axis=(2, 3))
 
 
 def _blocks(mask):
-    """[(i0, i1, j0, j1)] of a `mask`'s cells: each run along a row, as far on as the rows after it hold the same."""
+    """[(i0, i1, j0, j1)] of a `mask`'s cells: each run along a row and the rows after that hold the same."""
     import numpy as np
     out, held = [], {}
     for i in range(mask.shape[0] + 1):
@@ -57,7 +47,7 @@ def _blocks(mask):
 
 
 def _finned(kept, high):
-    """(its fins' cells, m³ of base and fins, m² of skin to the air) of a plate's `kept` cells, its fins `high`."""
+    """(its fins' cells, m³ of base and fins, m² of skin to the air) of a plate's `kept` cells."""
     import numpy as np
     fins = kept & ((np.arange(kept.shape[0]) % round(FIN_PITCH / CELL_M)) < round(FIN_M / CELL_M))[:, None]
     face, flat = CELL_M * CELL_M, float(kept.sum())
@@ -66,8 +56,7 @@ def _finned(kept, high):
 
 
 def _heights(points, shape, reach):
-    """How tall the parts' `points` (along in cells, across in cells, over the laminate) stand in each cell of a grid of
-    `shape`, `reach` cells past it all round."""
+    """How tall the parts' `points` stand in each cell of a grid of `shape`, `reach` cells past it."""
     import numpy as np
     tall = np.zeros((shape[0] + 2 * reach, shape[1] + 2 * reach))
     at = np.floor(points[:, :2]).astype(int) + reach
@@ -77,7 +66,7 @@ def _heights(points, shape, reach):
 
 
 def _tongued(u, v, edge, blocked):
-    """Which cells (`u`, `v`) lie on a tongue: from the plate's straight `edge` out over each block of `blocked` that lies past it."""
+    """Which cells (`u`, `v`) lie on a tongue."""
     out = 0.0 * u > 1.0
     for x, z, across, along, _high in blocked:
         far = -z - 0.5 * along - TONGUE_M
@@ -86,9 +75,7 @@ def _tongued(u, v, edge, blocked):
 
 
 def cut(slot, model, phases, parts):
-    """(its kept cells, their middles (along, across) from the board's own, its base's height over the bare side, its bearing,
-    (m³ with its blocks, m² of its face, m² of skin to the air)): the plate on the board `model` (`boards._model`) toward its three phase terminals' corners `phases`, over the points of its `parts`, APART_M from one to
-    the next, its fins up to `slot` m over the bare side."""
+    """(the plate's cells, their middles, its height, its bearing, (m³, m² of its face, m² of skin))."""
     import numpy as np
     c, shaded, lam, top = model
     mid = np.mean([0.5 * (p.min(axis=0) + p.max(axis=0)) for p in phases], axis=0)
@@ -118,7 +105,7 @@ def cut(slot, model, phases, parts):
 
 
 def laid(slot, model, phases, parts):
-    """([(tri, colour)], its bearing, rad): the plate (`cut`), its fins and its blocks, drawn in the board's own frame."""
+    """([(tri, colour)], its bearing, rad): the plate (`cut`), its fins and its blocks."""
     import numpy as np
     kept, (u, v), base, phi, _told = cut(slot, model, phases, parts)
     turn, out, half = np.array([[math.cos(phi), -math.sin(phi)], [math.sin(phi), math.cos(phi)]]), [], 0.5 * CELL_M

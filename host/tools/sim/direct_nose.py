@@ -12,13 +12,12 @@ from tools.sim.direct_motion import carried, dot
 UP, AWAY = np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])
 #: How far past a round line's seam its nose is laid either way before it is cut there, s.
 PAST_S = 1.0
-#: The nose is turned as evenly about the axis as a miss of its way's by it on a third of a second's flight weighs; slower than SLOW_M_S the way it goes tells it nothing. The rounds it is laid
-#: in, and what a stand weighs.
+#: How evenly the nose is turned against its way's miss on so long a flight, s; slower than SLOW_M_S the way tells it nothing; the rounds it is laid in, and what a stand weighs.
 ROUND_S, SLOW_M_S, LAID, HELD = 0.3, 3.0, 6, 1e9
 
 
 def _along(up, first):
-    """The unit `first`, across the first of the axes `up`, carried along them, from each to the next the shortest way."""
+    """The unit `first`, across the first of the axes `up`, carried along them."""
     rows = [first]
     for was, then in zip(up[:-1], up[1:]):
         nose = carried(rows[-1][None], was[None], then[None])[0]
@@ -27,7 +26,7 @@ def _along(up, first):
 
 
 def _evened(weights, wants, spans):
-    """The turns nearest `wants`, each by its weight a second, whose rate changes the least: a system of five bands."""
+    """The turns nearest `wants`, each by its weight a second, whose rate changes the least."""
     from scipy.linalg import solveh_banded
     before = np.concatenate([spans[:1], spans[:-1]])
     lasts, own = 0.5 * (before + spans), slice(1, -1)
@@ -48,7 +47,7 @@ def _evened(weights, wants, spans):
 
 
 def laid(up, vel, each, stands=None):
-    """A line's nose, a node each, on its axes `up` at the speeds `vel`, m/s, `each` s from a node to the next: round, or a way that `stands` at that node, its nose along z there."""
+    """A line's nose, a node each, on its axes `up` at the speeds `vel`, m/s: round, or `stands` there."""
     n = len(up)
     past = 0 if stands is not None else min(n, int(math.ceil(PAST_S / float(each.mean()))))
     nodes = np.arange(-past, n + past) % n

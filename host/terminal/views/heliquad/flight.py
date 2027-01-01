@@ -5,11 +5,6 @@
     for clock, frame in passed(rotors, sky, route, law, flight, clock, dt):
         ...
     lose(rotors, sky, 'belt', 2)                                   # a part of a rotor gone as it flies (`heliquad.heads.LOST`), or a motor's position 'sensor' stuck
-
-`CARD` is what the page flies (`machine.aircraft.heliquad`), its rotors' names the drives' (`ROTORS`). The motors turn twice
-a rotor's turn: a drive's speed is told by its motor, the picture's rotor by the belt. Each side's two are held in step (`shaft.Shaft`).
-Nothing else does: switched off ('synced'), or one's belt gone, their blades meet (`heliquad.Sky.rounds`), break, and the craft falls.
-A rotor's rod, blades or drive lost, nobody tells the craft: once its law knows (`heliquad.watched`) the card waits while it goes home on three (`heliquad.limp`), stands there and is mended.
 """
 from machine.aircraft import compile as aircraft_compile, heliquad
 from machine.aircraft.heliquad import heads
@@ -29,12 +24,12 @@ LIMPS, DOWN, MENDED_S = 'limping home', 'down on three', 6.0
 #: What a key may break (`flying.Flight.apply`), and how high the craft has to be for that, m: asked on its pad, it breaks as it is off.
 SENSOR, OFF_M = 'sensor', 1.5
 BREAKS = ('drive', 'blades', 'rod', 'belt', SENSOR)
-#: What leaves a motor with nothing to turn; a drive is lost as its board drops it: tripped by the first amps past so few, A.
+#: What leaves a motor with nothing to turn.
 BARE, TRIPS_A = ('belt', 'blades'), 0.005
 
 
 def arm(rig, **kw):
-    """A stand-in board armed (`quad.flight.arm`) under its rotor's load by the belt, on the heliquad's own motor."""
+    """A stand-in board armed (`quad.flight.arm`) under its rotor's load by the belt."""
     rotor_m = kw.pop('rotor_m', heliquad.ROTOR)
     kw.setdefault('speed_hz', shaft.LOOP_HZ)
     kw.setdefault('slews', shaft.SLEWS)
@@ -42,14 +37,14 @@ def arm(rig, **kw):
 
 
 def fresh():
-    """The heliquad flights' own before the first: its rotors on two shafts, a side's two on each, and each breaking by itself where it strikes."""
+    """The heliquad flights' own before the first."""
     flight = hflight.fresh(heliquad, NEEDS)
     flight.update(shaft=shaft.Shaft(), whipped=wreck.whipped, lost=[None] * len(ROTORS), down=0.0, breaks=None, synced=True)
     return flight
 
 
 def lose(rotors, sky, what, k):
-    """The part `what` (`heads.LOST`) of the rotor `k` lost now, as it flies; or its motor's position sensor stuck where it reads."""
+    """The part `what` of the rotor `k` lost now, or its motor's position sensor stuck."""
     if what == SENSOR:
         rotors[k]['stuck'] = rotors[k].get('placed', (0.0,))[0]
     else:
@@ -57,8 +52,7 @@ def lose(rotors, sky, what, k):
 
 
 def _broken(rotors, sky, flight, clock):
-    """What was asked to break (`flight`'s 'breaks'), broken now that it flies, on the rotor the `clock` happens to have. A craft that has lost something loses no more; a sensor that stuck is
-    changed as it stands on its pad."""
+    """What was asked to break (`flight`'s 'breaks'), broken now that it flies."""
     whole = flight['wreck'] is None and not any(sky.heads.lost)
     if flight['breaks'] and whole and sky.state(False)['h'] > OFF_M:
         lose(rotors, sky, flight['breaks'], int(round(clock / qflight.STEP_S)) % len(ROTORS))
@@ -73,14 +67,14 @@ def _nothing():
 
 
 def _told(rotors, sky):
-    """Each rotor's own turning, for the page: how fast and how far round its blades are, as their motor's, and what is 'gone' of it."""
+    """Each rotor's own turning, for the page."""
     own = sky.whirls if sky.heads.crippled else [rotor['w'] for rotor in rotors]
     for rotor, w, slip, gone in zip(rotors, own, sky.heads.slipped, sky.heads.lost):
         rotor.update(own=(w, (rotor['angle'] + slip) % ANGLE_WRAP), gone=gone or (SENSOR if 'stuck' in rotor else None))
 
 
 def _borne(rotors, sky, flight):
-    """Each motor with what turns with it yet - a rotor off its belt is no more its own, nor blades that are gone -, a lost drive's board tripped, one that is whole again on."""
+    """Each motor with what turns with it yet."""
     was, flight['lost'] = flight['lost'], list(sky.heads.lost)
     for rotor, had, what in ((rotor, *pair) for rotor, *pair in zip(rotors, was, flight['lost']) if pair[0] != pair[1]):
         rig = rotor['rig']
@@ -90,7 +84,7 @@ def _borne(rotors, sky, flight):
 
 
 def _limped(rotors, sky, route, law, flight, clock, dt):
-    """A crippled craft's `dt` s: home, a motor with nothing to turn let go; down, its rotors let go too; whole on its spot MENDED_S later."""
+    """A crippled craft's `dt` s: home, a motor with nothing to turn let go; down, its rotors let go too."""
     lame = flight['core'].lame
     if lame.what in BARE:
         drives.freed(rotors[lame.k])

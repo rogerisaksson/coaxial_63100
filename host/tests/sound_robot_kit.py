@@ -10,8 +10,7 @@ from tools.sim import walkstand
 
 #: An ear so far off its pelvis, m; the pulse a foot is pressed with: when it begins, how long it lasts, s, how much, N.
 EAR, BEGINS_S, LASTS_S, PRESSED_N = (-2.3, 1.5, 2.7, 0.7071, 0.0, 0.7071), 0.5, 0.012, 400.0
-#: How near a waveform is its own reckoning, a share of its peak; how near a level, dB; a decay's time, a share; what a head takes of the treble that
-#: comes at its face, dB.
+#: How near a waveform is its own reckoning, a share of its peak; how near a level, dB; a decay's time, a share; what a head takes of the treble that comes at its face, dB.
 NEAR, NEAR_DB, NEAR_S, SHADED_DB = 0.03, 1.0, 0.1, 2.5
 #: What is reckoned beside the engine goes in steps so short, s.
 STEP_S = 1.0 / 384000.0
@@ -32,7 +31,6 @@ def _octave(hz, middle):
 
 
 def _heard(rows, *, ground=None, room=None, seconds=1.0, voiced=robot.Voice):
-    """(each block's loudness, dB(A), the straight way's pressure at the head, Pa, the score) of a robot told `rows`, on a `ground`, in a `room`."""
     voice, k, loud, pressed = voiced(), 0, [], []
     engine = sound.engine(voice.hubs, sound.Air(C, RHO, floor=0.0), size=sound.ROBOT)
     assert engine is not None
@@ -49,8 +47,7 @@ def _heard(rows, *, ground=None, room=None, seconds=1.0, voiced=robot.Voice):
 
 
 def _told(seconds, bears=lambda t: 0.0, limb=0, hard=1.0, along=0.45, angle=lambda t: 0.0, joint='left_knee', torque=0.0):
-    """The robot's rows as it stands so many `seconds`: one `limb` borne by `bears` (t), N, `hard` ground `along` its boards, m, one `joint` at
-    `angle` (t), deg, on a `torque`, N m."""
+    """The robot's rows as it stands so many `seconds`."""
     rows, passes = [], 0
     for n in range(1, round(seconds * walkstand.STATES) + 1):
         last = round(n * sound.PASS_HZ / walkstand.STATES)
@@ -84,8 +81,7 @@ def _smoothed(count, borne=_pulse):
 
 
 def _rung(ground, limb, along):
-    """What `_pulse` on a `limb` is heard as a metre off, Pa, reckoned apart in small steps: its sole a mass on a spring, each of the boards' beats
-    another that given force swings."""
+    """What `_pulse` on a `limb` is heard as a metre off, Pa, reckoned apart in small steps."""
     hz, gives = ground.soles[limb]
     bay = along / robot.JOISTS_M - math.floor(along / robot.JOISTS_M)
     sole, beats = [0.0, 0.0], [[0.0, 0.0] for _ in range(4)]
@@ -105,8 +101,7 @@ def _rung(ground, limb, along):
 
 
 def test_a_foot_comes_down_on_boards(r):
-    """A foot pressed, its sole's hiss apart: the pressure at the ear what its sole's spring and the boards' beats make of the force, by a reckoning of its
-    own, over how far off it is; on a joist, on a mattress and as it only stands, nothing."""
+    """A foot pressed, its sole's hiss apart."""
     ground, along = robot.ground()._replace(tread=0.0), 0.25
     _loud, p, _score = _heard(_told(1.2, _pulse, along=along), ground=ground)
     far = math.dist((0.0, 0.88, along), EAR[:3])
@@ -125,8 +120,7 @@ def test_a_foot_comes_down_on_boards(r):
 
 
 def test_a_sole_hisses_as_it_is_pressed(r):
-    """A sole pressed ten times a second, its boards apart: the hiss at the ear as strong as how fast the force comes on through the sole makes it by a
-    reckoning of its own; a foot that lets go of the boards at once is not heard to."""
+    """A sole pressed ten times a second, its boards apart."""
     ground = robot.ground()._replace(loud=1e-12)
     _loud, p, _score = _heard(_told(4.2, _pulses), ground=ground, seconds=4.0)
     hz, gives = ground.soles[0]
@@ -144,8 +138,7 @@ def test_a_sole_hisses_as_it_is_pressed(r):
 
 
 def test_a_joint_is_its_motor_and_its_rollers(r):
-    """A knee turned at a steady pace: its motor's first tone at twice its electrical turn and its rollers' once a turn of the motor each, as loud as
-    `acoustics` has them out of a housing and through a pair of jeans, over how far off it is."""
+    """A knee turned at a steady pace."""
     w, torque = 5.0, 20.0
     rows = _told(1.2, angle=lambda t: math.degrees(w * t), torque=torque)
     _loud, p, _score = _heard(rows)
@@ -173,9 +166,7 @@ def _roomed(room):
 
 
 def test_the_room_lasts_as_long_as_its_walls_let_it(r):
-    """A room laid a second long and so loud: the robot's jeans, rubbed in it till they stand, die away by 60 dB in that time; a click has as much of
-    it as is laid, to 4 kHz; and a sole's hiss is louder than in the open by as much as that is over what comes straight, and by what the head's own shadow
-    takes of that alone."""
+    """A room laid a second long and so loud."""
     room, stops = sound.Room(1.6, 1.0, 1e6, 96.0), 1.6
     inside = _heard(_told(3.0, angle=lambda t: math.degrees(5.0 * min(t, stops)), joint='left_hip'), room=room, seconds=2.8, voiced=Rustles)[0]
     after, steady = np.arange(len(inside)) * played.BLOCK_S, float(np.median(inside[110:150]))
@@ -195,8 +186,7 @@ def test_the_room_lasts_as_long_as_its_walls_let_it(r):
 
 
 def test_the_room_rings_as_a_room_and_no_box(r):
-    """The lodge's answer to a click: 30 ms on its echoes lie as close as noise (Abel and Huang's density, one where the samples are a normal's), no tone
-    of it stands out as a tin's do - a noise's tones stray 5.6 dB, sixteen lines' strayed 8.9 -, and two ears have its low tones alike, not its high."""
+    """The lodge's answer to a click."""
     lodge = robot.lodge()
     click = np.array(_roomed(lodge).clicked(lodge.lasts_s), float).reshape(-1, 2)
     about = click[round(0.02 * sound.RATE):round(0.04 * sound.RATE), 0]
@@ -216,8 +206,7 @@ def test_the_room_rings_as_a_room_and_no_box(r):
 
 
 def test_a_robot_that_stands_is_silent_and_a_page_that_labours_cracks_nothing(r):
-    """The stand's walk: silent while it stands, a step's thump and a joint's whine as it walks; and with states lost on the way, as a page that
-    labours loses them, as loud and no sharper."""
+    """The stand's walk: silent while it stands, a step's thump and a joint's whine as it walks."""
     rows = walkstand.states()
     whole, p, _score = _heard(rows, ground=robot.ground(), room=robot.lodge(), seconds=5.0)
     lossy, q, _lossy = _heard([row for n, row in enumerate(rows) if n % 5 != 3], ground=robot.ground(), room=robot.lodge(), seconds=5.0)
@@ -231,7 +220,7 @@ def test_a_robot_that_stands_is_silent_and_a_page_that_labours_cracks_nothing(r)
 
 
 def test_the_robots_state_is_told_whole(r):
-    """A state of the robot's own process as its sound takes it: what its soles bear is its weight, each limb's a pass apart."""
+    """A state of the robot's own process as its sound takes it."""
     from machine.process import worker
     s = worker.session()
     for _pass in range(200):

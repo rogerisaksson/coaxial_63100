@@ -85,8 +85,7 @@ def _model():
 
 
 def band(slot):
-    """The bearing about the board's axis its heatsink lies at (`_sink`), rad from +y toward +z in its own
-    frame; 0 with no model."""
+    """The bearing its heatsink lies at (`_sink`), rad from +y toward +z in its own frame; 0 with no model."""
     return _sink(slot)[1]
 
 
@@ -142,8 +141,7 @@ def bus():
 
 @functools.lru_cache(maxsize=None)
 def _sink(slot):
-    """([(tri, colour)], its bearing, rad): the heatsink in the board's own frame (`_model`), its fins up to
-    `slot` m over the bare side (`board_sink.laid`); ([], 0) with no model."""
+    """([(tri, colour)], its bearing, rad): the heatsink in the board's own frame (`_model`)."""
     model = _model()
     if model is None:
         return [], 0.0

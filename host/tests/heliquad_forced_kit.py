@@ -7,15 +7,13 @@ import numpy as np
 ELEMENTS, STEPS, TURNS, NEAR = 60, 240, 9, 0.08
 #: What a rotor is marched in: the frame's way through the air, m/s, its turning, rad/s, its blades' pitch, rad, the air its thrust draws through its disc, m/s.
 HELD = (((0.0, 0.0, 0.0), (8.0, 0.0, 0.0), 0.20, 6.0), ((0.0, 0.0, 0.0), (0.0, 0.0, 8.0), 0.20, 6.0), ((0.0, 0.0, 28.0), (0.0, 0.0, 0.0), 0.20, 3.0), ((0.0, -8.0, 26.0), (-7.0, 0.0, 4.0), 0.15, 3.0))
-#: A load that comes on as in a bend: from and to, N m, in so long, s; how long the loop is watched and a pass of its own, s; the most of its speed a rotor may lose told it ahead, and the least it does untold.
+#: A load that comes on as in a bend; how long the loop is watched and a pass of its own, s; the most of its speed a rotor may lose told it ahead, and the least it does untold.
 COMES, IN_S, WATCHED_S, PASS_S, TOLD, UNTOLD = (0.3, 2.6), 0.04, 0.2, 0.001, 0.004, 0.010
 #: How far a line is moved to see a bound's slopes, at the most: its places, axes, pulls, spans, noses; what of that is a step; on how many nodes; how far off a slope may be, of the most of its kind.
 MOVED, STEP, NODES, SLOPED = (0.3, 0.3, 0.3, 0.03, 0.03, 0.03, 3.0, 0.002, 0.03), 1e-5, 90, 0.12
 
 
 def _marched(rotor, way_, spin, pitch, drawn):
-    """((3,) one rotor's hub's moment of its blades, N m, but about its shaft, (3,) its tips' lean, m, (thrust, N)) of blades marched round by their elements, bent in the first shape of a beam held at its
-    root: each element meets the air of the frame's way, its turning, its own round and its flapping, and is flung as all of those have it."""
     from machine.aircraft import heliquad_blocks
     from machine.aircraft.heliquad import airframe as a
     from machine.body import mechatronics
@@ -47,7 +45,6 @@ def _marched(rotor, way_, spin, pitch, drawn):
 
 
 def test_a_blade_bends_as_one_marched_does(report):
-    """What the plant has a rotor's hub turned by and its tips leant by, against its blades marched round element by element: turned either way, edge on at speed, and all at once."""
     from machine.aircraft.heliquad import airframe as a, blades
     worst, most = np.zeros(2), np.zeros(2)
     for way_, spin, pitch, drawn in HELD:
@@ -77,7 +74,7 @@ def test_what_strikes_breaks_its_own_rotor(report):
 
 
 def test_a_loop_told_its_load_ahead_keeps_its_speed(report):
-    """A bend loads a rotor's blades in 40 ms. The board's own loop, asked by the shaft as the page asks it, holds its speed where it is told that load ahead; where not, the rotor sinks."""
+    """A bend loads a rotor's blades in 40 ms."""
     from machine.aircraft import pull
     from machine.aircraft.heliquad.airframe import GOV_RAD_S, ROTOR
     from machine.rig.parts import Slew, SpeedPI
@@ -102,7 +99,7 @@ def test_a_loop_told_its_load_ahead_keeps_its_speed(report):
 
 
 def test_the_course_is_sought_by_the_slopes_its_bounds_have(report):
-    """Every bound of the search is told straight near the line: its slopes are what comes of moving that a little, all its unknowns at once."""
+    """Every bound of the search is told straight near the line."""
     from machine.aircraft.heliquad import lap_rows
     from machine.sown import uniform
     from tools.sim import direct_bounds, direct_motion, heliquad_race

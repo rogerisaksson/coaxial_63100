@@ -6,15 +6,6 @@
     heads.lifts, heads.bears                                       # what of its pull a rotor has, what of its drag its drive bears, 1 or 0 a rotor
     heads.slipped                                                  # how far each has come from its motor, rad of that
     heads.knocks, heads.torn                                       # [(rotor, N s)] its loose parts struck the craft with in those `dt` s; what is left to hear of blades that tore out, a share
-
-A rod that breaks lets a rotor's two blades go, tied to each other by the spider yet: they turn to where what they lift, behind or ahead of the line they are pitched about, and what flings them
-flat again hold each other (`blades.FLAT`, `blades.BEHIND`), as a spring and a weight damped by the air. While that spring is the stiffer they lie near flat and lift as the air comes up through
-their disc; the softer it is the more, and were it the weaker they went over to their stop. A belt that breaks leaves the rotor to the air: that slows it, or turns it where enough comes up
-through it, and its motor turns alone. A rotor whose blades are gone is its motor.
-
-What breaks rattles. A belt goes round at 13 m/s: snapped it is thrown whole against its housing, and what lies round its rotor's wheel then is carried along and thrown again as often as not,
-softer as that slows. A drive dies as a magnet comes off in its bell: that goes round in there at 20 m/s, the board trips on what it does to the current, and the motor turns on with its rotor by
-the belt, the magnet thrown about in it. Blades tear the grip they leave by; a rod's stub ticks in its guides, moved by blades that lie free.
 """
 import functools
 import math
@@ -25,22 +16,19 @@ from machine.aircraft import heliquad_form as form, pitched
 from machine.aircraft.heliquad import blades
 from machine.aircraft.heliquad.airframe import COLL_RAD, GEAR, HEAD, IDLE_RAD_S, INFLOW_J0, K_DRAG, K_EACH, LINKAGE, MANIFEST, PITCH_PER_RAD, RHO, ROTORS, SIDES, STALL
 
-#: What may be lost of a rotor: a part of the first three, or its drive, that turns with it yet and gives nothing.
+#: What may be lost of a rotor: a part of the first three, or its drive.
 PARTS = ('rod', 'belt', 'blades')
 LOST = (*PARTS, 'drive')
 #: What a rotor's blades and what turns with them hold back a turn, kg m^2 at the motor.
 TURNS = MANIFEST['aerodynamics']['collective_rotors']['rotor_inertia']
 _M, _G = 1e-3, 1e-3
-#: What a rotor's two blades hold back a turn about the line they are pitched about, kg m^2: their chords' and their weights'.
-#: known(form: a thin plate's about its middle, on that line as `blades.FLAT` has it; the weights' own places)
+#: What a rotor's two blades hold back a turn about the line they are pitched about, kg m^2. known(form: a thin plate's about its middle, on that line as `blades.FLAT` has it; the weights' own places)
 FEATHERS = form.BLADES * _M * _M * (blades.KG * form.CHORD * form.CHORD / 12.0 + 2.0 * _G * form.EVENED[0] * form.EVENED[1] * form.EVENED[1])
 #: What the air holds that turn back by, N m a rad/s a (rotor's rad/s): known(form: a thin foil that turns about its chord's quarter, pi/8 of its chord's cube, along the blade)
 FANS = form.BLADES * 0.5 * RHO * (math.pi / 8.0) * (_M * form.CHORD) * (_M * form.CHORD) * (_M * form.CHORD) * 0.5 * _M * _M * (form.TIP * form.TIP - form.ROOT * form.ROOT)
 #: A rotor let go is reckoned to turn so fast at the least, rad/s of its motor.
 STILL_RAD_S = 1.0
-#: What a belt weighs, kg, as it is drawn; how much of it is thrown again, how often a turn of its rotor. What the frame is knocked by as a rotor's blades tear out, N s: a third of what a blade of 43 g
-#: holds whose middle goes at 110 m/s; as a rod snaps, assumed. A rod's stub with its ball link, kg, and how far it goes to and fro a turn, m. What a knock is off its mean, shares; how soon what
-#: tore out is silent, s.
+#: A belt's weight, kg, how much of it is thrown again and how often a turn; the knock as a rotor's blades tear out and as a rod snaps, N s, assumed.
 BELT_KG, THROWN, OFTEN = 0.045, 0.25, 0.5
 #: What one of a motor's magnets weighs, kg, and how far out it goes round, m, a 4035's: 22 mm; how often a turn of that it strikes.
 MAGNET_KG, BELL_M, STRIKES = 0.004, 0.022, 0.25
@@ -50,14 +38,12 @@ _WHEEL_M = _M * form.pulley(form.TEETH[0])
 #: The rotor each shares its side with; no faster than this, rad/s of a motor, they turn slowly.
 BESIDE = tuple(next(k for k, row in enumerate(SIDES) if row == (side, -end)) for side, end in SIDES)
 SLOW_RAD_S = 1.1 * IDLE_RAD_S
-#: What a pass keeps: the blades' own pitch, rad, how fast that changes, their rotor's speed as its motor's, rad/s, how far that has slipped, rad; what it is told:
-#: the servos' pitches, of the collective's whole, the motors' speeds, the air up through each disc, m/s, whether its rod, its belt and its blades are whole, a rotor each; then what a disc
-#: gains edge on, and its seconds.
+#: What a pass keeps: the blades' pitch, rad, and its rate, the rotor's speed, rad/s, its slip, rad; what it is told: the servos' pitches, the motors' speeds, the air up through each disc, m/s.
 KEEPS, TOLD = 4, 6
 
 
 def lost_np(mem, inp, out):
-    """The rotors `mem` (KEEPS, n) a pass on by `inp` (TOLD n + 2); `out` (2, n): their blades' pitch, of the collective's whole, and their speeds as their motors'."""
+    """The rotors `mem` (KEEPS, n) a pass on by `inp` (TOLD n + 2); `out` (2, n)."""
     import numpy as np
     n = ROTORS
     servos, motors, airs, rod, belt, bladed = inp[0:n], inp[n:2 * n], inp[2 * n:3 * n], inp[3 * n:4 * n], inp[4 * n:5 * n], inp[5 * n:6 * n]
@@ -115,7 +101,7 @@ class Heads:
         return any(self.lost)
 
     def lose(self, what, k, pitches, motors):
-        """The part `what` (LOST) of the rotor `k` lost, its blades at their pitch of `pitches`, of the collective's whole, and its rotor at its motor's speed of `motors`, rad/s, till then."""
+        """The part `what` (LOST) of the rotor `k` lost, its blades and its speed as they are till then."""
         if not self.crippled:
             self._mem[:] = 0.0
             self._mem[0], self._mem[2] = [COLL_RAD * pitch for pitch in pitches], motors
@@ -127,8 +113,7 @@ class Heads:
         self.bears[k], self.lifts[k] = float(what not in ('belt', 'blades')), float(what != 'blades')
 
     def step(self, pitches, motors, airs, edge, dt):
-        """`dt` s on: (each rotor's blades' pitch, of the collective's whole; the speed it turns at as its motor's, rad/s), its servos holding `pitches` and its `motors` at so many rad/s, in the
-        `airs` up through their discs, m/s, that gain `edge` flown edge on."""
+        """`dt` s on: (each rotor's blades' pitch, of the collective's whole; its speed as its motor's, rad/s)."""
         inp, n = self._inp, ROTORS
         inp[:n], inp[n:2 * n], inp[2 * n:3 * n], inp[6 * n:] = pitches, motors, airs, (edge, dt)
         _compiled()(self._mem, inp, self._out)
@@ -159,5 +144,5 @@ def _first():
 
 
 def ahead(dt):
-    """What a rotor turns and pitches by with a part of it lost built and held now, for passes of `dt` s: begun as one was lost, it was numpy's own for the first of its way down."""
+    """What a rotor turns and pitches by with a part of it lost, built and held now."""
     _first().built(dt)

@@ -11,7 +11,6 @@ SETTLES_S, STEP_S, OFF = 0.05, 0.02, 0.2
 
 
 def _strays(lib, wound, amps):
-    """How far the estimate is off the rotor at the most through a step to `amps` of torque current at the idle, rad."""
     r, ld, lq, lam, pairs = wound
     d, m, worst = Drive(lib), Motor(r=r, ld=ld, lq=lq, lam=lam, p=pairs, j=2e-4, b=0.0, theta=1.0), [0.0]
     m.omega = IDLE
@@ -33,8 +32,7 @@ def _strays(lib, wound, amps):
 
 
 def test_a_torque_step_keeps_the_rotor(r, lib):
-    """The boards' most asked at once of rotors at their idle, as a craft spools up. Each pull of the estimate turns the frame its current is held in; read as an error of the angle, that came
-    back `l1 Lq iq / (T lambda w)` as large - 1.8 to 2.9 times here -, and the estimate lost the rotor in a millisecond."""
+    """The boards' most asked at once of rotors at their idle, as a craft spools up."""
     for kv, wound in WOUND.items():
         loop = GAINS['l1'] / TS * wound[2] * MOST_A / (wound[3] * IDLE)
         off = _strays(lib, wound, MOST_A)

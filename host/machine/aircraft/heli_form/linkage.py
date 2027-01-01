@@ -3,8 +3,6 @@
     rod(bearing), ring_ball(bearing)       # a swashplate's servo's rod's two ends as laid ahead of the mast; its ball on the standing ring, m
     star_ball(side), arm_ball(side)        # a blade's link's two ends, the head as it starts, m
     tail_balls(side), tail_rod()           # the tail's links' ends and its rod's, m
-
-How it moves: `linked`.
 """
 import math
 
@@ -13,12 +11,10 @@ from machine.aircraft.heli_form import form
 
 #: A servo's horn, m; how far up a servo its shaft stands, a share of its height; how far out of its horn's middle the ball there stands, m.
 HORN, SHAFT_UP, BALL_OUT = 0.020, 0.75, 0.0055
-#: Where a grip's arm holds its link's ball: out along the blade, over the disc's plane, ahead of the spindle the way the blade goes, m; the star's arm's
-#: radius, that its own ball stands under its top.
+#: Where a grip's arm holds its link's ball: out along the blade, over the disc's plane, ahead of the spindle the way the blade goes, m; the star's arm's radius, that its own ball stands under its top.
 ARM, STAR_ARM = form.Point(x=0.038, y=-0.004, z=0.020), 0.0045
 
-#: The tail's: how far off the shaft both ways a link stands, how far in from the hub its two ends; the bell crank's pin in from the hub and ahead of the
-#: shaft; its rod's arm, and how far under that the rod's ball stands; the servo's horn, m.
+#: The tail's; the bell crank's pin in from the hub and ahead of the shaft; its rod's arm, and how far under that the rod's ball stands; the servo's horn, m.
 TAIL_LINK, LINK_IN, PIN, CRANK_ARM, CRANK_UNDER, TAIL_HORN = 0.012, (0.0075, 0.0165), (0.0260, 0.027), 0.011, 0.007, 0.007
 #: The tail servo's shaft's place, m: its horn hangs from it, on its outer side.
 TAIL_SHAFT = form.Point(x=-0.018, y=0.1068, z=-0.091)
@@ -28,8 +24,8 @@ BLADES = tuple('%s %s' % (name, word) for name in ('blade', 'tail blade') for wo
 
 
 def _rigged():
-    """The most each control asks, rad: the collective's, the cyclic's and the tail's pitch, as the craft is rigged (crafts.toml); how long before a
-    blade is highest it is pitched most, rad of the head's turn: known(form: a hingeless blade's flap after its cyclic pitch)."""
+    """The most each control asks, rad.
+    known(form: a hingeless blade's flap after its cyclic pitch)"""
     from machine.aircraft import compile_heli700, polars
     from machine.body import mechatronics
     craft, parts = mechatronics.crafts()[compile_heli700.CRAFT], mechatronics.library()
@@ -62,7 +58,7 @@ def arm_ball(side):
 
 
 def rod(bearing):
-    """A servo's rod from the ball at its horn's tip to the ring's, laid as if the servo stood ahead of the mast, m."""
+    """A servo's rod from its horn's ball to the ring's, as if the servo stood ahead of the mast, m."""
     return ((HORN * hand(bearing), form.SERVOS.foot + SHAFT_UP * form.SERVO.up, form.SERVOS.horn + BALL_OUT),
             (0.0, form.SWASH.y - 0.5 * form.SWASH.half, form.SWASH.ball))
 

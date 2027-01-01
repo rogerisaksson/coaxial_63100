@@ -19,10 +19,10 @@ from machine.aircraft.stunt_step import paced_np, slew_val_np, smooth_target_np,
 class Build(NamedTuple):
 
     """What the shared passes read of a craft: its mass, its rotor's thrust, idle and drive, its impedance, its jerk,
-    and the rate its held stunt (a tic-toc, a rock) swings at; in how many quarters of its beat that is come into, how quick its smooth
-    target is where its attitude loop does not say (`helicopter.kit.quick`), how much of a turn asked with a flip or a roll gathers and lets
-    go as that does, how much of one asked with such a swing goes about the craft's own mast, not the world's upright, and what its smooth
-    target has of its tail (`heli700.airframe.YAWS`)."""
+    and the rate its held stunt (a tic-toc, a rock) swings at; in how many quarters of its beat that is come into, how
+    quick its smooth target is where its attitude loop does not say (`helicopter.kit.quick`), how much of a turn asked
+    with a flip or a roll gathers and lets go as that does, how much of one asked with such a swing goes about the
+    craft's own mast, not the world's upright, and what its smooth target has of its tail (`heli700.airframe.YAWS`)."""
 
     mass: float
     gravity: float
@@ -188,9 +188,7 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
 
 
 def asked_np(inp, turn, wants, kept, inv, build, clear):
-    """The acceleration a collective craft is asked, of what it `wants` (along its way, its air's, its tail's standing push): that push and the
-    air's taken out, its tilt held to what clears the floor (`clear`, a `disc.Clear`), `inv` of the way over: it, and what of it the thrust makes -
-    none up in a fall."""
+    """The acceleration a collective craft is asked of what it `wants`, held to what clears the floor."""
     import numpy as np
     along, air_acc, stand = wants
     ax_des = along[0] - air_acc[0] - stand * turn[0, 0] / build.mass

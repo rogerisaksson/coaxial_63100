@@ -5,12 +5,6 @@
     python -X utf8 tools/sim/soundstand.py quad pull --flac DIR  # ... these, each written as DIR/NAME.flac too
     python -X utf8 tools/sim/soundstand.py --beside DIR          # ... beside another computer's files: alike, or how far apart
     python -X utf8 tools/sim/soundstand.py --write               # laid anew, as mirrors.py --write does: a craft or a law changed on purpose
-
-No card is asked for. A flight is its own each time: its wind, its turns, a page that labours. On the stand each craft goes by one
-plan (PLAN) in still air - run up, held, its pitch pulled, flown past, let down -, and is played as a page has it played: the states
-told, the frames shown, the score, the engine, the ear. Nothing on the way asks a machine's own mathematics (sound_libm.h,
-`sound.alike`), so a sound here has one digest, its FLAC file's own: sound_rows.py has it, and how loud each octave is, so that a
-change tells what it did to the sound. tests/test_sound.py holds it wherever the suite runs.
 """
 import argparse
 import contextlib
@@ -33,8 +27,7 @@ PLAN = ((0.0, 0.0, 0.2, 0.0, False), (1.0, 1.0, 0.2, 0.0, False), (2.0, 1.0, 0.3
         (5.4, 1.0, 0.2, 8.0, False), (6.4, 0.0, 0.0, 0.0, False))
 #: Each craft's drives' speed held up, rad/s, each next one's a share faster; what one takes at that, A.
 SPIN, APART, AMPS = {'quad': 420.0, 'heliquad': 700.0, 'helicopter': 650.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 450.0}, 0.01, 30.0
-#: Where it hangs, m: left of the ear, over the floor, before it; how it is banked, the cosine and the sine; its tail's pitch as its
-#: head's is none, and the more by it.
+#: Where it hangs, m: left of the ear, over the floor, before it; how it is banked, the cosine and the sine; its tail's pitch as its head's is none, and the more by it.
 STANDS_M, BANKED, TAIL = (-18.0, 4.0, 6.0), (0.8, 0.6), (0.1, 0.3)
 #: The wind about the ear - the craft's own air stands still -: at its height, along and across, and in the trees' crowns, m/s.
 WIND = (2.0, 1.0, 3.0)

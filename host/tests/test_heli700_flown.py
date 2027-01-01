@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The 700 helicopter flown: its show, its laps, its tips on the ground, its head's and tail's room.
-
-The card of the helicopter's page (`terminal.views.heli700.flight.CARD`) from its pad to its landing on its law, pass by pass, on its instruments in the airs of
-`weather.AIR`; its laps on its page's stand-in board, whose amps and heat bound its head. What its head does with a turn is held to its blades' own
-equation of motion, and how fast its text has it turn over to the most its cyclic gives.
-"""
+"""The 700 helicopter flown: its show, its laps, its tips on the ground, its head's and tail's room."""
 import math
 import os
 import sys
@@ -17,25 +12,20 @@ import budget_kit
 import scraped_kit
 from crash_kit import test_a_helicopter_that_strikes_clatters
 
-#: The airs the show is flown in, their seeds, a process of the relay each; the laps' own, that a drive short of its amps struck in; the long tic-toc's, whose
-#: gusts ask the most of its tail.
+#: The airs the show is flown in, their seeds, a process of the relay each.
 SHOWS, LAPS, ROUGH = (('gusty', 4), ('turbulent', 2)), (('gusty', 1), ('turbulent', 1)), (('gusty', 3), ('turbulent', 1))
-#: The most of the tail's pitch a show asks, and how long a figure may stand the cyclic at its stop, a share of it: a half turn over is laid on eight tenths of
-#: the cyclic, and what the air asks besides is short.
+#: The most of the tail's pitch a show asks, and how long a figure may stand the cyclic at its stop, a share of it.
 TAIL_MOST, AT_STOP = 0.85, 0.10
-#: How often a run along the runway has a tip down at the least, times; how much of its ring on the pad, a share; how far off the pad's middle a tip may
-#: scrape, m; the climb on its back, m in its second; what the last fall is stopped over the pad by at the least, m.
+#: How often a run along the runway has a tip down at the least, times; how much of its ring on the pad, a share; how far off the pad's middle a tip may scrape, m; the climb on its back, m in its second.
 TOUCHES, RINGED, PAD_HALF_M, CLIMBED_M, STOPPED_M = 3, 0.4, 1.2, 10.0, 0.05
 #: What of a cyclic or a tail its law may come to think it has more or less than it has, a share.
 LEARNT = 0.15
-#: How far each figure flown past the spectator bends its tone at the least, coming and going, cents - a halftone is a hundred -, and how near them it may
-#: come, m.
+#: How far each figure flown past the spectator bends its tone at the least, coming and going, cents - a halftone is a hundred -, and how near them it may come, m.
 BENDS, NEAR_M = {'hurricane': (95.0, 95.0), 'funnel': (95.0, 95.0), 'tic-toc pass': (80.0, 55.0), 'dash': (90.0, 55.0)}, 4.5
 
 
 def _shown(air, seed):
-    """The rows (`scraped_kit.flown`) of the page's show in an air to its landing, each with the moment on the mast, N m, the cyclic asked, a share, and what the
-    law has learnt its actuators give; and what the helicopter struck."""
+    """The rows (`scraped_kit.flown`) of the page's show in an air to its landing."""
     from machine.aircraft import heli700
     from terminal.views.heli700 import flight
     show = flight.CARD[:len(flight.CARD) - len(heli700.COURSE_CARD)]
@@ -44,7 +34,6 @@ def _shown(air, seed):
 
 
 def _bent(run):
-    """(how far the tone of a figure's `run` of rows is bent up and down to the spectator, cents, how near them it comes, m): a pass is 2 ms, read every tenth."""
     from coaxial.audio.laws import C
     from machine.aircraft.heli700 import wide
     far = [math.dist(row[1:3], wide.SPOT_AT) for row in run[::10]]
@@ -53,7 +42,6 @@ def _bent(run):
 
 
 def _show(r, air, seed):
-    """One show: whole, its blades clear of its own boom, its tail and its cyclic with room left, its tips where they are to be."""
     from machine.aircraft import runway
     from machine.aircraft.heli700 import airframe, scraped
     rows, hit = _shown(air, seed)
@@ -95,7 +83,7 @@ def test_the_show_in_a_turbulent_air(r):
 
 
 def test_the_long_tic_toc_in_rough_airs(r):
-    """The show as far as its long tic-toc in two airs that work the tail harder than the show's own: nothing struck, and the tail with some over."""
+    """The show as far as its long tic-toc in two airs that work the tail harder than the show's own."""
     from machine.aircraft import heli700
     from terminal.views.heli700 import flight
     for air, seed in ROUGH:
@@ -105,7 +93,7 @@ def test_the_long_tic_toc_in_rough_airs(r):
 
 
 def test_the_laps_on_the_pages_board(r):
-    """The course on the page's stand-in board: its two laps whole, its head never slowed to where its blades' beat is the frame's own swing."""
+    """The course on the page's stand-in board."""
     from machine.aircraft import heli700, senses, weather
     from machine.aircraft.heli700 import airframe
     from terminal.views.heli700 import flight
@@ -131,9 +119,7 @@ def test_the_laps_on_the_pages_board(r):
 
 
 def _blades(over, eighth, cyclic, turns, steps=720, rounds=40):
-    """What two hingeless blades' flapping is, (about x, about z), a rad, held on a hub that turns at `turns` (about x, about z), a share of the head's speed, on a
-    `cyclic` pitch (about x, about z), rad: each blade's own equation of motion stepped round by round, `over` its flap stiffness over one a turn, `eighth` an
-    eighth of its Lock number. The head goes from x toward z."""
+    """What two hingeless blades' flapping is, (about x, about z)."""
     dt, flap, rate, out = math.tau / steps, 0.0, 0.0, [0.0, 0.0]
     for k in range(rounds * steps):
         a = k * dt                                      # the blade is at (cos a, sin a), its tip going to (-sin a, cos a)
@@ -152,8 +138,7 @@ def _blades(over, eighth, cyclic, turns, steps=720, rounds=40):
 
 
 def test_its_head_goes_as_its_blades_do(r):
-    """`solver.aero.disc_held` beside the blades' own equation of motion: how much of its hub's stiffness a hingeless head resists a turn of its frame by,
-    against it and across it, and how far its disc leans for a cyclic (`leant`)."""
+    """`solver.aero.disc_held` beside the blades' own equation of motion."""
     from machine.aircraft.heli700 import airframe
     from machine.solver import aero
     over, eighth = airframe.AERO['main_rotor']['flap_over'], airframe.AERO['main_rotor']['lock_eighth']
@@ -165,7 +150,7 @@ def test_its_head_goes_as_its_blades_do(r):
 
 
 def test_its_figures_turn_no_faster_than_its_cyclic_gives(r):
-    """`solver.tumbles`: a figure's half turn over asks its share of the cyclic and no more, a longer one less; and the text's own figures are laid by it."""
+    """`solver.tumbles`."""
     from machine.aircraft import design, heli700, solved
     from machine.aircraft.heli700 import airframe
     from machine.solver import tumbles
@@ -179,7 +164,7 @@ def test_its_figures_turn_no_faster_than_its_cyclic_gives(r):
 
 
 def test_its_figures_are_weighed_against_what_it_has(r):
-    """`budget_kit`: what the governor may ask of the pack, the budget walked, where a figure broken off is caught."""
+    """`budget_kit`."""
     budget_kit.the_governor_asks_what_its_pack_carries(r)
     budget_kit.the_budget_is_walked(r)
     budget_kit.a_figure_broken_off_is_caught(r)

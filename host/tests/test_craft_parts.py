@@ -34,7 +34,7 @@ def _cut_off(points, r):
 
 
 def test_a_hull_is_laid_of_planes_its_edges_round_where_asked(report):
-    """Two rings of the same corners: a prism as large as its section says, a plane between every two edges; its edges round, as much less as their rounds take."""
+    """Two rings of the same corners."""
     from tools.render import faceted
     rings = [faceted.ring(SECTION, z) for z in (0.0, LONG)]
     sharp, soft = faceted.faced(rings).val(), faceted.faced(rings, (SOFT,) * (2 * len(SECTION))).val()
@@ -58,8 +58,7 @@ def _shared(a, b):
 
 
 def test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support(report):
-    """A scoop on a plain hull: flush in the skin with no more than the glue's room round it, so that it goes in at one place and not askew; stood on its mouth
-    it hangs over nowhere."""
+    """A scoop on a plain hull."""
     import cadquery as cq
     from tools.render import cad, overhung, scooped
     skin = scooped.Skin(_hull, lambda _z: HIGH, lambda _z: -HIGH, WALL)
@@ -81,7 +80,6 @@ def test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support(report)
 
 
 def _parts():
-    """{a part: its bodies}: a box, one an eighth of a millimetre into it, one that touches it, one whole inside it."""
     import cadquery as cq
     from tools.render import cad, crossings
 
@@ -92,8 +90,7 @@ def _parts():
 
 
 def test_parts_in_one_another_are_told_and_how_much(report):
-    """Two boxes an eighth of a millimetre into one another, one whole inside another: told with what they share; two that touch, and a pair that is meant to: not.
-    Two processes tell the same."""
+    """Two boxes an eighth of a millimetre into one another, one whole inside another."""
     from tools.render import crossings
     told = {(hit.one, hit.other): hit.mm3 for hit in crossings.found(_parts())}
     asked = {('box', 'into'): 12.5, ('box', 'inside'): 64.0}
@@ -104,8 +101,7 @@ def test_parts_in_one_another_are_told_and_how_much(report):
 
 
 def test_a_print_is_told_to_hang_where_it_does(report):
-    """A cone that leans 44 degrees off upright and a bore's roof: none; one that leans 48, a shelf 9 mm out, a window's straight head in a thin wall: told, as far as each is bridged
-    over nothing; one too tall for its printer."""
+    """A cone that leans 44 degrees off upright and a bore's roof: none."""
     import cadquery as cq
     from tools.render import cad, overhung
     up = (0.0, 0.0, 1.0)
@@ -137,8 +133,7 @@ def test_a_print_is_told_to_hang_where_it_does(report):
 
 
 def test_a_prints_corners_are_broken(report):
-    """A box, an ell and a box with a window through it: every corner up them cut off, or filled, by what it is told to, to the kernel's own volume; none is left, and one along an edge
-    that leans goes down past no bed."""
+    """A box, an ell and a box with a window through it."""
     import cadquery as cq
     from tools.render import eased
     up, off = (0.0, 0.0, 1.0), 0.5 * eased.EASE ** 2 * 5.0                                  # a corner's own bar, 5 mm high
@@ -163,7 +158,6 @@ def _joints(panned, raised):
 
 
 def _stood(pieces, at):
-    """The eyes' `pieces` with their stages stood as `at` (`_joints`) has them, as `crossings` tries them."""
     import cadquery as cq
     from coaxial.graphics import eyes_moved
     from tools.render import cad, crossings
@@ -177,8 +171,7 @@ def _stood(pieces, at):
 
 
 def test_the_eyes_turn_on_their_two_servos_and_touch_nothing(report):
-    """The stereo camera at rest and all over what its two servos turn: no stage of it in another nor in the dome round it, nothing of it farther from where its axes cross than it is told
-    to come, that crossing the dome's own middle, its lenses as far apart as bought; its three prints ask for no support."""
+    """The stereo camera at rest and all over what its two servos turn."""
     from coaxial.graphics import eyes_moved
     from tools.render import cad, crossings, domed, gimbal_eyes, overhung
     laid = gimbal_eyes.laid(0.0, 0.0)
@@ -204,8 +197,7 @@ def test_the_eyes_turn_on_their_two_servos_and_touch_nothing(report):
 
 
 def test_a_bezel_flows_from_a_hull_into_its_dome(report):
-    """The bezel round a dome on an end of eight unlike sides: one body with no sharp corner that prints standing, over all of the outline's sides, its lip as far ahead round the glass as told and
-    no nearer it than its room, and the dome goes in from behind."""
+    """The bezel round a dome on an end of eight unlike sides."""
     from tools.render import cad, craft_prints, crossings, domed
     outline = [(60.6, 24.0), (26.6, 58.0), (-26.6, 58.0), (-60.6, 24.0), (-60.6, -24.0), (-26.6, -58.0), (26.6, -58.0), (60.6, -24.0)]
     solid, dome = domed.bezel(outline, [23.0, 114.0, 203.0, 294.0]), domed.dome()
@@ -225,7 +217,7 @@ def test_a_bezel_flows_from_a_hull_into_its_dome(report):
 
 
 def test_what_is_kept_is_known_by_all_it_is_laid_by(report):
-    """The code a drawing is known by: its own module's, those it imports, no other's; the tables' too; not what is only said of it."""
+    """The code a drawing is known by: its own module's, those it imports, no other's; the tables' too."""
     from tools.render import laid_by
     got = set(laid_by.texts('tools.render.scooped'))
     asked = {'tools/render/scooped.py', 'tools/render/faceted.py', 'tools/render/sketched.py', *laid_by.TABLES}
@@ -237,7 +229,6 @@ def test_what_is_kept_is_known_by_all_it_is_laid_by(report):
 
 
 def test_a_broken_solid_is_refused(report):
-    """A solid with a face lost, one inside out and one flung out of all proportion are refused by name; a whole one comes back as it was."""
     import cadquery as cq
     from machine.errors import MachineError
     from tools.render import cad

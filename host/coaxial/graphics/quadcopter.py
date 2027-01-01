@@ -31,9 +31,7 @@ SIGHT, REACH = craft_view.SIGHT, 0.8
 #: stator (68 mm) and the finned heatsink under it, a shaft, a leg, a hub, m.
 MOTOR_R, MOTOR_L, BOARD_R, BOARD_H = 0.021, 0.027, 0.034, 0.005
 SINK_R, SINK_H, SHAFT_R = 0.032, 0.006, 0.004
-#: The heatsink, shares of its board's radius: its plate's pieces (from, to ahead, from, to across) - over the
-#: power stage, a tongue between the outer phases' terminals, a lobe past each -, its base's share of its
-#: height, its fins' middles ahead and half a fin's thickness.
+#: The heatsink, shares of its board's radius.
 SINK_PLATE = ((0.12, 0.35, -0.88, 0.88), (0.35, 0.58, -0.76, 0.76), (0.58, 0.69, -0.11, 0.11),
               (0.58, 0.73, -0.62, -0.47), (0.58, 0.73, 0.47, 0.62))
 SINK_BASE, SINK_FINS, SINK_FIN = 0.20, (0.17, 0.29, 0.41, 0.53, 0.65), 0.017
@@ -55,8 +53,7 @@ CHORD = ((0.06, 0.10), (0.25, 0.11), (0.4, 0.15), (0.65, 0.15), (0.8, 0.12), (0.
 #: The form's unit at the rotors' reach, m a cm; the arms' plate's middle, m up.
 K, ARM_Y = math.hypot(*quad.ROTOR_AT[0]) / REACH_CM, 0.011
 
-#: What a page draws of a craft, U stepping on: the craft whole, what its hull hides seen through it (`craft_view.SHEER`), its
-#: airframe, its pack in it, and bare - the shafts, blades, surfaces and cranks that move.
+#: What a page draws of a craft, U stepping on.
 LAYERS = ('shell', 'sheer', 'frame', 'pack', 'bare')
 
 #: Their colours: carbon, the boards' solder mask, the propellers, a painted skin - carbon's
@@ -95,7 +92,7 @@ def _box(name, nose, tail, half, bottom, top, material):
 
 
 def heatsink(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
-    """The board's finned heatsink over its power stage, cut out round its phases' terminals (`tools/render/board_sink.py`)."""
+    """The board's finned heatsink over its power stage (`tools/render/board_sink.py`)."""
     mat, base, half = material if material is not None else paint(DARK), SINK_BASE * height, 0.5 * height
     blocks = []
     for z0, z1, x0, x1 in SINK_PLATE:
@@ -107,8 +104,7 @@ def heatsink(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
 
 
 def drive(x, y, z, length=MOTOR_L, sink=None):
-    """A drive's stack up y from `y` at (x, z): the finned heatsink, the 63100 board,
-    the motor `length` long, as [(name, mesh)] to suffix; `sink` its material."""
+    """A drive's stack up y from `y` at (x, z)."""
     stack = ((SINK_H, lambda: heatsink(BOARD_R, SINK_H, 'y', sink), 'sink'),
              (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'y', paint(MASK)), 'board'),
              (length, lambda: shapes.drum(MOTOR_R, length, 'y', PLATE), 'can'))

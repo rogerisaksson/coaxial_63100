@@ -20,9 +20,7 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
                 const double *restrict axes, const double *restrict half, double two_pi, double step_rad,
                 double cos_pi_k, double *restrict out);
 
-/** Each finite one of a map's `cells` costs - where `base` is told, those alone that are infinite there - made infinite where the least free width across the `ways`, at its place in `pts` among
-    the `count` boxes (their centres, halves and turns), is under what bars: `told` the floor, the high band over it from and to, the farthest a side is looked, that width. 0, or -1 and the map as
-    it was where the band meets more boxes than it takes. */
+/** Each finite one of a map's `cells` costs made infinite. */
 int32_t wy_barred(int32_t cells, double *restrict cost, const double *restrict base, const double *restrict pts, int32_t count,
                   const double *restrict centre, const double *restrict half, const double *restrict turn,
                   const double *restrict told, int32_t ways, const double *restrict along);

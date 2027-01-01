@@ -81,9 +81,7 @@ bool drive_demodulated(drive_t *d, float alpha, float beta, uint16_t n)
   return (d->cyc_count >= (uint16_t)cycle) && cycle_taken(d, cycle);
 }
 
-/** The back-EMF's angle error in the loop's frame `c`, `s` - NAN, not the loop's: the rotor observer's own -, 0 where the
-    voltage left is none to read. What the current's flux takes goes by how fast the frame turns, its pulls with it: by omega_hat
-    alone a pull came back as an error l1 Lq iq / (T lambda omega) as large, and over 1 the rotor was lost. */
+/** The back-EMF's angle error in the loop's frame `c`, `s` - NAN, not the loop's. */
 static float bemf_angle(const drive_t *d, float alpha, float beta, float c, float s)
 {
   float cf = c;

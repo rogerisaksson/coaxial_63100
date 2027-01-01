@@ -47,14 +47,14 @@ def servo_hold(aero):
 
 
 def tumbled(main_rotor, body, main_speed):
-    """What a helicopter turns itself over by (`solver.tumbles.On`): its `main_rotor`'s and its `body`'s blocks, its motor at `main_speed`, rad/s."""
+    """What a helicopter turns itself over by (`solver.tumbles.On`)."""
     resists = solver_aero.hub_held(*(main_rotor[key] for key in ('k_cyclic', 'cyclic_limit', 'flap_over', 'lock_eighth', 'main_gear')))
     return tumbles.On(main_rotor['k_cyclic'] * main_speed * main_speed, math.hypot(*resists) * main_speed,
                       tuple(body[key] for key in ('inertia_xx', 'inertia_yy', 'inertia_zz')))
 
 
 def disc_comes(aero, dynamics):
-    """How long a hingeless main rotor's disc is on its way to where its cyclic puts it, a first-order lag, s (`solver.aero.disc_held`): none on a craft without."""
+    """How long a hingeless main rotor's disc is on its way to where its cyclic puts it."""
     mr = aero.get('main_rotor', {})
     if 'flap_over' not in mr:
         return 0.0
@@ -112,7 +112,7 @@ def yaw_acc(aero, dynamics):
 
 
 def _missed(aero, targets):
-    """(the miss of its lean that a craft's whole tilt answers, its own block's or else the crafts'; the miss of its heading that a whole turn does, the crafts'), rad."""
+    """(the miss of its lean a craft's whole tilt answers, the miss of its heading a whole turn does), rad."""
     common = math.radians(float(targets['excursion_deg']))
     return next((block['excursion'] for block in aero.values() if isinstance(block, dict) and 'excursion' in block), common), common
 
@@ -132,8 +132,7 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
     left = loops.margin(zeta) - delay_rad
     dead_stiff = loops.stiffness(1.0, loops.natural(dead_s, zeta, left))
     comes_s = disc_comes(aero, dynamics)
-    # a hingeless head's disc comes round after its cyclic, no loop round it stiffer than that lets it be: its law lays a figure's turn ahead
-    # of the loop, by what the head resists that turn by (`solver.aero.hub_held`), and asks the loop for the rest alone
+    # a hingeless head's disc comes round after its cyclic, no loop round it stiffer than that lets it be
     tilt_needs = {**({} if comes_s > 0.0 else {'motion': loops.stiffness(1.0, mf * motion)}), 'cascade': loops.stiffness(1.0, cf * along)}
     tilt_ceilings = {'dead time': loops.stiffness(1.0, loops.natural(dead_s, zeta, left, (comes_s,))) if comes_s > 0.0 else dead_stiff}
     drv = drive(aero, dynamics, pull_cfg, ref_radius)

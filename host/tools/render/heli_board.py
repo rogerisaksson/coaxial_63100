@@ -2,10 +2,6 @@
 
     PARTS                    # {a part's name: (what makes its solid, its ink, its material)}
     seated(solid)            # the right side bored from below for the ring's screws' inserts
-
-The board is held by its rim: no hole through it is stated anywhere, so none is counted on. The bare face lies on soft pads under the ring, that keep the airframe's
-shake from it; a claw at each of four places round it, where no part stands by the rim, reaches in under that and is drawn up by a screw of its own into a nut
-let in the ring. The ring is screwed up into the arch of the sides, in brass inserts.
 """
 import math
 

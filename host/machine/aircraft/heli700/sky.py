@@ -13,7 +13,7 @@ from machine.aircraft.quad import STEP_S
 
 class Sky(helicopter.Sky):
 
-    """The 700 class helicopter in MuJoCo on the floor among `things`: the frame is what its motor pushes off, its blades go their own way as a gyroscope does."""
+    """The 700 class helicopter in MuJoCo on the floor among `things`."""
 
     _disc, _kind = (DISC_M, ROTOR_R), 'heli700'
     _rotors, _loads, _turns, _drags = DRIVE_ROTORS, staticmethod(drive_loads), ROTOR_TURNS, ROTOR_DRAGS
@@ -32,13 +32,12 @@ class Sky(helicopter.Sky):
         self.share, self.mast, self.w_was = STILL, (0.0, 0.0), 0.0
 
     def rests(self):
-        """The rotors run down, or are started, while the craft stands and nothing of it is stepped: what they gather meanwhile is none of its next step's. Reckoned from
-        its landing's 2 600 rad/s to its next spool's idle in one tick, the push off its motor threw it off its pad."""
+        """The rotors run down, or are started, while the craft stands and nothing of it is stepped."""
         super().rests()
         self.w_was = 0.0
 
     def loads(self) -> tuple[float, ...]:
-        """What each drive carries now of its own rotor's drag, on the controls its servos stand at: every rotor's it turns, the head's held by its tips on the ground."""
+        """What each drive carries now of its own rotor's drag, on the controls its servos stand at."""
         carried = tuple(zip(self._loads(self.controls, self.share), self._drags, self._turns))
         return tuple(sum(scale * drag for scale, drag, by in carried if by == d) + self._held() * float(d == self._turns[0]) for d in range(len(self._rotors)))
 
@@ -62,8 +61,7 @@ class Sky(helicopter.Sky):
         self.hit = 'boom' if self.hit is None and on_boom else self.hit
 
     def _borne(self, asked, w_m, dt, pushed, about):
-        """One of the simulator's own steps, `dt` s: its blades on the mast for the cyclic `asked`, what turns in the frame, and what it is `pushed` by, N, and
-        turned `about` its mast by, N m."""
+        """One of the simulator's own steps, `dt` s."""
         ahead, up, roll, (f_t, lift, wx, wy, wz, dk) = self._qv[3], self._qv[4], self._qv[5], pushed
         self.mast = lets, rolls = tuple(self.whole * part for part in mast_moment(self.mast, asked, (ahead, roll), w_m, dt))
         x, y, z = gyred((ahead, up, roll), w_m)

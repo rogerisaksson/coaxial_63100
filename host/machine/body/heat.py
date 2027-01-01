@@ -54,8 +54,7 @@ VIAS_K_W, LEGS = 4.0, 3
 
 
 def into_joint(inv):
-    """The K/W from the switches of board `inv` on a joint into its laminate: each leg's vias beside the heatsink's block off
-    their tops, whose metal is lumped in that, the legs side by side; a smaller board's more, as its still air's way is."""
+    """The K/W from the switches of board `inv` on a joint into its laminate."""
     vias, blocks = VIAS_K_W / LEGS, float(inv['heatsink']['r_switches_to_sink'])
     return mechatronics.into_k_w(inv, _mat) / mechatronics.into_k_w(_inv, _mat) * (vias * blocks / (vias + blocks))
 
@@ -334,8 +333,7 @@ def fan_airflow(temp_c, cooling=None):
 
 
 def sink_r_to_air(temp_c, airspeed_m_s=0.0, cooling=None):
-    """Effective thermal resistance (K/W) from the aluminium cooling fins to ambient air: a fin's film as the root of the
-    air's speed along it."""
+    """Effective thermal resistance (K/W) from the aluminium cooling fins to ambient air."""
     c = cooling or DEFAULT_COOLING
     g_nat = 1.0 / max(1e-6, float(c['r_sink_to_air_natural']))
     g_for = 1.0 / max(1e-6, float(c['r_sink_to_air_forced']))

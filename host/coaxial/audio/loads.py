@@ -3,9 +3,6 @@
     motor, part = Motor('outrunner_63100', turns), Part(...)       # what is there, once
     got = load(part, w, thrust, torque, motor.tones(w, amps), seen)     # a `Load` of it in a state, as the engine hears it
     noises = shed(rods, wing, m_s)                                      # what its airframe sheds in a wind
-
-Sound as `acoustics` has it, a hub's own numbers here; the crafts laid of these are `voiced`'s. `law` and `sheds` are the same as the
-numbers the score reckons a state by in C (sound_score.h).
 """
 import json
 import math
@@ -29,8 +26,9 @@ NO_GRAIN = 1e-30
 
 class Seen(NamedTuple):
 
-    """What a hub's load is reckoned of: the flight's time, s, the craft's controls, the air up its own axis and across the floor,
-    m/s, each drive's (rad/s, A), the air's unrest, m/s rms, how far over the ground the hub asked of is, m."""
+    """What a hub's load is reckoned of: the flight's time, s, the craft's controls, the air up its own axis and across
+    the floor, m/s, each drive's (rad/s, A), the air's unrest, m/s rms, how far over the ground the hub asked of is,
+    m."""
 
     t: float
     controls: tuple
@@ -43,9 +41,10 @@ class Seen(NamedTuple):
 
 class Part(NamedTuple):
 
-    """A rotor or a pair of wings as noise has it: its blades' area, m2, a blade's chord, m, its disc's area, m2, its tips' m a
-    radian of its hub, its hump's Strouhal number, the mean lift coefficient it stalls from, how much louder than the helicopters'
-    law has it a blade of it hisses, dB, its blades; the chord of a wing that is a film, m, none of a blade."""
+    """A rotor or a pair of wings as noise has it: its blades' area, m2, a blade's chord, m, its disc's area, m2, its
+    tips' m a radian of its hub, its hump's Strouhal number, the mean lift coefficient it stalls from, how much louder
+    than the helicopters' law has it a blade of it hisses, dB, its blades; the chord of a wing that is a film, m, none
+    of a blade."""
 
     blade_m2: float
     chord_m: float
@@ -60,7 +59,7 @@ class Part(NamedTuple):
 
 class Wash:
 
-    """The air a rotor has set going through its disc, m/s along its thrust, state after state: late after a pitch pulled up."""
+    """The air a rotor has set going through its disc, m/s along its thrust, state after state."""
 
     def __init__(self):
         self.t, self.now = -math.inf, 0.0
@@ -97,9 +96,10 @@ class Motor:
 
 class Made(NamedTuple):
 
-    """What sounds at a hub: its blades (a `Part`), its motor (None: another hub's turns it), a body `beneath` its blades - half its
-    width, its gap, m, its share -, its `Wash` (None: told as its thrust holds it), the shell its motor and its gear are in (`acoustics.cloth`), the
-    gear's teeth a turn; how much of its lift comes and goes with its beat, a share, and what of its craft it holds up, kg (`scrub.drums`)."""
+    """What sounds at a hub: its blades (a `Part`), its motor (None: another hub's turns it), a body `beneath` its
+    blades - half its width, its gap, m, its share -, its `Wash` (None: told as its thrust holds it), the shell its
+    motor and its gear are in (`acoustics.cloth`), the gear's teeth a turn; how much of its lift comes and goes with its
+    beat, a share, and what of its craft it holds up, kg (`scrub.drums`)."""
 
     part: Part
     motor: Any = None
@@ -112,9 +112,10 @@ class Made(NamedTuple):
 
 class Voice(NamedTuple):
 
-    """A craft's: its `hubs`, how many drives turn them, what each hub `works` (of a `Seen`: rad/s, N, N m, its drive's A, what its gear
-    carries, W), what sounds there (`Made`), its rods, its wing (area, m2, chord, m, which of its axes that lies along), what of its first hub's wash
-    each of its airframe's noises stands in (`washed`), a share; where it has no wing what hums, `hollow` (`loose.hollow`)."""
+    """A craft's: its `hubs`, how many drives turn them, what each hub `works` (of a `Seen`: rad/s, N, N m, its drive's
+    A, what its gear carries, W), what sounds there (`Made`), its rods, its wing (area, m2, chord, m, which of its axes
+    that lies along), what of its first hub's wash each of its airframe's noises stands in (`washed`), a share; where it
+    has no wing what hums, `hollow` (`loose.hollow`)."""
 
     hubs: tuple
     drives: int
@@ -131,7 +132,7 @@ class Voice(NamedTuple):
         return (*BODY[:-1], (BODY[-1], loose.HUM_COLOUR)[int(bool(self.hollow))])
 
     def seen(self, raw):
-        """(a state `raw` (`told`'s places) as its hubs are reckoned of, a `Seen`; its way through the air in its own axes)."""
+        """(a state `raw` as its hubs are reckoned of, a `Seen`; its way through the air in its own axes)."""
         (a, b, c, d, e, f, g, h, i), (x, y, z) = raw[told.TURN:told.AIR], raw[told.AIR:told.CONTROLS]
         through = (a * x + d * y + g * z, b * x + e * y + h * z, c * x + f * y + i * z)
         drives = tuple((raw[k], raw[k + 1]) for k in range(told.DRIVES, told.DRIVES + 2 * self.drives, 2))
@@ -146,13 +147,13 @@ class Voice(NamedTuple):
         return out + [0.0] * (sound.RAW - sound.FLOWN - len(out)) + list(raw[told.ABOUT:told.RAW])
 
     def _rubs(self, works, seen):
-        """How fast the air of its first hub's wash goes past what makes each of its airframe's noises, over what flies past, m/s."""
+        """The wash past what makes each of the airframe's noises, over what flies past, m/s."""
         half = 0.5 * seen.along
         faster = 2.0 * max(0.0, math.sqrt(half * half + max(0.0, works[0][1]) / (2.0 * RHO * self.made[0].part.disc_m2)) - abs(half))
         return [share * faster for share in self.washed] + [0.0] * (sound.NOISES - len(self.washed))
 
     def laws(self):
-        """What the score makes a state's sound by (`tools.cores.sound.Score`): the laws' numbers, each hub's law, the airframe's noises."""
+        """What the score makes a state's sound by (`tools.cores.sound.Score`)."""
         return LAWS, [v for made in self.made for v in law(made)], [v for noise in sheds(self.rods, self.wing, self.hollow) for v in noise]
 
     def row(self, raw):
@@ -170,7 +171,7 @@ class Voice(NamedTuple):
                            shed(self.rods, self.wing, math.hypot(*through), through, self._rubs(self.works(seen), seen), self.hollow)), about)
 
     def _thrown(self, stands, ups, loads):
-        """(how many grains a second the hubs' washes throw into their blades, on bare ground, their middles `ups` over it; a large one's knock, Pa)."""
+        """(how many grains a second the washes throw into their blades; a large one's knock, Pa)."""
         upright = [_raised(stands, hub.axes[2]) for hub in self.hubs]
         discs = [math.sqrt(made.part.disc_m2 / math.pi) for made in self.made]
         grains = [grit.grains(made.wash.now if made.wash else acoustics.wash_m_s(got.thrust, made.part.disc_m2, RHO), up, disc, so)
@@ -180,21 +181,19 @@ class Voice(NamedTuple):
 
 
 def _dips(hub, stands, high):
-    """How deep in the ground the lowest tips of the head `hub` go, m, the craft's middle `high` and its axes `stands` up in the world: over it, or no head
-    with grips (`sound.Hub.loose`), none."""
+    """How deep in the ground the lowest tips of the head `hub` go, m."""
     low = hub.radius * math.sqrt(max(0.0, 1.0 - _raised(stands, hub.axes[2]) ** 2))
     return max(0.0, low - high - _raised(stands, hub.at)) if hub.loose.clicks > 0.0 else 0.0
 
 
 def _raised(stands, place):
-    """How far up in the world a `place` of the craft's own lies over its middle, m, as its axes `stands` up there."""
+    """How far up in the world a `place` of the craft's own lies over its middle, m."""
     (across, up, ahead), (x, y, z) = stands, place
     return across * x + up * y + ahead * z
 
 
 def _tones(made, w, amps, watt):
-    """The tones of what is `made` at a hub that turns at `w` rad/s: its motor's on `amps`, its gear's by the `watt` it carries, as its shell lets them
-    out."""
+    """The tones of what is `made` at a hub that turns at `w` rad/s."""
     if not made.motor:
         return ()
     turn = abs(w) / math.tau
@@ -204,8 +203,7 @@ def _tones(made, w, amps, watt):
 
 
 def shed(rods, wing, m_s, through=(0.0,) * 3, rubs=(0.0,) * sound.NOISES, hollow=()):
-    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` (or None) in a wind of `m_s` and a wash of `rubs` past each, as `Voice.body` colours them; the
-    wing's louder and lower where the flow has left it, by its way `through` the air; without a wing what a `hollow` hums."""
+    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` in a wind of `m_s`."""
     out = [(acoustics.shed_pa(wide, long_, lift, m_s + rub, RHO, C), acoustics.shed_hz(wide, m_s + rub)) for (wide, long_, lift), rub in zip(rods, rubs)]
     out += [(0.0, 0.0)] * (len(BODY) - 1 - len(out))
     goes = m_s + rubs[-1]
@@ -225,9 +223,7 @@ def _kept(rad_s):
 
 
 def _passed(part, w, lift, seen, wash, beneath):
-    """(how far under the blades of `part` what they pass once a turn is, m, what that adds to a blade's load, what the vortex of the blade before
-    does): a body `beneath` them (half its width, its gap, m, its share), and that vortex as near as the `wash` (now, held in the end) has
-    left it: in a wash that changes, or that they sink into, it is no even screw they pass over."""
+    """(how far under the blades what they pass is, m, its share of their load, their own vortex's)."""
     now, held = wash
     half, gap, share = beneath
     pull = share * acoustics.arm_pull(half, gap, max(lift, PULLED_LIFT), part.blade_m2, part.disc_m2)
@@ -237,8 +233,7 @@ def _passed(part, w, lift, seen, wash, beneath):
 
 
 def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 0.0)):
-    """A `Load` of `part` at `w` rad/s of its hub under the laws' `thrust` and `torque`, all of it gone with its turning: its `wash` (a
-    `Wash`, None: held) late, its blades stand at more than they will, and stall; `beneath` them what they pass (`_passed`)."""
+    """A `Load` of `part` at `w` rad/s of its hub under the laws' `thrust` and `torque`."""
     tip = w * part.reach_m
     meets, on = sound.OUT * abs(tip), min(1.0, abs(w) / SLOW_RAD_S)
     now, held = wash.blown(seen.t, thrust, part) if wash is not None else (acoustics.wash_m_s(thrust, part.disc_m2, RHO),) * 2
@@ -258,8 +253,7 @@ def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 
 
 
 def filmed(part, got, watt):
-    """The `Load` `got` of a `part` whose wings are film (`Part.film_m`): their creases hiss by the `watt` they work, and slack they flutter; as it is of any
-    other."""
+    """The `Load` `got` of a `part` whose wings are film (`Part.film_m`)."""
     if not part.film_m:
         return got
     meets = sound.OUT * abs(got.omega) * part.reach_m
@@ -268,7 +262,7 @@ def filmed(part, got, watt):
 
 
 def law(made):
-    """What is `made` at a hub as its law's numbers (sound_score.h's SD_LAW): `load`'s, all that no state changes reckoned."""
+    """What is `made` at a hub as its law's numbers (sound_score.h's SD_LAW)."""
     part, motor, (half, gap, share), wash = made[:4]
     pull = share * acoustics.arm_pull(half, gap, 1.0, part.blade_m2, part.disc_m2)
     hiss = acoustics.broadband_pa(part.blade_m2, C, acoustics.LIFT / acoustics.MEAN_LIFT * RHO * part.blade_m2 * C * C, RHO, C, small_db=part.louder_db)
@@ -281,8 +275,7 @@ def law(made):
 
 
 def sheds(rods, wing, hollow=()):
-    """The airframe's noises as laws (sound_score.h's SD_OF_SHED each): Pa at 1 m by the wind to a power, Hz by it to another, a wing's chord's axis, the wind a
-    `hollow` sings best in."""
+    """The airframe's noises as laws (sound_score.h's SD_OF_SHED each)."""
     out = [(acoustics.shed_pa(wide, long_, lift, 1.0, RHO, C), 3.0, acoustics.shed_hz(wide, 1.0), 1.0, 0.0, 0.0) for wide, long_, lift in rods]
     out += [(0.0, 1.0, 0.0, 1.0, 0.0, 0.0)] * (len(BODY) - 1 - len(out))
     if hollow or not wing:

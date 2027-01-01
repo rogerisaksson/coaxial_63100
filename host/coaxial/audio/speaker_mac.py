@@ -6,8 +6,7 @@ import time
 #: The system's sound library, and its own numbers (CoreAudioTypes.h): linear samples, floats and packed.
 LIBRARY = '/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox'
 LINEAR, FLOATS_PACKED = int.from_bytes(b'lpcm', 'big'), 1 | 8
-#: A buffer's frames, a block of a craft's sound (`tools.cores.sound`): what is put comes in no more at a time; how many wait at the
-#: least.
+#: A buffer's frames, a block of a craft's sound (`tools.cores.sound`): what is put comes in no more at a time; how many wait at the least.
 FRAMES, LEAST = 480, 4
 #: macOS' quality of service of what its user hears and sees (QOS_CLASS_USER_INTERACTIVE): run before the host's other loads.
 INTERACTIVE = 0x21
@@ -86,7 +85,7 @@ class Card:
         self._held(self._lib.AudioQueueEnqueueBuffer(self._queue, buffer, 0, None))
 
     def close(self):
-        """The queue stopped and let go, its buffers with it."""
+        """The queue stopped and let go."""
         held, self._queue = self._queue, _P()
         if held:
             self._lib.AudioQueueDispose(held, 1)

@@ -2,11 +2,6 @@
 
     one = aero_flaps.bent(aero_flaps.Blade(0.043, 0.0065, 0.042, 0.427, 0.043, 2, 5.6), 351.0, (1.225, 70e9, 1550.0, 75.0))
     one['stiff'], one['eighth'], ...                      # what a plant steps its blades by (`aircraft.heliquad.blades`)
-
-A bought blade is a skin of carbon round a core of foam: its section and its weight tell how thick that skin is, and that how stiff it is. A blade is held at its root's bolt and bends as a beam does
-under an even load, stiffened by what it is flung out with. How far its tip stands off the disc is told round a turn as a mean and as what stands still over the frame while the blades go
-round; what bends it, a tip's metre and N of it, is summed along it: the air of its pull and of its own way, the frame's turning as a gyroscope feels it, the air it goes edge on through.
-Roots and products alone, summed in one order: a craft's numbers are the same on every machine.
 """
 import math
 from typing import NamedTuple
@@ -17,8 +12,8 @@ SLICES = 200
 
 class Blade(NamedTuple):
 
-    """A blade as it is bought: its chord, how deep its section is, where its bolt and its tip are off its hub's middle, m, its weight, kg, how many a rotor has, and its section's lift a
-    radian."""
+    """A blade as it is bought: its chord, how deep its section is, where its bolt and its tip are off its hub's middle,
+    m, its weight, kg, how many a rotor has, and its section's lift a radian."""
 
     chord: float
     deep: float
@@ -30,18 +25,18 @@ class Blade(NamedTuple):
 
 
 def shape(x):
-    """(how far off a beam held at 0 stands at `x` of its length under an even load, 1 at its end, its slope and its bend there)."""
+    """(how far off a beam held at 0 stands at `x` under an even load, its slope and its bend there)."""
     return x * x * (6.0 - 4.0 * x + x * x) / 3.0, 4.0 * x - 4.0 * x * x + 4.0 / 3.0 * x * x * x, 4.0 * (1.0 - x) * (1.0 - x)
 
 
 def _half(x):
-    """Half a NACA four-digit section's depth at `x` of its chord, of that depth. known(the NACA four-digit thickness)."""
+    """Half a NACA four-digit section's depth at `x` of its chord, of that depth.
+    known(the NACA four-digit thickness)"""
     return 5.0 * (0.2969 * math.sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1015 * x * x * x * x)
 
 
 def stiffness(blade, made_of):
-    """What a `blade` holds against its bending, N m^2: its skin's, as thick as its weight and its section have it round their foam; `made_of` the skin's modulus, Pa, its density and the
-    foam's, kg/m^3."""
+    """What a `blade` holds against its bending, N m^2."""
     modulus, solid, foam = made_of
     spots = [s * s * (3.0 - 2.0 * s) for s in (k / SLICES for k in range(SLICES + 1))]                   # the closer the nearer either edge, where it bends most
     points = [(blade.chord * x, blade.deep * _half(x)) for x in spots]
@@ -54,10 +49,7 @@ def stiffness(blade, made_of):
 
 
 def bent(blade, turns, air):
-    """{what a rotor of such `blade`s bends by, turning at `turns` rad/s}, `air` its density, kg/m^3, then what the blade is made of (`stiffness`): 'stiff' and 'flung' what its own stiffness
-    and what it is flung out with hold it by over one a turn, 'eighth' how hard the air holds its flapping, a radian of its turn; 'gyro' and 'swung', m, what the frame's turning, a share of its own, bends it by as a gyroscope and by its air; 'near',
-    'mid' and 'coned' what a unit of its pitch, of the air through it and of its cone give it; the same summed as moments about its hub: 'j', 'held', 'slowed', 'far', 'wide', 'cone'; 'tilts'
-    how far the disc's pull leans, rad a metre of its tip."""
+    """{what a rotor of such `blade`s bends by, turning at `turns` rad/s}, `air` its density, kg/m^3."""
     rho, *made_of = air
     long, along = blade.tip - blade.root, blade.kg / (blade.tip - blade.root)
     rows = []

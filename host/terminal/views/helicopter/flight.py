@@ -28,8 +28,7 @@ reset = qflight.reset
 
 #: The page's flights: the 3D helicopter routine first, its blades down the runway after its sweep, then the 16-gate course.
 CARD = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD
-#: Each flight is begun on a fresh pack, changed on its pad after the last: what of its charge that has at the least, and over the reserve
-#: (`quad.flight.NEEDS`). On what a show and its laps had left the next show's last figures had 45 V of 50, and struck.
+#: Each flight is begun on a fresh pack, changed on its pad after the last: what of its charge that has at the least, and over the reserve (`quad.flight.NEEDS`).
 FRESH = 0.98
 #: So far over where it stands a craft is off the floor, m.
 OFF_M = 0.05
@@ -50,8 +49,7 @@ def _none():
 
 
 def geared(rotor):
-    """An armed `rotor` whose motor turns its load by a gear or a belt: that one's speed tells no wash over its board. Told by it, the 700's 22 500 rpm read as 97 m/s, the heliquad's 6 700
-    as 29. The air there is told with the craft's own speed through it (`Sky.wash`)."""
+    """An armed `rotor` whose motor turns its load by a gear or a belt."""
     rotor['washes'] = 0.0
     own: Any = rotor['rig']
     own.board.thermal.speed_of = _none
@@ -59,9 +57,7 @@ def geared(rotor):
 
 
 def fresh(craft=helicopter, needs=NEEDS, top=None):
-    """The craft's flights' own before the first: stage, apex, controls, the pack's cells and
-    peaks, the wind (`weather.air`), the law's instruments (`senses.eyes`), and the 3D `craft.Core`; `top` the pull
-    its drives hold on a full pack, m/s^2, its rotors' at their steady top where none is told."""
+    """The craft's flights' own before the first."""
     cells = flightpack.pack(getattr(craft, 'PACK', None))
     top = craft.K_THRUST * craft.W_TOP ** 2 / craft.MASS_KG if top is None else top
     card = craft.CARD + course.CARD
@@ -83,13 +79,12 @@ def shell(flight, rotors, craft=helicopter, need=0.0):
 
 
 def _turned(craft, rotors, amps, left):
-    """The pull, m/s^2, of a craft whose `rotors` are not governed: at their steady top on `amps` and `left` of its pack."""
+    """The pull, m/s^2, of a craft whose `rotors` are not governed."""
     return craft.lifted(pull.top(left, amps, getattr(craft, 'ROTOR', pull.ROTOR), rotors, pack=getattr(craft, 'PACK', None)))
 
 
 def _planned(have, top, rotors, told, was_lined, craft):
-    """(the pull a row has, what of it its line is planned on, its drives' whole then), m/s^2: the laps planned on what the craft's law leaves of what
-    `have` holds at their pace, the figures on all it holds as fast as it goes."""
+    """(the pull a row has, what of it its line is planned on, its drives' whole then), m/s^2."""
     if not was_lined:
         have = getattr(craft, 'going', _whole)(have, math.hypot(float(told['vel'][0]), float(told['vel'][2])))
         return have, have, top
@@ -167,7 +162,7 @@ def _all(have):
 
 
 def _softly(craft, up):
-    """How fast a craft's drives are run up at the most, rad/s^2, its middle `up` m over the floor: softly while that bears it, where it says so."""
+    """How fast a craft's drives are run up at the most, rad/s^2, its middle `up` m over the floor."""
     softly = getattr(craft, 'RUNS_UP_RAD_S2', math.inf)
     return softly if softly < math.inf and up < craft.SKID_M + craft.FOOT_M + OFF_M else math.inf
 
@@ -189,7 +184,7 @@ def _whole(rotor, _load):
 
 class Apart:
 
-    """Rotors with no shaft between them: each drive goes at the speed its law asks (`heliquad.shaft.Shaft` holds some in step)."""
+    """Rotors with no shaft between them."""
 
     def caught(self, rotors):
         """Nothing is laid where the `rotors` are."""
@@ -215,8 +210,7 @@ APART = Apart()
 
 
 def _shafts(rotors, drive_rotors, scales, volts):
-    """What turns against each motor's shaft now (`stand.SHAFT`), by its share of `scales`, on a bus at `volts`: told a tick, not a step. A blade of variable pitch takes none to all of
-    a drive's torque in two steps, and a load a step old let its rotor run on and then sink."""
+    """What turns against each motor's shaft now (`stand.SHAFT`), by its share of `scales`."""
     told = []
     for rotor, rm, sc in zip(rotors, drive_rotors, scales):
         slope = rm.drag * abs(rotor['w']) * (sc != 0.0)     # a motor with nothing on it: its bearings alone
@@ -225,9 +219,7 @@ def _shafts(rotors, drive_rotors, scales, volts):
 
 
 def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
-    """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
-    (`sky.step`) across `dt` s in substeps of `TICK_S`, no rotor asked slower than its idle, each what the flight's
-    'shaft' makes of the law's speeds (`Apart`)."""
+    """Step the two 63100 drives, the 3D controller (`core.step`)."""
     cells, air, eyes = flight['cells'], flight.get('air'), flight.get('eyes')
     volts, clamp = cells['volts'], pull.I_WEP
     holds = [0.0 if r['fault'] else min(clamp, (r['budget'] or {}).get('hold_amps', clamp))

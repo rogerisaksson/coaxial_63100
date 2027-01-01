@@ -1,9 +1,6 @@
 """A heliquad struck: each rotor that strikes breaks and whips by itself, its own boom or the ground.
 
     wreck.whipped(rotors, sky, flight, dt)       # the wreck `dt` s older (`quad.flying.wrecked`'s `falls`)
-
-One blade in its own boom is one rotor that whips; over on its back into the ground it is all four at once, and as it cartwheels one after the other, each as its own tips come down
-(`heliquad.Sky.struck`). The drives stay on a moment, as the boards do not know yet: a rotor that strikes late has all its speed. What one does is a helicopter's head's (`terminal.views.helicopter.wreck`), its blades a quarter as heavy.
 """
 import math
 import random
@@ -17,7 +14,7 @@ BREAKS_NS, STILL = 1.6, 1.0
 
 
 def _hits(rotor, sky, old, dt, dice):
-    """[(N s, how much of it up, which way, where round its hub it comes, rad)] the blades of a `rotor` that struck `old` s ago hit something by in `dt` s, the first as they break."""
+    """[(N s, how much of it up, which way, where round its hub, rad)] a struck `rotor`'s blades hit by."""
     way, goes = wreck.over(sky), wreck.turns(rotor, sky)
     later = wreck.spends(rotor, sky) / max(1.0, math.tau * goes * wreck.REACH * sky._disc[1])
     many = int(goes * dt * wreck.HITS_A_TURN + dice.random())
@@ -26,7 +23,7 @@ def _hits(rotor, sky, old, dt, dice):
 
 
 def whipped(rotors, sky, flight, dt):
-    """The wreck `dt` s older: its rotors on while they are stuck, let go then, those that have struck against their blades' hits; the frame thrown by each hit."""
+    """The wreck `dt` s older."""
     fell, reach = flight['wreck'], wreck.REACH * sky._disc[1]
     since, old, (x, _y, z) = fell.setdefault('since', {}), fell['for'], sky.state(False)['at']
     since.update({k: old for k in sky.struck(not since) if k not in since})

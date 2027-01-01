@@ -145,12 +145,12 @@ JOINS = (
     # That hand as CAD solids against its physics.
     (20, HAND_SOLIDS),
     (12, QUAD_PULL),
-    # A craft's frame that gives, its elements against theory; the board's heatsink, the crafts' shared parts in CAD; air through a duct: seconds each.
+    # A craft's frame that gives, its elements against theory.
     (20, FLEXED),
     (20, BOARD_SINK),
     (20, CRAFT_PARTS),
     (20, DUCTED),
-    # The crafts drawn of primitives held still; the heliquad's flight on its own rotors and on four boards; its solids, a kernel's minute and more.
+    # The crafts drawn of primitives held still.
     (20, CRAFTS_DRAWN),
     (20, HELIQUAD),
     (20, HELIQUAD_DRIVES),

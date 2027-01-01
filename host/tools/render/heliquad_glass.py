@@ -1,13 +1,8 @@
 """The heliquad's glass as CAD solids: flat panes in its nose's facets, all pointing ahead.
 
-With them the ring that holds its nose's dome; mm, in the craft's axes.
-
     cuts = heliquad_glass.openings('nose')        # what is cut through a skin for its panes: the ways through and the ledges round them
     solid = heliquad_glass.panes('nose')          # the panes, each a flat sheet
     solid = heliquad_glass.mouth()                # the orange ring round the dome
-
-A facet of the hull is a plane, so a pane in it is: printed lying on a smooth plate a see-through filament is clearest. Each is laid in from outside on a ledge all round,
-glued there and flush. An opening closes to a point ahead and to a blunt one behind, so that a skin stood on either end is printed with no support. Through them one sees the drive.
 """
 import functools
 
@@ -50,7 +45,8 @@ def drawn(which):
 
 
 def openings(which):
-    """What is cut for the `which` panes: a way through and a ledge round it a window. known(shape: a glue line under a pane, mm)"""
+    """What is cut for the `which` panes: a way through and a ledge round it a window.
+    known(shape: a glue line under a pane, mm)"""
     return [tool for points, out in drawn(which) for tool in (faceted.window(points, out, 0.0, THROUGH, THROUGH), faceted.window(points, out, LEDGE, THROUGH, PANE + 0.05))]
 
 
@@ -68,7 +64,7 @@ def panes(which):
 
 @functools.cache
 def mouth():
-    """The orange bezel that holds the nose's dome, a facet from each of the hull's up on the glass (`domed.bezel`), screwed on the upper half that slides off."""
+    """The orange bezel that holds the nose's dome."""
     (y, z), right = form.EYES, [(float(a), float(b)) for a, b in form.corners(form.FACE)]
     outline = right + [(-a, b) for a, b in reversed(right) if a > hull.GAP]                             # mirrored, but what lies in the middle once
     return domed.bezel([(a, b - y) for a, b in outline], SCREWED).translate((0.0, y, z))

@@ -102,7 +102,7 @@ def _pierced(p, q, v0, v1, v2):
 
 
 def boxed(tris):
-    """(`tris` (n, 3, 3), every corner a number, each one's low corner and its high one, all of them's low and high)."""
+    """(`tris` (n, 3, 3), each one's low corner and its high one, all of them's low and high)."""
     lo, hi = _numbers(tris).min(axis=1), tris.max(axis=1)
     return tris, lo, hi, lo.min(axis=0), hi.max(axis=0)
 
@@ -136,7 +136,7 @@ def cut(a, b):
 
 
 def near(a, b, gap):
-    """Whether a triangle's box of `a` comes within `gap` of one of `b`'s (`boxed`): where none does, no two points of them are so near."""
+    """Whether a triangle's box of `a` comes within `gap` of one of `b`'s (`boxed`)."""
     (_ta, a_lo, a_hi, a_low, a_high), (_tb, b_lo, b_hi, b_low, b_high) = a, b
     ma = (a_hi + gap >= b_low).all(axis=1) & (a_lo - gap <= b_high).all(axis=1)
     mb = (b_hi >= a_low - gap).all(axis=1) & (b_lo <= a_high + gap).all(axis=1)
@@ -144,8 +144,7 @@ def near(a, b, gap):
 
 
 def round_(tris, at):
-    """How much of the whole turn the closed faces `tris` (n, 3, 3) stand round the point `at`: 1 within them, 0 without, a half on one: the solid angles each is seen
-    by, summed (Van Oosterom and Strackee, IEEE Trans. Biomed. Eng. 30, 1983)."""
+    """How much of the whole turn the closed faces `tris` (n, 3, 3) stand round the point `at`."""
     a, b, c = np.moveaxis(tris - at, 1, 0)
     la, lb, lc = (np.sqrt(np.einsum('ij,ij->i', v, v)) for v in (a, b, c))
     under = la * lb * lc + np.einsum('ij,ij->i', a, b) * lc + np.einsum('ij,ij->i', b, c) * la + np.einsum('ij,ij->i', c, a) * lb

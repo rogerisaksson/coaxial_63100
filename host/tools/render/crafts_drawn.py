@@ -3,10 +3,6 @@
 
     python -X utf8 tools/render/crafts_drawn.py [CRAFT ...]      # what is wrong with each; 1 where something is
     lines = crafts_drawn.faults('quad')                          # a line each: the commit's hook asks this (`tools.dev.crafts_held`)
-
-A quad, a helicopter, an ornithopter and an aerobat have no solids of their own, as the heliquad has (`heliquad_held`): what can be told of them standing still is told of
-the faces they are drawn of. Their blades, their wings and their surfaces are turned through their whole ways and none may cross another, nor a part of the frame but the one it is
-hung in; no two rotors' discs meet; the frame's lowest is its feet, as low as the physics stand it; a quad's arms bear its rotors at their most (`structural.judge`).
 """
 import argparse
 import importlib
@@ -22,8 +18,10 @@ if __package__ in (None, ''):
 
 class Drawn(NamedTuple):
 
-    """A craft as it is drawn: its drawing's module, what poses it and what gives its meshes, how many drives it has, whether its controls move what is drawn; what moves, in the
-    order it is posed in, each with the frame's parts it is hung in; which parts it stands on, by which name the physics tell how low their feet's middles are, and which of the frame's axes is down, its sign with it."""
+    """A craft as it is drawn: its drawing's module, what poses it and what gives its meshes, how many drives it has,
+    whether its controls move what is drawn; what moves, in the order it is posed in, each with the frame's parts it is
+    hung in; which parts it stands on, by which name the physics tell how low their feet's middles are, and which of the
+    frame's axes is down, its sign with it."""
 
     module: str
     posed: str
@@ -42,7 +40,7 @@ CRAFTS = {'quad': Drawn('coaxial.graphics.quadcopter', 'posed', 'mesh', 4, False
               'aft_r', ('sh_a', 'cross'))), ('claw',), 'SKID_M', (1, -1.0)),
           'aerobat': Drawn('coaxial.graphics.aerobat', 'posed', 'aero_mesh', 1, True, (('ail_l', ('wing',)), ('ail_r', ('wing',)), ('elev', ('hstab', 'stabspar')), ('rud', ('vfin', 'finpost', 'fuselage')), (
               'prop', ('spinner', 'shaft'))), ('wheel',), 'GEAR_MAIN_Z', (2, 1.0))}
-#: How many places of a turn a blade is stood at, and the turn's angle one drive is ahead of the last, rad: no two rotors stand alike.
+#: How many places of a turn a blade is stood at, and the angle one drive is ahead of the last, rad.
 PLACES, AHEAD = 12, 0.7
 #: How fast a drive is told to turn, rad/s: slowly, or its blades are drawn as the disc they sweep.
 SLOW = 1.0
@@ -53,7 +51,7 @@ MOST = 1.0
 
 
 def _ways(craft):
-    """[(what the craft's controls are told, its drives' angle)]: its surfaces at every corner of their throws, a turn of its blades."""
+    """[(what the craft's controls are told, its drives' angle)]: every corner of their throws."""
     ends = [(1.0, *corner) for corner in itertools.product((-1.0, 1.0), repeat=3)] if craft.steered else [(1.0, 0.0, 0.0, 0.0)]
     angles = [2.0 * math.pi * k / PLACES for k in range(PLACES)]
     return [(told, angles[k % PLACES]) for k, told in enumerate(ends)] + [(ends[0], angle) for angle in angles]
@@ -71,7 +69,7 @@ def _stood(craft, told, angle):
 
 
 def _through(craft):
-    """[a line]: what goes through what as it moves: a part of the frame it is not hung in, or another thing that moves."""
+    """[a line]: what goes through what as it moves."""
     import numpy as np
     from tools.render import clips
     frame = getattr(importlib.import_module(craft.module), craft.mesh)('frame', 'shell')
@@ -108,8 +106,8 @@ def _apart(name):
 
 
 def _borne(name):
-    """[a line]: a quad's arm that does not bear its rotor at its most, a flat bar of carbon on edge between the plates and the pad. known(form: a bar bent across its
-    thickness)."""
+    """[a line]: a quad's arm that does not bear its rotor at its most.
+    known(form: a bar bent across its thickness)"""
     if name != 'quad':
         return []
     from coaxial.graphics import quadcopter

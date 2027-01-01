@@ -3,23 +3,19 @@ import math
 
 import numpy as np
 
-#: When the 700 is thrown down, s, how fast, m/s, and rolled, rad/s; how long the wreck is looked at, s; it lies over by then, its up at the most, and its head is still
-#: this long before it is put back, s.
+#: When the 700 is thrown down, s, how fast, m/s, and rolled, rad/s; how long the wreck is looked at, s; its up at the most; how long its head is still before it is put back, s.
 DOWN_S, FALLS_M_S, ROLLS_RAD_S, WRECK_S, OVER, STILL_S = 6.0, 6.0, 6.0, 4.0, 0.6, 0.1
 #: What a film of one has: its knocks a second, the least and the most; how much further apart the widest tenth of them are than the middle one, times.
 KNOCKS, APART = (12.0, 90.0), 2.0
-#: What breaks is heard as a noise, a hit as a knock: the quietest third of so long a stretch, s, over so many Hz, is up so many times on the last one's and no
-#: less than so much of the strike's own.
+#: What breaks is heard as a noise, a hit as a knock: the quietest third of so long a stretch, s, over so many Hz, is up so many times on the last one's and no less than so much of the strike's own.
 BREAK_S, QUIETEST, BREAK_HZ, BREAK_UP, BREAK_OF = 0.05, 30, 4000.0, 1.6, 0.2
-#: How often something breaks after the strike, the least and the most, and for how much of the time the blades turn: a few, one by one. As a carpet of them
-#: they were 10 to 14, 48 to 100 % of the time; with none, 1. How many knocks come after the last at the least.
+#: How often something breaks after the strike, the least and the most, and for how much of the time the blades turn: a few, one by one. How many knocks come after the last at the least.
 BREAKS, BREAKING, ONWARD = (2, 6), 0.4, 5
 #: A knock is so much over the middle of what is heard, times, and no nearer the last than so, s; the loudness is read so finely, s; what of the sound knocks, over so many Hz.
 OVER_REST, NEAREST_S, FINE_S, HIGH_HZ = 2.2, 0.004, 0.0005, 900.0
 
 
 def _struck():
-    """[(s since the strike, head rpm, how upright, the drive's run, the state as its sound is told it)] of a wreck on the page's board."""
     from coaxial.audio import told
     from machine.aircraft import heli700
     from terminal.views.heli700 import flight
@@ -76,7 +72,7 @@ def _knocks(loud):
 
 
 def _breaks(loud, till):
-    """When something breaks after the strike, s, and for how much of the time `till` then that is heard, a share."""
+    """When something breaks after the strike, s, and for how much of the time `till` then that is heard."""
     fine = int(BREAK_S / FINE_S)
     floor = np.percentile(loud[:len(loud) // fine * fine].reshape(-1, fine), QUIETEST, axis=1)
     on = floor > BREAK_OF * floor[0]
@@ -84,8 +80,7 @@ def _breaks(loud, till):
 
 
 def test_a_helicopter_that_strikes_clatters(report):
-    """The page's 700 thrown at the floor: over on its side by its own blade, its motor on a while longer; a few things break, one by one, and its blades whip on at
-    no beat till they stand."""
+    """The page's 700 thrown at the floor: over on its side by its own blade, its motor on a while longer."""
     from terminal.views.helicopter import wreck
     from terminal.views.quad import drives
     rows = _struck()

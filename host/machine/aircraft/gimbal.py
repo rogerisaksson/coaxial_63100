@@ -58,12 +58,7 @@ def seated(craft):
 
 
 def step(aim, turn, vel, dt, seat=SHARED, was=None):
-    """The sight `dt` s on, (pan, rad about up from z toward x; tilt, rad over the horizon;
-    roll, rad, leant to the side a growing pan looks to): `aim` come round to the way the
-    frame goes - `vel`, m/s, and its nose, `turn`'s z -, and to its shares of the frame's
-    lean across that way, the rotors' axis off up to that side of it, and ahead. The servos go
-    on from how they stood in the frame turned `was` the step before, no faster than they turn;
-    told none, they are where they are asked."""
+    """The sight `dt` s on, (pan, tilt, roll), rad, come round to the way the frame goes."""
     pan, tilt, roll = aim
     speed = math.hypot(float(vel[0]), float(vel[2]))
     upright, fast = NOSE_M_S * max(0.0, float(turn[1][1])), speed / NOSE_M_S
@@ -82,7 +77,7 @@ def step(aim, turn, vel, dt, seat=SHARED, was=None):
 
 
 def _along(pan, tilt):
-    """The way a sight looks that is turned `pan` about up from z toward x and `tilt` over the level, a unit."""
+    """The way a sight looks that is turned `pan` about up from z toward x and `tilt` over the level."""
     return libm.sin(pan) * libm.cos(tilt), libm.sin(tilt), libm.cos(pan) * libm.cos(tilt)
 
 
@@ -104,20 +99,18 @@ def _without(turn, way):
 
 
 def stages(panned, raised):
-    """How the two stages stand in the frame for their servos' angles, rad, out in, the second on the first, a turn's three rows each: the pan's about up, the
-    tilt's about across, that raises the sight as it grows."""
+    """How the two stages stand in the frame for their servos' angles, rad: a turn's three rows each."""
     (sp, cp), (st, ct) = ((libm.sin(a), libm.cos(a)) for a in (panned, raised))
     return ((cp, 0.0, sp), (0.0, 1.0, 0.0), (-sp, 0.0, cp)), ((cp, -sp * st, sp * ct), (0.0, ct, st), (-sp, -cp * st, cp * ct))
 
 
 def motors(turn, aim):
-    """How far the two servos stand, rad, for the sight `aim` in a frame turned `turn`: the pan's about the frame's up, the tilt's over its level."""
+    """How far the two servos stand, rad, for the sight `aim` in a frame turned `turn`."""
     return _toward(_within(turn, _along(*aim[:2])))
 
 
 def held(turn, aim, seat, stood=None, far=math.inf):
-    """The sight as far as a `seat`'s servos go: `aim` itself where they reach it, else as they stand at their ends in a frame turned `turn`, or `far` rad on
-    from how they `stood`. The picture's roll is no servo's."""
+    """The sight as far as a `seat`'s servos go."""
     asked = motors(turn, aim)
     got = tuple(max(low, min(high, max(at - far, min(at + far, want)))) for want, at, (low, high) in zip(asked, stood or asked, seat.ends))
     return aim if got == asked else (*_toward(_without(turn, _along(*got))), aim[2])

@@ -3,9 +3,6 @@
     faces = overhung.stood(faces, up)           # (n, 3, 3) mm turned so that `up` is up, z, its lowest on the bed
     mm = overhung.bridged(faces)                # how far what leans more than LEAN is from what bears it, twice; nought where nothing does
     say = overhung.told(faces, up, bed, tall)   # what is wrong with it as a print, a phrase each
-
-No print asks for a support: a face leans LEAN deg off upright at the most, or is bridged over no more than a bore's roof is broad, BRIDGED. What bears a patch of such faces is the
-wall under its rim: over a window a wall's edge is a millimetre or two broad and yet a bridge as long as the window is wide. Told by how broad it is, such an edge goes by.
 """
 import math
 
@@ -20,7 +17,7 @@ AT_A_TIME = 2_000_000
 
 
 def stood(faces, up):
-    """`faces` (n, 3, 3) turned so that `up` (x, y, z) is up their last axis, the lowest of them on the bed."""
+    """`faces` (n, 3, 3) turned so that `up` (x, y, z) is up their last axis."""
     import numpy as np
     up = np.array(up, float) / np.linalg.norm(up)
     along = np.eye(3)[int(np.argmin(np.abs(up)))]
@@ -31,8 +28,7 @@ def stood(faces, up):
 
 
 def _borne(corner, height, hang):
-    """Which sides of the triangles `corner` (n, 3), their corners' numbers, bear what hangs beside them, (n, 3) with the side from corner k to the next at k: those of the `hang`ing
-    ones whose other triangle hangs not and goes down from the side - a wall under it. `height` is each corner's."""
+    """Which sides of the triangles `corner` (n, 3) bear what hangs beside them, (n, 3)."""
     import numpy as np
     n = len(corner)
     ends = np.sort(np.stack([corner, np.roll(corner, -1, axis=1)], 2).reshape(-1, 2), axis=1)
@@ -48,9 +44,7 @@ def _borne(corner, height, hang):
 
 
 def patches(faces):
-    """[(how far a printer would have to bridge there, mm, how broad it is, mm, its middle, mm)] of the patches of a print's `faces` that lean more than LEAN over the bed: twice the farthest any
-    place in it is from what bears it, and from its rim. A straight edge over a window is a patch as narrow as its wall is thick and yet a bridge as long as the window is wide; one that nothing bears is
-    endless."""
+    """[(how far a printer would have to bridge, mm, how broad it is, mm, its middle, mm)]."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -72,7 +66,7 @@ def patches(faces):
 
 
 def _rims(corner):
-    """Which sides of a patch's triangles, their corners' numbers `corner` (n, 3), are its rim: those one of them alone has, (n, 3)."""
+    """Which sides of a patch's triangles, their corners' numbers `corner` (n, 3), are its rim."""
     import numpy as np
     sides = np.sort(np.stack([corner, np.roll(corner, -1, axis=1)], 2).reshape(-1, 2), axis=1)
     _same, own, count = np.unique(sides, axis=0, return_inverse=True, return_counts=True)
@@ -85,7 +79,7 @@ def bridged(faces):
 
 
 def _span(flat, borne):
-    """Twice the farthest any corner, side or middle of a patch's triangles `flat` (n, 3, 2) is from those of its sides that `borne` (n, 3) tells; endless where none is."""
+    """Twice the farthest any place of a patch's triangles `flat` is from its sides that `borne` tells."""
     import numpy as np
     a, b = flat.reshape(-1, 2), np.roll(flat, -1, axis=1).reshape(-1, 2)
     if not borne.any():
@@ -99,7 +93,7 @@ def _span(flat, borne):
 
 
 def told(faces, up, bed, tall):
-    """[a phrase]: what is wrong with a print of `faces`, mm, stood `up` on a bed `bed` mm square under a printer `tall` mm high."""
+    """[a phrase]: what is wrong with a print of `faces`, mm, stood `up` on a bed `bed` mm square."""
     import numpy as np
     turned = stood(faces, up)
     size, broad = np.ptp(turned.reshape(-1, 3), axis=0), bridged(turned)

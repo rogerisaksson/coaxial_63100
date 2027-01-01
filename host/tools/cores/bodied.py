@@ -32,7 +32,7 @@ _LAST = [0.0]
 #: This process's parts while they live: what a warm counts (`met`); how many were made, each's place among them.
 _MADE: Any = weakref.WeakSet()
 _COUNT = [0]
-#: Those of them that were called and ran numpy's own, on no C yet: a page says how many (`held.in_python`).
+#: Those of them that were called and ran numpy's own, on no C yet (`held.in_python`).
 _PYTHONS: Any = weakref.WeakSet()
 #: Whether a part on numpy's own keeps what it was last called with (`hold_met`): a warm-up's.
 KEEPS = [False]
@@ -55,12 +55,12 @@ def made():
 
 
 def parts(since=0):
-    """This process's parts made since the `since`-th (`made`), those that live yet, as they were made."""
+    """This process's parts made since the `since`-th (`made`), those that live yet."""
     return sorted((part for part in list(_MADE) if part.order >= since), key=lambda part: part.order)
 
 
 def pythons(afresh=False):
-    """This process's parts that were called and ran numpy's own, on no C yet, as they were made; told `afresh`, those called from now on alone."""
+    """This process's parts that ran numpy's own; told `afresh`, those called from now on alone."""
     ran = sorted(_PYTHONS, key=lambda part: part.order)
     if afresh:
         _PYTHONS.clear()

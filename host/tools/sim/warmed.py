@@ -59,7 +59,7 @@ STEP, DONE = 'step', 'done'
 
 
 def _mark(machine):
-    """`machine`'s mark in the kept store (`marks.stands`): the robot's its active build's (None), a craft's its kind."""
+    """`machine`'s mark in the kept store (`marks.stands`)."""
     return None if machine == ROBOT else machine
 
 
@@ -83,19 +83,19 @@ def _solid(machine):
 
 
 def _card(machine):
-    """The CuPy the card's part of `machine` is built with, '' where no card has any: the robot's eyes match on it (`stereo.card`)."""
+    """The CuPy the card's part of `machine` is built with, '' where no card has any."""
     from machine.eyes import stereo
     return stereo.cupy() if machine == ROBOT else ''
 
 
 def _cores():
-    """The cores a page calls that are not built as their sources stand, by name: the board's library is asked for apart."""
+    """The cores a page calls that are not built as their sources stand, by name."""
     from tools.dev.environment import CORES
     return [name for name in CORES if name != BOARD and not importlib.import_module('tools.cores.' + name).current()]
 
 
 def moved():
-    """What tells the sources as they stand (`kept.stamp`) and the commit they are of: another as either has moved."""
+    """What tells the sources as they stand (`kept.stamp`) and the commit they are of."""
     from tools.cores import kept
     kept.stamp.cache_clear()
     try:
@@ -119,10 +119,7 @@ def current(machine=ROBOT):
 
 
 def behind(machines=MACHINES):
-    """Those of `machines` that miss something their page asks for - a part's C or its library (`marks.stands`), the solids
-    it is drawn of, a core -, the sources' stamp read anew once, for the terminal outlives those it opened on; in the order
-    asked: the terminal's crafts ahead of the robot (`terminal.compiling.start`) compiled so. In MACHINES' order the robot's
-    minute went first, the crafts said done on the front page behind it, and a craft's page compiled its own."""
+    """Those of `machines` that miss something their page asks for."""
     from tools.cores import kept, marks
     kept.stamp.cache_clear()
     asked = [machine for machine in dict.fromkeys(machines) if machine in MACHINES]
@@ -290,7 +287,7 @@ def compiled(machine=ROBOT, width=None):
             regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None,
                            frames=frames, wait=True)
         bodied.hold_met()
-        # held here, for a part goes with what it was laid for; those made for a machine before this one may be this one's too
+        # held here: a part goes with what it was laid for
         parts, left = bodied.parts(), bodied.pythons()
     finally:
         r.close()
@@ -367,7 +364,7 @@ def _said(machine, share, text):
 
 
 def _cores_built(machine):
-    """The cores that are not as their sources stand built, each told on `machine`, the first that waits for them."""
+    """The cores that are not as their sources stand built, each told on `machine`."""
     for name in _cores():
         _said(machine, LAYING, 'CORE %s' % name.upper())
         importlib.import_module('tools.cores.' + name).ensure()

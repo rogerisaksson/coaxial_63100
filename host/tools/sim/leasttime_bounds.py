@@ -29,10 +29,11 @@ DRAWN, SOUGHT, NEAR_M, STRAYED_M2 = 0.3, 40, 7.0, 0.05
 
 class Limits(NamedTuple):
 
-    """What a craft's pull may be: gravity, m/s^2; its drag, 1/m; the most and the least it is asked, m/s^2; how fast its way
-    turns, rad/s, and that turn's change, rad/s^2; and what its rotors have for both at once: the most of them standing, m/s^2,
-    the speed along their axis that is gone at, the least they are run at - without end below for blades that pull either way -,
-    and what a turn's change takes of one side's pull and lays on the other's, m/s^2 a rad/s^2."""
+    """What a craft's pull may be: gravity, m/s^2; its drag, 1/m; the most and the least it is asked, m/s^2; how fast
+    its way turns, rad/s, and that turn's change, rad/s^2; and what its rotors have for both at once: the most of them
+    standing, m/s^2, the speed along their axis that is gone at, the least they are run at - without end below for
+    blades that pull either way -, and what a turn's change takes of one side's pull and lays on the other's, m/s^2 a
+    rad/s^2."""
 
     gravity: float
     drag: float
@@ -268,8 +269,7 @@ def framed(way):
 
 
 def _swept(window, here, onto, step, share):
-    """[(how far past a `window`'s opening a craft comes that goes through it aslant, m; its slopes by the two nodes it goes
-    through between)]: `here` off its middle, `share` of the `step` on, a frame parts its reach over the cosine from its way."""
+    """[(how far past a `window`'s opening a craft aslant comes, m; its slopes by its two nodes)]."""
     (way, right, up), (reach, opening) = framed(window.way), window.swept
     size, through = math.sqrt(blas.dot(step, step)), blas.dot(step, way)
     wide, by_step = reach * size / through, reach / through * (step / size - size / through * way)

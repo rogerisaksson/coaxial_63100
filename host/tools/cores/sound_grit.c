@@ -1,4 +1,4 @@
-/** sound_grit.c - the ground under a craft heard: how hard it is, what stands between it and a low belly, the grains a wash throws into the blades. */
+/** sound_grit.c - the ground under a craft heard. */
 #include "sound.h"
 
 #include <math.h>
@@ -9,11 +9,9 @@
 #define ONE_PI 3.141592653589793
 /* How far over its edge what is paved goes on to be, m: a wave's own width there. */
 #define SD_KERB_M 0.3
-/* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q; what is loose in the craft strikes has its hub's. No
-   ring is laid lower than this, Hz. */
+/* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q; what is loose in the craft strikes has its hub's. No ring is laid lower than this, Hz. */
 static const double sd_rings[SD_GRAINED] = {3200.0, 4900.0, 7300.0, 10500.0};
-/* What a printed skin rings at where the tops of the ground go under it at 3 m/s, Hz, and one over their Q: by a helicopter that lands sliding on its skids,
-   filmed (youtube.com/shorts/igguL-NB6Q0). */
+/* What a printed skin rings at where the tops of the ground go under it at 3 m/s, Hz, and one over their Q: by a helicopter that lands sliding on its skids, filmed (youtube.com/shorts/igguL-NB6Q0). */
 static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
 #define SD_SKIN_DAMP 0.35
 #define SD_BLADE_DAMP 0.25
@@ -22,34 +20,26 @@ static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
 #define SD_ROUND_HZ 250.0
 /* So few knocks a second are none. */
 #define SD_NO_KNOCK 1e-9
-/* So deep in the ground a tip grinds as hard as it can, m; so many sparks fly a second then, each as hard as the tip is fast, Pa a metre off for a metre a
-   second; what of them there is where it mows grass, a share. All assumed: an angle grinder's. A blade the ground bends up lies on it longer than its circle
-   does: what is left of its scrape a stretch on; and what each of its beats has of that. A small one's on a runway, filmed (youtu.be/A1-3w8TaNmk), lies on for
-   half the time and scrapes as loud from 3 to 8 kHz, 12 dB less at 10. */
+/* How deep a tip grinds as hard as it can, m; its sparks a second, and how hard each is, Pa a metre off for a metre a second; what there is of them in grass, a share: assumed. */
 #define SD_GRINDS_M 0.006
 #define SD_SPARKS   6000.0
 #define SD_GRINDS   0.08
 #define SD_MOWS     0.15
 #define SD_LIES_ON  0.55
 static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
-/* As it comes down on the ground it strikes: so hard, Pa a metre off for a metre a second down; up in so long and gone in so long, s; what there is of that under so
-   many Hz over what there is of all of it. A slow 700's, filmed (youtu.be/Fywa21L2xHA), is up in 2 ms, 10 dB down in as long, and lies within 11 dB from
-   500 Hz to 12 kHz. */
+/* A tip's strike on the ground: Pa a metre off for a metre a second down, how soon it is up and gone, s, and its share under so many Hz (youtu.be/Fywa21L2xHA). */
 #define SD_STRIKES  0.9
 #define SD_UP_S     0.0005
 #define SD_GONE_S   0.002
 #define SD_THUD_HZ  1500.0
 #define SD_THUDS    3.0f
-/* Blades broken on something, that whip what lies about: how often a turn, and how loud by their tips' speed, Pa at 1 m for a m/s; the least of a hit's and what
-   the hardest have more, a share; how much of it the blade itself rings with. */
+/* Broken blades that whip what lies about: how often a turn, how loud, Pa at 1 m for a m/s; the least hit and what the hardest has more, a share; how much the blade rings. */
 #define SD_WHIPS_A_TURN 0.6
 #define SD_WHIPS        0.35
 #define SD_LIGHT        0.35f
 #define SD_HARD         2.2f
 #define SD_CRACKS       0.5f
-/* What breaks as it strikes, skin, blades and plastic, a burst of small cracks and their bits over the ground: how many a second at the most, how loud a
-   large one is, Pa at 1 m, how soon they are fewer by e, s; how much more of whipping heads it is when another one has struck; how many of the hits after it break something more, a share, and what of all there is to break
-   each of those takes: a few, one by one, and then nothing is left; how loud the skin gives way under them, duller, Pa at 1 m. */
+/* What breaks as it strikes: cracks a second at the most, a large one's loudness, Pa at 1 m, how soon they are fewer by e, s, how much more of whipping heads, a share. */
 #define SD_SHARDS     1800.0
 #define SD_SHARD_PA   14.0
 #define SD_SHATTERS_S 0.07
@@ -63,9 +53,7 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_LEVEL 1e-3
 /* So many stretches after the last knock nothing of it is left: a boom rings on. */
 #define SD_RATTLES 24U
-/* How wide what makes a craft's sound is, m: a round to the ground and back spreads it by its length over that. The least a belly is over the ground, m. A
-   plate gives back what is over so many Hz: its half width's square over a wave's length and its way is three tenths there (Fresnel's). So little
-   of a round is none. */
+/* How wide what makes a craft's sound is, m. The least a belly is over the ground, m. A plate gives back what is over so many Hz. So little of a round is none. */
 #define SD_SPREADS_M 0.7
 #define SD_LOW_M     0.05
 #define SD_ZONE      0.3
@@ -90,8 +78,7 @@ double sd_hard(const sd_field_t *f, uint32_t which, double x, double z)
   return 1.0 - soft;
 }
 
-/** What of a sound that goes way `w` is left at end `end`, a share, and over how many Hz less, `hz` as the air leaves it: off the grass or what is paved,
-    and past a house that stands in that way: a screen's, 6 dB under SD_ROUND_HZ and by its waves' length over that. */
+/** What of a sound that goes way `w` is left at end `end`, a share. */
 void sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives, double *hz)
 {
   const sd_field_t *f = &e->field;
@@ -114,7 +101,7 @@ static void sd_rung_at(sd_engine_t *e, uint32_t k, double hz, double damp)
   n->part[k] = 1.0f / (1.0f + (turn * (turn + n->damp[k])));
 }
 
-/** The beats laid, the blades', then each strung hub's two, then the skin's: once, as the first knock comes. */
+/** The beats laid, the blades', then each strung hub's two, then the skin's. */
 static void sd_rung(sd_engine_t *e)
 {
   (void)memset(&e->field.knock, 0, sizeof(e->field.knock));
@@ -131,7 +118,7 @@ static void sd_rung(sd_engine_t *e)
   sd_skinned(e);
 }
 
-/** The skin's beats laid by its pitch now (`hiss`): the faster it slides, the sooner the tops of the ground come and go under it. */
+/** The skin's beats laid by its pitch now (`hiss`). */
 void sd_skinned(sd_engine_t *e)
 {
   for (uint32_t k = 0U; k < SD_SKINS; k++)
@@ -140,8 +127,7 @@ void sd_skinned(sd_engine_t *e)
   }
 }
 
-/** The grains of a stretch into the ring of what is struck: from `from` to `to` of them a sample, each knocks once at one of the blades' beats, by its size's fourth
-    power: few are large; of them the share `scrapes` off the ground; what is loose with them. */
+/** A stretch's grains into the ring of what is struck, each by its size's fourth power. */
 static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float scrapes)
 {
   sd_knock_t *n = &e->field.knock;
@@ -175,8 +161,7 @@ static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float s
   e->field.dice = x;
 }
 
-/** The blades of hub `h` that lie on the ground now, `lies`, a bit each, and did not a stretch ago strike it: as fast as they come down on it off a disc that
-    `leans` so and is so `deep` in it, m. */
+/** The blades of hub `h` on the ground now, `lies`, a bit each, that did not a stretch ago. */
 static void sd_struck_down(sd_engine_t *e, uint32_t h, uint32_t lies, double deep, double leans)
 {
   sd_field_t    *f = &e->field;
@@ -187,8 +172,7 @@ static void sd_struck_down(sd_engine_t *e, uint32_t h, uint32_t lies, double dee
   f->lies[h] = lies;
 }
 
-/** What broken blades hit over a stretch, once a turn of the head or so and at no beat, by how fast they go: a blow, and the blade that rings with it; a few are
-    hard. Whether there was one. */
+/** What broken blades hit over a stretch, once a turn of the head or so and at no beat. */
 static bool sd_whipped(sd_engine_t *e)
 {
   sd_field_t   *f = &e->field;
@@ -216,8 +200,7 @@ static bool sd_whipped(sd_engine_t *e)
   return hits;
 }
 
-/** What of a wreck breaks over a stretch, put to so `many` knocks a second and how hard all are, `loud`: all at once as a head of it strikes, less and less after,
-    and anew as the next one does. */
+/** What of a wreck breaks over a stretch: so `many` knocks a second, and how hard all are, `loud`. */
 static void sd_shattered(sd_engine_t *e, double *many, double *loud)
 {
   sd_field_t  *f = &e->field;
@@ -241,7 +224,7 @@ static void sd_shattered(sd_engine_t *e, double *many, double *loud)
   *loud += (SD_SHARDS * f->breaks) * SD_SHARD_PA;
 }
 
-/** What a blow on the ground is heard as over the stretch, added to what is struck: noise that is up at once and soon gone, more of it low. */
+/** What a blow on the ground is heard as over the stretch: noise up at once and soon gone. */
 static void sd_thudded(sd_engine_t *e)
 {
   sd_field_t *f = &e->field;
@@ -264,8 +247,7 @@ static void sd_thudded(sd_engine_t *e)
   f->dice = x;
 }
 
-/** How deep in the ground hub `h`'s blades are at end `a`, each a share of what has them grind as hard as they can: a tip goes by the lowest place of its
-    disc, that leans, and is as deep there as is told. Those that come down on it strike it. */
+/** How deep in the ground hub `h`'s blades are at end `a`. */
 static double sd_ground_into(sd_engine_t *e, uint32_t a, uint32_t h)
 {
   const double  *laid = e->laid[h];
@@ -291,7 +273,7 @@ static double sd_ground_into(sd_engine_t *e, uint32_t a, uint32_t h)
   return in;
 }
 
-/** How far what lies under hub `h`'s lowest tip is paved, a share: under the craft's middle there is grass yet where its disc is on the runway. */
+/** How far what lies under hub `h`'s lowest tip is paved, a share. */
 static double sd_under_tips(const sd_engine_t *e, uint32_t h)
 {
   const double *state = e->states[e->heard_row];
@@ -304,8 +286,7 @@ static double sd_under_tips(const sd_engine_t *e, uint32_t h)
   return sd_hard(&e->field, e->field.which, state[SD_AT] + (out * x), state[SD_AT + 2U] + (out * z));
 }
 
-/** What the blades grind off the ground over the stretch to end `a`, put to so `many` knocks a second and all of them, each by how hard it is, `loud`: by
-    how fast their tips go, what is paved whole, grass by a share. How many a second. */
+/** What the blades grind off the ground over the stretch to end `a`. How many a second. */
 static double sd_ground_off(sd_engine_t *e, uint32_t a, double *many, double *loud)
 {
   double        ground = 0.0;
@@ -323,8 +304,7 @@ static double sd_ground_off(sd_engine_t *e, uint32_t a, double *many, double *lo
   return ground;
 }
 
-/** The grains thrown into the blades a stretch on to end `a`, by the state the craft is heard in, what is loose on that and what its tips grind;
-    silence into the ring where there is none of it. */
+/** The grains thrown into the blades a stretch on to end `a`. */
 void sd_gritted(sd_engine_t *e, uint32_t a)
 {
   sd_field_t   *f = &e->field;
@@ -363,7 +343,7 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   f->grains = grains;
 }
 
-/** How much of a sound goes a round between the belly and the ground at end `end`, a share, and how many samples that takes. */
+/** How much of a sound goes a round between the belly and the ground at end `end`, a share. */
 static float sd_round_of(const sd_engine_t *e, uint32_t end, float *takes)
 {
   const sd_field_t *f = &e->field;
@@ -373,8 +353,7 @@ static float sd_round_of(const sd_engine_t *e, uint32_t end, float *takes)
   return (float)(((sd_hard(f, f->which, at[0], at[2]) * f->paved[0]) * SD_SPREADS_M) / (SD_SPREADS_M + (2.0 * under)));
 }
 
-/** What stands between a low belly and hard ground, into what comes straight this stretch from end `a`: the craft's own sound gone down, up and down
-    again, a tone where a round is a wave long, higher the lower it is. */
+/** What stands between a low belly and hard ground, into what comes straight this stretch from end `a`. */
 void sd_trapped(sd_engine_t *e, uint32_t a)
 {
   sd_field_t *f = &e->field;

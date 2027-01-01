@@ -2,11 +2,6 @@
 
     hits = crossings.found(parts, MEANT)           # [Hit(mm3, a part, the other)], the most first, of {a part's name: [Body, ...]}; none that is MEANT so
     hits = crossings.found(load, MEANT, jobs)      # the same in processes: each calls `load()` for the parts and tries its share of the pairs
-
-Every two bodies whose boxes meet are tried by their faces as they are drawn first: whether they cross (`clips.cut`), and whether one stands whole in the other
-(`clips.round_`), 3 600 pairs of a craft's in twenty seconds. Only of those is the CAD's kernel asked what room the two share, and that is what is told: a face as
-it is drawn stands a little off a round one, so a shaft crosses its bearing in the drawing and not in the solids. Asked of each pair whether one holds a corner of
-the other, the kernel took 48 s for a craft's 1 500 pairs, the faces one; the 26 they told apart only touch.
 """
 import re
 from collections.abc import Callable
@@ -43,7 +38,7 @@ class Hit(NamedTuple):
 
 
 def pairs(parts):
-    """[(a part, one of its bodies, another part, one of its)] whose boxes meet: no part is tried against itself."""
+    """[(a part, one of its bodies, another part, one of its)] whose boxes meet."""
     import numpy as np
     names = [(name, k) for name, bodies in parts.items() for k in range(len(bodies))]
     low, high = (np.array([pick(body.faces.reshape(-1, 3)) for bodies in parts.values() for body in bodies]) for pick in (lambda at: at.min(0), lambda at: at.max(0)))
@@ -67,7 +62,7 @@ def _shared(one, other):
 
 
 def _tried(parts, meant, share, among=None):
-    """{(a part, another): mm3 they share} of a `share` (k, n) of the pairs, every n-th from the k-th; those `meant` are not tried, nor one with neither `among` those named."""
+    """{(a part, another): mm3 they share} of a `share` (k, n) of the pairs, every n-th from the k-th."""
     boxed: dict = {}
 
     def at(name, k):
@@ -90,8 +85,7 @@ def _worked(load, meant, share):
 
 
 def found(parts, meant=(), jobs=1, among=None):
-    """[Hit]: which of `parts` share more than TOUCH_MM3, the most first; those `meant` {(a kind of part, another): why} are not tried, nor, where names are told, a pair with neither
-    `among` them. In more `jobs` than one each process calls `parts`, a module's own function that gives them, and tries its share of the pairs."""
+    """[Hit]: which of `parts` share more than TOUCH_MM3, the most first."""
     if jobs < 2:
         total = _tried(parts() if callable(parts) else parts, meant, (0, 1), among)
     else:
@@ -109,5 +103,5 @@ def kind(name):
 
 
 def _meant(a, b, meant):
-    """Whether two parts are stated to stand in one another: `meant` holds the pair of their kinds, either way about."""
+    """Whether two parts are stated to stand in one another."""
     return (kind(a), kind(b)) in meant or (kind(b), kind(a)) in meant

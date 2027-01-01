@@ -79,8 +79,7 @@ ROWS = int(round(TICK_S * LOOP_HZ))
 #: Struck, a flight is over: its stage this, its rotors stopped and the wreck left for CRASH_S.
 CRASHED, CRASH_S = 'crashed', 4.0
 
-#: What a board is mounted in: its finned aluminium heatsink (`tools/render/board_sink.py`)
-#: in its rotor's wash and flight airstream (`thermal_app.c`).
+#: What a board is mounted in: its finned aluminium heatsink (`tools/render/board_sink.py`) in its rotor's wash and flight airstream (`thermal_app.c`).
 APPLICATION = 'air_sink'
 
 
@@ -167,8 +166,7 @@ def fresh():
 
 
 def fitness(flight, hold, need=0.0, clamp=pull.I_MAX):
-    """(whether the flight's pack is at its reserve; whether the craft is fit for a flight that takes `need` of it: that
-    over the reserve, and every board holding the flight's `clamp`, `hold` the least of them)."""
+    """(whether the pack is at its reserve; whether the craft is fit for a flight that takes `need` of it)."""
     left = flight['cells']['left']
     return left <= flightpack.RESERVE, left > flightpack.RESERVE + need and hold >= clamp
 
@@ -232,9 +230,7 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
 
 
 def readied(rotors, sky, flight, waits, dt, craft=quad):
-    """Whether the rotors were not flown this pass of `dt` s, for the row's `waits`: on the pad - waiting to be fit, or landed - each is
-    let run down and rests (`drives.rested`); off it, one not driven yet is started, the others kept turning (`drives.spooled`):
-    the card leaves its spool once all are driven, and none is started in the air. The craft rests meanwhile, and is not stepped (`Sky.rests`)."""
+    """The craft rests meanwhile, and is not stepped (`Sky.rests`)."""
     if 'fit' in waits or 'down' in waits:
         ran(rotors, sky, flight, dt, craft.COOLING, drives.rested)
     elif any(r['run'] != drives.DRIVEN for r in rotors):
@@ -328,13 +324,12 @@ def fallen(rotors, sky, flight, dt):
 
 
 def step_drives(rotors, periods, shafts=None):
-    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`), told what turns against its shaft where
-    the flight has it (`shafts`)."""
+    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`)."""
     stand.drives_pass(rotors, periods, FAULTS, shafts)
 
 
 def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
-    """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`; what a pack's change is drawn shorter by (`hands`) in them."""
+    """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`."""
     cells, air = flight['cells'], flight.get('air')
     volts = cells['volts']
     watts = sum(pull.watts(r['w'], r['iq'], r['amps'], r.get('rotor', pull.ROTOR)) for r in rotors)

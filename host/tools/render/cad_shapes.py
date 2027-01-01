@@ -9,8 +9,6 @@
     slab(rings, x0, x1)                     # outlines (z, y) stood across the craft, the first the outer, the rest holes through it
     smooth(rings)                           # the solid through closed rings, smooth round each and from one to the next
     Part(solid, ink, of)                    # a part as the tables of its makers tell it
-
-A corner that goes in is where a loaded part parts first: `prism` rounds it. A round part or a ruled loft is `cad`'s and `honeycombs`' where they have it.
 """
 import math
 from collections.abc import Iterable
@@ -96,15 +94,14 @@ def bent(points, r):
 
 
 def rounded(wire, inner, outer):
-    """A closed flat `wire` with the corners that go in rounded `inner`, those that go out `outer`: laid out and in again by as much, then in and out."""
+    """A closed flat `wire` with the corners that go in rounded `inner`, those that go out `outer`."""
     for off in (inner, -inner, -outer, outer):
         wire = wire.offset2D(off)[0] if off else wire
     return wire
 
 
 def prism(line, axis, near, far, inner=0.0, outer=0.0, edge=0.0):
-    """The outline `line` [(u, v)] stood along `axis` from `near` to `far`: along 'x' it is told as (z, y), along 'y' as (x, z), along 'z' as (x, y). The
-    corners are rounded, its two ends' rims cut `edge` aslant."""
+    """The corners are rounded, its two ends' rims cut `edge` aslant."""
     import cadquery as cq
     u, v, w = (cq.Vector(*way) for way in AXES[axis])
     foot, head = min(near, far), max(near, far)
@@ -114,7 +111,7 @@ def prism(line, axis, near, far, inner=0.0, outer=0.0, edge=0.0):
 
 
 def slab(rings, x0, x1):
-    """The outlines `rings` [[(z, y)]] stood from `x0` to `x1`: the first the slab's own, the rest holes through it."""
+    """The outlines `rings` [[(z, y)]] stood from `x0` to `x1`: the first the slab's own, the rest holes."""
     import cadquery as cq
     foot, head = min(x0, x1), max(x0, x1)
     wires = [cq.Wire.makePolygon([cq.Vector(foot, float(y), float(z)) for z, y in ring], close=True) for ring in rings]
@@ -153,7 +150,7 @@ def bodies(solid):
 
 
 def density(said, of):
-    """kg/m3 of the material `of` as `said` (`mechatronics.materials`) has it: its own row, or a filament's last number."""
+    """kg/m3 of the material `of` as `said` (`mechatronics.materials`) has it."""
     return float(said[of + '_kg_m3'] if of + '_kg_m3' in said else said['filament'][of][-1])
 
 

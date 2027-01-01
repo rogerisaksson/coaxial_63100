@@ -96,8 +96,8 @@ def _span(a, b, u):
 
 class Solved(NamedTuple):
 
-    """A craft's own lap solved whole (`raced.kept_lap`), in place of its crossings: its places, and where along them it crosses
-    each gate."""
+    """A craft's own lap solved whole (`raced.kept_lap`), in place of its crossings: its places, and where along them it
+    crosses each gate."""
 
     at: tuple
     marks: tuple
@@ -105,8 +105,7 @@ class Solved(NamedTuple):
 
 @functools.lru_cache(maxsize=16)
 def track(ways=None) -> dict[str, Any]:
-    """The course's line through its gates (`laid`): the quad's kept lap, a craft's own (`Solved`), or its own crossings `ways`
-    (`HELI_WAYS`, `ORNI_WAYS`), smoothed."""
+    """The course's line through its gates (`laid`)."""
     if ways is None or isinstance(ways, Solved):
         return laid(*(ways or raced.kept_lap(*raced.own())))
     fine, marks, gates = [], [], grounds.GATES
@@ -165,12 +164,7 @@ correction_reserve = _cl.correction_reserve
 
 @functools.lru_cache(maxsize=16)
 def braked(laid, sphere, brake, swing_s, drag_k):
-    """The line's speeds in a `sphere`, a row a sample, computed once a sphere for the line as
-    `laid`: (v^2 its bend and its swing allow there, in a bend that falls no faster than the pull
-    left along its way holds the craft; v^2 allowed there, what is ahead braked
-    for on `brake` of what its bend leaves along its way, the slope's and the drag's in it;
-    what that braking gains of v^2 a sample back). Run a lap back from its slowest bend, that
-    nothing ahead of it slows: so it holds however far on a bend is braked for."""
+    """The line's speeds in a `sphere`, a row a sample, computed once a sphere for the line as `laid`."""
     line_ = _LINES[laid]
     n, step = len(line_['at']), line_['step']
     g = quad.GRAVITY
@@ -235,8 +229,7 @@ class Flier(NamedTuple):
 
 
 def flier(craft, smooth_pole=0.0, laid_m_s=math.inf):
-    """The `Flier` of a decoupled craft's airframe `craft` with an SO(3) prefilter at `smooth_pole`, rad/s, no faster down
-    than `laid_m_s`: what its attitude trails its ask by and how long its pull takes round its loop's, but where the craft states them."""
+    """The `Flier` of a decoupled craft's airframe `craft`."""
     cda = getattr(craft, 'wing_cda', lambda: craft.BODY_CDA)()
     trails, swings = (getattr(craft, key, own) for key, own in (('TRAILS_S', _cl.lag_of(craft.ATT_KP, craft.ATT_KD)), ('SWINGS_S', _cl.swing_of(craft.ATT_KP, craft.ATT_KD))))
     return Flier(_cl.lag_of(1.0, trails, smooth_pole), swings,
@@ -245,8 +238,7 @@ def flier(craft, smooth_pole=0.0, laid_m_s=math.inf):
 
 
 def craft_card(ways, by, spool_s=SPOOL_S):
-    """The course's flight of a craft on its own laid crossings `ways`, flown by `by` (`Flier`) on the full sphere passed in
-    `seen['pull']`, off its pad after `spool_s`."""
+    """The course's flight on its crossings `ways`, flown by `by`, off its pad after `spool_s`."""
     def giver(route, _now):
         """The lap's row for now."""
         return flown(route, track(ways), LAPS, 'lapped', by)
@@ -280,8 +272,7 @@ def quantized(sphere):
 
 
 def _allowed(line_, sphere, by, soon, end):
-    """v^2 the line lets the frame have `soon` samples along it, short of its `end`: what its bend there takes of the
-    `sphere`, and what the next sample's does, braked for (`braked`) as `by` does."""
+    """v^2 the line lets the frame have `soon` samples along it, short of its `end`."""
     n = len(line_['at'])
     local, allowed, gains = braked(line_['laid'], quantized(sphere), by.brake, by.swing_s, by.drag)
     base = int(soon)
@@ -390,8 +381,7 @@ _LEVEL = (('level', GRID, 1.5, 1.0, 'held'), ('descend', OVER, 1.5, 1.5, ''), ('
 
 
 def carded(giver, spool_s=SPOOL_S, down=_LEVEL, ends='lapped'):
-    """The course's flight on `giver`'s line: off its pad straight into its laps on all its sphere, till it `ends`, and
-    `down`; its rotors' speed asked over SPOOL_S at the most of the `spool_s` they have to come to it."""
+    """The course's flight on `giver`'s line."""
     return (('idle', DOWN, 2.0, 0.0, 'fit'), ('spool', PRESSED, spool_s, min(spool_s, SPOOL_S), 'turning'),
             ('lap', giver, 0.0, 0.0, ends), *down)
 

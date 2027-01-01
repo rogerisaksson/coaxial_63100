@@ -22,13 +22,13 @@ BELLY = {'quad': (0.10, 0.03), 'heliquad': (0.12, 0.06), 'helicopter': (0.12, 0.
 
 
 def _tree(x, z, high, crown):
-    """A tree as a field has it: its crown's middle, how loud its needles are over a cubic metre's, by a cone's."""
+    """A tree as a field has it."""
     tall = (1.0 - grounds.CROWN) * high
     return x, grounds.CROWN * high + CROWN_MIDDLE * tall, z, math.sqrt(math.pi / 3.0 * crown * crown * tall)
 
 
 def _box(x, z, wide, deep, wall, ridge):
-    """A house as a field has it: its middle and how high it is midway up its roof, half as wide, half as deep."""
+    """A house as a field has it."""
     return x, 0.5 * (wall + ridge), z, 0.5 * wide, 0.5 * deep
 
 
@@ -43,7 +43,7 @@ def _field(of):
 
 
 def hall():
-    """The course's hall as a room (`tools.cores.sound.Room`): what its boards take, its grass, and its windows whole."""
+    """The course's hall as a room (`tools.cores.sound.Room`)."""
     x, z, wide, deep, wall, ridge = grounds.HALLS[0]
     large = wide * deep * 0.5 * (wall + ridge)
     open_m2 = sum(side * side for gx, _up, gz, _way, side in grounds.GATES if abs(gx - x) <= 0.5 * wide and abs(abs(gz - z) - 0.5 * deep) <= grounds.WALL_M)
@@ -52,7 +52,7 @@ def hall():
 
 
 def around(kind):
-    """The fields a craft of that `kind` is heard over: the airfield its figures are flown on, then its course's own."""
+    """The fields a craft of that `kind` is heard over."""
     own = airfield if kind in AT_HOME else grounds
     return sound.Outdoors((acoustics.WALL, acoustics.WALL_HZ), (acoustics.PAVED, acoustics.PAVED_HZ),
                           (acoustics.pa(acoustics.EAR_DB - acoustics.CAP_DB) / acoustics.EAR_M_S ** acoustics.EAR_BY, acoustics.EAR_BY, acoustics.EAR_HZ,

@@ -79,7 +79,7 @@ def _ended_unreaped(pid):
 
 
 def _listed_still(pid):
-    """Whether `census.alive` takes the ended process `pid` for a living one while the system lists its number."""
+    """Whether `census.alive` takes the ended process `pid` for a living one."""
     import psutil
     from tools.dev import census
     with mock.patch.object(psutil, 'pid_exists', return_value=True):
@@ -87,7 +87,7 @@ def _listed_still(pid):
 
 
 def _check_an_ended_process_lives_no_more(report):
-    """`census.alive` of a process that ended and whose parent has not reaped it: its number answers still, and Windows lists that for a quarter of a second more on a busy core."""
+    """`census.alive` of a process that ended and whose parent has not reaped it."""
     from tools.dev import census
     with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE) as child:
         lives = census.alive(child.pid)

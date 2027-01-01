@@ -38,8 +38,7 @@ def without(name, why, instead=TWIN):
 
 
 def library(sources, includes, name, extra=(), instead=TWIN):
-    """The path of `build.cached`'s library, built now where it is not yet; None where no compiler is here to build it, or
-    the one here refuses it, and what comes `instead` of it said."""
+    """The path of `build.cached`'s library, built now where it is not yet."""
     try:
         return build.cached(sources, includes, name, extra)[0]
     except RuntimeError as refused:

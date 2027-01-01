@@ -1,6 +1,4 @@
-"""A frame that gives: its elements against theory, its few modes in real time against them all.
-
-The elements are `tools.render.shells`', held to plate, strip and tube theory; the modes `machine.aircraft.flexed`'s."""
+"""A frame that gives: its elements against theory, its few modes in real time against them all."""
 import math
 import sys
 
@@ -13,7 +11,7 @@ G = 0.5 * E / (1.0 + NU)
 
 
 def _grid(wide, long, n, m):
-    """(points, triangles, the nodes' numbers (n + 1, m + 1)) of a flat sheet, its cells cut either way in turn."""
+    """(points, triangles, the nodes' numbers (n + 1, m + 1)) of a flat sheet."""
     import numpy as np
     x, z = np.meshgrid(np.linspace(0.0, wide, n + 1), np.linspace(0.0, long, m + 1), indexing='ij')
     at, cells = np.arange(x.size).reshape(n + 1, m + 1), []
@@ -68,7 +66,7 @@ SIDE, TUBE, WALL, SLIT, FILM, MOMENT = 0.04, 0.3, 0.001, 2e-5, 0.0002, 20.0
 
 
 def _turned(slit, n=6, rows=24):
-    """The turn, rad, of the tube's far end under MOMENT, its near end clamped; `slit` along one edge: that edge two."""
+    """The turn, rad, of the tube's far end under MOMENT, its near end clamped; `slit` along one edge."""
     import numpy as np
     from tools.render import shells
     way = [(k * SIDE / n, 0.0) for k in range(n)] + [(SIDE, k * SIDE / n) for k in range(n)]
@@ -88,7 +86,7 @@ def _turned(slit, n=6, rows=24):
 
 
 def _warped():
-    """The slit tube's turn, rad, by Vlasov: its section free to warp at its far end and none at the clamped one."""
+    """The slit tube's turn, rad, by Vlasov."""
     import numpy as np
     s = np.linspace(0.0, 4.0 * SIDE, 1601)
     x, y = np.interp(s, SIDE * np.arange(5), SIDE * np.array([0, 1, 1, 0, 0])), np.interp(s, SIDE * np.arange(5), SIDE * np.array([0, 0, 1, 1, 0]))
@@ -101,7 +99,7 @@ def _warped():
 
 
 def test_a_closed_section_holds_a_twist_and_an_open_one_does_not(report):
-    """A square tube against Bredt's, and the same slit along an edge against Vlasov's: twelve times as far."""
+    """A square tube against Bredt's, and the same slit along an edge against Vlasov's."""
     closed, slit, bredt, vlasov = _turned(False), _turned(True), MOMENT * TUBE / (G * SIDE ** 3 * WALL), _warped()
     report.check('a closed tube twists as Bredt has it to a fiftieth', abs(closed / bredt - 1.0) < 0.02, '%.5f of %.5f rad' % (closed, bredt))
     report.check('slit along an edge it twists as Vlasov has it to a tenth', abs(slit / vlasov - 1.0) < 0.1, '%.4f of %.4f rad' % (slit, vlasov))
@@ -118,7 +116,6 @@ def test_a_free_strip_swings_as_a_beam(report):
 
 
 def _folded():
-    """(two strips bonded along an edge at a right angle, a rod from one's end to the other's; the nodes of its two far corners)."""
     import numpy as np
     from tools.render import shells
     points, cells, at = _grid(WIDE, LONG, 4, 16)
@@ -138,8 +135,7 @@ def _folded():
 
 
 def test_a_frame_turned_as_one_body_costs_nothing_and_free_gives_what_its_modes_do(report):
-    """No spring of a folded frame's elements holds it to the ground: a plate's turn about its own normal was held so, and a frame of plates and
-    rods swung on that. Free, its loads in balance, it gives what its modes in all do."""
+    """No spring of a folded frame's elements holds it to the ground."""
     import numpy as np
     frame, (a, b) = _folded()
     stiff, _mass = frame.laid()
@@ -155,8 +151,7 @@ def test_a_frame_turned_as_one_body_costs_nothing_and_free_gives_what_its_modes_
 
 
 def test_its_few_modes_stand_where_the_whole_of_it_does(report):
-    """`Flexed` of the strip at its four corners under a lasting load: where the elements have them, whatever it steps; stepped
-    at half the tick, the same to the bit's few last; let go, it dies at its own rate."""
+    """`Flexed` of the strip at its four corners under a lasting load."""
     import numpy as np
     from machine.aircraft import flexed
     from tools.render import shells

@@ -1,8 +1,4 @@
-"""The crafts' sound the same to the bit on every machine, as files hold it (test_sound).
-
-What `tools/sim/soundstand.py` lays: each craft on its stand the page's own way, and the bench's scenes; no card asked for, nothing
-played, no wind and no chance in it. One that parts from its digest here is left as build/sound/NAME.flac, which the gate keeps, to be
-listened to and held to another machine's (`soundstand.py --beside`). A craft or a law changed on purpose: `mirrors.py --write`."""
+"""The crafts' sound the same to the bit on every machine, as files hold it (test_sound)."""
 import os
 import tempfile
 
@@ -14,7 +10,7 @@ KEPT = os.path.join(REPO, 'build', 'sound')
 
 
 def test_every_machine_makes_the_same_sound(r):
-    """Each sound of the stand and the bench is, sample for sample, the one laid (sound_rows.py); else how far each octave is off."""
+    """Each sound of the stand and the bench is, sample for sample, the one laid (sound_rows.py)."""
     for name in soundstand.SOUNDS:
         x = soundstand.made(name)
         digest, (laid, _octaves) = flac.digest(x), sound_rows.LAID[name]
@@ -26,7 +22,6 @@ def test_every_machine_makes_the_same_sound(r):
 
 
 def test_a_file_holds_a_sound_whole(r):
-    """A FLAC file gives back each sample it was given, says their digest itself, and is less than they were."""
     x = soundstand.made('pull')
     with tempfile.TemporaryDirectory() as top:
         path = os.path.join(top, 'pull.flac')

@@ -3,22 +3,19 @@
     ring = faceted.ring([(30, 80), (60, 50)], 120.0)        # the right side's corners at 120 mm ahead, and the left's in a mirror
     solid = faceted.faced([ring, ...], rounds)              # the solid between the rings, its edges along the hull `rounds` round
     prism = faceted.window(solid_ring_a, ring_b, k, outline, 4.0)     # a window's prism through the facet between two rings
-
-A facet is a plane only where its two edges, one on each ring, are parallel: rings whose corners are where the same directions of side cross are all so. Such a
-solid is cut and joined many times as fast as a smooth loft, and all of it can be laid on a bed.
 """
 import math
 from typing import Any
 
 
 def ring(points, z):
-    """The section of the right side's corners `points` at `z` as corners all round, right over the back to the left and back under."""
+    """The section of the right side's corners `points` at `z` as corners all round."""
     import cadquery as cq
     return [cq.Vector(x, y, z) for x, y in points] + [cq.Vector(-x, y, z) for x, y in reversed(points)]
 
 
 def _softened(corners, rounds):
-    """A ring of `corners` as its edges, each corner `rounds` round, none where that is nought: [(from, to, the arc's middle or None)], a straight one after every corner."""
+    """A ring of `corners` as its edges, each corner `rounds` round, none where that is nought."""
     out, ends, many = [], [], len(corners)
     for k, (at, r) in enumerate(zip(corners, rounds)):
         back, on_ = (corners[k - 1] - at).normalized(), (corners[(k + 1) % many] - at).normalized()
@@ -31,8 +28,7 @@ def _softened(corners, rounds):
 
 
 def faced(rings, rounds=None):
-    """The solid between `rings` of corners, each as many: a flat face between every two edges, and one at either end; its edges along the hull `rounds` round, a corner's
-    each, none where that is not told."""
+    """The solid between `rings` of corners, each as many."""
     import cadquery as cq
     made = [_softened(corners, rounds or (0.0,) * len(corners)) for corners in rings]
 
@@ -50,8 +46,7 @@ def faced(rings, rounds=None):
 
 
 def on_facet(aft, ahead, k, outline):
-    """(the points of `outline` [(share of the way from the ring `aft` to the one `ahead`, share from the facet's corner `k` to the next)] on that facet, the way out
-    of it, a unit)."""
+    """(the points of `outline`, shares between two rings, on the facet from corner `k`, its way out)."""
     points = []
     for along, across in outline:
         near, far = aft[k] + (ahead[k] - aft[k]) * along, aft[k + 1] + (ahead[k + 1] - aft[k + 1]) * along
@@ -61,7 +56,7 @@ def on_facet(aft, ahead, k, outline):
 
 
 def window(points, out, more, high, deep):
-    """The prism of an outline's `points` on a facet, `more` mm outside it, from `high` over the facet, `out` of it, to `deep` under it."""
+    """The prism of an outline's `points` on a facet, `more` mm outside it."""
     import cadquery as cq
     middle = points[0]
     for point in points[1:]:

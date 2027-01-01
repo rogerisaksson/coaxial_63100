@@ -1,10 +1,6 @@
 """A helicopter struck: its drives stuck on for a moment, its blades whipping about, its frame thrown.
 
     wreck.whipped(rotors, sky, flight, dt)       # the wreck `dt` s older (`quad.flying.wrecked`'s `falls`), where its craft's `Sky.whips`
-
-A head holds kilojoules: broken, its blades hit the ground, the boom and what lies about once a turn or so and at no beat, till that is spent. The
-controller takes a moment to know, its loop asking the speed it had: the head goes on whipping on all the board has. A film of one that struck on a full throttle has
-12 to 58 knocks a second, 5 to 90 ms apart, for as long as its motor turned it.
 """
 import functools
 import math
@@ -14,13 +10,11 @@ from terminal.views.quad import drives, flight as qflight
 
 #: How long the drives are on after a strike, s; how often a head's blades hit something, times a turn; how much of a blow is up, a share of it along the ground.
 STUCK_S, HITS_A_TURN, UPWARD = 1.2, 0.6, 0.6
-#: What the frame is thrown by as the first blade goes, N s: a third of what a blade of 0.18 kg holds whose middle goes at 90 m/s. By the later hits alone a
-#: helicopter stood on its skids through all of it.
+#: What the frame is thrown by as the first blade goes, N s: a third of what a blade of 0.18 kg holds whose middle goes at 90 m/s.
 BREAKS_NS = 5.5
 #: What its broken blades' stumps drag on the ground by, N m at the motor: they stop it, where the hits go by its speed's square and never would.
 DRAGS_NM = 0.5
-#: A blade's tip over the radius it hits at, a share of the disc's; what tells one pass of a wreck from the next, a second, and one wreck from
-#: another, a metre.
+#: A blade's tip over the radius it hits at, a share of the disc's; what tells one pass of a wreck from the next, a second, and one wreck from another, a metre.
 REACH, PASSES, PLACES = 0.8, 1e4, 1e7
 
 
@@ -41,7 +35,7 @@ def over(sky):
 
 
 def whipped(rotors, sky, flight, dt):
-    """The wreck `dt` s older: its rotors on while they are stuck, let go then, both against their blades' hits; its frame thrown by each hit."""
+    """The wreck `dt` s older."""
     old, head = flight['wreck']['for'], rotors[0]
     flight['wreck']['whips'] = True
     sky.bladed(False)

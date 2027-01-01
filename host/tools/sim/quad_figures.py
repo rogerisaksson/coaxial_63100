@@ -200,8 +200,8 @@ def _loop(figure):
 
 class Craft(NamedTuple):
 
-    """What a line is kept clear for: how high a craft's middle stands, how high its discs are over that, how far from it its
-    tips reach, m."""
+    """What a line is kept clear for: how high a craft's middle stands, how high its discs are over that, how far from
+    it its tips reach, m."""
 
     stands: float
     discs: float
@@ -214,14 +214,13 @@ def own():
 
 
 def tips(n, launched=0, craft=None):
-    """`leasttime.Line`'s tip a node: the `craft`'s, the quad's unless told, LAUNCH_ROOM_M over the floor over its first `launched`."""
+    """`leasttime.Line`'s tip a node."""
     room = np.where(np.arange(n) < launched, LAUNCH_ROOM_M, FLOOR_ROOM_M)
     return np.stack([*(np.full(n, m) for m in craft or own()), room], 1)
 
 
 def standing(field, over=(), craft=None, room=ROOM_M):
-    """What stands on `field` grown by the `craft`'s reach, the quad's unless told, and `room`: `leasttime.Line`'s rods and boxes;
-    `over` more rods."""
+    """What stands on `field` grown by the `craft`'s reach, the quad's unless told, and `room`."""
     reach = (craft or own()).reach
     r = reach + room
     rods = [(x, z, crown + r, high + r) for x, z, high, crown in field.TREES] + list(over)

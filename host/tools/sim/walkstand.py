@@ -2,9 +2,6 @@
 
     rows = walkstand.states()                  # `coaxial.audio.robot.raw`'s, a state a sixtieth of a second
     x = walkstand.walked()                     # ... as its page has them played: a row a sample, the left ear and the right
-
-No simulator is asked: a joint swings by a sine, a foot comes down in LANDS_S and is borne for SHARE of a stride, a seat takes the robot's weight
-in SITS_S. What is heard is the plan's alone, so the sound has one digest (`soundstand`).
 """
 import math
 
@@ -15,14 +12,13 @@ from tools.cores import sound
 
 #: When it walks and when it sits, s, and when the plan is over; a stride, s, how much of one a foot is borne, a share.
 WALKS_S, SAT_S, ENDS_S, STRIDE_S, SHARE = (1.0, 4.0), (4.3, 4.8), 6.0, 1.0, 0.6
-#: How long a foot takes to bear its share, s, the blow it comes down with, N, and how long that lasts, s; the robot's weight, N, and its
-#: seat's of it, a share; how long the walk takes to come in and to go out, s.
+#: How long a foot takes to bear its share, s, its blow, N, and how long that lasts, s; the robot's weight, N, and its seat's share; the walk's way in and out, s.
 LANDS_S, BLOW_N, BLOW_S, WEIGHT_N, SEATED, EASES_S = 0.08, 260.0, 0.012, 320.0, 0.65, 0.3
 #: How far each joint swings either way, deg, at once or twice a stride, how far into one it begins, a share; what it carries, N m.
 SWINGS = {'left_hip': (24.0, 1, 0.0, 30.0), 'right_hip': (24.0, 1, 0.5, 30.0), 'left_knee': (28.0, 1, 0.2, 25.0), 'right_knee': (28.0, 1, 0.7, 25.0),
           'left_ankle': (12.0, 1, 0.4, 35.0), 'right_ankle': (12.0, 1, 0.9, 35.0), 'left_shoulder': (14.0, 1, 0.5, 4.0), 'right_shoulder': (14.0, 1, 0.0, 4.0),
           'waist': (3.0, 1, 0.1, 6.0), 'spine': (1.5, 2, 0.3, 20.0)}
-#: The hips and the knees sat, deg; where the pelvis stands and sits in the lodge, m: midway between two joists, clear of the bed.
+#: The hips and the knees sat, deg; where the pelvis stands and sits in the lodge, m.
 SAT, STANDS_M, SITS_M = {'left_hip': -80.0, 'right_hip': -80.0, 'left_knee': 85.0, 'right_knee': 85.0}, (0.0, 0.88, 0.45), 0.62
 #: The ear: as far off and as high as its page's, its right hand's way.
 EYE = (-2.3, 1.5, 2.7, 0.7071, 0.0, 0.7071)
@@ -37,7 +33,7 @@ def _eased(x):
 
 
 def _borne(t, into):
-    """What a foot `into` a stride at the walk's start bears at `t`, N: half the weight stood, all of it as it walks on it, and its blow."""
+    """What a foot `into` a stride at the walk's start bears at `t`, N."""
     begins, ends = WALKS_S
     if not begins <= t < ends:
         return 0.5 * WEIGHT_N * (1.0 - SEATED * _eased((t - SAT_S[0]) / (SAT_S[1] - SAT_S[0])))

@@ -6,11 +6,6 @@
     card.late_s()                          # how long till what is put now is heard, s
     card.put(floats, frames)               # stereo floats within one, left and right a frame, RATE a second
     card.close()
-
-Windows' WASAPI, Linux' ALSA (PulseAudio and PipeWire answer as its default), macOS' AudioToolbox: each through ctypes, no
-package to install. The system mixes, resamples to the card's own rate and sets the volume, as for any program; the thread that
-opens a card feeds it, and goes before the host's other loads where the system lets it. A card gone while it plays raises
-OSError from `kept` or `put`: closed, `opened` finds the one in its place.
 """
 import importlib
 import os

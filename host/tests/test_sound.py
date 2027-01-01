@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""The crafts' sound held to measurements and closed forms; no card asked for, nothing played.
-
-`tools.cores.sound`'s engine on `tools/sim/soundbench.py`'s rigs: a motor alone on a silent brake, its propeller at still
-speeds and thrown, a rotor over an arm, a wing and rods in a wind; NASA's small rotors (NTRS 20160009054, 20180001470) and
-Gutin's propeller; the doppler, the floor, the ways' joints. The noise's colour and a wing's beat: sound_noise_kit. The same to
-the bit on every machine: sound_stand_kit. The page's side - what is played when, and a host with no card -: sound_played_kit. What it all
-was held against: docs/findings/sound.md."""
+"""The crafts' sound held to measurements and closed forms; no card asked for, nothing played."""
 import math
 import os
 import re
@@ -39,9 +33,9 @@ from tools.sim import soundbench as bench
 OUT = fields.around('heli700')
 #: Where among a hub's places how far its blades are stalled is told (sound_places.h's SD_H_STALL).
 STALL = 10
-#: Where in a state the grains in its blades are told, how hard they are after it (SD_B_GRAINS); from when the crafts told here have struck, s.
+#: Where in a state the grains in its blades are told, how hard they are after it (SD_B_GRAINS).
 GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
-#: The most of what they rub on the ground with, W, how fast that slides, m/s, how hard they bear on it, N, and how fast a part of them fell there, m/s.
+#: The most they rub on the ground with, W, slide at, m/s, bear on it, N, and fall there at, m/s.
 RUBS = (25.0, 7.0, 12.0, 0.4)
 #: How high what rubs there sounds, in turn: a skid, a wheel, a tail's edge.
 SKINS = tuple(high for _share, high in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
@@ -72,8 +66,7 @@ def _laid(size):
 
 
 def test_the_air_and_the_blades_are_the_tables(r):
-    """What the air takes of a tone is ISO 9613-2's table 2's at 20 C and 70 %; a blade's strips carry what its elements do, and
-    where; sound_places.h's are the binding's."""
+    """What the air takes of a tone is ISO 9613-2's table 2's at 20 C and 70 %."""
     table = {63: 0.1, 125: 0.3, 250: 1.1, 500: 2.8, 1000: 5.0, 2000: 9.0, 4000: 22.9, 8000: 76.6}
     here = {hz: 1000.0 * acoustics.air_db_m(hz, 20.0, 0.7) for hz in table}
     r.check('the air takes what ISO 9613-2 says, dB a km', all(abs(here[hz] - db) < 0.05 + 0.015 * db for hz, db in table.items()),
@@ -98,8 +91,7 @@ def test_the_air_and_the_blades_are_the_tables(r):
 
 
 def test_a_propeller_on_the_bench(r):
-    """The quad's propeller at a still speed is Gutin's, tone by tone; thrown up and let back its blade tone goes with it; in even air its
-    arm adds the tones a drone is known by."""
+    """The quad's propeller at a still speed is Gutin's, tone by tone."""
     w, thrust, torque, at_m = 467.0, 18.0, 0.62, 0.16
     zero = (0.0,) * 3
     one = sound.Hub(2, (0.0,) * 3, bench.AXES, at_m, (at_m, 0.1, 0.1, 0.1), (1.0, *zero), (1.0, *zero), (0.0,) * 4)
@@ -129,8 +121,7 @@ def test_a_propeller_on_the_bench(r):
 
 
 def test_nasas_rotor_free_and_over_a_rod(r):
-    """Blade tones as measured: free within 2 dB from 45 degrees over the plane to 22.5 under it and within 4 at 45, and
-    over a rod, by its gap, within 1.5 dB: nothing in the engine is fitted to these."""
+    """Blade tones as measured."""
     free, over = bench.nasas_tones()
     r.check("the free rotor's blade tone is NASA's", all(abs(free[d] - m) < (4.0 if d == -45.0 else 2.0) for d, m in bench.BLADE_TONE.items()),
             ' '.join('%+.0f: %.1f/%.1f' % (d, free[d], m) for d, m in bench.BLADE_TONE.items()))
@@ -140,8 +131,7 @@ def test_nasas_rotor_free_and_over_a_rod(r):
 
 
 def test_a_pitch_pulled_up_snaps(r):
-    """The helicopter hung still, its collective pulled up and down in 40 ms: its roar comes up as a filmed 3D helicopter's does, and
-    is chopped at its blades' rate; as it stands less, and as it flies on its comb falls as that one's."""
+    """The helicopter hung still, its collective pulled up and down in 40 ms."""
     hung = [bench.pitched(seed=seed)[:3] for seed in bench.SEEDS]
     rise, chopped = np.mean([bench.snapped(snap, hz) for _calm, snap, hz in hung], 0)
     r.check('its roar comes up in 60 ms, and is chopped', bench.ROAR_RISE_DB[0] <= rise <= bench.ROAR_RISE_DB[1] + 3.0
@@ -154,8 +144,7 @@ def test_a_pitch_pulled_up_snaps(r):
 
 
 def test_a_wash_comes_late(r):
-    """A rotor's wash after its pitch is pulled: none of it at once, its thrust's own in the end; walked in a thousand steps or in one
-    the same, from none, from more and from the other way."""
+    """A rotor's wash after its pitch is pulled: none of it at once, its thrust's own in the end."""
     held, off = acoustics.wash_m_s(300.0, math.pi * 0.625 ** 2, loads.RHO), []
     for was, holds in ((0.0, held), (2.0 * held, held), (-held, held), (held, -0.5 * held), (held, 0.0)):
         for seconds in (0.004, 0.02, 0.1):
@@ -171,8 +160,7 @@ def test_a_wash_comes_late(r):
 
 
 def _passed(vel, ear, ear_vel=(0.0,) * 3, at=(0.0, 60.0, 0.0), since=0.8, seconds=1.0):
-    """A bare tone of 1 040.6 Hz carried from `at` at `vel`, heard by an `ear` that goes at `ear_vel`: the straight way's pressure
-    from `since` its start on, as its first sound has come."""
+    """A bare tone of 1 040.6 Hz carried from `at` at `vel`, heard by an `ear` that goes at `ear_vel`."""
     _of, hub = bench.motor()
     engine = voiced.engine([hub._replace(orders=(14,))])
     assert engine is not None
@@ -190,9 +178,7 @@ def _passed(vel, ear, ear_vel=(0.0,) * 3, at=(0.0, 60.0, 0.0), since=0.8, second
 
 
 def test_the_doppler_and_the_floor(r):
-    """A tone carried toward the ear, away from it, met by an ear on its way and kept company, each to a part in a million, and pure:
-    nothing 400 Hz off it, as often as the engine's stretches come; the floor's echo's first dip where the two ways differ by
-    half a wave."""
+    """A tone carried toward the ear, away from it, met by an ear on its way and kept company."""
     f0, c, v = 14.0 * 467.0 / math.tau, loads.C, 20.0
     cases = (((v, 0.0, 0.0), (200.0, 60.0, 0.0), (0.0,) * 3, 1.0 / (1.0 - v / c)), ((-v, 0.0, 0.0), (200.0, 60.0, 0.0), (0.0,) * 3, 1.0 / (1.0 + v / c)),
              ((0.0,) * 3, (200.0, 60.0, 0.0), (-v, 0.0, 0.0), 1.0 + v / c), ((v, 0.0, 0.0), (-6.0, 60.0, 0.0), (v, 0.0, 0.0), 1.0))
@@ -235,15 +221,14 @@ def _loud(hz):
 
 
 def test_an_ear_weighs_what_it_hears(r):
-    """A tone counts by the A curve, 200 Hz 10.9 dB under 1 kHz and 100 Hz 19.1; and what no ear hears, a wing's beat, is not
-    put out."""
+    """A tone counts by the A curve, 200 Hz 10.9 dB under 1 kHz and 100 Hz 19.1."""
     k, low, lower = _loud(1000.0), _loud(200.0), _loud(100.0)
     r.check('an ear weighs a tone by the A curve', abs(low - k + 10.9) < 1.5 and abs(lower - k + 19.1) < 1.5, '%.1f %.1f' % (low - k, lower - k))
     r.check('... and a beat of 16 Hz is not heard', _loud(16.0) < 5.0, '%.1f dB(A)' % _loud(16.0))
 
 
 def _flown(kind, voice, t, fast=9.0, up=5.0):
-    """The state at `t` of a craft flown round the ear at `fast` m/s, `up` m over the ground, its drives and its controls swung."""
+    """The state at `t` of a craft flown round the ear at `fast` m/s, `up` m over the ground."""
     base = {'quad': 420.0, 'heliquad': 700.0, 'helicopter': 700.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
     a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
     c, s = math.cos(turn), math.sin(turn)
@@ -255,8 +240,7 @@ def _flown(kind, voice, t, fast=9.0, up=5.0):
 
 
 def _by_lift(row):
-    """A state's `row`, each hub's stall told as the lift past its beginning that it comes of, on one: the share goes by that one's square there, so a blade just stalled has a
-    lift's last digits for its first, on whatever craft a state happens to meet it."""
+    """A state's `row`, each hub's stall told as the lift past its beginning that it comes of, on one."""
     out = np.array(row)
     shares = out[sound.MOVES + STALL:sound.MOVES + sound.HUBS * sound.OF_HUB:sound.OF_HUB]
     shares[:] = 1.5 - np.sin(np.arcsin(1.0 - 2.0 * shares) / 3.0)              # `acoustics.left` turned round
@@ -264,9 +248,7 @@ def _by_lift(row):
 
 
 def test_a_crafts_state_is_told_as_it_loads(r):
-    """What a state sounds like is the same by the C's laws and by their twin here, state after state; and standing in still air the
-    helicopter's rotors take the power their thrust does, by a figure of merit a rotor can have: a tail told its most torque at any
-    pitch hums over its whole craft."""
+    """What a state sounds like is the same by the C's laws and by their twin here, state after state."""
     least = np.full(sound.STATE, 1e-6)
     least[GRAINS:GRAINS + 2] = 1.0, 1e-3                         # a grain a second, as its wash begins to throw them
     least[sound.MOVES + STALL:sound.MOVES + sound.HUBS * sound.OF_HUB:sound.OF_HUB] = 1e-3         # ... and a thousandth of a stall
@@ -285,9 +267,7 @@ def test_a_crafts_state_is_told_as_it_loads(r):
 
 
 def test_every_craft_is_heard_without_a_crack(r):
-    """Each craft flown round the ear, its drives and its controls swung: finite, within one, as loud as a few kilos in the air
-    are ten metres off, dB(A) - the 700 class helicopter's tips go at 183 m/s, and noise by their speed's sixth power -, and no joint of
-    its blocks or its states sharper than what lies between them."""
+    """Each craft flown round the ear, its drives and its controls swung."""
     for kind in voiced.KINDS:
         voice = voiced.voice(kind)
         engine = voiced.engine(voice.hubs)

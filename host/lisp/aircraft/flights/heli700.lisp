@@ -134,7 +134,7 @@
 (defstunt snap_in
   (base flip_in) (flip SNAP_BACK))
 
-; Inverted over the floor: asked 0.4 of its radius, its disc came to 0.04 m of it in the flip, over nine flights.
+; Inverted over the floor.
 (defstunt inverted
   (base high) (nose -1.0) (height 0.47R))
 
@@ -142,8 +142,8 @@
   (base inverted) (turn PIRO_TURN_DEG_S) (height 1.6R) (pace 4.0m_s))
 
 ; The deck-line: flipped inverted high, an inverted hurricane round the funnel's circle a metre up, smacked to a stand
-; inverted - a free stop, braked at 4.5 g, the frame stood up into it -, side-on tic-tocs, a half piro-flip scooped
-; upright and a piro tic-toc low (chaos). The disc's room caps the tilt lower: at 0.5 m a smack took 2.5 s.
+; inverted, side-on tic-tocs, a half piro-flip scooped upright and a piro tic-toc low (chaos). The disc's room caps the
+; tilt lower.
 (defstunt hurricane
   (base inverted) (height 1.85R) (lean 45.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
 

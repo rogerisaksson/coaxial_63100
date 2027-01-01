@@ -397,8 +397,7 @@ def stepped(s):
 
 
 def told(s) -> dict:
-    """The robot's state as the page hears it (`sprung.state`), the robot's epoch, its wear, what its skin bore in each pass since
-    the last (`felt.Kept.said`) and the robot's docks foreseen (`peek.told`) beside it, as its last window left it."""
+    """The robot's state as the page hears it (`sprung.state`), the robot's epoch."""
     return dict(sprung.state(s['g'], s['torque'], s['power'], s['watts'], s['ratio'], s['fallen_at'],
                              s['says'], refused=s['refused'], headroom=s['headroom']), epoch=s['epoch'], wear=s['wear_told'],
                 shutdown=s['shutdown'], docks=peek.told(s), felt=s['felt'].said(s['g']['t']))

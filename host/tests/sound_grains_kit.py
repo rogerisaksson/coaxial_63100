@@ -10,8 +10,7 @@ GRAINS = 6
 
 
 def test_grains_knock_in_low_blades(r):
-    """A rotor that stands low over bare ground has its wash's grains in its blades: as many knocks a second as are told, few of them loud; more the
-    lower it is, hardly any on grass, none high up or in a slow wash."""
+    """A rotor that stands low over bare ground has its wash's grains in its blades."""
     many, large = 300.0, 1.0
     x = _heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, many, large))[:, 0]
     # a knock's crest at a metre is by its size's fourth power: those over a tenth are the largest 44 in a hundred

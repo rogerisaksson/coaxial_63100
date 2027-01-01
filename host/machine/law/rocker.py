@@ -24,9 +24,7 @@ from machine.stack.wbc import CONTACT_K
 
 
 def rocks(rock, rate, acc, tread=0.0):
-    """Each sole's pitch as the robot's rock has it, rad, its rate and its acceleration: its heel up
-    behind the robot, its toes up ahead (`rock` the robot's rock's reference, `rate`, `acc` its own); as softly as it
-    is told to `tread`, a share, its toes down ahead instead, that meet the floor first."""
+    """Each sole's pitch as the robot's rock has it, rad, its rate and its acceleration."""
     side = np.sign(LIMBS * rock)
     heel = ROCK_RAD * (1.0 + HEEL_UP * side - tread * TREAD_TOES * np.maximum(-side, 0.0))
     return heel * LIMBS * rock, heel * LIMBS * rate, heel * LIMBS * acc

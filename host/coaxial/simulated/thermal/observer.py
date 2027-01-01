@@ -174,8 +174,7 @@ class SimulatedThermal(ThermalControl):
                     return
 
     def _wound(self):
-        """The losses laid with the winding the record has now, as `board_thermal_losses_from_cal` does: left at the bench motor's 50 mohm a
-        motor of 6 was heated eight times over, and its board held it back at 34 A of 90 in the air."""
+        """The losses laid with the winding the record has now, as `board_thermal_losses_from_cal` does."""
         ohm = self.wound_of()
         if ohm is not None and ohm != self._wound_ohm:
             self._wound_ohm = ohm
@@ -188,8 +187,7 @@ class SimulatedThermal(ThermalControl):
             self.wep_to(self._lib.world_stand_wep_left(self._slot) > 0)
 
     def _warmed(self):
-        """What the drive's own junction observer stands on, told the drive as a board's poll does: never told, it stood on a
-        laminate at 25 C with no heatsink, whatever the board was."""
+        """What the drive's own junction observer stands on, told the drive as a board's poll does."""
         if self.warm_to is not None:
             ntc_c, leg_k_per_w = self._warm_buf
             self._lib.world_stand_drive(self._slot, ntc_c, leg_k_per_w)

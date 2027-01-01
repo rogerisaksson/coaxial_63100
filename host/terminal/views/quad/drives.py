@@ -60,8 +60,7 @@ def freed(rotor):
 
 
 def _laid(rotor, volts, loaded=True, rubs=0.0):
-    """The rotor's model laid for a pass: its propeller's drag where it is `loaded`, what `rubs` in its bearings and its gear, N m, the pack's bus at
-    `volts`."""
+    """The rotor's model laid for a pass."""
     rm, w = rotor.get('rotor', pull.ROTOR), rotor['w']
     rotor['rig'].board.drive.model.configure(b=rm.b, vdc=volts, load=rm.drag * w * abs(w) * loaded + rubs)
 
@@ -85,8 +84,7 @@ def stated(rotor):
 
 
 def turned(rotor, dt):
-    """A rotor `dt` s on by the flight's clock - not the wall's: the pass's seconds, however late -: its speed as it turns
-    and as its board estimates it, one read of its model, its shaft from where it was armed, and what its board says (`stated`)."""
+    """A rotor `dt` s on by the flight's clock - not the wall's."""
     drive = rotor['rig'].board.drive
     drive.paced(dt)
     motor = drive.model.read()
@@ -96,8 +94,7 @@ def turned(rotor, dt):
 
 
 def stuck(rotor, volts, dt, rubs=0.0):
-    """A pass of a rotor whose craft has struck and whose board does not know yet: its loop at the speed it was asked, against what its blades hit, `rubs` N m. One
-    not driven falls."""
+    """One not driven falls."""
     if rotor['run'] != DRIVEN or rotor['fault'] is not None:
         fallen(rotor, volts, dt, rubs)
         return
@@ -106,8 +103,7 @@ def stuck(rotor, volts, dt, rubs=0.0):
 
 
 def fallen(rotor, volts, dt, rubs=0.0):
-    """A rotor let go of a pass: run down on its propeller's drag, on `rubs` N m that its blades hit, and to a stand on what rubs always: on the drag alone, that
-    goes by its speed's square, a helicopter's head crept on for more than a minute."""
+    """A rotor let go of a pass."""
     freed(rotor)
     rm = rotor.get('rotor', pull.ROTOR)
     stops = rm.j * rotor['w'] / dt                          # what rubs brings it to a stand, and never round the other way
@@ -155,9 +151,7 @@ def _driven(rotor, idle):
 
 
 def spooled(rotor, volts, dt, idle):
-    """A rotor on its way to `idle`, rad/s, a pass: started as a stepper is - its vector turned up to the idle, a quad's at the
-    most, then the law's estimate on its back-EMF - and driven once its loop has it, that takes it the rest of the way; one
-    that turns too fast to be caught on the flight's clamp run down first; a driven one kept there."""
+    """A rotor on its way to `idle`, rad/s, a pass."""
     drive = rotor['rig'].board.drive
     amps = pull.caught(rotor['w'], rotor.get('rotor', pull.ROTOR), START_A, drive.params()['drv_w_hi'])
     if rotor['run'] == DRIVEN or (rotor['run'] == FREE and amps > pull.I_MAX):

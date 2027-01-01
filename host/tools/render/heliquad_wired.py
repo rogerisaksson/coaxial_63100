@@ -1,15 +1,6 @@
 """The heliquad's wiring in the robot's hose, as a CAD program builds it, mm, in the craft's axes.
 
     pieces = heliquad_wired.laid()        # {name: (its ink's name, CadQuery solid)}: hoses, crosses, clips, leads, aerials
-
-As on the robot (`tees`): one trunk from drive to drive, the power pair, the RS485 pair and its shield's lead in one corrugated
-hose. The heliquad's runs straight from its nose to its tail in the keel, under all else, right by each board's supply. At each board
-plus and minus leave it each through a pipe of its own, short of its own lug: two short leads that never cross, a red boot and a
-black one over their lugs; the bus's lines through a third, to their plugs. The pack's leads come down into it ahead of the pack,
-through a connector and round wide bends, the converter's lines behind the pack. The converter has a transceiver a pair of drives:
-each line goes in at the nearer board's one plug and out at its other, and on to the farther board's, whose own resistor, switched
-on, ends it - a line with no stub, a twisted pair all the way. Two thinner hoses on the box's left side take the servos' leads to the
-booms. A hose is held by clips on the hull's wall, no stretch of it free longer than `tees.unheld` tells.
 """
 import functools
 import math
@@ -19,32 +10,24 @@ from tools.render import board_parts, board_solid, heliquad_barrel as barrel, he
 from tools.render.cabled import ARM, COLLAR, cable, clip, cross, hose, outlet, sleeve, twisted
 from tools.render.craft_boxes import box
 
-#: The servos' hose, one ahead and one aft: its side and height, under the lid's hinge, its radius - the robot's ankle's -, from where to where off the hull's middle: the
-#: leads come down into it through the lid's bay and go on from it by the inner board's rim and through its bulkhead's holes (`heliquad_knot.LIGHT`); where its clips
-#: stand, between the holes in the side.
+#: The servos' hose, one ahead and one aft: its side and height, its radius, from where to where off the hull's middle, mm.
 SIDE, SIDE_R, SIDED, CLIPPED = (-45.0, 30.6), 3.0, (56.0, 114.0), ((66.5, hatch.LIP), (108.0, barrel.HUMP[0] - barrel.WALLED))
 #: Where along the hull the converter's lines come down into the trunk.
 TOLD_Z = -90.0
-#: Where a board's pipes leave the trunk, off their boom's middle: plus's, minus's and the bus's lines'; the pipes' radii; how far a supply
-#: lug's barrel stands from its screw, plus's and minus's: so far that its boot is clear of the board's rim.
+#: Where a board's pipes leave the trunk, off their boom's middle; the pipes' radii; how far a supply lug's barrel stands from its screw, plus's and minus's.
 LEFT_AT, PIPES, OUTS = tuple(form.BOARD_Z - back for back in (18.5, 27.5, 37.7)), (3.6, 3.6, 4.2), (13.9, 14.7)
 #: Which way a supply's lugs lie from their screws in the board's own frame, for a drive ahead of its boom and for one behind: turned off the trunk, for the lines to pass.
 SUPPLIED = {1.0: (1.0, 0.0), -1.0: (math.cos(math.radians(10.0)), -math.sin(math.radians(10.0)))}
-#: A line's way from its plug past the board's rim to the trunk, over the power's two leads: (across, up, behind its board's face or over it), a row a plug, for a drive ahead of its boom,
-#: whose plugs are on the trunk's far side, and for one behind.
+#: A line's way from its plug past the board's rim to the trunk, over the power's two leads.
 LINED = {1.0: (((-27.6, -38.5, 7.0), (-29.4, -43.0, -1.5), (-25.0, -40.5, -16.5), (-10.0, -36.5, -30.5), (3.0, -37.2, -36.5)),
                ((-30.4, -34.6, 6.5), (-32.8, -39.4, -2.5), (-27.6, -36.8, -18.5), (-10.6, -33.0, -31.5), (2.6, -33.8, -36.5))),
          -1.0: (((21.6, -32.8, 8.9), (17.6, -36.4, 7.5), (16.0, -41.4, 1.5), (15.4, -40.4, -8.5), (11.4, -37.0, -20.5), (8.4, -37.2, -32.5)),
                 ((21.4, -28.4, 12.5), (17.6, -33.6, 13.1), (15.9, -41.0, 9.0), (15.2, -44.8, 1.5), (15.0, -43.8, -7.5), (11.0, -33.8, -18.5), (7.6, -33.8, -32.5)))}
-#: The phases' boots, U, V and W, and how far their lugs' barrels stand from their screws. The letters are the norm's
-#: (IEC 60034-8); its colours for a line's three conductors are brown, black and grey (IEC 60445), but black is the pack's
-#: minus here, so they have the ones small brushless motors come with. The bus's pair is yellow and brown, as the Modbus serial
-#: line guide has it.
+#: The phases' boots, U, V and W (IEC 60034-8), and how far their lugs' barrels stand from their screws, mm.
 PHASED, PAIRED = (('yellow', 15.1), ('green', 11.5), ('blue', 15.1)), ('yellow', 'brown')
 #: The cables' radii: a power core's, the bus's pair's each wire, a servo's lead, a phase's, an aerial.
 CORE_R, PAIR_R, LEAD_R, PHASE_R, AERIAL_R = 2.0, 0.75, 1.3, 1.6, 0.7
-#: How far behind its arm's line, seen from the craft's middle, a servo's lead comes up into its case's foot; the height between the tube and the servos' cases that a lead goes under them
-#: at, and how much higher that foot is.
+#: How far behind its arm's line a servo's lead comes up into its case's foot; how high it goes under the cases, and how much higher that foot is, mm.
 SERVO_BACK, UNDER, CASED = 14.0, 33.2, 7.75
 
 
@@ -61,7 +44,7 @@ def spot(end, ahead, point):
 
 
 def _walled(x, y, z):
-    """(the way from (`x`, `y`) square to the belly's facet beside it at `z`, a unit (x, y), how far it is to the wall there): what a clip on the trunk stands on."""
+    """(the way from (`x`, `y`) square to the belly's facet beside it at `z`, how far it is to the wall)."""
     (x0, y0), (x1, y1) = form.corners(z, hull.WALL)[-2:]
     long = math.hypot(x0 - x1, y0 - y1)
     way = (y0 - y1) / long, -(x0 - x1) / long
@@ -69,13 +52,13 @@ def _walled(x, y, z):
 
 
 def _held(low, high):
-    """Where the clips stand on a hose from `low` to `high`: the fewest that leave no stretch free longer than `tees.unheld`."""
+    """Where the clips stand on a hose from `low` to `high`."""
     many = max(0, math.ceil((high - low) / (board_solid.MM * tees.unheld()) - 1e-9) - 1)
     return [low + (high - low) * (k + 1) / (many + 1) for k in range(many)]
 
 
 def _piped():
-    """([the trunk's pipes], [the stretch of it each takes, sorted]): one with three ways out a board, a cross where it is fed and one where it is told."""
+    """([the trunk's pipes], [the stretch of it each takes, sorted]): one with three ways out a board."""
     (x, y), r, made, stands, row = plates.TRUNK, plates.TRUNK_R, [], [], stations()
     for k, (end, ahead, _z) in enumerate(row):
         at = [form.drive_z(end, ahead, off) for off in LEFT_AT]
@@ -88,13 +71,15 @@ def _piped():
 
 
 def _clipped(spans):
-    """The clips of the hoses `spans` [(from, to, radius)]: the trunk's square to the belly's facets, the servos' to the box's left side. known(shape: which way that is)."""
+    """The clips of the hoses `spans` [(from, to, radius)].
+    known(shape: which way that is)"""
     trunk = [clip(x, y, z, r, way, stand) for (x, y, low), (_x, _y, high), r in spans if r == plates.TRUNK_R for z in _held(low, high) for way, stand in [_walled(x, y, z)]]
     return trunk + [clip(x, y, math.copysign(at, z), r, (-1.0, 0.0), wall + x) for (x, y, z), _b, r in spans if r != plates.TRUNK_R for at, wall in CLIPPED]
 
 
 def _trunks():
-    """{name: (ink, solid)} of the trunk and the servos' hose, their pipes and their clips. known(shape: a sleeve's half, mm)"""
+    """{name: (ink, solid)} of the trunk and the servos' hose, their pipes and their clips.
+    known(shape: a sleeve's half, mm)"""
     import cadquery as cq
     (x, y), r, out, (made, stands) = plates.TRUNK, plates.TRUNK_R, {}, _piped()
     spans = [((x, y, a), (x, y, b), r) for (_low, a), (b, _high) in zip(stands[:-1], stands[1:])]
@@ -110,9 +95,8 @@ def _trunks():
 
 
 def _board_leads():
-    """{name: (ink, solid)} at each board: its power pair, each out of its own pipe into its lug, a screw on that and a boot over both, its
-    line in to its one plug and, from the nearer board of a pair, on from its other, its motor's three phases along its can, a lug, a
-    screw and a boot each. known(shape: the ways the leads are bent)."""
+    """{name: (ink, solid)} at each board.
+    known(shape: the ways the leads are bent)"""
     import cadquery as cq
     many: dict = {}
     (tx, ty), face, screwed = plates.TRUNK, form.BOARD_Z, board_solid.SCREWED + board_solid.TUBE - board_solid.BARE
@@ -150,8 +134,8 @@ def _board_leads():
 
 
 def _to_servo(hand, end, ahead):
-    """The way of a servo's lead out of the hose to its case: past the inner board's rim, over the motor, through the plate, under the case and over the arm's tube, and up into its
-    foot. known(shape: the ways the lead is bent)."""
+    """The way of a servo's lead out of the hose to its case.
+    known(shape: the ways the lead is bent)"""
     (side, low), (_near, far), (hole, up, _r), z = SIDE, SIDED, barrel.LIGHT, end * form.HUB_Z
     up, back = up + form.BOOM_Y, ahead * form.PINION_Z + end * SERVO_BACK
 
@@ -167,9 +151,8 @@ def _to_servo(hand, end, ahead):
 
 
 def _tray_leads():
-    """{name: (ink, solid)}: the pack's pair ahead into its connector and round wide bends down into the trunk's cross, the converter's two
-    lines down behind the pack into theirs, the throttle's lead out of the receiver, the servos' into their hose and out of it at each
-    boom, the receiver's aerials square to each other. known(shape: the ways the leads are bent)."""
+    """{name: (ink, solid)}: the pack's, converter's, throttle's and servos' leads, the aerials.
+    known(shape: the ways the leads are bent)"""
     (x, y), r, top, ahead, foot = plates.TRUNK, plates.TRUNK_R, hatch.TOP + 0.6, 0.5 * form.PACK[2], form.PACK_Y - 12.0
     stem = y + r + 12.0
     out = {'connector': ('amber', box((x, foot - 4.0, ahead + 18.0), (15.0, 8.0, 16.0), 1.5))}

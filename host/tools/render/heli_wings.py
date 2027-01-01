@@ -2,9 +2,6 @@
 
     PARTS                    # {a part's name: (what makes its solid, its ink, its material)}
     slotted(solid)           # the hood cut for them and for their shoes' screws
-
-They go off with the hood. A wing is a sheet, printed lying, its edges bevelled, drooping a little; its root goes in through the hood's side into a shoe's slot, two
-screws down through both. The shoe is held to the hood by two more, from outside.
 """
 import math
 
@@ -12,8 +9,7 @@ from tools.render import cad_shapes as hs, fasteners
 
 #: A wing: its outline on its own plane [(z, out from the hood's middle)], mm; its thickness, its edges' bevel; the height its root's middle is at there, how far it droops, deg.
 OUTLINE, THICK, BEVEL, UP, DROOP = ((8.0, 48.0), (8.0, 66.0), (-70.0, 112.0), (-112.0, 122.0), (-118.0, 114.0), (-46.0, 70.0), (-46.0, 48.0)), 4.0, 1.4, 131.0, 9.0
-#: A wing's shoe: from and to along, out to the hood's side and in from there, how high over and under the wing; its screws: into the wing, along and out; into the hood, along and up
-#: off the wing.
+#: A wing's shoe: from and to along, out to the hood's side and in from there, how high over and under the wing; its screws: into the wing, along and out; into the hood, along and up off the wing.
 ALONG, DEEP, OVER, UNDER, PINNED, HELD = (-44.0, 6.0), (46.5, 59.4), 9.0, 3.2, ((-34.0, -4.0), 53.0), ((-40.0, 2.0), 5.6)
 PLAY = 0.15
 #: How far out of the shoe's face its screws' heads lie, on the hood's skin, mm.
@@ -25,7 +21,7 @@ MARK, LAYER = ((-52.0, 80.0), (-64.0, 87.5), (-88.0, 100.5), (-100.0, 106.5), (-
 
 
 def _leant(solid, side):
-    """What is made on a wing's plane, that lies level through the middle at the height UP, drooped about where it goes through the hood."""
+    """What is made on a wing's plane."""
     at = side * DEEP[1]
     return solid.rotate((at, UP, 0.0), (at, UP, 1.0), -side * DROOP)
 
@@ -44,7 +40,7 @@ def _wing(side):
 
 
 def _shoe(side):
-    """A shoe: a block behind the hood's side, the wing's slot in it, open under so that its screws draw it on the wing."""
+    """A shoe: a block behind the hood's side, the wing's slot in it, open under for its screws."""
     near, far = DEEP
     solid = hs.block((side * near, side * far), (UP - UNDER - 0.5 * THICK, UP + 0.5 * THICK + OVER), ALONG).edges('|Z').chamfer(1.5)
     solid = solid.cut(_leant(hs.block((side * (near - hs.ALL), side * hs.ALL), (UP - 0.5 * THICK - PLAY, UP + 0.5 * THICK + PLAY), (ROOT[0] - PLAY, ROOT[1] + PLAY)), side).intersect(
@@ -87,7 +83,7 @@ def flat(side):
 
 
 def _marked(side):
-    """The orange mark on a wing's underside: its print's first layer alone, so that no filament is changed in the middle of one."""
+    """The orange mark on a wing's underside."""
     line = [(side * out, z) for z, out in MARK]
     return _leant(hs.prism(line, 'y', UP - 0.5 * THICK, UP - 0.5 * THICK + LAYER), side)
 

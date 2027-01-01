@@ -3,11 +3,6 @@
 
     python -X utf8 tools/render/heliquad_solid.py --step heliquad.step     # the whole craft for a CAD program
     told = heliquad_solid.told()                  # [(name, group, ink, corners m, normals, triangles)], kept a build
-
-The printed frame (`heliquad_barrel`, `heliquad_hatch`, `heliquad_knot`) round the drives (`heliquad_parts`) and the boards with their sinks (`board_solid`), the hull's halves, its nose
-and its tail on it (`heliquad_shells`), the bus in the robot's hose (`heliquad_wired`); the four arms with a belt in each, the heads on their ends (`heliquad_housing`,
-`heliquad_head`), at the form's measures. A piece's group says when it is seen: 'skin' the hull's, the arms' and the housings', 'frame' the two barrels that bear all, 'inside' what
-those hide, 'outside' what stands out of them, 'rotor' a rotor's blades and grips in the rotor's own frame.
 """
 import argparse
 import functools
@@ -25,12 +20,10 @@ from machine.aircraft import heliquad_form as form  # noqa: E402
 from machine.errors import MachineError  # noqa: E402
 from tools.render import craft_inks as inks  # noqa: E402
 
-#: The inks (`craft_inks`, both crafts' own theme) and what only this drawing has: the boards' mask, a motor's windings, the pack's wrap, a terminal's tin, a belt's rubber, a
-#: capacitor's ceramic.
+#: The inks (`craft_inks`, both crafts' own theme) and what only this drawing has: the boards' mask, a motor's windings, the pack's wrap, a terminal's tin, a belt's rubber, a capacitor's ceramic.
 CARBON, STEEL, PRINT, BRASS, BLUED, ALUMINIUM = inks.CARBON, inks.STEEL, inks.PRINT, inks.BRASS, inks.BLUED, inks.ALUMINIUM
 MASK, COPPER, WRAP, TINNED, BLACK, CERAMIC = (30, 118, 66), (188, 128, 58), (58, 92, 170), (206, 208, 212), (26, 26, 28), (176, 150, 112)
-#: ... and by name what is on the plates and in the wiring: the boxes, their plugs and labels, a board's mask, a chip; the robot's
-#: hose, its valleys and its black pipe (`tees`); the power's connector and each cable; the hull's skin, its panes, its marks, what is glued on it.
+#: ... and by name what is on the plates and in the wiring: boxes, plugs, a board's mask, a chip; the hoses (`tees`); the power's connector and cables; the hull's skin, panes and marks.
 WIRED = {'carbon': CARBON, 'steel': STEEL, 'case': (30, 32, 38), 'plug': (222, 222, 214), 'label': (236, 120, 30), 'mask': (24, 92, 160),
          'chip': (28, 28, 30), 'hose': (255, 48, 200), 'hose deep': (186, 30, 142), 'pipe': (22, 22, 26), 'amber': (238, 176, 30),
          'red': (206, 34, 30), 'black': (26, 26, 28), 'yellow': (240, 206, 40), 'brass': BRASS, 'skin': inks.HULL, 'printed': PRINT, 'accent': inks.ORANGE, 'pane': inks.GOLD,
@@ -46,8 +39,7 @@ MOST_TRIANGLES = 60_000
 BLADED = {'grip': STEEL, 'blade': CARBON, 'tip': inks.ORANGE, 'link': CARBON, 'bolt': inks.BRIGHT, 'weights': BRASS}
 #: What a process that builds a part of the craft takes, GB.
 WORKER_GB = 2.0
-#: How far round the first blade of each rotor stands, deg: a front one a quarter turn off the one's behind it. Their discs cross along one line only, and there the
-#: two are never at once: eighty degrees of a slip and more are left before a blade meets another.
+#: How far round the first blade of each rotor stands, deg: a front one a quarter turn off the one's behind it. Their discs cross along one line only, and there the two are never at once.
 SET_DEG = {'FL': 45.0, 'FR': 45.0, 'RR': 45.0, 'RL': 45.0}
 
 
@@ -65,14 +57,13 @@ def lean(end):
 
 
 def bladed():
-    """{name: (solid, ink)} of what each of a rotor's blades has, along x in the disc's own frame, the rotor turning counter-clockwise seen
-    from over it: its grip and the weights on it, its blade and that's painted tip, its pitch's link."""
+    """{name: (solid, ink)} of what each of a rotor's blades has, along x in the disc's own frame."""
     from tools.render import heliquad_head as head
     return {name: (solid, BLADED[name]) for name, solid in {'grip': head.grip(), **head.tipped(), 'link': head.link(), 'bolt': head.bolt(), 'weights': head.weights()}.items()}
 
 
 def hubbed(solid, k, j):
-    """`solid`, a piece of a blade along x in its disc's frame, where rotor `k`'s blade `j` has it in the craft, at rest."""
+    """`solid`, a piece of a blade along x in its disc's frame."""
     name, side, end, ahead = form.ROTORS[k]
     way = form.way(side, end)
     turned = _turned(solid if way > 0.0 else solid.mirror('XY'), (0, 1, 0), SET_DEG[name] + way * 360.0 / form.BLADES * j)
@@ -80,8 +71,7 @@ def hubbed(solid, k, j):
 
 
 def _drive(out, name, end, ahead):
-    """The drive of rotor `name` along the hull, put in `out`: its motor on its plate, its pulley in line with its arm, its board on
-    its pillars behind it. The can, the board and the sink go by the names the page paints their heat by (`quadcopter.pose_meshes`)."""
+    """The drive of rotor `name` along the hull, put in `out`."""
     from tools.render import board_solid, heliquad_parts as parts, heliquad_placed as plates
     names = {'pcb': ('board', MASK), 'chips': ('chips', WIRED['chip']), 'capacitors': ('capacitors', CERAMIC), 'coils': ('coils', WIRED['case']),
              'plugs': ('plugs', WIRED['plug']), 'terminals': ('terminals', TINNED), 'sink': ('sink', ALUMINIUM), 'blocks': ('standing', ALUMINIUM),
@@ -96,15 +86,15 @@ def _drive(out, name, end, ahead):
 
 
 def _head(out, k, name, side, end, ahead):
-    """Rotor `k`'s arm and head, put in `out`: the tube, the belt and the pitch's rod in it, the housing and all it holds, the pitch over
-    it, the hub, its first blade as SET_DEG has it. known(shape: the lean's pin's hole, how far a rod's shanks go into its eyes, their fit in it, mm)"""
+    """Rotor `k`'s arm and head, put in `out`.
+    known(shape: the lean's pin's hole, how far a rod's shanks go into its eyes, their fit in it, mm)"""
     import cadquery as cq
     from tools.render import heliquad_belt, heliquad_head as head, heliquad_housing as housing, heliquad_knot as knot, heliquad_parts as parts, heliquad_placed as plates
     from tools.render.sketched import rod
     hand, boom_z, y, (high, aside) = form.way(side, end) > 0.0, form.hub_z(end, ahead), form.BOOM_Y, knot.ROD_AT
 
     def stood(solid, up=0.0):
-        """A piece of the head from its own frame, `up` its shaft, its slack strand the way this rotor's is, leant with the rotor."""
+        """A piece of the head from its own frame, `up` its shaft."""
         handed = solid if hand else solid.mirror('XY')
         there = _turned(_turned(_at(handed, 0.0, up, 0.0), (0, 1, 0), 0.0 if side > 0.0 else 180.0), (1, 0, 0), lean(end))
         return _at(there, side * form.HUB_X, y, boom_z)
@@ -171,7 +161,7 @@ def _framed(*of):
 
 
 def _hung(*of):
-    """The frame's barrels, and what hangs on it - its scoops and shrouds, its skids, its eyes -, the modules `of` that lay them."""
+    """The frame's barrels, and what hangs on it."""
     out = {}
     for made in of:
         out.update(_inked(importlib.import_module('tools.render.heliquad_' + made).laid()))
@@ -200,7 +190,7 @@ TOGETHER = (tuple(range(4)), (4,), (5,), (6,), (7, 8), *((k,) for k in range(9, 
 
 
 def assembled():
-    """{name: (its group, its ink, its solid)} of the whole craft but its rotors' blades, in the craft's axes, mm."""
+    """{name: (its group, its ink, its solid)} of the whole craft but its rotors' blades."""
     out: dict = {}
     for make, *of in PARTS:
         out.update(make(*of))
@@ -212,7 +202,7 @@ LAID_BY = {'_hulled': ('shells',), '_rotor': ('belt', 'head', 'housing', 'knot',
 
 
 def _shaded(name, bodies):
-    """([(corners, normals, triangles)] of a piece's `bodies` as they are drawn, [each as the kernel writes it])."""
+    """([(corners, normals, triangles)] of a piece's `bodies`, [each as the kernel writes it])."""
     import cadquery as cq
     from tools.render import cad
     drawn, held = [cad.shaded(cq.Workplane(obj=body), *FINER.get(name, (FINE, ANGLE))) for body in bodies], []
@@ -227,8 +217,7 @@ def _shaded(name, bodies):
 
 
 def _made(n):
-    """The part `n` of PARTS as arrays: a row a piece, its name, its group, its ink, how many bodies; a row a body, how many corners, triangles and bytes; every corner, normal and
-    triangle; every body as the kernel writes it."""
+    """The part `n` of PARTS as arrays: a row a piece, its name, its group, its ink, how many bodies."""
     import numpy as np
     make, *of = PARTS[n]
     rows, told, held = [], [], []
@@ -257,7 +246,7 @@ KEPT = 'heliquad part %d'
 
 
 def kept(n):
-    """The part `n` of PARTS as `_made` tells it, made once a build and kept in .cache/solids (`roomed.kept`)."""
+    """The part `n` of PARTS as `_made` tells it, kept in .cache/solids (`roomed.kept`)."""
     from tools.render import roomed
     return roomed.kept(KEPT % n, _digest(n), lambda: _made(n), folder=roomed.SOLIDS)
 
@@ -269,7 +258,7 @@ def missing():
 
 
 def built(jobs=None, step=None):
-    """Every part that is not kept made, in processes of their own, the slowest first: the kernel works on one core. `step` is told (the share done, what) as each comes, in any order."""
+    """Every part that is not kept made, in processes of their own, the slowest first."""
     from concurrent.futures import as_completed
     from tools.dev import background
     late = missing()
@@ -290,8 +279,7 @@ def _keeps(parts):
 
 
 def _bodied():
-    """[(a piece's name, its group, its ink, [(corners, normals, triangles, the kernel's bytes) a body])] of every part; where more than one is to be made, side by side
-    (`built`), but for a process that is itself another's."""
+    """[(a piece's name, its group, its ink, [(corners, normals, triangles, the kernel's bytes) a body])]."""
     import multiprocessing
     if multiprocessing.parent_process() is None and len(missing()) > 1:
         built()
@@ -311,7 +299,7 @@ def _bodied():
 
 
 def bodies():
-    """{a piece's name: [its bodies as `crossings.Body`]} of the whole craft but its blades, in its own axes, mm."""
+    """{a piece's name: [its bodies as `crossings.Body`]} of the whole craft but its blades."""
     from tools.render import crossings
 
     def solid(held):
@@ -325,7 +313,7 @@ def bodies():
 
 
 def told():
-    """[(name, group, ink, corners m, normals, triangles)] of the craft, and of one blade's along x in its disc's frame, group 'rotor'."""
+    """[(name, group, ink, corners m, normals, triangles)] of the craft."""
     import numpy as np
     from tools.render import cad, laid_by, roomed
     out = []

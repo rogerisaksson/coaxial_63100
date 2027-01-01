@@ -2,12 +2,6 @@
 
     run = heliquad_belt.path()                      # where the belt goes in its own plane: its tangents, its rollers, its length
     solid = heliquad_belt.belt(1.0, 1.0)            # a rotor's belt, side and end, about its arm's own line
-
-A motor lies along the hull, its pulley right in line with the arm, its axis along z; a rotor stands on the arm's end, its axis up, leant. So
-the belt turns a quarter on its way out through the tube, less the lean, as a helicopter's tail belt does in its boom. At the tube's
-end two rollers lead its strands apart to the large pulley: the one on the strand that pulls stands still, the other is on a
-sprung arm with a stop (`heliquad_head.sprung`), so the belt is never slack and never leaves its teeth when a motor brakes.
-In its own plane the belt lies along x from the motor's axis at 0 to the rotor's at the boom's end, its strands either side.
 """
 import functools
 import math
@@ -15,14 +9,12 @@ from typing import Any
 
 from machine.aircraft import heliquad_form as form
 
-#: How far a belt's back stands over the line it runs on and its teeth's roots under it, a 5 mm GT3's; how many sections its turning strands are
-#: lofted through.
+#: How far a belt's back stands over the line it runs on and its teeth's roots under it, a 5 mm GT3's; how many sections its turning strands are lofted through.
 BACK, UNDER, STATIONS = 1.33, 0.57, 9
 
 
 def _tangent(a, r, b, q, over):
-    """The line that touches the circle (`a`, `r`) on its upper side and (`b`, `q`) on its upper side, or its lower one where not
-    `over`: its two points (x, h)."""
+    """The line that touches the circle (`a`, `r`) on its upper side and (`b`, `q`) on its upper side."""
     dx, dh = b[0] - a[0], b[1] - a[1]
     far, sign = math.hypot(dx, dh), 1.0 if over else -1.0
     turn = math.atan2(dh, dx) + math.asin((r - sign * q) / far)
@@ -32,8 +24,7 @@ def _tangent(a, r, b, q, over):
 
 @functools.cache
 def path() -> dict[str, Any]:
-    """{'out': the upper strand's line from the motor's pulley to under its roller, 'on': on from there to the rotor's pulley,
-    'long': the belt's length}: points (x, h) of the line the belt runs on."""
+    """{'out', 'on': the upper strand's line past its roller, 'long': the belt's length}: points (x, h)."""
     small, large, far = form.pulley(form.TEETH[0]), form.pulley(form.TEETH[1]), form.HUB_X
     (back, high), r = form.ROLLER_AT, form.ROLLER_R + BACK
     roller = (far - back, high)
@@ -46,21 +37,20 @@ def path() -> dict[str, Any]:
 
 
 def _placed(x, h, w, turned):
-    """A point `h` out of the belt's middle line and `w` across its width at `x`, its plane turned `turned` rad about the arm's line
-    from the motor's."""
+    """A point `h` out of the belt's middle line and `w` across its width at `x`."""
     c, s = math.cos(turned), math.sin(turned)
     return x, h * c - w * s, h * s + w * c
 
 
 def belt(side, end):
-    """The belt of the rotor at `side` and `end`: a solid about its arm's own line, x out along it, its pulley at 0. Each strand lofted through its turn, each pulley's wrap and each roller's swept."""
+    """The belt of the rotor at `side` and `end`."""
     import cadquery as cq
     run, half, lean = path(), 0.5 * form.WIDE, math.radians(form.CANT_DEG)
     whole, r = end * (0.5 * math.pi - lean), form.ROLLER_R + BACK                  # the turn from the motor's axis to the rotor's
     far = run['out'][1][0]
 
     def ring(x, h, tilt, sign):
-        """The belt's section at (`x`, `h`), its line `tilt` up from the boom's: a wire, on the strand of that `sign`."""
+        """The belt's section at (`x`, `h`), its line `tilt` up from the boom's."""
         part = min(1.0, max(0.0, x / far))
         n, turned = (-math.sin(tilt), math.cos(tilt)), whole * part
         corners = [_placed(x + a * n[0], sign * (h + a * n[1]), w, turned)

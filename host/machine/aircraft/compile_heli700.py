@@ -4,9 +4,6 @@
     body = compile_heli700.body(he, g, foot_r_m)                        # its rigid body
     gov = compile_heli700.governor(he, heli, inv, fp, lib, amb=c, v_frac=v)
     beat = compile_heli700.beat(he, ar, aero, body, gov)                # its tic-toc, as fast as a share of its cyclic rocks it
-
-`machine.aircraft.compile` lays them beside the other crafts'. A head without hinges, its blades' stiffness and their Lock number its moment on the mast and what it
-resists the frame's turning by (`solver.aero`); its body weighed part by part (`heli_form.weighed_rows`), its hull and its eyes' place off its form (`heli_form.form`).
 """
 import math
 from typing import Any
@@ -31,20 +28,19 @@ def _blade_j(he, main):
 
 
 def flapped(he, main, rho):
-    """How its blades take a cyclic pitch (`solver.aero.flapped`): (the share they flap after, the share they still meet the air at)."""
+    """How its blades take a cyclic pitch (`solver.aero.flapped`)."""
     return solver_aero.flapped(he['flap_per_rev'], _blade_j(he, main), rho=rho, diameter_m=main['diameter_m'], chord_m=main['chord_m'])
 
 
 def _shares(he, main, tail, rho):
-    """(profile, induced, cyclic) shares of the main rotor's torque at full collective, and the tail rotor's profile's at its whole pitch. The cyclic's a turn's mean
-    of what its blades still meet the air at, flapped: taken as the collective's whole, pirouetting flips sank the head from 2 235 rpm to 1 500."""
+    """(profile, induced, cyclic) shares of the main rotor's torque at full collective."""
     prof = polars.profile_share(main, he['collective_deg'], float(he['main_gear']))
     ratio = flapped(he, main, rho)[1] * float(he['cyclic_deg']) / float(he['collective_deg'])
     return prof, round(1.0 - prof, 2), round(0.5 * ratio * ratio, 2), polars.profile_share(tail, he['tail_pitch_deg'])
 
 
 def _head(he, main, rho, shares, slews, shared):
-    """The main rotor's block: its blades' own momentum polar, their inertia, its hingeless head's moment (`solver.aero.hub_moment`)."""
+    """The main rotor's block."""
     (prof, ind, cyc, _tail), (slew, frame), (j0, floor) = shares, slews, shared
     d, gear, blade_j = main['diameter_m'], float(he['main_gear']), _blade_j(he, main)
     coll, cyclic = (math.radians(float(he[key])) for key in ('collective_deg', 'cyclic_deg'))
@@ -77,9 +73,7 @@ def rotors(crafts, mat, lib, rho):
 
 
 def _inertia(he):
-    """The `(pitch, yaw, roll)` inertia of its body as its solids weigh at the spec's mass, what stands aft of its boom's root as much further out as the spec has its tail.
-    The head (HEADED) is a weight on the mast's axis alone: its blades turn on past a body that yaws, and what tilts them is the rotor's own moment. Held to the body
-    they were a fifth of its yaw and two thirds of its roll."""
+    """The `(pitch, yaw, roll)` inertia of its body as its solids weigh at the spec's mass."""
     def middle(rows):
         whole = sum(kg for kg, _x, _y, _z, _own in rows)
         return whole, sum(kg * x for kg, x, _y, _z, _own in rows) / whole, sum(kg * y for kg, _x, y, _z, _own in rows) / whole, sum(kg * z for kg, _x, _y, z, _own in rows) / whole
@@ -102,8 +96,7 @@ def body(he, g, foot_r):
 
 
 def governor(he, heli, inv, fp, lib, *, amb, v_frac):
-    """The governor of its head, the helicopters' `heli` besides: at its tip's Mach number in air of `amb` C; boosted no further than its own pack, on the crafts' `fp`, turns
-    its motor unloaded with SPENT of its charge left, nor than its blades are sold for, the main rotor's and, on their belt, the tail's."""
+    """The governor of its head, the helicopters' `heli` besides."""
     mach, main, mot = float(he['tip_mach']), polars.rotor_spec(he, lib, 'main_rotor'), lib['motors'][he['motor']]
     sound: Any = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
     speed = round(mach * sound / (0.5 * main['diameter_m']) * float(he['main_gear']), 1)
@@ -118,15 +111,14 @@ def governor(he, heli, inv, fp, lib, *, amb, v_frac):
 
 
 def beat(he, ar, aero, body_, gov):
-    """The rate of its tic-toc, Hz, and that's swing, rad: the arena's swing and half its collective over that, as fast as a share of its cyclic rocks it (`solver.tumbles`)."""
+    """The rate of its tic-toc, Hz, and that's swing, rad."""
     swing = math.radians(float(ar['tictoc_deg']) + 0.5 * float(he['collective_deg']))
     own = tumbles.rocked(solved.tumbled(aero[HEAD][1], body_[BODY][1], gov['main_speed']), swing, _d.HELI_OVER_SHARE) / math.tau
     return {'tictoc_frequency': round(min(_d.OSC_HELI_MOST_HZ, own), 2), 'tictoc_amplitude': swing}
 
 
 def world(he, head, g, foot_r, rad_s):
-    """What the simulator is told of it: its hull off its form, shares of its rotor's radius - its canopy a box about its middle, its boom, its fin -; how soft its disc is
-    on the floor, as its blades' tips give, and how far one gives before it breaks, m, its drive at `rad_s`."""
+    """What the simulator is told of it: its hull off its form, shares of its rotor's radius."""
     up, radius = float(he['skid_h_m']) + foot_r, head['radius']
     nose, tail = form.CANOPY[0].z, form.CANOPY[-1].z
     high = max(max(at.top for at in form.CANOPY) - up, up - min(at.bottom for at in form.CANOPY))

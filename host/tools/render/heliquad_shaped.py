@@ -3,11 +3,6 @@
 
     python -X utf8 tools/render/heliquad_shaped.py             # each shaped: what it weighs and how many times over it carries
     python -X utf8 tools/render/heliquad_shaped.py --write     # ... and their outlines laid in heliquad_shape_rows.py
-
-A piece is a room, what of that is kept whatever its loads - its rim, a land round every hole -, where it is held and its loads (`PIECES`). The tree's optimiser shapes it (`topo`,
-extruded: each column through one density), in the frame's filament, which carries SAFE times each: it prints lying, or in the barrel's end, its layers along the loads. The
-cut's smoothed rings (`topo_outline`) are the table CAD stands (`heliquad_hatch`, `heliquad_knot`, `heliquad_barrel`). What is asked is what the whole frame's own reckoning asks
-(`heliquad_frame.loads`): the shear that runs round the barrels through the hatch; an arm's bending and its twist through its clamp's keys into the two plates.
 """
 import argparse
 import functools
@@ -21,8 +16,7 @@ if __package__ in (None, ''):
 
 from machine.aircraft import heliquad_form as form  # noqa: E402
 
-#: How many times over a print carries its loads; how many voxels a density is spread over - a rib is about that broad at the least -; how the cut's edge is eased, voxels, and in how many
-#: steps a voxel.
+#: How many times over a print carries its loads; how many voxels a density is spread over - a rib is about that broad at the least -; how the cut's edge is eased, voxels, and in how many steps a voxel.
 SAFE, REACH, EASED, FINE = 2.0, 2.6, 0.9, 4
 #: How broad a rim is kept, a land round a hole past its edge, mm.
 RIM, LAND = 5.0, 4.5
@@ -34,8 +28,9 @@ NOTICE = "The heliquad's flat prints' outlines: written by host/tools/render/hel
 
 class Piece(NamedTuple):
 
-    """A flat print: its outline and the openings in that, rings of (u, v) mm; its thickness and its voxel, mm; what share of its room it may keep; its lands, (u, v, radius); where it is
-    held, (u, v, radius); its loads, {a name: [(u, v, radius, N along u, N along v)]}."""
+    """A flat print: its outline and the openings in that, rings of (u, v) mm; its thickness and its voxel, mm; what
+    share of its room it may keep; its lands, (u, v, radius); where it is held, (u, v, radius); its loads, {a name: [(u,
+    v, radius, N along u, N along v)]}."""
 
     outline: tuple
     openings: tuple
@@ -53,7 +48,7 @@ def _round(u, v, r, many=24):
 
 
 def _asked():
-    """What the frame's own loads come to: (the shear round the barrels as the craft turns, N a mm; the moment an arm bends its clamp with at the most, N mm; the one it twists it with)."""
+    """What the frame's own loads come to."""
     import numpy as np
     from tools.render import heliquad_frame as frame
     loads, (side, end) = frame.loads(), (1.0, 1.0)
@@ -65,8 +60,8 @@ def _asked():
 
 
 def hatch():
-    """The hatch, (across, along the hull): sheared by what runs round the barrels, from its hooks to its teeth and from its tabs at one end to those at the other. known(shape: a pad's
-    size under the boxes)"""
+    """The hatch, (across, along the hull).
+    known(shape: a pad's size under the boxes)"""
     from tools.render import heliquad_hatch as laid
     half, end, _high, thick = laid.shut()
     shear = _asked()[0]
@@ -83,8 +78,7 @@ def hatch():
 
 
 def _keyed(bends, twists):
-    """The loads a plate has from the clamps on its two sides, each half of what an arm asks: as an arm bends, a pull at its upper key and a push at its lower; as it twists, a push up
-    or down on both and what the clamp turns back by."""
+    """The loads a plate has from the clamps on its two sides, each half of what an arm asks."""
     from tools.render import heliquad_knot as knot
     (xu, yu), (xl, yl) = knot.KEYS
     r, apart, deep = knot.KEYED[0] + LAND, yu - yl, 2.0 * form.BULK[0]
@@ -97,8 +91,8 @@ def _keyed(bends, twists):
 
 
 def _walled(outline, shear):
-    """The loads a barrel's end has as the craft turns: an arm's turn on it at each side's keys, both the same way, and all round its rim the wall's shear against them. known(shape: how
-    far apart the places along the rim are, and how broad each is)"""
+    """The loads a barrel's end has as the craft turns.
+    known(shape: how far apart the places along the rim are, and how broad each is)"""
     from tools.render import heliquad_knot as knot
     (xu, yu), (xl, yl) = knot.KEYS
     ring = list(outline) if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, (*outline[1:], outline[0]))) > 0.0 else list(outline)[::-1]
@@ -115,7 +109,7 @@ def _walled(outline, shear):
 
 
 def _plate(outline, thick, more, share, land=()):
-    """A plate a motor is screwed on, (across, up): its outline, its thickness, `more` holes (u, v, r), what `share` of its room it may keep, what more `land` there is.
+    """A plate a motor is screwed on, (across, up).
     known(shape: a motor's flange's land and what it is held within, mm)"""
     from tools.render import heliquad_barrel as barrel, heliquad_knot as knot
     _shear, bends, twists = _asked()
@@ -150,7 +144,7 @@ PIECES = {'HATCH': hatch, 'OUTER': outer, 'INNER': inner}
 
 
 def stood(rings, plane, high):
-    """The prism of `rings` - its outline, then its pockets - stood `high` on a sketch."""
+    """The prism of `rings` - its outline, then its pockets."""
     solid = plane.polyline(rings[0]).close().extrude(high)
     return solid.newObject([solid.val().cut(*(v for ring in rings[1:] for v in plane.polyline(ring).close().extrude(high).vals()))]) if rings[1:] else solid
 
@@ -161,7 +155,8 @@ def pocketed(rings, plane, high):
 
 
 def _within(ring, u, v):
-    """Which of the places (u, v) lie within the closed `ring` of corners: known(form: a ray's crossings, an odd count of them)."""
+    """Which of the places (u, v) lie within the closed `ring` of corners:.
+    known(form: a ray's crossings, an odd count of them)"""
     import numpy as np
     out = np.zeros(u.shape, bool)
     for a, b in zip(ring, (*ring[1:], ring[0])):
@@ -208,7 +203,7 @@ def shaped(name):
 
 
 def sheet():
-    """How thick a sheet of bars at 45 degrees, as the frame's own reckoning takes the hatch for, is as stiff in shear as the hatch is as it is shaped, mm."""
+    """How thick a sheet of bars at 45 degrees is as stiff in shear as the hatch is, mm."""
     import numpy as np
     from tools.render import heliquad_frame as frame, heliquad_hatch as laid, knee_topo as kt, topo, topo_solve
     c, got, (young, _shear, _nu) = case('HATCH')[0], shaped('HATCH'), frame.filament(lying=True)
@@ -223,7 +218,7 @@ def sheet():
 
 
 def rings(name):
-    """[((u, v) mm, ...)]: the piece's own outline, as it is asked, then its pockets', smooth, a corner told where a ring turns off a straight line; the openings are not among them."""
+    """[((u, v) mm, ...)]: the piece's own outline, as it is asked, then its pockets', smooth."""
     from tools.render import topo_outline, topo_rings
     piece, (c, lo) = PIECES[name](), case(name)
     (_z0, _z1, found), = topo_outline.runs(shaped(name)['solid'], c['h'], FINE, EASED)

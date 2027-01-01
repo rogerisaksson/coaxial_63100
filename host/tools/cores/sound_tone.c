@@ -1,4 +1,4 @@
-/** sound_tone.c - a hub's tones on its turn: its motor's four and its gear's two, each a sine and a cosine and what follows of them. */
+/** sound_tone.c - a hub's tones on its turn. */
 #include "sound.h"
 
 #include <math.h>
@@ -8,8 +8,7 @@
 /* What a gear's teeth are loaded by at the least as their load turns over, a share of what swings it. */
 #define SD_BACKLASH 0.1f
 
-/** The sine and the cosine of tones of `order` a turn on a hub's `turn` past its `whole` ones. A motor geared 10.1 to 1 has no order that
-    is whole: what its tone has gone in the whole turns is told with it. */
+/** The sine and the cosine of tones of `order` a turn on a hub's `turn` past its `whole` ones. */
 static void sd_sung(const float *restrict turn, double order, double whole, float *restrict s, float *restrict c)
 {
   const float  each = (float)order;
@@ -29,7 +28,7 @@ static void sd_sung(const float *restrict turn, double order, double whole, floa
   }
 }
 
-/** What of a hub's tones is heard at each sample where nothing beats: its motor's as they are, its gear's by how its wheel runs out. */
+/** What of a hub's tones is heard at each sample where nothing beats. */
 static void sd_even(sd_engine_t *e, const double *laid)
 {
   const float           runout = (float)laid[SD_L_RUNOUT];
@@ -43,8 +42,7 @@ static void sd_even(sd_engine_t *e, const double *laid)
   }
 }
 
-/** ... and where wings do: its motor's by how fast it goes in the beat then; its gear's by the root of the load on its teeth too - the mean,
-    and what swings the wings' mass, over and back twice a beat. */
+/** ... and where wings do: its motor's by how fast it goes in the beat then. */
 static void sd_swung(sd_engine_t *e, const double *laid)
 {
   const float           slows = (float)laid[SD_L_SLOWS];
@@ -64,7 +62,7 @@ static void sd_swung(sd_engine_t *e, const double *laid)
   }
 }
 
-/** The motor's tones at once, twice, three and six times its first's, their Pa at 1 m from `a` to `b` over the stretch, into `out`. */
+/** The motor's tones, one, two, three and six times its first's, from `a` to `b`, into `out`. */
 static void sd_motor(const sd_engine_t *e, const float *restrict s, const float *restrict c, const double *a, const double *b, float *restrict out)
 {
   const float           from[SD_MOTOR] = {(float)a[0], (float)a[1], (float)a[2], (float)a[3]};
@@ -124,7 +122,7 @@ static void sd_toned_orders(const double *laid, sd_engine_t *e, double whole, fl
   }
 }
 
-/** Hub `hub`'s tones a stretch from end `a` along way `way`, its turn past its `whole` ones: each its Pa at 1 m over how far it is. */
+/** Hub `hub`'s tones a stretch from end `a` along way `way`, its turn past its `whole` ones. */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole)
 {
   const double *laid = e->laid[hub];

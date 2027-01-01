@@ -2,12 +2,6 @@
 
     pieces = heliquad_barrel.laid()       # {name: (its group, its ink's name, CadQuery solid)}: the barrel ahead, the one aft, their joint's screws
     solid = heliquad_barrel.barrel(1.0)   # the one ahead
-
-What the rotors do against one another twists the craft, and a thin wall hardly gives where it is shut all round: the hull's own skin under its belt line
-and a hump over the inner drive are one tube, open over the pack alone, where the hatch (`heliquad_hatch`) shuts it. A barrel's end toward its arms is a
-plate: the inner motor is screwed on it, the knot's clamps are drawn against it (`heliquad_knot`), and the print stands on it, every wall straight up and
-nothing hanging out past 45 degrees. On the plate stand four pillars up to the inner board's rim, webbed to the walls. Two rails under the pack bear it
-and the skids' bolts. The two barrels meet amid the hull, six screws along it through bosses in its corners, a key round each.
 """
 import functools
 import math
@@ -22,11 +16,9 @@ from tools.render.sketched import across, facing, on
 
 #: Where a barrel ends, on its plate's face toward its arms; the plate's thickness; half the length of the opening over the pack.
 END, PLATE, BAY = form.HUB_Z - form.BULK[0], form.BULK[1] - form.BULK[0], 97.0
-#: How thick its wall is all round, its skin's and what lies inside that, mm: on the skin's 2 a whole turn's 108 N a rotor, one pair across against the other, twisted it 2.4 deg from arms to arms, on 2.8 114 N 2.08;
-#: it may 2 (`heliquad_held.TWIST`).
+#: How thick its wall is all round, its skin's and what lies inside that, mm; it may 2 (`heliquad_held.TWIST`).
 WALLED = 3.2
-#: The hump's outside: half its width, how high that goes, half its back's width, its back's height, that's thickness, for it is all vents; its foot, in the rail; how it falls off to the opening: how high it is
-#: there, and how much it rises a mm on; how deep the beam across the opening's end is.
+#: The hump's outside; its foot, in the rail; how it falls off to the opening: how high it is there, and how much it rises a mm on; how deep the beam across the opening's end is.
 HUMP, BACK, FOOT, FALLS, BEAM = (59.0, 34.0, 37.0, 63.0), 3.0, 27.7, (41.5, 0.85), 3.9
 #: A pillar's radius and its rod's hole's; a web's thickness.
 PILLAR, WEB = (4.6, 2.15), 2.4
@@ -34,8 +26,7 @@ PILLAR, WEB = (4.6, 2.15), 2.4
 CRADLE = (37.0, 2.0, -17.2, 11.0, 86.0)
 #: The skids' bolts' bosses: half their breadth, how high they go.
 BOLSTER = (6.2, -31.0)
-#: A lattice's squares' side, their corners' round and its bars' breadth; the floor over an opening in the belly: how high its underside is and how thick; where a hump has one over its motor: from where to
-#: where off the hull's middle, half its width.
+#: A lattice's squares' side, their corners' round and its bars' breadth; the floor over a belly's opening: its underside's height, its thickness; a hump's opening, mm.
 LATTICE, FLOOR, AIRED = (11.0, 2.5, 5.2), (-56.5, 3.0), (158.0, 206.0, 26.0)
 #: The barrels' joint: where its screws are, (x, y) on the right; a boss's radius, how long one is; a key's radius and its height.
 JOINTS, BOSS, KEY = ((61.0, 19.5), (56.0, -22.0), (38.5, -41.0)), (5.2, 11.0), (4.0, 1.5)
@@ -48,7 +39,7 @@ NUTTED, CLASP, EASY = 4.0, 5.0, 0.6
 
 
 def rods():
-    """Where a pair's four tie rods go, (x, y) in the craft: right outside a board's rim, alike on both sides."""
+    """Where a pair's four tie rods go, (x, y) in the craft."""
     from tools.render.heliquad_knot import spots
     return [(side * abs(z), form.BOOM_Y - x) for x, z in spots()[::2] for side in (1.0, -1.0)]
 
@@ -64,15 +55,15 @@ def humped(within):
 
 
 def _fallen(way, drop):
-    """All that is under the hump's fall to the opening, `drop` mm down from its outside: its outline (up, along the hull). known(shape: how far past the plate and the
-    hump's foot a cut goes, mm)"""
+    """All that is under the hump's fall to the opening, `drop` mm down from its outside.
+    known(shape: how far past the plate and the hump's foot a cut goes, mm)"""
     high, rise = FALLS
     far = END + 5.0
     return across(-hull.OUT).polyline([(FOOT - 5.0, way * (BAY - 0.0)), (high - drop, way * BAY), (high - drop + rise * (far - BAY), way * far), (FOOT - 5.0, way * far)]).close().extrude(2.0 * hull.OUT)
 
 
 def _hump(way):
-    """The hump over the inner drive, ahead (`way` 1) or aft: a wall round it, its fall to the opening with a beam along its edge, and the lips on beside the pack."""
+    """The hump over the inner drive, ahead (`way` 1) or aft."""
     from tools.render import heliquad_hatch as hatch
     wall = WALLED
     high, rise = FALLS
@@ -93,7 +84,7 @@ def _hump(way):
 
 
 def _side(way):
-    """The tub's own part of the barrel: its skin and what is in that, and across a pylon's root the wall that goes on straight behind it; past the rails their shelf.
+    """The tub's own part of the barrel.
     known(shape: from where on)"""
     from tools.render import heliquad_scoops as scoops
     low, high = sorted((0.0, way * END))
@@ -113,7 +104,7 @@ def _plate(way):
 
 
 def _pillars(way):
-    """The four pillars from the plate up to the inner board's rim, a web from each to the wall beside it; a boss for each of the clamps' bolts' inserts."""
+    """The four pillars from the plate up to the inner board's rim, a web from each to the wall beside it."""
     from tools.render import heliquad_knot as knot
     foot, top, (r, _bore) = END - 0.5 * PLATE, form.HUB_Z - knot.pillar(), PILLAR
     out = [facing(way * foot).center(side * CLOSED[0], CLOSED[1]).circle(CLASP).extrude(-way * (0.5 * PLATE + NUTTED)) for side in (1.0, -1.0)]
@@ -125,7 +116,7 @@ def _pillars(way):
 
 
 def _cradle(way):
-    """The two rails under the pack, up from the belly's facets, their far ends cut aslant for the print; and a boss a side for the skids' bolt, grown on them.
+    """The two rails under the pack, up from the belly's facets, their far ends cut aslant for the print.
     known(shape: how much of the skin a rail is rooted in, a share)"""
     x, thick, top, broad, far = CRADLE
     half, high = BOLSTER
@@ -142,7 +133,7 @@ def _cradle(way):
 
 
 def _squares(half, low, high):
-    """The openings of a lattice at 45 degrees over all from `low` to `high` along the hull, `half` a side, as squares on edge, (x, z) of each and what is left of it whole within."""
+    """A lattice's openings at 45 degrees, `half` a side: (x, z) of each and what is left of it whole."""
     side, _round, bar = LATTICE
     r, step = side * math.sqrt(0.5), (side + bar) * math.sqrt(0.5)
     many, long = int((half - r) / step), int((0.5 * (high - low) - r) / step)
@@ -150,8 +141,8 @@ def _squares(half, low, high):
 
 
 def _latticed(way):
-    """([what the belly has over its openings: a second floor, over the scoops' rails that come up through them, its ends rising out of the skin], [what is cut in that and in the
-    hump over the motor]): lattices at 45 degrees, for a print stood on its end has no straight edge over an opening. known(shape: how far a floor goes past its opening, mm)"""
+    """([what the belly has over its openings], [what is cut in that and in the hump over the motor]).
+    known(shape: how far a floor goes past its opening, mm)"""
     from tools.render import heliquad_scoops as scoops
     (over, thick), out, cuts = FLOOR, [], []
     skin = form.RIBS[3][4] + 0.6 * hull.WALL
@@ -170,7 +161,8 @@ def _latticed(way):
 
 
 def _bosses(way):
-    """The six bosses the barrels are screwed together through, each on its wall, its lower end in the print a cone. known(shape: the web to the wall, of a boss's breadth)"""
+    """The six bosses the barrels are screwed together through, each on its wall.
+    known(shape: the web to the wall, of a boss's breadth)"""
     import cadquery as cq
     r, long = BOSS
     out = []
@@ -190,8 +182,8 @@ def flanged():
 
 
 def bored(end, ahead, bore=12.0):
-    """What is cut through the plate a motor is screwed on, `ahead` of its pair's middle or behind: its shaft's hole, its screws' from the arms' side, countersunk, the rods',
-    the clamps' two bolts', the servos' leads'. known(shape: a motor's shaft's hole; how far past its plate a hole is drilled, a rod's through the whole knot, mm)"""
+    """What is cut through the plate a motor is screwed on, `ahead` of its pair's middle or behind.
+    known(shape: a motor's shaft's hole; how far past its plate a hole is drilled, a rod's through the whole knot, mm)"""
     near, z = form.BULK[0], end * form.HUB_Z + ahead * (form.BULK[0] - 1.0)
     x, up, r = LIGHT
     deep = ahead * (PLATE + 30.0)
@@ -202,7 +194,7 @@ def bored(end, ahead, bore=12.0):
 
 
 def _cuts(way):
-    """What is cut out of a barrel: its plate's holes and pockets, the trunk's, the funnel's over the fins, the motor's air's, the skids' bolts', the joint's.
+    """What is cut out of a barrel.
     known(shape: a head's and a key's fit in its hole, how far past its face a cut begins, mm)"""
     from machine.aircraft import heliquad_shape_rows as rows
     from tools.render import heliquad_knot as knot, heliquad_scoops as scoops, heliquad_shaped as shaped
@@ -235,7 +227,8 @@ def barrel(way):
 
 
 def screws():
-    """The six screws through the barrels' joint, M4 with a round head, in their inserts. known(shape: how far past an insert a screw ends, its thread)."""
+    """The six screws through the barrels' joint, M4 with a round head, in their inserts.
+    known(shape: how far past an insert a screw ends, its thread)"""
     out, (hole, long), (r, tall) = on(0.0), INSERT[4], HEADED
     for x, y in JOINTS:
         for side in (1.0, -1.0):

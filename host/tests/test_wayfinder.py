@@ -190,8 +190,6 @@ def test_the_robots_wayfinder_apart(report):
 
 
 def test_what_is_too_narrow_is_barred_at_once(report):
-    """A cost map's cells too narrow for the robot's chest turned any way (`pullback.bar_impassable`), barred in C all at once and cell by cell: one map, bit for bit, among boxes square, turned
-    and tipped, a cell within one, no box at all - over all its finite cells, and over those alone that another map shuts."""
     import numpy as np
     from machine.law import schema
     from machine.way import pullback

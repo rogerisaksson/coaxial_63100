@@ -3,12 +3,6 @@
     lame = limp.Lame('rod', 0, wind=wind, spot=spot)      # what is lost, its 'rod', its 'blades' or its 'drive', of which rotor, the wind as it was told last, m/s, where its home is, (x, z), m
     lame.step(state, dt)                                  # a pass: a speed a motor, rad/s, the four controls, and what those take of each drive, N m; `lame.done` once it stands there
     law, home = limp.Limp(...), limp.Home(spot)           # ... its two halves: the craft held to a way it `want`s, m/s in the world, and that way
-
-Three rotors hold the lift, the roll and the pitch, whatever they are; the nose is left, and what becomes of that is the lost corner's. One whose blades lie free, near flat, bears as the
-air comes up through its disc: as the craft sinks at 2 m/s, or flies the way its shaft leans back from at 6, or as its nose turns, 9 rad/s and no more. One the air alone turns bears too, and asks
-for three times that air. One that is bare bears nothing: the craft turns about an axis leant in it, so that the rotor across bears as well and the turning is held at 14 rad/s.
-So the lean is held of an axis the craft turns about and not of its own, and what a lost corner bears is told by how the craft is turned by more than its three rotors turn it.
-Down, a rotor that nothing drives would turn for a minute yet: all four press the craft on the floor, that one's pitch brakes it, and the one beside it goes down with it, in step.
 """
 import functools
 from typing import Any
@@ -35,8 +29,7 @@ ASKS_FROM = 0.95
 TURNS_KP, TURNS_KD, GOES, RISES, ACROSS_MOST, UP_MOST = 160.0, 20.0, 0.9, 3.0, 4.0, (-5.0, 8.0)
 #: The turning a bare corner is held at, rad/s, and from what share of that on the rotor across bears what of its whole, N; the most of that, and how much more a rad/s over it.
 SPUN, FROM, BEARS, MORE = 18.0, 0.35, (42.0, 60.0), 4.0
-#: In how long a corner's bearing is told, s, a blade's pitch comes to what it is asked, the thrust goes as it settles; what a corner may be told to bear, N, down and up; how hard a neighbour is
-#: kept in step, 1/s.
+#: In how long a corner's bearing is told, a pitch comes to what it is asked and the thrust goes as it settles, s; what a corner may bear, N, down and up; how hard a neighbour is kept in step, 1/s.
 TOLD_S, COMES_S, SETTLES_S, SEEN_N, STEPS = 0.03, 0.012, 0.25, (-60.0, 120.0), 90.0
 #: What a rotor is pitched to of all its drive gives, N m, and the one beside a windmill, that has to come up and down with it.
 GIVES_NM, FOLLOWS_NM = 0.9 * pull.I_WEP * ROTOR.kt, 0.5 * pull.I_WEP * ROTOR.kt
@@ -45,16 +38,14 @@ MILLED, MILL_PITCH, PRESSES_N = 1.4, 1.2, 40.0
 
 
 def _made():
-    """(what a N of each rotor gives: up the axis, about x, y and z (4, ROTORS); for each that is lost, what turns (lift, pitch, roll, what that one bears) into the four's thrusts)."""
+    """(what a N of each rotor gives (4, ROTORS); for each lost, what turns into the four's thrusts)."""
     import numpy as np
     by = np.stack([np.concatenate([[shaft[1]], np.cross(at, shaft)]) for at, shaft in zip(np.array(ROTOR_AT), np.array(SHAFTS))], 1)
     return by, np.stack([blas.inv(np.concatenate([by[[0, 1, 3]], np.eye(ROTORS)[k:k + 1]])) for k in range(ROTORS)])
 
 
 BY, SOLVED = _made()
-#: A pass's input: the frame's turn, its turning, its speed, the wind, the way wanted, which rotor is lost, whether it bears by free blades and whether the air turns it, its own speed as its
-#: motor's, how far it is past its neighbour, whether it settles, whether it is braked, and the seconds; what is kept: the turning before, the thrusts, what the lost corner bears, whether a pass
-#: was, what is left of the thrust.
+#: A pass's input.
 I_TURN, I_SPIN, I_VEL, I_WIND, I_WANT, I_LOST, I_FREE, I_MILLS, I_OWN, I_PARTED, I_SETTLES, I_BRAKES, I_DT, TOLD = 0, 9, 12, 15, 18, 21, 25, 26, 27, 28, 29, 30, 31, 32
 M_SPIN, M_THRUST, M_CORNER, M_BEGUN, M_LEFT, KEPT = 0, 3, 7, 8, 9, 10
 
@@ -65,7 +56,7 @@ def _crossed(a, b):
 
 
 def _axis_np(turning, arms):
-    """The axis in the frame the craft is to turn about at `turning` rad/s: leant so far that the rotor across from the lost one, a N of it `arms` N m about x and z, bears more the quicker that is."""
+    """The axis in the frame the craft is to turn about at `turning` rad/s."""
     import numpy as np
     fast, (most, whole) = np.abs(turning), BEARS
     bears = np.minimum(whole, most * np.clip((fast - FROM * SPUN) / ((1.0 - FROM) * SPUN), 0.0, 1.0) + MORE * np.maximum(0.0, fast - SPUN))
@@ -77,7 +68,7 @@ def _axis_np(turning, arms):
 
 
 def limp_np(mem, inp, out):
-    """A pass: `out` the four controls, then the motors' speeds, then what each drive's rotor takes of it, N m."""
+    """A pass: `out` the four controls, the motors' speeds, what each rotor takes of its drive, N m."""
     import numpy as np
     turn, spin, vel, wind, want, lost = (inp[I_TURN:I_TURN + 9].reshape(3, 3), inp[I_SPIN:I_SPIN + 3], inp[I_VEL:I_VEL + 3], inp[I_WIND:I_WIND + 3], inp[I_WANT:I_WANT + 3], inp[I_LOST:I_LOST + ROTORS])
     free, mills, own, parted, settles, brakes, dt = (inp[k] for k in (I_FREE, I_MILLS, I_OWN, I_PARTED, I_SETTLES, I_BRAKES, I_DT))
@@ -89,7 +80,7 @@ def limp_np(mem, inp, out):
     airs = blas.mm(shafts, u) + (at[:, 1] * shafts[:, 2] - at[:, 2] * shafts[:, 1]) * spin[0] + (at[:, 2] * shafts[:, 0] - at[:, 0] * shafts[:, 2]) * spin[1] + (
         at[:, 0] * shafts[:, 1] - at[:, 1] * shafts[:, 0]) * spin[2]
     turns = _crossed(spin, inertia * spin) + np.array(blades.holds(), dtype=float) * spin                     # what its turning asks of itself, N m
-    # what the lost corner bears: free blades', by what the craft is turned by past what the other three do; one that the air turns, what that and its own turning give it
+    # what the lost corner bears: free blades', or what the air gives one that it turns
     left = inertia * (spin - mem[M_SPIN:M_SPIN + 3]) / dt + turns - blas.mm(by[1:], (1.0 - lost) * mem[M_THRUST:M_THRUST + ROTORS])
     corner = blas.mm(by, lost)
     seen = (left[0] * corner[1] + left[2] * corner[3]) / (corner[1] * corner[1] + corner[3] * corner[3])
@@ -158,8 +149,7 @@ class Limp:
         return float(self._mem[M_CORNER])
 
     def step(self, state, want, dt, own=GOV_RAD_S, parted=0.0, settles=False, brakes=False):
-        """`dt` s of the way `want`, m/s: the lost rotor's `own` speed, as its motor's, rad/s, and how far it is past its neighbour, rad, where the air alone turns it; its thrust let go as it
-        `settles`, and then what turns alone where it `brakes`."""
+        """`dt` s of the way `want`, m/s."""
         inp = self._inp
         inp[I_TURN:I_TURN + 9], inp[I_SPIN:I_SPIN + 3], inp[I_VEL:I_VEL + 3], inp[I_WANT:I_WANT + 3] = [c for row in state['turn'] for c in row], state['spin'], state['vel'], want
         inp[I_OWN], inp[I_PARTED], inp[I_SETTLES], inp[I_BRAKES], inp[I_DT] = own, parted, float(settles), float(brakes), dt
@@ -173,16 +163,13 @@ class Limp:
 
 #: What leaves a rotor to the air: its drive, that its belt turns with it yet, so its motor's sensor tells of it.
 MILLED_BY = LOST[-1]
-#: How fast it goes home, m/s, by what is lost, how much of what is left of its way it goes a second at the most, how it gathers that and lets go of what it has over, m/s^2; how quickly its way
-#: turns, rad/s, and what turning of its nose is none.
+#: How fast it goes home, m/s, by what is lost; how much of its way a second; how it gathers and lets go of that, m/s^2; how quickly its way turns, and what turn of its nose is none, rad/s.
 FAST, NEARS, GATHERS, SHEDS, COMES_ROUND, STILL_RAD_S = {'rod': 9.0, 'drive': 15.0, 'blades': 7.0}, 0.8, 3.0, 5.0, 0.7, 4.0
-#: Over what stands about, m, it goes home, and how fast it rises to there at the most, m/s; what windmills cannot stay up there: with so much speed to spare it goes up by that, m/s; else it stays
-#: between these, m, and may sink as its corner asks over so much more.
+#: How high over what stands about it goes home, m, and how fast it rises there, m/s; the speed a windmilling one needs to spare to rise, m/s; the heights it stays between else, m.
 CLEARS_M, RISES_M_S, SPARES_M_S, STAYS_M, SINKS_M = 12.0, 5.0, 3.0, (5.0, 8.0), 5.0
 #: How fast that climbs between those, m/s a m it lacks, and at the most, m/s.
 CLIMBS = 0.6, 2.0
-#: Within how far of its place it comes down, and how far past that it goes on again, m; as fast as this it goes on the way it went, and faster than that over its place, m/s; it does not sink there before it is so near, m, but what
-#: windmills from so high, m; how fast it goes there, m/s a m and at the most; how it slows over the floor, m/s and m/s a m, and at the most; so low it settles, m.
+#: Within how far of its place it comes down, and how far past that it goes on again, m.
 OVER_M, PAST_M, GOES_BY, STOPS_BY, STEADY_M, LOWS_M, CREEPS, SLOWS, TOUCHES_M = {'rod': 9.0, 'drive': 9.0, 'blades': 1.5}, 40.0, 7.0, 10.0, 3.0, 4.0, (0.6, 4.0), (0.8, 0.9, 1.2), 0.10
 #: What windmills and turns no faster than this, a share of the governed, so low, m, comes down where it is: the one beside it lifts no more than that. What it slows by then, m/s^2.
 TIRED, LOW_M, STOPS = 0.25, 7.0, 3.0
@@ -190,7 +177,7 @@ TIRED, LOW_M, STOPS = 0.25, 7.0, 3.0
 
 class Home:
 
-    """The way home of a crippled heliquad: up over what stands about, off the way it flew or its lost corner bears on, round to its place, down on it."""
+    """The way home of a crippled heliquad."""
 
     def __init__(self, spot):
         self.spot, self.fast, self.lands, self.settles, self.told = spot, 0.0, False, False, 0.0
@@ -253,7 +240,7 @@ QUIET, STANDS_S = (0.3, 0.15), 0.5
 
 class Lame:
 
-    """A crippled heliquad from the moment it knows what it lost: home, down, standing for `stands` s, and `done` once no rotor of it turns fast that nothing drives."""
+    """A crippled heliquad flown home and down, `done` once it has stood `stands` s with no rotor fast."""
 
     def __init__(self, what, k, *, wind, spot):
         self.what, self.k, self.stands, self.done = what, k, 0.0, False
@@ -278,5 +265,5 @@ def _first():
 
 
 def ahead(state, dt):
-    """The law that flies it home built and held now, on a `state` of it whole, for passes of `dt` s, as `heads.ahead`."""
+    """The law that flies it home built and held now, on a `state` of it whole."""
     _first().built(state, dt)

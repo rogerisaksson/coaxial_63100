@@ -54,7 +54,7 @@ WORLDS = {'humanoid': lambda _name, args: _robot_world(args), **dict.fromkeys(CR
 
 
 def unmade(module):
-    """Whether the solids the drawing `module` draws its craft of are still to be made (its `meshes_current`): its page makes them, on its strip."""
+    """Whether the solids the drawing `module` draws its craft of are still to be made."""
     import importlib
     current = getattr(importlib.import_module(module), 'meshes_current', None)
     return current is not None and not current()
@@ -87,7 +87,7 @@ class HoverWarmer:
         return self._stop.is_set() or self._gen != gen
 
     def _kept_ahead(self, spec, gen):
-        """What `spec` draws kept ahead, the rest let go: whether the hover stayed for it, and it is there to be drawn."""
+        """What `spec` draws kept ahead, the rest let go."""
         mod, fn, laid = spec
         ahead.let_go_except((mod, fn))
         if self._gone(gen) or unmade(mod):

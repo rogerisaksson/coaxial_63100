@@ -98,9 +98,7 @@ def apart(points, centres, axes, half):
 
 
 def barred(cost, base, points, boxes, told, ways) -> bool:
-    """`cost`'s finite cells - where `base` is given, those infinite in it - made infinite in C where the least gap over the `ways` (m, 2), at their place in `points`, among the `boxes`
-    (centres, halves, turns) is too narrow, as `pullback.bar_impassable`'s own loop does bit for bit: `told` the floor, the band over it from and to, the farthest a side is looked and the width
-    that bars. Whether it did: not without C, nor a map laid another way, nor among more boxes than it takes."""
+    """`cost`'s finite cells made infinite in C."""
     lib = library()
     if lib is None or cost.dtype != np.float64 or not cost.flags.c_contiguous:
         return False

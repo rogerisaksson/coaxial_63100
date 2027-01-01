@@ -7,10 +7,6 @@
     sunk(at, way, m, long)            # what is cut for a sunk screw: its head's cone and its shank's hole
     seat(at, way, m)                  # what is bored for an insert, a screw's point's room past it
     Clamp(at, along, out, r, ends, drawn)     # a clamp: `ears` grow it out of a flat, `eared` out of a round; `parted` slits and bores it, `drawing` is its metal
-
-One table of sizes for all that is built here (materials.toml's `fasteners`), so that they are bought in one bag. A socket is cut in every head. A clamp's two ears stand out of a socket round a tube, a
-slit between them, and are drawn together by screws in inserts pressed in from outside against a shoulder: the more a screw draws the
-firmer its insert sits. The ears' roots are round, where a clamp that is drawn parts first.
 """
 import math
 from typing import NamedTuple
@@ -27,8 +23,7 @@ PASSED, INSERT = {m: 0.5 * row[0] for m, row in _ROWS.items()}, {m: (0.5 * row[1
 SUNK, PAST, FLATS, DEPTH = 0.4, 1.4, 0.48, 0.55
 #: What is cut stands so far out of the face; how far a screw goes on past what it holds, into its insert, mm.
 OUT, BITES = 0.2, 5.5
-#: A clamp: how wide it is slit; an ear's thickness, how far out of its socket it goes, how far in from its end its screws, of the size CLAMPED, go through; how
-#: round its roots and its corners are.
+#: A clamp: how wide it is slit; an ear's thickness, how far out of its socket it goes, how far in from its end its screws, of the size CLAMPED, go through; how round its roots and its corners are.
 SLIT, EAR, DRAWN_IN, CLAMPED, ROOT, CORNER = 2.0, (10.0, 12.0), 5.8, 4, 4.0, 3.0
 #: How far out of its tube's line an ear begins, a share of its socket's radius.
 EAR_FROM = 0.7
@@ -36,8 +31,8 @@ EAR_FROM = 0.7
 
 class Clamp(NamedTuple):
 
-    """A clamp: a place on its tube's line, the ways along that and out to its ears, its socket's outside radius, from and to where along it its ears go and
-    where its screws are."""
+    """A clamp: a place on its tube's line, the ways along that and out to its ears, its socket's outside radius, from
+    and to where along it its ears go and where its screws are."""
 
     at: tuple
     along: tuple
@@ -72,7 +67,7 @@ def countersunk(at, way, m, long):
 
 
 def nut(at, way, m, wide=None, high=None, bore=None):
-    """A nut, bored to its thread's outside: it stands in no screw; or, told its breadth, its height and no bore, the pocket it is let in."""
+    """A nut, bored to its thread's outside: it stands in no screw."""
     import cadquery as cq
     wide, high, bore = wide or NUT[m][0], high or NUT[m][1], 0.5 * m if bore is None else bore
     plane = hs.plane(at, way)
@@ -111,7 +106,7 @@ def _placed(clamp, across, out, along):
 
 
 def ears(clamp, foot):
-    """The two ears as one, from `foot` from the tube's line out, their roots and corners round: what is let into the socket below `foot` + ROOT is hid in it."""
+    """The two ears as one, from `foot` from the tube's line out, their roots and corners round."""
     import cadquery as cq
     half, far, (near, end) = 0.5 * SLIT + EAR[0], clamp.r + EAR[1], clamp.ends
     line = [(-half - 2.0 * ROOT, foot - ROOT), (half + 2.0 * ROOT, foot - ROOT), (half + 2.0 * ROOT, foot), (half, foot), (half, far), (-half, far), (-half, foot), (-half - 2.0 * ROOT, foot)]
@@ -126,7 +121,7 @@ def ears(clamp, foot):
 
 
 def eared(clamp):
-    """The two ears as one out of a round socket: a block, its outer corners aslant, a fillet ROOT round between that and the socket either side."""
+    """The two ears as one out of a round socket."""
     import cadquery as cq
     half, far, (near, end) = 0.5 * SLIT + EAR[0], clamp.r + EAR[1], clamp.ends
     over = math.sqrt((clamp.r + ROOT) ** 2 - (half + ROOT) ** 2)                       # a fillet's middle, out from the tube's line

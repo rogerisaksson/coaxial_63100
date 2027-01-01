@@ -1,14 +1,5 @@
 """HELIQUAD: a quad of variable pitch in MuJoCo, its four motors in one hull, a belt out to each rotor.
 
-A 9 kg craft (`machine.aircraft.heliquad`) on four stand-in boards, each on a 3D helicopter's motor hung in the hull, armed
-on the master's pilot; three packs of 63 V abreast; a servo a rotor swings its two blades' pitch by a rod in the boom. The rotors
-hold one speed, and the two of a side one step, their blades passing through each other's disc: the pitch alone lifts the craft
-either way up, tilts it, rolls it and turns its nose (`terminal.views.heliquad.flight`). The quad's show is one line along the
-runway and over the pad, solved ahead for what its drives can follow (`machine.aircraft.heliquad.line`). S steps what is drawn,
-the drives, the boards and the pack through the hull among them. B breaks a rotor as the craft flies, SHIFT+B chooses what of one. A drive, blades or a rod gone, nobody tells the
-craft, that finds out by itself (`machine.aircraft.heliquad.watched`) and comes home on three. A belt gone, or Y pressed, that lets a side's two rotors out of step, their blades meet, and the
-craft falls. A motor's position sensor stuck, the drive's own observer has counted its turns all along, and the rotors keep step.
-
     python terminal/views/show_heliquad.py
     python terminal/views/show_heliquad.py --frames 60
 """
@@ -33,7 +24,7 @@ NEAR_M, YAW, PITCH = 1.0, 40.0, 18.0
 
 
 def look(camera, law, row, frame, chased, dt):
-    """The heliquad's camera `dt` s on, `(reach, centre)`: the spectator's during its figures (`show_quad.look`)."""
+    """The heliquad's camera `dt` s on, `(reach, centre)`."""
     return quad_look(camera, law, row, frame, chased, dt, near_m=NEAR_M, chase_m=CHASE_M, base_yaw=YAW,
                      chase_pitch=PITCH, build=heliquad_gfx.heliquad_mesh, sight=heliquad_gfx.SIGHT)
 

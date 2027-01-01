@@ -235,19 +235,16 @@ if sys.platform != 'win32':
     os.register_at_fork(after_in_child=DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
 
 
-#: What a pass says of each drive, in order (world_drive.h's WORLD_DRIVE_TOLD): its motor's rad/s electrical, as it turns and as the law has it, its id and iq, A, its fault, and its shaft, rad:
-#: where that stands, on through its turns; as its board's position sensor reads it within one, as its observer counts it on ('placed').
+#: What a pass says of each drive, in order (world_drive.h's WORLD_DRIVE_TOLD); as its board's position sensor reads it within one, as its observer counts it on ('placed').
 PASS_ROW = ('omega', 'omega_hat', 'id', 'iq', 'fault', 'shaft', 'sensed', 'counted')
-#: What a pass is told of each rotor's shaft (`drives_pass`), WORLD_DRIVE_SHAFT of them, by the names of its motor's model:
-#: its drag's slope, N m s, what else turns against it, N m, and its bus, V.
+#: What a pass is told of each rotor's shaft (`drives_pass`), WORLD_DRIVE_SHAFT of them, by the names of its motor's model: its drag's slope, N m s, what else turns against it, N m, and its bus, V.
 SHAFT = ('b', 'load', 'vdc')
 #: Rotor angle wrap period (rad): exact multiple of 2*pi and geared ornithopter crank ratios (6:1).
 ANGLE_WRAP = 60.0 * math.tau
 
 
 def _batch(rotors, ids, slots):
-    """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: the C's call, its
-    rows (`Drives`) without shafts and with them, and those the pass reads and writes, the drives' locks in the slots' order."""
+    """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`."""
     n = len(rotors)
     speeds, out, tripped, on = (_F * n)(), (ctypes.c_double * (len(PASS_ROW) * n))(), (_U * n)(), (_U8 * n)(*([1] * n))
     shafts, rows = (_F * (len(SHAFT) * n))(), ((_I * n)(*slots), on, on, speeds, out, tripped)
@@ -256,8 +253,7 @@ def _batch(rotors, ids, slots):
 
 
 def drives_pass(rotors, periods, faults, told=None):
-    """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`), each one's shaft `told` its SHAFT from
-    here on, one after the other, or as its motor's model stands."""
+    """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`)."""
     n = len(rotors)
     if n == 0:
         return

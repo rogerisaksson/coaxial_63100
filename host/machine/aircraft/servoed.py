@@ -40,10 +40,7 @@ def _unmix(mix):
 
 
 def _rack(servos, names, volts, mix, axes=('pitch', 'roll', 'yaw'), turned_deg=()):
-    """A rack of servos `names` on a `volts` bus under `mix` (a row a servo, its share of travel a
-    unit of each control), the mix's inverse, as plain lists, and the law's axis each of the controls after
-    the first turns the craft about; a servo turns its own travel for the whole of its controls, or what its linkage
-    asks of it, `turned_deg`."""
+    """A rack of servos `names` on a `volts` bus under `mix`, and the axis each control turns it about."""
     rows = [rc_servo.at(servos[name], volts) for name in names]
     return {'names': list(names), 'rate': [r[0] for r in rows], 'stall': [r[1] for r in rows],
             'band': [r[2] for r in rows], 'frame': [r[3] for r in rows],
@@ -53,8 +50,7 @@ def _rack(servos, names, volts, mix, axes=('pitch', 'roll', 'yaw'), turned_deg=(
 
 
 def _swashed(servos, he, turned_deg=()):
-    """A helicopter's rack: CCPM at 120 degrees, its collective and cyclic sharing the swashplate servos' travel as their pitches stand, a tail pitch
-    servo beside."""
+    """A helicopter's rack."""
     coll, cyc = float(he['collective_deg']), float(he['cyclic_deg'])
     kc, kp = coll / (coll + cyc), cyc / (coll + cyc)
     ccpm = [[kc, kp * libm.cos(a), kp * libm.sin(a), 0.0] for a in (0.0, 2.0 * math.pi / 3.0, 4.0 * math.pi / 3.0)]
@@ -62,8 +58,7 @@ def _swashed(servos, he, turned_deg=()):
 
 
 def racks(crafts, servos):
-    """{craft: its rack} off the crafts' spec and the servos as bought: the helicopters' swashplates and tails (`_swashed`), the 700 class one's
-    servos turned as its own horns and linkage ask; the heliquad's, one a rotor; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
+    """{craft: its rack} off the crafts' spec and the servos as bought."""
     from machine.aircraft import heliquad_blocks
     volts, big = float(crafts['shared']['servo_volts']), crafts['heli700']
     ae, orn = crafts['aerobat'], crafts['ornithopter']

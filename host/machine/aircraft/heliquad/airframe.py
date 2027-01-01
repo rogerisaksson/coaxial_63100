@@ -27,8 +27,7 @@ SKID_M, FOOT_M, SKID_X = _RB['skid_height'], _RB['foot_radius'], _RB['skid_span'
 STRUT_Z = (_RB['strut_aft'], _RB['strut_fore'])
 IDLE_RAD_S, GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed']
 STUNT_BOOST, STUNT_YAW_RAD_S = _GOV['stunt_boost'], _GOV['stunt_yaw_threshold']
-#: The rotors: how many, their discs' height over the frame's middle, their radius, their motors' turns a turn of theirs;
-#: each rotor's side, its end, where it stands, m - in line with its own motor's pulley, a little ahead of its pair's middle or behind -, the way its shaft points and the way its drag turns the nose.
+#: The rotors: how many, their discs' height over the frame's middle, their radius, their motors' turns a turn of theirs; each rotor's side, its end, where it stands, m.
 ROTORS, DISC_M, ROTOR_R, GEAR = int(_CR['rotors']), _CR['disc_height'], _CR['radius'], _CR['gear']
 #: What of a rotor's shaft stands up the frame's axis, and what of it leans along the nose, a pair either way.
 CANT_C, CANT_S = _C, _S = libm.cos(_CR['cant']), libm.sin(_CR['cant'])
@@ -38,8 +37,7 @@ ROTOR_AT = tuple((side * _CR['hub_x'], DISC_M, end * _CR['hub_z'] + 1e-3 * ahead
 SHAFTS, SPINS = tuple((0.0, _C, -end * _S) for _side, end in SIDES), tuple(-form.way(side, end) for side, end in SIDES)
 #: From the middle to the furthest tip over the floor, and what the drawing and the sweep take for the craft's half width, m.
 REACH_M = HALF_M = 1e-3 * form.reach()
-#: One rotor's thrust and drag a (motor rad/s)^2 at the collective's whole pitch, all four's up the frame's axis, and their
-#: moments a unit of each control.
+#: One rotor's thrust and drag a (motor rad/s)^2 at the collective's whole pitch, all four's up the frame's axis, and their moments a unit of each control.
 K_EACH, K_DRAG, K_THRUST = _CR['k_thrust'], _CR['k_drag'], ROTORS * _CR['k_thrust'] * _C
 K_PITCH, K_ROLL, K_YAW = _CR['k_pitch'], _CR['k_roll'], _CR['k_yaw']
 TILT, TURN = _CR['tilt_share'], _CR['turn_share']
@@ -52,15 +50,12 @@ COLL_DEG, TILT_DEG, TURN_DEG = (round(math.degrees(k * _CR['collective_limit']),
 PROFILE_DRAG, INDUCED_DRAG, INFLOW_FLOOR, INFLOW_J0 = (
     _CR['profile_drag_share'], _CR['induced_drag_share'], _CR['inflow_floor'], _CR['inflow_j0'])
 RHO, BODY_CDA, BLADE_PITCH = _AF['air_density'], _AF['parasite_cda'], _CR['blade_pitch']
-#: What a pitch's moment pushes the frame ahead by, the shafts leant, m/s^2 a N m; and how far that puts the point it does not push from the middle, m: turned about x by phi,
-#: the middle goes ahead by the thrust's share of phi and by PUSHED_M of what phi's rate changes by, and what lies PUSHED_M phi behind it by the first alone.
+#: What a pitch's moment pushes the frame ahead by, the shafts leant, m/s^2 a N m; and how far that puts the point it does not push from the middle, m.
 PUSH = ROTORS * K_EACH * TILT * _S / K_PITCH / MASS_KG
 PUSHED_M = PUSH * INERTIA[0]
-#: What the four's drag adds to a turn's moment a unit of the collective: the pair pitched up drags the more, upright; inverted
-#: the less.
+#: What the four's drag adds to a turn's moment a unit of the collective: the pair pitched up drags the more, upright; inverted the less.
 K_YAW_DRAG = 2.0 * ROTORS * INDUCED_DRAG * K_DRAG * GEAR * TURN * _C
-#: The craft's motor under its rotor, the can's and the blades' inertia at its shaft; its top on a full pack on war emergency power, its
-#: blades flat: a governed rotor is asked its one speed whatever it pulls, and the law keeps the pull within what the drive holds.
+#: The craft's motor under its rotor, the can's and the blades' inertia at its shaft; its top on a full pack on war emergency power, its blades flat.
 ROTOR = pull.drive(_CR['rotor_inertia'], K_DRAG, aircraft_compile.motor_of('heliquad'))[0]
 W_TOP = pull.ceiling(pull.FULL_VOLTS, pull.I_WEP, pull.laden(ROTOR, PROFILE_DRAG))
 #: What a rotor's load is reckoned by, let slow to HEAD_LEAST of its governed speed by a pull past what its drive holds (`pitched`); no air met.
@@ -74,17 +69,15 @@ ROTOR_TURNS, ROTOR_DRAGS = tuple(range(ROTORS)), (1.0,) * ROTORS
 PITCH_PER_RAD, TIP_R = BLADE_PITCH / (GEAR * math.tau), ROTOR_R / GEAR
 #: The pull on drives that turn their whole load at a speed, m/s^2.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
-#: How fast a disc goes along its own shaft as the frame turns, m a radian, about x, y and z; what the rotors' own inflow takes of that turn, N m s a (motor rad/s): a disc swung up meets the
-#: air it goes into - at 25 rad/s a third of the pitch's moment.
+#: How fast a disc goes along its own shaft as the frame turns, m a radian, about x, y and z; what the rotors' own inflow takes of that turn, N m s a (motor rad/s).
 SWINGS = (_CR['hub_z'] * _C + DISC_M * _S, _CR['hub_x'] * _S, _CR['hub_x'] * _C)
 _SLOPE = ROTORS * K_EACH / (INFLOW_J0 * PITCH_PER_RAD)
 DAMP = tuple(_SLOPE * arm * arm for arm in SWINGS)
 
 
 def _turned_in_air():
-    """(N m a (rad/s)^2, N m a rad/s) the air holds a turn of the craft about its upright axis back by: its hull's side, its arms' and its heads' as they go round, by the square of that; its discs
-    gone edge on, by it. known(form: a bluff body's drag, 1.2 of a flat side's and 1.1 of a round tube's, summed out from the axis; what a rotor's blades drag edge on, twice their own power's
-    by the tips' speed squared)"""
+    """(N m a (rad/s)^2, N m a rad/s) the air holds a turn of the craft about its upright axis back by.
+    known(form: a bluff body's drag, 1.2 of a flat side's and 1.1 of a round tube's, summed out from the axis; what a rotor's blades drag edge on, twice their own power's by the tips' speed squared)"""
     mm, slices, half = 1e-3, 200, 0.5 * RHO
     low, high = form.RIBS[-1][0], form.RIBS[0][0]
     along = [low + (high - low) * (k + 0.5) / slices for k in range(slices)]
@@ -110,32 +103,30 @@ WAKE_FLOOR_M_S, PULL_MAX, YAW_ACC = (
     KINEMATICS['vertical']['wake_floor'], K_THRUST * GOV_RAD_S * GOV_RAD_S * STUNT_BOOST * STUNT_BOOST / MASS_KG, solved.yaw_acc(AERO, DYNAMICS))
 F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['heliquad'])
 TICTOC_HZ, TICTOC_RAD = (KINEMATICS['oscillator'][k] for k in ('tictoc_frequency', 'tictoc_amplitude'))
-#: How far the furthest rim is from the middle, m, and the cosine and sine of how far over the discs' plane that lies; the
-#: margin every rim keeps over the floor and how far ahead a fall is looked at, m and s.
+#: The furthest rim from the middle, m, and how far over the discs' plane it lies, its cosine and sine; its margin over the floor, m, and how far ahead a fall is looked at, s.
 RIM_M = math.hypot(REACH_M, DISC_M)
 RIM_C, RIM_S, CLEAR_MARGIN_M, CLEAR_LOOK_S = REACH_M / RIM_M, DISC_M / RIM_M, 0.03, 0.15
-#: How deep a blade's tip goes into the floor before that is a strike, m: as far as a head lets it flap.
+#: How deep a blade's tip goes into the floor before that is a strike, m.
 GRAZE_M = _MJ['heliquad']['graze_m']
 #: How far over the frame's middle the lowest of its blades' tips goes as it stands level on its head, m.
 TIPS_M = DISC_M + ROTOR_R * _S
 
 
 def pitches(controls):
-    """Each rotor's blades' pitch, of the collective's whole, for `controls` (collective, pitch, roll, turn)."""
+    """Each rotor's blades' pitch, of the collective's whole."""
     coll, pitch, roll, turn = controls
     return [coll + TILT * (side * roll - end * pitch) + side * end * TURN * turn for side, end in SIDES]
 
 
 def drive_loads(controls, met=STILL):
-    """Each drive's load, of its rotor's drag at the collective's whole pitch, for `controls` in the air `met`: (through each disc along its
-    shaft, across them all, m/s, the motors' speed)."""
+    """Each drive's load, of its rotor's drag at the collective's whole pitch."""
     airs, across, w = met
     edge = rotor_edge(across, w)
     return tuple(pitched.load(HEAD, pulled(p, air, w), air, edge, w) for p, air in zip(pitches(controls), airs))
 
 
 def pulled(pitch, air, w):
-    """What a blade at `pitch` pulls, of the collective's whole, in `air` m/s up its shaft at motor speed `w`: past its stall no more."""
+    """What a blade at `pitch` pulls, of the collective's whole."""
     return max(-STALL, min(STALL, pitch - air / inflow_v0(w)))
 
 
@@ -150,22 +141,19 @@ def rotor_edge(v_horiz, w):
 
 
 def rotor_thrust(pitch, air, across, w):
-    """One rotor's thrust along its shaft, N, its blades at `pitch` of the collective's whole, at motor speed `w`, the air
-    through it `air` m/s along its shaft, `across` over its disc."""
+    """One rotor's thrust along its shaft, N."""
     return K_EACH * w * w * pulled(pitch, air, w) * rotor_edge(across, w)
 
 
 def rotored(speeds, pitched_, airs, across, near):
-    """[(a rotor's thrust along its shaft, N, its drag about that, N m)]: each at its motor's speed of `speeds`, its blades `pitched_` so much of the collective's whole, the air through its disc
-    `airs`, m/s along its shaft, `across` over all, m/s, and `near` what the floor adds, a share a disc. A blade past its stall gives no more."""
+    """[(a rotor's thrust along its shaft, N, its drag about that, N m)]."""
     edge = rotor_edge(across, sum(speeds) / len(speeds))
     return [(rotor_thrust(p, air, across, w) * more, GEAR * K_DRAG * w * w * pitched.load(HEAD, pulled(p, air, w), air, edge, w))
             for w, p, air, more in zip(speeds, pitched_, airs, near)]
 
 
 def pushed(rows, shafts=SHAFTS, spots=ROTOR_AT, puts=((0.0,) * 6,) * ROTORS):
-    """(the rotors' push on the frame, N, and its moment about the middle, N m, both in the frame's axes; their thrust in all, N) of each rotor's (thrust, drag) of `rows` along its shaft
-    of `shafts`, at its hub of `spots`: as they are drawn, or as the arms give (`arms`), with what its bent blades put on that (`blades`)."""
+    """(the rotors' push on the frame, N, its moment about the middle, N m, their thrust in all, N)."""
     px = py = pz = mx = my = mz = lift = 0.0
     for (thrust, drag), (ax, ay, az), (x, y, z), spin, (gx, gy, gz, nx, ny, nz) in zip(rows, shafts, spots, SPINS, puts):
         fx, fy, fz, turns = thrust * ax + gx, thrust * ay + gy, thrust * az + gz, spin * drag
@@ -183,8 +171,7 @@ _ROTOR_HALF_M = _MJ['rotor_half_m']
 
 
 def mjcf(things=()):
-    """The heliquad and `things` (`grounds.solids`) as MuJoCo XML: its hull a box of its sections' widest, its discs leant on
-    their arms, as soft on the floor as their blades' tips give and without grip, the arms, its feet."""
+    """The heliquad and `things` (`grounds.solids`) as MuJoCo XML."""
     mm, ribs, tip = 1e-3, form.RIBS, _MJ['heliquad']
     wide, high = max(r[1] for r in ribs), (max(r[3] for r in ribs), min(r[4] for r in ribs))
     long = (ribs[0][0], ribs[-1][0])

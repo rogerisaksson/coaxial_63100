@@ -26,7 +26,7 @@ def paced_np(x):
 
 
 def _osc_ang_np(phi, dir_s, osc_amp, osc_in):
-    """The oscillator's angle, eased into over `osc_in` quarters of its beat (`dir_s` 1 upright, -1 inverted)."""
+    """The oscillator's angle, eased into over `osc_in` quarters of its beat (`dir_s` -1 inverted)."""
     a0 = 0.5 * math.pi * (1.0 - dir_s)
     return a0 + ease_np(phi / (osc_in * 0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - a0)
 
@@ -42,9 +42,7 @@ def _tilt_axis_np(rm, ax, ay_s, az, fl_s=1.0):
 
 
 def _osc_stunt_np(tic_phase, piro_ang, nose_val, osc_amp, osc_hz, osc_in, own, *, turn, yaw, rate, dt):
-    """Oscillator stunt branch `(r_osc, rn_osc, fl_o, rl_o, pr_o, tic_o, off_o)`: it turns with its heading about the world's upright; of a craft that
-    pirouettes on its `own` mast (1) one begun upright rocks in one plane and does that besides, `piro_ang` so far: turned with its heading, its disc on
-    edge, its tail had to swing its nose to and fro at the rocking's beat."""
+    """Oscillator stunt branch `(r_osc, rn_osc, fl_o, rl_o, pr_o, tic_o, off_o)`."""
     import numpy as np
     dir_s = np.where(tic_phase == 0.0, np.copysign(1.0, turn[1, 1]), np.copysign(1.0, tic_phase))
     up = 0.5 * (1.0 + dir_s) * own

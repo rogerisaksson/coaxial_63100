@@ -3,10 +3,6 @@
 
     python -X utf8 host/tools/render/heliquad_air.py FL RR --lean 10     # a line a drive: what comes in, along the board and its fins, onto the can
     air = heliquad_air.solved('FL', 10.0)                             # heliquad_air.Solved: the air, what is solid, where the cells lie
-
-A box of the craft round one drive, through its own solids (`tools.render.heliquad_solid`), in a wind at cruise: the scoop's mouth, the shroud over the
-heatsink's fins, the motor's can, the way out under the belly. The hull is shut where the box ends in it. The fins, thinner than a cell is wide, are told
-by what they do (`ducted.finned`).
 """
 import argparse
 import collections
@@ -34,13 +30,11 @@ STANDS = ('canopy nose', 'canopy tail', 'tub', 'barrel', 'dome', 'bezel', 'scoop
 GAPS, PLATE = 5, 5
 #: What a litre of air a second carries off, W for each degree it is warmed; the least of that a board is to get at cruise, and a motor: twenty watts then warm the air 20 degrees.
 CARRIES, LEAST_W_K = 1.2, 1.0
-#: What goes down between the board's own bare face and the shroud's lid is the board's air; a motor's, what goes down into its bay past its top, from its board to its
-#: bulkhead - its foot takes its windings' heat as its can does -, this far out to either side, mm.
+#: What goes down between the board's own bare face and the shroud's lid is the board's air; a motor's, what goes down into its bay past its top, from its board to its bulkhead.
 ASIDE = 52.0
 #: Where a scoop's mouth is looked at: how far ahead of its lip, half its width, how high over the back it opens and to where, mm.
 AHEAD, HALF, OPENS = 9.0, 27.0, (4.0, 22.0)
-#: The heights the board's air is told at, shares of its fins: near their top, half way, near their foot. How far past a motor's can its bay's air is told, over it and off
-#: its wall to there, mm.
+#: The heights the board's air is told at, shares of its fins: near their top, half way, near their foot. How far past a motor's can its bay's air is told, over it and off its wall to there, mm.
 HEIGHTS, PAST, ROUND = (0.85, 0.5, 0.15), 3.0, (0.6, 5.0)
 #: A metre a second in km/h.
 KM_H = 3.6
@@ -71,7 +65,7 @@ def _stood(name, lo, shape):
 
 
 def _finned(sink):
-    """The cells a heatsink's fins stand in, the gaps between them too, off its own cells `sink`: its plate, as deep as it goes, is no fin."""
+    """The cells a heatsink's fins stand in, the gaps between them too, off its own cells `sink`."""
     from scipy.ndimage import binary_closing, binary_opening
     across = lambda n: np.ones((n, 1, 1), bool)
     plate = binary_opening(sink, across(PLATE)) & (sink.sum(axis=0) > 0.5 * sink.sum(axis=0).max())
@@ -79,7 +73,7 @@ def _finned(sink):
 
 
 def solved(name, lean_deg=LEAN_DEG, steps=ducted.STEPS):
-    """The air round the drive `name`, the craft leaning `lean_deg` into the wind; its `air` None where no card answers."""
+    """The air round the drive `name`, the craft leaning `lean_deg` into the wind."""
     from tools.render import board_sink
     lo, shape = _grid(name)
     told, solid = _stood(name, lo, shape)
@@ -98,8 +92,7 @@ def solved(name, lean_deg=LEAN_DEG, steps=ducted.STEPS):
 
 
 def told(got):
-    """{what is told of the air `got`}, a flow as mm2 of the wind: 'mouth' what comes in; 'board' what goes down between the shroud's lid and the board, near the fins' top, half way and
-    near their foot; 'fast' how fast between them there, of the wind; 'motor' what goes down into the motor's bay; 'round' how fast it goes along its can."""
+    """{what is told of the air `got`}, a flow as mm2 of the wind: 'mouth' what comes in."""
     from tools.render import board_sink, heliquad_scoops
     x, y, z = got.at
     lip, face = heliquad_scoops.INTAKES[got.name], CELL * CELL

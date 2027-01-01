@@ -1,10 +1,6 @@
 """The 700 class helicopter's tail as CAD solids: case, blades in their grips, the pitch's linkage.
 
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}
-
-The tail's pitch goes as on any machine of the class. A servo under the boom's clamp pulls a rod along the boom; the rod turns a bell crank on the case's
-side; the crank's fork slides a collar along the tail's shaft; the collar's two arms, a link each, turn the grips the blades are bolted in. All
-round what turns there is room for that to turn.
 """
 import math
 
@@ -13,32 +9,24 @@ from tools.render import ball_links, cad_shapes as hs, fasteners, heli_crowns, h
 
 #: What a maker says a tail blade weighs, kg.
 TAIL_BLADE_KG = 0.0067
-#: A tail blade's sections, unswept: (off its root or its tip, mm; its share of the chord; how many times as thick): the root ends past its bolt, in the
-#: grip, 5 mm thick as it is bought.
+#: A tail blade's sections, unswept: (off its root or its tip, mm; its share of the chord; how many times as thick): the root ends past its bolt, in the grip, 5 mm thick as it is bought.
 TAIL_ROOT, TAIL_TIP = ((-6.0, 0.50, 2.60), (5.0, 0.55, 2.37), (22.0, 1.0, 1.0)), ((-6.0, 1.0, 1.0), (0.0, 0.7, 1.0))
 #: The tail's shaft: its radius, its bore's, its room in a collar, how far it stands out of its housing and short of the hub's end, mm.
 SHAFT_R, SHAFT_BORE, SHAFT_ROOM, SHAFT_OUT, SHAFT_SHORT = 3.0, 1.5, 0.05, 0.4, 5.0
 #: The tail's pulley: half its breadth, its two flanges' thickness and how far they stand over the belt's teeth; a tooth's groove's radius, mm.
 PULLEY_HALF, FLANGED, OVER, GROOVE = 5.35, 0.7, 1.6, 0.9
-#: The hub on the shaft: half its breadth across the craft, height and length, its corners' round; the bar through it the grips turn on: its half length,
-#: its radius, mm.
+#: The hub on the shaft: half its breadth across the craft, height and length, its corners' round; the bar through it the grips turn on: its half length, its radius, mm.
 HUB, HUB_ROUND, BAR, BAR_R = form.Point(x=6.0, y=8.0, z=6.0), 2.0, 26.0, 2.0
-#: A grip: from and to out from the shaft where it is round, its radius; from and to where it is square, half its breadth across and along; the blade's slot:
-#: from where, half its breadth; where the blade's bolt is, its radius, mm.
+#: A grip; from and to where it is square, half its breadth across and along; the blade's slot; where the blade's bolt is, its radius, mm.
 ROUND_AT, ROUND_R, SQUARE_AT, SQUARE_HALF, SLOT_FROM, SLOT_HALF, BOLT_AT, BOLT_R = (9.0, 25.0), 6.0, (22.0, 43.0), (6.0, 7.0), 30.0, 2.55, 37.0, 1.5
-#: Where a link stands (`linkage`), off the shaft both out along the blade and beside it, mm; a grip's arm to it: from and to along the blade, beside it,
-#: in toward the case; a link's ends in toward the case; a ball's radius, its pin's.
+#: Where a link stands (`linkage`), off the shaft both out along the blade and beside it, mm; a grip's arm to it; a link's ends in toward the case; a ball's radius, its pin's.
 LINK, GRIP_ARM, ARM_BESIDE, ARM_IN, LINK_IN, BALL, PIN_THICK = hs.mm(linkage.TAIL_LINK), (9.0, 15.0), (4.0, 8.3), (0.5, 10.5), hs.mm(linkage.LINK_IN), 2.2, 1.5
-#: The collar on the shaft: from and to in from the hub's middle, its radius; its two flanges the crank's fork runs between, in from the hub's middle, their
-#: thickness and radius; its arms' radius, mm.
+#: The collar on the shaft: from and to in from the hub's middle, its radius; its two flanges the crank's fork runs between, in from the hub's middle, their thickness and radius; its arms' radius, mm.
 COLLAR, COLLAR_R, FLANGES, FLANGE, FLANGE_R, ARM_R = (13.5, 30.0), 5.0, (22.2, 28.0), 2.0, 7.0, 2.8
-#: The bell crank: in from the hub's middle and ahead of the shaft its pin stands; the pin's radius, the boss's and its half height; the fork's prongs: off the
-#: shaft either way from and to, half their breadth, behind the shaft and ahead; the web that joins them, ahead of the shaft from and to; the pins in the
-#: collar's groove: how near the shaft, their radius; how far out from the pin the rod's ball is, the arm's half breadth, mm.
+#: The bell crank: where its pin stands from the hub and the shaft; the pin's radius, its boss; the fork's prongs, off the shaft and along it; its web, mm.
 CRANK_IN, CRANK_AHEAD, PIN_R, BOSS_R, BOSS_HALF = *hs.mm(linkage.PIN), heli_housing.CRANK_PIN, 5.0, 5.5
 PRONG, PRONG_HALF, PRONG_LONG, WEB, GROOVE_PIN, REACH, REACH_HALF = (8.2, 12.2), 3.0, (3.5, 16.0), (13.0, 18.0), (5.6, 1.5), hs.mm(linkage.CRANK_ARM), 3.5
-#: The fin's corners' round; it is hollowed from its outside: the rim left round the hollow, the skin left under it; it stays whole where it is screwed to
-#: the housing, from and to up and ahead of the shaft, mm.
+#: The fin's corners' round; it is hollowed from its outside; it stays whole where it is screwed to the housing, from and to up and ahead of the shaft, mm.
 FIN_ROUND, FIN_RIM, FIN_SKIN, FIN_WHOLE = 2.0, 4.0, 2.0, ((-19.0, 19.0), (-22.0, 12.0))
 #: The tail's rod, a carbon tube: its radius, its bore's, mm; which way its ball stands off the servo's horn, and its other end's under the crank's arm.
 TUBE, TUBE_BORE, ACROSS, UPRIGHT = 2.5, 2.0, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
@@ -89,13 +77,13 @@ def _hub():
 
 
 def _ball(side, inward):
-    """A place on the link of the blade that stands to `side`, `inward` mm from the hub's middle toward the case."""
+    """A place on the link of the blade that stands to `side`, `inward` mm in from the hub's middle."""
     x, y, z = hs.mm(form.TAIL)
     return x + inward, y + side * LINK, z + side * LINK
 
 
 def _grip(side):
-    """A blade's grip: round on the hub's bar, square to the blade's slot, its arm out beside it to its link."""
+    """A blade's grip."""
     x, y, z = hs.mm(form.TAIL)
     across, along = SQUARE_HALF
     out = hs.bar((x, y + side * ROUND_AT[0], z), (x, y + side * ROUND_AT[1], z), ROUND_R)
@@ -116,7 +104,7 @@ def _link(side):
 
 
 def _slider():
-    """The collar on the shaft: a sleeve, the two flanges the crank's fork runs between, an arm out to each link."""
+    """The collar on the shaft."""
     x, y, z = hs.mm(form.TAIL)
     out = _across(x + COLLAR[0], x + COLLAR[1], COLLAR_R)
     for at in FLANGES:
@@ -130,7 +118,7 @@ def _slider():
 
 
 def _crank():
-    """The bell crank: its boss on its pin, a fork round the collar whose pins run in that one's groove, an arm to the rod's ball."""
+    """The bell crank."""
     (x, at), y, z = _pin(), hs.mm(form.TAIL.y), hs.mm(form.TAIL.z)
     near, far = PRONG
     out = hs.bar((x, y - BOSS_HALF, at), (x, y + BOSS_HALF, at), BOSS_R)
@@ -160,14 +148,14 @@ def _tail_blade(side):
 
 
 def _lain(solid):
-    """What is laid as the servo ahead of the mast is, put as the tail's servo lies: its shaft across, its top aft."""
+    """What is laid as the servo ahead of the mast is, put as the tail's servo lies."""
     x, y, z = hs.mm(linkage.TAIL_SHAFT)
     shaft = hs.mm(form.SERVOS.foot + linkage.SHAFT_UP * form.SERVO.up)
     return solid.rotate((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), -90.0).rotate((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), -90.0).translate((x + hs.mm(form.SERVOS.horn), y, z + shaft))
 
 
 def _seat():
-    """The tail's servo's seat: a plate over the servo, screwed up into the boom's clamps, a post down at either end for its ears."""
+    """The tail's servo's seat."""
     (up, wide, _deep), (x, y, z) = hs.mm(form.SERVO), hs.mm(linkage.TAIL_SHAFT)
     face = x + hs.mm(form.SERVOS.horn - form.SERVOS.back) - heli_crowns.EARS
     aft, over = z - (1.0 - linkage.SHAFT_UP) * up, y + 0.5 * wide
@@ -209,13 +197,13 @@ def _tail_horn():
 
 
 def _tail_rod():
-    """The rod from the tail's servo along the boom to the bell crank's ball: a carbon tube, a ball's head at either end."""
+    """The rod from the tail's servo along the boom to the bell crank's ball."""
     aft, ahead = (hs.mm(end) for end in linkage.tail_rod())
     return ball_links.strung(aft, ahead, UPRIGHT, ACROSS, TUBE, TUBE_BORE)
 
 
 def _fin():
-    """The fin, on the housing's lid: hollowed from its outside to a rim and a skin, whole where it is screwed on."""
+    """The fin, on the housing's lid."""
     import cadquery as cq
     line, foot, head = [hs.mm(p) for p in form.FIN], hs.mm(form.FIN_X), hs.mm(form.FIN_X + form.FIN_THICK)
     out = hs.slab([line], foot, head).edges('|X').fillet(FIN_ROUND)

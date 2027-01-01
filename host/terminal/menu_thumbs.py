@@ -280,7 +280,7 @@ def _staged(key: tuple[str, int, int]) -> bool:
 
 
 def _worker_loop() -> None:
-    """The one baker: a stage of the page asked for last, then of the next in line, so that none waits for another's whole turn."""
+    """The one baker."""
     while True:
         with _WAKE:
             while not _QUEUE and not _STOP.is_set():

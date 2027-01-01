@@ -4,12 +4,6 @@
     python -X utf8 tools/render/heliquad_frame.py    # its twist, flex, stress and modes: whole, and with a part of it left out
     row = heliquad_frame.judged(hatch=False)         # one of them
     frame, hubs = heliquad_frame.laid()              # the elements, and the node each rotor's disc is at
-
-The barrels (`heliquad_barrel`) are one thin shell (`tools.render.shells`) round the hull's belly, sides and humps, open over the pack; the hatch, a truss, a
-sheet as stiff in shear as its bars at 45 degrees; the plates of the knots, sheets across the hull; the arms, the housings on their ends and the rotors' shafts
-beams; the clamps, the hatch's teeth and the motors' flanges stiff joints; the drives, the heads and the pack their masses at their places. Every print is as stiff as
-its filament's own row in the library tells, across its layers where it stands, along them where it lies. The craft is held by nothing: its loads stand against its
-own mass. A mesh that is not whole is refused before a matrix is laid (`heliquad_meshed`).
 """
 import argparse
 import math
@@ -35,13 +29,11 @@ HELD_GB = 4.0
 STIFF = ((2e-9, 4e-9, 2e-4), (200e9, 80e9))
 #: The mesh's step, mm; the stress told of a sheet: what this share of its elements stand under, %, for a corner's one tells its mesh.
 STEP, TOLD = 6.0, 99.5
-#: What an opening barred at 45 degrees gives back of the wall's stiffness that is cut out of it, what the slots over the fins do and what the gills leave of theirs; a hatch's truss, as a sheet of its
-#: bars, mm, no thicker than it is found to be as stiff as (`heliquad_shaped.sheet`: 2.16).
+#: What an opening barred at 45 degrees gives back of the wall's stiffness cut out of it, a share; the fins' slots; the gills; a hatch's truss as a sheet, mm.
 BARRED, SLOTTED, GILLED, TRUSS = 0.40, 0.02, 0.45, 2.1
 #: Where the gills are cut, from where to where along the hull, and half how high.
 GILLS = (75.0, 160.0), (-150.0, -80.0), 16.0
-#: A printed housing as a box: its breadth, amid its socket's and its wheel's, its height and its walls, mm (`heliquad_housing`); what it, the pulley and the lid's own weigh there, kg; a
-#: disc with its hub, grips and blades, kg; what a housing holds back a turn, kg m^2.
+#: A printed housing as a box; what it, the pulley and the lid's own weigh there, kg; a disc with its hub, grips and blades, kg; what a housing holds back a turn, kg m^2.
 HOUSED, CASE_KG, DISC_KG, CASE_KG_M2 = (60.0, 20.2, 2.8), 0.22, 0.27, 2.0e-4
 #: A motor's shaft's hole's radius in a plate; a box round a barrel's section: half its breadth, its foot and its top; what of a barrel lies lower bears the pack, mm.
 SHAFTED, ROUND_ALL, UNDER = 13.0, (66.0, -60.0, 62.0), -40.0
@@ -58,7 +50,7 @@ LIPPED = barrel.HUMP[0] - heliquad_hatch.LIP
 
 
 def filament(lying):
-    """(E, G, nu), Pa, of a print, its loads along its layers (`lying`) or across them, by the library's own row of its filament."""
+    """(E, G, nu), Pa, of a print, its loads along its layers (`lying`) or across them."""
     along, across = (float(v) for v in mechatronics.materials()['filament']['paht_cf'][2:4])
     young = 1e6 * (along if lying else across)
     return young, young / (2.0 * (1.0 + NU)), NU
@@ -92,8 +84,7 @@ class Built:
         self.beams.append((pairs, *STIFF, 0.0))
 
     def seated(self, node, name, where):
-        """The `node` of what lies flat on the sheet `name` joined to all of its nodes that `where` (x, y, z) tells it lies on: held by its screws'
-        nodes alone a plate gave there as no plate does under a flange."""
+        """The `node` of what lies flat on the sheet `name` joined to all of its nodes that `where` tells."""
         self.tied([(node, n) for n in self.sheets[name] if where(*self.nodes[n])])
 
     def framed(self):
@@ -118,7 +109,7 @@ class Built:
 
 
 def line(z):
-    """The middle of the barrels' wall at `z`, on the right from the belly's corner to the hump's top, [(x, y)]: one more than PARTS."""
+    """The middle of the barrels' wall at `z`."""
     half = 0.5 * barrel.WALLED
     corners, (_foot, (x, side), (back, top)) = form.corners(0.0, half), barrel.humped(half)[:3]
     high, rise = barrel.FALLS
@@ -128,7 +119,7 @@ def line(z):
 
 
 def _ring(z, steps):
-    """The line all round at `z` as points, `steps` to each part, and across its belly and its top: from the belly's right corner by the top to the left and back."""
+    """The line all round at `z` as points, `steps` to each part, and across its belly and its top."""
     right, half = line(z), []
     for (a, b), (c, d), many in zip(right, right[1:], steps):
         half += [(a + (c - a) * k / many, b + (d - b) * k / many) for k in range(many)]
@@ -152,7 +143,7 @@ def _named(steps):
 
 
 def _aired(x, y, z):
-    """[(what is left of the hump's stiffness, whether it is at (`x`, `y`, `z`))] of its openings: the slots over the fins of the inner drive there, the grille's bars."""
+    """[(what is left of the hump's stiffness, whether it is at (`x`, `y`, `z`))] of its openings."""
     from tools.render import heliquad_scoops as scoops
     (low, high, half), end = barrel.AIRED, math.copysign(1.0, z)
     fin = next(scoops.fins_z(row) for row in form.ROTORS if row[2] == end and row[2] * row[3] < 0.0)
@@ -176,19 +167,19 @@ OPENED = {'hump': _aired, 'belly': _let, 'side': _gilled}
 
 
 def _share(name, x, y, z):
-    """What of its stiffness the barrels' wall has at (`x`, `y`, `z`): the least that any opening there leaves of it."""
+    """What of its stiffness the barrels' wall has at (`x`, `y`, `z`)."""
     return min((left for left, there in (OPENED[name](x, y, z) if name in OPENED else ()) if there), default=1.0)
 
 
 def _stations(end, bay):
-    """The places along the hull the barrels' skin has a ring of nodes at: one at either end of the opening over the pack, STEP apart about."""
+    """The places along the hull the barrels' skin has a ring of nodes at."""
     import numpy as np
     out, amid = np.linspace(end, bay, round((end - bay) / STEP) + 1), np.linspace(-bay, bay, round(2.0 * bay / STEP) + 1)
     return [*(-out), *amid[1:-1], *out[::-1]]
 
 
 def _barrels(built, holes):
-    """The two barrels, one skin from plate to plate; (its stations along the hull, its nodes, a row a station)."""
+    """The two barrels, one skin from plate to plate."""
     end, bay = barrel.END - 0.5 * barrel.PLATE, barrel.BAY
     zs, right = _stations(end, bay), line(end)
     steps = [max(1, round(math.dist(a, b) / STEP)) for a, b in zip(right, right[1:])]
@@ -210,7 +201,7 @@ def _barrels(built, holes):
 
 
 def _hooked(built, half, end, high):
-    """The hatch, `half` broad and to its `end` long at the height `high`, tied by its hooks and teeth to the lips and by its tabs to the beams at the opening's ends."""
+    """The hatch, `half` broad and to its `end` long, tied by its hooks, teeth and tabs."""
     lips = {side: [n for n in built.sheets['barrel'] if side * built.nodes[n][0] > half and built.nodes[n][1] > barrel.HUMP[1] - 1.0 and abs(built.nodes[n][2]) < end] for side in (1.0, -1.0)}
     for side in (1.0, -1.0):
         built.tied([(built.near('hatch', (side * half, high, z)), min(lips[side], key=lambda n, z=z: abs(built.nodes[n][2] - z))) for z in heliquad_hatch.HOOKED])
@@ -233,7 +224,7 @@ def _hatched(built):
 
 
 def _inside(z):
-    """What tells whether a barrel's plate at `z` has metal at (x, y): within the wall there, off the motor's shaft's hole."""
+    """What tells whether a barrel's plate at `z` has metal at (x, y)."""
     from machine.aircraft import heliquad_shape_rows as rows
     ring, pockets = ringed(z), [hole for hole in rows.INNER[1:]]
 
@@ -247,7 +238,7 @@ def _inside(z):
 
 
 def _knots(built, zs, at):
-    """The knots' four plates, a drive screwed on each: the barrels' own ends, joined to them all round, and the outer ones."""
+    """The knots' four plates, a drive screwed on each."""
     import numpy as np
     from machine.aircraft import heliquad_shape_rows as rows
     (wide, foot, top, _off), thick, lying = knot.OUTER, barrel.PLATE, filament(lying=True)
@@ -273,7 +264,7 @@ def disc_kg_m2():
 
 
 def _arms(built, across, wall):
-    """The four arms in their clamps between the plates, a housing on each end and a rotor's shaft up out of it: {(side, end): the node in its disc}."""
+    """The four arms in their clamps between the plates."""
     from tools.render import heliquad_housing as housing
     out, lean = {}, math.radians(form.CANT_DEG)
     wide, high, thick = HOUSED
@@ -297,7 +288,7 @@ def _arms(built, across, wall):
 
 
 def laid(across=2.0 * form.BOOM_R, wall=form.BOOM_WALL, hatch=True, holes=True):
-    """(the frame, {(side, end): the node at a rotor's disc}) on arms `across` by `wall` mm, its hatch left out or its openings shut where told so."""
+    """(the frame, {(side, end): the node at a rotor's disc}) on arms `across` by `wall` mm."""
     built = Built()
     zs, at = _barrels(built, holes)
     if hatch:
@@ -315,8 +306,7 @@ def laid(across=2.0 * form.BOOM_R, wall=form.BOOM_WALL, hatch=True, holes=True):
 
 
 def loads():
-    """{a load: {(side, end): the six on that rotor's disc, N and N m}} at the most the law asks: all up; a whole turn, one diagonal's two up and the
-    other's down; a whole pitch and roll at once; and what the discs' own spin does as the frame rolls and as it pitches at its quickest."""
+    """{a load: {(side, end): the six on that rotor's disc, N and N m}} at the most the law asks: all up."""
     import numpy as np
     from machine.aircraft.heliquad import airframe as craft
     whole = craft.K_EACH * craft.GOV_RAD_S ** 2
@@ -332,8 +322,7 @@ def loads():
 
 
 def judged(**how):
-    """{'twist' {load: deg from arms to arms}, 'gives' {load: mm a disc goes at the most, deg it leans at the most}, 'mpa' {load: the worst of any sheet},
-    'hz' the first modes, 'kg'} of the frame laid `how`."""
+    """{'twist' deg, 'gives' (mm, deg), 'mpa' the worst, 'hz' the modes, 'kg'} of the frame laid `how`."""
     import numpy as np
     frame, hubs = laid(**how)
     out: dict = {'mpa': {}, 'twist': {}, 'gives': {}, 'kg': float(frame.mass[:, 0].sum())}

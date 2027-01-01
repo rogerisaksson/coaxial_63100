@@ -12,7 +12,7 @@ from views_kit import Report
 STOOD_S, PUSHED_RAD_S, LEANS_DEG, OFF_M = 2.0, 0.5, 0.5, 0.02
 #: The show's: how far off its line any figure may be, m, how long its tips are to be on its pad, s.
 WANDERS_M, SCRAPES_S = 0.35, 0.5
-#: How deep a tip is stood in the floor, m, and how near what the floor gives it is to what a turning blade bears there, a share.
+#: How deep a tip is stood in the floor, m, and how near that is to what a turning blade bears there, a share.
 DEEP_M, NEAR = 0.012, 0.5
 #: Two motors of a side under loads that differ: what each has, rad/s^2, of the pull its speed asks at so many 1/s; the ticks, s; how far their rotors may part, deg, and where their blades would meet.
 PULLS, ASKS, TICK_S, PARTED_DEG, MEET_DEG = (2600.0, 1500.0), 60.0, 0.002, 40.0, 80.0
@@ -23,7 +23,6 @@ ROLLS, ROLLED_S, LEANT_DEG, STANDS = 25.0, 4.0, (4.0, 6.0), 0.02
 
 
 def _held(head, seconds=STOOD_S):
-    """[(its lean from its line's frame, deg, how far off its place, m)] a step of a stand, upright or on its `head`, after a push about its pitch."""
     import numpy as np
     from machine.aircraft import aerokin, heliquad
     from machine.aircraft.heliquad import airframe, line
@@ -48,8 +47,7 @@ def _held(head, seconds=STOOD_S):
 
 
 def test_it_stands_still_on_its_head_as_upright(report):
-    """A pitch's moment pushes the frame ahead, its shafts leant: upright that helps, on its head it goes the wrong way first. The law holds the point it does not push, and a push
-    dies out either way up; held by its middle it swung 19 degrees either way on its head, for good."""
+    """A pitch's moment pushes the frame ahead, its shafts leant."""
     for head, way in ((False, 'upright'), (True, 'on its head')):
         out = _held(head)
         leans, off = max(row[0] for row in out[-len(out) // 4:]), max(row[1] for row in out)
@@ -57,7 +55,7 @@ def test_it_stands_still_on_its_head_as_upright(report):
 
 
 def test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike(report):
-    """The two whose pitch a turn raises: their leant thrust and their drag turn the frame the same way, and the drawing's rotors turn against that drag."""
+    """The two whose pitch a turn raises."""
     from coaxial.graphics import heliquad_moved
     from machine.aircraft.heliquad import airframe
     still = (0.0,) * airframe.ROTORS
@@ -73,7 +71,7 @@ def test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike(report):
 
 
 def test_a_tip_on_the_floor_bears_what_a_turning_blade_does(report):
-    """Level on its head, its four discs' tips in the floor: what the simulator gives there is what the blades are flung out with; and no foot that stands the craft up."""
+    """Level on its head, its four discs' tips in the floor."""
     from machine.aircraft import heliquad, heliquad_blocks, heliquad_form as form
     from machine.aircraft.heliquad import airframe
     from machine.body import mechatronics
@@ -91,7 +89,7 @@ def test_a_tip_on_the_floor_bears_what_a_turning_blade_does(report):
 
 
 def test_the_show_is_one_line_it_can_fly(report):
-    """The kept show: nothing it asks is more than the craft has. Flown by its law in still air and in rough: on its line, its tips on its pad where they are to be, nothing struck."""
+    """The kept show: nothing it asks is more than the craft has."""
     from tools.sim import heliquad_lines
     laid = heliquad_lines.table()
     wrong = heliquad_lines.faults(laid)
@@ -106,7 +104,7 @@ def test_the_show_is_one_line_it_can_fly(report):
 
 
 def test_the_course_is_one_line_through_every_gate(report):
-    """The kept course: gone through every gate with room at its tips, no frame near a rim. Flown by its law among its gates in still air and in rough: on its line, nothing struck."""
+    """The kept course: gone through every gate with room at its tips, no frame near a rim."""
     from machine.aircraft import grounds, raced
     from machine.aircraft.heliquad import laps
     from tools.sim import heliquad_lap
@@ -120,7 +118,7 @@ def test_the_course_is_one_line_through_every_gate(report):
 
 
 def test_a_sides_two_rotors_keep_step(report):
-    """Two motors on one shaft, one with little left: the shaft waits for it, and their rotors stay in step; each at the one speed it is asked, they part."""
+    """Two motors on one shaft, one with little left."""
     from machine.aircraft import heliquad
     from terminal.views.heliquad import shaft
     speed = heliquad.airframe.GOV_RAD_S
@@ -141,8 +139,7 @@ def test_a_sides_two_rotors_keep_step(report):
 
 
 def test_a_broken_mesh_of_its_frame_is_never_solved(report):
-    """The frame's finite elements ask their mesh first (`heliquad_meshed.whole`): one with a node that is no number, a triangle of no area or laid twice, a piece nothing ties or
-    more nodes than it is ever solved with is refused before a matrix is laid. A whole one goes through."""
+    """The frame's finite elements ask their mesh first (`heliquad_meshed.whole`)."""
     import numpy as np
     from machine.errors import MachineError
     from tools.render import heliquad_meshed
@@ -163,7 +160,6 @@ def test_a_broken_mesh_of_its_frame_is_never_solved(report):
 
 
 def _rolled(rolls):
-    """The heliquad's arms after a roll at `rolls` rad/s has been held, its rotors at their speed, their blades flat and bent as that has them."""
     from machine.aircraft.heliquad import airframe, arms, blades
     gave, bends, none = arms.Arms(), blades.Blades(), (0.0,) * airframe.ROTORS
     for _ in range(round(ROLLED_S / arms.STEP_S)):
@@ -172,8 +168,7 @@ def _rolled(rolls):
 
 
 def test_the_arms_give_under_their_rotors_and_the_drawing_with_them(report):
-    """A roll leans each disc by its own spin, each against the one beside it: the hubs stand where the finite elements have them, all that is left for the craft is the air's hold on the
-    blades, and what is drawn of an arm's end is where the flight has it while its root stands. Let go it is straight."""
+    """A roll leans each disc by its own spin, each against the one beside it."""
     import numpy as np
     from coaxial.graphics import heliquad_moved as moved
     from machine.aircraft.heliquad import airframe, arms, blades
@@ -206,7 +201,7 @@ def test_the_arms_give_under_their_rotors_and_the_drawing_with_them(report):
 
 
 def _blades(end, turn, count=60):
-    """Points on both blades of the left side's rotor at `end`, its first `turn` rad round, m: in the craft's axes, x from the hub out. The right side's stand as far apart."""
+    """Points on both blades of the left side's rotor at `end`, its first `turn` rad round, m."""
     import numpy as np
     from machine.aircraft import heliquad_form as form
     lean, out = -end * math.radians(form.CANT_DEG), []
@@ -242,7 +237,6 @@ def test_a_front_rotors_blades_go_through_the_rear_ones(report):
 
 
 def test_the_linkage_is_one_chain_from_the_servo_to_the_blade(report):
-    """Every rod as long as it was built at any pitch, every pin where both its parts have it; reckoned in C as numpy has it."""
     import numpy as np
     from coaxial.graphics import heliquad_moved as moved
     from machine.sown import uniform

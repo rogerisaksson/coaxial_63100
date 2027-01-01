@@ -101,8 +101,7 @@ def blade_inertia(diameter_m, rho_kg_m3, wall_m, blades=2, chord_m=None, aspect=
 
 
 def _stations(blades, sigma, cl_a, cd0, theta_fn, elliptic):
-    """A hovering blade's elements under Prandtl's tip loss, root to tip, STATIONS of them: each its share of the radius, its
-    share of the span, its chord over the mean, its terms of the thrust's and the torque's sums."""
+    """A hovering blade's elements under Prandtl's tip loss, root to tip, STATIONS of them."""
     out, dx = [], (1.0 - HUB_SHARE) / STATIONS
     for i in range(STATIONS):
         x = HUB_SHARE + (i + 0.5) * dx
@@ -131,7 +130,7 @@ def _bemt_strip(stations):
 
 
 def propeller_stations(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0, chord_m=None):
-    """(a fixed-pitch propeller's blade's elements (`_stations`) under its Betz constant-helix pitch, its mean chord, m)."""
+    """(a fixed-pitch propeller's blade's elements under its Betz constant-helix pitch, its mean chord, m)."""
     d, p = float(diameter_m), float(pitch_m)
     r = 0.5 * d
     chord = float(chord_m) if chord_m is not None else r / (LARRABEE_AR * math.sqrt(p / d))
@@ -154,8 +153,7 @@ def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
 
 def rotor_bemt(diameter_m, pitch_rad, gear_ratio=1.0, step_up=False, blades=2, chord_m=None,
                aspect=ROTOR_DEFAULT_AR, *, cd0=SECTION_CD0, power=1.0):
-    """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`; `power` what of its blade
-    elements' power a craft's polar is taken with."""
+    """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`."""
     g = float(gear_ratio)
     chord = float(chord_m) if chord_m is not None else 0.5 * float(diameter_m) / float(aspect)
     ct_h, cp_h = _bemt_strip(rotor_stations(diameter_m, pitch_rad, chord, blades, cd0))
@@ -172,51 +170,46 @@ def bar_inertia(kg, root_m, tip_m):
 
 
 def lock_eighth(blade_j, *, rho, diameter_m, chord_m):
-    """An eighth of a blade's Lock number, `blade_j` its inertia, kg m^2: how hard the air holds its flapping, a unit of its inertia's."""
+    """An eighth of a blade's Lock number, `blade_j` its inertia, kg m^2."""
     square = 0.25 * float(diameter_m) * float(diameter_m)
     return float(rho) * lift_slope(float(diameter_m), float(chord_m)) * float(chord_m) * (square * square) / (8.0 * float(blade_j))
 
 
 def leant(over, eighth):
-    """The share of a cyclic pitch a hingeless head's disc leans off its mast by, held still: its blades' flap stiffness over one a turn `over`, an eighth of
-    their Lock number `eighth` - known(form: a hovering blade's first flap harmonic)."""
+    """The share of a cyclic pitch a hingeless head's disc leans off its mast by, held still.
+    known(form: a hovering blade's first flap harmonic)"""
     return float(eighth) / math.hypot(float(over), float(eighth))
 
 
 def flapped(flap_per_rev, blade_j, **blade):
-    """How a hingeless head's blades, `blade_j` kg m^2 each and `blade` their rest, take a cyclic pitch, flapping at `flap_per_rev` of the head's turns
-    as its dampers have them: (the share of it they flap after (`leant`), the share of it they still meet the air at)."""
+    """(the share of a turn a hingeless head's blades flap after, the share they still meet the air at)."""
     over, eighth = float(flap_per_rev) * float(flap_per_rev) - 1.0, lock_eighth(blade_j, **blade)
     return leant(over, eighth), over / math.hypot(over, eighth)
 
 
 def disc_held(over, eighth):
-    """How a hingeless head's disc goes with the frame it stands on, its blades' flap stiffness over one a turn `over`, an eighth of their Lock number
-    `eighth`: (how fast it comes to where it stands and turns round on its way there, a radian of the head's turn; what of its hub's stiffness it
-    resists the frame's turning by, against it and across it, a share of the head's speed the frame turns at) - known(form: the blades' first flap
-    harmonic over a turning hub, the slower of its two modes)."""
+    """How a hingeless head's disc goes.
+    known(form: the blades' first flap harmonic over a turning hub, the slower of its two modes)"""
     against, across = eighth * (2.0 + over), 2.0 * over - eighth * eighth
     free, held = 4.0 + eighth * eighth, over * over + eighth * eighth
     return against / free, across / free, against / held, across / held
 
 
 def hub_moment(cyclic_rad, flap_per_rev, blade_j, blades, **blade):
-    """A hingeless head's moment on its mast at `cyclic_rad` of blade pitch, N m a (rad/s)^2 of its own speed: its blades flap after that (`flapped`,
-    `blade` its rest) and carry half each their centrifugal stiffness over one a turn to the mast."""
+    """A hingeless head's moment on its mast at `cyclic_rad` of blade pitch, N m a (rad/s)^2."""
     over = float(flap_per_rev) * float(flap_per_rev) - 1.0
     return 0.5 * float(blades) * float(blade_j) * over * float(cyclic_rad) * flapped(flap_per_rev, blade_j, **blade)[0]
 
 
 def hub_held(k_cyclic, cyclic_rad, over, eighth, gear):
-    """What a head whose whole cyclic, `cyclic_rad`, turns its mast by `k_cyclic`, N m a (rad/s)^2 of its motor, `gear` turns a turn of its own, resists the
-    frame's turning by (`disc_held`): (against it, across it), N m a rad/s a rad/s of the motor."""
+    """What a head resists the frame's turning by: (against it, across it), N m a rad/s a rad/s."""
     hub = float(k_cyclic) * float(gear) * math.hypot(over, eighth) / (eighth * float(cyclic_rad))
     return tuple(hub * share for share in disc_held(over, eighth)[2:])
 
 
 def coned(radius_m, over):
-    """How a hingeless head's pull bends its blades up beside how the frame's turning leans them, N m of its mast's moment an N of the pull: its blades' lift three
-    quarters out, held by their centrifugal pull and their stiffness, `over` one a turn - known(form: a blade's mean flap)."""
+    """How a hingeless head's pull bends its blades up, N m an N of the pull.
+    known(form: a blade's mean flap)"""
     return 0.375 * float(radius_m) * float(over) / (1.0 + float(over))
 
 

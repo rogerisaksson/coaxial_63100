@@ -2,13 +2,6 @@
 
     pieces = heliquad_scoops.laid()                       # {name: (group, ink's name, solid)}: scoops, grilles, the pack's scoop, shrouds
     under, cuts = heliquad_scoops.pockets(back=True)      # what the back's skin has under its scoops and what is cut in it for them, or the belly's
-
-Each is a print of its own in carbon-filled nylon, stood on its open end with no support, and glued into a pocket in the skin (`scooped`). A scoop stands on the
-back ahead of each board, the one behind the dome as a racing car's airbox: its lip stands off the skin and leaves the slow air that creeps along it
-outside. The board behind it is a wall across the hull; on its sink's fins lies a shroud, a tray a millimetre thick printed on its lid, and over an inner one, between the frame's hump and the scoop, a collar of four
-walls, so what comes in goes down between the fins from end to end, not round them; what the collar does not take goes round the motors. In the belly
-a grille a motor lets it out (`louvred`), its slats leaning aft, so that what flies by draws on them. The pack has a scoop of its own between the skids: in ahead, up through the box's floor, along the
-pack's underside and its sides, and out through a nozzle aft.
 """
 import functools
 import math
@@ -18,41 +11,31 @@ from machine.aircraft import heliquad_form as form
 from tools.render import heliquad_hull as hull, heliquad_placed as plates, louvred, scooped
 from tools.render.sketched import across, facing, on
 
-#: A scoop's length; how far ahead of the middle of its board's fins its lip stands, for a drive ahead of its boom, whose fins the air
-#: meets before its motor, and for one behind, whose motor it meets first: the way in lies over both; its sections from the lip back: how far back, of its length; its height
-#: over the skin, half its width at the skin, how much of its head's edges is cut off, mm (`scooped`).
+#: A scoop's length; how far its lip stands ahead of its board's fins' middle, for a drive ahead of its boom and for one behind; its sections from that on, mm.
 LONG, LEAD = 92.0, {1.0: 26.0, -1.0: 62.0}
 SCOOPED = ((0.0, 23.0, 28.0, 7.0), (0.58, 21.0, 26.5, 7.0), (1.0, -2.0, 14.0, 4.0))
-#: The grilles in the belly, a leaf a motor (`louvred`): from where to where along the hull, half its breadth aft and ahead. As broad as the belly is flat, for they are printed lying on their
-#: outside; clear of the skids' bows and of the frame's end plates; as long as from a board's fins to past its motor's turning bell, that has six windows, open ahead and at its rim, and throws out there what it draws through its windings. On the back, over
-#: either knot, amid two scoops and clear of the sleeve its prints are glued on, one that lets the warm air up and out as the craft hovers or stands.
+#: The grilles in the belly, a leaf a motor (`louvred`): from where to where along the hull, half its breadth aft and ahead, mm.
 LEAVES = {name: louvred.Leaf(low, low + 86.0, 12.5, 17.4) for name, low in (('FL', 312.0), ('FR', 129.0), ('RR', -378.0), ('RL', -215.0))}
 BACKED = {'ahead': louvred.Leaf(231.0, 282.6, 24.0, 28.0), 'aft': louvred.Leaf(-306.0, -253.0, 24.0, 28.0)}
 #: The pack's: (where along the hull, its depth, half its width at the skin, what is cut off its edges), from its mouth to its nozzle.
 PACKED = ((97.0, 18.0, 29.0, 6.5), (48.0, 25.0, 32.0, 8.0), (-20.0, 25.0, 32.0, 8.0), (-93.0, 13.0, 25.0, 5.5))
-#: The gap under a scoop's lip and how far back that goes, for a drive ahead of its pair's middle, whose way in to the fins begins right behind it, and for one behind; the
-#: pack's, whose back is as much flatter as its mouth is raked; half the breadth of the way cut through the skin.
+#: The gap under a scoop's lip and how far back it goes, for a drive ahead of its pair's middle and for one behind; the pack's; half its breadth, mm.
 GAP, PACK_GAP, WAY = {1.0: (3.2, 5.5), -1.0: (3.2, 12.0)}, (3.2, 24.0, 2.2), 20.0
 #: How far an inlet's mouth is raked, its lower lip ahead, deg: it leans 3 deg ahead at 40 km/h, 15 as it hurries, 30 at its fastest.
 BITE = 20.0
-#: How long a scoop's way through the skin is: the skin of the frame's barrels bears, so no longer than the air asks; from where to where off the hull's middle the pack's scoop opens up into it, ahead and aft.
+#: How long a scoop's way through the skin is.
 OPENED, RISES = 46.0, (58.0, 6.0)
-#: A vane's edge's height over the skin, and how far ahead of its foot that is for each mm up, for a drive ahead of its boom and for one behind: there it reaches out to where
-#: the air has not yet bent down to the motor.
+#: A vane's edge's height over the skin, and how far ahead of its foot that is for each mm up, for a drive ahead of its boom and for one behind.
 VANED, SWEPT = 11.5, {1.0: 1.0, -1.0: 2.0}
 #: How deep the sill over a shroud's lid is, mm: no more than hangs of itself as the scoop is printed.
 SILL = 3.4
-#: How far that wall leans along the hull for each mm it goes down: as printed, stood on the raked mouth, 45 degrees.
+#: How far that wall leans along the hull for each mm it goes down.
 LEANT = 1.0 / math.tan(math.radians(44.0 - BITE))
-#: The shroud's wall, what it has over the fins, how near the skin its funnel ends and half that's breadth, how far under the drive's axis it goes, what it keeps off a supply terminal's middle and a phase's for
-#: the boots there, off a part it would touch, round a rod's nut and
-#: round the trunk's middle.
+#: The shroud's wall, what it has over the fins, how near the skin its funnel ends and half its breadth, how far under the drive's axis it goes, its room to a terminal and a part, mm.
 THIN, OVER, NEAR, FUNNEL, FOOTED, BOOTED, CLEAR, NUTTED, HOSED = 1.2, 0.4, 3.2, 21.0, 61.0, 8.4, 0.6, 5.2, 8.6
-#: How high a shroud goes, right over its board's rim and under a hump: on from there its collar leads up to the scoop; a slot in a hump between the two: its breadth and the rib's
-#: beside it.
+#: How high a shroud goes, right over its board's rim and under a hump: on from there its collar leads up to the scoop; a slot in a hump between the two: its breadth and the rib's beside it.
 SPLIT, SLOT = 58.3, (5.6, 3.4)
-#: How much further off the fins the shroud's lid stands for each mm up from its foot: 6 mm at the skin, where all the air comes in, and none where the last of it has gone down between
-#: them. With 2.6 mm a third as much air came down the foremost's.
+#: How much further off the fins the shroud's lid stands for each mm up from its foot: 6 mm at the skin, where all the air comes in, and none where the last of it has gone down between them.
 TAPER = 6.0 / 125.0
 
 
@@ -95,8 +78,7 @@ def _sunk():
 
 
 def walls(row, y=None):
-    """Where along the hull the shroud over a rotor's (`form.ROTORS`) board's fins has its two walls at the height `y`, right under the skin where none is told: the one over the
-    board's rim, and its lid, that leans (TAPER), each from there on THIN away from the board."""
+    """Where along the hull a rotor's shroud has its two walls at the height `y`, or right under the skin."""
     foot, top = _sunk()
     lid = form.BOARD_Z + top + OVER
     y = form.rib(form.drive_z(row[2], row[3], lid))[2] - hull.WALL - NEAR if y is None else y
@@ -111,9 +93,8 @@ def _lidded(row, more):
 
 
 def _vanes(row):
-    """The two vanes in a rotor's (`form.ROTORS`) scoop, (where the foot is, how deep, how high, how far swept) each, over the shroud's two walls: over the one on the board's rim that
-    which parts the air - on the fins' side of it, under it where the air meets them before the motor and over it where it meets the motor first, it goes down between them, and the
-    rest to the motor -, and over its lid a sill. known(shape: the sill's inside the hole's end)."""
+    """The two vanes in a rotor's scoop, (where the foot is, how deep, how high, how far swept) each.
+    known(shape: the sill's inside the hole's end)"""
     (wall, lid), ahead, deep = walls(row), row[3], hull.WALL + NEAR - 0.4
     if ahead > 0.0:
         return (wall + THIN, deep, VANED, SWEPT[ahead]), (lid + THIN, deep, GAP[ahead][0], 1.0)
@@ -126,12 +107,12 @@ RISEN = tuple((WAY, *sorted((way * RISES[0], way * RISES[1]))) for way in (1.0, 
 
 
 def let():
-    """[(half its breadth, from where, to where along the hull)] of the openings through the belly, the grilles' and the pack's."""
+    """[(half its breadth, from where, to where along the hull)] of the openings through the belly."""
     return [louvred.way(leaf) for leaf in LEAVES.values()] + list(RISEN)
 
 
 def pockets(back):
-    """([what the skin of the back has under its scoops and its grilles, or the belly's under its own and the pack's scoop], [what is cut in it for them])."""
+    """([what the skin has under its scoops and its grilles], [what is cut in it for them])."""
     laid_ = [louvred.pocket(SKIN, leaf, below=not back) for leaf in (BACKED if back else LEAVES).values()]
     if back:
         laid_ += [scooped.pocket(SKIN, _rows(row[0]), [_hole(row)], gap=GAP[row[3]]) for row in form.ROTORS]
@@ -141,12 +122,12 @@ def pockets(back):
 
 
 def _packed():
-    """The pack's scoop: a mouth ahead, a nozzle aft, and a wall aslant between the way in and the way out that leads the air up into the hull and down out of it again.
+    """The pack's scoop.
     known(shape: how far past the scoop its halves are laid, up into the hull and along it, mm)"""
     skin, wide, wall = form.rib(0.0)[3], 2.0 * hull.OUT, scooped.WALL
 
     def aslant(way):
-        """All that lies on the wall's side ahead (`way` 1) or aft of it, the wall leaning so that air going aft is led up ahead of it and down behind."""
+        """All that lies on the wall's side ahead (`way` 1) or aft of it, the wall leaning."""
         return across(-hull.OUT).polyline([(skin + 8.0, wall * way - LEANT * 8.0), (skin - 50.0, wall * way + LEANT * 50.0), (skin - 50.0, way * 400.0), (skin + 8.0, way * 400.0)]).close().extrude(wide)
     longer = [(z + (0.0 if k < len(PACKED) - 1 else -5.0), *row) for k, (z, *row) in enumerate(PACKED)]
     inside = scooped.room(SKIN, longer, True, PACK_GAP)
@@ -154,16 +135,15 @@ def _packed():
 
 
 def _plan(inner, outer, out, more):
-    """The outline of the way through a shroud, `more` mm outside it: (across, up) from its inner side at the belly round to its outer, `out` the side of the hull its fins
-    are on. known(shape: its corners over the fins and up to the scoop)."""
+    """The outline of the way through a shroud, `more` mm outside it.
+    known(shape: its corners over the fins and up to the scoop)"""
     y, half, inside, outside = form.BOOM_Y, FUNNEL, inner - 0.6 - more, outer + 0.8 + more
     return [(out * x, y + v) for x, v in ((inside, -FOOTED), (inside, 43.0), (-half - more, 56.0 + 0.3 * more), (-half - more, 132.0), (half + 6.0 + more, 132.0), (half + 8.0 + more, 47.0), (
         outside, 30.0), (outside, -FOOTED))]
 
 
 def _cased(name, more):
-    """(the outside of the shroud over the sink of the drive of rotor `name`, `more` mm outside it; its hollow; from where to where across the hull its fins lie, `out` the side they
-    are on: (inner, outer, out))."""
+    """(the outside of the shroud over a drive's sink, `more` mm outside it; its hollow; its fins)."""
     import cadquery as cq
     from tools.render import board_solid
     row = next(row for row in form.ROTORS if row[0] == name)
@@ -181,7 +161,7 @@ def _cased(name, more):
 
 
 def _wayed(name):
-    """(the row of rotor `name`; how high its collar stands, on the hump over an inner drive: over an outer one the skin lies right on its shroud)."""
+    """(the row of rotor `name`; how high its collar stands, on the hump over an inner drive)."""
     return next(row for row in form.ROTORS if row[0] == name), hull_top() + 0.1
 
 
@@ -192,7 +172,7 @@ def hull_top():
 
 
 def grilled(name):
-    """What is cut in a hump over the fins of the inner drive of rotor `name`: slots along the hull no broader than a printer bridges, their ends round, as long as the way to the fins is.
+    """What is cut in a hump over the fins of the inner drive of rotor `name`.
     known(shape: how far through the lid they go, of its thickness)"""
     row, _foot = _wayed(name)
     _slab, _way, (_inner, _outer, out) = _cased(name, 0.0)
@@ -211,8 +191,8 @@ def lid_up(name):
 
 
 def _shroud(name):
-    """The shroud over the sink of the drive of rotor `name`: a lid over the fins, a side along either edge of the sink's, from the grille in the belly to right over the board's rim,
-    open at both ends; cut out round the boots, the parts, the rods' nuts and the trunk that go through it. known(shape: a cut's height)."""
+    """The shroud over the sink of the drive of rotor `name`.
+    known(shape: a cut's height)"""
     from tools.render import board_parts, heliquad_barrel as barrel, heliquad_wired as wired
     row = next(row for row in form.ROTORS if row[0] == name)
     _name, _side, end, ahead = row
@@ -236,7 +216,7 @@ def _shroud(name):
 
 
 def _collar(name):
-    """The collar that leads the air from the scoop of rotor `name`, an inner drive's, to its shroud: four walls straight up, from the hump to under the skin."""
+    """The collar that leads the air from the scoop of rotor `name`, an inner drive's, to its shroud."""
     row, foot = _wayed(name)
     slab, way, _fins = _cased(name, 0.0)
     back = walls(row)[0]
@@ -251,7 +231,7 @@ def grilles_up():
 
 @functools.cache
 def laid():
-    """{name: (its group, its ink's name, its solid)}: the scoops and the grilles, on the skin, and the shrouds in it."""
+    """{name: (its group, its ink's name, its solid)}: the scoops and the grilles, on the skin."""
     out = {'shroud %s' % row[0]: ('inside', 'printed', _shroud(row[0])) for row in form.ROTORS}
     out.update({'collar %s' % row[0]: ('inside', 'printed', _collar(row[0])) for row in form.ROTORS if row[2] * row[3] < 0.0})
     for row in form.ROTORS:

@@ -45,8 +45,7 @@ def eye_pose(head, turn=None, at=gimbal.EYES):
 
 
 def matched_once():
-    """A look's match whole, of two pictures of noise a few pixels apart as the robot's gimbals hold its eyes at rest: where a card answers each kernel of it is built, and kept by CuPy for
-    every process after. Begun as the robot's eyes opened it was 13 s of its first look."""
+    """A look's match whole, of two pictures of noise, so a card's kernels are built and kept by CuPy."""
     np, fine = numpy_once(), epipolar.FINE
     noise = np.random.default_rng(1).integers(0, 255, (H, W + NOISE_PX, 3), dtype='uint8').repeat(fine, 0).repeat(fine, 1)
     left, right = noise[:, :fine * W], noise[:, fine * NOISE_PX:]

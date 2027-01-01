@@ -3,11 +3,9 @@ import math
 
 import numpy as np
 
-#: The walk its landings are read over: its speed, m/s, from and to, s; the most a sole may fall at as it lands softly, m/s, and the most of what the robot's
-#: own walk lays on it in the first moment, a share; that moment, s; how near its own walk's speed it goes, m/s.
+#: The walk its landings are read over: its speed, m/s, from and to, s; a soft sole's fastest fall, m/s, its most load in the first moment, a share, and that moment, s.
 WALKED_M_S, WALKED, FALLS_M_S, SHARE, MOMENT_S, NEAR_M_S = 0.45, (2.5, 7.0), 0.35, 0.5, 0.03, 0.12
-#: From this much of what a new sole comes to bear to this much, shares: how long its load takes to go over, softly, at the least, s, and times what its walk takes; so soon
-#: after its landing it bears the most, s.
+#: A new sole's load from this much of its whole to this, shares: how long it takes at the least, s, and times its walk's; how soon it bears the most, s.
 LOADS, OVER_S, SLOWER, BEARS_S = (0.16, 0.64), 0.02, 2.0, 0.25
 
 
@@ -25,8 +23,7 @@ def _told(tread, seconds=2.0, *, at=(0.0, 0.0), asked=(0.5, 0.0, 0.0), flight=No
 
 
 def test_a_soft_tread_is_for_the_lodge(report):
-    """None till it is told; told, whole within the lodge, less and less from a pace before its door, none past it, none at a run nor before a flight of steps;
-    never at once."""
+    """None till it is told."""
     from machine.way import indoors
     from machine.world import room
     report.check('the robot treads on its heels till it is told', max(_told(0.0)) == 0.0, '')
@@ -40,8 +37,7 @@ def test_a_soft_tread_is_for_the_lodge(report):
 
 
 def test_a_soft_sole_comes_down_on_its_toes(report):
-    """The law's own: not told, the rock and the descent are the walk's to the bit; told, the sole ahead has its toes down, the one behind its heel up as ever, and
-    it nears the floor slower where it met it on its way."""
+    """The law's own: not told, the rock and the descent are the walk's to the bit."""
     from machine.law import rocker, stride
     rock = 0.8 * stride.LIMBS[0]
     was, none, soft = (rocker.rocks(rock, 0.0, 0.0, *told)[0] for told in ((), (0.0,), (1.0,)))
@@ -51,7 +47,7 @@ def test_a_soft_sole_comes_down_on_its_toes(report):
                  'ahead %.1f deg, was %.1f' % tuple(np.degrees((soft[ahead], was[ahead]))))
 
     def falls(tread):
-        """How fast a sole goes down where its lowest point is a centimetre over the floor, m/s, and that is on its way."""
+        """How fast a sole goes down where its lowest point is a centimetre over the floor, m/s."""
         u = np.linspace(0.6, 1.0, 400)
         rows = [stride.clears(np.array([x, x]), np.ones(2), np.full(2, 2.2), np.full(2, 0.05), np.zeros(2), np.zeros(2), np.zeros(2), late=np.zeros(2), land=np.zeros(2), tread=tread)
                 for x in u]
@@ -61,8 +57,7 @@ def test_a_soft_sole_comes_down_on_its_toes(report):
 
 
 def test_a_calf_eases_and_the_hip_sinks(report):
-    """The law's own: told, the heel behind is asked no higher than its leg needs, and slower; the load goes over evenly till the other sole swings; the hip is lowest
-    midway between two swings."""
+    """The law's own: told, the heel behind is asked no higher than its leg needs, and slower."""
     from machine.law import rocker, softly
     dt, tip = 1e-3, np.array([0.6, 0.0])
     legs = (np.array([[-0.1, 0.1, 0.0], [0.15, -0.1, 0.0]]), np.zeros(2), np.zeros(2)), np.zeros(2), np.zeros(2), np.full(2, 0.77), np.zeros(2), np.array([1.0, 0.0]), tip
@@ -86,7 +81,7 @@ def test_a_calf_eases_and_the_hip_sinks(report):
 
 
 def test_the_calf_eases_straight_ahead_alone(report):
-    """The calf's share told: whole as the robot is asked straight ahead, none as it steps aside, turns or treads on the spot, and never more than its tread."""
+    """The calf's share told."""
     from machine.law import modal
     from machine.way import indoors
     whole = [indoors.straight(asked) for asked in ((0.45, 0.0, 0.0), (-0.5, 0.0, 0.0))]
@@ -105,8 +100,6 @@ def test_the_calf_eases_straight_ahead_alone(report):
 
 
 def _landings(tread):
-    """[(how fast the sole fell, m/s, whether its toes met the floor first, the most it bore in its first moment, N, how long its load took to go over, s)] and the robot's speed, m/s, walked on a floor
-    without end told to `tread` so."""
     from machine.process import introspect
     from machine.senses import edge
     from machine.way import indoors
@@ -143,8 +136,6 @@ def _landings(tread):
 
 
 def test_the_robot_treads_softly(report):
-    """The robot walked on a floor without end, as it does and told to tread softly: every sole on its toes first, half as fast on its way down at the most, the
-    floor's first push under half, its weight over from sole to sole little by little; as fast on its way."""
     (hard, own, _fell), (soft, goes, fell) = _landings(0.0), _landings(1.0)
     fall, push = (np.mean([row[k] for row in soft]) / np.mean([row[k] for row in hard]) for k in (0, 2))
     report.check('its toes meet the floor first, every step of them', len(soft) >= 5 and all(row[1] for row in soft) and not any(row[1] for row in hard),

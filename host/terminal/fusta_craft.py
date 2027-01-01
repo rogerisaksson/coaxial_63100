@@ -4,12 +4,6 @@
     python terminal/fusta_craft.py heliquad                     # any craft: quad, helicopter, heliquad, ornithopter, aerobat
     python terminal/fusta_craft.py quad --port 6311 --emulated  # its boards on Renode
     python terminal/views/show_heliquad.py --fusta 192.168.1.50 # its page, on another machine
-
-As the robot's (`machine.process.fusta_net`): the soft loop runs here at its own pace, the terminal only draws what it is told and
-says how far it has shown; every state passes the C supervisor (`wbc_fusa`), its bound a rotor's speed, that takes the drives'
-torque away when the link falls silent. What it needs is little beside the robot's: a pass of the heliquad's law is 3.3 us on
-one core of a desk, and the same C for a Cortex-M7 59 kB and some 40 000 cycles, a twentieth of a 2 ms tick of the STM32H753
-the boards themselves are (docs/findings/heliquad.md).
 """
 import argparse
 import importlib

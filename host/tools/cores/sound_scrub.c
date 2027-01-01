@@ -1,4 +1,4 @@
-/** sound_scrub.c - what of a craft slides on the ground and falls on it heard: a knock on its skin each sharp top, a part's fall, a beating wing's end hopping. */
+/** sound_scrub.c - what of a craft slides on the ground and falls on it heard. */
 #include "sound.h"
 
 #include <math.h>
@@ -10,10 +10,7 @@
 #define SD_SUNK 0.5f
 /* The low half of a word of the dice. */
 #define SD_LOW_WORD 0xFFFFU
-/* A craft rocks on what it slides on, and what it lies there with swells and sinks: how far through a swell a stretch goes, turns, the least and what more the
-   shortest has; what is left between two, and what a swell has over that, the least and what the most has more: one, in the mean of its square. Where in one it
-   comes down, turns; how soon its skids give to each state's own, a share a stretch, and as they come down. A helicopter's slide on its skids, filmed
-   (youtube.com/shorts/igguL-NB6Q0), has swells of 60 to 140 ms, 8 dB from the least to the most. */
+/* A slide's swells: how far through one a stretch goes, turns, the least and what the shortest has more; what is left between two, and what a swell has over that. */
 #define SD_ROCKS  0.009f
 #define SD_SOONER 0.012f
 #define SD_LIES   0.4f
@@ -22,21 +19,18 @@
 #define SD_COMES  0.17f
 #define SD_GIVES  0.3f
 #define SD_BITES  0.6f
-/* The pitch of a slide goes by its speed: what of it one hardly on its way has, that at which its skin's beats are as laid, m/s, and the most. That one's middle
-   falls from 2.2 kHz to 1.1 as it comes to a stand: at one pitch it crunched. */
+/* A slide's pitch by its speed: its least, the speed its skin's beats are as laid at, m/s, and its most. */
 #define SD_CREEPS 0.5
 #define SD_STRIDE 3.0
 #define SD_SHRILL 1.6
-/* What is loose in a craft knocks its hull once a state, a printed box: what of that is a thud and what each beat of its skin has, the low ones most. A belt that is whipped round in
-   its housing, assumed. */
+/* What is loose in a craft knocks its hull once a state, a printed box. A belt that is whipped round in its housing, assumed. */
 #define SD_THUMPS 0.5f
 static const float sd_clatters[SD_SKINS] = {1.0f, 0.9f, 0.6f, 0.35f};
 /* So little of it is none, Pa. So many stretches after its last a slide may be on its way yet. */
 #define SD_NO_HISS 1e-5f
 #define SD_UNDERWAY 400U
 
-/** How loud what slides is a stretch on, toward `loud` of a state that meets `often` tops a sample: its knocks a sample and where in a swell it is kept, those of the
-    last that did as it lifts. Whether there is any. */
+/** How loud what slides is a stretch on, toward `loud` of a state that meets `often` tops a sample. */
 static bool sd_rides(sd_field_t *f, float often, float loud)
 {
   const bool slides = often > 0.0f;
@@ -62,7 +56,7 @@ static bool sd_rides(sd_field_t *f, float often, float loud)
   return f->hiss[0] > 0.0f;
 }
 
-/** What is loose in the craft knocks its hull, `loud` Pa a metre off: a thud, and the hull's skin's beats each at some place of the stretch, its pitch as it is laid but where that slides. */
+/** What is loose in the craft knocks its hull, `loud` Pa a metre off. */
 static void sd_clattered(sd_engine_t *e, float loud, bool slides)
 {
   sd_field_t *f = &e->field;
@@ -83,8 +77,7 @@ static void sd_clattered(sd_engine_t *e, float loud, bool slides)
   }
 }
 
-/** What bears on the ground over the stretch from end `a`, into what is struck: as many knocks as tops it meets, by their sizes' squares, on its skin's beats
-    (`loose.blows`, laid empty by `sd_shook`); a fall once as its state is come to, and what is loose in it; a wing's end of it once a beat. Whether there was any. */
+/** What bears on the ground over the stretch from end `a`: a knock a top, on its skin's beats. */
 bool sd_scrubbed(sd_engine_t *e, uint32_t a)
 {
   sd_field_t   *f = &e->field;
@@ -136,8 +129,7 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   return hisses || (falls > 0.0f) || (loose > 0.0f) || drums;
 }
 
-/** What slides on the ground, into what comes straight this stretch from end `a`: from the ground itself, so by no way off that besides, nor round under a belly.
-    Heard by those its colour was a comb's. */
+/** What slides on the ground, into what comes straight this stretch from end `a`. */
 void sd_dragged(sd_engine_t *e, uint32_t a)
 {
   if (e->field.rubs > 0U)

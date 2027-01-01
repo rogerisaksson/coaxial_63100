@@ -169,8 +169,7 @@ def _waits(at):
 
 
 def chosen(nav, at):
-    """The page at `at` chosen: its code, its second question opened (`nav['who']`), or QUIT's 'quit'; none while
-    what it asks for is not all here (`_waits`), the cursor on it - what is queued of that compiled next."""
+    """The page at `at` chosen: its code, its second question opened (`nav['who']`), or QUIT's 'quit'."""
     if at == len(ENTRIES):
         return 'quit'
     waits = _waits(at)

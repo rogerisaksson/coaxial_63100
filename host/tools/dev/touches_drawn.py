@@ -27,7 +27,7 @@ DRAWN = (
     ('host/tools/render/hand_',                (HAND_SOLIDS, FINGER, STRUCTURE)),
     ('host/tools/render/spur.py',              (HAND_SOLIDS, STRUCTURE)),
     ('host/coaxial/graphics/eyes_moved.py',    (CRAFT_PARTS, HELIQUAD_BUILT, STRUCTURE)),
-    # The heliquad's solids, what moves of them, its page; the other crafts, drawn of primitives, held still.
+    # The heliquad's solids, what moves of them, its page.
     ('host/tools/render/heliquad_',            (HELIQUAD_BUILT, HELIQUAD, VIEWS_FRONT, STRUCTURE)),
     ('host/coaxial/graphics/heliquad',         (HELIQUAD, HELIQUAD_BUILT, VIEWS_FRONT, STRUCTURE)),
     ('host/tools/render/crafts_drawn.py',      (CRAFTS_DRAWN, STRUCTURE)),

@@ -4,14 +4,10 @@
     bone(a, b, across_a, across_b)       # a short link of one piece
     horn(shaft, tip, across, deep)       # a servo's horn, broad at its shaft
     stud(at, across, long)               # a ball on its pin
-
-A head is a ring of nylon round its ball, a neck an M3 thread, a body a turnbuckle one sets the length by. `across` is the way a ball's pin goes: the
-head lies square to it.
 """
 from tools.render import cad_shapes as hs
 
-#: A head round a ball: its radius, half its thickness; the ball's radius, its pin's; the neck's; the turnbuckle's, how far off a ball it begins, and how far
-#: the neck's thread goes into it, mm.
+#: A head round a ball: its radius, half its thickness; the ball's radius, its pin's; the neck's; the turnbuckle's, how far off a ball it begins, and how far the neck's thread goes into it, mm.
 HEAD, HEAD_HALF, BALL, PIN, NECK, BODY, BODY_FROM, THREAD = 5.0, 3.0, 3.0, 2.0, 1.5, 2.75, 9.0, 8.0
 #: A short link: its body's radius, that is its balls' too, its heads', half their thickness, its balls' pins', mm; the play of a ball and of its pin.
 BONE, BONE_HEAD, BONE_HALF, BONE_PIN, PLAY, PIN_PLAY = 2.2, 3.4, 2.0, 1.5, 0.05, 0.3
@@ -59,7 +55,7 @@ def bone(a, b, across_a, across_b):
 
 
 def horn(shaft, tip, across, deep):
-    """A servo's horn from its `shaft` to under the ball at its `tip`, both places the middles of its flat sides, `deep` thick `across`."""
+    """A servo's horn from its `shaft` to under the ball at its `tip`, `deep` thick `across`."""
     import cadquery as cq
     import numpy as np
     (way, size), (along, _one) = _way(shaft, tip), _way((0.0, 0.0, 0.0), across)

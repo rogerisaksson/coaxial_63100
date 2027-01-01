@@ -154,9 +154,7 @@ def test_it_flies_on_its_envelopes(report):
 
 
 def test_its_plan_is_computed_beforehand(report):
-    """course.braked, what the bends ahead allow, a table a sphere: a sample's the least of
-    its bend's and the next's braked for, all the way round, and none so fast that its weight
-    pulls the craft along past what the bend leaves of its pull; a lap's passes read one table."""
+    """course.braked, what the bends ahead allow, a table a sphere."""
     from machine.aircraft import helicopter, quad
     by = helicopter.FLIER
     asked, sphere = (by.brake, by.swing_s, by.drag), course.quantized(by.share * helicopter.COURSE_SPHERE)

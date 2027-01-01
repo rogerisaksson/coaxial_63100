@@ -471,15 +471,13 @@ def _settled(found, caches, own, fast, loop, page):
 
 
 def spared(host=None):
-    """Whether a cache group may be taken beside the loops' and leave the pages two: the robot's camera matches its two
-    pictures on eight threads, and on the one thread its helpers share a look took 0.6 to 1.6 s where the next is due in 0.5."""
+    """Whether a cache group may be taken beside the loops' and leave the pages two."""
     _found, caches = topology() if host is None else host
     return sum(not taken(group) for group in caches) > PAGES_KEEP
 
 
 def placed(loop=False, host=None, cache=False, ui=False, aside: bool | str = False):
-    """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for a helper that fills one,
-    `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
+    """Place this process on its host's topology: `loop` a real-time loop, `cache` a helper, `ui` a page."""
     if host is None:
         raised(ui=ui)
     if host is None and sys.platform == 'darwin':

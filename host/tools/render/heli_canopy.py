@@ -5,10 +5,6 @@
     room(at), off(at), covered(at)          # how far points are within the skin, how far from it, which of them it goes past
     ahead(at)                               # how far ahead of the plane it parts on they are
     pieces()                                # its two prints' skins and which way each stands; `hangs` and `edges` tell how they lean
-
-The form's sections (`form.CANOPY`) have eight straight sides, and it goes straight from each to the next: every side of it between two of them is flat,
-so that what one sees through it is cut of flat panes (`heli_shells`). The skin is a grid of them, cut where the belly's line and the collar about the mast cross it -
-an edge a line, whatever the grid.
 """
 import functools
 import math
@@ -55,8 +51,7 @@ def split(faces, value):
 
 
 def corners(z, within=0.0):
-    """(n, SIDES, 2) m: the corners (x, y) of the canopy's section at each of `z`, m, every side `within` m in from its skin's; from its right side's top round by its
-    top."""
+    """(n, SIDES, 2) m."""
     import numpy as np
     low, high, half, cut, under = _through(np.clip(np.ravel(np.asarray(z, float)), form.CANOPY[-1].z, form.CANOPY[0].z), form.CANOPY).T
     slant = within * (2.0 - math.sqrt(2.0))                       # a cut corner's own side in by as much: its cut that much less
@@ -67,7 +62,7 @@ def corners(z, within=0.0):
 
 
 def section(z, within=0.0, around=ROUND):
-    """(..., SIDES * around, 3) m: the canopy's section at each of `z`, m, `within` m inside its skin, `around` steps to a side."""
+    """(..., SIDES * around, 3) m."""
     import numpy as np
     z = np.asarray(z, float)
     p = corners(z, within)
@@ -78,7 +73,7 @@ def section(z, within=0.0, around=ROUND):
 
 
 def sections(along=ALONG, around=ROUND, within=0.0):
-    """(n, SIDES * around, 3) m: the canopy's sections nose to back, `along` steps to a stretch; `within` m inside its skin."""
+    """(n, SIDES * around, 3) m: the canopy's sections nose to back, `along` steps to a stretch."""
     import numpy as np
     ends = [row.z for row in form.CANOPY]
     z = np.concatenate([np.linspace(a, b, along, endpoint=False) for a, b in zip(ends, ends[1:])] + [ends[-1:]])
@@ -100,7 +95,7 @@ def _grid(along, around):
 
 
 def room(at):
-    """How far each of the points `at` (n, 3) m is within the skin, m, as its section has it, off the nearest of its sides: under nought it is out."""
+    """How far each of the points `at` (n, 3) m is within the skin, m: under nought it is out."""
     import numpy as np
     p = corners(at[:, 2])
     way = np.roll(p, -1, axis=1) - p
@@ -118,12 +113,12 @@ def _corners():
 
 
 def off(at):
-    """How far each of the points `at` (n, 3) m is from the canopy's skin, m: the nearest corner of a fine grid of it."""
+    """How far each of the points `at` (n, 3) m is from the canopy's skin, m."""
     return _corners().query(at)[0]
 
 
 def covered(at):
-    """Which of the points `at` the canopy goes past: from its end ahead to its other, over its belly's line, out of its collar."""
+    """Which of the points `at` the canopy goes past."""
     return (at[:, 2] < form.CANOPY[0].z) & (at[:, 2] > form.CANOPY[-1].z) & (_belly(at) > 0.0) & (_collar(at) > 0.0)
 
 
@@ -133,31 +128,28 @@ def ahead(at):
 
 
 def _belly(at):
-    """Over the belly's line, or out of the arch its opening closes in ahead: out and up the skin by no more than its slope, so its edge hangs over no more
-    where the skin turns up."""
+    """Over the belly's line, or out of the arch its opening closes in ahead."""
     import numpy as np
     line, (point, foot, slope) = np.array(form.BELLY)[::-1], form.ARCH
     return np.maximum(at[:, 1] - np.interp(at[:, 2], line[:, 0], line[:, 1]), np.abs(at[:, 0]) + at[:, 1] - foot - slope * (point - at[:, 2]))
 
 
 def pieces():
-    """[(a piece's name, its faces (n, 3, 3) m, which way it is printed: up)]: the bubble stood on the rim it parts at, that the opening about the mast is
-    an arch in, closed to a point; the hood on its other end, its opening a notch in its top."""
+    """[(a piece's name, its faces (n, 3, 3) m, which way it is printed: up)]."""
     import numpy as np
     faces, nose = split(skin()[0], ahead)
     return [('bubble', faces[nose], np.array((0.0, 0.0, 1.0))), ('hood', faces[~nose], np.array((0.0, 0.0, 1.0)))]
 
 
 def hangs(faces, up):
-    """How far off upright each of the `faces` leans, deg, printed with `up` up: a shell hangs over on its one side whichever way."""
+    """How far off upright each of the `faces` leans, deg, printed with `up` up."""
     import numpy as np
     n = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
     return np.degrees(np.arcsin(np.clip(np.abs(n @ up) / np.linalg.norm(n, axis=1), 0.0, 1.0)))
 
 
 def edges(faces, up):
-    """[(how far off upright an open edge leans, deg, where its middle is (3,) m)] of those a piece's skin begins at over the bed: a layer's
-    first line there has the last one's under it no further off than this."""
+    """[(how far off upright an open edge leans, deg, where its middle is (3,) m)] over the bed."""
     import numpy as np
     key = np.round(1e6 * faces.reshape(-1, 3)).astype(np.int64)
     corners, index = np.unique(key, axis=0, return_inverse=True)
@@ -176,13 +168,13 @@ def edges(faces, up):
 
 
 def collar():
-    """The opening about the mast ahead of where the canopy parts: [(z, half its breadth)] m, there and at its point's blunt end."""
+    """The opening about the mast ahead of where the canopy parts."""
     _r, _foot, rim, slope, blunt = form.COLLAR
     return (form.PART, rim), (form.PART + rim / slope - blunt, slope * blunt)
 
 
 def _collar(at):
-    """Out of the opening about the mast: round, as broad as it all is up to where the canopy parts, two lines ahead of there to its point."""
+    """Out of the opening about the mast."""
     import numpy as np
     (near, wide), (far, end) = collar()
     x, z = np.abs(at[:, 0]), at[:, 2]
@@ -192,7 +184,7 @@ def _collar(at):
 
 
 def skin(along=ALONG, around=ROUND):
-    """((n, 3, 3) m: the canopy's outside's faces, (n, 3) their inks) on a grid of `along` sections, `around` corners each."""
+    """((n, 3, 3) m: the canopy's outside's faces, (n, 3) their inks) on a grid of `along` sections."""
     import numpy as np
     faces = _grid(along, around)
     for value in (_belly, _collar):

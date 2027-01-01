@@ -62,8 +62,7 @@ def placed(row, at):
 
 
 def carded(rows, stages):
-    """The text's `rows` as a card: its own on the show's pad (`runway.PAD`), where the line it names begins and ends, and of
-    that line a row a figure (`stages`)."""
+    """The text's `rows` as a card."""
     cut = [figure is None for _name, figure, *_rest in rows].index(True)
     own = [placed(row, runway.PAD) for row in rows[:cut] + rows[cut + 1:]]
     return (*own[:cut], *stages(rows[cut][0]), *own[cut:])
@@ -208,18 +207,18 @@ def _upright(row):
 
 
 def _caught(card, row):
-    """The row a figure broken off at `row` goes to: the next of its flight that is held the right way up, or None - from one such none, nor from the last."""
+    """The row a figure broken off at `row` goes to."""
     after = next((k for k in range(row, len(card)) if _upright(card[k]) or 'fit' in card[k][4].split()), row)
     return (None, after)[int(after > row and _upright(card[after]))]
 
 
 def _off_pad(ways, words_per):
-    """The rows `ways` of each row, none (-1) where it has none or waits to be fit: a craft on its pad is sent nowhere."""
+    """The rows `ways` of each row, none (-1) where it has none or waits to be fit."""
     return [(-1, way)[int(way is not None and 'fit' not in w)] for way, w in zip(ways, words_per)]
 
 
 def _lapped(words_per):
-    """Whether each row's flight - its rows from one that waits to be fit to the next - waits for laps of a line."""
+    """Whether each row's flight waits for laps of a line."""
     floors = [0] + [k for k, w in enumerate(words_per) if 'fit' in w and k > 0] + [len(words_per)]
     return tuple(on for a, b in zip(floors, floors[1:]) for on in [any('lapped' in w for w in words_per[a:b])] * (b - a))
 
@@ -257,8 +256,7 @@ def laid(card, again=0):
 
 
 def begun(route, row, now) -> dict[str, Any]:
-    """`route` at its card's `row` from `now`, nothing else of what it held kept - a lap, a line's clock, what a row waited
-    for, a landing -: its card and that card's table (`laid`), the row left and the row flown last."""
+    """`route` at its card's `row` from `now`, nothing else of what it held kept."""
     card, plan, there = route['card'], route['plan'], route['card'][row][1]
     route.clear()
     route.update(row=row, at=now, was=dict(there), flown=dict(there), landed=0, card=card, plan=plan)
@@ -281,8 +279,7 @@ def told(route):
 
 
 def waited(route):
-    """What the row flown waits for: a flight's last, its craft landed (`fly`), 'down' too - its rotors are let go, and the card goes
-    on, to another ground maybe, once they stand. Put there at their idle, they stopped between two pictures, their sound cut."""
+    """What the row flown waits for: a flight's last, its craft landed (`fly`), 'down' too."""
     return route['plan']['waits'][route['row']] | (frozenset(), LET_GO)[route['landed']]
 
 

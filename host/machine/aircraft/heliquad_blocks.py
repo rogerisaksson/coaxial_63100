@@ -4,10 +4,6 @@
     body = heliquad_blocks.body(crafts, lib, mat, g)                         # ... its rigid body, and its heavy one's
     gov = heliquad_blocks.governed(base, rotors, body, tip_m_s)               # its governor's fields, `base` the helicopter's
     rack = heliquad_blocks.rack(crafts['heliquad'], lib['servos'], rack_of)    # its four pitch servos on their mix
-
-Four rotors of variable pitch at one governed speed (`heliquad_form`): each blade's pitch is what all four share, the
-collective, and what tilts the frame, rolls it and turns its nose, held at its linkage's ends where the section stalls. A rotor's thrust
-and torque are its blade elements' (`solver.aero`) at the collective's whole pitch, told to its motor by the belt.
 """
 import math
 
@@ -15,11 +11,9 @@ from machine import libm
 from machine.aircraft import design, heliquad_form as form, polars
 from machine.solver import aero as solver_aero, aero_flaps as flaps, contacts, drivetrain, inertia
 
-#: The motors and the boards by their places are weighed; so are the rotors' heads: a case, a pulley, a hub, grips and
-#: blades, kg each, how large a box that fills, m, and where its middle is, (in from the rotor's shaft, up from its arm's line), mm; the drawing's metres a millimetre.
+#: The motors, the boards and the rotors' heads as weighed by their places: kg each, the box a head fills, m, where its middle is, mm; the drawing's metres a mm.
 HEAD_KG, HEAD_M, HEAD_AT, M = 0.550, 0.10, (9.4, 54.9), 1e-3
-#: The rest - the hull and what is in it - fills a box: its width, its height and its length, m: so lumped the craft turns as its solids do
-#: (`tools/render/heliquad_weighed.py`) to half a hundredth about every axis.
+#: The rest, the hull and what is in it, as a box: its width, height and length, m (`tools/render/heliquad_weighed.py`).
 HULL_M = (0.137, 0.169, 0.795)
 #: The share of what else the craft does that a tip on the floor holds back: next to nothing, a spring alone (MuJoCo's impedance).
 GIVES = 0.1
@@ -28,30 +22,26 @@ FOAM_KG_M3, GPA = 75.0, 1e9
 
 
 def mix(hq):
-    """A row a rotor, the share of its blades' whole pitch - `stall_deg`, its linkage's end - that the collective, a pitch, a
-    roll and a turn ask of it: a pitch lifts the rear, a roll the right; a turn the two whose lean and whose drag both
-    turn the nose that way."""
+    """A row a rotor, the share of its blades' whole pitch that the collective, a pitch."""
     coll, tilt, turn = (float(hq[k]) / float(hq['linkage_deg']) for k in ('collective_deg', 'tilt_deg', 'turn_deg'))
     return [[coll, -end * tilt, side * tilt, side * end * turn] for _name, side, end, _ahead in form.ROTORS]
 
 
 def rack(hq, servos, rack_of):
-    """The four pitch servos on `mix` (`servoed._rack`, `rack_of`) and their own bus: each swings its blades whole by `servo_deg` of its travel."""
+    """The four pitch servos on `mix` (`servoed._rack`, `rack_of`) and their own bus."""
     out = rack_of(servos, [hq['pitch_servo']] * len(form.ROTORS), float(hq['servo_volts']), mix(hq))
     return dict(out, travel=[math.radians(float(hq['servo_deg']))] * len(form.ROTORS))
 
 
 def _swung(blade):
-    """What a rotor's blades hold back a turn of their shaft, kg m^2, of a blade's own weight, spread evenly from its bolt out."""
+    """What a rotor's blades hold back a turn of their shaft, kg m^2, their weight spread evenly."""
     tip, bolt = 0.5 * float(blade['diameter_m']), float(blade['bolt_m'])
     return int(blade['blades']) * float(blade['blade_kg']) * (tip * tip + tip * bolt + bolt * bolt) / 3.0
 
 
 def grazed(crafts, lib, rho):
-    """What a blade's tip on the floor is to the simulator: {'graze_m' how deep it goes before that is a strike, 'solref' and 'solimp'}. A tip bears as much as what its blade is flung
-    out with gives it (`contacts.blade_borne`), 14 N at the deepest, the spring that `solref` is under the craft's own mass, damped as the air damps a blade that flaps: by a sixteenth of
-    its Lock number. A tip holds back no more than GIVES of what else the craft does: a foot that held all of that stood the craft on its front blades, the law's own turning against
-    them pushed it aside, and it fell over. known(Lock's number, the air's hold on a flapping blade over what it is flung out with, and a thin section's lift a radian)"""
+    """What a blade's tip on the floor is to the simulator.
+    known(Lock's number, the air's hold on a flapping blade over what it is flung out with, and a thin section's lift a radian)"""
     hq = crafts['heliquad']
     blade, radius = lib['propellers'][hq['rotor']], 0.5 * polars.rotor_spec(hq, lib, 'rotor')['diameter_m']
     deep = round(radius * libm.sin(math.radians(design.HELI_GRAZE_DEG)), 3)
@@ -61,8 +51,7 @@ def grazed(crafts, lib, rho):
 
 
 def aero(crafts, lib, rho, inflow, slews):
-    """{name: (kind, fields)}: the rotors as one block, a rotor's thrust and drag a (motor rad/s)^2 and all four's moments
-    a unit of each control, and their drives' load by the pitch."""
+    """{name: (kind, fields)}: the rotors as one block."""
     hq, (j0, floor), (slewed, frame) = crafts['heliquad'], inflow, slews
     ro, gear = polars.rotor_spec(hq, lib, 'rotor'), form.gear()
     d, coll = ro['diameter_m'], math.radians(float(hq['collective_deg']))
@@ -90,7 +79,7 @@ def aero(crafts, lib, rho, inflow, slews):
 
 
 def bladed(crafts, lib, mat):
-    """(a rotor's blades as they are bought, `solver.aero_flaps.Blade`; what they are made of, as `flaps.stiffness` is told it: a skin of carbon round a core of foam, FOAM_KG_M3 of it)."""
+    """(a rotor's blades as bought, `solver.aero_flaps.Blade`; what they are made of (`flaps.stiffness`))."""
     blade, mm = lib['propellers'][crafts['heliquad']['rotor']], 1e-3
     tip, chord = 0.5 * float(blade['diameter_m']), float(blade['chord_m'])
     one = flaps.Blade(chord, mm * form.DEEP, float(blade['bolt_m']), tip, float(blade['blade_kg']), int(blade['blades']), solver_aero.lift_slope(2.0 * tip, chord))
@@ -104,7 +93,7 @@ def blades(crafts, lib, mat, rho):
 
 
 def _parts(hq, lib, mat):
-    """The weighed parts at their places: the drives in the hull, the heads on their arms, the arms, the pack."""
+    """The weighed parts at their places."""
     mot, board = lib['motors'][hq['motor']], lib['inverters']['coaxial_63100']
     can, long, drive, tube = 2.0 * M * form.CAN_R, M * form.CAN_L, float(mot['kg']) + float(board['kg']), float(mat['cf_kg_m3'])
     behind = form.BULK[1] + 0.5 * form.CAN_L
@@ -134,9 +123,7 @@ def body(crafts, lib, mat, g):
 
 
 def governed(base, rotors, body, tip_m_s):
-    """The governor: all four motors at the one speed that takes the blades' tips to `tip_m_s`, no boost over it - the pack's volts leave the motor none. They
-    idle by the crafts' rule, at root six under what they hover at, and that is where their blades' whole pitch bears the craft: at the crafts' own 87 rad/s this motor
-    gives 1.9 V, and warm from a flight it lost its rotor as it was started again."""
+    """The governor."""
     hover = math.sqrt(body['mass'] * body['gravity'] / (rotors['rotors'] * rotors['k_thrust']))
     speed = round(tip_m_s / rotors['radius'] * rotors['gear'], 1)
     return dict(base, idle_speed=float(round(hover / math.sqrt(design.IDLE_HOVER_DIV_SQ))), main_speed=speed, tail_speed=speed, stunt_boost=1.0, tail_ratio=1.0)

@@ -140,7 +140,7 @@ def _steered_np(tau, turned, spin, w, *, lift, gives):
 
 
 def _allocate_np(inp, turn, spin, u, h, sp0, asked, *, stunt, doing, inv, rate, along, gives, gathers, reach):
-    """The governed speed and, at it, the collective, the cyclic and the tail's pitch for what is `asked`: the moments, the turn of the frame, the thrust."""
+    """The governed speed and, at it, the collective, the cyclic and the tail's pitch for what is `asked`."""
     import numpy as np
     tau, turned, f_des = asked
     has_lim = inp[P.I_HAS_LIM] > 0.5
@@ -163,8 +163,7 @@ def _allocate_np(inp, turn, spin, u, h, sp0, asked, *, stunt, doing, inv, rate, 
 
 
 def _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, lift):
-    """What the pass answers: the speeds, the controls, the rotors' forces and which of them are bound; stopped, the
-    governed speed or the idle alone."""
+    """What the pass answers: the speeds, the controls, the rotors' forces and which of them are bound."""
     import numpy as np
     coll, _cyc_p, _cyc_r, tail_p = controls
     hot = ease_np((inp[P.I_HEIGHT] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))

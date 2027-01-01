@@ -2,9 +2,6 @@
 
     paths = beside.of('coaxial.graphics.heliquad_moved', kept.SOURCES)      # those outside the folders a stamp tells
     beside.holds(paths[0])                                                  # its digest, '' where it is gone
-
-A part's C is kept under a stamp of the folders its law and its cores stand in (`tools.cores.kept`). A drawing's function stands in
-none of them: a source of it changed, what was kept of it before was taken still.
 """
 import ast
 import functools
@@ -23,7 +20,7 @@ _HELD: dict = {}
 
 
 def holds(path):
-    """The digest of what the file at `path` holds now, read anew where its size or its time moved; '' where it is gone."""
+    """The digest of what the file at `path` holds now, read anew where its size or its time moved."""
     try:
         st = os.stat(path)
         size, at, digest = _HELD.get(path, (None, None, ''))

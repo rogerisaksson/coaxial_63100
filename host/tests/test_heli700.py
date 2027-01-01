@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""The 700 class helicopter's form and CAD solids: drive line, prints, room, wiring, balance, strength.
-
-The form's numbers (`machine.aircraft.heli_form.form`), the sides' outline under their loads (`heli_plate.carries`) and what the leads' solver refuses (`banded`) are
-held on any machine; the solids (`heli_solids`), all that is looked over in them (`heli_checked`), where CadQuery is laid."""
+"""The 700 class helicopter's form and CAD solids: drive line, prints, room, wiring, balance, strength."""
 import importlib.util
 import math
 import os
@@ -19,8 +16,7 @@ from tools.dev.suites_views import CAD
 from machine.errors import MachineError
 from tools.render import banded, heli_damper, heli_drive, heli_plate, prints
 
-#: The head's speeds, governed and boosted, rpm; how far, a share, a swing keeps off what shakes it; where the damper is to swing, Hz: as the frame's third
-#: does, that its blades' beat comes nearest (docs/findings/heli700.md).
+#: The head's speeds, governed and boosted, rpm; how far, a share, a swing keeps off what shakes it; where the damper is to swing, Hz.
 GOVERNED_RPM, APART, DAMPED_HZ = (2200.0, 2354.0), 1.2, (64.0, 72.0)
 #: What a machine of the class weighs in the air with fifteen cells of 5 Ah, kg; how far ahead of the mast or behind it it may balance, mm.
 WEIGHS_KG, BALANCED_MM = (5.9, 6.9), 8.0
@@ -39,7 +35,7 @@ def _solid(r):
 
 
 def test_the_drive_stands_in_one_line(r):
-    """From the ground up each part of the mast's axis starts over the one before, and the gear's teeth mesh and mount."""
+    """From the ground up each part of the mast's axis starts over the one before."""
     line = (form.BOARD, form.MOTOR, form.GEAR, form.PULLEY, form.BEARING)
     feet, tops = [part.foot for part in line], [part.top for part in line]
     r.check('board, motor, gear, pulley and bearing stand over one another', all(top <= foot for top, foot in zip(tops, feet[1:])), list(zip(feet, tops)))
@@ -73,8 +69,7 @@ def _refused(run):
 
 
 def test_the_leads_solver_asks_no_memory_for_what_is_broken(r):
-    """`banded`: every size that comes of a division is held to a most before any memory is asked for it. A solver fed a step of nought or a place that is no
-    number asks all a machine has, and the machine stands."""
+    """`banded`: every size that comes of a division is held to a most before any memory is asked for it."""
     for what, line in BROKEN.items():
         r.check('refused: %s' % what, 'refused' in (_refused(lambda line=line: banded.evened(line)) or ''))
     line = ((0.0, 0.0, 0.0), (30.0, 0.0, 0.0), (60.0, 5.0, 0.0))
@@ -84,7 +79,7 @@ def test_the_leads_solver_asks_no_memory_for_what_is_broken(r):
 
 
 def test_the_sides_carry_their_loads(r):
-    """The outline as it is laid, solved anew: every load, a hard landing and the hardest pitch among them, SAFE times over or more."""
+    """The outline as it is laid, solved anew."""
     carries = heli_plate.carries(heli_plate.outline())
     r.check('a side carries each of its loads %g times over' % heli_plate.SAFE, min(carries.values()) >= heli_plate.SAFE,
             ', '.join('%s %.1f' % row for row in carries.items()))
@@ -97,7 +92,7 @@ def test_the_sides_carry_their_loads(r):
 
 
 def test_every_part_has_its_room(r):
-    """No part stands in another but as it is stated to (`heli_checked.MEANT`); the swashplate, its horns and its rods clear through all their travel."""
+    """No part stands in another but as it is stated to (`heli_checked.MEANT`)."""
     if not _solid(r):
         return
     from tools.render import heli_checked
@@ -107,7 +102,7 @@ def test_every_part_has_its_room(r):
 
 
 def test_every_lead_is_joined_and_clear(r):
-    """Every terminal has its lead and one net; no lead goes through a part or another, none is bent too tight."""
+    """Every terminal has its lead and one net."""
     if not _solid(r):
         return
     from tools.render import heli_checked, heli_wired
@@ -128,7 +123,7 @@ def test_the_whole_balances_under_its_mast(r):
 
 
 def test_every_print_stands_with_no_support(r):
-    """Each print on its bed, its corners broken: within the printer, nothing hung over broader than a print bridges, no corner sharp (`craft_prints`)."""
+    """Each print on its bed, its corners broken."""
     if not _solid(r):
         return
     from tools.render import heli_prints

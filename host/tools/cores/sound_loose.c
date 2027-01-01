@@ -1,5 +1,4 @@
-/** sound_loose.c - what is loose on a craft: clicks in its blades' grips, servos that tremble, a small screw in its shell, a lead and a belt's slack strand
-    that swing till they strike. */
+/** sound_loose.c - what is loose on a craft. */
 #include "sound.h"
 
 #include <math.h>
@@ -8,9 +7,7 @@
 #include "sound_libm.h"
 
 #define TWO_PI 6.283185307179586
-/* How loose what is loose on a craft is, a share of what that is told: at the least and at the most, by its luck; how much more or less taut a strand is, a
-   share. A blade's load turns over within this much of what that bears as the craft hangs, either way; the servos work half as hard as they can where it changes
-   by so many times that a second, and tremble so often then. All assumed. */
+/* How loose a craft's loose things are at the least and at the most, a share; how much more or less taut a strand is; within how much of its load a blade's turns over, a share. */
 #define SD_TIGHT      0.3f
 #define SD_SLACK      1.2f
 #define SD_TAUT       0.1f
@@ -19,8 +16,7 @@
 #define SD_SHAKES     90.0
 /* How often a turn of the head the screw is shaken loose. */
 #define SD_SHAKEN 0.12
-/* A strand sinks out by what it is thrown at over so many times its swing's square: a string's. So little of its pull is always left. As far out as this over its
-   room it strikes as hard as it can. */
+/* A strand sinks out by what it is thrown at over so many times its swing's square: a string's. So little of its pull is always left. As far out as this over its room it strikes as hard as it can. */
 #define SD_STRING   32.0
 #define SD_SLACKEST 0.03
 #define SD_FARTHEST 3.0
@@ -36,15 +32,12 @@
 #define SD_HIGHER  0.5f
 #define SD_MEETS_S 0.012f
 #define SD_TICKS   0.35f
-/* A belt skips its small wheel once so little of its slack strand's pull is left, a share, so many teeth a second where none is: 17 in a printer's, filmed
-   (youtu.be/OldC8ceAzIU), two and three at a time. What each beat has of such a crack: from 250 Hz to 8 kHz they lie within 12 dB there. */
+/* A belt skips its small wheel under so little of its slack strand's pull, a share, at so many teeth a second (youtu.be/OldC8ceAzIU); what each beat has of such a crack. */
 #define SD_SKIPS_AT 0.1
 #define SD_SKIPS_HZ 17.0
 static const float sd_cracks[SD_KNOCKS] = {0.35f, 0.5f, 0.35f, 0.25f, 0.0f, 0.0f, 0.6f, 0.6f};
 
-/** How a thing bounces: how much of the one before a bounce is, as hard and as far apart; how far the first two are apart, s, at the least and how much more at
-    the most; still, when they are nearer than this, s. A small screw as one filmed in a keyboard (youtu.be/eX99GNYcyKU); a strand as a cable filmed in a carbon
-    frame (youtu.be/e7KM_scFRKQ): ticks 4 to 7 ms apart, 20 dB down in 40. */
+/** How a thing bounces: how much of the one before a bounce is, as hard and as far apart. */
 typedef struct
 {
   float hard;
@@ -80,8 +73,7 @@ void sd_loosened(sd_field_t *f)
   }
 }
 
-/** What clicks and trembles on the craft in the state it is heard in, put to so `many` knocks a second and all of them, each by how hard it is, `loud`: each
-    blade once in its grip as its load turns over; the servos as they steer it. */
+/** What clicks and trembles on the craft in its state: so `many` knocks a second and how hard, `loud`. */
 void sd_rattled(const sd_engine_t *e, double *many, double *loud)
 {
   for (uint32_t h = 0U; h < e->hubs; h++)
@@ -104,14 +96,13 @@ static const double *sd_hub_of(const sd_engine_t *e, uint32_t h)
   return &e->states[e->heard_row][SD_HUB + (h * SD_OF_HUB)];
 }
 
-/** What of its pull the strand at hub `h`, so `taut`, has left on its slack side as its hub is loaded, a share: none, and less than none. */
+/** What of its pull the strand at hub `h`. */
 static double sd_left_taut(const sd_engine_t *e, uint32_t h, double taut)
 {
   return taut - (e->laid[h][SD_L_STRAND + SD_N_SLACKS] * fabs(sd_hub_of(e, h)[SD_H_TORQUE]));
 }
 
-/** How often the strand at hub `h`, so `taut`, swings in the state heard, Hz, and how far out that takes it to either side, `outs`, over its room there: by the
-    pull its hub's load leaves it, how fast what it hangs in is thrown about, and its wheel's runout, the more the nearer that turns to its own swing. */
+/** How often the strand at hub `h`, so `taut`, swings in the state heard, Hz. */
 static double sd_hangs(const sd_engine_t *e, uint32_t h, double taut, double *outs)
 {
   const double *laid = &e->laid[h][SD_L_STRAND];
@@ -129,8 +120,7 @@ static double sd_hangs(const sd_engine_t *e, uint32_t h, double taut, double *ou
   return sqrt(square) * fmin(1.0, driven); /* in a craft that stands still nothing swings */
 }
 
-/** The strand at hub `h` a stretch on: as far out as it goes twice a swing, to one side and to the other; it strikes there where that is further than the room it
-    has, as fast as it still goes then: it grazes oftener than it knocks. */
+/** The strand at hub `h` a stretch on. */
 static void sd_swung(sd_engine_t *e, uint32_t h)
 {
   sd_field_t    *f = &e->field;
@@ -173,8 +163,7 @@ static void sd_shaken(sd_engine_t *e)
   l->till[0] = loose ? (wide * (float)SD_STRETCH) : l->till[0];
 }
 
-/** What bounces as `how` a stretch on, thing `k` into the beat `of` of what it strikes and the next, by their `shares`: the less and the sooner each time till it
-    lies. Whether it does now. */
+/** What bounces as `how` a stretch on, thing `k` into the beat `of` of what it strikes and the next. */
 static bool sd_bounced(sd_loose_t *l, uint32_t k, const sd_bounds_t *how, float rate, uint32_t of, const float *shares)
 {
   const bool     now = (l->hard[k] > 0.0f) && (l->till[k] < (float)SD_STRETCH);
@@ -188,7 +177,7 @@ static bool sd_bounced(sd_loose_t *l, uint32_t k, const sd_bounds_t *how, float 
   return now;
 }
 
-/** Where the strand at hub `h` runs along the other one their teeth tick by, into the beat `of` of what they are in and the next. Whether they do. */
+/** Where the strand at hub `h` runs along the other one their teeth tick by. Whether they do. */
 static bool sd_ticked(sd_engine_t *e, uint32_t h, uint32_t of)
 {
   sd_loose_t    *l = &e->field.loose;
@@ -208,7 +197,7 @@ static bool sd_ticked(sd_engine_t *e, uint32_t h, uint32_t of)
   return meets > 0.0f;
 }
 
-/** A tooth of the belt at hub `h` skips its wheel this stretch, or none does: likelier the less its slack strand has left. A crack in every beat. Whether one does. */
+/** A tooth of the belt at hub `h` skips its wheel this stretch, or none does. */
 static bool sd_skipped(sd_engine_t *e, uint32_t h)
 {
   sd_field_t  *f = &e->field;
@@ -237,7 +226,7 @@ static bool sd_strand(sd_engine_t *e, uint32_t h)
   return sd_bounced(&e->field.loose, 1U + h, &sd_strung, (float)e->air[SD_A_RATE], of, shares) || ticks || skips;
 }
 
-/** What is loose a stretch on, what it strikes into its blows: the screw the first hub's higher beat, each strand its own hub's two. Whether it strikes. */
+/** What is loose a stretch on, what it strikes into its blows. */
 bool sd_shook(sd_engine_t *e)
 {
   static const float shares[2] = {0.0f, 1.0f};

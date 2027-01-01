@@ -34,8 +34,6 @@ def test_a_ceiling_pulled_in_under_a_node_closes_the_clamp(report):
 
 
 def test_a_winding_is_heated_as_its_record_has_it(report):
-    """The stand-in's losses are its drive's record's, as the firmware's are (`board_thermal_losses_from_cal`): a motor of an eighth of the bench's resistance
-    warms an eighth as much on the same amps. Heated by the bench motor's whatever turned there, a helicopter's was held back at 34 A of 90, and struck."""
     from coaxial import Coaxial63100
 
     rises = {}

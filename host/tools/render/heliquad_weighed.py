@@ -3,8 +3,6 @@
 
     python -X utf8 tools/render/heliquad_weighed.py --by 20    # the whole, its middle and its inertia; its twenty heaviest kinds of part
     kg, middle, inertia = heliquad_weighed.weighed()
-
-A module of its own beside the drawing (`heliquad_solid`): a density told anew leaves every kept solid as it is.
 """
 import argparse
 import os
@@ -17,8 +15,7 @@ if __package__ in (None, ''):
 from machine.aircraft import heliquad_form as form  # noqa: E402
 from tools.render import gimbal_eyes, heliquad_knot as knot, heliquad_parts as parts, heliquad_solid  # noqa: E402
 
-#: The densities the pieces are weighed by, kg/m^3: those the library has not (`materials.toml`): a titanium hub with its steel bearings, a moulded plastic and a belt, a box of
-#: electronics, a copper cable in its rubber, the trunk's hose with its two 5.3 mm^2 cores and its pair in it, a camera's motors.
+#: The densities the pieces are weighed by, kg/m^3.
 DENSITY = {'titanium': 5200.0, 'brass': 8500.0, 'plastic': 1300.0, 'electronics': 1000.0, 'cable': 4000.0, 'hosed': 1300.0, 'motor': 4500.0}
 #: ... and by which names that has the rest.
 LIBRARY = {'carbon': 'cf_kg_m3', 'print': 'paht_cf_kg_m3', 'aluminium': 'aluminium_kg_m3', 'steel': 'steel_kg_m3'}
@@ -37,7 +34,7 @@ MADE_OF = {'tub': 'skin', 'barrel': 'print', 'hatch': 'print', 'hatch pins': 'st
 
 
 def _heavy():
-    """{a material's name: its density, kg/m^3}: DENSITY's and the library's, and the hull's skin's, its plastic a lattice between two lines."""
+    """{a material's name: its density, kg/m^3}: DENSITY's and the library's, and the hull's skin's."""
     from machine.body import mechatronics
     from tools.render import heliquad_hull
     mat = mechatronics.materials()
@@ -46,20 +43,19 @@ def _heavy():
 
 
 def made_of(name):
-    """What the piece `name` is weighed as: by its whole name less its number, else by its first word; None for a bought one."""
+    """What the piece `name` is weighed as: by its whole name less its number, else by its first word."""
     whole = name.rstrip('0123456789')
     return MADE_OF.get(whole) or MADE_OF.get(whole.split(' ')[0])
 
 
 def sliced(solid):
-    """How much plastic is in a print of a CAD `solid`, mm3: its WALLS all round, a gyroid of FILL in what is left; a wall no thicker than two of them is solid."""
+    """How much plastic is in a print of a CAD `solid`, mm3."""
     whole, skin = solid.Volume(), solid.Area() * WALLS
     return min(whole, skin + FILL * max(0.0, whole - skin))
 
 
 def rows():
-    """[(a kind of piece, kg, its middle, mm)] of the craft: each made piece its volume's, the motors, the boards, the servos, the blades and the pack
-    what the library has them weigh, at their places."""
+    """[(a kind of piece, kg, its middle, mm)] of the craft: each made piece its volume's, the motors."""
     from machine.body import mechatronics
     lib, craft = mechatronics.library(), mechatronics.crafts()['heliquad']
     out, heavy, mm3 = [], _heavy(), 1e-9

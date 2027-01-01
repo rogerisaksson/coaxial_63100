@@ -1,9 +1,6 @@
 """What a line sought directly may not do, each bound straight near it: how far past, and its slopes.
 
     for bound in direct_bounds.bounds(craft, course, flown, ease): bound.name, bound.weight, bound.past, bound.nodes, bound.slopes()
-
-A bound's `past` is what a node is past it, under 0 within; its slopes are by the line's unknowns, bands a kind of them (`direct_motion`). The programme and what its step is judged by are told by the same rows, so a step gives what it says the nearer the shorter it is: a turn told by its facets in the one and by its size in the
-other stopped a search with half a second a lap to gain.
 """
 import functools
 from typing import Any, Callable, NamedTuple
@@ -17,16 +14,14 @@ from tools.sim.direct_motion import KINDS, Goes, Motion, band, beside, dot, rowe
 UP = np.array([0.0, 1.0, 0.0])
 #: The ways across the axis what a turn takes is told by.
 FACETS = 12
-#: What a node past a bound weighs, a unit of it: the spline's relation, m/s^2; the drives' pull, the frame's and the least; a turn, rad/s, what that takes, of the most it may; a rotor's
-#: pull's change, of the most it may; the floor and what stands, m; a gate, m; a blade's room over its boom, m; a span, of the longest; how fast it goes across its nose, m/s; a drive's heat, of
-#: what its board carries.
+#: What a node past a bound weighs, a unit of it: the spline's, m/s^2; the pulls'; a turn's, rad/s; the floor's, a gate's and a blade's room, m; a span's; a slip's, m/s; a drive's heat.
 W_SPLINE, W_PULL, W_TURN, W_MORE, W_MOVED, W_PLACE, W_GATE, W_BOOM, W_SPAN, W_SKEW, W_WARM = 0.006, 0.02, 0.033, 0.35, 0.2, 0.2, 2.0, 5.0, 0.3, 0.02, 0.3
 #: How far a pull and its air are moved to see what a drive's amps go by, m/s^2 and m/s.
 NUDGED = 0.1
 #: Within how far of a bound a node is told to a programme of step size 1, each in its own measure, and how far besides: a pull's, a turn's, what it takes, a rotor's pull's change's, a place's.
 NEAR = {'pull': (60.0, 10.0), 'whole': (60.0, 1.0), 'least': (60.0, 1.0), 'turn': (40.0, 4.0), 'more': (24.0, 0.2), 'moved': (16.0, 0.2), 'place': (2.0, 0.2), 'boom': (0.5, 0.01), 'span': (2.0, 0.1),
         'yaw': (24.0, 0.2), 'skew': (60.0, 1.0)}
-#: The longest a span is to be, of their mean: over 50 ms the pull went from 5.5 g to 0.9 and back, and the cubic between two nodes that both held down to 0.25.
+#: The longest a span is to be, of their mean.
 LONG = 1.25
 #: A gate is looked for so many nodes either side of where it was last gone through.
 SOUGHT = 9
@@ -34,9 +29,10 @@ SOUGHT = 9
 
 class Tilt(NamedTuple):
 
-    """What a turn of a craft's axis one way asks - along its nose, or over its wing -: `arm` of its loaded rotors' pull, m/s^2 a rad/s^2 of what the turn changes by and, `held` 1/s of it, what
-    their blades hold it back by, no more than `most` of that, rad/s^2; and how fast those rotors' discs go along their shafts as it turns, `swing` m a radian: into air of their own, that is
-    no pull."""
+    """What a turn of a craft's axis one way asks - along its nose, or over its wing -: `arm` of its loaded rotors'
+    pull, m/s^2 a rad/s^2 of what the turn changes by and, `held` 1/s of it, what their blades hold it back by, no more
+    than `most` of that, rad/s^2; and how fast those rotors' discs go along their shafts as it turns, `swing` m a
+    radian: into air of their own, that is no pull."""
 
     arm: float
     held: float
@@ -46,9 +42,10 @@ class Tilt(NamedTuple):
 
 class Nose(NamedTuple):
 
-    """What a craft's nose asks as it is turned about the axis: `arm` of its loaded rotors' pull, m/s^2 a rad/s^2, one pair across the frame against the other, no more than `most` rad/s^2;
-    what axis and nose turned together ask besides, a rad/s of each, toward the nose, over the wing and about the axis (`both`); and how far to the side of it the craft may go: `skew` of
-    what it goes along it, and `free` m/s."""
+    """What a craft's nose asks as it is turned about the axis: `arm` of its loaded rotors' pull, m/s^2 a rad/s^2, one
+    pair across the frame against the other, no more than `most` rad/s^2; what axis and nose turned together ask
+    besides, a rad/s of each, toward the nose, over the wing and about the axis (`both`); and how far to the side of it
+    the craft may go: `skew` of what it goes along it, and `free` m/s."""
 
     arm: float
     most: float
@@ -59,7 +56,8 @@ class Nose(NamedTuple):
 
 class Warm(NamedTuple):
 
-    """What a drive's board carries for good, round after round: the most of its amps' mean square, A^2, and `amps` (a rotor's own pull, m/s^2; the air through its disc and over it, m/s: arrays), A."""
+    """What a drive's board carries for good, round after round: the most of its amps' mean square, A^2, and `amps` (a
+    rotor's own pull, m/s^2; the air through its disc and over it, m/s: arrays), A."""
 
     most: float
     amps: Callable[..., Any]
@@ -67,11 +65,14 @@ class Warm(NamedTuple):
 
 class Craft(NamedTuple):
 
-    """What a line may ask of a craft of four rotors: gravity, m/s^2, its drag, 1/m; the most pull its rotors give, m/s^2, `airs` m/s through their own discs the way they pull - what a drive
-    holds, a blade and its linkage reach -, a rotor's own less what the axis' turn asks of it (`ahead` along the nose, `aside` over the wing: `Tilt`) and the nose's (`Nose`); what of its
-    shafts stands up the axis and leans along the nose, a pair either way (`cant`): each rotor meets its own air; what its blades turn its axis back by as it goes along its nose and over its
-    wing, rad/s^2 a m/s of that, a m/s^2 of its pull and a m/s of the air through it (`back`); the most its frame bears and the least it pulls; how fast its axis turns, rad/s, and how fast
-    a rotor's pull may change, m/s^3; and what its blades have left over their own booms, m, a row a rotor (`Boom`); and what each of its drives carries over a whole round
+    """What a line may ask of a craft of four rotors: gravity, m/s^2, its drag, 1/m; the most pull its rotors give,
+    m/s^2, `airs` m/s through their own discs the way they pull - what a drive holds, a blade and its linkage reach -, a
+    rotor's own less what the axis' turn asks of it (`ahead` along the nose, `aside` over the wing: `Tilt`) and the
+    nose's (`Nose`); what of its shafts stands up the axis and leans along the nose, a pair either way (`cant`): each
+    rotor meets its own air; what its blades turn its axis back by as it goes along its nose and over its wing, rad/s^2
+    a m/s of that, a m/s^2 of its pull and a m/s of the air through it (`back`); the most its frame bears and the least
+    it pulls; how fast its axis turns, rad/s, and how fast a rotor's pull may change, m/s^3; and what its blades have
+    left over their own booms, m, a row a rotor (`Boom`); and what each of its drives carries over a whole round
     (`Warm`), none asked where none is told."""
 
     gravity: float
@@ -93,8 +94,10 @@ class Craft(NamedTuple):
 
 class Boom(NamedTuple):
 
-    """What the blades of the rotor on that `side`, at that `end`, have left over their own boom, m: `still`, and what of it goes with that rotor's own pull, the air through the craft and the
-    axis' turn along the nose and over the wing, rad/s; with its speed along its nose and over its wing, m/s: by itself, by that pull, by the air and by that speed again."""
+    """What the blades of the rotor on that `side`, at that `end`, have left over their own boom, m: `still`, and what
+    of it goes with that rotor's own pull, the air through the craft and the axis' turn along the nose and over the
+    wing, rad/s; with its speed along its nose and over its wing, m/s: by itself, by that pull, by the air and by that
+    speed again."""
 
     side: float
     end: float
@@ -108,8 +111,9 @@ class Boom(NamedTuple):
 
 class Course(NamedTuple):
 
-    """What a line flies among: its gates (`leasttime_bounds.Window`), what stands (rods, boxes, as `leasttime.Line` has them), the least height of a node, m, and its frame's lowest tip:
-    (its middle's height at rest, its discs' over that, its reach, the room left), m."""
+    """What a line flies among: its gates (`leasttime_bounds.Window`), what stands (rods, boxes, as `leasttime.Line` has
+    them), the least height of a node, m, and its frame's lowest tip: (its middle's height at rest, its discs' over
+    that, its reach, the room left), m."""
 
     windows: tuple
     solids: tuple
@@ -119,7 +123,8 @@ class Course(NamedTuple):
 
 class Bound(NamedTuple):
 
-    """A kind of bound: its name, what a unit past it weighs, how far past it each of its rows is, the rows' nodes, and their slopes when asked for (`direct_motion.rowed`)."""
+    """A kind of bound: its name, what a unit past it weighs, how far past it each of its rows is, the rows' nodes, and
+    their slopes when asked for (`direct_motion.rowed`)."""
 
     name: str
     weight: float
@@ -143,8 +148,7 @@ class Bound(NamedTuple):
 
 
 def _splined(m, craft, ease):
-    """The spline's relation: what the speed changes by between a node's two spans is a sixth of what it does at the nodes beside, by their spans, and two thirds of its own: the pull there
-    less the weight and the drag. Past `ease` either way it is broken."""
+    """The spline's relation."""
     flown, (after, before, both) = m.flown, (m.after, m.before, m.both)
     last, then = before / (3.0 * both), after / (3.0 * both)
     given = flown.lift[:, None] * flown.up - craft.drag * m.fast[:, None] * m.vel
@@ -176,8 +180,7 @@ def _bound(name, weight, past, slopes):
 
 
 def _asked(m, craft, nod, bank):
-    """(`nod` of what the rotors are to turn the axis by toward the nose and `bank` of that over the wing: what its turn changes by, what their blades hold it back by, what those turn it back
-    by at speed and what it asks as the nose turns with it; how that `Goes`)."""
+    """(`nod` of what the rotors turn the axis by toward the nose, `bank` over the wing; their `Goes`)."""
     (by_lift, by_air), (beside_lift, beside_air) = craft.back
     (toward, over, _about), lift = craft.nose.both, m.flown.lift
     along, beside = by_lift * lift + by_air * m.air, beside_lift * lift + beside_air * m.air
@@ -189,8 +192,7 @@ def _asked(m, craft, nod, bank):
 
 
 def _pulled(m, craft, side, end):
-    """(the pull of the rotor on that `side` at that `end`, m/s^2: the line's, and what the turning of the axis and of the nose asks of it beside that; how it `Goes`). The axis goes toward the
-    nose as the pair behind pulls the more, and to a side as the other side's does; the nose as the one pair across does."""
+    """(the pull of the rotor on that `side` at that `end`, m/s^2, turning and all; how it `Goes`)."""
     more, goes = _asked(m, craft, -end * craft.ahead.arm, -side * craft.aside.arm)
     pair, about = side * end * craft.nose.arm, craft.nose.both[2]
     return (m.flown.lift + more + pair * (m.yaws + about * m.nod * m.bank),
@@ -198,7 +200,7 @@ def _pulled(m, craft, side, end):
 
 
 def _aired(m, craft):
-    """[(a rotor's own pull, m/s^2; how that `Goes`; the air through its own disc, m/s; how that does)], the four."""
+    """[(a rotor's own pull, m/s^2; how that `Goes`; its disc's air, m/s; how that does)], the four."""
     (stands, leans), out = craft.cant, []
     for end in (1.0, -1.0):
         for side in (1.0, -1.0):
@@ -216,7 +218,7 @@ def _rotors(m, craft):
 
 
 def _warmed(m, craft):
-    """The mean square of each drive's amps over the whole round no more than its board carries: a row a drive, every node in it."""
+    """The mean square of each drive's amps over the whole round no more than its board carries."""
     if craft.warm is None:
         return
     most, amps = craft.warm
@@ -234,7 +236,7 @@ def _warmed(m, craft):
 
 
 def _noses(m, craft):
-    """The nose turned about the axis no harder than the rotors do that, and the way it goes no further to the side of it than it may lie."""
+    """The nose turned no harder than the rotors do that, no further to the side than it may lie."""
     nose, (_toward, _over, about) = craft.nose, craft.nose.both
     asked = (m.yaws + about * m.nod * m.bank) / nose.most
     for sign in (1.0, -1.0):
@@ -255,7 +257,7 @@ def _booms(m, craft):
 
 
 def _turns(m, craft):
-    """The axis turned no faster than it may, and that turn no sooner changed; the pull no more than the frame bears, no less than its least."""
+    """The axis turned no faster than it may, and that turn no sooner changed."""
     flown = m.flown
     for angle in 2.0 * np.pi * np.arange(FACETS) / FACETS:
         more, goes = _asked(m, craft, np.cos(angle) / craft.ahead.most, np.sin(angle) / craft.aside.most)
@@ -268,7 +270,7 @@ def _turns(m, craft):
 
 
 def _moved(m, craft):
-    """No rotor's pull changed faster than it may: its servo and its bending blades follow no quicker, and what the line asks between two nodes goes as far past them as it was changed there."""
+    """No rotor's pull changed faster than it may."""
     share = 1.0 / m.after / craft.moved
 
     def slopes(sign, goes, rises):
@@ -306,7 +308,7 @@ def _placed(m, course):
 
 
 def _gone(window, here, there):
-    """How far past a `window`'s room the way from the place `here` to `there` goes through its plane, m, its four sides, and past what a craft gone through aslant sweeps."""
+    """How far past a `window`'s room the way from `here` to `there` goes, m, its four sides."""
     way, right, up = bd.framed(window.way)
     middle, step = np.array(window.middle), there - here
     through = max(blas.dot(step, way), 1e-6)
@@ -349,7 +351,7 @@ def _gates(m, course):
 
 
 def bounds(craft, course, flown, ease):
-    """Every `Bound` of the line `flown` of the `craft` on its `course`, the spline's relation let miss by `ease` m/s^2."""
+    """Every `Bound` of the line `flown` of the `craft` on its `course`."""
     m = Motion(flown)
     yield from _splined(m, craft, ease)
     longest = LONG * float(flown.each.mean())

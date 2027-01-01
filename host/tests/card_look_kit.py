@@ -8,14 +8,12 @@ GAZES = ((0.0, 0.0), (17.0, 25.0))
 
 
 def _looked(eyes, world, head, gz):
-    """What a look at the gaze `gz` comes to: its two laid pictures, its disparity, what is kept of it, and the squint told by it."""
+    """What a look at the gaze `gz` comes to."""
     told, disp, kept = eyes.stereo(world, head, gz)
     return [np.asarray(a) for a in (told.left, told.right, disp, kept, eyes.squint.w, eyes.squint.cov)]
 
 
 def test_a_look_on_the_card_is_the_processors(report):
-    """The robot's eyes in the lodge (`sight_eyes.Eyes.stereo`), where a card answers and as if none did: pictures, disparity, what is kept and the squint told, bit for bit. The card's way was run by
-    nobody since the planes' turning went to the tree's own products, which take no array of a card's: with a CuPy laid the robot's eyes did not open."""
     from machine import Machine
     from machine.eyes import gaze, sight_eyes, squint, stereo
     from machine.rig.modes import DYNAMIC

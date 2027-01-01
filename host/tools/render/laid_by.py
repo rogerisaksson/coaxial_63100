@@ -1,8 +1,6 @@
 """What a drawing's solids are laid by, and what is kept is known by: its code and all it draws with.
 
     texts = laid_by.texts('tools.render.scooped')              # {a path under host/: its code}, the module's own and theirs, and the tables' texts
-
-Of a module its code alone, its comments and its docstrings left out: a word told better builds nothing anew.
 """
 import ast
 import functools

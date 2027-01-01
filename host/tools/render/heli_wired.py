@@ -5,11 +5,6 @@
     LEADS                    # {a lead's name: (its net, from which terminal, to which)}; how thick each is, THICK
     lined(name)              # its line between them, by the places `heli_leads` has laid it by
     loose()                  # [what is wrong]: a lead's end that is not in its terminal, a terminal no lead comes to, two nets on one
-
-The two packs are in series: the lower one's minus and the upper one's plus on one lead behind them, the other two on the plug one pulls apart by hand. From there the
-pair goes in the robot's hose over the side to the board's two lugs, each in a boot. The board's three phases go up aft of the can to the motor. Off the plug a supply makes the servos' volts, that
-the controller hands on to them. The controller, the receiver and the converter to the bus hang under the tray (`craft_boxes`, `heli_held`): the converter tells the
-board its speed over one twisted pair, and hears from there how warm it is.
 """
 import functools
 import math
@@ -20,11 +15,9 @@ from tools.render import board_parts, board_solid, cabled, cad_shapes as hs, cra
 
 #: A lead's radius, mm: the packs' and the board's supply, a phase, what feeds the servos' supply, a servo's, one of the bus's pair, an aerial, the eyes' bundle.
 CORE, PHASE, FED, SERVO, PAIR, AERIAL, BUNDLE = 2.0, 1.6, 1.2, 1.3, 0.75, 0.7, 2.2
-#: Where a pack's two poles are on its after end: out toward its own side off its middle, up over the deck; how far within an end a lead begins, mm. The left one's plus and the
-#: right one's minus are out, the other two in: within the sides, that stand close behind.
+#: Where a pack's two poles are on its after end; how far within an end a lead begins, mm. The left one's plus and the right one's minus are out, the other two in.
 POLED_AT, IN = {'plus': (5.0, 18.0), 'minus': (-5.0, 18.0)}, 1.0
-#: The plug, that is pulled apart upward beside the packs, behind the side's window: its middle, its halves' size (across, up, along); how far either way of its middle its two
-#: poles are, along.
+#: The plug, that is pulled apart upward beside the packs, behind the side's window: its middle, its halves' size (across, up, along); how far either way of its middle its two poles are, along.
 PLUG, PLUG_SIZE, POLES = (-49.0, 84.0, 86.0), (9.0, 10.0, 17.0), {'plus': -4.0, 'minus': 4.0}
 #: ... how much broader its lower half is, round the upper; how far off its middle across its third contact, the supply's tap, mm.
 PLUG_LIP, TAPPED = 1.6, 3.0
@@ -44,8 +37,7 @@ SIDED, TURNED, FINE, WOUND = 6, 0.28, 60, 8
 PAIRED, PAIR_SIDES = 0.95, 4
 #: Where along the boxes' bed the controller's middle is (`craft_boxes`).
 CONTROLLER_OFF = 36.0
-#: The first socket for a servo's lead, and how far apart they are; its socket for the eyes': across, up, along, off its own middle; where a servo's lead comes out of that: off its middle, how
-#: high, off its back; and the tail's servo's: ahead of its shaft, mm.
+#: The first socket for a servo's lead, and how far apart they are; its socket for the eyes'; where a servo's lead comes out of that; and the tail's servo's.
 SOCKET, SOCKETS_APART, EYES_AT, SERVO_LEAD, TAIL_LEAD = (12.0, 6.5, 13.0), 5.0, (8.0, 6.5, 55.0), (9.0, 188.0, 4.5), 18.0
 #: The boxes under the tray: how far under its floor, where along their bed's middle is; where along the controller's is, that stands on the tie between the walls' feet.
 UNDER, BED, CONTROLLER_AT = 1.5, 98.0, 118.0
@@ -79,7 +71,7 @@ CORED = {'link plus': 2.1, 'link minus': -2.1}
 
 
 def _hung(point):
-    """A place in the board's own frame, its bare face down on nought, where the board hangs under the motor: its parts down."""
+    """A place in the board's own frame, its bare face down on nought."""
     x, y, z = point
     return -x, hs.mm(form.LAMINATE.top) - y, z
 
@@ -151,7 +143,7 @@ def _starred(point, bearing):
 
 
 def _hosed(name):
-    """The places a lead of the supply's goes by in the hose, from its pipe's mouth to over its lug; none, another's."""
+    """The places a lead of the supply's goes by in the hose, from its pipe's mouth to over its lug."""
     if name not in CORED:
         return ()
     (run, high), off, z = RUN, CORED[name], board_parts.SUPPLY[list(CORED).index(name)][1]
@@ -160,7 +152,7 @@ def _hosed(name):
 
 
 def lined(name):
-    """A lead's line, end to end: its two terminals, between them the places it is laid by (`heli_leads`) and those in the hose."""
+    """A lead's line, end to end."""
     at, (_net, one, other) = terminals(), LEADS[name]
     return [at[one], *lead_rows.WAYS[name], *_hosed(name), at[other]]
 
@@ -172,7 +164,7 @@ def hosed(name):
 
 
 def _bent(points):
-    """(its places, its ways) of a lead's line, a spline through `points`: one wherever that has turned TURNED on, mm."""
+    """(its places, its ways) of a lead's line, a spline through `points`."""
     import cadquery as cq
     import numpy as np
     line: Any = cq.Edge.makeSpline([cq.Vector(*(float(v) for v in p)) for p in points])
@@ -184,7 +176,7 @@ def _bent(points):
 
 
 def _faced(at, way, r, sides):
-    """A lead laid of flat facets through the places `at` on its ways: a kernel builds it at once, where a sweep of circles took its time or failed."""
+    """A lead laid of flat facets through the places `at` on its ways."""
     import cadquery as cq
     import numpy as np
     side, rings = np.cross(way[0], np.eye(3)[np.abs(way[0]).argmin()]), []
@@ -230,7 +222,7 @@ def _lugs(what):
 
 
 def _pipes():
-    """The hose's black pipes: over the supply's two lugs a stub down for each, at its other end over the rail and in."""
+    """The hose's black pipes."""
     (x, y), aft = RUN, HOSED[0]
     spots = [z for _x, z in board_parts.SUPPLY]
     out = hs.bent([(x, y, min(spots) - HOSE), (x, y, aft)], HOSE + PIPE)
@@ -269,7 +261,7 @@ def _some(names):
 
 
 def _pair(k):
-    """One wire of the bus's pair, wound about the other a turn each `cabled.LAY`, its end `k` half a turn off."""
+    """One wire of the bus's pair, wound about the other a turn each `cabled.LAY`."""
     import numpy as np
     at, way = _bent(lined('bus'))
     far = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(at, axis=0), axis=1))])

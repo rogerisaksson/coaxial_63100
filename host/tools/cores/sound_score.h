@@ -1,4 +1,4 @@
-/** sound_score.h - what of a flight is played when: its layouts, its memory and its entries, as tools.cores.sound calls them. */
+/** sound_score.h - what of a flight is played when. */
 #ifndef SOUND_SCORE_H
 #define SOUND_SCORE_H
 
@@ -18,10 +18,7 @@
 #define SD_S_PLACE 3U
 #define SD_S_RIGHT 6U
 
-/* A craft's state as its flight tells it (SD_RAW doubles): how it moves as its engine's state has it, the air's unrest, m/s rms, then each
-   hub's rad/s, N, N m, its drive's A, and what its gear carries, W; how fast what makes each of its airframe's noises goes besides the
-   wind, m/s; each limb's as its engine's state has it; then what is about it: which of its engine's fields, the wind at a man's height, x and
-   z, and in the trees' crowns, m/s. */
+/* A craft's state as its flight tells it (SD_RAW doubles): how it moves, the air's unrest, m/s rms, each hub's rad/s, N, N m, A and W, the air past its airframe's noises, m/s. */
 #define SD_D_ROUGH  19U
 #define SD_D_HUB    20U
 #define SD_OF_DRIVE 5U
@@ -48,13 +45,7 @@
 #define SD_PASS_HZ 1000.0
 #define SD_PASSES  4096U
 
-/* A hub's law (SD_LAW doubles): its tips' m a radian; its mean lift coefficient by its thrust over their speed squared, and its wash's
-   square by its thrust; its disc's radius, m; whether its wash is told late; its hiss a blade by their speed cubed and a root of its
-   lift, its hump by its blades' speed; the lift it stalls from; a blade's chord, m, and how many; the gap of what they pass, m, and
-   that one's pull by a root of its lift; its motor's tone by that one's speed, how its current's flux stands to its magnets', its pole
-   pairs, its turns a turn of the hub; its gear's tone at a kilowatt; the cloth it is worn under, none on a craft: what its weight and
-   what its threads leave of a tone (`sd_let_out`); of a wing of film, none else, what its creases hiss a blade, Pa a metre off for a root of a watt
-   it works, where that is loudest, Hz, and how often it flutters, Hz a metre a second. */
+/* A hub's law (SD_LAW doubles): its tips' m a radian, its mean lift coefficient, its wash's square by its thrust, its disc's radius, m, its wash's lag, its hiss a blade. */
 #define SD_W_REACH  0U
 #define SD_W_LIFT   1U
 #define SD_W_WASH   2U
@@ -83,20 +74,7 @@
 #define SD_W_HOPS_KG 25U
 #define SD_LAW      26U
 
-/* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, the least and the most; the
-   most a jerk of pitch brings, a coefficient and a ratio; a lift's slope; how a stall comes, its loudness's exponent, its hump; a wash's own
-   time by its radius, states of another flight's, s, the least change told, m/s; the least lift a pull is told at; a vortex's core, chords;
-   the unrest of its own wash, as it stands and sunk into; the most of an unrest, the lift and the speed it is told at the least; the speed
-   under which all goes with its turning, rad/s; the samples a second, between what shares of which a tone is let go; the gear's power's,
-   its second harmonic; the motor's tones' multiples of its electrical turn and their shares; what of a wash the ground gives back to a rotor that
-   stands on it, a share; a tree's needles, Pa a metre off at a metre a second, by the wind to a power, their Hz there; how fast a wash goes along the
-   ground over what it was in its disc, and over how many of that one's radii it is half; what it has to go at for grains to hop, m/s, how many come
-   into the blades a second by its speed's cube over that, how high over the ground its disc stands with a third of them, radii; a large one's
-   knock, Pa a metre off by the blades' speed; how many of them grass has, a share; a wing's lift's slope and the lift the flow leaves it at;
-   by how much of its load a slack film's swings as it flutters; the speed by its chord, m2/s, under which a blade that bears nothing has a smooth flow
-   and hisses less, and the lift that takes that down, one over e; how far apart the ground's
-   sharp tops lie, m, the knock of one on what slides there, Pa a metre off by the root of the J it takes, a part's fall, by its m/s, and what one top
-   bears, N. */
+/* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, a pitch's jerk, a lift's slope, how a stall comes. */
 #define SD_G_LEAST       0U
 #define SD_G_MOST        1U
 #define SD_G_SURGE       2U
@@ -144,20 +122,17 @@
 #define SD_G_FALLS       50U
 #define SD_G_BEARS       51U
 #define SD_LAWS          52U
-/* An airframe's noise: its Pa at 1 m by the wind to a power, its hump by it to another; a wing's which of the craft's axes its chord lies along, 1 or 2; the
-   wind a hollow sings loudest in, m/s: none, any. */
+/* An airframe's noise; a wing's which of the craft's axes its chord lies along, 1 or 2; the wind a hollow sings loudest in, m/s. */
 #define SD_OF_SHED 6U
 
-/* Where on its radius a blade's speed is told, a share; the least wash and wind anything is told of, m/s; under this one a thrust holds
-   none. */
+/* Where on its radius a blade's speed is told, a share; the least wash and wind anything is told of, m/s; under this one a thrust holds none. */
 #define SD_OUT     0.7
 #define SD_CALM    0.1
 #define SD_NO_WASH 1e-6
 /* How much later than its picture the craft is heard, s, and more by a share of how long a frame stands (sound_shown.c). */
 #define SD_BEHIND_S 0.03
 
-/** What the page shows when, off its frames: how fast the flight's time goes there, whether it stands, how long after its picture a craft
-    is to be heard, how long a frame stands. */
+/** What the page shows when, off its frames. */
 typedef struct
 {
   double   frames[SD_FRAMES][SD_SHOWN];
@@ -171,7 +146,7 @@ typedef struct
   bool     stands;
 } sd_shown_t;
 
-/** What the page shows at a moment: its scene, the flight's time and how fast that goes, the eye's place, its right hand's way, its speed. */
+/** What the page shows at a moment. */
 typedef struct
 {
   double scene;
@@ -189,8 +164,7 @@ typedef struct
   double speed[3];
 } sd_led_t;
 
-/** A craft's sound, block after block: `told` how it stands - nothing heard, or the craft -, where in its flight the craft is, of which
-    scene. */
+/** A craft's sound, block after block: `told` how it stands. */
 typedef struct
 {
   double        told[3];
@@ -201,7 +175,7 @@ typedef struct
   double        wash[SD_HUBS];
   double        washed; /* the flight's time of that */
   sd_shown_t    shown;
-  double        scene[SD_SCENES]; /* the scenes kept: each its name, how many states of it were said, when it was begun among them ... */
+  double        scene[SD_SCENES]; /* the scenes kept. */
   uint32_t      said[SD_SCENES];
   uint32_t      begun[SD_SCENES];
   uint32_t      scenes; /* so many begun so far */

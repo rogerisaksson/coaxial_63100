@@ -1,9 +1,6 @@
 """The joints of a craft's eyes: which piece is on which, and where a sight has them.
 
     turns, spots = eyes_moved.looked(turn, aim, middle)     # (2, 3, 3) and (2, 3): LOOKS' joints for a frame turned `turn`
-
-The pieces are `tools.render.gimbal_eyes`'. The gimbal's one servo pans a tray, the other on that tilts the camera: what the frame turns they turn back, as far as each
-goes (`machine.aircraft.gimbal`).
 """
 import functools
 
@@ -25,14 +22,13 @@ def _room():
 
 
 def _moved(turn, at):
-    """How far what is turned about the point `at` lies from where the same turn about the frame's middle has it."""
+    """How far what is turned about `at` lies from where the same turn about the frame's middle has it."""
     ((a, b, c), (d, e, f), (g, h, i)), (x, y, z) = turn, at
     return x - (a * x + b * y + c * z), y - (d * x + e * y + f * z), z - (g * x + h * y + i * z)
 
 
 def looked(turn, aim, middle):
-    """(turns (2, 3, 3), spots (2, 3)) of the joints LOOKS in a frame turned `turn` whose sight is `aim` (`gimbal.step`), its two servos as they stand for
-    that (`gimbal.motors`); where their axes cross, `middle`, in the frame, m. The same two arrays each time, written anew."""
+    """(turns (2, 3, 3), spots (2, 3)) of the joints LOOKS in a frame turned `turn`, its sight at `aim`."""
     turns, spots = _room()
     panned, tilted = gimbal.stages(*gimbal.motors(turn, aim))
     turns[0], turns[1] = panned, tilted

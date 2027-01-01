@@ -388,7 +388,7 @@ def _gpu_solver():
 
 
 def cupy():
-    """The CuPy that is laid on this machine, its distribution and its version, '' where none is: no card asked."""
+    """The CuPy that is laid on this machine, its distribution and its version, '' where none is."""
     from importlib import metadata
     for name in ('cupy-cuda13x', 'cupy-cuda12x'):
         try:

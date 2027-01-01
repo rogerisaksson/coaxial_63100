@@ -10,8 +10,7 @@ from machine.aircraft.quad import STEP_S
 from machine.aircraft.weather import wind_at
 
 
-#: What a blade's tip gives of how hard it bears on the ground against its way, and the way it does that whole from, m/s (`design.HELI_TIP_MU`); how long
-#: what that holds its drive by is reckoned over, s: a step of the page's.
+#: What a blade's tip gives of how hard it bears on the ground against its way, and the way it does that whole from, m/s (`design.HELI_TIP_MU`); how long what that holds its drive by is reckoned over, s.
 _TIP_MU, _SLIPS_M_S = (aircraft_compile.part('mujoco')[key] for key in ('blade_mu', 'blade_slips_m_s'))
 BRAKED_S = 0.02
 #: So little holds nothing back, N m.
@@ -39,11 +38,10 @@ class Sky(quad.Sky):
     rack: servoed.Rack
     #: What the plant's cyclic and tail give of the torque their build states, about x, y and z: a worn head's.
     gives = (1.0, 1.0, 1.0)
-    #: Which way its head goes round its axis; that gear, and its drive's drag, N m a (rad/s)^2; what its tips on the ground push the frame by and turn it,
-    #: what they hold the head back by now, and what of that its drive carries (`loads`).
+    #: Which way its head goes round; its gear; its drive's drag, N m a (rad/s)^2; what its tips on the ground do to the frame, the head and its drive (`loads`).
     _way, _gear_drag = 1.0, (MAIN_GEAR, K_DRAG)
     dragged, brake, carries = UNDRAGGED, 0.0, 0.0
-    #: What of its energy its head gives each turn once it has struck and its blades whip what lies about, a share (`terminal.views.helicopter.wreck`).
+    #: What of its energy a struck head gives each turn as its blades whip what lies about, a share.
     whips = 0.03
     #: Whether its blades are on (`bladed`), 1 or 0.
     whole = 1.0
@@ -53,8 +51,7 @@ class Sky(quad.Sky):
         init_sky(self, mjcf(things), SKID_M + FOOT_M, {'disc': GRAZE_M})
 
     def bladed(self, whole, _heads=()):
-        """Whether its blades are on, that bear it where its disc comes on something and hold its frame against turning over: by a whole head's a wreck stood
-        upright on its skids."""
+        """Whether its blades are on, that bear it."""
         self.model.geom('disc').contype = self.model.geom('disc').conaffinity = int(whole)
         self.whole = float(whole)
 
@@ -80,7 +77,7 @@ class Sky(quad.Sky):
         self.speeds = tuple(float(w) for w in speeds)
 
     def loads(self) -> tuple[float, ...]:
-        """What its drives' rotors carry now of their own drag, on the controls its servos stand at; the first what its tips on the ground hold it by."""
+        """What its drives' rotors carry now of their own drag, on the controls its servos stand at."""
         first, *rest = self._loads(self.controls, getattr(self, 'share', 1.0))
         return (first + self._held(), *rest)
 
@@ -90,7 +87,7 @@ class Sky(quad.Sky):
         return self.carries / (gear * drag * max(libm.sq(self.speeds[0]), 1.0))
 
     def _tip(self, place):
-        """(where the `place` on a blade is off its hub, m; how fast that goes there, m/s), in the world: with the frame, and round with the head."""
+        """(where the `place` on a blade is off its hub, m; how fast that goes there, m/s), in the world."""
         xm, qp, turn, up = self._xm, self._qp, self._way * self.speeds[0] / self._gear_drag[0], self._disc[0]
         rx, ry, rz = place[0] - qp[0] - up * xm[1], place[1] - qp[1] - up * xm[4], place[2] - qp[2] - up * xm[7]
         _x, _z, u, w = quad.Sky._rubbed(self, place)
@@ -102,8 +99,7 @@ class Sky(quad.Sky):
         return place[0], place[2], u, w
 
     def _pressed(self, shape):
-        """(how hard the frame's `shape` bears on what it touches now, N; the middle of that, m, as (x, y, z)), by its name; none and nowhere where it touches
-        nothing."""
+        """(how hard the frame's `shape` bears on what it touches now, N; the middle of that, m), by its name."""
         con, held = self.data.contact, self.data.efc_force
         on = self.model.geom(shape).id
         borne = [(float(held[at]), x, y, z) for (one, other), at, (x, y, z) in zip(con.geom.tolist(), con.efc_address.tolist(), con.pos.tolist())
@@ -113,15 +109,14 @@ class Sky(quad.Sky):
         return newton, tuple(sum(row) for row in zip(*((n * by * x, n * by * y, n * by * z) for n, x, y, z in borne))) if borne else (0.0, 0.0, 0.0)
 
     def _scrubbed(self, dt):
-        """What its blades' tips on the ground do to it from here, off the simulator's last step of `dt` s: against their way, _TIP_MU of how hard they bear.
-        That pulls at the hub, a lever's length over the frame's middle, and holds the head back; none of it in the air."""
+        """What its blades' tips on the ground do to it from here, off the simulator's last step of `dt` s."""
         newton, place = self._pressed('disc') if self.data.ncon else UNPRESSED
         self.dragged, self.brake = self._held_by(newton, place) if newton > 0.0 else (UNDRAGGED, 0.0)
         self.carries += (self.brake - self.carries) * min(1.0, dt / BRAKED_S)
         self.carries *= float(abs(self.carries) > NO_BRAKE_NM)
 
     def _held_by(self, newton, place):
-        """(the push on the frame, N, and the turn about its middle, N m, in the world; what holds the head back, N m) of tips that bear `newton` at `place`."""
+        """(the push on the frame, N, its turn and what holds the head back, N m) of tips that bear `newton`."""
         up, (rx, ry, rz), (u, v, w) = self._disc[0], *self._tip(place)
         across, along, ahead = self._xm[1], self._xm[4], self._xm[7]
         by = -_TIP_MU * newton / max(_SLIPS_M_S, math.sqrt(u * u + v * v + w * w))
@@ -131,10 +126,7 @@ class Sky(quad.Sky):
         return (fx, fy, fz, *turned), -self._way * about
 
     def _unpack_and_wind(self, command, dt, air, driven=False):
-        """Unpack `command`, a speed a rotor (`_turns`) and four controls, into `controls` and rotor `speeds` (each
-        drive stepped through its own inertia under the loads of the rotors it turns, via `pull.spin`, unless already
-        `driven` by board stand-ins), returning
-        `(speeds, controls, (wx, wy, wz), along, v_horiz)` at the current pose."""
+        """`command` unpacked into `controls` and rotor `speeds`, each drive stepped unless `driven`."""
         many = len(self._turns)
         c = tuple(float(x) for x in command[:many + 4])
         if len(c) < many + 4:

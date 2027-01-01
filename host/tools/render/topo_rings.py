@@ -4,8 +4,7 @@
 """
 import math
 
-#: How far off the line past it a corner of a ring lies that is told, mm, and to how many decimals; how long the wiggles are that are evened out of a ring, mm; the fewest
-#: corners a ring is told in.
+#: How far off the line past it a corner of a ring lies that is told, mm, and to how many decimals; how long the wiggles are that are evened out of a ring, mm; the fewest corners a ring is told in.
 OFF_MM, DIGITS, SMOOTH_MM, CORNERS = 0.12, 1, 5.0, 16
 
 
@@ -15,7 +14,8 @@ def area(ring):
 
 
 def holds(ring, at):
-    """Whether the place `at` lies within the closed `ring`: known(form: a ray's crossings, an odd count of them)."""
+    """Whether the place `at` lies within the closed `ring`:.
+    known(form: a ray's crossings, an odd count of them)"""
     odd = False
     for (a, b), (c, d) in zip(ring, (*ring[1:], ring[0])):
         odd ^= (b > at[1]) != (d > at[1]) and at[0] < a + (at[1] - b) / (d - b) * (c - a)
@@ -23,8 +23,7 @@ def holds(ring, at):
 
 
 def smooth(ring):
-    """The `ring` a point a mm with what turns within SMOOTH_MM of it evened out, and as wide as it was: the grid's steps along a slant
-    are no edge to print."""
+    """The `ring` a point a mm with what turns within SMOOTH_MM of it evened out, as wide as it was."""
     import numpy as np
     p = np.array([*ring, ring[0]])
     along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
@@ -37,7 +36,7 @@ def smooth(ring):
 
 
 def eased(ring):
-    """The `ring` without the corners that lie within OFF_MM of the line past them (Douglas and Peucker's), from its two farthest apart."""
+    """The `ring` without the corners within OFF_MM of the line past them (Douglas and Peucker's)."""
     import numpy as np
     p = np.array(ring)
     far = int(np.argmax(np.hypot(*(p - p[0]).T)))

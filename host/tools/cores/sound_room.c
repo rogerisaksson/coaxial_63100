@@ -13,8 +13,7 @@
 #define SD_BREATH 1e-18f
 /* One over the root of the lines: what goes round loses nothing by being turned into the others. */
 #define SD_EACH 0.125f
-/* As many echoes have come in by a way as the room goes into a ball so broad: a room's share of that ball's radius's cube, an echo. The
-   first line's is the second: the floor's own is heard as a way of its own. */
+/* As many echoes have come in by a way as the room goes into a ball so broad: a room's share of that ball's radius's cube, an echo. The first line's is the second. */
 #define SD_BALL  0.238732414637843
 #define SD_FIRST 1.5
 /* A way from wall to wall, a share of the side of a cube as large: four of its volume over its walls. */
@@ -22,8 +21,7 @@
 #define SD_THIRD  0.3333333333333333
 /* The most of a line's sound that a sample on either side of it has: over it the shortest waves would come back. */
 #define SD_DULLEST 0.25
-/* Two ears have half of a room's sound in common where the head's radius is so many radians of its waves (Lindevald and Benade, JASA 80,
-   661): under that they hear the room as one ear does. The root of a half. */
+/* Two ears have half of a room's sound in common where the head's radius is so many radians of its waves (Lindevald and Benade, JASA 80, 661). The root of a half. */
 #define SD_ALIKE 0.775
 /* So little of a craft in it is none, a share. */
 #define SD_SHUT 0.02f
@@ -31,13 +29,10 @@
 
 /* What eight's field is counted by, x^3 + x + 1: three doublings of one come round to it. */
 #define SD_FIELD 11U
-/* Which bits of a line's number turn its three ways besides: of 600 such three, the one by which no octave of what a click is heard as in the
-   lodge is half a dB over another, and what either ear has is least alike. */
+/* Which bits of a line's number turn its three ways besides. */
 static const uint32_t sd_crossed[3] = {17U, 59U, 21U};
 
-/** Which way line `k` takes a sound in - `turned` none - or gives it to the left ear, once, or to the right, twice: its number's two halves put
-    together, the lower turned so often in the field of eight. No two of the three have a part in one another, and none is gathered in one
-    line when the lines are turned. */
+/** Which way line `k` takes a sound in or gives it to the left ear, once, or to the right, twice. */
 static float sd_which_way(uint32_t k, uint32_t turned)
 {
   uint32_t low = k % 8U;
@@ -63,7 +58,7 @@ static inline void sd_paired(float *restrict one, float *restrict other)
   }
 }
 
-/** The lines turned into one another, `x`: each pair's sum and difference, then each pair of pairs', till every one has some of all. */
+/** The lines turned into one another, `x`. */
 static void sd_turned_round(float (*restrict x)[SD_STRETCH])
 {
   for (size_t apart = 1U; apart < SD_LINES; apart *= 2U)
@@ -76,7 +71,7 @@ static void sd_turned_round(float (*restrict x)[SD_STRETCH])
   }
 }
 
-/** Line `k`'s stretch as it comes out: what the walls leave of it, `dulled` as they dull it or not at all, and that at both ears. */
+/** Line `k`'s stretch as it comes out. */
 static void sd_come_out(sd_room_t *r, size_t k, float dulled)
 {
   const float *restrict was = &r->line[k][((r->at + SD_LINE) - (r->back[k] + 1U)) % SD_LINE];
@@ -95,7 +90,7 @@ static void sd_come_out(sd_room_t *r, size_t k, float dulled)
   }
 }
 
-/** Line `k` given a stretch: its part of the sound `x`, and of what the lines had. */
+/** Line `k` given a stretch. */
 static void sd_put_in(sd_room_t *r, size_t k, const float *restrict x)
 {
   const float           takes = r->takes[k];
@@ -133,7 +128,7 @@ void sd_emptied_room(sd_engine_t *e)
   (void)memset(e->room.low, 0, sizeof(e->room.low));
 }
 
-/** How much of one sample is heard in the room in all at an ear, squared, none of it dulled: its lines asked for so many `samples`. */
+/** How much of one sample is heard in the room in all at an ear, squared, none of it dulled. */
 static double sd_rung(sd_engine_t *e, uint32_t samples)
 {
   float  click[SD_STRETCH] = {1.0f};
@@ -154,8 +149,7 @@ static double sd_rung(sd_engine_t *e, uint32_t samples)
   return square;
 }
 
-/** The room laid by its numbers `room` (SD_ROOM), none where it is not to be heard: a line an echo, that comes in after what comes straight - a
-    way from wall to wall - as the room's size has it, as much softer as its way is longer. */
+/** The room laid by its numbers `room` (SD_ROOM), none where it is not to be heard. */
 void sd_roomed(sd_engine_t *e, const double *room)
 {
   sd_room_t   *r = &e->room;
@@ -200,7 +194,7 @@ static void sd_at_ears(sd_room_t *r)
   }
 }
 
-/** What a click is heard as in the room, so many `stretches` of it at both ears, into `out`; the room silent again after it. */
+/** What a click is heard as in the room, so many `stretches` of it at both ears, into `out`. */
 void sd_clicked(sd_engine_t *e, uint32_t stretches, float *out)
 {
   float click[SD_STRETCH] = {1.0f};
@@ -215,8 +209,7 @@ void sd_clicked(sd_engine_t *e, uint32_t stretches, float *out)
   sd_emptied_room(e);
 }
 
-/** A stretch of the room from end `a`: what comes straight, as loud as it is a metre off, put into it as far as the craft is in there, and what is
-    heard of it laid at both ears as far as they are; emptied where neither has been for as long as it rings. */
+/** A stretch of the room from end `a`. */
 void sd_echoed(sd_engine_t *e, uint32_t a)
 {
   sd_room_t   *r = &e->room;

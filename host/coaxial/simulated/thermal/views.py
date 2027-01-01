@@ -50,8 +50,7 @@ TRUTH_ASKED_AT = 25
 
 
 def load_row(buf, sample, duty, told):
-    """A `sample` of the drive's as `world_stand_run` takes its load (world_stand.h), into `buf`: its phases' amps and their squares, its link, the bridge's
-    `duty`; `told` whether the AFE is on, the rotor's rpm, whether the meter is locked, whether the envelope acts, the drive's clamp, A."""
+    """A `sample` of the drive's as `world_stand_run` takes its load (world_stand.h), into `buf`."""
     (afe_on, rpm, locked, acting, clamp), still = told, (0.0, 0.0, 0.0)
     buf[0], buf[1] = float(bool(afe_on)), float(bool(sample.get('switching')))
     buf[2], buf[3], buf[4] = duty or still

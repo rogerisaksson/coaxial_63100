@@ -137,8 +137,7 @@ def test_what_both_setups_lay_is_named_once(report):
 
 
 def test_a_card_is_laid_the_cupy_it_takes(report):
-    """Setup lays CuPy by itself where the driver tells of a card that CUDA takes, and that CUDA's (`packages.CARDS`): 13's from Turing on, 12's for those before it, none for one older or for
-    a driver that fails. A machine with no driver's program - every one of CI's - is asked nothing, told nothing and laid nothing."""
+    """Setup lays CuPy by itself where the driver tells of a card that CUDA takes."""
     told = {'8.9, 591.10': 'requirements-cuda13.txt', '6.1, 582.78': 'requirements-cuda12.txt', '8.9, 560.35.03': 'requirements-cuda12.txt', '7.0, 582.78\n8.6, 582.78': 'requirements-cuda12.txt',
             '3.5, 475.14': '', '': '', 'NVIDIA-SMI has failed because it could not communicate with the driver': '', '[N/A], 580.1': ''}
     got = {words: packages.taken(words) for words in told}

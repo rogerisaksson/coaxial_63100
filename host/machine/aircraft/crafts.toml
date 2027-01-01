@@ -81,7 +81,7 @@ motor = "outrunner_4530_5p"
 mass_kg = 6.75
 # The three swashplate servos (CCPM at 120 degrees) and the tail pitch servo, as the class is flown hardest, on a bus of 8.4 V: 28 degrees of
 # a blade's pitch, turned at 2 200 rpm, want 2.7 N m of a cyclic servo at the most, and it has 4.7; the tail's two blades 1.1 at their whole
-# pitch, turning themselves flat, and it has 2.9 - one of 1.0 stood still there. The onboard computer drives the tail's at 1 kHz.
+# pitch, turning themselves flat, and it has 2.9. The onboard computer drives the tail's at 1 kHz.
 servo_volts = 8.4
 swash_servo = "RAZOR_C1"
 tail_servo = "RAZOR_T1"
@@ -101,20 +101,18 @@ collective_deg = 12.0
 # The cyclic is what turns it over: its blades go their own way, as a gyroscope does, and the frame turns no faster than a whole cyclic makes good
 # of that, 840 deg/s. Flapped, a blade meets the air at half of it.
 cyclic_deg = 16.0
-# The head governed at 0.525 of the sound's speed at its tips, 2 200 rpm, its blades sold for 2 600: at 1 930 its tail had 71 N where it has 92, a
-# whole cyclic turned it 734 deg/s. The two blades beat at 73 Hz, over the frame's three lowest swings, 45, 48 and 61 to 70. The boost is what
-# its blades are sold for, less a twentieth: 7 %, the tail's at 14 100 rpm.
+# The head governed at 0.525 of the sound's speed at its tips, 2 200 rpm, its blades sold for 2 600. The two blades beat at 73 Hz,
+# over the frame's three lowest swings, 45, 48 and 61 to 70. The boost is what its blades are sold for, less a twentieth: 7 %, the tail's at
+# 14 100 rpm.
 tip_mach = 0.525
 # One ring of 57 teeth, two stages: 21 and 18, 27 and 15 (`heli_form.form.GEARS`). The board is bounded by its amps, so the motor is turned as
-# fast as the pack's volts allow, whatever the head's speed: all 90 A are there up to the head's boost from a full pack to one two fifths spent. On twelve
-# cells and 10.13 a full one gave them to its governed speed alone, and one half spent none at its boost.
+# fast as the pack's volts allow, whatever the head's speed: all 90 A are there up to the head's boost from a full pack to one two fifths spent.
 main_gear = 11.556
 tail_boom_m = 0.973
 # The tail's blade at 23.5 degrees meets the air at 15 at three quarters of its radius, where it stalls.
 tail_pitch_deg = 23.5
-# The tail's belt, 66 teeth on 11: the tail rotor's turns a main rotor turn, 13 200 rpm, its blades sold for 15 000. The longest its class flies: on
-# 105 mm at 1 930 rpm it held the mast at the whole collective, and had nothing over to turn the nose by. No figure of its card asks more than three
-# quarters of it, in any air.
+# The tail's belt, 66 teeth on 11: the tail rotor's turns a main rotor turn, 13 200 rpm, its blades sold for 15 000. The longest its class flies.
+# No figure of its card asks more than three quarters of it, in any air.
 tail_belt = 6.0
 skid_h_m = 0.134
 skid_span_m = 0.093
@@ -202,9 +200,8 @@ turn_deg_s = 667.0
 # measure is its form's (`heliquad_form`).
 motor = "outrunner_4035_7p"
 rotor = "rotor_427_2b"
-# The blades' pitch, a servo a rotor on a rod in the boom: servo_deg of its 50 each way brings them to the linkage's end, 1650 deg/s of a blade. A tail's servo, for it does what a tail's does:
-# the micro one before it, 0.07 s and 0.9 N m, turned a blade by 870, and at 7 g its craft was 0.4 m off a line this one holds to 0.2. The 700's own tail servo, 0.039 s, flies it no better and is
-# too tall for its hull. Flung flat again by their own weight two blades would ask 1.6 N m of its 1.5 at the linkage's end; with the weights on their grips (`heliquad_form.EVENED`) 1.1, and 0.7 as they
+# The blades' pitch, a servo a rotor on a rod in the boom: servo_deg of its 50 each way brings them to the linkage's end, 1650 deg/s of a blade. A tail's servo, for it does what a tail's does.
+# Flung flat again by their own weight two blades would ask 1.6 N m of its 1.5 at the linkage's end; with the weights on their grips (`heliquad_form.EVENED`) 1.1, and 0.7 as they
 # lift. servo_volts: its own bus, a 2S HV pack's whole 8.4 V.
 pitch_servo = "X15_855X"
 servo_deg = 20.5
@@ -217,10 +214,9 @@ heavy_kg = 10.85
 # The three packs (`flight_pack`), kg.
 pack_kg = 1.065
 # The blades' pitch, deg: all four's together on the thrust its numbers are told by, what a tilt adds to a pair and takes of the other, what a turn does, and where the section stalls. At 14 a
-# rotor would give 233 N at 200 m/s of tip; standing, its board's whole 90 A hold 171, 2.8 kW. Climbing, a disc's pitch goes on with the air through it, as far as its linkage lets it (linkage_deg):
-# held at 1.2 of the 14 a rotor had nothing left to pull by at 20 m/s. A tilt was 8: the blades, bending, hold a turn of the frame back by a gyroscope's moment, and a flip at 17 rad/s took 69 of
-# its 74 N m. A turn has what turns the frame 3 hundredths quicker than its own loop's least asks, its arms' rotors 0.56 m out: one
-# pair across against the other, 114 N a rotor, it twists the hull by 1.93 deg from arms to arms, 2 at the most. A hundredth to spare was none: 70 g more at the arms' ends took it.
+# rotor would give 233 N at 200 m/s of tip; standing, its board's whole 90 A hold 171, 2.8 kW. Climbing, a disc's pitch goes on with the air through it, as far as its linkage lets it (linkage_deg).
+# The blades, bending, hold a turn of the frame back by a gyroscope's moment. A turn has what turns the frame 3 hundredths quicker than its own loop's least asks, its arms' rotors 0.56 m out: one
+# pair across against the other, 114 N a rotor, it twists the hull by 1.93 deg from arms to arms, 2 at the most.
 collective_deg = 14.0
 tilt_deg = 12.0
 turn_deg = 6.85
@@ -233,8 +229,7 @@ pull_g = 7.0
 # sold for 215 m/s, 2600 rpm. 385 mm of blade pull 2.2 kN at their root at this, 147 MPa on their bolt's hole.
 tip_m_s = 200.0
 # The miss of its attitude that a whole tilt answers, deg, for the crafts' 21 (`control.toml`): what it is told to do is fed ahead, so its miss is small. A stiffer
-# loop asks more of the pitch than the drives' torque follows: at 9.3, 12 and 16 of a tilt of 8 at 150 m/s its rotors came 77, 56 and 42 deg out of step at the most in seven airs, and their
-# blades meet from 80. As stiff as that last with the tilt and the tips it has now.
+# loop asks more of the pitch than the drives' torque follows; a side's blades meet from 80 deg out of step.
 excursion_deg = 30.0
 # The craft's drag's area, m^2: a hull 0.11 m wide and 0.9 long, its booms and its heads.
 parasite_cda = 0.06

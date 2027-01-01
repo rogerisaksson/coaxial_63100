@@ -3,11 +3,6 @@
     skin = scooped.Skin(form, back, belly, 2.0)                  # a hull: form(mm inside it) a solid, its back's and its belly's height at a place along it, its wall
     solid = scooped.scoop(skin, rows, holes, gap=(3.2, 12.0))    # open at its first row, a gap under its lip; `below`: under the belly
     under, cut = scooped.pocket(skin, rows, holes, gap)          # what the skin has under it, and what is cut in the skin for it
-
-A row is (where along the hull, how high it stands over the skin, half its width at the skin, how much of its head's edges is cut off), from the open end to where it runs out
-in the skin, its head less than nought over that; a hole through the skin (half its breadth, from where, to where along the hull). The gap under a scoop's lip leaves the slow air that creeps along the
-skin outside; its mouth is raked, the lower lip ahead, for a craft that flies leant ahead. Each stands on its open end as it is printed, with no support. The foot is a plate that lies in a pocket in the skin, flush and with no more room than
-the glue asks, and two rails on it go through the hole: it can be glued on in one place only, and not askew.
 """
 import math
 from collections.abc import Callable
@@ -20,8 +15,7 @@ from tools.render.sketched import across, on
 EAVE = 3.0
 #: How far a cheek leans in for each mm it goes up; how round the outside's edges are, mm.
 CHEEK, SOFT = 0.22, 1.5
-#: A print's wall; how deep its sides are drawn under the skin before they are cut to it; its foot: how broad round it and how thick; the lip's floor's thickness, mm; what a
-#: cut is begun outside the hull by.
+#: A print's wall; how deep its sides are drawn under the skin before they are cut to it; its foot; the lip's floor's thickness, mm; what a cut is begun outside the hull by.
 WALL, DEEP, FOOT, FLOOR, OUT = 1.8, 6.0, (5.0, 1.2), 1.5, 300.0
 #: The glue's room round a foot and under it; how much broader than the foot the skin is doubled under it; a rail's thickness and how far past the skin it goes.
 GLUE, DOUBLED, RAIL = 0.15, 2.5, (1.6, 1.5)
@@ -31,7 +25,8 @@ FUSED, LONG = 0.3, 2000.0
 
 class Skin(NamedTuple):
 
-    """A hull that scoops stand on: its form so many mm inside its skin, a solid, less than nought outside it; its back's height at a place along it, its belly's; its wall."""
+    """A hull that scoops stand on: its form so many mm inside its skin, a solid, less than nought outside it; its
+    back's height at a place along it, its belly's; its wall."""
 
     form: Callable
     back: Callable
@@ -50,8 +45,7 @@ def _side(skin, below):
 
 
 def _faced(skin, rows, within, below):
-    """A solid of plane facets through `rows`, `within` mm inside its wall, down into the skin: two cheeks that lean in, a flat head, the edges between them cut off; on its
-    outside its edges are round."""
+    """A solid of plane facets through `rows`, `within` mm inside its wall, down into the skin."""
     at, up = _side(skin, below)
     rings = []
     for z, high, base, cut_ in rows:
@@ -64,7 +58,7 @@ def _faced(skin, rows, within, below):
 
 
 def _outline(rows, below, start, more):
-    """The foot's outline stood through the skin, `more` mm outside it: FOOT round the print's sides, from `start` mm behind its open end.
+    """The foot's outline stood through the skin, `more` mm outside it.
     known(shape: how far its slanted corner goes out with the rest, a share)"""
     broad, way = FOOT[0] + more, _way(rows)
     plan = [(base + broad, z - way * (start + FOOT[0] if start and not k else -more if not k else 0.0)) for k, (z, _high, base, _cut) in enumerate(rows)]
@@ -75,8 +69,7 @@ def _outline(rows, below, start, more):
 
 
 def _through(holes, below, less=0.0):
-    """The holes through the skin, `less` mm inside their edges, their corners cut off at 45 degrees but for EAVE amid either end: the skin and what is glued in it are printed stood on
-    end, one this way up and one that, and neither has a long straight edge over an opening."""
+    """The holes through the skin, `less` mm inside their edges, cut off at 45 degrees but for EAVE."""
     import cadquery as cq
     foot, out = -OUT if below else 0.0, []
     for half, low, high in holes:
@@ -92,7 +85,8 @@ def _between(skin, near, far):
 
 
 def _railed(skin, rows, holes, below):
-    """The rails on a foot along its holes' sides, aslant at the end that is down as it is printed. known(shape: how far aslant)."""
+    """The rails on a foot along its holes' sides, aslant at the end that is down as it is printed.
+    known(shape: how far aslant)"""
     (thick, past), (_broad, foot), way = RAIL, FOOT, _way(rows)
     deep = skin.wall + foot + past
     walls = _between(skin, 0.5 * foot, deep).intersect(_through(holes, below, GLUE)).cut(_through([(half - GLUE - thick, low - 5.0, high + 5.0) for half, low, high in holes], below))
@@ -106,7 +100,7 @@ def _railed(skin, rows, holes, below):
 
 
 def _behind(gap):
-    """How far behind an open end its foot begins: past the gap under its lip, (how high, how deep[, how much further back its back goes for each mm down])."""
+    """How far behind an open end its foot begins."""
     if not gap:
         return 0.0
     high, deep, *run = gap
@@ -114,8 +108,8 @@ def _behind(gap):
 
 
 def _under(skin, rows, below, high, deep, run=1.0):
-    """What is cut away under a lip: a wedge `high` over the skin and `deep` back, its back aslant, `run` back for each mm down, so that the slow air is led aside and the print
-    needs no support. known(shape: how far out of the print it is begun)."""
+    """What is cut away under a lip.
+    known(shape: how far out of the print it is begun)"""
     at, up = _side(skin, below)
     z, way = rows[0][0], _way(rows)
     level, back = at(z), at(z - way * deep)
@@ -124,21 +118,20 @@ def _under(skin, rows, below, high, deep, run=1.0):
 
 
 def room(skin, rows, below=False, gap=None):
-    """What is hollow of a print through `rows` over its foot: its wall inside it, but for its lip's floor over its `gap`. known(shape: how far past its mouth it is
-    begun)."""
+    """What is hollow of a print through `rows` over its foot.
+    known(shape: how far past its mouth it is begun)"""
     inside = _faced(skin, [(z + (5.0 * _way(rows) if not k else 0.0), *row) for k, (z, *row) in enumerate(rows)], WALL, below)
     return inside.cut(_under(skin, rows, below, gap[0] + FLOOR, gap[1])) if gap else inside
 
 
 def bitten(bite):
-    """The way an inlet's mouth looks, a unit, that is raked `bite` deg: up of straight ahead, for a craft that flies leant ahead meets the air so; turned about it is up as such a scoop
-    stands on its mouth to be printed."""
+    """The way an inlet's mouth looks, a unit, that is raked `bite` deg: up of straight ahead."""
     a = math.radians(bite)
     return 0.0, math.sin(a), math.cos(a)
 
 
 def _bite(skin, rows, below, gap, bite):
-    """What is cut off an inlet's mouth: all ahead of a plane through its lower lip that looks up `bite` deg."""
+    """What is cut off an inlet's mouth."""
     import cadquery as cq
     at, _up = _side(skin, below)
     z, high, _base, _cut = rows[0]
@@ -147,8 +140,7 @@ def _bite(skin, rows, below, gap, bite):
 
 
 def _vaned(skin, rows, vane, below):
-    """A vane across a scoop's room, its upper edge ahead: what comes in under it is turned down into the hull before the vane's foot, what comes in over it behind that. `vane` (where
-    along the hull its foot is, how far that is under the skin, how high over the skin its edge is, how far ahead that is for each mm up: one is 45 degrees)."""
+    """A vane across a scoop's room, its upper edge ahead."""
     at, up = _side(skin, below)
     (z, deep, high, lean), way = vane, _way(rows)
     thick, ahead = WALL * math.hypot(1.0, lean), lean * (high + deep)
@@ -157,8 +149,7 @@ def _vaned(skin, rows, vane, below):
 
 
 def scoop(skin, rows, holes, *, below=False, gap=None, rooms=None, bite=0.0, vanes=()):
-    """A print through `rows` on the skin, its foot flush in that, its `room` taken out of it, or `rooms`, open into the hull through `holes`; `gap`, (how high, how deep), what is
-    cut away under its lip; `bite`, deg, how far its mouth is raked, its lower lip ahead; the `vanes` in it (`_vaned`)."""
+    """A print through `rows` on the skin, its foot flush in that, its `room` taken out of it."""
     body = _faced(skin, rows, 0.0, below).cut(skin.form(0.0))
     body = body.cut(_bite(skin, rows, below, gap, bite)) if bite else body
     body = body.cut(_under(skin, rows, below, *gap)) if gap else body
@@ -174,8 +165,8 @@ def scoop(skin, rows, holes, *, below=False, gap=None, rooms=None, bite=0.0, van
 
 
 def pocket(skin, rows, holes, *, below=False, gap=None):
-    """(what doubles the skin inside under a print through `rows`, what is cut in the skin for its foot and its holes). known(shape: how far into the skin it is
-    fused)."""
+    """(what doubles the skin under a print, what is cut in it for its foot and holes).
+    known(shape: how far into the skin it is fused)"""
     start, thick = _behind(gap), FOOT[1]
     under = _between(skin, skin.wall - FUSED, skin.wall + thick).intersect(_outline(rows, below, start, DOUBLED)).cut(_through(holes, below))
     return under, [_between(skin, -1.0, thick + GLUE).intersect(_outline(rows, below, start, GLUE)), _through(holes, below)]
@@ -187,8 +178,7 @@ def prism(outline):
 
 
 def inlaid(skin, outlined, *, below=False):
-    """What `scoop` and `pocket` give of a plate laid flush in the skin, whose way through is `outlined`(0), and so many mm outside that `outlined`(more): (the plate, FOOT round that), (what
-    doubles the skin inside under it, [what is cut in the skin for it])."""
+    """What `scoop` and `pocket` give of a plate laid flush in the skin, its way through `outlined`(0)."""
     (broad, thick), side = FOOT, on(-OUT if below else 0.0).rect(4.0 * OUT, 4.0 * OUT + LONG).extrude(OUT)
     ways = [prism(outlined(more)).intersect(side) for more in (broad, broad + DOUBLED, broad + GLUE, GLUE)]
     under = _between(skin, skin.wall - FUSED, skin.wall + thick).intersect(ways[1]).cut(ways[3])

@@ -3,9 +3,6 @@
     flac.written(path, sound, rate)      # floats within one either way, a row a sample, a column an ear: 24 bits each
     flac.said(path)                      # the file's own word of what it holds, MD5 of its samples: `digest` of the sound itself
     flac.read(path)                      # (its samples, whole numbers, its rate) of a file written here
-
-A frame holds a block of the engine's; each ear's samples as what the best of FLAC's five fixed predictors leaves over, in
-PARTS parts as wide as each part's largest (the format's own way out of its code, a tenth longer than that one here).
 """
 import hashlib
 
@@ -16,8 +13,7 @@ FRAME, ORDER = 480, 3
 PARTS, BITS, WHOLE = 1 << ORDER, 24, (1 << 23) - 1
 #: The widths of what stands before a predictor's rest - the rest's kind and its parts' order -, and before each part.
 KIND, PART = 6, 9
-#: A file's own word of itself: its bytes, where among the file's it tells the samples' digest, and where the frames begin; in the
-#: word of eight before that digest, the bits its rate, its ears and its samples' bits begin at, over how many samples there are.
+#: A file's own word of itself: its bytes, where among the file's it tells the samples' digest, and where the frames begin.
 INFO, MD5_AT, FRAMES_AT, RATE_AT, EARS_AT, BITS_AT = 34, 26, 42, 44, 41, 36
 #: The most bytes of a frame's head.
 HEAD = 11
@@ -39,7 +35,7 @@ def _sums(rows, bits, poly):
 
 
 def _predicted(x):
-    """(each frame's and ear's best fixed predictor's order, what it leaves of `x`: its first samples as they are)."""
+    """(each frame's and ear's best fixed predictor's order, what it leaves of `x`)."""
     left, orders = [x], range(5)
     for _ in orders[1:]:
         left.append(np.diff(left[-1], axis=2, prepend=0))
@@ -51,7 +47,7 @@ def _predicted(x):
 
 
 def _laid(x):
-    """(each value of a frame's ears, how many bits it takes, where in its ear's bits it ends; an ear's bits)."""
+    """(each value of a frame's ears, its bits, where in its ear's bits it ends; an ear's bits)."""
     order, rest = _predicted(x)
     warm, at = np.arange(FRAME) < order, np.arange(FRAME) // (FRAME // PARTS)
     size = np.where(warm, 0, np.where(rest < 0, -1 - rest, rest)).reshape(*rest.shape[:2], PARTS, -1).max(axis=3)
@@ -67,7 +63,7 @@ def _laid(x):
 
 
 def _heads(count, ears):
-    """Each frame's head's bytes, a row right-aligned, and how many: its size, its ears and its number, summed."""
+    """Each frame's head's bytes, a row right-aligned, and how many."""
     rows, sizes = np.zeros((count, HEAD), np.uint8), np.zeros(count, np.int64)
     for n in range(count):
         said = bytes((0xff, 0xf8, 0x70, ((ears - 1) << 4) | 0xc)) + chr(n).encode('utf-8') + (FRAME - 1).to_bytes(2, 'big')

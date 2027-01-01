@@ -20,8 +20,7 @@ LET_GO = (0.40, 0.45)
 SLOW_RAD_S, SLOW = 50.0, 18
 #: States further apart than this are another flight's, s: a rotor's wash as its thrust holds it. The least wash a change is told of, m/s.
 APART_S, WASH_LEAST = 0.1, 1.0
-#: The most a blade's lift comes to in a jerk of pitch, a coefficient, over what it holds, and its load over the law's, a ratio; the
-#: least an arm's pull is told at, a coefficient.
+#: The most a blade's lift comes to in a jerk of pitch, a coefficient, over what it holds, and its load over the law's, a ratio; the least an arm's pull is told at, a coefficient.
 SURGE_LIFT, SURGES, PULLED_LIFT = 1.5, 1.6, 0.1
 #: The laws' own numbers as sound_score.h places them (SD_LAWS).
 LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics.SLOPE, acoustics.STALL_SPAN,
@@ -35,6 +34,5 @@ LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics
 
 
 def air(floor=sound.FLOOR, dull=sound.DULL_HZ, *, strays=acoustics.STRAYS):
-    """The world's air as an engine is begun in it, over a floor that gives back `floor` of a sound and lets it go over `dull` Hz: its noises come in
-    bursts, and what is on the way `strays` that; a room's does not."""
+    """The world's air over a floor that gives back `floor` of a sound under `dull` Hz."""
     return sound.Air(C, RHO, floor=floor, dull=dull, far=acoustics.air_pole_hz(CELSIUS, HUMIDITY), bursts=acoustics.BURSTS, strays=strays)

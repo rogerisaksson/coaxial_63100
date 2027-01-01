@@ -11,8 +11,7 @@
 /* A uniform word's share of all there are. */
 #define SD_A_WORD 2.3283064e-10f
 
-/** What the strips of every hub sum along a way, at every other sample: the load over its distance, that again over it, the volume over
-    it; the last SD_SLOPE of each before them. */
+/** What the strips of every hub sum along a way, at every other sample. */
 typedef struct
 {
   float load[SD_SLOPE + SD_HALF];
@@ -20,8 +19,7 @@ typedef struct
   float volume[SD_SLOPE + SD_HALF];
 } sd_sums_t;
 
-/** A blade as its strips share it: how far it points to the ear and across that, how far to what it passes and across that, how much
-    faster it meets the edgewise air by where it points, what its load is swung by. */
+/** A blade as its strips share it. */
 typedef struct
 {
   float along[SD_HALF];
@@ -33,8 +31,7 @@ typedef struct
   float lift[SD_HALF];
 } sd_blade_t;
 
-/** A strip on its way to being heard, a short step a row: no step waits on more than the one before, so the next samples' run beside
-    it. `reach` one over its distance and one less its speed to the ear, `share` its speed's share, `met` its load by what it passes. */
+/** A strip on its way to being heard, a short step a row. */
 typedef struct
 {
   float turned[SD_HALF];
@@ -52,8 +49,7 @@ typedef struct
   float felt[SD_HALF];
 } sd_strips_t;
 
-/** A blade element: its radius, that over the sound's speed, its shares of its blade's thrust and torque, its volume's air; of what its blade passes
-    half a turn on, its gap, m2, and its pull over the first's. */
+/** A blade element. */
 typedef struct
 {
   float r;
@@ -65,7 +61,7 @@ typedef struct
   float after;
 } sd_strip_t;
 
-/** What hears: each ear's and way's lanes side by side - left and right of the straight way, then of the floor's. */
+/** What hears: each ear's and way's lanes side by side. */
 typedef struct
 {
   float  ways[SD_WAYS][SD_EAR + SD_STRETCH]; /* each way's sound at the head, the last SD_EAR samples before a stretch */
@@ -91,7 +87,7 @@ typedef struct
 } sd_ear_t;
 
 
-/** ... as they are laid for a stretch (sound_fork.c): each beat's turn a sample, one over its Q, one over its whole, what its speed is of a load. */
+/** ... as they are laid for a stretch (sound_fork.c). */
 typedef struct
 {
   float turn[SD_FORKS];
@@ -101,9 +97,7 @@ typedef struct
   float loads[SD_FORKS];
 } sd_fork_t;
 
-/** What in the air is never even (sound_unrest.c): each scale's own keeping a stretch, each lane's swings and what of its noise comes at a
-    stretch's two ends; each disc's standing eddies there, cosines and sines; a blade's buffets; the air on each way, and how far it strays that
-    and lets its treble through at each end. */
+/** What in the air is never even (sound_unrest.c). */
 typedef struct
 {
   float    keeps[SD_SCALES];
@@ -162,7 +156,7 @@ typedef struct
   bool     there;
 } sd_room_t;
 
-/** Where a craft is at a time between two of its states: the first one's row, how far on, the s between them, its pose. */
+/** Where a craft is at a time between two of its states. */
 typedef struct
 {
   uint32_t row;
@@ -174,7 +168,7 @@ typedef struct
   double   turn[9];
 } sd_pose_t;
 
-/** What a grain knocks at in a blade: each beat's turn a sample, one over its Q, one over its whole, how it swings and stands. */
+/** What a grain knocks at in a blade. */
 typedef struct
 {
   float turn[SD_KNOCKS];
@@ -184,9 +178,7 @@ typedef struct
   float held2[SD_KNOCKS];
 } sd_knock_t;
 
-/** What is loose on a craft (sound_loose.c): how loose all of it is this time; of a small screw and then each hub's strand how hard its next bounce is, Pa - none:
-    that lies -, how far apart those are and how long till that one, samples; of a strand how long till it is next as far out as it goes, on which side, how long it
-    runs along the other one yet, samples, and how taut it is this time, a share; what they all strike over a stretch, Pa, a beat of the knock's each. */
+/** What is loose on a craft (sound_loose.c): how loose all of it is this time. */
 typedef struct
 {
   float    luck;
@@ -200,8 +192,7 @@ typedef struct
   float    blows[SD_STRETCH][SD_KNOCKS];
 } sd_loose_t;
 
-/** The field a craft flies over (sound_field.c): as it is laid, `which` one; what comes of it at a stretch's ends; when what is heard straight
-    had left. */
+/** The field a craft flies over (sound_field.c): as it is laid, `which` one. */
 typedef struct
 {
   double   boxes[SD_FIELDS][SD_STANDS][SD_OF_BOX];

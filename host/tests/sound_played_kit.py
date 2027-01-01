@@ -1,9 +1,4 @@
-"""What a flying page has played when: its sound on a made-up computer, calm, loaded, with no card.
-
-`coaxial.audio.heard` from its rings to its card, as `serve` runs it. The computer is a `Desk`: its clock, a card that plays by it,
-the page's own beat and playback (`terminal.ui.beat`, `terminal.views.playback`) over a flight ahead of it, frames that take as long
-as they are told to and the sound's process woken late: nothing hangs on how loaded the host is that runs it. A kit of
-tests/test_sound.py."""
+"""What a flying page has played when: its sound on a made-up computer, calm, loaded, with no card."""
 import collections
 import ctypes
 import importlib
@@ -44,9 +39,7 @@ def _raw(t, scene):
 
 class Desk:
 
-    """A computer made up: `takes(k, wall)` s the k-th frame's work, begun at `wall`, `naps(k)` s the sound's process sleeps past its k-th turn, `flies(wall)`
-    the (flight's time, scene) it could have reached by then, `on(wall)` whether its sound is asked for, `behind(k)` how many
-    frames ago the picture the k-th shows was asked for."""
+    """A computer made up."""
 
     def __init__(self, seconds, takes=lambda _k, _wall: DRAWN_S, naps=lambda _k: 0.0, flies=lambda wall: (wall, 0), on=lambda _wall: True, *,
                  behind=lambda _k: 1):
@@ -62,8 +55,7 @@ class Desk:
         self.score = score.Score(engine, voice)
 
     def _drawn(self):
-        """A frame: what the flight has said since the last, the state asked drawn for the next one; the picture done, of one asked
-        `behind` it, told and written at this one's beat, or when its work is done."""
+        """A frame: what the flight has said since the last, the state asked drawn for the next one."""
         slot, work = self.beat.slot(self.drawing), self.takes(self.frame, self.drawing)
         after, wrote = self.beat.after(slot), max(slot, self.drawing + work)
         (reached, scene), last = self.flies(self.drawing), self.asked[-1][0] if self.asked else 0.0
@@ -100,7 +92,7 @@ class Desk:
         return max(self.now, self.ends) - time.perf_counter()
 
     def put(self, floats, frames):
-        """A block taken: kept, with when it is heard out, how the score stands and where in the flight the craft is then."""
+        """A block taken."""
         at = max(self.now, self.ends)
         self.rows.append((at + frames / sound.RATE, self.score.stage == score.HEARD, self.score.t, self.score.scene, self.ends - self.now))
         self.blocks.append(np.array(floats, float)[:2 * frames])
@@ -112,7 +104,6 @@ class Desk:
         return self
 
     def late(self, since=1.5):
-        """How much later than its picture each block was heard from `since` on, s: off the frames as they were seen."""
         out = []
         for at, on, t, scene, _waits in self.rows:
             own = [(shown, seen) for seen, shown, of in self.shown if of == scene]
@@ -121,8 +112,7 @@ class Desk:
         return np.array(out)
 
     def in_step(self, since=1.5):
-        """The share of the blocks heard from `since` on that go for one with their picture: of a moment of the flight between the
-        picture seen LATE_S ago and the one to be seen past EARLY_S on - what lies between two pictures no one sees."""
+        """The share of the blocks heard from `since` on that go for one with their picture."""
         seen, out = np.array([row[0] for row in self.shown]), []
         for at, on, t, scene, _waits in self.rows:
             if on and at > since and at + score.EARLY_S < seen[-1]:
@@ -143,7 +133,6 @@ class Desk:
         return float(sharp[joint].max() / sharp[~joint].max())
 
     def bent(self):
-        """How far the motor's tone strayed from its own, a share, where the craft was heard all the while it was read."""
         x = np.concatenate(self.blocks)[::2] + 1e-12
         z = np.convolve(x * np.exp(-2j * math.pi * TONE_HZ * np.arange(len(x)) / sound.RATE), np.hanning(READ), 'valid')[::sound.BLOCK]
         on = np.array([row[1] for row in self.rows])
@@ -152,8 +141,7 @@ class Desk:
 
 
 def _loaded(seed):
-    """A `Desk`'s ways with more to do than it can: 5 to 30 frames a second, a picture in five a frame older than the rest, a turn of
-    the sound's in twelve 20 to 110 ms late."""
+    """A `Desk`'s ways with more to do than it can."""
     rng = np.random.default_rng(seed)
     takes = np.clip(rng.lognormal(math.log(0.09), 0.5, 400), DRAWN_S, 0.25)
     naps = np.where(rng.random(4000) < 1.0 / 12.0, sown.uniform(rng, 0.02, 0.11, 4000), sown.uniform(rng, 0.0, 0.003, 4000))
@@ -162,8 +150,7 @@ def _loaded(seed):
 
 
 def test_a_flight_is_played_as_it_is_shown(r):
-    """A calm page: heard without a gap a little after its picture, its tone its own. The flight begun anew, and N off and on: the
-    one faded, the next from nothing before a sound after its picture is noticed, no joint sharper than the sound."""
+    """A calm page: heard without a gap a little after its picture, its tone its own."""
     desk = Desk(4.0).played()
     late, bent = desk.late(), np.abs(desk.bent()).max()
     r.check('a calm page is heard in step, its tone its own', 0.02 < late.min() and late.max() < 0.06 and bent < 0.003 and desk.dry == 0
@@ -180,9 +167,7 @@ def test_a_flight_is_played_as_it_is_shown(r):
 
 
 def test_a_loaded_computer_is_heard_in_step(r):
-    """Five to seven frames a second at half of real time, one picture in five shown twice, the sound's process woken up to a tenth of
-    a second late: what is heard goes for one with its picture nine tenths of the time - the rest are the picture's own leaps -,
-    its tone within a semitone's sixth, and the card runs dry no more once it is kept deep."""
+    """Five to seven frames a second at half of real time, one picture in five shown twice."""
     share, bent, dry, waits, gone = [], [], [], [], []
     for seed in range(4):
         desk = Desk(10.0, **_loaded(seed)).played()
@@ -199,7 +184,7 @@ def test_a_loaded_computer_is_heard_in_step(r):
 
 
 def _stuck(since, seconds):
-    """A frame's work that takes `seconds` once, the first drawn past `since`: how many a page has shown by then its screen says."""
+    """A frame's work that takes `seconds` once, the first drawn past `since`."""
     stuck = []
 
     def takes(k, wall):
@@ -210,8 +195,7 @@ def _stuck(since, seconds):
 
 
 def test_a_page_that_stands_still_falls_silent(r):
-    """A frame that takes a second and a half, as behind another window; or the frames going on and the flight's time not: silent
-    while it stands, once, and heard again as it goes on."""
+    """A frame that takes a second and a half, as behind another window."""
     for what, desk in (('no frame', Desk(5.0, takes=_stuck(2.0, 1.5))),
                        ('its flight behind', Desk(5.0, flies=lambda wall: (min(wall, 2.0) - LEAD_S + max(0.0, wall - 3.5), 0)))):
         desk.played()
@@ -222,7 +206,7 @@ def test_a_page_that_stands_still_falls_silent(r):
 
 
 def test_a_torn_row_is_not_read(r):
-    """A row half written, one not there yet and one written over since are none; a reader far behind has the newest."""
+    """A row half written, one not there yet and one written over since are none."""
     ring = heard.Ring(8, 3)
     for k in range(1, 4):
         ring.write(k, [float(k)] * 3)
@@ -237,8 +221,7 @@ def test_a_torn_row_is_not_read(r):
 
 
 def test_this_systems_card_takes_silence(r):
-    """This host's own output, a card or none: a quarter second of silence kept waiting as deep as it asks, how late it is heard told,
-    closed twice over. Linux' library is told of its null device alone, so its calls run where no card is."""
+    """This host's own output, a card or none."""
     with tempfile.TemporaryDirectory() as folder:
         told = os.path.join(folder, 'asound.conf')
         with open(told, 'w', encoding='ascii') as f:
@@ -265,7 +248,7 @@ def test_this_systems_card_takes_silence(r):
 
 
 def test_a_host_with_no_card_flies_silent(r):
-    """No sound wanted: no process. No card: the process ends of itself, and the page tells it as if there were one."""
+    """No sound wanted: no process. No card."""
     was = os.environ.get(speaker.SOUND)
     os.environ[speaker.SOUND] = '0'
     try:

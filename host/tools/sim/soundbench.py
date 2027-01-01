@@ -7,9 +7,6 @@
     rig = Rig(hubs)                                             # an engine whose craft stands still (`tools.cores.sound`)
     pressure = rig.recorded(told, seconds)                         # Pa at the microphone, `told(t)` its `Told` then
     level_db(pressure), line_db(pressure, hz), tone(pressure, hz)
-
-No card is asked for and nothing is played: what is heard is reckoned. The scenes are the suite's too (tests/test_sound.py), held there
-to what was measured on benches like them; what they sound like, the same on every computer, is `tools/sim/soundstand.py`'s to write.
 """
 import argparse
 import math
@@ -48,37 +45,31 @@ THROWN_S, AT_TOP_S = 5.5, (1.4, 2.1)
 WINDS, WING, BARS = (5.0, 10.0, 20.0, 30.0), (0.35, 0.25), ((0.012, 0.5, 0.3), (0.0346, 0.42, 0.3))
 #: The propeller across a wind: its speed, rad/s, and where it is heard: on its axis, deg.
 ACROSS_RAD_S, ON_AXIS_DEG = 400.0, 90.0
-#: NASA's 9443 rotor at RPM: its radius, m, thrust, N, torque, N m (its thrust's at a figure of merit of 0.6), mean chord over
-#: radius, thickness and pitch, m; the microphone, m; its blade tone there by elevation, dB (NTRS 20160009054, figure 14a).
+#: NASA's 9443 rotor at RPM: its radius, m, thrust, N, torque, N m, mean chord over radius, thickness and pitch, m; the microphone, m; its blade tone by elevation, dB (NTRS 20160009054, figure 14a).
 RPM, ROTOR_M, ROTOR_N, ROTOR_NM, ROTOR_CHORD, ROTOR_THICK, ROTOR_PITCH = 5400.0, 0.1192, 2.10, 0.0274, 0.155, 0.10, 0.1092
 AT_M, BLADE_TONE = 1.905, {45.0: 41.5, 22.5: 46.5, 0.0: 49.5, -22.5: 50.0, -45.0: 48.0}
-#: The same over a rod this wide, m: its first BLADE_TONES blade tones together 45 deg under it, dB, by the gap over the radius
-#: (NTRS 20180001470, figure 8a, microphone 5), and with none.
+#: The same over a rod this wide, m: its first BLADE_TONES blade tones together 45 deg under it, dB, by the gap over the radius (NTRS 20180001470, figure 8a, microphone 5), and with none.
 ROD_HALF_M, ROD_GAP, FREE_DB, BLADE_TONES = 0.00805, {0.1: 57.7, 0.2: 49.8, 0.3: 48.2}, 46.2, 20
 #: ... where that microphone stands, deg under the plane and off the rod; how long each is heard, s, from when.
 UNDER_DEG, OFF_ROD_DEG, TONES_S, SINCE_S = -45.0, 90.0, 0.8, 0.1
-#: The helicopter hung still, its motor's speed, rad/s, its tail's pitch, a share, and what its collective is pulled between, from
-#: when and how long, s: a hover's, whole up, whole down, back; where it is heard, m off and deg over its disc.
+#: The helicopter hung still, its motor's speed, rad/s, its tail's pitch, a share, and what its collective is pulled between, from when and how long, s; where it is heard, m off and deg over its disc.
 HELI_RAD_S, TAIL, HOVERS, PULLS, PULL_S, HELI_M, HELI_DEG = 640.0, 0.3, 0.16, ((1.0, 1.0), (1.25, -1.0), (1.5, 1.0), (1.75, 0.16)), 0.04, 10.0, -25.0
-#: What its motor takes, A; how long it is heard, s, when it stands and when it is pulled about; how fast it goes as it flies on, m/s; the
-#: seeds its noise is read over: by one alone a harmonic scatters 1 dB.
+#: What its motor takes, A; how long it is heard standing and pulled about, s; its speed flying on, m/s; the seeds its noise is read over.
 HELI_AMPS, PULLED_S, CALM_S, SNAP_S, FLIES_M_S, SEEDS = 40.0, 2.4, (0.3, 0.95), (0.95, 1.9), 8.0, (1, 2, 3)
 #: How it is read: the roar's Hz, a look's time and what a rise is taken over, s; the comb's harmonics.
 ROAR_HZ, LOOK_S, RISE_S, HARMONICS = (800.0, 5000.0), 0.02, 0.06, 12
-#: A filmed 3D helicopter (youtu.be/QSiwyoQldfo): its blade tone's harmonics from the first over that one as it flies on, dB, in the
-#: mean of three calm stretches; its roar's rise as its pitch is pulled, dB in 60 ms; the share of it chopped at its blades' rate then, and in the calmest
-#: third of its flight and of another's (youtu.be/EwNmlqAcezw).
+#: A filmed 3D helicopter (youtu.be/QSiwyoQldfo): its blade tone's harmonics over the first, dB; its roar's rise as it is pulled, dB in 60 ms; the share of it chopped at its blades.
 CALM_COMB, ROAR_RISE_DB, CHOPPED, CALM_CHOPPED = (0.0, 0.0, 0.0, -10.0, -6.0, -10.0, -15.0, -16.0), (7.0, 12.0), (0.29, 0.57), (0.21, 0.47)
 #: Where among a hub's places its hiss and its load's unrest are told (sound_places.h's SD_H_HISS and SD_H_GUST).
 HISS, GUST = 3, 5
-#: The ornithopter flying past: its motors' speed, rad/s, what they take, A, how fast it goes, m/s, and how long, s; where it is heard,
-#: m off and deg over it; what of it is read, Hz.
+#: The ornithopter flying past: its motors' speed, rad/s, what they take, A, how fast it goes, m/s, and how long, s; where it is heard, m off and deg over it; what of it is read, Hz.
 BEAT_RAD_S, BEAT_AMPS, BEAT_M_S, BEAT_S, BEAT_M, BEAT_DEG, BEAT_HZ = 700.0, 25.0, 12.0, 2.4, 8.0, 10.0, (300.0, 8000.0)
 
 
 class Told(NamedTuple):
 
-    """What a rig is told of a moment: its hubs' loads, its airframe's noises, its way through the air, m/s, in its own axes."""
+    """What a rig is told of a moment: its hubs' loads, its airframe's noises, its way through the air, m/s, in its own
+    axes."""
 
     loads: list
     noises: list = []
@@ -87,8 +78,7 @@ class Told(NamedTuple):
 
 class Rig:
 
-    """An engine of `hubs` whose craft hangs still, heard by a microphone `m` off, `deg` over its plane and `round_deg` about
-    it, its noise in `bursts` or even; `stereo` the blocks as an ear used to them has them, `levels` how loud each is, dB(A)."""
+    """An engine of `hubs` heard by a still microphone `m` off, `deg` up and `round_deg` about it."""
 
     def __init__(self, hubs, m=MIC_M, deg=MIC_DEG, round_deg=0.0, seed=1, bursts=acoustics.BURSTS):
         engine = voiced.engine(hubs, voiced.air()._replace(floor=0.0, bursts=bursts), seed)
@@ -190,8 +180,7 @@ def braked(speed, brake):
 
 
 def propelled(over_arm=False):
-    """(the quad's propeller on its motor, `over_arm` its arm under it, as a hub; its `told` by its speed's time, and a wind's
-    across it, its hiss `loud` and its air's `gusts`, shares)."""
+    """(the quad's propeller on its motor, `over_arm` its arm under it, as a hub; its `told`)."""
     of, bare = motor()
     blade, part = voiced.propeller(2.0 * quad.DISC_R, quad.PITCH_M)
     arm = (voiced.QUAD_ARM_HALF_M, quad.DISC_M - voiced.QUAD_ARM_UP_M, float(over_arm))
@@ -210,7 +199,7 @@ def propelled(over_arm=False):
 
 
 def thrown(seconds):
-    """A propeller's speed by time, thrown from idle to its top and let back (UP_S), as its drive's own current turns it."""
+    """A propeller's speed by time, thrown from idle to its top and let back (UP_S)."""
     w, out = IDLE, []
     for k in range(round(seconds / STATE_S) + 8):
         w = pull.spin(w, TOP if any(a <= k * STATE_S < b for a, b in UP_S) else IDLE, STATE_S)
@@ -224,7 +213,7 @@ def blown(wind, wing=None, rods=()):
 
 
 def headed(collective, m_s=0.0):
-    """(the helicopter's hubs, its `told` hung in air that goes past at `m_s`: whole as it flies, its `collective` by time)."""
+    """(the helicopter's hubs, its `told` hung in air that goes past at `m_s`)."""
     voice, still = voiced.voice('helicopter'), (0.0,) * 3
 
     def told(t):
@@ -234,8 +223,7 @@ def headed(collective, m_s=0.0):
 
 
 def beaten(hubs=None, rig=None, film=True, stroke=1.0):
-    """The ornithopter's pressure as it flies on evenly at a `stroke`, its `hubs` its own where none are told; into `rig`'s, where one is; its wings
-    `film`, or stiff and silent."""
+    """The ornithopter's pressure as it flies on evenly at a `stroke`, its `hubs` its own."""
     voice, none = voiced.voice('ornithopter'), (0.0,) * 3
     row = [0.0, 0.0, 0.0, HUNG_M, 0.0, *none, *STILL, 0.0, 0.0, BEAT_M_S, stroke, 0.0, 0.0, 0.0, 0.1, *(BEAT_RAD_S, BEAT_AMPS) * 2, *(0.0,) * 4, *ALONE]
     hubs = [hub if film else hub._replace(film=(0.0,) * len(hub.film)) for hub in hubs or voice.hubs]
@@ -267,8 +255,7 @@ def pulled(t):
 
 
 def pitched(m_s=0.0, seed=1):
-    """(its pressure as it is held, as it is pulled about, its blades' Hz) of the helicopter whose collective is `pulled` in air that goes
-    past at `m_s`, its noise by `seed`, its `Rig`."""
+    """(its pressure held and pulled about, its blades' Hz) of the helicopter `pulled` so, its `Rig`."""
     hubs, told = headed(pulled, m_s)
     rig = Rig(hubs, HELI_M, HELI_DEG, seed=seed)
     x = rig.recorded(told, PULLED_S)
@@ -295,8 +282,7 @@ def roar(x):
 
 
 def snapped(x, hz):
-    """(how much the roar of `x` rises in RISE_S at the most, dB; the most it is chopped at the blades' `hz` in a tenth of a second,
-    a share)."""
+    """(how much the roar of `x` rises in RISE_S, dB; the most it is chopped at `hz`, a share)."""
     env, look, tenth = roar(x), round(LOOK_S * sound.RATE), round(0.1 * sound.RATE)
     db = [acoustics.level(math.sqrt(float((env[k:k + look] ** 2).mean()))) for k in range(0, len(env) - look, look)]
     over = round(RISE_S / LOOK_S)
@@ -320,7 +306,7 @@ def nasas(clear=None):
 
 
 def nasas_tones():
-    """({elevation: the free rotor's blade tone, dB}, {gap, None for the free one: its first BLADE_TONES together, dB})."""
+    """({elevation: the free rotor's blade tone, dB}, {gap: its first BLADE_TONES together, dB})."""
     hz = 2.0 * RPM / 60.0
 
     def heard(clear, deg, round_deg=0.0):
@@ -341,7 +327,7 @@ def _stepped(rig, told, levels, words):
 
 
 def scene_brake():
-    """The inverter's motor with no propeller on a silent brake: stepped in speed, then in load, then swept."""
+    """The inverter's motor with no propeller on a silent brake."""
     rig = Rig([motor()[1]])
     _stepped(rig, braked(steps(SPEEDS), lambda _t: BRAKE_NM), SPEEDS, 'no propeller, %.0f rad/s')
     again = Rig([motor()[1]])
@@ -352,7 +338,7 @@ def scene_brake():
 
 
 def scene_propeller():
-    """The same motor under its propeller: at still speeds, then thrown up and let back, free and over its arm."""
+    """The same motor under its propeller."""
     hub, by = propelled()
     rig = Rig([hub])
     _stepped(rig, by(steps(PROP_SPEEDS)), PROP_SPEEDS, 'propeller, %.0f rad/s')
@@ -367,7 +353,7 @@ def scene_propeller():
 
 
 def scene_wind():
-    """The propeller held at a speed across a wind stepped up, heard on its axis; then a wing, and two rods, held still in it."""
+    """The propeller held at a speed across a wind stepped up, heard on its axis."""
     hub, by = propelled()
     out = [Rig([hub], deg=ON_AXIS_DEG)]
     _stepped(out[0], by(lambda _t: ACROSS_RAD_S, steps(WINDS)), WINDS, 'propeller across %.0f m/s')
@@ -378,7 +364,7 @@ def scene_wind():
 
 
 def scene_pull():
-    """The helicopter hung still, its pitch held, then pulled up, down, up and back: its comb, its roar, beside a filmed one's."""
+    """The helicopter hung still, its pitch held, then pulled up, down, up and back."""
     calm, snap, hz, rig = pitched()
     print('  its comb, dB over the first    %s' % ' '.join('%4.0f' % db for db in comb(calm, hz)))
     print('  ... as it flies on at %2.0f m/s   %s' % (FLIES_M_S, ' '.join('%4.0f' % db for db in flown_comb())))
@@ -391,7 +377,7 @@ def scene_pull():
 
 
 def scene_beat():
-    """The ornithopter flying on evenly: how it flutters with its wings' beat, and as if they weighed nothing."""
+    """The ornithopter flying on evenly."""
     voice = voiced.voice('ornithopter')
     rig = Rig(voice.hubs, BEAT_M, BEAT_DEG)
     even = [hub._replace(slows=0.0, heaves=0.0, flips=0.0) for hub in voice.hubs]

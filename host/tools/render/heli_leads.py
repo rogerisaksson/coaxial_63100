@@ -3,9 +3,6 @@
 
     python -X utf8 tools/render/heli_leads.py             # each lead as it is laid: its length, its least room, its tightest bend, the lead nearest it
     python -X utf8 tools/render/heli_leads.py --write     # ... laid anew from there (`banded`) and written in lead_rows.py
-
-A lead's ends are its terminals' (`heli_wired.LEADS`); between them it goes by the table's places. Where a part has moved they are laid anew from where they were; a
-new lead is begun by a few places written there by hand, on the right side of all it passes.
 """
 import argparse
 import os

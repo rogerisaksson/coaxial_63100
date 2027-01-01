@@ -16,8 +16,8 @@ HOLES, HOLE = ((37.0, -28.0), (-37.0, -28.0), (-22.0, -40.0), (30.0, -42.0), (4.
 
 @functools.cache
 def _bulkhead():
-    """A wall across the tub's nose, with the ribs the pan's servo hangs on: printed lying on its after side. known(shape: a sheet
-    broader than the hull and what is cut off over it, mm)"""
+    """A wall across the tub's nose, with the ribs the pan's servo hangs on.
+    known(shape: a sheet broader than the hull and what is cut off over it, mm)"""
     y, z = form.EYES
     wall = facing(z + BACK - PLATE).rect(300.0, 300.0).extrude(PLATE).intersect(hull.form(hull.WALL + GLUE)).cut(on(y + TOP).rect(400.0, 2000.0).extrude(200.0))
     wall = wall.cut(facing(z + BACK - PLATE - 1.0).pushPoints(HOLES).circle(HOLE).extrude(3.0 * PLATE)).union(gimbal_eyes.ribs(BACK - 0.5).translate((0.0, y, z)))

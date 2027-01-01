@@ -119,8 +119,7 @@ def linked(volts, rotors=0, rotor=ROTOR, wep=0.0, pack=None):
 
 @functools.lru_cache(maxsize=None)
 def packs(rotor=ROTOR, rotors=ROTORS, wep=0.0, pack=None):
-    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives on their craft's own `pack`; `wep` 1, granted
-    war emergency power (`room`)."""
+    """Steady top speeds over its pack's charge for `rotors` drives; `wep` 1, war emergency power (`room`)."""
     return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0), pack), rotors, rotor, wep, pack) for k in range(CHARGES))
 
 
@@ -136,9 +135,7 @@ def between(rows, x):
 
 @functools.lru_cache(maxsize=None)
 def whole(amps, rotor=ROTOR, rotors=ROTORS, pack=None):
-    """The fastest each of `rotors` drives turns with all of `amps` still there to be ordered, rad/s, by the share of its pack's charge left, a row each
-    (`between`): drawn, they sag the pack (`flightpack.sagged`); past that speed its back-EMF leaves fewer of them (`room`), past the volts none, and
-    its board trips."""
+    """The fastest each of `rotors` drives turns with all of `amps` still there to be ordered, rad/s."""
     def at(volts):
         low, high = 0.0, over(rotor)
         for _ in range(HALVINGS):
@@ -170,7 +167,7 @@ def laden(rotor, load):
 
 
 def lifted(k_thrust, mass_kg, w_top):
-    """The pull, m/s^2, a craft of `mass_kg` holds on drives that turn their whole load at `w_top`: a rotor of one pitch, at that speed."""
+    """The pull, m/s^2, a craft of `mass_kg` holds on drives that turn their whole load at `w_top`."""
     return k_thrust * w_top * w_top / mass_kg
 
 

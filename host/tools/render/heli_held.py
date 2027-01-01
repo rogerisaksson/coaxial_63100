@@ -4,16 +4,11 @@
     floored(solid)           # the trough's floor sunk for the bridges' screws
     walled(solid)            # ... its left wall for the plug's clip's
     CLIPPED                  # which of the sides' screws holds the hose's clip as well, and how thick its foot is: (side, kind, z, up), mm
-
-The boxes hang under the trough on two bridges, each two legs and a floor between those that reaches under the boxes either side: the screws come down
-through the trough's floor, sunk flush under the pack. What runs on below goes through over the same floors. The plug stands in a clip beside the packs, one hand
-pulls its upper half off; the hose's end is held by the rail's own screw.
 """
 from machine.aircraft.heli_form import form
 from tools.render import cad_shapes as hs, fasteners, heli_frame, heli_wired
 
-#: The bridges' legs: from and to along each, from and to out, how far their floors go past them either way along; the floors: from and to under the deck; where in a leg its
-#: screw is, a share of its breadth, mm.
+#: The bridges' legs; the floors; where in a leg its screw is, a share of its breadth, mm.
 LEGS, FLOOR, IN_LEG = ((102.6, 109.2, 15.0, 26.0, 42.0, 14.0), (146.0, 152.6, 15.0, 26.0, 8.0, 0.0)), (-17.2, -14.7), 0.5
 #: The slot in the first bridge's floor the servos' supply's leads come up through: from and to across and along, how round, mm.
 SLOT, SLOT_ROUND = ((-8.6, -0.4), (96.5, 107.5)), 2.0
@@ -25,8 +20,7 @@ CONTROLLER, STRAP, STRAP_LEG, STRAP_LONG = (19.0, 13.0), 2.4, 8.4, 9.0
 STRAP_ROOM, STRAP_HIGH = 0.3, 9.0
 #: How much of a bridge's lower corners is cut off, within the bubble's own, mm.
 CUT = 3.5
-#: The plug's clip: its wall, the plug's play, how far up the plug it holds from and to, how far it goes down on the trough's wall, how far its lips close; its screws up and off
-#: the plug's middle along, mm.
+#: The plug's clip; its screws up and off the plug's middle along, mm.
 CLIP, PLAY, HOLDS, DOWN, LIPS, CLIP_SCREWS = 2.4, 0.2, (-9.0, 0.0), 75.0, 1.6, (78.5, 6.0)
 #: The hose's clip: its foot's thickness under the screw's head and round that, half its height and length, its ring's wall, how far it is open.
 FOOT, FOOT_HIGH, FOOT_HALF, RING, OPEN = 1.4, 3.0, (7.0, 5.0), 2.4, 8.0
@@ -113,7 +107,7 @@ def walled(solid):
 
 
 def _plug_clip():
-    """The plug's clip: a plate up the trough's outside, two walls round the plug that close on it outside; printed lying on the plate."""
+    """The plug's clip: a plate up the trough's outside, two walls round the plug that close on it outside."""
     (x, y, z), (across, _up, along) = heli_wired.PLUG, heli_wired.PLUG_SIZE
     half, long_, wall = 0.5 * (across + heli_wired.PLUG_LIP) + PLAY, 0.5 * (along + heli_wired.PLUG_LIP) + PLAY, -heli_frame.beside()
     low, high = (y + v for v in HOLDS)
@@ -138,7 +132,7 @@ def _clip_screws():
 
 
 def _hose_clip():
-    """The hose's end's clip: a foot under a rail's screw's head, a ring open outward that the pipe is pressed into."""
+    """The hose's end's clip."""
     side, _kind, along, up = CLIPPED
     (x, y), r, out = heli_wired.RUN, heli_wired.HOSE + heli_wired.PIPE + 0.1, side * hs.mm(form.SIDE.outside)
     high, ends = FOOT_HALF[0], (along - FOOT_HALF[1], along + FOOT_HALF[1])

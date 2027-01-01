@@ -4,22 +4,15 @@
     for x, z in parts.PHASES: ...                         # a terminal's middle: x to the right, z ahead, the phases aft
     for x, z, across, along, high in parts.rows(): ...    # every part that stands on it, over the laminate
     for x, z, across, along, high in parts.blocks(3.0): ...            # what its heatsink stands on, 3 mm off its terminals
-
-What the board's solid (`board_solid`) and its heatsink (`board_sink`) stand on. x and z are the list's
-(`electronics/Coaxial 63100 Pick-Place.csv`) from the board's middle, its y turned aft; the heights are its model's
-(docs/HARDWARE.md).
 """
 from machine.body import mechatronics
 
-#: The laminate's radius, its thickness and its bore's radius; a terminal's side and height over the laminate; what the parts and
-#: the heatsink's fins reach over it.
+#: The laminate's radius, its thickness and its bore's radius; a terminal's side and height over the laminate; what the parts and the heatsink's fins reach over it.
 RADIUS, LAMINATE, BORE = 500.0 * float(mechatronics.library()['inverters']['coaxial_63100']['disc_m']), 1.6, 5.0
 TERMINAL, HIGHEST = (11.5, 7.1), 11.1
-#: The middles (x, z) of the phases' three terminals, U, V and W, of the supply's two, + and -, and of the bus's two plugs, in
-#: and out.
+#: The middles (x, z) of the phases' three terminals, U, V and W, of the supply's two, + and -, and of the bus's two plugs, in and out.
 PHASES, SUPPLY, SERIAL = ((-14.6, -37.3), (0.0, -43.3), (14.6, -37.3)), ((40.5, -2.6), (38.9, 9.6)), ((39.9, 24.9), (33.8, 24.9))
-#: The switches: the bridges' six, two a phase, and the hot-swap's two; the shunts beside the phases' terminals; the capacitors,
-#: those that lie across and those that lie along: a package's sides and height each.
+#: The switches: the bridges' six and the hot-swap's two; the shunts; the capacitors across and along: a package's sides and height each.
 SWITCHES, PACKAGE = ((-32.3, -17.3), (-25.5, -17.3), (-3.8, -18.7), (2.9, -18.7), (24.3, -17.3), (31.1, -17.3), (14.0, 6.7), (15.3, 0.0)), (5.5, 5.2, 1.0)
 SHUNTS, SHUNT = ((-31.5, -31.7), (-23.6, -35.8), (-4.5, -33.5), (4.5, -33.5), (23.6, -35.8), (31.5, -31.7)), (4.6, 6.8, 1.75)
 ACROSS = ((-45.1, -2.8), (-45.1, 0.2), (-43.7, 11.7), (-43.7, 14.7), (-37.2, 3.9), (-35.7, 17.5), (-28.9, -8.5), (-24.8, -9.0), (-20.7, -9.1),
@@ -37,7 +30,7 @@ PLUGS = ((-12.5, -2.8, 8.9, 5.1, 6.1), (0.0, 21.4, 8.9, 4.6, 9.3), (37.0, 18.9, 
 
 
 def _off(box, post, clear):
-    """`box` (x0, x1, z0, z1) cut back to keep `clear` off what stands at `post` (x, z, across, along), on the side where it loses least."""
+    """`box` (x0, x1, z0, z1) cut back to keep `clear` off what stands at `post` (x, z, across, along)."""
     (x, z, across, along), (x0, x1, z0, z1) = post, box
     wide, deep = clear + 0.5 * across, clear + 0.5 * along
     cuts = {(x0, x1, max(z0, z + deep), z1): z + deep - z0, (x0, x1, z0, min(z1, z - deep)): z1 - z + deep,
@@ -46,8 +39,7 @@ def _off(box, post, clear):
 
 
 def blocks(clear):
-    """What the heatsink stands on, (x, z, across, along, the part's height): a block a half bridge, on its two switches side by side, one
-    on each of the hot swap's two and one on each shunt, cut back `clear` off the terminals and the coils beside them."""
+    """What the heatsink stands on, (x, z, across, along, the part's height)."""
     pairs = [(a, b) for a, b in zip(SWITCHES[::2], SWITCHES[1::2]) if a[1] < 0.0]
     out = [(0.5 * (a[0] + b[0]), a[1], abs(b[0] - a[0]) + PACKAGE[0], *PACKAGE[1:]) for a, b in pairs]
     beside = [(x, z, TERMINAL[0], TERMINAL[0]) for x, z in PHASES] + [coil[:4] for coil in COILS]
@@ -61,7 +53,7 @@ def blocks(clear):
 
 
 def standing():
-    """What stands up past the heatsink's base, (x, z, across, along, high): its terminals, its coils and its plugs."""
+    """What stands up past the heatsink's base, (x, z, across, along, high)."""
     side, high = TERMINAL
     return [(x, z, side, side, high) for x, z in PHASES + SUPPLY] + [*COILS, *PLUGS]
 

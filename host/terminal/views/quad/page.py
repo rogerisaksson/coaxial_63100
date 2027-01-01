@@ -68,7 +68,7 @@ def _compiled_craft(craft_name):
 
 
 def _made(gfx):
-    """The solids `gfx` draws its craft of, where it draws one so (its `meshes_current`), made on the boot strip where they are not kept."""
+    """The solids `gfx` draws its craft of, where it draws one."""
     current = getattr(gfx, 'meshes_current', None)
     if current is None or current():
         return
@@ -343,8 +343,7 @@ class CraftPage:
         return now, dt
 
     def _asked(self, now, dt, width, height):
-        """The state `now`'s drawing asked of its process, and from where it is seen kept: the newest one done, None before the
-        first."""
+        """The state `now`'s drawing asked of its process, and from where it is seen kept."""
         held, camera = self.held, self.camera
         frame, rotors, flight, chased = now['frame'], now['rotors'], now['flight'], now['lined']
         reach, centre = self.look(camera, {'heading': now['heading']}, flight['row'], frame, chased, dt)

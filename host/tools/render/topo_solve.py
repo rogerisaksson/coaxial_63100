@@ -25,8 +25,7 @@ UNREACHED = 'refused: the finite elements reached no answer in %d steps: a part 
 
 
 def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
-    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next), or by one factor
-    where the piece is `thin`; `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
+    """[displacements] of the load cases by conjugate gradients."""
     background.capped()
     import numpy as np
     from scipy.sparse import coo_matrix, diags
@@ -59,7 +58,7 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
 
 
 def _stepped(stiff, pre):
-    """(a load, where to begin) -> its answer on `stiff` by conjugate gradients, `pre` Jacobi's: the diagonal's inverse."""
+    """(a load, where to begin) -> its answer on `stiff` by conjugate gradients, `pre` Jacobi's."""
     from scipy.sparse.linalg import cg
 
     def solve(f, x0):
@@ -71,7 +70,7 @@ def _stepped(stiff, pre):
 
 
 def _factored(stiff):
-    """(a load, what is not read) -> its answer on `stiff` by its one factor: symmetric and positive, its pivots its diagonal's."""
+    """(a load, what is not read) -> its answer on `stiff` by its one factor."""
     from scipy.sparse.linalg import splu
     factor = splu(stiff.tocsc(), permc_spec='MMD_AT_PLUS_A', diag_pivot_thresh=0.0, options={'SymmetricMode': True})
     return lambda f, _x0: factor.solve(f)

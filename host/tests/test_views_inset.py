@@ -172,8 +172,7 @@ def test_its_camera_rides_a_gimbal(report):
 
 
 def test_a_crafts_own_seat_stops_where_its_motors_do(report):
-    """A camera seated a craft's own way (`gimbal.Seat`): so far over the way it goes, less a share of what the frame leans ahead; its two servos stand for that sight as
-    far as they go, and past that the frame carries it along, and no faster than they turn; its lens where it sits. The crafts with none of their own have the shared one."""
+    """A camera seated a craft's own way (`gimbal.Seat`)."""
     from machine.aircraft import gimbal
     seat = gimbal.Seat((0.0, -0.01, 0.4), math.radians(-4.0), 0.2, tuple(tuple(map(math.radians, pair)) for pair in ((-40, 40), (-25, 40))), 11.6)
 

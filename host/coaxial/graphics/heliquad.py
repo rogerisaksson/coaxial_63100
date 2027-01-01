@@ -2,14 +2,6 @@
 
     lines = render(pose, rotors, 96, 40, lit=gpu.LitRaster())   # the GPU's lit raster
     lines = render(pose, rotors, 96, 40, see='sheer')           # ... its drives, its boards and its pack seen through the hull
-
-`pose` is `machine.aircraft.heliquad.Sky.state()`'s, its 'turn' and 'at'; `rotors` the four drives' (rotor's angle rad, its
-speed rad/s, can C, board C[, sink C]), each can, board and heatsink painted its heat (`ansi.thermal_rgb`). What is drawn is
-what a CAD program built (`tools.render.heliquad_solid`), each corner lit by its own surface's normal, and all of it that moves moves on its
-own joint (`heliquad_moved`): bells, belts' pulleys, heads, and the pitch's linkage from the servo's horn out to the blade. A rotor slower
-than BLADES_RAD_S shows its blades; faster, the disc they sweep, leant as its boom is turned. A rotor's thrust is an arrow along its
-shaft, down it where the blades are pitched so. A rotor that has lost its belt or its drive (`pose`'s 'gone') shows its blades however fast they turn, for they are the slower ones; one that has
-lost those has none, nor a disc.
 """
 import functools
 import math
@@ -45,8 +37,7 @@ PACK, TRAIN = 'pack', ('stator', 'base', 'belt', 'arm', 'spring', 'servo')
 
 class Told(Mesh):
 
-    """Pieces of the told solids laid end to end, as `quadcopter.Mesh` lays its own: their corners lit by their surfaces' own
-    normals; the dots the splat draws without a raster laid when first asked."""
+    """Pieces of the told solids laid end to end, as `quadcopter.Mesh` lays its own."""
 
     def __init__(self, pieces):
         from coaxial.model.blocks import numpy as np
@@ -84,8 +75,7 @@ def meshes_current():
 
 
 def warm_meshes(on_step=None):
-    """The solids it is drawn of made and kept, `on_step` told (the share done, what) as each part comes: a minute and more on a fresh tree, so its page
-    makes them on its strip (`views.quad.page`) and nothing makes them unseen."""
+    """The solids it is drawn of made and kept, `on_step` told (the share done, what) as each part comes."""
     import importlib.util
     from machine.errors import MachineError
     from tools.dev.suites_views import CAD
@@ -117,8 +107,7 @@ def heliquad_mesh(see='shell'):
 
 
 def _stood(piece, k, j):
-    """A blade's piece, told along x in its disc's frame, as rotor `k`'s blade `j` has it at rest in the craft: a rotor of the other way round
-    has it across the blade's own way, its triangles turned to face out again."""
+    """A blade's piece as rotor `k`'s blade `j` has it at rest in the craft."""
     from coaxial.model.blocks import numpy as np
     from tools.render import heliquad_solid
     name, side, end, _ahead = heliquad_form.ROTORS[k]
@@ -130,7 +119,7 @@ def _stood(piece, k, j):
 
 
 def _own(row, told):
-    """The pieces of `told` on the joint `row`, at rest in the craft: a blade's stood where that blade is."""
+    """The pieces of `told` on the joint `row`, at rest in the craft."""
     kind, k, *blade = row
     pieces = {piece[0]: piece for piece in told if piece[1] == 'rotor'} if blade else {}
     return [_stood(pieces[name], k, *blade) for name in heliquad_moved.PIECES[kind]] if blade else [piece for piece in told if heliquad_moved.moves(piece[0]) == row]
@@ -168,7 +157,7 @@ def _gone(pose):
 
 
 def _seen(row, see, rotors, gone):
-    """Whether the joint `row` is drawn in the layer `see`: a fast rotor's blades are its disc but in the bare one, and none are where they are `gone`."""
+    """Whether the joint `row` is drawn in the layer `see`."""
     kind, k = row[:2]
     if kind not in BLADED:
         return True
@@ -177,8 +166,7 @@ def _seen(row, see, rotors, gone):
 
 
 def _posed(pose, rotors, dense, see='shell'):
-    """(positions, normals, uv, materials, index) in the world: the frame at its pose and every joint where the motors' angles and the pitch
-    the servos hold and the frame's giving have it (`heliquad_moved`); a fast rotor's blades are the disc they sweep, but in the bare layer."""
+    """(positions, normals, uv, materials, index) in the world."""
     if see in (DOME[0], SMALL):
         return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [])
     placed = heliquad_moved.placed([r[0] for r in rotors], pose.get('pitch') or (0.0,) * heliquad.ROTORS, pose.get('flex'))
@@ -213,21 +201,20 @@ def _discs(pose, rotors, m, cam, centre):
 
 
 def _arrows(pose, thrusts, m, cam, centre):
-    """[(dots, ink)]: each rotor's thrust, `thrusts` N, up the frame's axis from its hub, against it where it pulls so."""
+    """[(dots, ink)]: each rotor's thrust, `thrusts` N, up the frame's axis from its hub, against it."""
     return force_arrows(pose, thrusts, [(spot, 1, 0, ARROW_M_PER_N) for spot in heliquad.ROTOR_AT], m, cam, centre)
 
 
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
            see='shell', lens=1.0, field=None, wind=None, clock=0.0):
-    """The heliquad at `pose` on its `rotors`, `width` x `height` cells, `reach` m framed about `centre` from SIGHT reaches
-    off through a `lens` that much nearer: lines."""
+    """The heliquad at `pose` on its `rotors`, `width` x `height` cells: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
                         see=see, lens=lens, posed_fn=_posed, discs_fn=_discs, arrows_fn=_arrows, course_mod=field, wind=wind, clock=clock, clear=DOME, seat=SEAT)
 
 
 def warm(lit=None):
-    """The heliquad's solids told, its blades stopped, the grounds and the GPU's or the C raster's own warmed (`Ahead.serve`)."""
+    """The heliquad's solids, blades, grounds and raster warmed (`Ahead.serve`)."""
     from coaxial.graphics.gpu_motion import warm_craft
     warm_craft(render, heliquad.ROTORS, lit, ways=True)

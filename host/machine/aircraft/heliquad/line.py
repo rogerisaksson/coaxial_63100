@@ -3,17 +3,6 @@
     rows, ends = line.kept('show')            # a kept line as its law is told it, a row every TICK_S, and when each figure ends
     card = line.stages('show')                # its figures as a card's rows (`aerobatics.fly`)
     plan = line.laid(pieces, at, nose)        # ... any pieces' from a stand
-
-The craft's thrust goes either way, so a place alone does not say how the craft stands there: thrown to one side it brakes with its
-blades turned over, its frame as it was. So a line is told by what the craft does. A `Piece` is flown on two accelerations,
-one after the other, each with the thrust's sign: the rotors' axis stands along what that takes against gravity, or against
-it, and goes from one to the next the shortest way, its nose carried along, turned besides about the axis at `nose`. A piece
-spun or rocked turns its axis about the frame's own way instead, its thrust the axis's share of what holds the craft up. The
-table is that laid out: the thrust with the air it climbs through, the drag, the push of a pitch, step by step to where the
-craft then is - so what a line tells is what the craft can fly, and nothing in it is a miss to make good.
-
-The stage's axes: x right along the runway as the spectator sees it, y up, z toward them, from home on the floor.
-The pieces are solved (`tools.sim.heliquad_lines`) and kept in `line_rows`; what they are laid to is this plant's own, so they are solved anew where it changes.
 """
 import functools
 import math
@@ -31,8 +20,7 @@ from machine.carried import carrying
 
 #: A table's row, s: the law's own tick.
 TICK_S = 0.002
-#: What a line asks of the drives at the most: their rotors held at their one speed, none let slow, on this share of war emergency's amps. A line laid on its thrust alone asked
-#: twice what they have wherever it climbed fast: they sank to a tenth of their speed, and the craft fell out of its third figure.
+#: What a line asks of the drives at the most, a share of war emergency's amps, their rotors at their one speed.
 LADEN = 0.85
 HELD, GIVES = HEAD._replace(least=GOV_RAD_S), pull.given(GOV_RAD_S, pull.FULL_VOLTS, LADEN * pull.I_WEP, ROTOR)
 #: The most of the collective's whole pitch a line asks for thrust, climbing through its own air; what is left turns the frame.
@@ -56,11 +44,12 @@ START, NOSE = (runway.PAD_AT[0], STANDS_M, -runway.PAD_AT[1]), 0.5 * math.pi - r
 
 class Piece(NamedTuple):
 
-    """A figure of a line: its name; its seconds; its accelerations one after the other, m/s^2, the stage's axes, turned as it
-    goes by `bend` rad/s about each; the thrust's sign on each; the `ramps`, the seconds the axis goes over in, onto the first and
-    between them; where between them that is, of its time; its nose's turn about the axis, rad/s, and the share of its time
-    that is held for. `spun` (about the frame's x, about its z, turns or rad, beats, the thrust's gain, rad): its axis turned so
-    many turns that way, or rocked so many rad so many beats, first brought that many rad round to where it turns or rocks."""
+    """A figure of a line: its name; its seconds; its accelerations one after the other, m/s^2, the stage's axes, turned
+    as it goes by `bend` rad/s about each; the thrust's sign on each; the `ramps`, the seconds the axis goes over in,
+    onto the first and between them; where between them that is, of its time; its nose's turn about the axis, rad/s, and
+    the share of its time that is held for. `spun` (about the frame's x, about its z, turns or rad, beats, the thrust's
+    gain, rad): its axis turned so many turns that way, or rocked so many rad so many beats, first brought that many rad
+    round to where it turns or rocks."""
 
     name: str
     seconds: float
@@ -119,7 +108,7 @@ def _bent(piece, a, t):
 
 
 def _spun(piece, frame, t):
-    """(the axis, the thrust's gain) of a piece spun or rocked, `t` s in, from the `frame` (right, up, ahead) it began in."""
+    """(the axis, the thrust's gain) of a piece spun or rocked, `t` s in."""
     x, z, much, beats, gain, over, first, last = piece.spun
     right, up, ahead = frame
     n = unit(tuple(x * p + z * q for p, q in zip(right, ahead)))
@@ -134,8 +123,7 @@ def _spun(piece, frame, t):
 
 
 def _asked(piece, was, frame, t):
-    """(the acceleration asked, the axis, the thrust's gain) `t` s into `piece`, the last one's left at `was` (its acceleration,
-    its axis)."""
+    """(the acceleration asked, the axis, the thrust's gain) `t` s into `piece`."""
     over, mid = piece.ramps
     if piece.spun:                                         # its axis goes over in all of that; what the last one asked is let go at once, or it is flung aside by it
         over = min(over, LET_GO_S)
@@ -149,12 +137,12 @@ def _asked(piece, was, frame, t):
 
 
 def _most(along):
-    """The most thrust, m/s^2, the craft going `along` m/s the way it pulls: what STICK gives through that air, or what the drives hold there."""
+    """The most thrust, m/s^2, the craft going `along` m/s the way it pulls."""
     return PULL * min(STICK - along / CLIMB, pitched.most(HELD, GIVES, GOV_RAD_S, along, 1.0))
 
 
 def _thrust(acc, vel, axis, gain, turned=0.0):
-    """The thrust along `axis`, m/s^2, for the acceleration `acc` at `vel`: no more than there is (`_most`), less the `turned` the rotors that turn the frame give besides."""
+    """The thrust along `axis`, m/s^2, for the acceleration `acc` at `vel`."""
     k = DRAG * math.sqrt(dot(vel, vel))
     want = gain * dot((acc[0] + k * vel[0], acc[1] + GRAVITY + k * vel[1], acc[2] + k * vel[2]), axis)
     through = dot(vel, axis)
@@ -175,7 +163,7 @@ class Flown:
         self.ends: list = []
 
     def copied(self, tick=None):
-        """One like it to fly on from here, by itself, at `tick` or its own: of what it has laid only what the next step reads."""
+        """One like it to fly on from here, by itself, at `tick` or its own."""
         other = Flown(self.at, 0.0, tick or self.tick)
         other.vel, other.nosing, other.frame, other.was = self.vel, self.nosing, self.frame, self.was
         if other.tick == self.tick:
@@ -203,7 +191,7 @@ class Flown:
         return self
 
     def _stood(self, axis, nose):
-        """The frame's axis brought to `axis` the shortest way, its nose turned on about it toward `nose` rad/s."""
+        """The frame's axis brought to `axis` the shortest way."""
         most = NOSE_RAD_S2 * self.tick
         self.nosing += max(-most, min(most, nose - self.nosing))
         right, up, _ahead = self.frame
@@ -217,7 +205,7 @@ class Flown:
         self.frame = (right, axis, cross(right, axis))
 
     def _turning(self):
-        """(what the pitch that turns the frame as it has turned pushes it ahead by, what the rotor that gives the most to its turning pulls for that), m/s^2."""
+        """(what the turning pitch pushes it ahead by, what the most asked rotor pulls for that), m/s^2."""
         frames = self.rows['frame']
         if len(frames) < 3:
             return 0.0, 0.0
@@ -232,16 +220,14 @@ class Flown:
 
 
 def _spin(a, b, tick=TICK_S):
-    """The frame's turning from its axes `a` to `b` a `tick` on, rad/s, about its own: small enough to be its sine."""
+    """The frame's turning from its axes `a` to `b` a `tick` on, rad/s, about its own."""
     rate = 0.5 / tick
     return (rate * (dot(a[2], b[1]) - dot(a[1], b[2])), rate * (dot(a[0], b[2]) - dot(a[2], b[0])),
             rate * (dot(a[1], b[0]) - dot(a[0], b[1])))
 
 
 def laid(pieces, at, nose):
-    """The line of `pieces` from a stand at `at`, the stage's axes, its nose `nose` rad from toward the spectator: the arrays
-    'at', 'vel', 'turn' (its frame in the world, a row an axis of the world's), 'spin' and 'more' (its turning and what that
-    changes by, its own axes), 'lift' (m/s^2 along its axis), and 'ends' [(a figure's name, the seconds it ends at)]."""
+    """The line of `pieces` from a stand at `at`, the stage's axes."""
     flown = Flown(at, nose)
     for piece in pieces:
         flown.fly(piece)
@@ -249,7 +235,7 @@ def laid(pieces, at, nose):
 
 
 def _turnings(frames):
-    """(the turning of a frame that stands as `frames` (right, up, ahead) a tick, rad/s, what that changes by, rad/s^2), about its own axes."""
+    """(the turning of a frame that stands as `frames` a tick, rad/s, what that changes by, rad/s^2)."""
     import numpy as np
     spin = np.array([_spin(a, b) for a, b in zip(frames[:1] + frames[:-1], frames)])
     more = np.zeros_like(spin)
@@ -258,7 +244,7 @@ def _turnings(frames):
 
 
 def arrayed(at, vel, frames, lift, ends):
-    """A line told a tick in the world's axes - where the middle is, its speed, its frame (right, up, ahead), its thrust -, with its figures' `ends`, as arrays (`laid`)."""
+    """A line told a tick in the world's axes."""
     import numpy as np
     spin, more = _turnings(frames)
     return {'at': np.array(at), 'vel': np.array(vel), 'turn': np.array(frames).transpose(0, 2, 1), 'spin': spin, 'more': more, 'lift': np.array(lift), 'ends': list(ends)}
@@ -278,14 +264,12 @@ def tabled(flown):
             'lift': np.array(rows['lift']), 'ends': list(flown.ends)}
 
 
-#: How far ahead of a pass a line's thrust and its turning's change are read, in its ticks: what the servos take to follow; and how long a lean for a miss lasts, s, that is laid by the most the
-#: line pulls meanwhile.
+#: How far ahead of a pass a line's thrust and its turning's change are read, in its ticks; and how long a lean for a miss lasts, s, that is laid by the most the line pulls meanwhile.
 LEAD, LEANS_S = 3, 0.1
 
 
 def told(table):
-    """A line's `table` as its law is told it, a row a tick (`heliquad.step.T_AT` on): the place, the speed, the frame and its
-    turning as they are, what that changes by and the thrust LEAD ticks on, and the most thrust there is from then on in LEANS_S."""
+    """A line's `table` as its law is told it, a row a tick (`heliquad.step.T_AT` on)."""
     import numpy as np
     n = len(table['lift'])
     on, lift = np.minimum(np.arange(n) + LEAD, n - 1), np.abs(table['lift'])
@@ -296,13 +280,13 @@ def told(table):
 
 @functools.lru_cache(maxsize=None)
 def kept(name):
-    """(the kept line `name` from its pad as its law is told it (`told`), the seconds each of its figures ends at)."""
+    """(the kept line `name` from its pad as its law is told it, the seconds each of its figures ends at)."""
     table = laid([Piece(*row) for row in LINES[name]], START, NOSE)
     return told(table), tuple(end for _name, end in table['ends'])
 
 
 def _stage(route, now, name, k):
-    """The row for `now` of the kept line `name`'s figure `k`: a stand's at the line's own height, and the line it is told from the tick it has come to by the line's own clock."""
+    """The row for `now` of the kept line `name`'s figure `k`."""
     if not k:
         route['line'] = route['at']
     rows, _ends = kept(name)
@@ -311,7 +295,7 @@ def _stage(route, now, name, k):
 
 
 def stages(name):
-    """The kept line `name` as a card's rows, a figure each: (its name, its giver, that carries what lays its line, its seconds, 0 s eased in, waits for nothing)."""
+    """The kept line `name` as a card's rows, a figure each."""
     lays = functools.partial(kept, name)
     return tuple((row[0], carrying(functools.partial(_stage, name=name, k=k), lays=lays), row[1], 0.0, '') for k, row in enumerate(LINES[name]))
 

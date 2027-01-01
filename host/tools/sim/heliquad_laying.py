@@ -5,11 +5,6 @@
     laying.loop('loop', centre, NEAR, math.pi, 9.4)           # half round a circle
     laying.spin('rolls', 1.15, 0.0, 1.0, 3.0)                 # three whole turns about its nose as it flies on
     laying.pieces, laying.misses                              # what `machine.aircraft.heliquad.line` flies, and how near each came
-
-A `line.Piece` is flown on two accelerations; where it ends and how fast are six numbers, and so are those: a secant step in all six
-at once (Broyden's), begun on what the two would do with no ramps, finds them on the line's own equations, its drag and its push and
-the thrust's own bound in them. How long a piece takes is the least that asks no more than MOST_G of its thrust; how long its axis
-takes to turn over is what the frame's moments give it, SPARED of them left for the law to fly it by.
 """
 import math
 
@@ -70,7 +65,7 @@ def _put(piece, six):
 
 
 def _weights(piece, tick):
-    """What each of the two accelerations does to the place and to the speed at the end, with no more in it than their ramps: ((place, place), (speed, speed))."""
+    """What each of the two accelerations does to the place and to the speed at the end."""
     seconds, (into, over) = piece.seconds, piece.ramps
     p0 = p1 = v0 = v1 = 0.0
     for k in range(int(round(seconds / tick))):
@@ -98,7 +93,7 @@ def _bettered(slope, step, was, now):
 
 class Laying:
 
-    """A line as far as it is laid: what has flown it, its pieces, how near each came where it was asked, m and m/s."""
+    """A line as far as it is laid."""
 
     def __init__(self, at, nose):
         self.flown, self.pieces, self.misses = line.Flown(at, nose), [], []
@@ -124,7 +119,7 @@ class Laying:
         return [p - q for p, q in zip((*end.at, *end.vel), want)]
 
     def _reached(self, piece, want, tick=None, near=NEAR_FINE, tries=TRIES):
-        """(`piece` on the accelerations that bring it to `want`, how far it still is): Broyden's steps, the nearest kept."""
+        """(`piece` on the accelerations that bring it to `want`, how far it still is): Broyden's steps."""
         (p0, p1), (v0, v1) = _weights(piece, tick or line.TICK_S)
         slope = [[one * float(k == way) for one in (first, second) for k in range(3)] for first, second in ((p0, p1), (v0, v1)) for way in range(3)]
         x = [*piece.first, *piece.second]
@@ -141,7 +136,7 @@ class Laying:
         return _put(piece, best[1]), best[0]
 
     def _timed(self, piece, want, most_g):
-        """... in the least seconds that ask no more than `most_g`: tried a tenth of a second apart from what the way and the speed's change need, then halved."""
+        """... in the least seconds that ask no more than `most_g`."""
         way, change, pull = _size(_less(want[:3], self.at)), _size(_less(want[3:], self.flown.vel)), (most_g - 1.0) * GRAVITY
         seconds, short, found = max(FROM_S, SHARE * max(2.0 * math.sqrt(way / pull) if change < 0.5 else 0.0, change / pull)), None, None
 
@@ -180,8 +175,7 @@ class Laying:
         return piece._replace(nose=(rate, piece.nose[1]))
 
     def go(self, name, at, vel=(0.0, 0.0, 0.0), signs=(1.0, -1.0), **how):
-        """From where it is to `at` at the speed `vel`, its thrust's sign `signs` on each acceleration: as fast as `most_g` lets it, or in `seconds`; `split`, where between
-        them it changes over, `begun` the two it is sought from, `facing` where its nose is to look at its end, or `nosed` how far round its axis that goes, rad."""
+        """From where it is to `at` at the speed `vel`, its thrust's sign `signs` on each acceleration."""
         long = _size(_less(at, self.at))
         way = line.unit(_less(at, self.at)) if long > 1e-6 else (0.0, 1.0, 0.0)
         push = 4.0 * long / (how['seconds'] * how['seconds']) if 'seconds' in how else BEGUN                # from rest to rest in that time; or all it has
@@ -198,8 +192,7 @@ class Laying:
         self.put(piece, miss)
 
     def level(self, name, high, seconds, sign=1.0, nosed=0.0):
-        """Up or down to `high` and at rest there in so many `seconds`, its axis upright or, `sign` -1, on its head: level, for it does not lean to take back what little speed it has
-        over the ground. The nose goes `nosed` rad round the axis meanwhile."""
+        """Up or down to `high` and at rest there in so many `seconds`, its axis upright or, `sign` -1."""
         rise = 4.0 * (high - self.at[1]) / (seconds * seconds)
         piece = line.Piece(name, seconds, (0.0,) * 3, (0.0,) * 3, (sign, sign), (LEAST_S, LEAST_S), nose=(nosed / (NOSED * seconds), NOSED))
 
@@ -215,8 +208,7 @@ class Laying:
         self.put(_put(piece, (0.0, asked[0], 0.0, 0.0, asked[1], 0.0)), max(map(abs, missed(*asked))))
 
     def loop(self, name, centre, axis, angle, fast, sign=1.0, carried=False):
-        """Round `centre` about the unit `axis` by `angle` rad from where it is, at `fast` m/s: to the circle's own place and speed there; `carried`, its nose goes round
-        with the circle, and looks along it, or to its middle, as it did when it came to it."""
+        """Round `centre` about the unit `axis` by `angle` rad from where it is, at `fast` m/s."""
         off = _less(self.at, centre)
         along = _scaled(axis, dot(off, axis))
         out = _less(off, along)
@@ -231,7 +223,7 @@ class Laying:
         self.put(*self._rounded(piece, want))
 
     def _rounded(self, piece, want):
-        """A piece turned as it goes, on the accelerations that bring it to `want`: a slope told a number at a time on a coarse tick, then Broyden's on the line's own."""
+        """A piece turned as it goes, on the accelerations that bring it to `want`."""
         x, half = [*piece.first, *piece.second], 0.5
         slope = None
         for _ in range(7):
@@ -244,7 +236,7 @@ class Laying:
         return self._reached(_put(piece, x), want)
 
     def _over(self, x, z, side=False):
-        """(how far round the frame's own `x` and `z` its axis is from upright, or, `side`, from the nearer side it rocks about, rad; that way, a unit)."""
+        """(how far round the frame's own `x` and `z` its axis is from upright or its `side`, rad; that way)."""
         right, up, ahead = self.flown.frame
         axis = line.unit(tuple(x * p + z * q for p, q in zip(right, ahead)))
         over = line.unit(_less((0.0, 1.0, 0.0), _scaled(axis, axis[1])))
@@ -254,8 +246,7 @@ class Laying:
         return libm.arctan2(dot(line.cross(up, over), axis), dot(up, over)), over
 
     def _balanced(self, piece, way):
-        """A spun or a rocked `piece` with the thrust that leaves its climb none; a rocked one's first and last lean held as long as leaves it as high as it was and its speed along `way`, the
-        side it rocks about."""
+        """A spun or a rocked `piece` with the thrust that leaves its climb none."""
         turn, over = piece.spun[:4], piece.spun[5]
         rocked = bool(turn[3])
 
@@ -264,7 +255,7 @@ class Laying:
             return piece._replace(spun=(*turn, gain, over, first, last))
 
         def missed(*asked):
-            """How far that is from it: the climb left and the speed gained along `way`, m/s, and how much higher it ends, m."""
+            """How far that is from it."""
             there = self.flown.copied(None).fly(held(*asked))
             return [there.vel[1], dot(_less(there.vel, self.flown.vel), way), there.at[1] - self.flown.at[1]] if rocked else [there.vel[1]]
         asked = [GAIN, HOLDS_S, HOLDS_S] if rocked else [GAIN]
@@ -278,8 +269,7 @@ class Laying:
         return held(*best[1])
 
     def spin(self, name, seconds, x, z, turns, nosed=0.0):
-        """The craft's axis brought upright and turned `turns` turns on about the frame's own x and z as it flies on - a flip about its x, a roll about its z; half a one leaves it on
-        its head, none takes it off that -, begun and ended as fast as SPUN lets it, its nose going `nosed` rad round its axis meanwhile."""
+        """The axis brought upright and turned `turns` turns on about the frame's own x and z as it flies on."""
         over, way = self._over(x, z)
         share = PEAK * abs(math.tau * turns + over) / (SPUN[0] if abs(x) > abs(z) else SPUN[1])
         into = 0.5 * (seconds - math.sqrt(seconds * seconds - 4.0 * share))
@@ -287,13 +277,13 @@ class Laying:
                                            spun=(x, z, turns, 0, 0.0, over, 0.0, 0.0)), way))
 
     def rock(self, name, seconds, much, beats, x=0.0, z=1.0):
-        """The craft's axis rocked `much` rad to either side of level, `beats` whole beats, its rotors uppermost first and last: it leans into that from a stand, and is let out of it to one."""
+        """The craft's axis rocked `much` rad to either side of level, `beats` whole beats."""
         over, way = self._over(x, z, True)
         self.put(self._balanced(line.Piece(name, seconds, (0.0,) * 3, (0.0,) * 3, (1.0, 1.0), (ROCKED_S, AT_ONCE), AFTER, spun=(x, z, -much, beats, 0.0, over, 0.0, 0.0)), way))
 
 
 def turned_s(frame, a, b):
-    """The seconds the axis takes from `a` to `b` in a craft standing as `frame`: as long as its moments need, and as `heliquad_form.TURNED` is not passed."""
+    """The seconds the axis takes from `a` to `b` in a craft standing as `frame`."""
     axis = line.cross(a, b)
     size = _size(axis)
     angle = libm.arctan2(size, dot(a, b))

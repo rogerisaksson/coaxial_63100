@@ -11,8 +11,7 @@ PASS_S = 0.02
 
 
 def the_governor_asks_what_its_pack_carries(report):
-    """`heli700.governed`: at every charge the pack still gives the drive the whole clamp at the speed its head is asked, sagged by that; no blade is turned past
-    what it is sold for; and what the drive `holds` grows with its amps and with its charge."""
+    """`heli700.governed`."""
     from machine.aircraft import flightpack, heli700, pull
     from machine.aircraft.heli700 import airframe
     from machine.body import mechatronics
@@ -33,8 +32,7 @@ def the_governor_asks_what_its_pack_carries(report):
 
 
 def the_budget_is_walked(report):
-    """`budget.weighed` through every share in turn, on a figure and off one, held and not: more air under it the shorter it is, at its own pace and never past its
-    most; broken off under SHORT and nowhere else; no figure begun without READY of its pull; stood without it too long, brought down."""
+    """`budget.weighed` through every share in turn, on a figure and off one, held and not."""
     from machine.aircraft import budget
     faults = []
     for figure, held in itertools.product((True, False), (True, False)):
@@ -67,8 +65,7 @@ def _settled(stands, budget):
 
 
 def a_figure_broken_off_is_caught(report):
-    """`aerobatics.laid`: from every row of the 700's show a figure broken off goes to the next that stands held the right way up in the air, in its own flight, never
-    back and never to its pad; `fly` takes it there on `short`, and on nothing else."""
+    """`aerobatics.laid`."""
     from machine.aircraft import aerobatics
     from terminal.views.heli700 import flight
     card, plan = flight.CARD, aerobatics.laid(flight.CARD)
@@ -85,7 +82,7 @@ def a_figure_broken_off_is_caught(report):
 
 
 def _flown(card, seconds, seed, heat=None):
-    """The 700 on `card` on its page's board for `seconds` in the air `seed`, its winding heated by `heat` ohm where told: {what of the flight is held}."""
+    """The 700 on `card` on its page's board for `seconds` in the air `seed`."""
     from machine.aircraft import budget, heli700, pull, senses, weather
     from terminal.views.heli700 import flight
     from terminal.views.quad import flying
@@ -116,7 +113,7 @@ def _flown(card, seconds, seed, heat=None):
 
 
 def its_rounds_are_begun_on_fresh_packs(report):
-    """Two rounds of its laps on its page's board: each begun on a fresh pack and a board that has cooled while that was changed; its motor never near its pack's volts."""
+    """Two rounds of its laps on its page's board."""
     from machine.aircraft import heli700
     from terminal.views.helicopter import flight
     got = _flown(heli700.COURSE_CARD, 95.0, 1)
@@ -127,8 +124,6 @@ def its_rounds_are_begun_on_fresh_packs(report):
 
 
 def throttled_it_flies_on(report):
-    """The show with its winding heated thirteen times what it is, so that its board holds it back to a third: figures are broken off, more air had under it, and it
-    lands on its own skids."""
     from machine.aircraft import heli700
     from terminal.views.heli700 import flight
     got = _flown(flight.CARD[:len(flight.CARD) - len(heli700.COURSE_CARD)], 150.0, 3, heat=0.08)

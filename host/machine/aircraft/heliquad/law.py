@@ -13,7 +13,7 @@ from tools.cores import bodied
 
 
 def clear_tan(h, v, inv):
-    """The most the frame may tilt and keep every disc's rim over the floor, a tangent, as its compiled step has it (`step`)."""
+    """The most the frame may tilt and keep every disc's rim over the floor."""
     over = max(0.0, h + min(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M - CLEAR_MARGIN_M
     q, free = max(0.0, min(1.0, over / RIM_M)), float(over >= REACH_M + inv * (RIM_M - REACH_M))
     sin_c = max(0.0, min(1.0, max(free, q * RIM_C + (1.0 - 2.0 * inv) * math.sqrt(1.0 - q * q) * RIM_S)))
@@ -22,9 +22,9 @@ def clear_tan(h, v, inv):
 
 class Core:
 
-    """SO(3) attitude, signed collective and wind-observer core: four pitches at one speed; one of its rotors lost (`watched`), home on three (`limp`)."""
+    """SO(3) attitude, signed collective and wind-observer core: four pitches at one speed."""
 
-    #: Where it goes with a rotor lost: the show's pad, that nothing stands over - its course's has a gate there. (x, z), m.
+    #: (x, z), m.
     home = runway.PAD
     #: The smooth target's quickness on this craft's attitude loop (`kit.quick`).
     quick = quick(ATT_KP)
@@ -36,7 +36,7 @@ class Core:
         self.reset()
 
     def ahead(self, state, dt):
-        """What it flies by with a rotor lost, the law's and the plant's, built and held on its whole `state` before one is (`limp.ahead`, `heads.ahead`)."""
+        """What it flies by with a rotor lost, built and held before one is (`limp.ahead`, `heads.ahead`)."""
         limp.ahead(state, dt)
         heads.ahead(dt)
 
@@ -54,8 +54,7 @@ class Core:
         self.out = Answer((IDLE_RAD_S,) * ROTORS, (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
 
     def _ahead(self, raw_r, row, dt):
-        """The heading's rate the plan reckons with, rad/s: what the row turns at, a stunt's as far as it is through, no
-        faster come to than the four turn the nose."""
+        """The heading's rate the plan reckons with, rad/s."""
         s_osc, _use_z, _inv = nose_modes(float(row.get('nose', 1.0)))
         turned = (abs(float(row.get('flip', 0.0))) > 1e-6 or abs(float(row.get('roll', 0.0))) > 1e-6) and abs(s_osc * TICTOC_RAD) <= 1e-6
         through = float(row.get('through', -1.0))
@@ -64,8 +63,7 @@ class Core:
         return 0.0 if row['height'] < 0.0 else slew_val(self.head_rate, want, YAW_ACC * dt)
 
     def plan(self, law, row, state, dt, pull_max):
-        """The pull along the floor for the next `dt` s of `row`, m/s^2, held over the passes in them (`kit.plan_hold`); a line
-        the row tells read on from its pass."""
+        """The pull along the floor for the next `dt` s of `row`, m/s^2, held over its passes."""
         self.into = 0
         c0, s0 = law['heading']
         r_al = lining.free_align_rate((c0, s0), row, state['vel'], dt) * (1.0 - float(row.get('facing', 0.0)))
@@ -96,10 +94,7 @@ class Core:
         self.into += 1
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
-        """One pass of `dt` s on `row` and `state` through compiled `step_arrays`: a speed a rotor, all alike, none over the
-        slowest of their `limits`, and the four controls, pitched no further than what the drives give, `state`'s 'given' N m, turns; untold, on
-        war emergency power off a full pack. The answer's `loads`: what those take of each drive, N m. Told by its drives and its rotors' own sensors (`state`'s 'own') that one is lost, it
-        goes home on the three that are left."""
+        """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
         lost = self._watch.step(state, self.wind, self.out.controls, dt) if 'shakes' in state and self.begun and self.lame is None else None
         self.lame = limp.Lame(*lost, wind=self.wind, spot=self.home) if lost and lost[0] in limp.FAST else self.lame
         if self.lame is not None:

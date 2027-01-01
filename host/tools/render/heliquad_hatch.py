@@ -2,14 +2,6 @@
 
     pieces = heliquad_hatch.laid()        # {name: (its ink's name, CadQuery solid)}: the hatch, its two pins, the boxes on it
     more, cuts = heliquad_hatch.seats(1.0), heliquad_hatch.seated(1.0)      # what the barrel ahead has for it, and what is cut in it
-
-The frame's tube is open over its pack, and open it twists six times as much: so the hatch bears. Tongues along its left edge go into windows in the barrels'
-lip, teeth along its right one down into notches, tabs at its ends into the beams there, and through the outermost tooth at either end of the right edge
-goes a pin with a ring. What shears the tube goes from tooth to tooth, not through a screw's friction. The hull's halves slid apart and the two pins drawn,
-the hatch is lifted at its right edge, unhooked at its left one and laid aside, the electronics on it, and the pack is lifted straight out.
-
-One print, lying on its underside: a rim, a boss where a box stands or a pin goes through, and between them the truss that its loads ask for
-(`machine.aircraft.heliquad_shape_rows`).
 """
 import functools
 import math
@@ -38,7 +30,7 @@ def _edge():
 
 
 def seats(way):
-    """What the barrel ahead (`way` 1) or aft has for the hatch: a boss past the pinned tooth, that its pin ends in, grown out of the lip aslant for the print.
+    """What the barrel ahead (`way` 1) or aft has for the hatch.
     known(shape: how far that root goes, how thin it begins, mm)"""
     x, y = PIN
     high = barrel.FALLS[0]
@@ -52,7 +44,7 @@ def seats(way):
 
 
 def seated(way):
-    """What is cut in that barrel for it: the tongues' windows, the teeth's notches, the pin's bore, the tabs' slots in the beam.
+    """What is cut in that barrel for it.
     known(shape: a tongue's and a pin's play, how far past the lip a cut goes, mm)"""
     (x, y), fit, top = PIN, FIT, barrel.FALLS[0] + 5.0
     long, (broad, deep) = LONG + 2.0 * fit, TAB
@@ -67,7 +59,8 @@ def seated(way):
 
 
 def plate():
-    """The hatch: its truss, its tongues, its teeth, its tabs, bored for its pins. known(shape: what a tooth has of play to the hump, a pinned one's root, a pin's fit, mm)"""
+    """The hatch: its truss, its tongues, its teeth, its tabs, bored for its pins.
+    known(shape: what a tooth has of play to the hump, a pinned one's root, a pin's fit, mm)"""
     from machine.aircraft import heliquad_shape_rows as rows
     from tools.render import heliquad_shaped as shaped
     (x, y), (half, end), (broad, deep), thick, out = PIN, _edge(), TAB, TOP - LOW, barrel.HUMP[0]
@@ -80,7 +73,8 @@ def plate():
 
 
 def pins():
-    """The two pins, each drawn by its ring toward the middle, where the hull's halves leave it open. known(shape: its ends' chamfer, its ring's place)."""
+    """The two pins, each drawn by its ring toward the middle, where the hull's halves leave it open.
+    known(shape: its ends' chamfer, its ring's place)"""
     import cadquery as cq
     (x, y), (r, wire), out = PIN, RING, cq.Workplane()
     for z in PINNED:
@@ -94,12 +88,13 @@ def pins():
 
 @functools.cache
 def laid():
-    """{name: (its ink's name, its solid)} of the hatch and all on it. known(shape: a foam's thickness under the boxes, mm)"""
+    """{name: (its ink's name, its solid)} of the hatch and all on it.
+    known(shape: a foam's thickness under the boxes, mm)"""
     return {'hatch': ('printed', plate()), 'hatch pins': ('bright', pins()), **craft_boxes.laid((0.0, TOP + 0.6, 0.0))}
 
 
 def shut():
-    """How broad the hatch is that shuts the opening, for whoever sums the frame up: its half breadth, its half length, its middle's height and its thickness."""
+    """How broad the hatch is that shuts the opening, for whoever sums the frame up."""
     half, end = _edge()
     return half, end, 0.5 * (LOW + TOP), TOP - LOW
 

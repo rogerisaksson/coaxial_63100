@@ -33,15 +33,7 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: guards (`[guards]`): new construction - what its limbs and its trunk are built of in place of its shells -,
 #: no value the solver could derive.
 CEILING = {
-    # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`); 77: the
-    # receiver's servo bus and each craft's servos as bought (`servoed`); 113: a helicopter of our own beside it, of the 700 class - a
-    # blade as bought (its mass, its root, how often it flaps a turn), its motor, its head's speed, how far its horns turn, its own
-    # pack of cells and leads, its eyes' tilt, bow and ends: parts bought and construction, none the solver derives; 136: a quad of the
-    # helicopters' kind beside the quad, the heliquad - its motor, rotor, servo and pack as bought, its mass as weighed of its solids, how
-    # far its blades are swung and how fast their tips go, how far its eyes turn: construction; where its parts are is its form's (`heliquad_form`); 141: the stereo board those
-    # eyes are, as bought - its lenses apart, how wide each sees, the px of its row, how near its two pictures are matched: a
-    # part's own, none the solver derives; 145: the heliquad's three packs as sold - their cells in series, a cell's charge and its
-    # ohms, none abreast -, how far its linkage reaches and the g its arms and its barrels are reckoned for: construction
+    # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`); 77.
     'machine/aircraft/crafts.toml': 145,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
     # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
@@ -138,16 +130,11 @@ CEILING = {
     # polyetherimide's five, its marks', a PETG's
     # seven, and its hull's, an ASA's six
     'machine/library/materials.toml': 136,
-    # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
-    # the two's rotor's share of their mass, which their maker's stated inertia gives; 106: a 700 class helicopter's, eight; 114: the heliquad's, eight
+    # 82: three bought units' motors (G8115, G8108, G4310); 106: the 700's; 114: the heliquad's
     'machine/library/motors.toml': 114,
-    # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each; 26: the speed either is sold for; 31: the heliquad's - how
-    # many, their radius, chord and mass, where their bolt stands
+    # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each; 26.
     'machine/library/propellers.toml': 31,
-    # 77: seven bought model servos (HBL880, RAZOR_C1, RAZOR_T1, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
-    # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
-    # band, mass and travel; 104: a finger's micro servo, twelve such figures and fifteen of its drawing - its case, its lugs, their
-    # holes, its shaft; 115: a ninth, the heliquad's pitch servo (X15_855X)
+    # 77: seven bought model servos, eleven figures each off their makers' sheets
     'machine/library/servos.toml': 115,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 93,

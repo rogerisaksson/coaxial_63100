@@ -4,11 +4,6 @@
     python -X utf8 tools/render/heli_plate.py             # the side shaped: what it weighs and how many times over it carries
     python -X utf8 tools/render/heli_plate.py --write     # ... and its outline laid in plate_rows.py
     python -X utf8 tools/render/heli_plate.py --laid      # how many times over the outline as it is laid carries, each load named
-
-The room is the form's outline (`form.SIDE`), what holds it the gear's screws, what is kept the lands round every screw (`form.SCREWS`), the
-legs' edges and the tray's rail; the loads are half the craft's, a side's own (`loads`). The tree's optimiser shapes it (`topo`, extruded: each
-column through one density), in the frame's filament, which carries SAFE times each: it prints lying, its layers along the loads. The cut's
-smoothed rings (`topo_outline`) are the table CAD stands (`heli_frame`).
 """
 import argparse
 import functools
@@ -27,14 +22,11 @@ from tools.render.cad_shapes import MM  # noqa: E402
 HELD_GB = 6.0
 #: The voxel, mm, a side one through; what share of its room it may keep; how many times over it is to carry; a screw's land's radius, mm.
 H_MM, SHARE, SAFE, LAND_MM = 3.0, 0.42, 2.0, 7.0
-#: How many voxels a density is spread over - a rib is that broad at the least -, how the cut's edge is eased, voxels, and in how many steps a
-#: voxel; how deep a rail the tray lies on is kept, mm.
+#: How many voxels a density is spread over - a rib is that broad at the least -, how the cut's edge is eased, voxels, and in how many steps a voxel; how deep a rail the tray lies on is kept, mm.
 REACH, EASED, FINE, RAIL_MM = 3.0, 0.9, 4, 6.0
 #: The legs are broad and hollow: their edge is kept, so broad, mm - the front one's up to its rail, the rear one's to the boom's clamps.
 FRONT_MM, REAR_MM, RIM_MM = 60.0, 124.0, 10.0
-#: What the craft is asked: g up its mast on its whole pitch, and the share of that its upper bearing takes; the most its law lets its blades bend its mast by,
-#: N m, twice that as the two of them push by turns (`heli700.airframe.BENDS_NM`), and the rad/s2 of pitch it turns it by in the mean; g as it is dropped on
-#: one leg, half as much along; g of its packs then, and as it lands on its nose.
+#: What the craft is asked: g up its mast on its whole pitch, the share its upper bearing takes; the most its law lets its blades bend its mast by, N m, twice that (`heli700.airframe.BENDS_NM`).
 LIFT_G, UPPER_SHARE, PITCH_RAD_S2, MAST_NM, LAND_G, NOSE_G = 8.0, 0.3, 290.0, 200.0, 10.0, 20.0
 #: The tail's thrust at the most, a servo's push at its horn, stalled, N; the share of the tail's side load a side's own screws of the clamps take.
 TAIL_N, SERVO_N, TAIL_SHARE = 101.0, 235.0, 0.5
@@ -86,7 +78,8 @@ def loads():
 
 
 def _within(ring, z, y):
-    """Which of the places (z, y) lie within the closed `ring` of corners: known(form: a ray's crossings, an odd count of them)."""
+    """Which of the places (z, y) lie within the closed `ring` of corners:.
+    known(form: a ray's crossings, an odd count of them)"""
     import numpy as np
     out = np.zeros(z.shape, bool)
     for a, b in zip(ring, np.roll(ring, -1, axis=0)):
@@ -96,8 +89,7 @@ def _within(ring, z, y):
 
 
 def _web(z, y):
-    """Which of the places (z, y) lie where a rear servo's horn and rod go by outside the side (`form.GROOVE`): a web there, thinner than the side, that
-    carries with it and is no part of what is shaped."""
+    """Which of the places (z, y) lie."""
     import numpy as np
     aft, ahead, foot, _floor = MM * np.array(form.GROOVE)
     return _within(MM * np.array(form.SIDE.outline), z, y) & (z > aft) & (z < ahead) & (y > foot) & ~_within(MM * np.array(form.SIDE.window), z, y)
@@ -109,7 +101,7 @@ def _webbed():
 
 
 def _padded(z, y):
-    """How thick the side is at the places (z, y), a share of its thickness: more where it is padded (`form.PAD`)."""
+    """How thick the side is at the places (z, y), a share of its thickness."""
     import numpy as np
     return np.where(_within(MM * np.array(form.PAD.outline), z, y), 1.0 + MM * form.PAD.thick / THICK_MM, 1.0)
 
@@ -150,8 +142,7 @@ def case(share=SHARE):
 
 
 def carries(rings):
-    """{a load's name: how many times over the side of these `rings`, mm, carries it}, SAFE of them asked: its voxels solved anew, whole
-    where a ring covers their middle."""
+    """{a load's name: how many times over the side of these `rings`, mm, carries it}, SAFE of them asked."""
     import numpy as np
     from machine.body import structural
     from tools.render import knee_topo as kt, topo, topo_solve
@@ -170,8 +161,7 @@ def carries(rings):
 
 
 def rings(share=SHARE):
-    """[[(z, y) mm]]: the shaped side's outline, then its pockets', smooth and within its room; a corner told where a ring turns off a
-    straight line."""
+    """[[(z, y) mm]]: the shaped side's outline, then its pockets', smooth and within its room."""
     from tools.render import topo, topo_outline, topo_rings
     c, lo = case(share)
     (_z0, _z1, found), = topo_outline.runs(topo.shaped(c)['solid'], H_MM, FINE, EASED)

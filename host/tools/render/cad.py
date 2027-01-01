@@ -87,8 +87,7 @@ def extruded(loops, y0, y1):
 
 
 def sound(solid, most_mm, what='a solid'):
-    """`solid` as it came, once it is one: every body of it closed and valid to the kernel, its volume more than none, its box finite and no way longer than `most_mm`. Refused
-    else, by name: a mesh or a grid laid by a broken one's box asks for all the memory there is, in seconds."""
+    """Refused else, by name."""
     vals = solid.vals() if hasattr(solid, 'vals') else [solid]
     bodies = [body for value in vals for body in value.Solids()]
     if not bodies:
@@ -134,9 +133,7 @@ def told(solid):
 
 
 def shaded(solid, fine=FINE, angle=ANGLE):
-    """((n, 3) corners, m, (n, 3) normals, (k, 3) triangles' numbers) of the faces of `solid`, mm, within `fine` mm and `angle`
-    rad of them: each corner's normal its own surface's there, not its triangles' mean - a lofted skin shaded as the surface
-    it is, an edge between two faces sharp."""
+    """(corners (n, 3), m, normals, triangles (k, 3)) of the faces of `solid`, `fine` mm and `angle` rad off."""
     import cadquery as cq
     import numpy as np
     from cadquery.occ_impl import shapes

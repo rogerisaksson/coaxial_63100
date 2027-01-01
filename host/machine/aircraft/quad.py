@@ -289,12 +289,11 @@ class Sky:
         self._mj.mj_forward(self.model, self.data)
 
     def wash(self):
-        """The air its rotors drive over its boards that their own speeds do not tell, m/s: none, each a propeller's of one pitch on its motor."""
+        """The air its rotors drive over its boards that their own speeds do not tell, m/s."""
         return 0.0
 
     def rests(self):
-        """The craft stands, its rotors not flown and nothing of it stepped: what bore on the floor last is told no more. Told on, a landed quad clicked a hundred
-        times a second for as long as it stood."""
+        """The craft stands, its rotors not flown and nothing of it stepped."""
         self.bore.clear()
 
     def stand(self, gates):

@@ -4,10 +4,6 @@
     python -X utf8 tools/render/heliquad_prints.py --step FOLDER     # a STEP file a print, its filament in its name
     prints = heliquad_prints.stood()                                 # {a print's name: its `craft_prints.Print`}
     lines = heliquad_prints.wrong()                                  # what is wrong with any of them, a line each
-
-Every corner up a print is broken (`eased`), what is written here as what is judged; the page draws them as they are laid. Another colour is a print of its own that is glued on; only the fins have two, the second in their first two layers and their last two (`heliquad_hull.fins`): it is
-changed at the first layer's end and before the last, never amid a print. What a part's name begins with says which way it stands: a barrel on its plate, a hull's section on its
-cut, a scoop on its raked mouth, a grille on its outside, a clamp on its outer face, a flat part lying, a bow on its side.
 """
 import argparse
 import functools
@@ -40,7 +36,7 @@ ROTORS = {'clamp ': lambda side, _down: (-side, 0.0, 0.0), 'cowl': lambda side, 
 
 
 def _standing(name) -> Any:
-    """(its filament, which way it stands) of the print `name`: by the longest of STANDS that it begins with."""
+    """(its filament, which way it stands) of the print `name`, by the longest of STANDS it begins with."""
     held = [begins for begins in STANDS if name == begins or re.match(re.escape(begins) + r'( |\d)', name)]
     return STANDS[max(held, key=len)] if held else None
 
@@ -76,7 +72,7 @@ def _solids():
 
 @functools.cache
 def stood():
-    """{name: Print} of all the craft's prints, their corners broken: the hull's sections, what is glued on them, the frame's, the housings on the booms' ends."""
+    """{name: Print} of all the craft's prints, their corners broken."""
     return {name: craft_prints.broken('heliquad', name, *row) for name, row in _solids().items()}
 
 

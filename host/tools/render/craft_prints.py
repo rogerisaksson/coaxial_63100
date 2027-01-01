@@ -3,8 +3,6 @@
     row = craft_prints.broken('heliquad', name, solid, 'printed', up)      # its `Print`: every corner up it broken (`eased`), kept by what it is made of
     lines = craft_prints.wrong('heliquad', {name: row}, FILAMENTS)         # what is wrong with any of them, a line each; kept by what it is made of and judged by
     craft_prints.stepped({name: row}, FILAMENTS, folder)                   # a STEP file a print, its filament in its name
-
-What is written is what is judged; a page draws the parts as they are laid. A part of several bodies is as many prints, each stood on the bed on its own (`apart`).
 """
 import functools
 import hashlib
@@ -49,7 +47,7 @@ def apart(name, solid):
 
 
 def broken(craft, name, solid, filament, up):
-    """The `Print` of `solid`, that stands `up`, its corners broken: kept in .cache by what it is made of, for the largest take half a minute."""
+    """The `Print` of `solid`, that stands `up`, its corners broken."""
     import cadquery as cq
     import numpy as np
     from tools.render import cad, eased, roomed
@@ -60,7 +58,7 @@ def broken(craft, name, solid, filament, up):
 
 
 def _looked(name, row):
-    """[a line]: what is wrong with the print `name`: more than one body, not whole, too large, hung over, a corner left sharp."""
+    """[a line]: what is wrong with the print `name`."""
     from tools.render import eased, overhung
     bodies, out = _bodies(row.solid), []
     out += ['%s: %d bodies' % (name, len(bodies))] if len(bodies) != 1 else []
@@ -77,7 +75,7 @@ def _rules():
 
 
 def _judged(craft, name, row):
-    """`_looked`'s of the print `name`, kept: a look at all of a craft's took three minutes."""
+    """`_looked`'s of the print `name`, kept."""
     import numpy as np
     from tools.render import roomed
     key = roomed.digest(hashlib.sha256(_bytes(row.solid)).hexdigest(), row.up, BED, TALL, _rules())
@@ -85,7 +83,7 @@ def _judged(craft, name, row):
 
 
 def wrong(craft, rows, filaments):
-    """[a line]: what is wrong with any of a `craft`'s prints `rows`; `filaments` {a filament's name: what it is sold as}."""
+    """[a line]: what is wrong with any of a `craft`'s prints `rows`."""
     unknown = ['%s: no filament is named %s' % (name, row.filament) for name, row in rows.items() if row.filament not in filaments]
     return unknown + [line for name, row in rows.items() for line in _judged(craft, name, row)]
 

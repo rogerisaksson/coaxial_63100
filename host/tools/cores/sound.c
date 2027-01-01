@@ -1,4 +1,4 @@
-/** sound.c - a craft heard a block at a time: its blades, tones and noise along two ways, what it strikes, the room, the ear. */
+/** sound.c - a craft heard a block at a time. */
 #include "sound.h"
 
 #include <math.h>
@@ -9,12 +9,10 @@
 /* What an ear is used to before it has heard any, a quiet field: 45 dB's mean square, Pa2; 0 dB's. */
 #define SD_USED   1.26e-5
 #define SD_SILENT 4e-10
-/* In the quiet an ear opens up more than by half of what it misses: under 60 dB's mean square, by so much of it to a power. A rotor was seen to turn for
-   a second and a half before it was heard. */
+/* In the quiet an ear opens up more than by half of what it misses: under 60 dB's mean square, by so much of it to a power. */
 #define SD_QUIET  4e-4
 #define SD_OPENS  0.15
-/* ... and at once for what has sunk past 12 dB under what it is used to: that never stands so far over a quarter of a second's. A rotor let run down was
-   gone from the ear at a third of its speed; opened up to sooner the further it had sunk, its hiss grew by 6 dB as it slowed. */
+/* ... and at once for what has sunk past 12 dB under what it is used to. */
 #define SD_NOW   0.01
 #define SD_SINKS 16.0
 
@@ -30,7 +28,7 @@ static double sd_opened(const sd_engine_t *e)
   return (e->air[SD_A_LEVEL] / sqrt(sqrt(used))) * wbc_power(1.0 + (SD_QUIET / used), SD_OPENS);
 }
 
-/** An engine begun, silent: its craft's `hubs` as `laid`, its airframe's noises' colours `body`, the `air`, its noise by `seed`. */
+/** An engine begun, silent. */
 void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *body, const double *air, uint32_t seed)
 {
   (void)memset(e, 0, sizeof(*e));
@@ -82,7 +80,7 @@ void sd_cut(sd_engine_t *e)
   }
 }
 
-/** The airframe's noises a stretch from end `a`, heard along way `way`; what is struck with them by the ways that comes. */
+/** The airframe's noises a stretch from end `a`, heard along way `way`. */
 static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
 {
   const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
@@ -122,7 +120,7 @@ static void sd_emptied(sd_engine_t *e, uint32_t way)
   (void)memset(&e->pressed[way][e->from], 0, SD_STRETCH * sizeof(float));
 }
 
-/** Whether hub `h` makes any sound over the stretch from end `a` along way `w`: it has blades, or a tone at either end. */
+/** Whether hub `h` makes any sound over the stretch from end `a` along way `w`. */
 static bool sd_sounds(const sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h)
 {
   double loud = e->laid[h][SD_L_BLADES];
@@ -133,7 +131,7 @@ static bool sd_sounds(const sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h)
   return loud > 0.0;
 }
 
-/** Hub `h` over the stretch of `seconds` from end `a` along way `w`: its blades where it has any, its tones. */
+/** Hub `h` over the stretch of `seconds` from end `a` along way `w`. */
 static void sd_hub_heard(sd_engine_t *e, uint32_t a, uint32_t w, uint32_t h, double seconds)
 {
   const double whole = sd_rowed(e, a, w, h, seconds);
@@ -163,7 +161,7 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
   }
 }
 
-/** The block's ends told: those the one before told carried over, the rest between `t0` and `t1` and one past it. */
+/** The block's ends told. */
 static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
 {
   if (e->begun != 0U)
@@ -191,7 +189,7 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
   }
 }
 
-/** What comes to both ears by neither way this stretch from end `a`: the room's, the field's, of what comes straight a metre off. */
+/** What comes to both ears by neither way this stretch from end `a`. */
 static void sd_surrounded(sd_engine_t *e, uint32_t a)
 {
   const float far = (float)e->frame[a][0][SD_F_FAR];
@@ -252,9 +250,7 @@ static double sd_block_stretch(sd_engine_t *e, uint32_t a, double fade, double s
   return heard + (square / (double)SD_STRETCHES);
 }
 
-/** A block heard between the craft's times `t0` and `t1` by an ear that goes from `ears` to `ears + 9` (its place, its right
-    hand's way, its speed), faded to `fade` by its end, into `out` (left and right a sample): how loud it was there, dB(A).
-    The ear gets used to a louder sound soon and to a quieter one slowly, by half of either in dB. */
+/** A block heard from `t0` to `t1`, faded to `fade`, into `out`: how loud it ends, dB(A). */
 double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double fade, float *out)
 {
   const double seconds = (t1 - t0) / (double)SD_STRETCHES;

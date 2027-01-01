@@ -10,14 +10,12 @@ from views_kit import Report
 AIRS, LONGEST_S, PASS_S = ((None, 0), ('turbulent', 1), ('gusty', 1)), 110.0, 0.02
 #: How far a side's rotors may part, deg: their blades meet from eighty; the slowest a motor may sink to, a share of its speed.
 PARTED_DEG, SINKS = 60.0, 0.85
-#: When a rotor is broken by its key, s into the page's card: over its pad, at the top of the show's first climb; how long it is watched after that, s, and one whose sensor
-#: sticks.
+#: When a rotor is broken by its key, s into the page's card: over its pad, at the top of the show's first climb; how long it is watched after that, s, and one whose sensor sticks.
 BREAKS_S, WATCHED_S, STUCK_S = 6.0, 60.0, 15.0
 
 
 @contextlib.contextmanager
 def _boarded(air, seed):
-    """(rotors, sky, route, law, flight) of the page's card on four stand-in boards in an `air` from a `seed`, each board off and closed after."""
     from coaxial import Coaxial63100
     from machine.aircraft import aerobatics, aerokin, grounds, heliquad, senses, weather
     from machine.rig.modes import SIMULATED
@@ -36,8 +34,6 @@ def _boarded(air, seed):
 
 
 def _flown(air, seed, figures):
-    """(how far a side's rotors part at the most, deg, and in which of the `figures`; the slowest motor's speed in them, a share; crashes; the stages flown) of the page's card on four
-    boards: its show, and two laps of the course on motors warm from that."""
     from machine.aircraft.heliquad.airframe import GOV_RAD_S
     from terminal.views.heliquad import flight
     clock, worst, slowest, names = 0.0, (0.0, ''), math.inf, []
@@ -53,8 +49,6 @@ def _flown(air, seed, figures):
 
 
 def _broken(what, seconds=WATCHED_S):
-    """{what came of the page's flight with `what` of a rotor broken by its key over its pad, or its rotors let out of step ('step'), till it is off again, struck, or so many `seconds` on: 'broke' what
-    and of which rotor, 'knew' what its law made of that, 'names' the stages after it, 'hit' what struck, 'apart' how far a side's two were out of step at the most while it flew, deg}."""
     from terminal.views.heliquad import flight
     from terminal.views.quad import flight as qflight
     clock, asked, out = 0.0, False, {'broke': None, 'knew': None, 'names': [], 'hit': None, 'apart': 0.0}
@@ -72,7 +66,7 @@ def _broken(what, seconds=WATCHED_S):
 
 
 def test_four_boards_fly_the_show_and_the_course(report):
-    """In still air, turbulent and gusty: no crash, every figure of the show and the laps flown and the craft down after each, no motor bogged, a side's rotors far from where their blades would meet."""
+    """In still air, turbulent and gusty."""
     from machine.aircraft.heliquad import line_rows
     figures = {*(row[0] for row in line_rows.LINES['show']), 'lap'}
     for air, seed in AIRS:
@@ -84,8 +78,7 @@ def test_four_boards_fly_the_show_and_the_course(report):
 
 
 def test_a_rotor_broken_by_its_key_is_flown_home_on_three(report):
-    """A drive, blades and a rod broken over the show's pad: the flight's law knows by its boards and its instruments which part of which rotor, the craft comes home, stands, is mended and goes off
-    anew."""
+    """A drive, blades and a rod broken over the show's pad."""
     from terminal.views.heliquad import flight
     for what in ('drive', 'blades', 'rod'):
         got = _broken(what)
@@ -94,7 +87,7 @@ def test_a_rotor_broken_by_its_key_is_flown_home_on_three(report):
 
 
 def test_nothing_but_their_step_keeps_a_sides_blades_apart(report):
-    """Led by their motors' position sensors a side's two keep step; a sensor stuck, the drive's observer has the count, and they keep it still. Let out of step, or one's belt gone, blade meets blade."""
+    """Led by their motors' position sensors a side's two keep step."""
     from machine.aircraft import heliquad_form
     report.check("one place of a motor is one place of its rotor's blades", heliquad_form.solved() == 1, '%d' % heliquad_form.solved())
     stuck = _broken('sensor', STUCK_S)

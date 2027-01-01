@@ -5,13 +5,6 @@
     flex.step(loads)                                  # (n, 6): each hub's force, N, and moment, N m, the frame's axes
     flex.turn, flex.move, flex.turning, flex.moving   # rad, m, rad/s and m/s, a row a hub
     flex.modes                                        # each stepped mode's own speed, sqrt(kg) m/s
-
-As the board's thermal observer is a few nodes of the heat's own field, this is a few modes of the frame's: thousands of elements
-bend as a handful of swings, each a spring and a mass of its own that the others do not touch. A mode's step is its own
-motion solved over the tick, its load held, so no tick is too long for it. The modes past those stepped answer faster than
-the tick: they are taken as already there, a `give` a hub, and the hubs stand under a lasting load where the whole of the
-elements have them. The frame's move as one stiff body is the plant's own and is not in it: a load that only hurries the
-frame on bends it by what its own mass holds back.
 """
 import functools
 import math
@@ -20,7 +13,7 @@ from machine import blas, libm
 
 
 def paced(hz, damping, tick):
-    """(own, own by speed, speed by own, speed) of a swing at `hz` a `tick` on, from how far it is off where its load holds it."""
+    """(own, own by speed, speed by own, speed) of a swing at `hz` a `tick` on."""
     import numpy as np
     w = 2.0 * math.pi * np.asarray(hz, float)
     a, z = np.asarray(damping, float) * w, np.asarray(damping, float)
@@ -30,7 +23,7 @@ def paced(hz, damping, tick):
 
 
 def step_arrays(mem, loads, out, shapes, pace, soft, give):
-    """A tick of the modes: `mem` (own (m,), speeds (m,)) on under `loads` (6 n,), `out` (moved (6 n,), going (6 n,)) of the hubs."""
+    """A tick of the modes."""
     m = pace.shape[1]
     own, speed = mem[:m], mem[m:]
     held = blas.mm(shapes.T, loads) * soft
@@ -51,7 +44,7 @@ def _stepper(called):
 
 class Flexed:
 
-    """The frame of `rows` (`tools.render.shells.reduced`) at its hubs, its first `stepped` modes stepped each `tick` s: still till it is loaded."""
+    """The frame of `rows` (`tools.render.shells.reduced`) at its hubs."""
 
     def __init__(self, rows, tick, stepped=8, name='frame'):
         import numpy as np
@@ -105,7 +98,7 @@ class Flexed:
         return self._mem[self.stepped:]
 
     def told(self):
-        """What a sky says of it (`Sky.state()['flex']`): the hubs' rows and the modes' speeds, its own from here on."""
+        """What a sky says of it (`Sky.state()['flex']`)."""
         return {'turn': self.turn.copy(), 'move': self.move.copy(), 'turning': self.turning.copy(), 'moving': self.moving.copy(),
                 'modes': self.modes.copy()}
 

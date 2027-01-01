@@ -7,9 +7,6 @@ AIRS, TOUCHES, SWUNG_M, STOPPED = (('still', 1), ('gusty', 4), ('constant', 2)),
 
 
 def flown(craft, card, air, seed, until, top, *, more=lambda _sky, _core, _ans: (), most_s=60.0):
-    """[(stage, along, across the runway, m, its lowest point, m, whether a tip is on the runway, the tail's pitch)] a pass of
-    the `craft`'s `card` from the spot its first row stands on to its stage `until`, its drive's pull `top`, m/s^2, and what it struck; a
-    pass's row goes on with what `more` tells of the sky, the law and its answer; `most_s` of it at the most."""
     from machine.aircraft import aerobatics, aerokin, airfield, senses, weather
     from tools.sim import decked, flights
     blows, eyes = None if air == 'still' else weather.air(seed, air), senses.eyes(seed)
@@ -83,8 +80,7 @@ def test_a_blades_tip_gives_so_far(report):
 
 
 def test_a_tip_on_the_ground_drags(report):
-    """A helicopter leant over with its low tip in the runway, its head turning: that is pulled against the tip's way by a share of how hard it bears there, its head
-    held back by that pull a blade out, its drive loaded by as much through its gear; clear of the ground it is as it was, to the bit."""
+    """A helicopter leant over with its low tip in the runway, its head turning."""
     import importlib
     from machine.aircraft import compile as aircraft_compile
     mu = aircraft_compile.part('mujoco')['blade_mu']
@@ -93,7 +89,7 @@ def test_a_tip_on_the_ground_drags(report):
         w, over = airframe.GOV_RAD_S, 0.5 * math.pi
 
         def put(deep):
-            """The craft after 10 ms with its low tip `deep` m in the ground, what that bears, its drives' loads before and after."""
+            """The craft after 10 ms with its low tip `deep` m in the ground, what that bears."""
             sky = craft.Sky()
             sky.reset()
             sky.data.qpos[1] = airframe.ROTOR_R - deep

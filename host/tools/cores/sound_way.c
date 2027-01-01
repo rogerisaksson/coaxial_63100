@@ -1,4 +1,4 @@
-/** sound_way.c - a craft's states kept, and the way each of its sounds takes to the ear: when it left, from where, how it goes. */
+/** sound_way.c - a craft's states kept, and the way each of its sounds takes to the ear. */
 #include "sound.h"
 
 #include <math.h>
@@ -11,13 +11,12 @@
 /* A hub is told turning at the least this fast, rad/s; its edgewise air this share of its speed there at the most. */
 #define SD_SLOWEST 5.0
 #define SD_EDGE    0.35
-/* A head's shadow's treble over its bass by the angle off the ear: 1.05 + 0.95 cos(1.2 angle), a tenth at 150 degrees and
-   twice toward it. */
+/* A head's shadow's treble over its bass by the angle off the ear: 1.05 + 0.95 cos(1.2 angle), a tenth at 150 degrees and twice toward it. */
 #define SD_SHADE_MIDDLE 1.05
 #define SD_SHADE_SWING  0.95
 #define SD_SHADE_TURN   1.2
 
-/** A curve through `a` and `b` a step apart, `da` and `db` its slopes over that step, `s` of the way on. */
+/** A curve through `a` and `b` a step apart, `da` and `db` its slopes, `s` of the way on. */
 static double sd_curve(double a, double b, double da, double db, double s)
 {
   const double s2 = s * s;
@@ -38,7 +37,7 @@ static double sd_mixed(const double *a, const double *b, uint32_t k, double s)
   return a[k] + ((b[k] - a[k]) * s);
 }
 
-/** The slopes of every hub's loads from the state in row `from` to the one in row `to`, a second, into row `into`'s. */
+/** The slopes of every hub's loads from the state in row `from` to the one in row `to`. */
 static void sd_sloped(sd_engine_t *e, uint32_t from, uint32_t to, uint32_t into)
 {
   const double *a = e->states[from];
@@ -63,8 +62,7 @@ static void sd_turned_on(sd_engine_t *e, uint32_t last, uint32_t at)
   }
 }
 
-/** A state kept after the last: its hubs' turns on by their speeds, the loads' slopes of the one before it by both its
-    neighbours, its own by the last till the next comes. */
+/** A state kept after the last. */
 void sd_said(sd_engine_t *e, const double *state)
 {
   const uint32_t at = e->said % SD_KEPT;
@@ -119,8 +117,7 @@ static void sd_posed(const sd_engine_t *e, double t, sd_pose_t *p)
   p->s += past / p->step;
 }
 
-/** The way from a place `spot` of the craft to `ear`, heard at `t`: `lag` s of it, near where it stands, the pose it left at in `p`, the
-    unit way in the world in `n`; its length, m. */
+/** The way from a place `spot` of the craft to `ear`, heard at `t`. */
 double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p, double *n)
 {
   const uint32_t steps = (e->begun == 0U) ? SD_AFRESH : SD_STEPS;
@@ -150,8 +147,7 @@ static double sd_dot(const double *a, const double *b)
   return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]);
 }
 
-/** Hub `h` told along a way (SD_TOLD's places), the unit way to the ear `n` in the world, `heard` the s its sound leaves in
-    in a second heard. */
+/** Hub `h` told along a way (SD_TOLD's places). */
 static void sd_hub_told(const sd_engine_t *e, uint32_t h, const sd_pose_t *p, const double *n, double heard, double *out)
 {
   const double  *laid = e->laid[h];
@@ -202,8 +198,7 @@ static void sd_hub_told(const sd_engine_t *e, uint32_t h, const sd_pose_t *p, co
   }
 }
 
-/** Each ear's lag behind the head's middle and its shadow's treble, a sound going `n` past a head whose right hand is
-    `right`: Woodworth's way round a ball, Brown and Duda's shelf. */
+/** Each ear's lag behind the head's middle and its shadow's treble. */
 void sd_headed(const sd_engine_t *e, const double *n, const double *right, double *out)
 {
   const double toward = -sd_dot(n, right);
@@ -217,9 +212,7 @@ void sd_headed(const sd_engine_t *e, const double *n, const double *right, doubl
   }
 }
 
-/** The craft told at time `t`, `on` s after the last, along both ways to an ear at `ear` (its place, its right hand's way, its speed), as
-    end `end` of a block: each hub's and its airframe's, as far as the air on the way strays it. The floor's way is the straight one to the ear's
-    image under it. */
+/** The craft told at time `t`, `on` s after the last, along both ways to an ear at `ear`, as end `end`. */
 void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear)
 {
   static const double middle[3] = {0.0, 0.0, 0.0};

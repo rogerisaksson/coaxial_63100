@@ -9,8 +9,7 @@ ENUMERATOR, I_ENUMERATOR = 'BCDE0395-E52F-467C-8E3D-C4579291692E', 'A95664D2-961
 I_CLIENT, I_RENDER = '1CB9AD4C-DBFA-4c32-B178-C2F568A703B2', 'F294ACFC-3146-4483-A7BF-ADDCA7C260E2'
 #: A device's name among its properties (functiondiscoverykeys_devpkey.h): its set and its place in that.
 NAMED = ('a45c254e-df1c-4efd-8020-67d146a850e0', 14)
-#: Where a class may run (CLSCTX_ALL); a stream resampled by the mixer to its own rate well (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-#: _SRC_DEFAULT_QUALITY); a format of floats; a property that is text.
+#: Where a class may run (CLSCTX_ALL); a stream resampled by the mixer to its own rate well (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, _SRC_DEFAULT_QUALITY); a format of floats; a property that is text.
 ANYWHERE, FLAGS, FLOATS, TEXT = 23, 0x80000000 | 0x08000000, 3, 31
 #: What Windows' multimedia scheduler calls a thread that plays sound: run before the host's other loads.
 TASK = 'Audio'
@@ -54,7 +53,7 @@ def _guid(text):
 
 
 def _bound(thing, place, types):
-    """The call at `place` of the COM object `thing`'s table, refused as OSError; what is called every turn is found once."""
+    """The call at `place` of the COM object `thing`'s table, refused as OSError."""
     table = ctypes.cast(ctypes.cast(thing, ctypes.POINTER(_P))[0], ctypes.POINTER(_P))
     call = ctypes.WINFUNCTYPE(ctypes.c_long, _P, *types)(table[place])
 

@@ -3,11 +3,6 @@
 
     python -X utf8 tools/render/heli_page.py --write      # its faces laid in solid_rows.py
     heli_page.seen()                                      # [(a part's name, its ink, its corners, its faces)]
-
-A page has no CAD kernel, and wants the craft in a few thousand faces: each solid (`heli_solids`) is told within TOLD_MM of its surface, its
-corners on a grid of a twentieth of a millimetre, one corner where its faces are smooth there and one a face at a crease. What no eye reaches
-is left out. What the page undresses the craft of and what it sees through are told by how their names begin. The page draws the table
-(`coaxial.graphics.heli700`).
 """
 import argparse
 import base64
@@ -22,8 +17,7 @@ from machine.aircraft.heli_form import form  # noqa: E402
 from tools.dev import background  # noqa: E402
 from tools.render import cad, heli_shells, heli_solids, heli_wings, cad_shapes as hs  # noqa: E402
 
-#: How far a told face may stand off its solid's surface, mm, and turn from it, rad; a millimetre's steps; the cosine from which two faces are smooth where
-#: they meet, and the steps a corner's way is told in.
+#: How far a told face may stand off its solid's surface, mm, and turn from it, rad; a millimetre's steps; the cosine two faces are smooth from; the steps a corner's way is told in.
 TOLD_MM, TOLD_RAD, UNITS, CREASE, WAYS = 0.9, 1.6, 20.0, 0.82, 4.0
 #: What no eye reaches; what the page paints by its heat, by the page's names.
 UNSEEN = ('gear stages', 'motor shaft', 'bearing', 'tail bearings', 'swash bearing', 'crank pin', 'damper nuts', 'belt springs', 'quarter turn springs')
@@ -43,7 +37,7 @@ LIGHTER = 0.62
 
 
 def _welded(faces):
-    """(corners (k, 3) in UNITS, faces (n, 3) of them): a corner once where its faces are smooth there, apart at a crease."""
+    """(corners (k, 3) in UNITS, faces (n, 3) of them): a corner once where its faces are smooth there."""
     import numpy as np
     n = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
     own = n / np.maximum(np.linalg.norm(n, axis=1), sys.float_info.min)[:, None]

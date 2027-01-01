@@ -1,7 +1,4 @@
-"""HELIQUAD: four coaxial boards in one hull, four rotors of variable pitch, flown either way up.
-
-The quad of fixed propellers flies from its own view beside it: `terminal/views/show_quad.py`.
-"""
+"""HELIQUAD: four coaxial boards in one hull, four rotors of variable pitch, flown either way up."""
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'QUAD 3D FLYING', 'D', 'four rotors of variable pitch, either way up'

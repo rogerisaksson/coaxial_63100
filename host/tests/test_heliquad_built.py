@@ -17,7 +17,7 @@ ESCAPES = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
 
 
 def test_its_parts_are_built_once_and_kept(report):
-    """What the page's strip makes: each part told as it comes, nothing left to make after, and nothing made twice."""
+    """What the page's strip makes."""
     from coaxial.graphics import heliquad
     told = []
     heliquad.warm_meshes(lambda share, what: told.append((share, what)))
@@ -29,7 +29,6 @@ def test_its_parts_are_built_once_and_kept(report):
 
 
 def test_what_is_built_weighs_what_is_flown(report):
-    """The solids by their materials and the bought parts by their makers, against the rigid body the plant flies."""
     from machine.aircraft.heliquad import airframe
     from tools.render import heliquad_weighed
     kg, middle, inertia = heliquad_weighed.weighed()
@@ -40,7 +39,7 @@ def test_what_is_built_weighs_what_is_flown(report):
 
 
 def test_it_holds_still(report):
-    """No part in another at rest or at the ends of its ways, no print that hangs, no bare pole by another's, a frame that bears its rotors (`tools.render.heliquad_held`)."""
+    """No part in another at rest or at the ends of its ways, no print that hangs."""
     from tools.render import heliquad_held
     for name in heliquad_held.CHECKS:
         wrong = heliquad_held.faults(checks=(name,))
@@ -48,7 +47,7 @@ def test_it_holds_still(report):
 
 
 def test_no_part_is_lost_as_its_pieces_are_joined(report):
-    """The housings' unions and cuts by their volumes (`tools.render.summed`), made anew: with a ramp that ended on its tower's own round the kernel left the tower out, and called what was left a valid solid."""
+    """The housings' unions and cuts by their volumes (`tools.render.summed`), made anew."""
     from tools.render import heliquad_housing as housing, summed
     lost = summed.lost(lambda: (housing._whole.__wrapped__(), housing.cowl.__wrapped__(), housing.lid.__wrapped__()))
     report.check('every union and cut of a housing adds up', lost == [], '; '.join(lost)[:300])
@@ -59,7 +58,7 @@ def test_no_part_is_lost_as_its_pieces_are_joined(report):
 
 
 def test_no_finite_element_is_run_before_every_part_is_a_closed_solid(report):
-    """With one body that is open the frame is not solved, and the held check says so; the frame's own elements are not so much as laid."""
+    """With one body that is open the frame is not solved, and the held check says so."""
     from tools.render import heliquad_frame, heliquad_held
     was, laid = (heliquad_held._closed, heliquad_frame.laid), []
     heliquad_held._closed, heliquad_frame.laid = lambda: ['refused: body 0 of a plate is open'], lambda *_a, **_k: laid.append(1)
@@ -82,7 +81,7 @@ def _small_off():
 
 
 def test_its_page_draws_it(report):
-    """The craft in every layer of the drawing, its page by itself and by the menu's choice for two frames, the front page's own small picture of it."""
+    """The craft in every layer of the drawing."""
     import numpy as np
     from coaxial.graphics import heliquad
     from terminal import loader, menu_hover

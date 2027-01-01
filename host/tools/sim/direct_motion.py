@@ -3,12 +3,6 @@
     m = direct_motion.Motion(flown)                  # of a `Flown`
     m.vel, m.air, m.ahead, m.aside                   # how fast it goes, m/s: the world's axes; up its own axis, along its nose, over its wing
     m.sloped(Goes(air=a, ahead=b))                     # the slopes, by the line's unknowns, of what goes with each of those by so much, a node each
-
-A line's unknowns are nine a node (KINDS): its place and its axis, three each, its pull along that, the seconds to the next node, and how far its nose is turned about the axis. An axis that
-moves carries the nose along the shortest way, so what the axes from a node to the next sweep turns the one's nose from the other's.
-
-What a node does goes by its own unknowns and by those of WIDE nodes either way round the line: slopes by one kind of them are a band, (2 WIDE + 1, n), the number at (WIDE + k, i) how much
-node i's go by node i + k's; by all of them a band a kind. Worked element by element, they are the same bits on every machine.
 """
 import functools
 from typing import Any, NamedTuple
@@ -21,7 +15,8 @@ KINDS, WIDE = 9, 2
 
 class Flown(NamedTuple):
 
-    """A line: its places (n, 3), m, its axis (n, 3), its pull along that, m/s^2, the seconds from each node to the next, the node before each gate, and its nose (n, 3), across the axis."""
+    """A line: its places (n, 3), m, its axis (n, 3), its pull along that, m/s^2, the seconds from each node to the
+    next, the node before each gate, and its nose (n, 3), across the axis."""
 
     at: np.ndarray
     up: np.ndarray
@@ -33,8 +28,9 @@ class Flown(NamedTuple):
 
 class Goes(NamedTuple):
 
-    """How much of a thing goes with each of what a node does, a number a node or one for all: its pull, m/s^2; its speed up its axis, along its nose and over its wing, m/s; what its axis' turn
-    changes by toward the nose and toward the wing, rad/s^2, and that turn, rad/s; what its nose's turn about the axis changes by, and that turn."""
+    """How much of a thing goes with each of what a node does, a number a node or one for all: its pull, m/s^2; its
+    speed up its axis, along its nose and over its wing, m/s; what its axis' turn changes by toward the nose and toward
+    the wing, rad/s^2, and that turn, rad/s; what its nose's turn about the axis changes by, and that turn."""
 
     lift: Any = 0.0
     air: Any = 0.0
@@ -65,7 +61,7 @@ def onward(n):
 
 
 def band(n, own: Any = 0.0, on: Any = 0.0, back: Any = 0.0):
-    """What each of `n` nodes' goes by one kind of its `own` unknowns, by the next node's, `on`, and by that of the one before, `back`."""
+    """What each of `n` nodes' goes by one kind of its `own` unknowns, by the next node's, `on`."""
     out = np.zeros((2 * WIDE + 1, n))
     out[WIDE], out[WIDE + 1], out[WIDE - 1] = own, on, back
     return out
@@ -80,13 +76,13 @@ def beside(slopes, by):
 
 
 def summed(weights, slopes):
-    """(1, KINDS n): the slopes of what all the nodes do together, each by its weight, of theirs (KINDS, 2 WIDE + 1, n)."""
+    """(1, KINDS n): the slopes of what all the nodes do together."""
     by = weights * slopes
     return np.sum([np.roll(by[:, k], k - WIDE, -1) for k in range(2 * WIDE + 1)], axis=0).reshape(1, -1)
 
 
 def rowed(slopes, rows):
-    """Those `rows` of `slopes` as a sparse matrix (rows, KINDS n): of bands a kind (KINDS, 2 WIDE + 1, n), a node a row, or of rows laid whole."""
+    """Those `rows` of `slopes` as a sparse matrix (rows, KINDS n)."""
     import scipy.sparse as sp
     if slopes.ndim == 2:
         return sp.csr_matrix(slopes[rows])
@@ -113,7 +109,7 @@ def carried(nose, up, then):
 
 
 def stepped(flown, by):
-    """`flown` a step on, `by` (KINDS, n) so much of each unknown: its nose turned about the axis as that was, and carried with it."""
+    """`flown` a step on, `by` (KINDS, n) so much of each unknown."""
     up, turn = flown.up + by[3:6].T, by[8][:, None]
     up = up / np.sqrt(dot(up, up))[:, None]
     nose = np.cos(turn) * flown.nose + np.sin(turn) * np.cross(flown.up, flown.nose)
@@ -149,7 +145,7 @@ class Motion:
         self.yaws, self.yaw = 2.0 * (self.spin - np.roll(self.spin, 1)) / self.both, 0.5 * (self.spin + np.roll(self.spin, 1))
 
     def blocked(self, places=None, axes=None, pulls=None, spans=None, noses=None):
-        """The slopes (KINDS, 2 WIDE + 1, n) by the places and the axes, three bands each, the pulls, the seconds and the noses' turns; none, 0."""
+        """The slopes (KINDS, 2 WIDE + 1, n) by the places and the axes, three bands each, the pulls."""
         out = np.zeros((KINDS, 2 * WIDE + 1, self.n))
         for at, block in ((slice(0, 3), places), (slice(3, 6), axes), (6, pulls), (7, spans), (8, noses)):
             out[at] = 0.0 if block is None else block
@@ -177,7 +173,7 @@ class Motion:
         return first, 2.0 / self.both * (first - last), 0.5 * (first + last)
 
     def _yawed(self, yaws, yaw):
-        """The slopes of so much of what the nose's turn changes by and of that turn: (by the axes, by the seconds, by the noses)."""
+        """The slopes of so much of what the nose's turn changes by and of that turn."""
         change, mean, held = 2.0 * yaws / self.both, 0.5 * yaw, yaws * self.yaws / self.both
         now, was = (change + mean) / self.after, (mean - change) / self.before               # by the turn over its own span, by that over the one before
 

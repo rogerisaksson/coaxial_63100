@@ -37,8 +37,7 @@ KEPT = 6
 
 
 def _own_core(owner):
-    """A core for the aside of `owner` alone, its processors, where the host has more than KEPT left; 0 where not. The robot's planners, its wear and its camera's map shared one
-    thread: each waited for the others, and the robot's loop for it, up to 1.6 s."""
+    """A core for the aside of `owner` alone, its processors, where the host has more than KEPT left."""
     mask, held = placed.claim() if placed.free_processors().bit_count() > KEPT else (0, None)
     if held is not None:
         OWN[id(owner)] = held
@@ -46,8 +45,7 @@ def _own_core(owner):
 
 
 def shared_env(owner):
-    """An env carrying `placed.ASIDE`, the core the aside of `owner` is placed on: its own (`_own_core`), else one that
-    the first live sibling claims for all of them."""
+    """An env carrying `placed.ASIDE`, the core the aside of `owner` is placed on."""
     with _SHARED_LOCK:
         _LIVE.add(id(owner))
         try:
@@ -68,7 +66,7 @@ def shared_env(owner):
 
 
 def release_shared(owner):
-    """Release `owner` from live sibling `Aside` processes, its own core with it, and free the shared core when none remain."""
+    """Release `owner` from live sibling `Aside` processes, its own core with it."""
     held, alone = None, []
     with _SHARED_LOCK:
         if owner is not None:
@@ -85,8 +83,7 @@ atexit.register(release_shared, None)
 
 
 def _place_aside(fast: bool = False, wide: bool = False):
-    """Place a sibling `Aside` process onto `placed.ASIDE` (fast SMT lane when `fast` is True), one that is `wide` onto a cache
-    group of its own where the host has one to spare."""
+    """Place a sibling `Aside` on `placed.ASIDE`, or, `wide`, on a cache group of its own."""
     if wide and placed.spared() and placed.placed(cache=True):
         return True, True
     try:

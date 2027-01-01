@@ -5,9 +5,6 @@
     score = score.Score(engine, voice)                # what of its flight is played when (`coaxial.audio.score`)
     score.state(scene, voice.told(raw))               # a state, of what its flight tells of it (`told`'s places)
     row = voice.row(raw)                              # ... as the engine hears it, `acoustics`' laws in Python: the C's twin
-
-Each craft's rotors, wings, motors and gears as its airframe has them: their loads the airframe's own laws', what sounds at a hub
-`loads`', their sound `acoustics`'. A motor's slots are its board's profile's (`coaxial/profiles`); a gear's teeth follow from what the specs state (`wheel_teeth`).
 """
 import functools
 import importlib
@@ -25,52 +22,40 @@ from tools.cores import sound
 _LIB, _CRAFTS = mechatronics.library(), mechatronics.crafts()
 #: The quad's arms as drawn (`coaxial.graphics.quadcopter`), m: half their width, their plate's middle up.
 QUAD_ARM_HALF_M, QUAD_ARM_UP_M = 0.0173, 0.011
-#: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m: half its width and how far under the disc its top is, ahead of
-#: the mast; its length and its boom's height, m; the pitches its blades' strips are laid at, rad: a hover's.
+#: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m; its length and its boom's height, m; the pitches its blades' strips are laid at, rad.
 CANOPY_HALF_M, CANOPY_GAP_M, CANOPY_LONG_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.35, 0.04, math.radians(7.0), math.radians(8.0)
 #: How long along the wind the holes through a canopy's skin are under its scoops, m, as the 700's are drawn (`tools/render/heli_shells.py`).
 SCOOPED_M = 0.039
-#: Laid by ear, as the helicopters' are: how much less the quad's and the aerobat's propellers hiss, dB, and how much of what a quad's blades meet over its arms is
-#: heard, a share.
+#: Laid by ear, as the helicopters' are: how much less the quad's and the aerobat's propellers hiss, dB, and how much of what a quad's blades meet over its arms is heard, a share.
 QUAD_EASED_DB, PLANE_EASED_DB, ARM_HEARD = 2.0, 5.0, 0.6
 #: The tail rotor's boom as drawn, m: half its width, how far beside the blades its middle is.
 TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The pitches the 700 class helicopter's blades' strips are laid at, rad: a hover's, its head's and its tail's; the heliquad's.
 HEAD_700_RAD, TAIL_700_RAD, FOUR_RAD = math.radians(3.0), math.radians(6.0), math.radians(2.5)
-#: Laid by ear and by a 700 filmed in its stunts (youtube.com/shorts/igguL-NB6Q0): how much louder than Pegg's law of full sized ones a small helicopter's blades
-#: hiss, dB; what of its blades' thickness its tail is heard by, a share: the 700's goes round six times a turn of its head, its tips at 225 m/s, and cracks
-#: where the filmed one's, that goes round some five times, whines.
+#: Laid by ear and by a filmed 700 (youtube.com/shorts/igguL-NB6Q0): a small head's hiss over Pegg's law, dB; what of its blades' thickness its tail is heard by, a share.
 HISSES_DB, TAIL_HEARD = -2.0, 0.5
-#: How far under the top of the 550's canopy its boom is, m; how often its blade flaps a turn, a hingeless head's as the 700's, and its weight, kg, as
-#: such are sold.
+#: How far under the top of the 550's canopy its boom is, m; how often its blade flaps a turn, a hingeless head's as the 700's, and its weight, kg, as such are sold.
 BOOM_LOWER_M, FLAPS, BLADE_550_KG = 0.06, 1.14, 0.110
-#: How much more of its load one blade of a rotor has than the next, a share, tracked as well as an eye does it: 2 mm at its tip, assumed; one of a propeller, as
-#: it is balanced by hand; about how often the quad's and the aerobat's turn, a second.
+#: How much more load one blade has than the next, a share: a rotor's tracked by eye, assumed, a propeller's balanced by hand; the quad's and the aerobat's turns a second.
 UNEVEN, PROP_UNEVEN, QUAD_TURNS, PLANE_TURNS = 0.015, 0.02, 75.0, 72.0
-#: Which way a wing's chord lies in its craft: up its thrust, as the aerobat's, or ahead; what of the aerobat's propeller's wash its legs, its wheels, its
-#: tail and its wing stand in, a share.
+#: Which way a wing's chord lies in its craft: up its thrust, as the aerobat's, or ahead; what of the aerobat's propeller's wash its legs, its wheels, its tail and its wing stand in, a share.
 AHEAD_UP, AHEAD_ON, PLANE_WASHED = 1, 2, (0.9, 0.9, 0.7, 0.35)
 #: The aerobat's cowl behind its propeller, m: half its width, its gap; half the disc's wash past it goes free.
 COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
-#: A wing's chord along its span over its greatest, as the ornithopter's is drawn; its thickness over its chord; its beat
-#: either side of its middle, rad: a hover's, the drawn one's; its mean area over its chord x span; what its plan is cut in.
+#: A wing's chord along its span over its greatest; its thickness over its chord; its beat each side, rad; its mean area over its chord x span; what its plan is cut in.
 WING_PLAN = ((0.0, 0.45), (0.08, 0.6), (0.3, 0.9), (0.5, 1.0), (0.7, 0.95), (0.85, 0.8), (0.95, 0.55), (1.0, 0.15))
 WING_THICK, WING_BEAT, WING_MEAN, WING_CUTS = 0.04, math.radians(31.0), 0.8, 64
-#: The ornithopter's wings beat as long as their motors turn, 22 degrees either way as they are drawn, whatever lift is asked: what they push then, over
-#: and back, of the craft's weight at its governed speed. The motors and the boards live on that air where there is no other. Assumed.
+#: The ornithopter's wings beat as long as their motors turn, 22 degrees either way as they are drawn, whatever lift is asked. The motors and the boards live on that air where there is no other. Assumed.
 BASE_BEAT = 1.5
-#: How far what a pair of wings holds its end of the craft by swings with its beat, over their lift's mean: that is none as they turn over and twice the mean midway,
-#: and their own mass, that goes the other way, adds to it: three times, assumed. The fore and the aft beat in antiphase, so each hops its own end.
+#: How far what a pair of wings holds its end of the craft by swings with its beat, over their lift's mean. The fore and the aft beat in antiphase, so each hops its own end.
 HOPS = 3.0
-#: The thorax round its motors: a printed shell's weight, kg/m2, and what its scoops hold of the air, Pa for a metre a second: 8 dB of their whine, assumed.
-#: Bare, over wings that make no roar, that warbled as the wings' mass slows them, 37 times a second.
+#: The thorax round its motors: its shell's weight, kg/m2, and what its scoops hold of the air, Pa for a metre a second: assumed.
 THORAX = (1.8, 1240.0)
 #: The heliquad's hull round its motors and its belts: two printed skins' weight, kg/m2, its scoops as the thorax's.
 HULL = (1.2, 1240.0)
 #: A beating wing's torque's peak over its mean: its drag goes by its speed squared, that by a cosine.
 BEAT_PEAK = 2.4
-#: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's
-#: can, m.
+#: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's can, m.
 MODULE_M, LEAST_PINION, SHAFT_M = 1e-3, 12, 0.008
 #: Each craft's rods in the wind: how wide across it, m, how long in all, m, and their lift's swing, a coefficient.
 RODS = {'quad': ((0.0346, 1.68, 0.3), (0.012, 0.5, 0.3), (0.10, 0.25, 0.3)),            # arms, legs, hub
@@ -101,7 +86,7 @@ def rotor(radius_m, chord_m, pitch_rad):
 
 
 def wheel_teeth(ratio):
-    """The teeth of the wheel a craft's motor turns `ratio` slower: its pinion the smallest that holds the can clear of the shaft."""
+    """The teeth of the wheel a craft's motor turns `ratio` slower."""
     can_m = float(_LIB['motors'][aircraft_compile.MOTOR]['can_m'])
     return round(ratio * max(LEAST_PINION, math.ceil((can_m + 2.0 * SHAFT_M) / (MODULE_M * (1.0 + ratio)))))
 
@@ -134,10 +119,11 @@ def head_gear():
 
 class Shape(NamedTuple):
 
-    """What a helicopter sounds by of its form: half its canopy's width, how far under its disc that's top is, its tail rotor's hub, half its
-    boom's width, how far beside the tail's blades its middle is, m; the pitches its head's and its tail's blades' strips are laid at, rad: a
-    hover's; the teeth its head's wheel passes a turn; how far under its disc its boom is, m; how often a blade of its flaps a
-    turn, its weight, kg; its tail's belt and its boom (`loose`); its canopy's length, half its width and its mouth's length, m."""
+    """What a helicopter sounds by of its form: half its canopy's width, how far under its disc that's top is, its tail
+    rotor's hub, half its boom's width, how far beside the tail's blades its middle is, m; the pitches its head's and
+    its tail's blades' strips are laid at, rad: a hover's; the teeth its head's wheel passes a turn; how far under its
+    disc its boom is, m; how often a blade of its flaps a turn, its weight, kg; its tail's belt and its boom (`loose`);
+    its canopy's length, half its width and its mouth's length, m."""
 
     canopy_half: float
     canopy_gap: float
@@ -156,8 +142,7 @@ class Shape(NamedTuple):
 
 
 def _swashed(kind, heli, shape, torqued):
-    """The helicopter's of that `kind` on its airframe `heli`, as its `shape` has it: its head over its canopy, geared to its motor, which that
-    takes `torqued(seen, w)`, N m, to turn at the motor's `w`, and its tail rotor on the belt."""
+    """The helicopter's of that `kind` on its airframe `heli`, as its `shape` has it."""
     gear, parts = heli.MAIN_GEAR, _LIB['propellers']
     motor = Motor(aircraft_compile.motor_of(kind), gear)
     blade, head = rotor(heli.ROTOR_R, float(parts[_CRAFTS[kind]['main_rotor']]['chord_m']), shape.head_rad)
@@ -189,8 +174,7 @@ def _helicopter():
 
 
 def _heli700():
-    """The 700 class helicopter's, as its form has it: its last stage's planets roll round their ring once a turn of the head, and the air its head
-    goes through has its share of its drag."""
+    """The 700 class helicopter's, as its form has it."""
     heli, tail = importlib.import_module('machine.aircraft.heli700.airframe'), heli_form.TAIL
     half, top = max(at.half for at in heli_form.CANOPY), max(at.top for at in heli_form.CANOPY)
     shape = Shape(half, heli_form.DISC - top, (tail.x, tail.y - heli_form.DISC + heli.DISC_M, tail.z), heli_form.BOOM.r, abs(tail.x), HEAD_700_RAD, TAIL_700_RAD,
@@ -200,7 +184,7 @@ def _heli700():
 
 
 def _heliquad():
-    """The heliquad's: four rotors of variable pitch, each leant over its arm, its motor in the hull and two turns of that to one of its own by the belt."""
+    """The heliquad's."""
     craft, spec = importlib.import_module('machine.aircraft.heliquad.airframe'), _LIB['propellers'][_CRAFTS['heliquad']['rotor']]
     gear, teeth = craft.GEAR, heliquad_form.TEETH[1]
     motor, (blade, part) = Motor(aircraft_compile.motor_of('heliquad'), gear), rotor(craft.ROTOR_R, float(spec['chord_m']), FOUR_RAD)
@@ -231,7 +215,7 @@ def _wide(x):
 
 @functools.cache
 def wings(span_m, chord_m):
-    """(a pair of beating wings' strips, its `Part`): its edge's blunt third of the chord sheds what is heard of a wing."""
+    """(a pair of beating wings' strips, its `Part`): its edge's blunt third sheds what is heard."""
     plan = [_wide((i + 0.5) / WING_CUTS) for i in range(WING_CUTS)]
     return (acoustics.strips(acoustics.beaten(plan), span_m, chord_m, thick=WING_THICK),
             Part(2.0 * WING_MEAN * chord_m * span_m, chord_m / 3.0, 2.0 * span_m * span_m, WING_BEAT * span_m, acoustics.STROUHAL_WING,
@@ -239,7 +223,7 @@ def wings(span_m, chord_m):
 
 
 def _ornithopter():
-    """The ornithopter's: its fore and its aft pair of wings, each beaten by its motor through its crank's gear."""
+    """The ornithopter's."""
     orni = importlib.import_module('machine.aircraft.ornithopter.airframe')
     gear, teeth, span, chord = orni.GEAR_RATIO, wheel_teeth(orni.GEAR_RATIO), orni.WING_SPAN, orni.WING_CHORD
     motor, (blade, pair) = Motor(aircraft_compile.MOTOR, gear), wings(span, chord)
@@ -281,7 +265,7 @@ def _aerobat():
                  (plane.WING_AREA, plane.WING_CHORD, AHEAD_UP), PLANE_WASHED)
 
 
-#: The least an ear out in a field opens up for, dB(A): that field's own quiet. In a room's it had a gear's whir come up by 4 dB as a rotor slowed.
+#: The least an ear out in a field opens up for, dB(A): that field's own quiet.
 FIELD_DB = 45.0
 #: The crafts by their kinds.
 KINDS = {'quad': _quad, 'heliquad': _heliquad, 'helicopter': _helicopter, 'heli700': _heli700, 'ornithopter': _ornithopter, 'aerobat': _aerobat}
@@ -298,5 +282,5 @@ def air():
 
 
 def engine(hubs, within=None, seed=1, body=BODY):
-    """The engine `hubs` are heard by `within` an air, the world's where none is told, their airframe's noises coloured `body`; None where this host makes none."""
+    """The engine `hubs` are heard by `within` an air, the world's."""
     return sound.engine(hubs, within or air(), body, seed)

@@ -9,8 +9,7 @@ from machine.aircraft.helicopter.kit import SO3, observe_wind_spin, plain, stood
 
 
 def observe(core, state, dt):
-    """`core`'s estimates `dt` s on from `state`: the helicopter's velocity, the push on it and the wind, its
-    spin and the turn on it; its head's moment on the mast, and what the frame is pushed round by as the head gathers speed."""
+    """`core`'s estimates `dt` s on from `state`."""
     turn, vel, spin = plain(state)
     h, sp = float(state['h']), state.get('speeds', (0.0, 0.0))
     has_m, has_t = float(sp[0] > 1.0), float(sp[1] > 1.0)

@@ -72,11 +72,7 @@ void drive_set_pcb_temp(drive_t *d, float t_ntc)
 
 void drive_set_leg_path(drive_t *d, float k_per_w)
 {
-  /* The silicon's own share stands however the board is mounted; what is left of a leg's way out is the chain's last
-     two, each its part of that. A leg's loss is its phase's mean over two switches, the chain's one switch bears the
-     phase's peak, twice as much: so the silicon's share is told twice in a leg's K/W. The two as told are a leg's in
-     still air (DRIVE_TH_LEG_STILL_KW, thermal.c's edges 0..2): with the laminate alone, a board under its heatsink
-     stood at 55 A where its legs held 90. */
+  /* A leg's switches' way out told the observer: the silicon's share twice a leg, the chain's last two each by its part. */
   const float silicon = 2.0f * d->tp.r_th[0];
   const float share = (k_per_w - silicon) / (DRIVE_TH_LEG_STILL_KW - silicon);
 

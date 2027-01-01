@@ -1,16 +1,6 @@
 """The heliquad's two knots as CAD solids: where a pair of arms goes into its hull.
 
     pieces = heliquad_knot.laid()         # {name: (its ink's name, CadQuery solid)}: outer plates, clamps, keepers, servo plates, rods
-
-Across the hull stand two plates, a motor screwed on each, shafts to one another: the inner one is the barrel's own end (`heliquad_barrel`), the outer one a print
-of its own with the pillars its board lies on. Between them, a side each, a clamp in one print: bored for its arm's tube and slit under it, keyed into both
-plates, so no screw is sheared. Round each pinion stands a keeper, glued in a groove in its plate, less than a tooth over the belt's back, so that cannot climb. Four
-rods go right through it all, from the one motor's board to the other's, over and under the tubes, and two bolts more under them: they draw the clamps shut on the
-tubes and the knot into one stiff piece. In each clamp's head a flat print reaches in over the tube with a servo in its window, screwed on by all four of its
-ears; the horn hangs down beside the tube, its pin through a cut in the tube's end to the pitch's rod inside.
-
-A motor is screwed to its plate first, its pinion then put on its shaft. The belts lie round the pinions as the outer plate comes on; the arms go in from outside
-last, and any of them comes out by its three nuts loosened: no screw is hid behind what it holds.
 """
 import functools
 import math
@@ -35,8 +25,7 @@ SWINGS = 14.5
 CLAMP, CLAMP_Y, HEAD_X, SLIT, LOOSE = (form.ARM[0], 57.0), (-25.0, 35.0, 45.0), 37.0, 1.6, 0.05
 #: The keys on a clamp's two faces, squares on edge: where, (along the arm, height), half their diagonal, how far they stand out, what a plate leaves round them.
 KEYS, KEYED = ((33.5, 26.5), (35.5, -17.0)), (6.5, 4.6, 0.1)
-#: A servo's plate: how far in it goes, past the craft's middle, how thick it is, its lower and its upper edge, and where that is cut off for the hull's slant: from where along the arm, to
-#: how high at its end; what its window leaves a case; the notch under the servo's lead: how wide, how high.
+#: A servo's plate; what its window leaves a case; the notch under the servo's lead.
 PLATE, SLANT, LEFT, LED = (-2.5, 4.0, 31.6, 60.0), (46.5, 45.0), 0.25, (4.0, 5.0)
 #: What a clamp's head leaves a servo's ear and the screws in it, mm; an eyelet in an ear's hole: its fit there, its flange's radius and thickness.
 EASED, EYELET = 0.4, (0.05, 2.9, 0.5)
@@ -49,14 +38,15 @@ OUTSIDE, ROUND = 2.6, 60.0
 
 
 def spots():
-    """Where a board's four rods stand round its drive's axis, (x, z) in the drive's own frame: alike on both sides of it, so a pair's lie in one line."""
+    """Where a board's four rods stand round its drive's axis, (x, z) in the drive's own frame."""
     from tools.render import board_parts
     r, a = board_parts.RADIUS + OUTSIDE, math.radians(ROUND)
     return [(p * r * math.cos(a), q * r * math.sin(a)) for p in (1.0, -1.0) for q in (1.0, -1.0)]
 
 
 def rimmed(end, ahead):
-    """What a pillar's end is cut out for: the board of the drive there, a hair round it. known(shape: that hair, mm)"""
+    """What a pillar's end is cut out for: the board of the drive there, a hair round it.
+    known(shape: that hair, mm)"""
     from tools.render import board_parts
     return placed(on(form.BOARD_Z).circle(board_parts.RADIUS + 0.15).extrude(20.0), driven(end, ahead))
 
@@ -68,7 +58,7 @@ def pillar():
 
 
 def keyed(ahead, end, more=0.0):
-    """The clamps' keys into the plate `ahead` of its pair's middle or behind, `more` mm round them: what stands on the clamps, or is cut in the plate."""
+    """The clamps' keys into the plate `ahead` of its pair's middle or behind, `more` mm round them."""
     (half, tall, _air), z = KEYED, end * form.HUB_Z + ahead * form.BULK[0]
     out = facing(z)
     for x, y in KEYS:
@@ -79,8 +69,8 @@ def keyed(ahead, end, more=0.0):
 
 
 def outer(end):
-    """The outer plate of the knot at that `end`, a print on its arms' face, shaped by its loads: its motor on it, four pillars up to the board, gusseted across the craft and up it.
-    known(shape: a gusset's thickness)."""
+    """The outer plate of the knot at that `end`, a print on its arms' face, shaped by its loads.
+    known(shape: a gusset's thickness)"""
     from machine.aircraft import heliquad_shape_rows as rows
     from tools.render import heliquad_shaped as shaped
     near, far = form.BULK
@@ -98,7 +88,7 @@ def outer(end):
 
 
 def _kept(side, start, high, more=0.0):
-    """A keeper's ring from `start` along the hull `high` on, `more` round it: over the belt's back on its pinion, open where that goes out to that `side`."""
+    """A keeper's ring from `start` along the hull `high` on, `more` round it."""
     r, reach, half = form.pulley(form.TEETH[0]) + heliquad_belt.BACK + GUARD, 60.0, math.radians(0.5 * OPEN)
     ring = facing(start).center(0.0, form.BOOM_Y).circle(r + KEEPER + more).circle(r - more).extrude(high)
     x, y = side * reach * math.cos(half), reach * math.sin(half)
@@ -106,7 +96,8 @@ def _kept(side, start, high, more=0.0):
 
 
 def keepers():
-    """A keeper round each pinion, stood in its plate's groove, cut out over the motor's screws' heads there. known(shape: how far over them, mm)"""
+    """A keeper round each pinion, cut out over the motor's screws' heads.
+    known(shape: how far over them, mm)"""
     import cadquery as cq
     out, near = [], form.BULK[0]
     for _name, side, end, ahead in form.ROTORS:
@@ -122,27 +113,27 @@ def grooved(side, end, ahead):
 
 
 def _seated(side, end, ahead):
-    """(where along the hull the arm of that rotor lies; which way from there the craft's middle is; where its servo's plate begins and ends)."""
+    """(where along the hull a rotor's arm lies; which way the middle is; its servo's plate's stretch)."""
     z, in_ = form.hub_z(end, ahead), -end
     face = z + end * (SERVO_W + 1.0 - EARED[0] - 0.0)                                            # behind its ears, seen from its horn
     return z, in_, (face, face + end * PLATE[1])
 
 
 def servo_at(side, end, ahead, cased):
-    """Where a servo's own frame lies in the craft's, its spline over its rod's pin and toward the craft's middle: its case's, that goes in from there, or, not `cased`, its horn's,
-    that is put on it hanging down."""
+    """Where a servo's own frame lies in the craft's."""
     import cadquery as cq
     return cq.Location(cq.Plane(origin=(side * SERVO_X, SERVO_Y, form.hub_z(end, ahead) + end * SERVO_W), xDir=(side if cased else -end, 0.0, 0.0), normal=(0.0, 0.0, -end)))
 
 
 def _eared(side):
-    """Where the screws of the servo on that `side` go through its ears, (x, y): its case lies in toward the middle."""
+    """Where the screws of the servo on that `side` go through its ears, (x, y)."""
     left, right, aside = HOLES
     return [(side * (SERVO_X + x), SERVO_Y + y) for x in (left, right) for y in (aside, -aside)]
 
 
 def servo_plate(side, end, ahead):
-    """The flat print that carries a rotor's servo: its window, its ears' holes, the hole of the rod that pins it in its clamp. known(shape: an ear's screw's hole, mm)"""
+    """The flat print that carries a rotor's servo.
+    known(shape: an ear's screw's hole, mm)"""
     _z, _in, (near, far) = _seated(side, end, ahead)
     (within, thick, low, high), out = PLATE, CLAMP[1]
     middle, wide, tall = SERVO_X + SPLINED - 0.5 * SERVO[0], SERVO[0] + 2.0 * LEFT, SERVO[1] + 2.0 * LEFT
@@ -156,8 +147,8 @@ def servo_plate(side, end, ahead):
 
 
 def clamp(side, end, ahead):
-    """The clamp round the arm of the rotor on that `side` and at that `end`, its motor `ahead` of the pair's middle or behind: printed on its outer face, its bore and its slit
-    straight up. known(shape: the room its servo's horn swings in, a tube's fit)."""
+    """The clamp round the arm of the rotor on that `side` and at that `end`.
+    known(shape: the room its servo's horn swings in, a tube's fit)"""
     z, _in, (near, far) = _seated(side, end, ahead)
     (inner, out), (foot, neck, head), deep, bore = CLAMP, CLAMP_Y, form.BULK[0] - LOOSE, form.BOOM_R + 0.05
     start, middle, eared = side * inner, end * form.HUB_Z, SERVO_X + TIPS[1] + EASED
@@ -184,7 +175,8 @@ def _nut(at, way, m):
 
 
 def held():
-    """What holds the servos: an eyelet in each hole of their ears, an M2.5 through that and their plate, its nut behind that. known(shape: a head's, a nut's)."""
+    """What holds the servos.
+    known(shape: a head's, a nut's)"""
     import cadquery as cq
     out, (fit, wide, thin) = [], EYELET
     for _name, side, end, ahead in form.ROTORS:
@@ -198,8 +190,8 @@ def held():
 
 
 def drawn():
-    """{what: solid}: 'rods', right through from board to board, a washer over each rim and a nut on that; 'clamp bolts', the two more under a pair's arms, from the outer
-    plate into an insert in the inner one; 'motor screws', four a motor. known(shape: a head's radius and height)."""
+    """{what: solid}: 'rods', right through from board to board, a washer over each rim and a nut on that.
+    known(shape: a head's radius and height)"""
     import cadquery as cq
     from tools.render import board_parts
     out: dict = {'rods': [], 'clamp bolts': [], 'motor screws': []}

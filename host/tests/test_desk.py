@@ -149,8 +149,7 @@ print(sorted(name for name in set(sys.modules) - had if name.split('.')[0] in ('
 
 
 def test_a_build_imports_none_of_the_trees_packages(report):
-    """A compiler is run with no import of the tree's packages: on a machine with nothing built the package `machine` builds as it is imported, on threads, and one of those that asked for the
-    package waited for the thread that imported it, that waited for the build. A gate's every job stood still for its 45 minutes."""
+    """A compiler is run with no import of the tree's packages."""
     said = subprocess.run((sys.executable, '-X', 'utf8', '-c', RUNS), capture_output=True, text=True, timeout=120.0, check=False, cwd=os.path.dirname(HERE))
     report.check("a build brings in none of the tree's packages", said.stdout.strip() == '[]', (said.stdout + said.stderr)[-300:])
 

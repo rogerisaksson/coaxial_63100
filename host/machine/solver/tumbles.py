@@ -3,9 +3,6 @@
     on = tumbles.On(most, resists, inertia)           # its whole cyclic's moment, N m; what its head resists a turn by, N m a rad/s; its frame's kg m^2
     beat = tumbles.rocked(on, swing_rad, share)       # rad/s it rocks at, that far either way, on that `share` of its cyclic
     s = tumbles.over_s(on, turn_rad_s, share)         # how long half a turn over takes it from rest to rest, pirouetting besides
-
-A blade goes its own way as a gyroscope does, and a head of them follows its frame only by its blades' stiffness: past what a whole cyclic makes good of
-that no frame turns, however light. Every function is one of numbers alone.
 """
 import math
 from typing import NamedTuple
@@ -18,8 +15,8 @@ LEAST_JERK = 30.0
 
 class On(NamedTuple):
 
-    """What a helicopter turns itself over by: its whole cyclic's moment, N m, its head's resistance, N m a rad/s, its frame's inertia about its three
-    axes, across, up and along, kg m^2."""
+    """What a helicopter turns itself over by: its whole cyclic's moment, N m, its head's resistance, N m a rad/s, its
+    frame's inertia about its three axes, across, up and along, kg m^2."""
 
     most: float
     resists: float
@@ -27,13 +24,13 @@ class On(NamedTuple):
 
 
 def rocked(on, swing_rad, share):
-    """The beat, rad/s, a rocking `swing_rad` either way takes `share` of the cyclic at: its head's resistance and its frame's weight a quarter turn apart."""
+    """The beat, rad/s, a rocking `swing_rad` either way takes `share` of the cyclic at."""
     asked, weight, held = share * on.most / swing_rad, on.inertia[0], on.resists * on.resists
     return math.sqrt((math.sqrt(held * held + 4.0 * weight * weight * asked * asked) - held) / (2.0 * weight * weight))
 
 
 def _asked(on, turn_rad_s, seconds):
-    """The most moment, N m, half a turn over in `seconds` asks, moved by the least jerk, the frame pirouetting at `turn_rad_s` under it."""
+    """The most moment, N m, half a turn over in `seconds` asks, moved by the least jerk."""
     across, up, along = on.inertia
     most = 0.0
     for k in range(LOOKS):
@@ -45,7 +42,7 @@ def _asked(on, turn_rad_s, seconds):
 
 
 def over_s(on, turn_rad_s, share):
-    """How long half a turn over takes from rest to rest on `share` of the cyclic, s, the frame pirouetting at `turn_rad_s` besides (0: not)."""
+    """How long half a turn over takes from rest to rest on `share` of the cyclic, s."""
     low, high = 0.0, LONGEST_S
     for _ in range(HALVINGS):
         mid = 0.5 * (low + high)

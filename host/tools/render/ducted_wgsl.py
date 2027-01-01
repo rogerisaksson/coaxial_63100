@@ -7,9 +7,7 @@ WEIGHTS = (1 / 3,) + (1 / 18,) * 6 + (1 / 36,) * 12
 #: A cell's kinds: air, solid, the wind as it comes in, an open end, air between fins.
 AIR, SOLID, WIND, OPEN, FINS = range(5)
 
-#: A step of one cell. The air that comes from a solid neighbour is the cell's own, sent back; the wind's cells keep to the wind; an open end takes the
-#: air of the cell inside it at the pressure outside; the rest let what they hold tend to its rest state, as slowly as the air is thin and faster where
-#: its eddies shear it (Smagorinsky's); between fins what goes along them is held back by `fin`, and nothing goes across.
+#: A step of one cell: a solid neighbour's air sent back, the wind's cells kept, an open end at the pressure outside, the rest tending to rest.
 STEP = """
 struct P { n: vec4<u32>, u: vec4<f32>, fin: vec4<f32>, avg: vec4<u32> };
 @group(0) @binding(0) var<storage, read> fi: array<f32>;

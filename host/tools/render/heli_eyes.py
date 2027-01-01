@@ -1,10 +1,6 @@
 """The 700 class helicopter's two eyes: the crafts' camera on its gimbal, on a wall in the nose.
 
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}, looking straight ahead
-
-The gimbal is every craft's (`gimbal_eyes`), its axes crossing ahead of the packs, amid the dome it looks out of. That dome is the bubble's (`heli_shells`), and the bubble goes off ahead over all
-of it: nothing of the eyes hangs in it, no wire goes to it. They stand on a mount, a wall across the nose under all that turns, screwed on the ends of the deck's walls; the bubble lies round that on
-a soft ring.
 """
 import functools
 
@@ -32,7 +28,7 @@ def at_middle(solid):
 
 
 def _ringed(within, near, far):
-    """The canopy's inside `within` mm in from its skin, from `near` to `far` along it, under all that turns."""
+    """The canopy's inside `within` mm in from its skin."""
     import cadquery as cq
     import numpy as np
     z = np.array((near, far)) / hs.MM
@@ -51,7 +47,7 @@ def _screws_at():
 
 
 def _mount():
-    """The mount: its wall, holes in that, the two ribs the pan's servo hangs its ears on; printed lying on its after side."""
+    """The mount: its wall, holes in that, the two ribs the pan's servo hangs its ears on."""
     back, (_x, y, _z) = heli_frame.WALLED[1], middle()
     out = _ringed(hs.mm(form.EDGE) + SOFT, back, back + PLATE)
     for x, under in HOLES:

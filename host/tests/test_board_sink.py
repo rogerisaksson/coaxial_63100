@@ -16,8 +16,7 @@ def _box(across, up, wide, long, low, high):
 
 
 def _board():
-    """(the model `board_sink` is handed, its phases' terminals' corners, its supply's, its parts' points): the board's own parts
-    (`board_parts`), each a box."""
+    """(the model `board_sink` is handed, its phases' terminals' corners, its supply's, its parts' points)."""
     import numpy as np
     from tools.render import board_parts as b
     turn, top = np.linspace(0.0, 2.0 * np.pi, 180, endpoint=False), LAMINATE[1]
@@ -38,8 +37,6 @@ def _off(points, corners):
 
 
 def test_the_sink_keeps_off_the_terminals_and_is_what_the_library_weighs(report):
-    """The drawn metal, its blocks' too, CLEAR_M off every screw terminal, inside the rim, whole over the capacitors; the mass the
-    library's."""
     import numpy as np
     from machine.body import mechatronics
     from tools.render import board_sink
@@ -63,8 +60,7 @@ def test_the_sink_keeps_off_the_terminals_and_is_what_the_library_weighs(report)
 
 
 def test_its_solid_is_the_same_plate(report):
-    """The CAD solid (`board_solid`): one piece as heavy as the drawn one, as far off what stands through it and the lugs on it, stood
-    on blocks a glue's line off the parts under them."""
+    """The CAD solid (`board_solid`)."""
     import cadquery as cq
     from tools.render import board_parts, board_sink, board_solid
     model, phases, _supply, parts = _board()

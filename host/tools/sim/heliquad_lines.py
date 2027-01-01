@@ -4,9 +4,6 @@
     python -X utf8 tools/sim/heliquad_lines.py                    # the kept show: what each figure asks, and whether it still comes where it goes
     python -X utf8 tools/sim/heliquad_lines.py --write            # its figures (`heliquad_figures`) solved anew on this plant, and kept
     python -X utf8 tools/sim/heliquad_lines.py --fly turbulent 3  # ... flown by its law in that air from so many seeds: how far off its line each figure is
-
-A figure is laid by what the craft can do, so a kept show is the plant's it was solved on: a craft that weighs more, or turns its rotors slower, does not come where these
-pieces have it. `faults` tells that, and what else a line may not do: ask for more than the rotors give, turn quicker than its parts are made for, or go into the floor.
 """
 import argparse
 import os
@@ -40,7 +37,7 @@ def table():
 
 
 def told(laid):
-    """[(a figure's name, when it begins, its seconds, its most thrust, g, its quickest turning in roll and pitch, rad/s, its fastest, m/s, its rims' lowest, m)] of a line."""
+    """[(a figure's name, start, seconds, most thrust, g, turning, rad/s, speed, m/s, lowest rim, m)]."""
     ends, out, begins = [int(round(end / line.TICK_S)) for _name, end in laid['ends']], [], 0
     turned = np.sqrt(laid['spin'][:, 0] ** 2 + laid['spin'][:, 2] ** 2)
     rims = rimmed(laid)
@@ -75,8 +72,7 @@ def faults(laid=None):
 
 
 def flown(laid, air=None, seed=1, things=(), clock=None):
-    """([(a figure's name, how far off its line it is at the most, m, how long its blades' tips are on the floor in it, s)], what it struck) of a line flown by its law in
-    `air`, on its instruments there, among the `things` that stand: the show's own, no gate, unless told. `clock` puts the line's clock to the craft after each pass (`laps.clocked`)."""
+    """`clock` puts the line's clock to the craft after each pass (`laps.clocked`)."""
     rows = line.told(laid)
     sky, core, law = heliquad.Sky(things), heliquad.Core(), aerokin.fresh()
     sky.stand(bool(things))
@@ -123,7 +119,7 @@ def written(pieces):
 
 
 def _solved_anew():
-    """[a line]: the pieces that miss where they go, none kept then: what comes after one starts from there, and so is wrong with it; else all are, solved anew."""
+    """[a line]: the pieces that miss where they go, none kept then."""
     got: Any = solved()
     pieces, misses = got
     far = ['not kept: %s, the %dth piece, comes %.2f m off where it goes' % (piece[0], k + 1, miss) for k, (piece, miss) in enumerate(zip(pieces, misses)) if miss > ENDS_M]

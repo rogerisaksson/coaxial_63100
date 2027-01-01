@@ -1,6 +1,4 @@
-"""The crafts' noise held to its sources: its colour, its growth with the wind, a wing's flutter.
-
-On `tools/sim/soundbench.py`'s rigs, as tests/test_sound.py, whose kit this is."""
+"""The crafts' noise held to its sources: its colour, its growth with the wind, a wing's flutter."""
 import math
 
 import numpy as np
@@ -9,21 +7,17 @@ from coaxial.audio import acoustics, voiced
 from tools.cores import sound
 from tools.sim import soundbench as bench
 
-#: Third octaves by their source, dB of the loudest's, by how many times their hump: Pegg's of a rotor (NASA TM-80200, figure 9), a
-#: measured quadcopter's between its tones (zenodo 17457069), Fink's of a wing's trailing edge and a strut's by the Strouhal number.
+#: Third octaves by their source, dB of the loudest's, by how many times their hump.
 PEGG = {0.125: -12.0, 0.25: -7.8, 0.5: -4.2, 1.0: 0.0, 2.0: -4.0, 4.0: -4.6, 8.0: -9.0}
 QUADCOPTER = {0.159: -15.1, 0.317: -6.8, 0.635: -0.9, 1.0: -0.6, 1.27: 0.0, 2.0: -3.8}
 FINK = {k: 10.0 * math.log10(k ** 4 * (1.5 / (k ** 1.5 + 0.5)) ** 4) for k in (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)}
 STRUT = {k: 10.0 * math.log10(k ** 3 * (2.12 / (1.06 + 1.06 * k * k)) ** 3) for k in (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)}
-#: Filmed wings: how deep what is heard of them from 400 Hz to 4 kHz swells, its strays over its mean, and how alike one flap is to the next: a dragonfly
-#: at 21.5 beats a second (youtu.be/9QI8rML7kpg), a hummingbird at 56 (2n71TgeWXd0), a film's ornithopter (D5E8ka-hXp8).
+#: Filmed wings, 400 Hz to 4 kHz: how deep they swell, its strays, how alike two flaps are: a dragonfly (youtu.be/9QI8rML7kpg), a hummingbird (2n71TgeWXd0), a film's ornithopter (D5E8ka-hXp8).
 FILMED = (('a dragonfly', 0.64, 0.27), ('a hummingbird', 0.51, 0.55), ("a film's ornithopter", 0.46, 0.38))
 
 
 def test_blades_a_wing_and_rods_in_the_wind(r):
-    """On its axis a propeller in still, even air has no blade tone, and across a wind one by the wind's square: its blades' load goes
-    by their speed through the air squared. A clean wing's noise grows by the fifth power of the wind and a rod's by the
-    sixth, loudest where the rod sheds; nothing is heard in none."""
+    """On its axis a propeller in still, even air has no blade tone."""
     hub, by = bench.propelled()
     x = bench.Rig([hub], deg=bench.ON_AXIS_DEG).recorded(by(lambda _t: bench.ACROSS_RAD_S, bench.steps((0.0, *bench.WINDS[:3])), 0.0, 0.0), bench.STEP_S * 4)
     blade = [acoustics.level(bench.tone(bench.step_of(x, k), bench.ACROSS_RAD_S / math.pi)) for k in range(4)]
@@ -43,8 +37,7 @@ def test_blades_a_wing_and_rods_in_the_wind(r):
 
 
 def test_each_noise_has_its_sources_colour(r):
-    """No noise is white: a rotor's, a wing's and a rod's third octaves are their sources', and each as loud as it is told. One pole a
-    side had a wing 7 dB too bright eight times over its hump, and a rod 14."""
+    """No noise is white."""
     bare = bench.motor()[1]
     for what, hump, hub, told, want in (
             ("a rotor's", 1200.0, bare._replace(blades=1, colour=acoustics.ROTOR_COLOUR), bench.Told([sound.Load(467.0, 0.0, 0.0, 1.0, 1200.0)]), PEGG),
@@ -62,8 +55,7 @@ def test_each_noise_has_its_sources_colour(r):
 
 
 def test_a_wing_hisses_from_where_it_is(r):
-    """Low over hard ground a noise comes twice, and what stands still is heard through a comb; a wing's own way up and down spreads that. Heard from its
-    hub it hissed through one that crept as it sank, as an early MP3 does."""
+    """Low over hard ground a noise comes twice, and what stands still is heard through a comb."""
     voice = voiced.voice('ornithopter')
     def ripple(hub):
         """How far the 200 Hz bands from 2 to 9 kHz lie off the line through them, dB rms."""
@@ -87,8 +79,7 @@ def test_a_wing_hisses_from_where_it_is(r):
 
 
 def test_the_wings_beat_is_heard(r):
-    """The ornithopter as it flies: what swings its wings' mass slows its motors through a stroke's middle and turns its gears' load
-    over, so the whole flutters twice a beat; with none of that its motors whined evenly over wings 17 dB under them."""
+    """The ornithopter as it flies."""
     voice, x = voiced.voice('ornithopter'), bench.beaten()
     beat = bench.BEAT_RAD_S / (voice.hubs[0].orders[0] / (2 * bench.motor()[0].pairs)) / math.tau
     swings = [bench.swung(x, k * beat) for k in (1, 2, 3)]

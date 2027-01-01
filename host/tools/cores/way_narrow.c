@@ -1,4 +1,4 @@
-/** way_narrow.c - The cells of a cost map whose gap is too narrow for a chest turned any way, barred all at once. */
+/** way_narrow.c - a cost map's cells too narrow for a chest turned any way, barred at once. */
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -80,7 +80,7 @@ static double wy_across(const wy_narrow_t *b, double x, double z, double most)
   return (within != 0U) ? 0.0 : (ahead + behind);
 }
 
-/* The box `j` of those told, kept where the band meets it: whether there was room. */
+/* The box `j` of those told, kept where the band meets it. */
 static bool wy_met(wy_narrow_t *b, const double *centre, const double *half, const double *turn, const double *told)
 {
   const double reach = ((fabs(turn[3]) * half[0]) + (fabs(turn[4]) * half[1])) + (fabs(turn[5]) * half[2]);

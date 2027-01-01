@@ -2,10 +2,6 @@
 
     plan = laps.whole(raced.LAPS)            # its law's rows (`line.told`), when it goes through each gate, its seconds
     row = laps.line(route, now)              # its row for now: `COURSE_CARD`'s lap
-
-The lap and the ways at its ends are solved for what this craft's rotors give (`lap_rows`, `tools/sim/heliquad_lap.py`) and strung end to end as the quad's are
-(`raced.strung`). A line's places by time are the way of the point that a pitch's moment does not push (`airframe.PUSHED_M`): what that takes against gravity and the
-air's drag is the thrust and the way the rotors' axis stands. About that axis the nose is free, and lies as it is kept, a node each: where the lap goes the quickest.
 """
 import functools
 import math
@@ -19,10 +15,9 @@ from machine.aircraft.heliquad.lap_rows import LINES
 from machine.body.figure import cross
 from machine.carried import carrying
 
-#: The line's clock comes to its own pace over SOFT_S from the stand and off it again before the last: a line of the least time leaves its pad on all it has at
-#: once, and its rotors and its frame take a tenth of a second to be there.
+#: The line's clock comes to its own pace over SOFT_S from the stand and off it again before the last.
 SOFT_S = 0.36
-#: How long its rotors are given to come from their idle to their one speed on the pad, s: let go before that, the craft was on the floor under its line.
+#: How long its rotors are given to come from their idle to their one speed on the pad, s.
 WOUND_S = 1.4
 #: In how long the clock comes to where the craft is along its line, s; how slow the line goes where that tells it little, m/s.
 CLOCK_S, PLACED_M_S = 0.12, 3.0
@@ -32,7 +27,7 @@ dot, unit = planned.dot, hline.unit
 
 
 def _paced(seconds):
-    """[(the line's own time, its pace, what that changes by a second)] a tick of the law's, over a line of `seconds`: soft at both its ends."""
+    """[(the line's own time, its pace, what that changes by a second)] a tick, soft at both ends."""
     n = int(math.ceil((seconds + SOFT_S) / hline.TICK_S)) + 1
     ends = (n - 1) * hline.TICK_S
     rates = [_soft(k * hline.TICK_S / SOFT_S) * _soft((ends - k * hline.TICK_S) / SOFT_S) for k in range(n)]
@@ -67,8 +62,8 @@ def _held(vel):
 
 
 def eased(t, rows):
-    """`rows` of numbers at the times `t` run between them: (the span a time lies in, the time) -> the row there. What changes them is even from the middle of a span to the next one's, and
-    what a knot has beside it bounds it: a cubic through an axis that goes over in three spans asked twice the moment the knots did. known(shape: a quadratic B-spline on the knots' rows)"""
+    """`rows` of numbers at the times `t` run between them.
+    known(shape: a quadratic B-spline on the knots' rows)"""
     first, last = t[1] - t[0], t[-1] - t[-2]
     edges = [t[0] - 1.5 * first, t[0] - 0.5 * first, *(0.5 * (p + q) for p, q in zip(t, t[1:])), t[-1] + 0.5 * last, t[-1] + 1.5 * last]
     held = [rows[0], *rows, rows[-1]]
@@ -82,8 +77,7 @@ def eased(t, rows):
 
 
 def pulled(at, t):
-    """[(the place, m, the speed, m/s, the thrust's pull, m/s^2, the span it is in, the line's own time, s)] a tick of the law's along the line through `at` at the times `t`, its middle's
-    height over its stand. The pull's way and its size are each run between the knots by their own (`eased`): as one arrow it went from 6 g one way to 1 another past nothing."""
+    """[(the place, m, the speed, m/s, the pull, m/s^2, the span, the line's own time, s)] a tick."""
     where, pulls = planned.splined(t, at), []
     for k, q in enumerate(t):
         _at, vel, acc = where(min(k, len(t) - 2), q)
@@ -98,7 +92,7 @@ def pulled(at, t):
         place, vel, _acc = where(k, q)
         going = planned.scaled(vel, rate)
         force = planned.scaled(unit(ways(k, q)), size(k, q)[0])
-        # the line's own pull at its own pace, less its drag there, by the clock's pace; what the clock's change asks; the drag at the pace it has
+        # the line's own pull at its own pace, less its drag there, by the clock's pace.
         out.append((place, going, tuple((f - d) * rate * rate + v * gain + slow + up for f, d, v, slow, up in zip(
             force, _held(vel), vel, dragged(going), _WEIGHT)), k, q))
     return out
@@ -111,9 +105,7 @@ def _carried(nose, was, axis):
 
 
 def framed(axes, when, t, noses):
-    """The craft's frame, (right, up, ahead), a tick on its `axes`, each tick `when` it is, (its span, its time): its nose along `noses` at the knots' times `t`. Between them the axis carries the
-    nose along, and what it is turned besides is turned evenly (`eased`): run from one to the next as an arrow while the axis went over by a quarter of a turn, it jerked with thrice the
-    moment the knots asked."""
+    """The craft's frame, (right, up, ahead), a tick on its `axes`."""
     ahead = [_carried(noses[0], axes[0], axes[0])]
     for was, axis in zip(axes, axes[1:]):
         ahead.append(_carried(ahead[-1], was, axis))
@@ -131,8 +123,7 @@ def framed(axes, when, t, noses):
 
 
 def table(at, t, noses):
-    """The line through the places `at`, m over its stand, at the times `t`, its nose along `noses` there, as arrays, the world's axes (`line.tabled`'s): where the craft's middle is, not the
-    point that is held to it."""
+    """The line through the places `at`, m over its stand, at the times `t`."""
     rows = pulled(at, t)
     lifts = [math.sqrt(dot(row[2], row[2])) for row in rows]
     axes = [planned.scaled(row[2], 1.0 / lift) for row, lift in zip(rows, lifts)]
@@ -143,8 +134,7 @@ def table(at, t, noses):
 
 @functools.lru_cache(maxsize=4)
 def whole(laps) -> dict[str, Any]:
-    """The flight of `laps`: its 'rows' as its law is told them (`line.told`), the seconds it goes through each gate at ('crossed'), its 'seconds', a lap's ('round') and 'skips', from where to
-    where a lap yet to come is left out by its clock put a lap on. The clock runs SOFT_S longer than the line, half of that before its first gate."""
+    """The flight of `laps`."""
     flight = raced.strung(LINES, laps)
     laid: Any = table(flight.at, flight.t, [planned.scaled(LINES[name]['nose'][k], UNIT) for name, k in flight.nodes])
     every = int(round(planned.STEP_S / hline.TICK_S))
@@ -154,8 +144,7 @@ def whole(laps) -> dict[str, Any]:
 
 
 def clocked(laid, t, seen):
-    """The clock `t`, s, of the line's table `laid` put toward where the craft is along it (`seen`: its place, a pass's seconds), over CLOCK_S: a line of the least time asks all there is of the
-    drives, and what a craft falls behind on that is never made up. Held to the time alone it was 0.4 m behind after two seconds, 1.7 after four, and in a gate's frame."""
+    """The clock `t`, s, of the line's table `laid` put toward."""
     tick = min(len(laid['at']) - 1, max(0, int(round(t / hline.TICK_S))))
     here, vel = laid['at'][tick], laid['vel'][tick]
     ahead = sum((float(a) - float(b)) * float(v) for a, b, v in zip(seen['at'], here, vel)) / (sum(float(v) * float(v) for v in vel) + PLACED_M_S * PLACED_M_S)
@@ -163,7 +152,7 @@ def clocked(laid, t, seen):
 
 
 def _line(route, now):
-    """The flight's row for now (`aerobatics.fly`'s giver): a stand's at the line's own height, and the line as its law is told it from the tick its clock has come to."""
+    """The flight's row for now (`aerobatics.fly`'s giver)."""
     plan = whole(raced.LAPS)
     was = route.get('run', {})
     late = was.get('late', 0.0) * float(was.get('at') == route['at'])

@@ -21,8 +21,7 @@ MODEL_STEP_S = 0.1
 UNTOLD = ('a break', 'a while')
 #: The grant of emergency power, told the board's thermal and its stand-in's alike.
 GRANT = 'emergency power'
-#: What a board is mounted in, its drive's junctions freer each time: by so much at the least in the 25 ms they look ahead, cold;
-#: the thermometers read this often, s, and so many times; how near one the two let as much, a share: their NTCs' own readings.
+#: What a board is mounted in, its drive's junctions freer each time; the thermometers read this often, s, and so many times; how near one the two let as much, a share.
 MOUNTED, MORE, SAMPLED_S, SAMPLES, ALIKE = ('still', 'air_sink', 'joint'), 1.03, 0.5, 3, 0.97
 #: A turn of the shaft, deg.
 TURN_DEG = 360.0
@@ -89,8 +88,7 @@ class StandIn(Machine):
         for word in (*HOME, 'clear', 'gates on', 'gates off', 'clear'):
             self.tell(word)
         self.board.thermal.wep(0.0)
-        # its rotor at rest, the estimate where a power-up has it: the board's shaft stands where it is told. Turning on from
-        # state to state, a sensorless drive lost its rotor in 6 starts of 18 - 5 000 rad/s, a trip in a state told no trip
+        # its rotor at rest, the estimate where a power-up has it: the board's shaft stands where it is told.
         self.board.drive.model.reset()
         self.board.drive.set_theta(self.board.drive.THETA_HAT)
         self.board.drive.write(id_ref=1.0, iq_ref=0.0)
@@ -240,8 +238,6 @@ def test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock(report):
 
 
 def _ceilings(machine, ceiling, sleep):
-    """[the amps `machine`'s junctions let its drive carry: bare in still air, then as a craft's board and a joint's], each a few
-    of its thermometers' samples on, its drive holding an ampere: a drive that is off reckons no junction."""
     machine.board.thermal.configure(sample_every_s=SAMPLED_S)
     for word in ('gates on', 'the drive holds'):
         machine.tell(word)
@@ -256,9 +252,6 @@ def _ceilings(machine, ceiling, sleep):
 
 
 def test_a_heatsink_is_the_drives_too(report):
-    """What a board is mounted in is what its drive's own junction observer sheds its heat by, and the board's NTC what
-    that stands on: on the board's C, and on its stand-in. Told neither, a drive stood at 55 A under a heatsink whose
-    board said 90."""
     stand_in, told = StandIn(), {}
     try:
         law = stand_in.board.drive._law

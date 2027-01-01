@@ -1,4 +1,4 @@
-/** sound_fork.c - a blade as the fork it is: clamped at its root, stiffened by its turning, it gives way to what strikes it, rings, and flutters stalled. */
+/** sound_fork.c - a blade as the fork it is. */
 #include "sound.h"
 
 #include <math.h>
@@ -10,16 +10,12 @@
 #define TWO_PI 6.283185307179586
 /* A blade's swings are two bends off the disc, one in it, and its twist. */
 #define SD_TWIST 3U
-/* An even beam's second and third bends over its first, clamped at one end; how much its turning stiffens either, by the square of that
-   (Southwell's): the first of them is the disc's own cone, that the air holds dead. The swing in the disc's plane and the twist, that turning hardly
-   does. */
+/* An even beam's second and third bends over its first, clamped at one end; how much its turning stiffens either, by its square (Southwell's). */
 static const double sd_bends[SD_FORKS] = {6.267, 17.55, 1.0, 1.0};
 static const double sd_stiffens[SD_FORKS] = {6.5, 17.6, 0.19, 1.0};
 /* How much of an even load along the blade each has: its shape's mean over its square's. */
 static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
-/* One over the Q of the swing in the plane, the bolt's friction and little of the air's; of the twist, and how much of that a stalled blade's lift gives
-   back to it, coming late: more than all of it, so it flutters, till its load swings by this share - a blade that twists by so much of its load; a stiffer
-   one's by as much less. */
+/* One over the Q of the swing in the plane, and of the twist; how much of that a stalled blade's lift gives back, till its load swings by this share. */
 #define SD_IN_PLANE 0.03
 /* No beat is laid over this share of the samples a second it is reckoned at. */
 #define SD_FASTEST  0.4
@@ -29,10 +25,7 @@ static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
 #define SD_GIVING   0.12
 #define SD_STIFF    1e-3
 
-/** Blade `b` of hub `hub`'s swings, no two of its hub's alike, laid for a stretch by how fast it turns at its middle and how far it is stalled there, the
-    twist by how far it `stands` out:
-    a beat's turn a sample, one over its Q, how much of a swing's speed is load on the air: against it, as the air damps a bend, with it, as a swing in the
-    plane meets the air faster and a twist stands steeper to it. */
+/** Blade `b` of hub `hub`'s swings. */
 static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, sd_fork_t *f)
 {
   const double *laid = e->laid[hub];
@@ -59,8 +52,7 @@ static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, s
   }
 }
 
-/** What the blade of `lane` adds to its load on the air along way `way` as it gives way to `struck`, a share of that load at every other sample,
-    and rings: into `out`. */
+/** What the blade of `lane` adds to its load on the air along way `way` as it gives way to `struck`. */
 void sd_rung_on(sd_engine_t *e, uint32_t hub, uint32_t way, uint32_t lane, const float *restrict struck, float *restrict out)
 {
   sd_fork_t f;

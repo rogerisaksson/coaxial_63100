@@ -2,11 +2,6 @@
 
     pieces = heliquad_gear.laid()         # {name: (its group, its ink's name, CadQuery solid)}: bows, skids, bolts
     mpa, mm = heliquad_gear.landed(9.7)   # what a hard landing of so many kg asks of a bow's print, and how far its feet give
-
-A helicopter's own: a leg's foot sinks into grass, a skid lies on it. A bow is one arch from skid to skid, thickest amid and thinner to its feet, that springs as a leaf does; two
-shoulders bear the belly on it, and between them it is open, for the pack's scoop breathes there. One outline stood out as broad as it is, a bow is printed flat on its side without a
-support, its layers along it. Two bolts a bow, countersunk deep in the shoulders, go up through the skin into bosses in the frame's own barrels (`heliquad_barrel`). The skids are carbon
-tubes, straight and uncut, held in the bows' feet, open under them that the tube touches the floor and no print does; a printed toe turns up ahead of each.
 """
 import functools
 import math
@@ -17,8 +12,7 @@ from tools.render import heliquad_hull as hull, heliquad_placed as plates
 from tools.render.heliquad_housing import HEAD, INSERT, SUNK, screw
 from tools.render.sketched import across, facing, on
 
-#: A bow: half its middle line, straight from corner to corner, from amid the hull out and down to its skid; how thick it is at each; its breadth along the hull; what its
-#: foot has round the tube. Legs 9 mm thick and 18 broad, bent out from under the belly, broke as 9.5 kg fell 11 cm on a hard floor; these stand 30.
+#: A bow: half its middle line, straight from corner to corner, from amid the hull out and down to its skid; how thick it is at each; its breadth along the hull; what its foot has round the tube.
 LINE, THICK = ((0.0, -89.5), (30.0, -91.0), (56.0, -96.5), (80.0, -105.5), (95.0, -113.5), (form.FOOT_X, form.FOOT_Y)), (18.0, 18.0, 18.0, 12.0, 9.5, 8.5)
 BROAD, FOOT = 26.0, 3.6
 #: A shoulder's outline on the right, up from the arch round a bolt into the belly, that cuts it; how high its bolt's head sits; from how far out on a bow bends on its own.
@@ -32,7 +26,8 @@ HELD, BEND_R, BEND_DEG, BENT, PLUG = 0.75, 45.0, 40.0, 4, (14.0, 8.6)
 
 
 def _band():
-    """The outline of a bow's line made as THICK as it tells, its corners mitred, (x, y) all round. known(form: a mitre between two straight runs)."""
+    """The outline of a bow's line made as THICK as it tells, its corners mitred, (x, y) all round.
+    known(form: a mitre between two straight runs)"""
     line = [(-x, y, t) for (x, y), t in reversed([*zip(LINE, THICK)][1:])] + [(x, y, t) for (x, y), t in zip(LINE, THICK)]
     over, under = [], []
     for k, (x, y, thick) in enumerate(line):
@@ -46,7 +41,7 @@ def _band():
 
 @functools.cache
 def _bent():
-    """A bow's own shape amid the hull: its line made THICK, its shoulders, its feet round the tubes, the edges of each chamfered before they are one.
+    """A bow's own shape amid the hull.
     known(shape: its chamfer)"""
     low = -0.5 * BROAD
     outlines = [facing(low).polyline(_band()).close(), *(facing(low).polyline([(side * x, y) for x, y in SHOULDER]).close() for side in (1.0, -1.0)),
@@ -58,8 +53,8 @@ def _bent():
 
 
 def bow(z):
-    """The bow at `z`, its shoulders cut to the belly, its feet bored for the tubes and cut off under them, its bolts' holes and the bores their heads go up. known(shape: how deep the
-    belly is let in, what is cut past it, its bolts' holes and what their heads have round them, mm)"""
+    """The bow at `z`, its shoulders cut to the belly.
+    known(shape: how deep the belly is let in, what is cut past it, its bolts' holes and what their heads have round them, mm)"""
     solid = _bent().translate((0.0, 0.0, z)).cut(hull.form(-0.2))
     cuts = [facing(z - BROAD).pushPoints(FEET).circle(form.FOOT_R + 0.1).extrude(2.0 * BROAD),
             facing(z - BROAD).center(0.0, form.FOOT_Y - HELD * form.FOOT_R - 20.0).rect(400.0, 40.0).extrude(2.0 * BROAD)]
@@ -70,7 +65,8 @@ def bow(z):
 
 
 def bolts():
-    """The bows' bolts from below, M4 countersunk with a hexagon's socket, and the inserts they go in. known(shape: an insert's thread, mm)"""
+    """The bows' bolts from below, M4 countersunk with a hexagon's socket, and the inserts they go in.
+    known(shape: an insert's thread, mm)"""
     out, (hole, long) = on(0.0), INSERT[4]
     for z in form.BOW_Z:
         for x in hull.BOLTS:
@@ -80,8 +76,8 @@ def bolts():
 
 
 def landed(kg, falls=LANDS):
-    """(MPa at the most in a bow's print, mm its feet give) as the craft of `kg` comes down flat on a hard floor at `falls` m/s, its rotors still: all of its way and its weight taken up by
-    the two bows. Each is a bar bent by its feet over its shoulders, a skin round a lattice as it is printed. known(form: Euler and Bernoulli's bar, what it holds by its bending)"""
+    """(MPa at the most in a bow's print, mm its feet give) as the craft lands flat at `falls` m/s.
+    known(form: Euler and Bernoulli's bar, what it holds by its bending)"""
     from machine.body import mechatronics
     from tools.render.heliquad_weighed import FILL, WALLS
     *_across, young, _z, _bent, _zbent, wet = mechatronics.materials()['filament']['paht_cf']
@@ -99,7 +95,7 @@ def landed(kg, falls=LANDS):
 
 
 def skid(side):
-    """(a skid's tube, straight and uncut; its two ends' plugs): a round-backed heel aft and a toe ahead that turns up, so it slides over grass; flat on both sides, for the print.
+    """(a skid's tube, straight and uncut; its two ends' plugs).
     known(shape: a spigot's fit, half an octagon's corner's turn, how far the toe's nose goes round and up, its bevel)"""
     (aft, fore), r, x, y = form.FOOT_Z, form.FOOT_R, side * form.FOOT_X, form.FOOT_Y
     tube = facing(aft).center(x, y).circle(r).circle(r - form.FOOT_WALL).extrude(fore - aft)

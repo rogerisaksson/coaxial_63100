@@ -38,7 +38,7 @@ def carried(craft):
 
 
 def open_volts(left, of=None):
-    """The volts unloaded of a pack `of` its craft's, the shared one's where none is told, with `left` of its charge in it."""
+    """The volts unloaded of a pack `of` its craft's, the shared one's where none is told."""
     left, cells = max(0.0, min(1.0, left)), of.cells if of else PACK_CELLS
     for (a, low), (b, high) in zip(CELL_V, CELL_V[1:]):
         if left <= b:
@@ -47,8 +47,7 @@ def open_volts(left, of=None):
 
 
 def pack(of=None):
-    """A fresh pack `of` its craft's: the share of its charge left, its bus's volts, the amps and watts it gave
-    last."""
+    """A fresh pack `of` its craft's."""
     return {'left': 1.0, 'volts': open_volts(1.0, of), 'amps': 0.0, 'watts': 0.0, 'of': of}
 
 

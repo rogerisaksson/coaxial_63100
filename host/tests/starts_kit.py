@@ -8,8 +8,7 @@ from coaxial.audio import acoustics, loads
 from tools.cores import sound
 from tools.sim import soundbench as bench
 
-#: How long each start is flown, s; how much faster than told a drive may run up, a share: its loop's own ripple; how far under its flight a start may be at the
-#: most, dB, and the motor's speeds it is told at, a share of the governed.
+#: How long each start is flown, s; how much faster than told a drive may run up, a share; how far under its flight a start may be, dB; the speeds it is told at, a share of the governed.
 FLOWN_S, OVER, UNDER_DB, STARTS = 9.0, 1.3, 30.0, (0.02, 0.04)
 #: Whose drives are run up softly.
 SOFT = ('ornithopter', 'aerobat')
@@ -21,7 +20,7 @@ def _still(load):
 
 
 def test_a_craft_is_run_up_softly(report):
-    """The page's flight of each from its pad: while its skids or its wheels bear it no drive gathers speed faster than it says, and it leaves them all the same."""
+    """The page's flight of each from its pad."""
     from terminal.views.quad import flying
     for kind in SOFT:
         craft, page = (importlib.import_module(name % kind) for name in ('machine.aircraft.%s', 'terminal.views.%s.flight'))
@@ -40,8 +39,7 @@ def test_a_craft_is_run_up_softly(report):
 
 
 def test_a_motor_is_heard_from_its_first_turn(report):
-    """`cogging.cogs`: a motor's cogging is as loud at a crawl as it comes to be, falls past the Hz its can is a wave round, and lifts a start to within reach of
-    its flight, where the force wave alone, that goes by its rate, is far under."""
+    """`cogging.cogs`."""
     from machine.aircraft import heli700
     motor = loads.Motor('outrunner_4530_5p')
     rows = [motor.tones(share * heli700.GOV_RAD_S, 15.0) for share in STARTS]
@@ -52,8 +50,7 @@ def test_a_motor_is_heard_from_its_first_turn(report):
 
 
 def test_a_motor_on_a_silent_brake(r):
-    """No propeller: a tone at twice its electrical frequency, to the line, louder by its speed and by its load as its winding's flux grows beside its magnets',
-    its cogging's at twelve times that is there at a crawl, louder than the other, and nothing heard but the two, on a gear of no whole ratio either."""
+    """No propeller."""
     of, hub = bench.motor()
     x = bench.Rig([hub]).recorded(bench.braked(bench.steps(bench.SPEEDS), lambda _t: bench.BRAKE_NM), bench.STEP_S * 4)
     levels = [bench.level_db(bench.step_of(x, k)) for k in range(4)]

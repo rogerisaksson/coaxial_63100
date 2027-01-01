@@ -179,9 +179,7 @@ def _compilers():
 
 
 def begun():
-    """What a process a build starts is begun with (`creationflags`): above normal in a terminal's own (`placed.begun`), which has that module; as the system has it
-    elsewhere. Nothing is imported here: a build's thread that asked for the package waited for the thread that was importing it, and that one for the build's: on a machine
-    with nothing built both stood still for ever."""
+    """What a process a build starts is begun with (`creationflags`)."""
     placed = sys.modules.get('machine.process.placed')
     return getattr(placed, 'begun', int)()
 

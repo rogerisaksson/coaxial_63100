@@ -20,8 +20,7 @@ UNEVEN_M_S2, GOLDEN = 1.9, 2.399963
 PLATE_KG = 0.65
 #: Where along the hull each rotor's board stands, m from the craft's middle: its own instruments are on that.
 BOARDS_Z = tuple(1e-3 * form.drive_z(end, ahead, form.BOARD_Z) for _name, _side, end, ahead in form.ROTORS)
-#: By what each board is shaken, m/s a N s, by what knocks at the end of a rotor's arm, and so the boards at that end of the hull the most; and by what knocks in its motor, on the same plate as its
-#: own board: {the rotor: a board each}.
+#: By what each board is shaken, m/s a N s, by a knock at the end of a rotor's arm, and by one in its motor: {the rotor: a board each}.
 ARMED = {k: [abs(1.0 / MASS_KG + at[2] * z / INERTIA[0]) for z in BOARDS_Z] for k, at in enumerate(ROTOR_AT)}
 PLATED = {k: [1.0 / PLATE_KG if board == k else by for board, by in enumerate(row)] for k, row in ARMED.items()}
 
@@ -35,7 +34,7 @@ class Sky(hsky.Sky):
     _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
     #: What the drives' loads are told besides the controls: the air each disc met last, and the motors' speed.
     share = STILL
-    #: What of its energy a rotor that has struck gives each turn, a helicopter's head's; its gear, and its drive's drag, N m a (rad/s)^2; how near the ground a tip strikes that, m.
+    #: What of its energy a struck rotor gives each turn, a share; its gear, and its drive's drag, N m a (rad/s)^2; how near the ground a tip strikes, m.
     whips, _gear_drag, near = 0.03, (GEAR, K_DRAG), 0.02
 
     def __init__(self, things=()):
@@ -53,8 +52,7 @@ class Sky(hsky.Sky):
         self.stood, self.whirls, self.borne, self.shakes = [0.0] * len(ROTOR_AT), (0.0,) * len(ROTOR_AT), [0.0] * len(ROTOR_AT), (0.0,) * len(ROTOR_AT)
 
     def _rubbed(self, place):
-        """A blade's tip on the floor at `place` (`quad.Sky._rubbed`), going there at its own rotor's speed besides: the rotor's whose hub is nearest, that turns against its drag
-        on the frame."""
+        """A blade's tip on the floor at `place` (`quad.Sky._rubbed`): the rotor's whose hub is nearest."""
         x, z, u, w = quad.Sky._rubbed(self, place)
         off, rows = [p - q for p, q in zip(place, self._qp)], self._turn.tolist()
 
@@ -73,8 +71,7 @@ class Sky(hsky.Sky):
             self.model.geom('disc%d' % k).contype = self.model.geom('disc%d' % k).conaffinity = int(whole)
 
     def struck(self, first=False):
-        """The rotors whose lowest tips are on the ground now and, as the craft `first` strikes, those that do: the nearest its own boom where that was struck, the two whose blades met, the lowest
-        where the ground was, the foremost where another thing."""
+        """The rotors whose lowest tips are on the ground now and, as the craft `first` strikes, those that do."""
         rows, (vx, vy, vz), high = self._turn.tolist(), self._qv[:3], self._qp[1]
         up = rows[1]
 
@@ -88,14 +85,12 @@ class Sky(hsky.Sky):
         return [k for k, tip in enumerate(low) if tip < self.near or (first and k in ones)]
 
     def thrown(self, push, off, head=0):
-        """The frame hit once by the blades of the rotor `head`: `push` N s in the world, `off` its hub, m, the world's ways."""
+        """The frame hit once by the blades of the rotor `head`."""
         hub = [a - b for a, b in zip(ROTOR_AT[head], (0.0, self._disc[0], 0.0))]
         super().thrown(push, tuple(o + sum(r * h for r, h in zip(row, hub)) for o, row in zip(off, self._turn.tolist())))
 
     def state(self, copy=True):
-        """`helicopter.Sky.state`'s, its 'speeds' what the four turn at together, a law's two slots; each drive's own 'drives', and the
-        'pitch' its blades stand at, rad; what is 'borne' by each drive, N m; how hard each board's own instruments are shaken, 'shakes' m/s^2; what is 'gone' of each
-        rotor, in a strike its blades, how hard that 'knocked' it at the most since the flight's last step, N s, and what is left to hear of blades that tore out, 'torn'."""
+        """`helicopter.Sky.state`'s, its 'speeds' what the four turn at together, a law's two slots."""
         out, whole = super().state(copy), not self.heads.crippled
         out['pitch'] = [COLL_RAD * p for p in (pitches(self.controls) if whole else self.stood)]
         out.update(borne=self.borne, shakes=self.shakes, gone=['blades' if k in self.shed else what for k, what in enumerate(self.heads.lost)], knocked=self.knocked, torn=self.heads.torn)
@@ -118,14 +113,13 @@ class Sky(hsky.Sky):
         return tuple(bears * pitched.load(HEAD, pulled(p, air, w), air, edge, w) for bears, p, air, w in zip(self.heads.bears, self.stood, airs, self.whirls))
 
     def _near(self, over):
-        """What each disc has of the floor under its wake (`quad.ground`), that goes down by the craft's own up where its blades are pitched `over`, else the other way."""
+        """What each disc has of the floor under its wake (`quad.ground`)."""
         height, (rx, ry, rz) = self._qp[1], self._xm[3:6]
         up = ry if over else -ry
         return [quad.ground((height + rx * x + ry * y + rz * z) / up if up > 0.0 else 0.0, ROTOR_R) for x, y, z in ROTOR_AT]
 
     def _shaken(self, speeds, dt):
-        """What each board's instruments are shaken by in `dt` s, m/s^2: its rotors at `speeds`, as their motors', no better balanced than they are, and what knocks about, at the end of an arm
-        (ARMED) or in a motor (PLATED)."""
+        """What each board's instruments are shaken by in `dt` s, m/s^2."""
         squares = sum(w * w * w * w for w in speeds) / (len(speeds) * GOV_RAD_S * GOV_RAD_S * GOV_RAD_S * GOV_RAD_S)
         felt, shares = [UNEVEN_M_S2 * math.sqrt(squares)] * len(BOARDS_Z), PLATED if 'drive' in self.heads.lost else ARMED
         for k, hard in self.heads.knocks:
@@ -133,15 +127,13 @@ class Sky(hsky.Sky):
         return felt
 
     def _lost(self, stood, speeds, airs, across, dt):
-        """(what each rotor's blades are pitched to, of the collective's whole; how fast it turns, as its motor) with a part of one lost, its servos holding `stood`, its motors at `speeds`
-        (`heads.Heads.step`): the frame knocked by what is loose, and blades that have come into others struck."""
+        """(what each rotor's blades are pitched to; how fast it turns, as its motor) with a part of one lost."""
         out = self.heads.step(stood, speeds, airs, rotor_edge(across, sum(speeds) / len(speeds)), dt)
         self._knocked()
         return out
 
     def rounds(self, motors):
-        """The `motors` so many rad round now: the blades of a side's two rotors held clear of one another as their arms and they themselves bend (`crossed`), or struck. As slow as at their idle, and
-        both going the same way where they meet, the one but pushes the other; a rotor that has none strikes nothing."""
+        """The `motors` so many rad round now."""
         shafts, spots, _goes = self.gave.stands()
         turns = self.whirls if self.heads.crippled else self.speeds
         self.passes = crossed.passes([at + slip for at, slip in zip(motors, self.heads.slipped)], shafts, spots, self.flaps.told())
@@ -159,8 +151,7 @@ class Sky(hsky.Sky):
             self.thrown((flat * float(libm.cos(way)), hard * up, flat * float(libm.sin(way))), (0.0, 0.0, 0.0), k)
 
     def _airs(self, wind, air):
-        """The air through each disc along its shaft, m/s: the frame's own way there, turning, against the `wind` and, past the
-        first's that `wind` has, that disc's own eddy."""
+        """The air through each disc along its shaft, m/s."""
         xm, h = self._xm, self._qp[1] - self.rest
         vx, vy, vz, wx, wy, wz = self._qv[:6]
         gx, gy, gz = (v - w for v, w in zip((vx, vy, vz), wind))

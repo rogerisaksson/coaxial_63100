@@ -3,13 +3,6 @@
     room = banded.Room({a part's name: its solid}, low, high)     # how far off them each place in that box is, mm, and off which
     lines = banded.laid(room, {a lead's name: Band(line, r)})     # each lead's line as it lies of itself, a place each STEP
     for row in banded.told(room, bands): ...                      # a lead's length, its least room and to what, its tightest bend, the lead nearest it
-
-A lead is a chain of places, its ends held. What it needs is reckoned as springs': it is stiff, it draws together, it is pushed by a part nearer than AIR and
-by a lead nearer than BETWEEN, all leads at once; the least of it is found by the quasi-Newton method of little memory (Liu and Nocedal 1989). Which way
-round a part it goes is its first line's to say: a band is moved, never lifted over.
-
-Every size here that comes of a division is held to a most and refused past it, before any memory is asked (`counted`): a place that is no number, a step of
-nought or a line told in m for mm would else ask all the machine has.
 """
 import math
 from typing import Any, NamedTuple
@@ -21,8 +14,7 @@ from tools.render import cad_shapes as hs
 
 #: The grid the room is told on, how far apart a lead's places are, mm; the grid's corner's offs, that no face of a part lies in its lines.
 GRID, STEP, OFFS = 0.8, 2.5, (0.0137, 0.0291, 0.0413)
-#: The most voxels a room may have, some 90 bytes each; the most places a lead's line and all of them together - whose pairs are held -; the most columns a body's
-#: faces are looked for in at once; a length two places are never nearer than as they are divided by, mm.
+#: The most voxels a room may have, some 90 bytes each; the most places a lead's line and all of them together; a length two places are never nearer than as they are divided by, mm.
 MOST_VOXELS, MOST_PLACES, MOST_IN_ALL, AT_ONCE, LEAST = 30_000_000, 4000, 5000, 2_000_000, 1e-9
 #: How far a lead is to lie off a part, and off another lead, mm; its tightest bend, of its radius.
 AIR, BETWEEN, BEND = 0.5, 0.4, 4.0
@@ -38,7 +30,8 @@ FINE = 6
 
 class Band(NamedTuple):
 
-    """A lead: the places its line goes by, end to end, mm; its radius; how much of it at either end stays as it is told, mm."""
+    """A lead: the places its line goes by, end to end, mm; its radius; how much of it at either end stays as it is
+    told, mm."""
 
     line: Any
     r: float
@@ -46,7 +39,7 @@ class Band(NamedTuple):
 
 
 def counted(value, most, what):
-    """`value` as a whole number: refused where it is more than `most`, less than nought or no number at all."""
+    """`value` as a whole number."""
     if not 0.0 <= value <= most:
         raise MachineError('refused: %g %s, %d at the most: is it told in mm?' % (value, what, most))
     return int(math.ceil(value))
@@ -71,7 +64,7 @@ def _far(at):
 
 
 def _filled(faces, low, n):
-    """Which of `n` places of the grid from `low` are in the body of `faces` [(k, 3, 3)]: those a line along x comes to having crossed it an odd number of times."""
+    """Which of `n` places of the grid from `low` are in the body of `faces` [(k, 3, 3)]."""
     foot = np.clip(np.ceil((faces.min(axis=1)[:, 1:] - low[1:]) / GRID), 0, n[1:]).astype(int)
     wide = np.maximum(np.clip(np.floor((faces.max(axis=1)[:, 1:] - low[1:]) / GRID) + 1, 0, n[1:]).astype(int) - foot, 0)
     many, crossed = wide.prod(axis=1), np.zeros((n[0] + 1, n[1], n[2]), np.uint8)
@@ -83,8 +76,7 @@ def _filled(faces, low, n):
 
 
 def _crossings(faces, low, n, boxes, crossed):
-    """Where a line along x through each of the grid's columns crosses the `faces`, counted in `crossed`; `boxes` the columns each face's own covers: from which, how
-    many either way, how many in all."""
+    """Where a line along x through each of the grid's columns crosses the `faces`, counted in `crossed`."""
     a, e, f, (foot, wide, many) = faces[:, 0], faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0], boxes
     of = np.repeat(np.arange(len(faces)), many)
     k = np.arange(len(of)) - np.repeat(np.cumsum(many) - many, many)
@@ -101,7 +93,7 @@ def _crossings(faces, low, n, boxes, crossed):
 
 class Room:
 
-    """What is free between `parts` {name: solid} in the box from `low` to `high`, mm: `far`, how far off the nearest a place is, less than nought within one; `who`, which."""
+    """What is free between `parts` {name: solid} in the box from `low` to `high`, mm."""
 
     def __init__(self, parts, low, high):
         from scipy import ndimage
@@ -146,7 +138,7 @@ class Room:
 
 class _Need:
 
-    """What all the bands need together at the places their free ones stand at, and its slope: what is made least."""
+    """What all the bands need together at the places their free ones stand at, and its slope."""
 
     def __init__(self, room, bands):
         self.room, lines = room, [evened(band.line) for band in bands]
@@ -213,7 +205,7 @@ class _Need:
 
 
 def laid(room, bands):
-    """{a lead's name: its line's places, STEP mm apart} of `bands` {name: Band}, as they lie of themselves together in `room`."""
+    """{a lead's name: its line's places, STEP mm apart} of `bands` as they lie together in `room`."""
     from scipy import optimize
     need = _Need(room, list(bands.values()))
     free = need.at[need.free].ravel()
@@ -228,7 +220,8 @@ def laid(room, bands):
 
 class Row(NamedTuple):
 
-    """A lead as it lies: its length; its least room, to which part and where; its tightest bend's radius, of its own; the lead nearest it, how near and where; mm."""
+    """A lead as it lies: its length; its least room, to which part and where; its tightest bend's radius, of its own;
+    the lead nearest it, how near and where; mm."""
 
     name: str
     long: float

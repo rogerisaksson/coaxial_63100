@@ -9,7 +9,7 @@ MOST, FLAT = 30_000, 0.01
 
 
 def whole(points, triangles, pairs):
-    """Refuses a mesh that is not whole: nodes at `points` (n, 3), a skin's `triangles` (m, 3), beams between `pairs` (k, 2)."""
+    """Refuses a mesh that is not whole."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components

@@ -8,10 +8,7 @@ import math
 
 from coaxial.model.thermal import EDGE_MOUNT_FIRST, PATCHES
 
-#: thermal_app_t, in order: still air (a bench), a rotor's wash (a drone's), a sealed finned
-#: aluminium housing, a fan's finned sink, a liquid's cold plate, PAO, transformer oil, a
-#: joint's holder on its motor or gearbox, and a craft's airstream, its rotor's wash and its flight; the
-#: last two carry the board's own heatsink, a 25 g finned aluminium plate (`tools/render/board_sink.py`).
+#: thermal_app_t, in order: still air, a rotor's wash, a sealed housing, a fan's sink, a cold plate, PAO, transformer oil, a joint's holder, a craft's airstream.
 APPLICATIONS = ('still', 'airstream', 'enclosure', 'fan_sink', 'cold_plate', 'immersion_pao',
                 'immersion_oil', 'joint', 'air_sink')
 STILL = APPLICATIONS[0]
@@ -35,9 +32,7 @@ BODY_FORCED = (0.5, 1.5, 0.0, 0.0, 0.0, 0.2, 0.2, 0.5, 1.5)
 BELL_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 0.1, 0.12, 1.0, 1.0)
 #: A rotor's wash over its speed, m/s per krpm, where the wash is the air; 0 where it is not.
 WASH_M_S_PER_KRPM = (0.0, 4.32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.32)
-#: The power stage's finned plate (`board_sink.py`), a joint's in still air and a craft's at a hover's wash: air
-#: path multiplier, added J/K on patch_u/v/w, and its base's, fins' and blocks' K/W bridging edges 10..11 (U-V
-#: and V-W); the hot swap's edge into its patch, and that patch's from the W leg's.
+#: The power stage's finned plate (`board_sink.py`), a joint's in still air and a craft's at a hover's wash; the hot swap's edge into its patch, and that patch's from the W leg's.
 LEG_PATCH_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.40, 0.31)
 LEG_PATCH_CAP = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 22.0, 22.0)
 LEG_BRIDGE = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.6, 8.6)

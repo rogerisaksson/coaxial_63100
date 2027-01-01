@@ -1,4 +1,4 @@
-/** sound_law.c - what a craft sounds like by what it does: each hub's hiss, hump, unrest and tones off its speed, its loads and its air. */
+/** sound_law.c - what a craft sounds like by what it does. */
 #include "sound_score.h"
 
 #include <math.h>
@@ -9,7 +9,7 @@
 #define TWO_PI 6.283185307179586
 /* Which of a motor's tones is its cogging's. */
 #define SD_COGGED (SD_MOTOR - 1U)
-/* Under this many amps its board has let it go, and it runs down quietly: swept down with that, its cogging grew as a rotor stopped. */
+/* Under this many amps its board has let it go, and it runs down quietly. */
 #define SD_COGS_A 0.1
 /* Under this there is no cloth. */
 #define SD_BARE 1e-30
@@ -18,15 +18,14 @@
 /* How narrow a wind's speed has to lie for a hollow to sing by it. */
 #define SD_SINGS 1.5
 
-/** Where a rotor's air stands: its wash now, the one its thrust holds in the end, m/s along that thrust. */
+/** Where a rotor's air stands. */
 typedef struct
 {
   double now;
   double held;
 } sd_wash_t;
 
-/** How a rotor's blades stand to their path: the mean lift coefficient their thrust is, what they come to before their wash has, how much
-    more they carry then, how fast they meet the air at seven tenths out, m/s. */
+/** How a rotor's blades stand to their path. */
 typedef struct
 {
   double lift;
@@ -40,8 +39,7 @@ static double sd_within(double x, double least, double most)
   return fmin(most, fmax(least, x));
 }
 
-/** A rotor's `wash` `seconds` on under the thrust that would hold it at `held`: the air is a mass, pitch pulled up is not.
-    dv/dt = k (held |held| - v |v|), whole: slowed to a stand where it goes the other way, then on toward what is held. */
+/** A rotor's `wash` `seconds` on under the thrust that would hold it at `held`. */
 static double sd_washed(double wash, double held, double k, double seconds)
 {
   const double h = fmax(fabs(held), SD_NO_WASH);
@@ -55,8 +53,7 @@ static double sd_washed(double wash, double held, double k, double seconds)
   return way * ((v < 0.0) && (turning < against) ? back : ((h * (from + (h * near))) / (h + (from * near))));
 }
 
-/** The wash of a rotor of law `of` now and in the end, under `thrust`, `gone` s after the last: late where it is told so, and not another
-    flight's. */
+/** The wash of a rotor of law `of` now and in the end, under `thrust`, `gone` s after the last. */
 static sd_wash_t sd_blown(const sd_score_t *s, const double *of, double thrust, double gone, double *kept)
 {
   sd_wash_t wash;
@@ -80,13 +77,13 @@ static sd_stand_t sd_stood(const double *laws, const double *of, double omega, d
   return stand;
 }
 
-/** How far a rotor sinks into its own `wash`, a share: whole as it comes down at that one's speed, none as it stands or climbs. */
+/** How far a rotor sinks into its own `wash`, a share. */
 static double sd_sunk(double wash, double along)
 {
   return fmax(0.0, 1.0 - fabs(((-along * copysign(1.0, wash)) / fmax(fabs(wash), SD_CALM)) - 1.0));
 }
 
-/** What of a blade's hiss is there, a share, as it meets the air at `meets` under `lift`: its flow is torn at its edge, or smooth and still. */
+/** What of a blade's hiss is there, a share, as it meets the air at `meets` under `lift`. */
 static double sd_tripped(const double *laws, const double *of, double meets, double lift)
 {
   const double smooth = (laws[SD_G_TRIPS] * wbc_exp(-lift / laws[SD_G_TRIPPED])) / (fmax(meets, SD_CALM) * of[SD_W_CHORD]);
@@ -94,7 +91,7 @@ static double sd_tripped(const double *laws, const double *of, double meets, dou
   return 1.0 / (1.0 + (square * square));
 }
 
-/** The hiss of a hub into its state `out`: Pegg's law by its tips' speed and its lift, louder and lower where its blades stall. */
+/** The hiss of a hub into its state `out`. */
 static void sd_hisses(const double *laws, const double *of, const sd_stand_t *stand, double omega, double thrust, double *out)
 {
   const double tip = fmax(fabs(omega * of[SD_W_REACH]), 1.0);
@@ -106,8 +103,7 @@ static void sd_hisses(const double *laws, const double *of, const sd_stand_t *st
   out[SD_H_HUMP] = (of[SD_W_HUMP] * stand->meets) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * stalled));
 }
 
-/** A wing of film, that is told so by its law `of`: its creases buckle by the work it does, `watt`, and hiss; slack, it flutters at its chord's Strouhal
-    number, its camber by its load and its load's swing by that. */
+/** A wing of film, that is told so by its law `of`. */
 static void sd_rustles(const double *laws, const double *of, const sd_stand_t *stand, double watt, double *out)
 {
   out[SD_H_HISS] = of[SD_W_FILM] * sqrt(fabs(watt));
@@ -116,8 +112,7 @@ static void sd_rustles(const double *laws, const double *of, const sd_stand_t *s
   out[SD_H_GUSTS] = of[SD_W_FLAPS] * stand->meets;
 }
 
-/** What its blades pass once a turn, into its state `out`: a body under them, and the vortex of the blade before, as near as the wash has
-    left it: in a wash that changes, or that they sink into, it is no even screw they pass over. */
+/** What its blades pass once a turn, into its state `out`. */
 static void sd_passes(const double *laws, const double *of, const sd_stand_t *stand, const sd_wash_t *wash, double omega, double along, double *out)
 {
   const double change = (wash->held - wash->now) / fmax(fmax(fabs(wash->held), fabs(wash->now)), laws[SD_G_WASH_LEAST]);
@@ -130,14 +125,13 @@ static void sd_passes(const double *laws, const double *of, const sd_stand_t *st
   out[SD_H_SLAP] = ((0.5 * of[SD_W_CHORD]) / miss) * torn;
 }
 
-/** How much of a rotor's wash the ground `up` m under it gives it back, of what it does as that stands on it: a half a `radius` up. */
+/** How much of a rotor's wash the ground `up` m under it gives it back: a half a `radius` up. */
 static double sd_grounds(double up, double radius)
 {
   return wbc_exp(-(SD_LN_2 * fmax(up, 0.0)) / radius);
 }
 
-/** What of a tone of `hz` the cloth about a hub of law `of` lets out, a share: a thin sheet between air and air gives way by its weight, and the
-    air goes through it by its threads - two ways beside each other. */
+/** What of a tone of `hz` the cloth about a hub of law `of` lets out, a share. */
 static double sd_let_out(const double *of, double hz)
 {
   const double heavy = of[SD_W_HEAVY] * hz;
@@ -146,9 +140,7 @@ static double sd_let_out(const double *of, double hz)
   return 1.0 / wbc_hypot(1.0 + ((dense * (heavy * heavy)) / both), (heavy * (dense * dense)) / both);
 }
 
-/** The motor's tones and the gear's of `order` a turn, `on` of that, into `tones`: a force wave by its rate and its winding's flux beside its magnets',
-    its cogging, the last, by its pull where that is told; each let go near half the samples a second, and all as the motor comes to a stand; a gear by what it
-    carries; each as the cloth over them lets it out. */
+/** The motor's tones and the gear's of `order` a turn, `on` of that, into `tones`. */
 static void sd_sounded(const double *laws, const double *of, const double *hub, double order, double on, double *tones)
 {
   const double w = fabs(hub[SD_D_OMEGA] * of[SD_W_TURNS]);
@@ -174,7 +166,7 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
   tones[SD_MOTOR + 1U] = ((gear * laws[SD_G_SECOND]) * on) * sd_let_out(of, 2.0 * mesh);
 }
 
-/** How high over the ground a hub's middle is in the state `raw`, m: upside down it is the disc that is the nearest. */
+/** How high over the ground a hub's middle is in the state `raw`, m. */
 static double sd_up(const double *raw, const double *at)
 {
   const double *up = &raw[SD_TURN + 3U];
@@ -188,7 +180,7 @@ static double sd_upright(const double *raw, const double *axis)
   return ((up[0] * axis[0]) + (up[1] * axis[1])) + (up[2] * axis[2]);
 }
 
-/** How deep in the ground the lowest tips of the head `laid` go in the state `raw`, m: over it, or no head with grips, none. */
+/** How deep in the ground the lowest tips of the head `laid` go in the state `raw`, m. */
 static double sd_dips(const double *laid, const double *raw)
 {
   const double *up = &raw[SD_TURN + 3U];
@@ -199,9 +191,7 @@ static double sd_dips(const double *laid, const double *raw)
   return (laid[SD_L_CLICKS] > 0.0) ? fmax(0.0, low - high) : 0.0;
 }
 
-/** What a rotor's `wash` throws into its blades, `up` m over the ground, its axis so far `upright`: how many grains a second, into `about`, and how
-    hard a large one knocks there. The air that goes along the ground takes up what it is fast enough for, by its cube (Bagnold's); a disc that
-    stands low has them through it. */
+/** What a rotor's `wash` throws into its blades, `up` m over the ground, its axis so far `upright`. */
 static void sd_throws(const double *laws, const double *of, const sd_stand_t *stand, double wash, double up, double upright, double *about)
 {
   const double radii = up / of[SD_W_RADIUS];
@@ -213,8 +203,7 @@ static void sd_throws(const double *laws, const double *of, const sd_stand_t *st
   about[SD_B_GRIT] += (laws[SD_G_GRIT] * stand->meets) * grains;
 }
 
-/** What is about a craft in its state `row`: the field it is over, the trees' sough by the wind in their crowns, the wind there is at an ear, how
-    many of the grains there are where it flies: grass has few. */
+/** What is about a craft in its state `row`. */
 static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
 {
   const double     *laws = s->laws;
@@ -246,8 +235,7 @@ static void sd_surrounds(const sd_score_t *s, const double *raw, double *row)
   }
 }
 
-/** How far the flow has left a wing whose chord lies along the axis `chord` of the craft, by its way `through` the air and its propeller's `wash`
-    along it, a share: by the lift it would have there; tail first, whole. */
+/** How far the flow has left a wing whose chord lies along the axis `chord` of the craft. */
 static double sd_parted(const double *laws, const double *through, uint32_t chord, double wash)
 {
   const double on = through[chord] + wash;
@@ -257,16 +245,14 @@ static double sd_parted(const double *laws, const double *through, uint32_t chor
   return (part * part) * (3.0 - (2.0 * part));
 }
 
-/** What of a hollow's hum a wind of `goes` over its mouth has it sing, a share: whole where that sheds as often as it hums, at `at` m/s, the less the further from
-    that; of any other noise, `at` none, all. */
+/** What of a hollow's hum a wind of `goes` over its mouth has it sing, a share. */
 static double sd_sung(double goes, double at)
 {
   const double off = SD_SINGS * ((fmax(goes, SD_CALM) / fmax(at, SD_CALM)) - (at / fmax(goes, SD_CALM)));
   return (at > 0.0) ? (1.0 / wbc_hypot(1.0, off)) : 1.0;
 }
 
-/** A craft's state as its engine hears it, `row`, off what its flight tells of it, `raw`: how it moves as it is, each hub's sound by its
-    laws, the airframe's noises by how fast the air goes past, or what rubs; how its limbs stand as it is. */
+/** A craft's state as its engine hears it, `row`, off what its flight tells of it, `raw`. */
 void sd_voiced(sd_score_t *s, const double *raw, double *row)
 {
   const double *laws = s->laws;

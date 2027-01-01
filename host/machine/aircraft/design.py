@@ -113,11 +113,9 @@ HELI_MJCF = {
 IDLE_HOVER_DIV_SQ = 6.0
 GOV_3G_QUANTUM = 5.0
 OSC_ORNI_PITCH_SHARE = 0.125
-#: What of its whole cyclic the 700 class helicopter turns itself over on (`solver.tumbles`), the rest its law's; and the fastest its tic-toc is flown, Hz:
-#: at 3 a 550 took 51 A. The tic-tocs its card flies in a row, whole beats, that each is left where it was begun.
+#: What of its whole cyclic the 700 class helicopter turns itself over on (`solver.tumbles`), the rest its law's; and the fastest its tic-toc is flown, Hz.
 HELI_OVER_SHARE, OSC_HELI_MOST_HZ, HELI_TOCS = 0.8, 2.5, 4
-#: What of its blades' elements' power the 550 class helicopter's polar is taken with (`solver.aero.rotor_bemt`), as its card was tuned on it: on
-#: the whole of that its drive holds 5.9 g for the 7.9 it flies on.
+#: What of its blades' power the 550's polar is taken with (`solver.aero.rotor_bemt`), a share.
 HELI_POWER_SHARE = 0.5
 OSC_AERO_STALL_SHARE = 0.6
 AEROKIN_FORCE_A_SHARE = 2.0 / 3.0

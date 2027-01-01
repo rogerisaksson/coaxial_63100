@@ -5,8 +5,6 @@
     python -X utf8 tools/sim/heliquad_lap.py --write          # the kept course mended for this plant, and kept (`heliquad.lap_rows`): ten minutes
     python -X utf8 tools/sim/heliquad_lap.py --write --anew   # ... laid from guesses of its own besides: twenty
     python -X utf8 tools/sim/heliquad_lap.py --fly gusty 12   # flown by its law in that air from so many seeds
-
-What it is sought by is `heliquad_race`'s: least time on what each rotor gives. Here it is kept, looked over as it is flown (`heliquad.laps`) and flown by its law.
 """
 import argparse
 import math
@@ -39,7 +37,7 @@ SPARES_M, LOOKED, RIM, OFF_S = 0.08, 5, 24, 0.6
 
 
 def solved(anew=False):
-    """{'off', 'lap', 'out': what is kept of each} of the course on this plant: the kept one mended, or laid `anew`."""
+    """{'off', 'lap', 'out': what is kept of each} of the course on this plant."""
     return heliquad_race.raced(lap_rows.LINES, ROUNDS, heliquad_race.SEEDS if anew else 0)
 
 
@@ -52,7 +50,7 @@ def written(lines):
 
 
 def gated(plan):
-    """[(a gate, the seconds it is gone through at, how far off its middle the craft's tips come, of half its opening)] of the flight `plan` (`laps.whole`), in the order it is flown."""
+    """[(a gate, the seconds it is gone through at, how far off its middle, a share)] of `plan`."""
     laid, out = plan['table'], []
     for k, seconds in enumerate(plan['crossed'], 1):
         x, y, z, heading, size = grounds.GATES[k % len(grounds.GATES)]
@@ -67,8 +65,7 @@ def gated(plan):
 
 
 def spared(laid):
-    """[(a gate, how near its bars the rims of the craft's four discs come at the least, m, at how many seconds)] all along the line `laid`, whichever gate it goes through there: from its
-    lift-off on, the pad standing in the first."""
+    """[(a gate, how near its bars the four discs' rims come, m, at how many seconds)] along `laid`."""
     ticks = np.arange(int(round(OFF_S / line.TICK_S)), len(laid['lift']), LOOKED)
     at, turn, angles = laid['at'][ticks], laid['turn'][ticks], np.linspace(0.0, math.tau, RIM, endpoint=False)
     rims = []
@@ -101,7 +98,7 @@ def faults(plan=None):
 
 
 def flown(air=None, seed=1):
-    """(how far off its line it is at the most, m, what it struck) of the course flown by its law among its gates in `air` (`heliquad_lines.flown`)."""
+    """(how far off its line it is at the most, m, what it struck) of the course flown by its law in `air`."""
     off, hit = heliquad_lines.flown(laps.whole(raced.LAPS)['table'], air, seed, grounds.solids(), laps.clocked)
     return off[0][1], hit
 

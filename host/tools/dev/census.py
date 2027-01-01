@@ -131,7 +131,7 @@ def console():
 
 
 def _ended_on(pid):
-    """What process `pid` of Windows ended on, STILL_ACTIVE while it runs; None for one that is not there, or not to be asked."""
+    """What process `pid` of Windows ended on, STILL_ACTIVE while it runs."""
     k = ctypes.windll.kernel32
     k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
     k.OpenProcess.restype = ctypes.c_void_p
@@ -149,7 +149,7 @@ def _ended_on(pid):
 
 
 def _alive_on_windows(pid):
-    """`alive` by what the process ended on: its number stands in the system's list till a core has torn it down, a quarter of a second on a busy one."""
+    """`alive` by what the process ended on."""
     code = _ended_on(pid)
     if not CLOCKED:
         return code == STILL_ACTIVE

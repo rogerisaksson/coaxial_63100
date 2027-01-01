@@ -276,7 +276,7 @@ def looked(width, height, yaw, pitch, zoom, pan):
 
 
 def seen_from(yaw, pitch, zoom, travel, pan):
-    """(the eye's place in the world, m, its right hand's way) as `render` has it: as much nearer as its picture is `zoom`ed."""
+    """(the eye's place in the world, m, its right hand's way) as `render` has it."""
     m, (x, y, z), (aside, up), off = view(yaw, pitch), CENTRE, pan, DISTANCE / zoom
     return (x + travel[0] + aside * m[0] + up * m[3] + off * m[6], y + aside * m[1] + up * m[4] + off * m[7],
             z + travel[1] + aside * m[2] + up * m[5] + off * m[8]), m[:3]

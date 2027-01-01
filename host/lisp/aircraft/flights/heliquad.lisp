@@ -28,8 +28,7 @@
   (base hover) (height 1.5m) (pace 14.0m_s) (lean 30.0m_s2))
 
 ; The heliquad's flight before the spectator: straight off its pad, and one line from there to a stand over it, its figures solved whole (`tools/sim/heliquad_figures.py`,
-; `aircraft/heliquad/line.py`): nothing is waited for between two. The rotors, driven once they turn at their idle, are given their time to come to their one speed first:
-; let go at a fifth of it the craft was a second behind its line from the pad on.
+; `aircraft/heliquad/line.py`). The rotors are given their time to come to their one speed first.
 (defroutine heliquad_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 3.0s) (ramp 3.0s) (gate turning))

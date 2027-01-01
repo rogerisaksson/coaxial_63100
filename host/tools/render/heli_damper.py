@@ -2,9 +2,6 @@
 
     PARTS                    # {a part's name: (what makes its solid, its ink, its material or what it weighs, kg)}
     damper_hz()              # how fast a weight swings on its arm
-
-Hung under the boom's end, where the frame's own swing is widest, two weights on soft arms either way along the tube: they swing as the frame does with
-its tail, against it, and the print's own loss takes it up.
 """
 import math
 
@@ -13,15 +10,11 @@ from tools.render import heli_frame, cad_shapes as hs
 
 #: The saddle's room on the tube, mm.
 TOUCH = 0.1
-#: The boom's damper, one print of hard urethane that stands on its arms' undersides, each wall whole lines of a 0.6 mm nozzle's: its middle's z, how far under
-#: the boom's axis that bed lies; an arm's side and how far out of the saddle a weight's middle is: there it swings as the frame does with the tail
-#: (`damper_hz`). A weight is an M8 nut pressed down in a pocket: its breadth across its flats, its thickness, its bore's radius, its kg; the pocket's wall
-#: and floor; mm.
+#: The boom's damper, one print of hard urethane, each wall whole lines of a 0.6 mm nozzle's: its middle's z, its bed under the boom's axis, an arm's side, a weight's middle, mm.
 DAMPER, ARM_SIDE, WEIGHT_OUT, NUT, NUT_KG, POCKET = (-822.6, 34.0), 4.8, 49.0, (13.0, 6.5, 4.0), 0.0052, (2.4, 1.2)
 #: What of an arm's own weight swings with its end: known(form: a cantilever's first swing, 33 of 140).
 ARM_SWINGS = 33.0 / 140.0
-#: ... its saddle on the boom: how far round the tube either way it reaches, deg, half its length, how thick it is under the tube; half its neck's breadth, that
-#: widens to the saddle as fast as it goes up; the slots its two cable ties pass through: how far either way of its middle, their breadth and height.
+#: ... its saddle on the boom: how far round the tube it reaches, deg, half its length, its thickness under the tube; half its neck's breadth; its cable ties' slots, mm.
 SADDLE_DEG, SADDLE_HALF, SADDLE_UNDER, NECK_HALF, TIES = 35.0, 9.0, 3.0, 6.0, (5.5, 4.4, 2.2)
 
 
@@ -33,7 +26,7 @@ def _weights():
 
 
 def damper_hz():
-    """How fast a weight swings on its arm, Hz: a cantilever of the filament as it is told along its layers."""
+    """How fast a weight swings on its arm, Hz."""
     from machine.body import mechatronics
     row = mechatronics.materials()['filament']['tpu_68d']
     young, kg_mm3 = float(row[2]), 1e-9 * float(row[-1])                           # MPa; kg a mm3
@@ -60,8 +53,7 @@ def _nuts():
 
 
 def _damper():
-    """A power line's damper under the boom's end, one print: a saddle tied to the tube, an arm either way along that, a pocket for a nut at
-    either end."""
+    """A power line's damper under the boom's end, one print."""
     (at, _down), (weights, bed), (wall, floor), (tie, broad, high) = DAMPER, _weights(), POCKET, TIES
     axis, tube, ends = heli_frame.boom_axis(at)[1], hs.mm(form.BOOM.r) + TOUCH, (at - SADDLE_HALF, at + SADDLE_HALF)
     wide, under = tube * math.sin(math.radians(SADDLE_DEG)), axis - tube - SADDLE_UNDER
