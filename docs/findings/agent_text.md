@@ -9,7 +9,7 @@ again.
 
 | | before | now |
 |---|---|---|
-| CLAUDE.md | 410 lines, 24 kB, about 6 000 tokens | 68 lines, 4 kB, about 1 000 |
+| CLAUDE.md | 410 lines, 24 kB, about 6 000 tokens | 68 lines, 4 kB, about 1 000, for a week; then the long text again |
 | AGENTS.md | names CLAUDE.md | the same |
 | skills, editor rules | none | none |
 | docs/architecture | 13 pages held 195 rows that said a module's own docstring again, 36 kB | the rows are gone, `docs/structure.py FOLDER` reads the docstrings |
@@ -17,7 +17,7 @@ again.
 | docs/DONE, seven lists of closed work | 27 601 tokens, read once in 4 230 calls | gone: git tells what was closed, and how |
 | docs/findings | found by grep alone | `docs/structure.py --find WORDS` tells the three passages that answer best |
 
-`host/tools/dev/agent_text.py` holds the text: 1 500 tokens at most, every file,
+`host/tools/dev/agent_text.py` holds the text: 7 000 tokens at most, every file,
 tool and option it names there in the tree, and no architecture row that says
 again, in four words of five and with no number of its own, what its module says
 in its docstrings and comments. Set beside another module than its own, one row
@@ -76,6 +76,10 @@ the answers judged by the checks themselves. How many broke the rule:
 | a line past 80 columns | 4 of 4 | 4 | 4 | 2 | 4 |
 | no state header | 3 of 3 | 0 | 3 | 1 | 3 |
 | tokens read | 60 | 6 851 | 1 191 | 90 | 416 |
+
+**By its user.** A week on the short text was judged worse than any count here
+shows: changes made before their cause was proven, hacks, and comments that tell
+a history. The long text stands again, with a rule against such comments.
 
 ## What the pages are worth
 
@@ -146,7 +150,7 @@ that the tree held.
   the tokens, and as few breaches.
 - **What no check can hold earns its words**: in what order to work, when to
   stop and ask, whose work not to touch, how to tell a cause from a chance.
-  That is what CLAUDE.md is now.
+  CLAUDE.md was that alone for a week.
 - **What was measured earns its page.** No code says it, no model knows it, and
   it is what is read: ten times the rest. A passage found costs a quarter of the
   page.

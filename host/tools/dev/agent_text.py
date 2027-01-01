@@ -19,9 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.dev import readme, token_budget
 
-#: The texts told an agent with every request, and the tokens they may take: a text six times as long did no better
-#: (docs/findings/agent_text.md).
-TOLD, BUDGET = ('CLAUDE.md', 'AGENTS.md'), 1500
+#: The texts told an agent with every request, and the tokens they may take.
+TOLD, BUDGET = ('CLAUDE.md', 'AGENTS.md'), token_budget.BUDGET
 #: The architecture's pages; a table's row there, its first cell a module's path or name.
 PAGES, ROW = 'docs/architecture/', re.compile(r'\|\s*`?([\w/.]+)`?\s*\|(.*)\|\s*$')
 #: The share of a row's words its module's docstrings and comments say too, from which the row says nothing of its own - set
@@ -34,9 +33,10 @@ DOCUMENTED, SOURCES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunct
 def _flags(tree, text):
     """[(tool, flag)] `text` tells of that neither the tool nor a module beside it names."""
     found = []
-    for path, rest in re.findall(r'`(?:python -X utf8 )?([\w/]+\.py)((?: +[^`]+)?)`', text):
-        if path not in tree.paths:
-            found.append((path, 'no such file'))
+    for named, rest in re.findall(r'`(?:python -X utf8 )?([\w/]+\.py)((?: +[^`]+)?)`', text):
+        path = _module(tree.paths, named)
+        if path is None:
+            found.append((named, 'no such file'))
             continue
         beside = ''.join(tree.read(p) for p in tree.under(path.rsplit('/', 1)[0] + '/', '.py') if '/tests/' not in p)
         found += [(path, flag) for flag in re.findall(r'--[\w-]+', rest) if "'%s'" % flag not in beside]
