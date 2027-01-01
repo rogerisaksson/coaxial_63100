@@ -118,6 +118,11 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md); the
   bench: `tools/sim/soundbench.py`; the crafts on a stand, one digest on every
   machine: `tools/sim/soundstand.py`.
+- The room's own sound, a ship's cabin at night: a far radio, slow chords, a hull's
+  rumble, rain (`coaxial/audio/radio.py` plans it, `spoken.py` and `tongues.py` what
+  is said; `tools/cores/sound_radio.c` the set, `sound_hall.c` the room), in a process
+  the loader begins and ends (`aired.py`). N on the front page turns it, kept for the
+  next run; a page whose machine is heard has the room silent.
 - `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
   (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
 - The repository's `render/`: `models/` (the board's STL and the cube's) and

@@ -79,7 +79,7 @@ class Depth:
 
 
 @contextlib.contextmanager
-def _quiet():
+def quiet():
     """This process's prints, and its libraries', kept off the page's terminal."""
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
@@ -89,7 +89,7 @@ def _quiet():
         yield
 
 
-def _ended_with_its_page(words):
+def ended_with_its_page(words):
     """The end told where the page this process plays for is gone; never taken back."""
     parent = multiprocessing.parent_process()
     if parent is not None and not parent.is_alive():
@@ -113,7 +113,7 @@ def _played(card, score, words, states, frames):
     while not words[END]:
         turn += 1
         if turn % LOOK_TURNS == 0:
-            _ended_with_its_page(words)
+            ended_with_its_page(words)
         waiting = card.kept(TURN_S)
         for k in range(depth.wants(waiting)):
             newest = [int(words[N_STATES]), int(words[N_FRAMES])]
@@ -138,13 +138,13 @@ def _outlasted(card, score, words, states, frames):
     if words[END]:
         return None
     time.sleep(AGAIN_S)
-    _ended_with_its_page(words)
+    ended_with_its_page(words)
     return speaker.opened()
 
 
 def serve(teller, kind, words, states, frames):
     """The process: the card, then the `kind`'s voice and its engine, played."""
-    with _quiet():
+    with quiet():
         card = speaker.opened()
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')      # a voice asks no pool of threads, nor their memory
         placed.placed()

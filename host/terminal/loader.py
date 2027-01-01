@@ -1,4 +1,5 @@
 """The loader: reads pages/, lists them on the front page, preloads, and runs the pick in-process."""
+from coaxial.audio import aired
 from coaxial.devices import owning
 from coaxial.errors import RigError
 from machine.rig import links
@@ -247,7 +248,7 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
         argv += ['--frames', str(args.frames)]
     return menu.main(argv, preload=state, warmup_tasks=warmup_tasks, on_warmed=on_warmed,
                      retier=lambda port: retiered(args, port),
-                     refusta=lambda host: setattr(args, 'fusta', host))
+                     refusta=lambda host: setattr(args, 'fusta', host), air=args.air)
 
 
 def retiered(args, port):
@@ -450,7 +451,9 @@ def _visited(args, page, name, tubed):
     ahead.let_go_except(page_ahead(page, name))
     worlds.let_go_except(name)
     _trim_spares(args, page, name)
+    args.air.hushed(getattr(page, 'COMPILED', None) is not None)                             # where a machine is heard the room is not
     code = run_page(page, name, args)
+    args.air.hushed(False)
     if code == TO_MENU:
         spared(args)
     if tubed and code == TO_MENU:
@@ -511,6 +514,7 @@ def _run(args, state, interactive, tubed):
 def _left(args, tubed):
     """The tube off, what the pages' closings said failing on the tube's screen said again on the shell's
     (`reds.FAILED`), everything started beside the pages stopped."""
+    args.air.close()
     if tubed:
         from terminal.ui import reds, stage, tube
         tube.off(stage.last_rows(stage.stage()))
@@ -548,6 +552,7 @@ def main(argv=None):
     _settled(args, interactive)
     state = fresh()
     tubed = sys.stdout.isatty() and not args.frames
+    args.air = aired.begun(interactive and tubed)
     if interactive and not tubed:
         from tools.target import current
         current.ensure()

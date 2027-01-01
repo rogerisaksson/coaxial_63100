@@ -108,10 +108,10 @@ def _board_column(view, wide, above, below, rate, now):
     return column
 
 
-def _foot(who, dlg, width):
+def _foot(who, dlg, width, air=None):
     """The page's keys, the help over them while `?` has it up, `width` cells: what to draw, and its rows."""
     now = time.monotonic()
-    keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg}), now)
+    keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg, 'air': air}), now)
     panel, rows = help_panel(*help, width=width) if help else (None, 0)
     bar = footer(keys, now=now)
     return (Group(panel, bar) if panel is not None else bar), bar.row_count + rows
@@ -120,7 +120,7 @@ def _foot(who, dlg, width):
 def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *, fusta=None, dlg=None):
     """The front page drawn: the masthead, the list over the picked page's topology, the board's column, the keys."""
     full_w, full_h = (size.width, size.height) if size else (100, 24)
-    foot, foot_rows = _foot(who, dlg, size.width if size else HELP_COLS)
+    foot, foot_rows = _foot(who, dlg, size.width if size else HELP_COLS, view.get('air'))
     tall = body_rows(full_h, foot_rows)
     # The stand never outgrows the menu: at most BOX columns, at most half the
     # terminal - on a small tty the board shrinks, the list does not.
@@ -229,6 +229,9 @@ ROWS = (
     ('PAGES', 'L', 'the boards the pages run on: SIM, EMU, NAT, kept for the next run',
      (('L', lambda nav: None if nav.get('who') or nav.get('fusta') else 'LINK'),),
      dict.fromkeys('lL', lambda nav, _key, _now: nav['retier']())),
+    ('PAGES', 'N', 'the far radio heard, or silent, kept for the next run',
+     (('N', lambda nav: 'RADIO' if nav.get('air') and not nav.get('who') and not nav.get('fusta') else None),),
+     dict.fromkeys('nN', lambda nav, _key, _now: nav.get('air') and nav['air'].muted())),
     ('PAGES', 'I', 'FuSta controller Ethernet IP (localhost or saved list)',
      (('I', lambda nav: None if nav.get('who') or nav.get('fusta') else 'FUSTA IP'),),
      dict.fromkeys('iI', lambda nav, _key, _now: _open_fusta(nav))),
@@ -358,7 +361,7 @@ def _curtained(live, keys, page, port, tasks):
     return warmup.run_in_curtain(live, keys, page, port, tasks)
 
 
-def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None):
+def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None, air=None):
     """The front page chooser until a selection or Q quit."""
     args = _parse_args(argv)
 
@@ -367,14 +370,14 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
     began = time.monotonic()
     who = OPEN.get(args.open)
     nav = {'picked': who[0] if who is not None else 0, 'who': who, 'fusta': None}
-    view = stand.fresh(began)
+    view = {**stand.fresh(began), 'air': air}
 
     if not console and not args.frames:
         # No terminal to page on: read the choice as a line.
         return _typed_choice(sys.stdin.readline().strip().lower())
 
     warmup_tasks, watch = _beside(args, preload, warmup_tasks, retier, refusta)
-    nav.update(retier=watch.retier, set_fusta=watch.refusta)
+    nav.update(retier=watch.retier, set_fusta=watch.refusta, air=air)
     if not warmup_tasks:
         watch.start()
     if args.frames:

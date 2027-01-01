@@ -251,6 +251,18 @@ one after that seen in 45.
   Windows' multimedia scheduler had it 20 ms late at the most and the card never
   ran dry.
 
+## The cabin behind the terminal
+
+- The voices are made, none recorded: a throat's pulses through four resonances, and
+  nought to nine in ten tongues as a reader of numbers says them. Sent as it is, a
+  voice falls 6 dB an octave and its first resonance alone stood over the static, a
+  murmur. Lifted from 500 Hz on and pressed, as a station does before it sends, its
+  second and third stand 20 dB over it.
+- Reckoned in Python by transforms it took 3 % of a core and 165 ms at a time as a
+  station was made; in C, 5 ms at a time, half a per cent and 4 ms, the planning.
+- To an ear the radio is -54 dB of the card, the chords -56, thunder -59 as it
+  rolls, rain -64, the hull's rumble -73: the whole -52, over 30 under a craft.
+
 ## What it costs, and what is not known
 
 - A block of 10 ms takes 0.08 to 0.19 ms of one core, a craft, its states told
