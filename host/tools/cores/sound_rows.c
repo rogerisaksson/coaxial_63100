@@ -19,7 +19,7 @@
 #define SD_QUICKEST  0.9
 #define SD_CREEPS    1.0
 /* A vector holds a beat even under this share of the rate it leads it to: its rotor swings at 20 Hz in it, the wings at 5. */
-#define SD_HELD 0.75
+#define SD_LED_EVEN 0.75
 /* The taps that lay a sample between two, by how far off it they stand. */
 #define SD_TAP_1 0.5859375f
 #define SD_TAP_2 (-0.09765625f)
@@ -50,7 +50,7 @@ void sd_smooth(const float *restrict into, const double *ends, float *restrict o
 static float sd_slowed(const double *laid, double rate)
 {
   const double led = laid[SD_L_LED];
-  const double past = (led > 0.0) ? (((fabs(rate) / led) - SD_HELD) / (1.0 - SD_HELD)) : 1.0;
+  const double past = (led > 0.0) ? (((fabs(rate) / led) - SD_LED_EVEN) / (1.0 - SD_LED_EVEN)) : 1.0;
   const double x = fmax(0.0, fmin(1.0, past));
   return (float)(laid[SD_L_SLOWS] * ((x * x) * (3.0 - (2.0 * x))));
 }
