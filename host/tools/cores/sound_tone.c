@@ -45,11 +45,13 @@ static void sd_even(sd_engine_t *e, const double *laid)
 /** ... and where wings do: its motor's by how fast it goes in the beat then. */
 static void sd_swung(sd_engine_t *e, const double *laid)
 {
-  const float           slows = (float)laid[SD_L_SLOWS];
+  const float           slows = e->slows[0];
+  const float           slows_on = e->slows[1] - slows;
   const float           heaves = 2.0f * (float)laid[SD_L_HEAVES];
   const float           slack = SD_BACKLASH * heaves;
   const float           runout = (float)laid[SD_L_RUNOUT];
   const float *restrict turn = e->turn;
+  const float *restrict into = e->into;
   float *restrict       motor = e->swung[0];
   float *restrict       gear = e->swung[1];
   for (size_t i = 0U; i < SD_STRETCH; i++)
@@ -57,7 +59,7 @@ static void sd_swung(sd_engine_t *e, const double *laid)
     const float u = turn[i] - floorf(turn[i] + 0.5f);
     const float c = sd_cos_turn(u);
     const float load = 1.0f - (heaves * (sd_sin_turn(u) * c));
-    motor[i] = 1.0f - (slows * ((2.0f * (c * c)) - 1.0f));
+    motor[i] = 1.0f - ((slows + (slows_on * into[i])) * ((2.0f * (c * c)) - 1.0f));
     gear[i] = sqrtf(sqrtf((load * load) + (slack * slack))) * (1.0f + (runout * c));
   }
 }

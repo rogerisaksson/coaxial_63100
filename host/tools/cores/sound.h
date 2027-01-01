@@ -286,6 +286,7 @@ typedef struct
   int32_t     back[SD_STRETCH]; /* where in the ring a noise heard at each sample left, and how far between two there */
   float       part[SD_STRETCH];
   float       swung[2][SD_STRETCH]; /* what of a hub's motor's tones and of its gear's is heard at each sample, a share */
+  float       slows[2]; /* how much slower a beat goes in its middle at a stretch's two ends, a share */
   float       env[SD_STRETCH];
   float       rows[SD_ROWS][SD_HALF];
   float       blade_c[SD_HALF];

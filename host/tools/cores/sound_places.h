@@ -136,7 +136,8 @@
 #define SD_L_HANGS  60U
 #define SD_L_STRAND 61U
 #define SD_L_RINGS  73U
-#define SD_LAID     77U
+#define SD_L_LED    77U /* the rate its drive's vector leads a beat up to, rad/s; none: 0 */
+#define SD_LAID     78U
 /* A strand at a hub, a lead or a belt's slack run: its swing as it stands, Hz; what of its pull a newton metre takes, a share; how fast it is thrown about, m/s2 a newton. */
 #define SD_N_HZ     0U
 #define SD_N_SLACKS 1U

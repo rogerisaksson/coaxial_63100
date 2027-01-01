@@ -2,6 +2,7 @@
 import math
 import sys
 
+from drive_start_kit import test_every_craft_starts_evenly
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -103,7 +104,7 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
     from machine.aircraft import pull, quad
     from machine.rig.modes import SIMULATED
     from terminal.views.quad import drives, flight as view
-    apart = {}
+    apart, ticks = {}, round(view.TICK_S * drives.LOOP_HZ)
     for rows in (True, False):
         rig = Coaxial63100(execution_mode=SIMULATED).open()
         try:
@@ -114,8 +115,8 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
                                       load=-quad.K_DRAG * rotor['w'] * abs(rotor['w']))
                 ask = 450.0 - 300.0 * max(0.0, k * view.TICK_S - 1.2)
                 view.asked(rotor, ask) if rows else loop.write(ask)
-                for _ in range(view.ROWS):
-                    drives.turned(rotor, 1.0 / view.LOOP_HZ)
+                for _ in range(ticks):
+                    drives.turned(rotor, 1.0 / drives.LOOP_HZ)
                     asks.append(loop.state()['out'])
             apart[rows] = max(abs(b - a) for a, b in zip(asks[-100:], asks[-99:]))
         finally:
@@ -124,7 +125,7 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
             rig.close()
     report.check('an ask as rows a tick of its loop long: the current asked a tick to the next '
                  'a tenth of what an ask written whole leaves it',
-                 view.ROWS > 1 and apart[True] < 0.1 * apart[False],
+                 ticks > 1 and apart[True] < 0.1 * apart[False],
                  '%.2f A apart at the most, %.2f written whole' % (apart[True], apart[False]))
 
 
@@ -409,7 +410,7 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
 
 
 ROSTER = (test_the_boards_air_is_the_rotors, test_a_rotor_turns_by_its_pass,
-          test_an_ask_is_rows_a_tick_of_its_loop,
+          test_an_ask_is_rows_a_tick_of_its_loop, test_every_craft_starts_evenly,
           test_a_board_holds_its_clamp, test_its_figures_cut_no_rotor_alone,
           test_a_late_pass_is_its_steps, test_struck_it_is_begun_again,
           test_its_rows_are_inside_the_shell, test_wep_past_the_soa,

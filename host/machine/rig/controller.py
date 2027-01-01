@@ -63,6 +63,8 @@ class Feedback:
 
     SLOTS = {'prefilter': Filter, 'measure': Filter, 'estimator': Estimator,
              'regulator': Regulator}
+    #: The slots as a pass steps them: a ramp begins where the estimate stands.
+    PASS = ('measure', 'estimator', 'prefilter', 'regulator')
     IO = ('setpoint', 'measured', 'command', 'sink', 'ref', 'value', 'estimate')
 
     def __init__(self, regulator=None, setpoint=None, measured=None, command=None, sink=None,
@@ -122,9 +124,6 @@ class Loop(Controller):
         command, ref, value, est = (getattr(f, k) or '%s/%s' % (name, k)
                                     for k in ('command', 'ref', 'value', 'estimate'))
         setpoint, measured = f.setpoint, f.measured
-        if f.prefilter is not None:
-            self.plug(name + '/prefilter', f.prefilter, x=setpoint, y=ref)
-            setpoint = ref
         if f.measure is not None:
             self.plug(name + '/measure', f.measure, x=measured, y=value)
             measured = value
@@ -132,6 +131,10 @@ class Loop(Controller):
             self.plug(name + '/estimator', f.estimator, measured=measured, command=command,
                       estimate=est)
             measured = est
+        if f.prefilter is not None:
+            stands = {'stands': measured} if 'stands' in f.prefilter.INPUTS else {}
+            self.plug(name + '/prefilter', f.prefilter, x=setpoint, y=ref, **stands)
+            setpoint = ref
         self.plug(name + '/regulator', f.regulator, setpoint=setpoint, measured=measured,
                   command=command)
         if f.sink:
@@ -151,7 +154,7 @@ class Loop(Controller):
     def _order(self):
         """Feedback loops' parts in loop order and slot order, then the free parts."""
         self._laid = None
-        owned = ['%s/%s' % (n, s) for n in self.feedbacks for s in Feedback.SLOTS]
+        owned = ['%s/%s' % (n, s) for n in self.feedbacks for s in Feedback.PASS]
         self.parts = dict([(p, self.parts[p]) for p in owned if p in self.parts]
                           + [(p, q) for p, q in self.parts.items() if p not in owned])
 

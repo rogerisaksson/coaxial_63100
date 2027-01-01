@@ -55,7 +55,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     hz = qflight.SPEED_HZ if speed_hz is None else speed_hz
     board.ctrl.load(Feedback(SpeedPI(hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(slews * pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
-    board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)
+    board.ctrl.wire('omega_hat', 'iq_ref', drives.LOOP_HZ)
     board.ctrl.off()
     board.ctrl.drop()
 

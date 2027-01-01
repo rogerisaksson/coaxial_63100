@@ -174,6 +174,23 @@ def test_the_c_holds_a_speed(report, c):
                  abs(w - 200.0) < 4.0, '%.1f rad/s' % w)
 
 
+def test_a_loop_closed_on_a_turning_rotor_takes_it_as_it_is(report, c):
+    """Closed on a rotor at speed and asked that speed, its ramp and its regulator begin there and not at a stand."""
+    f, w, iq, off = c.lib.ctl_feedback(), 150.0, [], 0.0
+    for i, (kind, values) in enumerate((('Slew', [400.0]), (None, []), (None, []),
+                                        ('SpeedPI', [3.0, 2.0, KT, J, B, 0.0, 1.0]))):
+        if kind:
+            c.lib.ctl_slot(f, i, c.kind(kind), (ctypes.c_float * len(values))(*values))
+    for _ in range(int(1.0 / DT)):
+        iq.append(c.lib.ctl_step(f, DT, 150.0, w, math.inf))
+        w += DT * (KT * iq[-1] - B * w) / J
+        off = max(off, abs(w - 150.0))
+    c.lib.ctl_free(f)
+    holds = B * 150.0 / KT
+    report.check('a loop closed on a rotor at speed leaves it there', off < 1.5 and -0.1 * holds < min(iq) and max(iq) < 2.0 * holds,
+                 '%.2f rad/s off at the most, %.4f to %.4f A, %.4f hold it' % (off, min(iq), max(iq), holds))
+
+
 def test_a_clamped_rotor_slows_as_asked(report, c):
     """The toy rotor under a propeller's drag, its sink carrying half the regulator's limit:
     asked past what that turns, then down at the slew. Told its sink's clamp, the command is
@@ -254,6 +271,7 @@ def test_rows_drive_a_joint(report, c):
 
 ROSTER = (test_every_part_has_its_twin, test_each_part_steps_as_the_host,
           test_a_feedback_composes_as_the_loop, test_the_c_holds_a_speed,
+          test_a_loop_closed_on_a_turning_rotor_takes_it_as_it_is,
           test_a_clamped_rotor_slows_as_asked, test_rows_play_in_order, test_rows_drive_a_joint)
 
 

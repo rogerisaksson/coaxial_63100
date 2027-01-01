@@ -167,6 +167,15 @@ rotor's pages and their demos. The board's findings: [FINDINGS](../FINDINGS.md).
   estimate locked. The observer's gains laid for that spool (l1 0.18, l2 444)
   ran the estimate to 1 026 rad/s in 5 ms and tripped. Started as a stepper, the
   vector turned to 86 rad/s on 15 A in 0.4 s: 0.003 rad off at the hand-over.
+- The board's own loop closed on that rotor as if it stood: its ramp began at
+  nothing and its regulator read a jump from there to the rotor's speed. Six
+  crafts' starts fell back 18 to 86 % as they were taken over, at up to 90 A
+  either way, and hunted after. A ramp not stepped yet begins at the estimate
+  (`ctrl.c`'s `begun`), a speed's change is none at its first tick; the vector
+  turns up and the loop goes on along one smooth curve, the start's d current let
+  go over 0.3 s. No start falls back by more than 1.4 %, under 7 A. What a rotor
+  swings past the vector's end, 1 % on the 700's, was braked at 6 A in 20 ms till
+  the loop began where it turned.
 - A bare rotor (b 1e-5) armed sensorless at rest: the estimate half a turn off
   at 7 rest angles of 9, as the estimate and the rotor happened to lie. Aligned
   first on a standing vector, a quarter turn off and then on, the rotor swung

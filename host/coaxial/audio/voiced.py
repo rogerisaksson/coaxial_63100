@@ -214,14 +214,14 @@ def wings(span_m, chord_m):
 
 def _ornithopter():
     """The ornithopter's."""
-    orni = importlib.import_module('machine.aircraft.ornithopter.airframe')
+    orni, idle = importlib.import_module('machine.aircraft.ornithopter.airframe'), importlib.import_module('machine.aircraft.quad').IDLE_RAD_S
     gear, teeth, span, chord = orni.GEAR_RATIO, wheel_teeth(orni.GEAR_RATIO), orni.WING_SPAN, orni.WING_CHORD
     motor, (blade, pair) = Motor(aircraft_compile.MOTOR, gear), wings(span, chord)
     # what turns has one energy between the wings and the motor: their mass on its shaft's, the mean's twice at a stroke's middle
     slows = 0.5 * orni.ROTOR_INERTIA / orni.ROTOR.j
     heaves = 2.0 * slows * (orni.ROTOR.j - orni.ROTOR_INERTIA) / (gear * orni.K_DRAG)
     hubs = tuple(sound.Hub(2, (0.0, orni.SHOULDER_Y, z), (ACROSS, UP, AHEAD), span, *blade, orders=(motor.order, teeth),
-                           beat=WING_BEAT, first=turn, colour=acoustics.FILM_COLOUR, slows=slows, heaves=heaves,
+                           beat=WING_BEAT, first=turn, colour=acoustics.FILM_COLOUR, slows=slows, heaves=heaves, led=idle / gear,
                            flips=acoustics.FLIPS, flip=acoustics.FLIP, runout=acoustics.RUNOUT,
                            film=(acoustics.FILM_LAGS, acoustics.FILM_TEARS, acoustics.FILM_SNAPS))
                  for z, turn in ((orni.FORE_Z, 0.0), (orni.AFT_Z, math.pi)))            # the pairs in antiphase

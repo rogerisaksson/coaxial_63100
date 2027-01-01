@@ -230,6 +230,8 @@ class Flight:
                 ARMED_FROM + ARMED_SHARE * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
+            for rotor in self.rotors:
+                qflight.drives.put(rotor)
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
             self.t, self.epoch, self.aim, self.turn_was, self.frame = 0.0, 0, gimbal.REST, None, self.sky.state()

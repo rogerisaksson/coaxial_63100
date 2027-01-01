@@ -56,7 +56,7 @@ class Drive:
         return {'drv_w_hi': math.inf}
 
     def state(self):
-        return {'theta_hat': 0.0, 'fault': None, 'iq': 0.0, 'id': self.amps}
+        return {'theta_hat': 0.0, 'omega_hat': self.w, 'fault': None, 'iq': 0.0, 'id': self.amps}
 
     def read(self):
         return {'omega': self.w, 'omega_hat': self.w}
@@ -133,7 +133,9 @@ def _flags(r):
 #: What stands with where a rotor's drive stands: its bridge, its loop, its current.
 ROTOR_STANDS = (
     ('at rest, and not still or not off', lambda s: s['run'] != drives.REST or (s['turns'] == STILL and s['mode'] == CUT)),
-    ('driven, its loop not on its estimate', lambda s: (s['run'] == drives.DRIVEN) == s['loop'] and (not s['loop'] or s['mode'] == ON)),
+    ('driven, its loop not on its estimate', lambda s: s['run'] != drives.DRIVEN or (s['loop'] and s['mode'] == ON)),
+    ('being started, and not by its vector or its loop alone', lambda s: not s['run'].startswith('started') or (s['mode'] == HELD) != s['loop']),
+    ('its loop on, and its rotor at rest or let go', lambda s: not s['loop'] or s['run'] not in (drives.REST, drives.FREE)),
     ('a current through a rotor at rest or let go', lambda s: s['run'] not in (drives.REST, drives.FREE) or not s['amps']),
     ('its vector held, and not being started', lambda s: s['mode'] != HELD or s['run'].startswith('started')),
 )
@@ -186,7 +188,7 @@ class Rotor(Machine):
 
     def moved(self, was, seconds):
         """Whether the rotor's speed changed by more than a start, its loop or its drag gives in `seconds`."""
-        turned = {drives.DRIVEN: 4.0 * IDLE}.get(self.r['run'], (IDLE / (drives.TURNED_UP * drives.START_S) + FALL_RAD_S2) * seconds)
+        turned = {drives.DRIVEN: 4.0 * IDLE}.get(self.r['run'], (drives.eased(0.5)[1] * IDLE / drives.START_S + FALL_RAD_S2) * seconds)
         self.jumped = abs(self.r['w'] - was) > turned + 1e-6
 
     def passed(self, waits):

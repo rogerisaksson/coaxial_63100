@@ -27,7 +27,7 @@ FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-
 #: sound_places.h's; the most tones and noises; a blade's strips; a state's before its hubs, a hub's, a limb's and a laid hub's doubles; an ear's.
 BLOCK, RATE = 480, 48000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
-MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 77, 9, 4, 2, 17
+MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 78, 9, 4, 2, 17
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's; the passes a second a limb's force is told at; what is told of what is about a craft.
@@ -161,7 +161,7 @@ class Hub(NamedTuple):
     and `torque` and `volumes`, m3; its motor's first tone's order of its own turn, and its gear's (`orders`); its
     wing's `beat`, rad (none: it turns); the way in its plane of what its blades `passed` once a turn (cos, sin); its
     turn as it begins, rad; its hiss's `colour` (sound_places.h, SD_COLOUR); how much slower than its mean a beat
-    `slows` through a stroke's middle, a share, and its gear's load as that `heaves` the wings' mass, over the mean; the
+    `slows` through a stroke's middle, a share, its drive's vector holding it up to `led`, rad/s, and its gear's load as that `heaves` the wings' mass, over the mean; the
     share of a beat's lift that `flips` as the wings turn over at the stroke's ends, and until what share of a stroke's
     speed that lasts; how much its gear's tones grow and fade a turn; what a blade passes half a turn on, `behind`: how
     far under it, m, and how much of the first's pull that has; how much more of the load one blade has than the next
@@ -194,6 +194,7 @@ class Hub(NamedTuple):
     forks: tuple = (0.0,) * 6
     film: tuple = (0.0,) * 3
     loose: sound_loose.Loose = sound_loose.Loose()
+    led: float = 0.0
 
 
 class Load(NamedTuple):
@@ -252,7 +253,7 @@ def laid(hub):
     for part in (hub.radii, hub.thrust, hub.torque, hub.volumes):
         out += list(part)
     out += list(hub.orders) + [0.0] * (ORDERS - len(hub.orders))
-    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout, *hub.behind, hub.uneven, *hub.forks, *hub.film, *sound_loose.laid(hub.loose)]
+    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout, *hub.behind, hub.uneven, *hub.forks, *hub.film, *sound_loose.laid(hub.loose), hub.led]
     if len(out) != LAID:
         raise ValueError('a hub of %d strips and %d orders: sound_places.h lays %d and %d' % (len(hub.radii), len(hub.orders), STRIPS, ORDERS))
     return out

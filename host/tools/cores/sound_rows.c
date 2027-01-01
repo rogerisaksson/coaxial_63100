@@ -18,6 +18,8 @@
 #define SD_DISPLACES 8.0
 #define SD_QUICKEST  0.9
 #define SD_CREEPS    1.0
+/* A vector holds a beat even under this share of the rate it leads it to: its rotor swings at 20 Hz in it, the wings at 5. */
+#define SD_HELD 0.75
 /* The taps that lay a sample between two, by how far off it they stand. */
 #define SD_TAP_1 0.5859375f
 #define SD_TAP_2 (-0.09765625f)
@@ -44,13 +46,23 @@ void sd_smooth(const float *restrict into, const double *ends, float *restrict o
   sd_curved(into, of, out, n);
 }
 
-/** A beat's turns `turn` as its wings' mass has them. */
-static void sd_heaved(float slows, float *restrict turn)
+/** How much slower the beat `laid` goes in its middle at `rate`, rad/s: a drive's vector holds it even till near SD_L_LED. */
+static float sd_slowed(const double *laid, double rate)
 {
-  const float by = -slows / (2.0f * SD_TURN_RAD);
+  const double led = laid[SD_L_LED];
+  const double past = (led > 0.0) ? (((fabs(rate) / led) - SD_HELD) / (1.0 - SD_HELD)) : 1.0;
+  const double x = fmax(0.0, fmin(1.0, past));
+  return (float)(laid[SD_L_SLOWS] * ((x * x) * (3.0 - (2.0 * x))));
+}
+
+/** A beat's turns `turn` as its wings' mass has them. */
+static void sd_heaved(const float *restrict into, const float slows[2], float *restrict turn)
+{
+  const float by = -slows[0] / (2.0f * SD_TURN_RAD);
+  const float on = (-slows[1] / (2.0f * SD_TURN_RAD)) - by;
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
-    turn[i] += by * sd_sin_turn(2.0f * turn[i]);
+    turn[i] += (by + (on * into[i])) * sd_sin_turn(2.0f * turn[i]);
   }
 }
 
@@ -118,7 +130,9 @@ double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double s
   sd_curved(e->into, goes, e->far, SD_STRETCH);
   if (e->laid[hub][SD_L_SLOWS] > 0.0)
   {
-    sd_heaved((float)e->laid[hub][SD_L_SLOWS], e->turn);
+    e->slows[0] = sd_slowed(e->laid[hub], from[SD_T_RATE]);
+    e->slows[1] = sd_slowed(e->laid[hub], to[SD_T_RATE]);
+    sd_heaved(e->into, e->slows, e->turn);
   }
   if (e->laid[hub][SD_L_BLADES] > 0.0)
   {

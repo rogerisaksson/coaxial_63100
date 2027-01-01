@@ -78,6 +78,23 @@ def test_a_wing_hisses_from_where_it_is(r):
     r.check('a wing that stands is heard through a comb, one that beats is not', stands > 2.5 and beats < 0.5 * stands, '%.1f and %.1f dB' % (stands, beats))
 
 
+def test_a_vector_holds_a_beat_even(r):
+    """A wing's motor hums evenly while its vector turns it up, and is swung by the wings' mass once its own loop has it."""
+    hub = voiced.voice('ornithopter').hubs[0]
+    def sways(share):
+        """How far the motor's tone goes off its mean at `share` of the rate its vector leads it to, a share."""
+        rate, half = share * hub.led, round(0.5 * sound.RATE)
+        mean = rate * hub.orders[0] / math.tau
+        x = bench.Rig([hub], bursts=0.0).recorded(lambda _t: bench.Told([sound.Load(rate, 0.0, 0.0, tones=(1.0,))]), 3.0)[half:]
+        f = np.fft.fftfreq(len(x), 1.0 / sound.RATE)
+        wave = np.fft.ifft(np.where((f > 0.5 * mean) & (f < 1.6 * mean), np.fft.fft(x), 0.0))
+        goes = np.diff(np.unwrap(np.angle(wave)))[half:-half]
+        return float((goes.max() - goes.min()) / (2.0 * goes.mean()))
+    held, free = sways(0.7), sways(1.0)
+    r.check("a beat's motor hums evenly in its vector's hold", held < 0.01, '%.1f %% off its mean' % (100.0 * held))
+    r.check("... and sways by its wings' mass once its loop has it", abs(free / hub.slows - 1.0) < 0.1, '%.1f %%, the mass has %.1f' % (100.0 * free, 100.0 * hub.slows))
+
+
 def test_the_wings_beat_is_heard(r):
     """The ornithopter as it flies."""
     voice, x = voiced.voice('ornithopter'), bench.beaten()

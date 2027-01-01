@@ -35,7 +35,7 @@ typedef struct
   float   y;          /**< a filter's output, a Kalman's speed */
   float   at;         /**< AngleHold: the command's angle, deg */
   float   was;        /**< SpeedPI: the last setpoint; SpeedKalman: its variance; Rate: the last x */
-  bool    primed;     /**< SpeedKalman, Rate: seen a measurement */
+  bool    primed;     /**< SpeedKalman, Rate: seen a measurement; Slew, SpeedPI: stepped */
 } ctrl_part_t;
 
 /** One feedback loop: setpoint -> prefilter -> regulator -> command; measured -> measure

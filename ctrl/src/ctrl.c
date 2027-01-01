@@ -63,6 +63,16 @@ static float slew(ctrl_part_t *part, float dt, float x)
   return part->y;
 }
 
+/** A ramp not stepped yet begins where what it asks of stands. */
+static void begun(ctrl_part_t *part, float stands)
+{
+  if ((part->kind == (uint8_t)CTRL_SLEW) && !part->primed)
+  {
+    part->y = stands;
+    part->primed = true;
+  }
+}
+
 static float wrap(ctrl_part_t *part, float dt, float x)
 {
   float m = fmodf(x - part->p[0] + 180.0f, 360.0f);
@@ -208,13 +218,14 @@ static float speed_pi(ctrl_part_t *part, float dt, float setpoint, float measure
 
   if (isnan(accel) != 0)
   {
-    acc = (dt > 0.0f) ? ((set - part->was) / dt) : 0.0f;
+    acc = (part->primed && (dt > 0.0f)) ? ((set - part->was) / dt) : 0.0f;
   }
   else
   {
     acc = accel * p[6];
   }
   part->was = set;
+  part->primed = true;
   w0 = TWO_PI_F * p[0];
   err = set - meas;
   damp = p[4] + (2.0f * p[5] * fabsf(set));
@@ -290,9 +301,10 @@ void ctrl_feedback_reset(ctrl_feedback_t *f)
 float ctrl_feedback_step(ctrl_feedback_t *f, float dt, float setpoint, float measured,
                          float most)
 {
-  f->ref = ctrl_filter(&f->prefilter, dt, setpoint);
   f->value = ctrl_filter(&f->measure, dt, measured);
   f->estimate = ctrl_estimate(&f->estimator, dt, f->value, f->command);
+  begun(&f->prefilter, f->estimate);
+  f->ref = ctrl_filter(&f->prefilter, dt, setpoint);
   f->command = ctrl_regulate(&f->regulator, dt, f->ref, f->estimate, NAN, false, most);
   return f->command;
 }

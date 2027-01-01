@@ -117,6 +117,13 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   them (`RUNS_UP_RAD_S2`), over 1.6 and 1.5 s, and the sound with them: the aerobat's
   comes up by 43 dB in 1.4 s. Over 2.4 s it was at a told figure 30 s after the word.
 
+- A start sounded swung and broken up: the tone fell and rose by a third as the board's
+  loop took the rotor over (docs/findings/drive.md). Each craft's goes up in one line
+  now. The ornithopter's motor sways by its wings' mass, 24 % each way twice a beat, and
+  did so from the first turn: in the vector's hold, 15 A, its rotor swings at 20 Hz, four
+  times as fast as the wings pull at it, and stays even to a tenth of a per cent. From its
+  idle on, where a loop of 3 Hz has it, it sways.
+
 ## What is loose
 
 - Something always is, and rattles less than a bare blade's gravel did: a blade

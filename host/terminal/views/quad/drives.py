@@ -15,19 +15,17 @@ to be cut with 15 A through it, struck then it was driven on, and one cut in the
 import math
 
 from coaxial.control import motion
-from coaxial.control.motion import SETTLE_S
 from machine.aircraft import pull, quad
 from tools.cores.stand import ANGLE_WRAP
 
 #: Where a rotor's drive stands, but for a start's own (`Start`).
 REST, DRIVEN, FREE = 'at rest', 'driven', 'free'
-#: A rotor is started on this current, A, its vector turned up to the idle over this long, s, a quad's; the share of that
-#: the vector turns up in; a free rotor this slow is at rest, rad/s.
+#: A start's current, A; how long a quad's vector is turned up, s; the share of that an arming's turns up in; a rotor at rest, rad/s.
 START_A, START_S, TURNED_UP, STILL_RAD_S = 15.0, 0.4, 0.75, 0.5
+#: How long the start's current is let go in, s; the least of its mean pace a vector is hurried on by, a share; a rotor's loop's ticks a second.
+FADED_S, LEAST_EASED, LOOP_HZ = 0.3, 0.05, 1000
 #: What rubs in an outrunner of these crafts' size as it turns with nothing driving it, its bearings, its iron and a gear's teeth, N m: assumed.
 RUBS_NM = 0.05
-#: Two seconds this near one another are one.
-NOW_S = 1e-9
 
 
 class Start(float):
@@ -130,28 +128,57 @@ def start_s(rotor):
     return START_S * max(1.0, rotor.get('rotor', pull.ROTOR).j / pull.ROTOR.j)
 
 
-def _begun(rotor, amps, idle, volts):
-    """A start's first: `amps` of d current on a vector turned up from where the rotor stands to `idle`, rad/s electrical."""
+def _begun(rotor, amps, volts):
+    """A start's first: `amps` of d current on a vector that stands where the rotor does."""
     drive, loop = rotor['rig'].board.drive, rotor['rig'].board.ctrl
     loop.off()
     loop.drop()
     _laid(rotor, volts, False)
-    drive.write(id_ref=amps, iq_ref=0.0, theta=drive.state()['theta_hat'], omega_target=idle,
-                accel=idle / (TURNED_UP * start_s(rotor)))
+    drive.write(id_ref=amps, iq_ref=0.0, theta=drive.state()['theta_hat'])
     drive.hold()
-    rotor['run'] = Start(0.0)
+    rotor.update(run=Start(0.0), lent=amps)
 
 
-def _driven(rotor, idle):
-    """The rotor's loop closed on it at `idle`, rad/s."""
-    loop = rotor['rig'].board.ctrl
-    loop.rows([(0.0, idle)])
+def eased(share):
+    """(how far on a start is at `share` of its time, how fast that goes): no jerk at either end."""
+    x = min(1.0, max(0.0, share))
+    return x * x * (3.0 - 2.0 * x), 6.0 * x * (1.0 - x)
+
+
+def asked(rotor, speed, seconds):
+    """A rotor's loop asked `speed`, rad/s, in `seconds`: rows along the line from its last ask, none for the same again."""
+    was, rotor['ask'], n = rotor['ask'], speed, max(1, round(seconds * LOOP_HZ))
+    if speed != was:
+        rotor['rig'].board.ctrl.rows([(1.0 / LOOP_HZ, was + (speed - was) * (k + 1.0) / n) for k in range(n)])
+
+
+def _turned_up(rotor, now, dt, to):
+    """A pass `dt` s long of the vector's way up to `to`, rad/s, `now` s into the start."""
+    up_s = start_s(rotor)
+    rotor['rig'].board.drive.write(omega_target=to * rotor['pairs'], accel=max(eased((now - 0.5 * dt) / up_s)[1], LEAST_EASED) * to * rotor['pairs'] / up_s)
+
+
+def _caught(rotor):
+    """The estimate taken for the vector, the start's current still on it, and the speed's loop closed where the rotor turns."""
+    loop, drive = rotor['rig'].board.ctrl, rotor['rig'].board.drive
+    drive.on('sensorless')
+    w = (drive.state()['omega_hat'] or 0.0) / rotor['pairs']
+    rotor.update(ask=w, caught=w)
+    loop.rows([(0.0, w)])
     loop.on()
-    rotor.update(ask=idle, run=DRIVEN)
+
+
+def _led(rotor, now, dt, idle):
+    """A pass of a rotor its loop has: on to `idle` no faster than it was turned up, the start's current let go over FADED_S."""
+    since, goes = now - start_s(rotor), idle - rotor['caught']
+    takes = max(FADED_S, eased(0.5)[1] * abs(goes) * start_s(rotor) / idle)
+    rotor['rig'].board.drive.write(id_ref=rotor['lent'] * (1.0 - eased(since / FADED_S)[0]))
+    asked(rotor, rotor['caught'] + goes * eased(since / takes)[0], dt)
+    return since >= takes
 
 
 def spooled(rotor, volts, dt, idle):
-    """A rotor on its way to `idle`, rad/s, a pass."""
+    """A rotor on its way to `idle`, rad/s, a pass: its vector turned up open loop, then its own loop's, driven once it is there."""
     drive = rotor['rig'].board.drive
     amps = pull.caught(rotor['w'], rotor.get('rotor', pull.ROTOR), START_A, drive.params()['drv_w_hi'])
     if rotor['run'] == DRIVEN or (rotor['run'] == FREE and amps > pull.I_MAX):
@@ -159,19 +186,17 @@ def spooled(rotor, volts, dt, idle):
         turned(rotor, dt)
         return
     if not isinstance(rotor['run'], Start):
-        _begun(rotor, amps, min(idle, quad.IDLE_RAD_S) * rotor['pairs'], volts)
-    was, up_s, left = rotor['run'], start_s(rotor), dt
+        _begun(rotor, amps, volts)
+    was, up_s = rotor['run'], start_s(rotor)
     now = Start(was + dt)
+    if was < up_s:
+        _turned_up(rotor, now, dt, min(idle, quad.IDLE_RAD_S))
+    there = was >= up_s and _led(rotor, now, dt, idle)
+    _laid(rotor, volts, was >= up_s)
+    turned(rotor, dt)
     if was < up_s <= now:
-        turned(rotor, up_s - was)
-        drive.write(id_ref=0.0)
-        drive.on('sensorless')
-        left = now - up_s
-    turned(rotor, left)
-    _laid(rotor, volts, now >= up_s)
-    rotor['run'] = now
-    if now >= up_s + SETTLE_S - NOW_S:
-        _driven(rotor, idle)
+        _caught(rotor)
+    rotor['run'] = DRIVEN if there else now
 
 
 def started(rotor, idle):
@@ -180,4 +205,6 @@ def started(rotor, idle):
     loop.off()
     loop.drop()
     motion.started(drive, lambda seconds: (drive.paced(seconds), drive.state()), START_A, idle * rotor['pairs'], start_s(rotor))
-    _driven(rotor, idle)
+    loop.rows([(0.0, idle)])
+    loop.on()
+    rotor.update(ask=idle, run=DRIVEN)

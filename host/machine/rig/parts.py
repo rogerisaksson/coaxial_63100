@@ -28,20 +28,23 @@ class Gain(Filter):
 
 class Slew(Filter):
 
-    """y follows x at most `rate` a second, from 0."""
+    """y follows x at most `rate` a second, from where `stands` is at its first step, 0 unwired."""
 
+    INPUTS = ('x', 'stands')
     PARAMS = ('rate',)
 
     def __init__(self, rate=1.0):
         self.rate = float(rate)
         self.reset()
 
-    def step(self, dt, x=0.0):
+    def step(self, dt, x=0.0, stands=0.0):
+        self.y = self.y if self.primed else stands
+        self.primed = True
         self.y += max(-self.rate * dt, min(self.rate * dt, x - self.y))
         return {'y': self.y}
 
     def reset(self):
-        self.y = 0.0
+        self.y, self.primed = 0.0, False
 
 
 class Wrap(Filter):
@@ -245,10 +248,10 @@ class SpeedPI(Regulator):
     def step(self, dt, setpoint=0.0, measured=0.0, accel=None, held=0.0, most=math.inf):
         setpoint, measured = setpoint * self.scale, measured * self.scale
         if accel is None:
-            accel = (setpoint - self.was) / dt if dt else 0.0
+            accel = (setpoint - self.was) / dt if dt and self.primed else 0.0
         else:
             accel *= self.scale
-        self.was = setpoint
+        self.was, self.primed = setpoint, True
         w0 = math.tau * self.hz
         err = setpoint - measured
         damp = self.b + 2.0 * self.load_k * abs(setpoint)
@@ -264,3 +267,4 @@ class SpeedPI(Regulator):
 
     def reset(self):
         self.x = self.was = 0.0
+        self.primed = False

@@ -60,7 +60,7 @@ PI = np.dtype([(n, 'f8') for n in ('kp', 'ki', 'limit', 'x')])
 ANGLE_HOLD = np.dtype([(n, 'f8') for n in ('poles', 'theta0', 'ki', 'trim', 'most', 'x', 'at')])
 DIRECT = np.dtype([('limit', 'f8')])
 SPEED_PI = np.dtype([(n, 'f8') for n in ('hz', 'limit', 'kt', 'j', 'b', 'load_k', 'scale', 'x',
-                                         'was')])
+                                         'was', 'primed')])
 
 
 def gain(s: NDArray, u: NDArray) -> NDArray:
@@ -131,9 +131,9 @@ def speed_pi(s: NDArray, u: NDArray) -> NDArray:
     dt, held = u[0], u[4]
     room = np.minimum(s['limit'], u[5])
     sp, pv = u[1] * s['scale'], u[2] * s['scale']
-    slope = np.divide(sp - s['was'], dt, out=np.zeros_like(sp), where=dt != 0.0)
+    slope = np.divide(sp - s['was'], dt, out=np.zeros_like(sp), where=(dt != 0.0) & (s['primed'] != 0.0))
     accel = np.where(np.isnan(u[3]), slope, u[3] * s['scale'])
-    s['was'] = sp
+    s['was'], s['primed'] = sp, 1.0
     w0 = math.tau * s['hz']
     err = sp - pv
     damp = s['b'] + 2.0 * s['load_k'] * np.abs(sp)

@@ -5,7 +5,7 @@ spells it, read back by `ci.led`."""
 
 #: Suites with prior CI or local regressions, scheduled right after structural checks so a regression stops the run at once:
 #: what GitHub's last host run left red is laid at its head at every commit (tools/dev/ci.py, the pre-commit).
-FAILED_FIRST = ('test_heli700_flown.py', 'test_heli700.py', 'test_turn_entry.py',
+FAILED_FIRST = ('test_heli700.py', 'test_heli700_flown.py', 'test_turn_entry.py',
                 'test_heliquad_built.py', 'test_walked.py', 'test_views_jitter.py',
                 'test_introspect.py', 'test_vectorized.py', 'test_daq_api.py', 'test_hotswap.py',
                 'test_depends.py', 'test_views_grove.py', 'test_relief.py', 'test_views_flying.py',

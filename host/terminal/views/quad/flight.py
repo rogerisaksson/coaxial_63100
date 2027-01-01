@@ -47,8 +47,8 @@ NEEDS = (0.34, 0.37)
 #: Each rotor's machine and its trip for a flight, A, the board's rating (`machine.aircraft.pull`).
 PROFILE, I_TRIP = aircraft_compile.MOTOR, 100.0
 
-#: The rotors' speed loop, Hz (`GOVERNED_HZ` on governed crafts), ticked `LOOP_HZ` a second.
-SPEED_HZ, GOVERNED_HZ, LOOP_HZ = 16.0, 3.0, 1000
+#: The rotors' speed loop, Hz (`GOVERNED_HZ` on governed crafts).
+SPEED_HZ, GOVERNED_HZ = 16.0, 3.0
 
 #: A rotor's speed is come to no faster than this, rad/s^2 - its loop's own slew (`pull.slew`).
 SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
@@ -72,9 +72,6 @@ THERMAL_S = 0.1
 
 #: The core's pass (aero/), s: the world's step, STEP_S / TICK_S of them a step of the flight.
 TICK_S = quad.STEP_S
-
-#: An ask goes to its board as this many rows, a tick of its loop each (`asked`).
-ROWS = int(round(TICK_S * LOOP_HZ))
 
 #: Struck, a flight is over: its stage this, its rotors stopped and the wreck left for CRASH_S.
 CRASHED, CRASH_S = 'crashed', 4.0
@@ -123,7 +120,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     kt = 1.5 * pairs * (params.get('motor_lambda') or LAMBDA_WB)
     board.ctrl.load(Feedback(SpeedPI(speed_hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(slews * pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
-    board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)
+    board.ctrl.wire('omega_hat', 'iq_ref', drives.LOOP_HZ)
     rotor = {'rig': rig, 'rotor': rotor_m, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
              'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None,
              'budget': {}, 'ident': {}, 'board_c': None,
@@ -140,12 +137,8 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
 
 
 def asked(rotor, speed):
-    """A rotor's loop asked `speed`, rad/s, by the core's next pass: ROWS rows along the line
-    from its last ask, none for the same again."""
-    was, rotor['ask'] = rotor['ask'], speed
-    if speed != was:
-        rotor['rig'].board.ctrl.rows([(1.0 / LOOP_HZ, was + (speed - was) * (k + 1.0) / ROWS)
-                                      for k in range(ROWS)])
+    """A rotor's loop asked `speed`, rad/s, by the core's next pass."""
+    drives.asked(rotor, speed, TICK_S)
 
 
 def fresh():
