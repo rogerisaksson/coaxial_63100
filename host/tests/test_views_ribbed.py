@@ -28,7 +28,7 @@ def test_a_piece_built_in_cad_is_told_as_its_faces(report):
     one valid solid whose told triangles enclose its own volume, every face's outward; told twice the list is the
     same, and kept a build it is read back as it was told."""
     told: Any = _told(
-        'import math, os, numpy as np; from tools.render import cad\n'
+        'import math, platform, numpy as np; from tools.render import cad\n'
         'vol = lambda t: float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum() / 6.0)\n'
         'arc = cad.sector(48.0, 52.5, -30.0, 200.0, 91.0, 116.0, at=(95.0, 0.0))\n'
         'shell = cad.turned([(44.5, 58.0), (58.0, 58.0), (58.0, 87.0), (52.5, 87.0), (52.5, 116.0), (48.0, 116.0), '
@@ -42,7 +42,7 @@ def test_a_piece_built_in_cad_is_told_as_its_faces(report):
         '    out["pieces"].append([name, bool(part.val().isValid()), 1e-9 * part.val().Volume(), vol(t), '
         'bool(np.array_equal(t, cad.told(part)))])\n'
         'make = lambda: cad.sector(10.0, 20.0, 0.0, 90.0, 0.0, 5.0)\n'
-        'first = cad.told(make()); kept = cad.drawn("trial sector", make, "trial")\n'
+        'first = cad.told(make()); kept = cad.drawn("trial sector", make, platform.machine())\n'
         'out["kept"] = bool(np.array_equal(first, kept)) and len(first) > 0\n'
         'out["want"] = [math.radians(230.0) / 2.0 * (52.5 ** 2 - 48.0 ** 2) * 25.0e-9]\n'
         'print(json.dumps(out))')
