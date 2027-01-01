@@ -9,9 +9,17 @@ from coaxial.graphics.lit import PLATE
 from coaxial.graphics.shapes import drum, pod
 from machine.body import build, drives, figure, skeleton
 
-#: Each drum's axis (unit, its part's frame) and half its length, m, by its joint - filled as the
-#: drums are built.
-AXES = {}
+UNITS = {'x': (1.0, 0.0, 0.0), 'y': (0.0, 1.0, 0.0), 'z': (0.0, 0.0, 1.0)}
+
+
+def _driven():
+    """[(joint, its segment, its drum's axis's letter)] of each joint with a drive."""
+    carries = {j: (seg, axis) for seg in figure.SEGMENTS for j, axis, _sign in seg[2]}
+    return [(joint, seg, (drives.output(joint) or (axis,))[0]) for joint, (seg, axis) in carries.items() if not drives.passive(joint)]
+
+
+#: Each drum's axis (unit, its part's frame) and half its length, m, by its joint.
+AXES = {joint: (tuple(drives.toward(joint, letter) * v for v in UNITS[letter]), drives.length(joint) / 2.0) for joint, _seg, letter in _driven()}
 
 #: A cover's rims as a squircle's (`shapes.pod`): at 2, an ellipsoid's, a cover stands 22 % of its
 #: drum's radius past it, at 4 11 %, at 8 5 % and reads as the drum's own edge.
@@ -23,16 +31,9 @@ PATCH_M = 0.045
 
 def drums():
     """[(name, parent, offset, mesh)]: each joint's drive's drum."""
-    carries = {j: seg for seg in figure.SEGMENTS for j, _axis, _sign in seg[2]}
-    axes = {j: axis for seg in figure.SEGMENTS for j, axis, _sign in seg[2]}
     out = []
-    for joint, seg in carries.items():
-        if drives.passive(joint):
-            continue
-        size = drives.of(joint)[1]
-        letter = (drives.output(joint) or (axes[joint],))[0]
-        end = drives.toward(joint, letter)
-        mesh = drum(size.diameter / 2.0, drives.length(joint), letter, PLATE)
+    for joint, seg, letter in _driven():
+        mesh = drum(drives.of(joint)[1].diameter / 2.0, drives.length(joint), letter, PLATE)
         mounted = drives.mount(joint)
         if mounted is not None:
             parent, at = mounted
@@ -41,9 +42,6 @@ def drums():
             parent, at = seg[1], tuple(seg[3])
         else:
             parent, at = seg[0], (0.0, 0.0, 0.0)
-        AXES[joint] = (tuple(end * v for v in {'x': (1.0, 0.0, 0.0), 'y': (0.0, 1.0, 0.0),
-                                               'z': (0.0, 0.0, 1.0)}[letter]),
-                       drives.length(joint) / 2.0)
         out.append(('drive_' + joint, parent, at, mesh))
     return out
 

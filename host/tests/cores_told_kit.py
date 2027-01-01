@@ -1,11 +1,8 @@
 """A machine's C as the front page tells of it: an entry is let go once all of it is built."""
 import os
 import queue
-import subprocess
-import sys
 import tempfile
 import types
-from concurrent.futures import ThreadPoolExecutor
 
 
 class Run:
@@ -116,43 +113,3 @@ def test_no_machine_is_chosen_before_its_c_is_here(report):
         compiling._SEEN[0] = was[5]     # pyright: ignore[reportPrivateUsage]
         with compiling.LOCK:
             compiling.STATE.clear()
-
-
-#: A process that flies a craft as its page does, so many seconds of its card and then into the ground, and says which of its parts ran in Python, and how often.
-FLIES = """
-import collections, sys
-from tools.cores import bodied
-from tools.sim import pace
-ran, numpys = collections.Counter(), bodied.Compiled._numpys
-def counted(self, args):
-    ran[self.name] += 1
-    return numpys(self, args)
-bodied.Compiled._numpys = counted
-r = pace.Flown(sys.argv[1], blind=True)
-r.go(float(sys.argv[2]))
-r.data.qvel[:6] = 0.0, -12.0, 0.0, 6.0, 0.5, 5.0
-r.go(6.0)
-print('in Python', dict(ran), 'wrecked' * bool(r.flight.flight['crashes']))
-r.close()
-"""
-#: How long of each craft's card is flown, s, how often a part may run in Python while what is kept of it loads, and how long it all may take where every part is built anew, s.
-FLOWN_S, LOADS, BUILDS_S = 12.0, 40, 900.0
-
-
-def test_a_craft_said_done_flies_on_its_c(report):
-    """Each craft of the front page flown by its page's own flight once its entry is let go (`warmed.behind`): up, through its first figures and into the ground, none of its parts runs in
-    Python but while it loads. One that was said done and was not flew at x0.2 of real time for its first seconds."""
-    from terminal import menu_roster
-    from tools.sim import warmed
-    kinds = [machine for machine in menu_roster.MACHINES if machine not in (None, warmed.ROBOT)]
-    built = subprocess.run((sys.executable, '-X', 'utf8', '-m', 'tools.sim.warmed', *kinds), capture_output=True, text=True, timeout=BUILDS_S, check=False)
-    report.check('every craft of the front page is built', warmed.behind(kinds) == [] and built.returncode == 0, (warmed.behind(kinds), (built.stdout + built.stderr)[-300:]))
-
-    def flown(kind):
-        """What a flight of a craft of that `kind` in a process of its own says."""
-        return subprocess.run((sys.executable, '-X', 'utf8', '-c', FLIES, kind, str(FLOWN_S)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=BUILDS_S, check=False).stdout.strip()
-    with ThreadPoolExecutor(len(kinds)) as pool:
-        told = list(pool.map(flown, kinds))
-    for kind, said in zip(kinds, told):
-        ran = [int(word.strip('{},')) for word in said.partition('in Python')[2].replace(':', ' ').split() if word.strip('{},').isdigit()]
-        report.check('%s: none of its parts is left to Python' % kind, 'in Python' in said and sum(ran) <= LOADS, said[-200:])

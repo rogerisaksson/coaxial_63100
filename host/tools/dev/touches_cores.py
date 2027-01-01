@@ -1,10 +1,10 @@
 """What a change to tools/cores/ reaches: its modules, a prefix each, and their suites."""
 from tools.dev.suites import QUADS, VIEWS
 from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BORNE, CLASSES, COMPILED, CONTAINER_RELAY,
-                                    CTRL_CORE, DAQ_CORE, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, ENGRAMS, FILTER_CORE, GAZE,
+                                    CORES_TOLD, CTRL_CORE, DAQ_CORE, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, ENGRAMS, FILTER_CORE, GAZE,
                                     HOTSWAP, LEAP, LIBM, MIRRORS, MODBUS_CORE, ORTHO, PAINT, PLATFORM, PORTED, QUAD_STREAMS,
                                     QUICK, REACH, REGISTRY, RELIEF, RENDER, SENSORLESS, SETUP, SHIELD, SHTP_CORE, SIGHT, SOUND, STRUCTURE,
-                                    SYSID, THERMAL_APP, THERMAL_CORE, TICK, VECTORIZED, WAYFINDER, WBC_CORE, WEAR, WORLD_CORE)
+                                    SYSID, THERMAL_APP, THERMAL_CORE, TICK, VECTORIZED, VIEWS_KEYS, WAYFINDER, WBC_CORE, WEAR, WORLD_CORE)
 
 #: tools/cores/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before the folder's own.
 CORES = (
@@ -54,7 +54,8 @@ CORES = (
     ('host/tools/cores/orders.py',             (STRUCTURE, COMPILED, SYSID, WEAR)),
     ('host/tools/cores/held.py',               (STRUCTURE, COMPILED, SYSID, WEAR, ORTHO)),
     ('host/tools/cores/held_apart.py',         (STRUCTURE, SYSID, WEAR)),
-    ('host/tools/cores/bodied.py',             (STRUCTURE, COMPILED, QUICK, ORTHO)),
+    ('host/tools/cores/bodied.py',             (STRUCTURE, COMPILED, CORES_TOLD, QUICK, ORTHO)),
+    *(('host/tools/cores/%s.py' % name,        (STRUCTURE, COMPILED, CORES_TOLD, VIEWS_KEYS)) for name in ('beside', 'kept', 'marks')),
     ('host/tools/cores/bound.py',              (STRUCTURE, COMPILED, QUICK, ORTHO)),
     ('host/tools/cores/glue.py',               (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/quick.py',              (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),

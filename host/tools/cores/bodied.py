@@ -34,6 +34,8 @@ _MADE: Any = weakref.WeakSet()
 _COUNT = [0]
 #: Those of them that were called and ran numpy's own, on no C yet: a page says how many (`held.in_python`).
 _PYTHONS: Any = weakref.WeakSet()
+#: Whether a part on numpy's own keeps what it was last called with (`hold_met`): a warm-up's.
+KEEPS = [False]
 
 
 def on_body(fn, name, inputs=(1, 2), fresh=2, seed=1, body=0):
@@ -63,6 +65,13 @@ def pythons(afresh=False):
     if afresh:
         _PYTHONS.clear()
     return ran
+
+
+def hold_met():
+    """Every part that was called and is on no C yet, built and held on what it was last called with (KEEPS)."""
+    for part in parts():
+        if part.c is None and part.why is None and part.asked is not None:
+            part.through(*part.asked)
 
 
 def met(since=0):
@@ -111,6 +120,7 @@ class Compiled(_PART):
         self.stage: Any = UNASKED
         self.c: Bound | None = None
         self._source: str | tuple[str, ...] | None = None
+        self.asked: list | None = None
         self.order, _COUNT[0] = _COUNT[0], _COUNT[0] + 1
         _MADE.add(self)
         kept.warm(self)
@@ -118,6 +128,8 @@ class Compiled(_PART):
     def stands(self, stage, c=None):
         """The part at `stage` from now on, `c` its C where that is held."""
         self.stage, self.c = stage, c
+        if c is not None:
+            self.asked = None
         if c is not None and self in _PYTHONS:
             _PYTHONS.discard(self)
             held.in_python(len(_PYTHONS))
@@ -127,6 +139,8 @@ class Compiled(_PART):
         if self.c is None and self not in _PYTHONS:
             _PYTHONS.add(self)
             held.in_python(len(_PYTHONS))
+        if KEEPS[0]:
+            self.asked = [arguments.copy_in(arg, None, True) if k in self.inputs else arg for k, arg in enumerate(args)]
         return self.fn(*args)
 
     @property
@@ -164,12 +178,16 @@ class Compiled(_PART):
             kept = None if c is None else c.fits(args)
         return self._numpys(args) if c is None or kept is None else c(args)
 
-    def wait(self, *args):
-        """Built and held at `args` now: its C (Bound), or why it stays numpy raised."""
+    def through(self, *args):
+        """Built and held at `args` now, or numpy's for good."""
         self(*args, paced=False)
         if self.job is not None:
             self.job['done'].wait()
         self(*args, paced=False)
+
+    def wait(self, *args):
+        """Built and held at `args` now: its C (Bound), or why it stays numpy raised."""
+        self.through(*args)
         if self.why is not None:
             raise self.why
         if self.c is None:

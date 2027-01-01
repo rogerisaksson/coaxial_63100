@@ -39,6 +39,8 @@ PROCESS_OWN = re.compile(r'^.+_\d+_\d+\.(?:so|dll|dylib)$')
 #: Portable content-addressed robot CAD mesh caches kept across CI runs (excluding large body `.pkl` files and limbs).
 MESH_FILE = re.compile(r'^(mecha_coax|head_coax_bare|face_term|face_head|face_partition)_[0-9a-f]{16}\.(?:npz|json)$')
 MESH_SOURCES = re.compile(r'^mecha_coax_.+_sources\.json$')
+#: A craft's solid as `tools.render.roomed` keeps it: its name, then the digest of what it was made of.
+SOLID_FILE = re.compile(r'^(.+)-[0-9a-f]{16}\.npz$')
 #: What a build leaves beside its libraries that is no library: its markers, its half-written ones, gcov's notes and counts.
 PASSING = ('.building', '.part', '.gcno', '.gcda')
 #: What a job lays in its build folder beside them: its machine's key (`key`, its target after it; gate.yml).
@@ -119,39 +121,46 @@ def _mesh_kind(name):
     return name if MESH_SOURCES.match(name) else None
 
 
-def pack_meshes(src, tar_path):
-    """Pack portable CAD mesh cache files from `src` (`.cache/compiled`) into `tar_path`; returns file count."""
+def _solid_kind(name):
+    """A craft's solid's name without its digest, None for a file that is no solid."""
+    solid = SOLID_FILE.match(name)
+    return solid.group(1) if solid else None
+
+
+#: The folders of .cache carried, and what tells a file's kind in each, None one not carried.
+DRAWN = {'compiled': _mesh_kind, 'solids': _solid_kind}
+
+
+def _drawn(folder):
+    """[(name, its kind)] of the files `folder`, one of DRAWN's, hands on."""
+    told = [(name, DRAWN[os.path.basename(folder)](name)) for name in sorted(os.listdir(folder) if os.path.isdir(folder) else ())]
+    return [(name, kind) for name, kind in told if kind is not None and os.path.isfile(os.path.join(folder, name))]
+
+
+def pack_meshes(cache, tar_path):
+    """What DRAWN carries of the folder `cache` (.cache) packed into `tar_path`: how many files."""
     import tarfile
-    if not os.path.isdir(src):
-        return 0
-    names = sorted(name for name in os.listdir(src)
-                   if _mesh_kind(name) is not None and os.path.isfile(os.path.join(src, name)))
-    if not names:
-        return 0
-    with tarfile.open(tar_path, 'w') as tar:
-        for name in names:
-            tar.add(os.path.join(src, name), arcname=os.path.join('compiled', name))
+    names = [os.path.join(top, name) for top in DRAWN for name, _kind in _drawn(os.path.join(cache, top))]
+    if names:
+        with tarfile.open(tar_path, 'w') as tar:
+            for name in names:
+                tar.add(os.path.join(cache, name), arcname=name)
     return len(names)
 
 
-def union_meshes(out, folders, now=None):
-    """Keep the newest portable CAD mesh file of each kind across `folders` within `KEPT_S` into `out`."""
+def union_meshes(cache, folders, now=None):
+    """The newest file of each kind within `KEPT_S` of the unpacked `folders`, each in its own folder of `cache`: their names."""
     now = time.time() if now is None else now
     newest = {}
     for folder in folders:
-        for name in os.listdir(folder):
-            path = os.path.join(folder, name)
-            kind = _mesh_kind(name)
-            if kind is None or not os.path.isfile(path):
-                continue
+        for name, kind in _drawn(folder):
+            path, top = os.path.join(folder, name), os.path.basename(folder)
             at = os.path.getmtime(path)
-            if now - at > KEPT_S:
-                continue
-            if newest.get(kind, ('', -1.0))[1] < at:
-                newest[kind] = (path, at)
-    os.makedirs(out, exist_ok=True)
-    for path, _at in newest.values():
-        shutil.copy2(path, os.path.join(out, os.path.basename(path)))
+            if now - at <= KEPT_S and newest.get((top, kind), ('', -1.0))[1] < at:
+                newest[top, kind] = (path, at)
+    for (top, _kind), (path, _at) in newest.items():
+        os.makedirs(os.path.join(cache, top), exist_ok=True)
+        shutil.copy2(path, os.path.join(cache, top, os.path.basename(path)))
     return sorted(os.path.basename(path) for path, _at in newest.values())
 
 

@@ -246,25 +246,26 @@ def test_a_run_carries_what_it_built(report):
                  and all(w in gate for w in wired + kept), (stem, [w for w in wired + kept if w not in gate]))
     with tempfile.TemporaryDirectory() as top:
         src_a, src_b, out_m = (os.path.join(top, d) for d in ('a', 'b', 'out'))
-        os.makedirs(src_a)
-        os.makedirs(src_b)
         for folder, age, tag in ((src_a, 3600, '1111111111111111'), (src_b, 60, '2222222222222222')):
-            for name in ('mecha_coax_%s.npz' % tag, 'mecha_coax_coax_sources.json', 'mecha_coax_%s_trunk.npz' % tag,
-                         'gynoid_body_%s.pkl' % tag, 'face_term_%s.npz' % tag):
-                fp = os.path.join(folder, name)
+            for name in ('compiled/mecha_coax_%s.npz' % tag, 'compiled/mecha_coax_coax_sources.json', 'compiled/mecha_coax_%s_trunk.npz' % tag,
+                         'compiled/gynoid_body_%s.pkl' % tag, 'compiled/face_term_%s.npz' % tag, 'solids/heliquad_part_3-%s.npz' % tag,
+                         'solids/heliquad_part_3-%s.npz.part' % tag):
+                fp = os.path.join(folder, *name.split('/'))
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
                 with open(fp, 'wb') as f:
                     f.write(b'ok')
                 os.utime(fp, (now - age, now - age))
         tar_a, tar_b = os.path.join(top, 'a.tar'), os.path.join(top, 'b.tar')
         c_a, c_b = carried.pack_meshes(src_a, tar_a), carried.pack_meshes(src_b, tar_b)
         kept_m = carried.union_meshes(out_m, carried.unpacked([tar_a, tar_b], os.path.join(top, 'u')), now)
-    mesh_wired = ('restore-keys: meshes-', 'key: meshes-${{ github.run_id }}', 'pack-meshes', 'union-meshes',
+        laid_in = [d for d in sorted(os.listdir(out_m)) for _name in os.listdir(os.path.join(out_m, d))]
+    mesh_wired = ('restore-keys: meshes-', 'key: meshes-${{ github.run_id }}', 'pack-meshes .cache ', 'union-meshes .cache ',
                   '[ -f "$f" ] && tars+=("$f")')
-    report.check('portable CAD meshes pack without .pkl or limbs, union newest per kind, and wire in gate.yml',
-                 c_a == 3 and c_b == 3
-                 and kept_m == ['face_term_2222222222222222.npz', 'mecha_coax_2222222222222222.npz',
-                                'mecha_coax_coax_sources.json']
-                 and all(w in gate for w in mesh_wired), (c_a, c_b, kept_m))
+    report.check("the robot's CAD meshes and the crafts' solids pack without .pkl or limbs, union newest per kind, and wire in gate.yml",
+                 c_a == 4 and c_b == 4
+                 and kept_m == ['face_term_2222222222222222.npz', 'heliquad_part_3-2222222222222222.npz', 'mecha_coax_2222222222222222.npz',
+                                'mecha_coax_coax_sources.json'] and laid_in == ['compiled'] * 3 + ['solids']
+                 and all(w in gate for w in mesh_wired) and gate.count('            .cache/solids\n') == 3, (c_a, c_b, kept_m, laid_in))
 
 
 def test_a_scarce_platform_is_asked_for_first(report):

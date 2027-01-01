@@ -43,8 +43,11 @@ runs:
         digest() { if command -v shasum > /dev/null; then shasum -a 256; else sha256sum; fi | cut -c1-16; }
         echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
         echo "bin=$([ "$RUNNER_OS" = Windows ] && echo Scripts || echo bin)" >> "$GITHUB_OUTPUT"
-        apt="$(printf '%s' "$APT" | digest)"
-        echo "apt=$apt" >> "$GITHUB_OUTPUT"
+        if [ -n "$APT" ]; then
+          # two runners of one image version may hold other packages: what is fetched is what this one lacks
+          apt="$( (printf '%s\n' "$APT"; dpkg-query -W) | digest)"
+          echo "apt=$apt" >> "$GITHUB_OUTPUT"
+        fi
         if [ -n "$REQUIREMENTS" ]; then
           python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
           deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py" "$EDITABLE/tools/setup/replaced.py" "$EDITABLE/tools/setup/studio.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"

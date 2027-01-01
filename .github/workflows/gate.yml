@@ -211,7 +211,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/cache/restore@v6
         with:
-          path: .cache/compiled
+          path: |
+            .cache/compiled
+            .cache/solids
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
@@ -253,9 +255,9 @@ jobs:
           name: carried-${{ matrix.carries }}
           path: carried.tar
           retention-days: 1
-      # The robot's CAD meshes the reference's parts drew, kept beside its C.
+      # The robot's CAD meshes and the crafts' solids the reference's parts drew, kept beside its C.
       - if: always() && needs.workflow.outputs.carry && matrix.platform == 'x86-64'
-        run: python3 host/tools/dev/carried.py pack-meshes .cache/compiled meshes.tar
+        run: python3 host/tools/dev/carried.py pack-meshes .cache meshes.tar
       - if: always() && needs.workflow.outputs.carry && matrix.platform == 'x86-64'
         uses: actions/upload-artifact@v7
         with:
@@ -445,7 +447,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/cache/restore@v6
         with:
-          path: .cache/compiled
+          path: |
+            .cache/compiled
+            .cache/solids
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
@@ -596,11 +600,13 @@ jobs:
             [ -f "$f" ] && mtars+=("$f")
           done
           [ ${#mtars[@]} -gt 0 ] || exit 0
-          python3 host/tools/dev/carried.py union-meshes .cache/compiled "${mtars[@]}"
+          python3 host/tools/dev/carried.py union-meshes .cache "${mtars[@]}"
           echo "kept=1" >> "$GITHUB_OUTPUT"
       - if: steps.meshes.outputs.kept && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
-          path: .cache/compiled
+          path: |
+            .cache/compiled
+            .cache/solids
           key: meshes-${{ github.run_id }}
           enableCrossOsArchive: true

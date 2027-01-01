@@ -291,15 +291,21 @@ def _guarded(seg):
 
 
 @functools.cache
+def upright(segments):
+    """The frames (n, 3, 4) of `segments` as the robot stands upright: their columns side, up and ahead, and their spot, m."""
+    import numpy as np
+    rest = _rest()
+    return np.array([[(*row, o) for row, o in zip(*rest[seg])] for seg in segments])
+
+
+@functools.cache
 def lying():
     """{segment: [(kg, centre, its axes - across, up, behind -, half sizes, whether it stands still there)]}: what laps down the back
     (`lapped`) as the robot stands upright, each a box in the frame of the segment it weighs with."""
-    import numpy as np
     out, rest = {}, _rest()
     if not lapped.ROWS:
         return out
-    stood = np.array([[(*row, o) for row, o in zip(*rest[seg])] for seg in lapped.BORNE])
-    for row, frame in zip(lapped.ROWS, lapped.hung(stood).transpose(0, 2, 1).tolist()):
+    for row, frame in zip(lapped.ROWS, lapped.hung(upright(lapped.BORNE)).transpose(0, 2, 1).tolist()):
         (turn, at), half = rest[row.seg], (row.wide / 2.0, row.tall / 2.0, lapped.LAPPED['thick_m'] / 2.0)
         across, up, ahead, head = (tuple(sum(turn[i][k] * v[i] for i in range(3)) for k in range(3))
                                    for v in (*frame[:3], _sub(frame[3], at)))

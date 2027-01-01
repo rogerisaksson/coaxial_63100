@@ -242,6 +242,15 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   test_camera's apart-against-here look (101 things each, told unlike),
   test_native's alternate refused while 32 other processes held the host; 61
   suites and 4 314 checks ran before the cut (9e56fdca).
+- The gate's runners take their compiled cores from the run before: of seventeen
+  Linux and Windows jobs fourteen built none, the rest one to seven, and no part
+  stayed Python's. The crafts' solids were made anew in every run: the check that
+  builds the front page's crafts took 248 s where no other suite had made them,
+  of a suite's 300, and about 20 s where one had. They are carried beside the
+  robot's meshes now, each by the digest of what it is made of.
+- A Mac takes more than 300 s for the 700's solids, where Linux takes 87 to 151:
+  the seed laid that suite on a Mac for the first time, held to a row written
+  where its solids were made already.
 
 ## Stand-in on the board's C
 

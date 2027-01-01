@@ -67,6 +67,13 @@ def _compiled():
     return bodied.on_args(flying, 'sparks_flying', (0,)), np.empty((MOST, len(OUT)))
 
 
+def ahead():
+    """The C of `flying` built and held now."""
+    thrown, told = _compiled()
+    told[:] = OUT
+    thrown.wait(told)
+
+
 def props(scrapes, m, cam, centre):
     """[(dots, a cell's ink, over)] of the sparks off `scrapes` in the camera `cam` looking with `m` at `centre`; none, []."""
     latest = tuple(scrapes or ())[-MOST:]

@@ -14,6 +14,10 @@ import sys
 
 from tools import REPO
 
+#: The folder the tree's modules are named from.
+HOST = os.path.join(REPO, 'host')
+#: How the file of a module ends past its name: one of its own, a package's.
+ENDS = ('.py', os.path.join(os.sep, '__init__.py'))
 #: What each file held as it was read last, by its path: (its size, its time, its digest).
 _HELD: dict = {}
 
@@ -37,22 +41,37 @@ def _under(path, root):
     return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(root)) + os.sep)
 
 
+def _run_as_loaded(tree):
+    """The nodes of `tree` that run as its module is loaded: none inside a function."""
+    todo = [tree]
+    while todo:
+        node = todo.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            todo += ast.iter_child_nodes(node)
+
+
 def _imported(path):
-    """The names of the modules the source at `path` imports, and of what it takes of them: those may be modules too."""
+    """The modules the source at `path` imports as it is loaded, and what it takes of them, by name."""
     with open(path, encoding='utf-8') as f:
-        nodes = list(ast.walk(ast.parse(f.read())))
+        nodes = list(_run_as_loaded(ast.parse(f.read())))
     whole = [alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names]
     taken = [(node.module, alias.name) for node in nodes if isinstance(node, ast.ImportFrom) and node.module for alias in node.names]
     return whole + [name for name, _what in taken] + ['%s.%s' % pair for pair in taken]
 
 
+def _file(name, folder):
+    """The source of the module `name` in host/ or in `folder`, None where neither holds one."""
+    return next(filter(os.path.isfile, (os.path.join(top, *name.split('.')) + end for top in (HOST, folder) for end in ENDS)), None)
+
+
 @functools.cache
 def of(name, stamped):
-    """The tree's sources that the loaded module `name` is read of outside the folders `stamped`, one through another; () of a module in one of those."""
-    out, todo = set(), [name]
+    """The files the loaded module `name` is read of outside `stamped`, the same in every process."""
+    out, todo = set(), [getattr(sys.modules.get(name), '__file__', None)]
     while todo:
-        path = getattr(sys.modules.get(todo.pop()), '__file__', None) or ''
+        path = os.path.normcase(os.path.abspath(todo.pop() or ''))
         if path.endswith('.py') and path not in out and _under(path, REPO) and not any(_under(path, root) for root in stamped):
             out.add(path)
-            todo += _imported(path)
+            todo += [_file(each, os.path.dirname(path)) for each in _imported(path)]
     return tuple(sorted(out))

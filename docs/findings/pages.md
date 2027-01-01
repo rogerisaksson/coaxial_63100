@@ -5,14 +5,14 @@ The terminal's pages and what they draw. The host's other findings:
 
 - A `Feed` slept a period after the read: a 20 ms read at 50 ms fed 14 readings
   a second to a 20 fps page. Start to start now.
-- HUMANOID rendered under `--keys` (a key a frame, `tools/render/page.py`):
-  O turns the view, X puts the view at the other side; Shift+W runs the robot
-  at 0.90 m/s, W+A walks an arc the chase follows, C has the robot down with `[F]
-  #201 stand` offered, the chair scene offers `[F] sit chair` at 0.8 m. The robot's
-  process ran at 0.2-0.3 of real time on four cores, 8-10 frames a second.
-  A frame at 15 a second showed the same state again 65 times in 235, the
-  rest 0.036 s of the robot's time apart with 0.022 of spread, the process at
-  0.7 of real time in slices of 0.05 s (`terminal/views/playback.py`).
+- HUMANOID rendered under `--keys` (a key a frame, `tools/render/page.py`): O
+  turns the view, X puts the view at the other side; Shift+W runs the robot at
+  0.90 m/s, W+A walks an arc the chase follows, C has the robot down with `[F]
+  #201 stand` offered, the chair scene offers `[F] sit chair` at 0.8 m. The
+  robot's process ran at 0.2-0.3 of real time on four cores, 8-10 frames a
+  second. A frame at 15 a second showed the same state again 65 times in 235,
+  the rest 0.036 s of the robot's time apart with 0.022 of spread, the process
+  at 0.7 of real time in slices of 0.05 s (`terminal/views/playback.py`).
 - HUMANOID's balloons (`gym.offered`, `coaxial.graphics.balloons`): from the
   robot's lay in the lodge facing +z the door 3.6 m at 12 deg, the bed 2.5 m at
   45, the chair 1.7 m at 62 - F1 go out, F2 lie down, F3 sit -, at 150 x 44 the
@@ -84,14 +84,41 @@ The terminal's pages and what they draw. The host's other findings:
   loaded now, and a core neither built nor to be built says so
   (`tools.cores.found`).
 - The front page said a machine done by its sources' stamp alone: one whose
-  libraries were gone, whose solids were not made, or whose cores a pull had left
-  behind was let go, and a craft chosen so flew on numpy's own, x0.17 to x0.20 of
-  real time for its first seconds. A machine's mark says all it was compiled on
-  now (`tools.cores.marks`): the stamp, each library, the sources beside it, the
-  card's CuPy. An entry waits while any of that is missing, queued too, and the one
-  asked for is compiled next; sources that move under an open page are looked at
-  every 3 s; a part that stays Python's is said on the entry, and in a page's
-  corner how many run so now. Held by flying each craft its entry lets go.
+  libraries were gone, whose solids were not made, or whose cores a pull had
+  left behind was let go, and a craft chosen so flew on numpy's own, x0.17 to
+  x0.20 of real time for its first seconds. A machine's mark says all it was
+  compiled on now (`tools.cores.marks`): the stamp, each library, the sources
+  beside it, the card's CuPy. An entry waits while any of that is missing,
+  queued too, and the one asked for is compiled next; sources that move under
+  an open page are looked at every 3 s; a part that stays Python's is said on
+  the entry, and in a page's corner how many run so now. Held by flying each
+  craft its entry lets go.
+- An entry was let go and its page built all the same. A drawing's compiled
+  part is kept by the sources it is read of, and those were taken from what
+  the process had loaded: two files in the page's drawing process, six where a
+  solid's modules stood loaded, two names for one part. The heliquad's page
+  laid its joints' C anew, 30 s. They are read off the files now, those a
+  module imports as it is loaded: two files in every process, where all it can
+  come to are 557; what a part is told besides is held by its value as the
+  part is taken.
+- What no warm-up had met was built on its page: the sparks of a craft that
+  scrapes, the plates down the robot's back, and nine of the robot's parts
+  that an errand alone asks for - three at the door, eight at the chair, five
+  at the bed. The warm-up sits the robot on its chair, rises and hops, and a
+  part met once is held on what it was called with. The measure is what a page
+  writes to disk once its entry is let go: nothing, but the robot's page, its
+  body.
+- The robot's body is one of four, by what U undresses it to, and each was put
+  together at the first press: 13.0 s from dressed to sheer. They are laid with
+  its meshes, side by side, 21 s from nothing, and the press takes 0.5 s. A body
+  off the disk drew no stick figure: the drives' axes were laid by building one.
+  The figure's 2 063 lines were drawn one at a time, 153 ms a picture; in C, 32,
+  the same to the bit.
+- A terminal open as its tree went to another commit ran on with what it had
+  loaded, 17 of 687 modules old, those that choose a part's C among them, on C
+  compiled of the new ones. A terminal greys its entries at the first look that
+  finds its own code moved and begins again at the second like it: about 6 s, and
+  no old module as an entry is let go.
 - A part laid anew at each pass binds its C each time: 1 ms, and the way home on
   three rotors went at x1.2 where it goes at x2.3 with the part kept.
 - A core the compiler refuses ended the terminal: the front page's frame asked
@@ -188,9 +215,10 @@ The terminal's pages and what they draw. The host's other findings:
   0.074; the shoulders' rings 0.118 m at 0.344 m where 0.14.
 - The 3D world and what stands in it, a little dark beside the menus, are
   brought up by one curve, a channel's share of white to the power 0.8
-  (`lit_cells.EXPOSURE`): 40 of 255 is drawn 57, white as it was. The drawn cells
-  are 17-20 % lighter, their darkest quarter 27-30 %, their brightest hundredth
-  5 %; the menus' pictures, the HUD, the marks and the sparks as they were.
+  (`lit_cells.EXPOSURE`): 40 of 255 is drawn 57, white as it was. The drawn
+  cells are 17-20 % lighter, their darkest quarter 27-30 %, their brightest
+  hundredth 5 %; the menus' pictures, the HUD, the marks and the sparks as
+  they were.
 - The helicopter after the T-REX 700 beside the repo: the canopy a 0.57 m
   teardrop over the frames, red over black; a loft's fourth number drops a ring,
   and the lime canopy had sat under the frames, unseen from the side. The

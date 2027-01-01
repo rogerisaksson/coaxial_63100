@@ -9,6 +9,7 @@
 import threading
 import time
 
+from terminal import code_loaded
 from terminal import compiling
 from terminal import loader
 from terminal import menu_hover
@@ -21,6 +22,8 @@ from terminal.ui import worlds
 
 #: How often the sources are looked at, s: a pull beside an open terminal leaves its machines' C behind.
 LOOK_S = 3.0
+#: What every machine's entry says from the look that finds the code moved till the terminal is begun again.
+CHANGED = 'THE CODE HAS CHANGED'
 #: How often a `--frames` run looks whether the link's first identity has come, s; how long the way out waits for the
 #: page's threads, s, all of them together.
 IDENTITY_POLL_S, LEAVE_S = 0.05, 0.15
@@ -32,7 +35,7 @@ class Watch:
 
     def __init__(self, args, state, reads, moved=None, hosted=None):
         self.args, self.state, self.reads, self.moved, self.hosted = args, state, reads, moved, hosted
-        self.stop, self.linked = threading.Event(), threading.Event()
+        self.stop, self.linked, self.again = threading.Event(), threading.Event(), threading.Event()
         self.broker_thr = self.learn_thr = self.link_thr = self.warm_thr = None
         self.warmer = menu_hover.HoverWarmer(self.stop, args)
 
@@ -49,10 +52,19 @@ class Watch:
             threading.Thread(target=loader.preload, args=(self.state,), daemon=True).start()
 
     def _looking(self):
-        """The machines asked for again as the sources move (`compiling.look`), till the page is left."""
+        """The machines asked for again as the sources move; `again` set once two looks alike find this process's own code moved."""
         machines = [machine for machine in (getattr(page, 'COMPILED', None) for page in loader.pages()) if machine is not None]
+        was: dict = {}
         while not self.stop.wait(LOOK_S):
-            compiling.look(machines)
+            now = {} if self.args.frames else code_loaded.moved()
+            if now and now == was:
+                self.again.set()
+                return
+            for machine in machines if now or was else ():
+                (compiling.note(machine, CHANGED) if now else compiling.done(machine))
+            if not now:
+                compiling.look(machines)
+            was = now
 
     def _link_up(self):
         """The pages' port asked what answers on it; the stand-in's identity read where the pages run on that."""

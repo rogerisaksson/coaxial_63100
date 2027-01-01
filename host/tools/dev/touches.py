@@ -1,7 +1,7 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import HEATED, OLLAMA, QUADS, VIEWS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT_CLIENT, BORNE,
-                                    BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER,
+                                    BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER, CORES_TOLD,
                                     CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, FINGER, GROUND, GVS, HELI700_FLOWN, HANDS, HELICOPTER, HELIQUAD,
                                     HELIQUAD_DRIVES, HOTSWAP, KERNEL,
@@ -155,11 +155,12 @@ TOUCHES = (
     ('host/terminal/ui/console_mouse.py',      (STRUCTURE, *VIEWS, SIMULATED, WALKED)),
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
-    ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, QUICK)),
+    ('host/terminal/code_loaded.py',           (STRUCTURE, CORES_TOLD)),
+    ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, CORES_TOLD, QUICK)),
     ('host/terminal/warmup.py',                (STRUCTURE, *VIEWS, WALKED)),
     ('host/terminal/cold.py',                  (STRUCTURE, *VIEWS)),
 ) + CORES + (
-    ('host/tools/sim/warmed.py',               (STRUCTURE, QUICK, VIEWS_KEYS)),
+    ('host/tools/sim/warmed.py',               (STRUCTURE, QUICK, CORES_TOLD, VIEWS_KEYS)),
     ('host/tools/sim/streams.py',              QUADS + (QUAD_STREAMS,)),
     ('host/tools/sim/wbc.py',                  (STRUCTURE, WBC, WBC_CORE, LEAP, WRENCH)),
     ('host/tools/sim/hop.py',                  (STRUCTURE, LEAP, WRENCH)),

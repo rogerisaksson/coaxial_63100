@@ -8,7 +8,7 @@ import sys
 import threading
 
 from coaxial.graphics import head_coax
-from machine.body import stamped
+from machine.body import mechatronics, stamped
 
 #: Maximum stamped `gynoid_body_*.pkl` snapshots retained beside the compiled mesh cache.
 KEPT_BODIES = 8
@@ -27,6 +27,11 @@ _STAMP_MODS = (
     'mechanism.py', 'mechanism_bones.py', 'wavefront.py', 'garment.py', 'swung.py', 'cloth_shells.py', 'cloth_cut.py',
     'cloth_jeans.py', 'cloth_tee.py', 'cloth_world.py', 'cloth_skin.py', 'cloth_drawn.py', 'cloth_tucked.py', 'cloth_worn.py',
 )
+#: What the robot's page undresses it to, a body each: (whether it is dressed, what is seen of it).
+LAYERS: dict[str, tuple[bool, str | None]] = {
+    'dressed': (True, None), 'shell': (False, None), 'mechanism': (False, 'mechanism'), 'actuators': (False, 'actuators')}
+#: What a process of its own runs to lay one of LAYERS and keep it.
+KEEP_CODE = 'from coaxial.graphics import gynoid, gynoid_cache; gynoid.body(*gynoid_cache.page_body(%r))'
 _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, TypeError, ValueError, KeyError)
 
 
@@ -67,6 +72,39 @@ def _prune():
     for stale in entries[KEPT_BODIES:]:
         with contextlib.suppress(OSError):
             os.remove(stale)
+
+
+def asked(dressed, see, like, own_head, built):
+    """`gynoid.body`'s arguments for the robot `dressed` or not, or for what is seen of it `see`."""
+    return dressed, see, None if see else like, not dressed and not see, own_head, built
+
+
+def page_body(layer):
+    """`gynoid.body`'s arguments for the `layer` of LAYERS as the robot's page draws it."""
+    from coaxial.graphics import likeness
+    return asked(*LAYERS[layer], likeness.FOUND, True, True)
+
+
+def _missing():
+    """The LAYERS that are not on disk as their sources stand."""
+    return [layer for layer in LAYERS if not os.path.isfile(_cache_path(_body_stamp((mechatronics.ROBOT, *page_body(layer)))))]
+
+
+def whole():
+    """Whether every body the robot's page undresses it to is on disk as its sources stand."""
+    return not _missing()
+
+
+def warm(on_step):
+    """The page's bodies that are not on disk laid and kept side by side, `on_step` told (share, what) as each ends."""
+    from coaxial.graphics import abreast
+    left = _missing()
+    told = len(left)
+
+    def laid(layer):
+        left.remove(layer)
+        on_step(1.0 - len(left) / told, 'LAYING ' + ', '.join(left) if left else 'ALL LAID')
+    abreast.run({layer: KEEP_CODE % layer for layer in left}, laid)
 
 
 def load_body(body_cls, key: tuple):

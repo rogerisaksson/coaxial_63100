@@ -6,7 +6,7 @@ offset. Without `root`, the lowest foot stands on y = 0.
 import math
 from typing import Any
 
-from coaxial.graphics import (arrows as _arrows, clothed, drape, drums, engine, form, gpu_motion, gynoid_layers,
+from coaxial.graphics import (arrows as _arrows, clothed, drape, drums, engine, form, gpu_motion, gynoid_cache, gynoid_layers,
                               head_coax, hoses, likeness, marks, mecha_coax, mechanism, panels, plated, swung,
                               under)
 from coaxial.graphics.callouts import callouts, packed
@@ -209,7 +209,6 @@ _BODY = {}
 
 def _body_kept(key, dressed, see, like, plates, own_head, built):
     """A body of plates off the disk where it was kept, else built, its clothes hung, and kept."""
-    from coaxial.graphics import gynoid_cache
     got = gynoid_cache.load_body(Body, key)
     if got is not None:
         return got
@@ -352,7 +351,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
            mark=None, around=False, see=None, pan=(0.0, 0.0), inset=None, arrows=None, horizon=None, rounds=None,
            like=None, hosed=None, own_head=False, built=False, clock=None, sheer=False):
     """Render the robot at `angles` into `width` x `height` braille lines; `sheer`, seen through its own tee and jeans."""
-    who = body(dressed, see, like if not see else None, not dressed and not see, own_head=own_head, built=built)
+    who = body(*gynoid_cache.asked(dressed, see, like, own_head, built))
     sheer = sheer and who.sewn is not None
     m, fine, centre = v = looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
@@ -360,7 +359,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     hosing, within, inner = who, frames, None         # whose hoses are drawn, where its parts are, the depth that hides them: the frame's own
 
     def bare():
-        return body(False, None, like, True, own_head=own_head, built=built)
+        return body(*gynoid_cache.asked(False, None, like, own_head, built))
 
     def draw(mesh, t=None):
         places, facings, uv, inks, triangles = mesh

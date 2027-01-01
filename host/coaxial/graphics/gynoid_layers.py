@@ -1,6 +1,6 @@
 """Auxiliary overlay, thermal tinting, and actuator-wire layers for `coaxial.graphics.gynoid`."""
 from coaxial.graphics import mechanism
-from coaxial.graphics.callouts import line, packed
+from coaxial.graphics.callouts import lines, packed
 from coaxial.graphics.lit import paint, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.rig import ansi
@@ -49,7 +49,7 @@ def wired(who, frames, root, m, fine, centre, np):
         ax, ay, aw = project(a - (0.0, low, 0.0), m, fine, centre)
         bx, by, bw = project(b - (0.0, low, 0.0), m, fine, centre)
         dots = np.zeros(depth.shape, bool)
-        for k in np.flatnonzero((aw > 0.0) & (bw > 0.0)):
-            line(dots, (ax[k], ay[k]), (bx[k], by[k]))
+        seen = (aw > 0.0) & (bw > 0.0)
+        lines(dots, ax[seen], ay[seen], bx[seen], by[seen])
         out.append((dots, ink))
     return depth, rgb, out

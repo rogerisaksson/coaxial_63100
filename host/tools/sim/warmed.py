@@ -38,6 +38,8 @@ from tools.sim import pace  # noqa: E402
 
 #: What the robot does while its parts are met: (what, its twist, the robot's seconds of it).
 ERRANDS = (('standing', (0.0, 0.0, 0.0), 1.0), ('walking', pace.WALK, 3.0))
+#: How long the robot is given to rise off its chair, and to hop and land, s.
+RISES_S, HOPS_S = 5.0, 3.0
 #: The robot's time a round of holds is given once its builds are done, s; the rounds an errand has at the most.
 HOLD_S, ROUNDS = 0.5, 6
 #: The seconds between the compile's lines while a build is under way: its page's strip told it goes on.
@@ -61,18 +63,23 @@ def _mark(machine):
     return None if machine == ROBOT else machine
 
 
-def _drawing(machine):
-    """The module that draws the craft `machine`, where it draws it of solids (its `meshes_current`) this Python has the kernel for."""
+def _solids(machine):
+    """(whether the solids `machine` is drawn of are made, what makes them), None where it is drawn of none here."""
     from machine.aircraft import CRAFTS
     from tools.dev.suites_views import CAD
-    module = importlib.import_module('coaxial.graphics.' + CRAFTS[machine]) if machine in CRAFTS else None
-    return module if hasattr(module, 'meshes_current') and importlib.util.find_spec(CAD) is not None else None
+    if importlib.util.find_spec(CAD) is None:
+        return None
+    if machine == ROBOT:
+        from coaxial.graphics import gynoid_cache, head_coax
+        return (lambda: head_coax.robot_meshes_current() and gynoid_cache.whole()), (lambda step: (head_coax.warm_robot_meshes(step), gynoid_cache.warm(step)))
+    module = importlib.import_module('coaxial.graphics.' + CRAFTS[machine])
+    return (module.meshes_current, module.warm_meshes) if hasattr(module, 'meshes_current') else None
 
 
 def _solid(machine):
     """Whether the solids the page of `machine` draws it of are made, where it draws one so."""
-    drawing = _drawing(machine)
-    return drawing is None or drawing.meshes_current()
+    solids = _solids(machine)
+    return solids is None or solids[0]()
 
 
 def _card(machine):
@@ -195,10 +202,27 @@ def _flown(r, seconds):
     r.go(seconds)
 
 
-def _drawn(machine, _r):
-    """The C the drawing of a craft moves its joints by built and held, where it has some (its `ahead`)."""
+def drawings(machine):
+    """The modules that draw `machine` by compiled parts of their own, each one's `ahead` building them."""
     from machine.aircraft import CRAFTS
-    getattr(importlib.import_module('coaxial.graphics.' + CRAFTS[machine]), 'ahead', lambda: None)()
+    names = (CRAFTS[machine], 'sparks') if machine in CRAFTS else ('back_plates',)
+    drawn = [importlib.import_module('coaxial.graphics.' + name) for name in names]
+    return [module for module in drawn if hasattr(module, 'ahead')]
+
+
+def _drawn(machine, _r):
+    """The C the drawing of `machine` moves its parts by, built and held."""
+    for module in drawings(machine):
+        module.ahead()
+
+
+def _sat(r):
+    """The robot to its chair, down on it, up again and off the floor: the parts its errands alone meet."""
+    pace.ERRANDS['chair'](r)
+    r.tell(say='rise_chair')
+    r.go(RISES_S)
+    r.tell(say='hop')
+    r.go(HOPS_S)
 
 
 def _hold_craft(r):
@@ -216,8 +240,8 @@ def _laid(machine):
     """`machine` laid as its page lays it - the robot blind (`pace.Run`), a craft flown (`pace.Flown`) - and what it
     does while its parts are met, [(what, fn(laid))]."""
     if machine == ROBOT:
-        return pace.Run(blind=True), [(what, functools.partial(errand, twist=twist, seconds=seconds))
-                                      for what, twist, seconds in ERRANDS]
+        errands = [(what, functools.partial(errand, twist=twist, seconds=seconds)) for what, twist, seconds in ERRANDS]
+        return pace.Run(blind=True), [*errands, ('sitting', _sat), ('drawing', functools.partial(_drawn, machine))]
     return pace.Flown(machine, blind=True), [('flying', functools.partial(_flown, seconds=FLOWN_S)), ('drawing', functools.partial(_drawn, machine))]
 
 
@@ -229,6 +253,7 @@ def compiled(machine=ROBOT, width=None):
     began, since = time.perf_counter(), bodied.made()
     held.widened(width or background.widths()[0])
     bodied.pythons(afresh=True)
+    bodied.KEEPS[0] = True
     yield LAYING, 'LAYING THE %s' % machine.upper()
     r, doings = _laid(machine)
     try:
@@ -264,6 +289,7 @@ def compiled(machine=ROBOT, width=None):
                            frames=frames, wait=True)
             regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None,
                            frames=frames, wait=True)
+        bodied.hold_met()
         # held here, for a part goes with what it was laid for; those made for a machine before this one may be this one's too
         parts, left = bodied.parts(), bodied.pythons()
     finally:
@@ -349,9 +375,9 @@ def _cores_built(machine):
 
 def _solids_made(machine):
     """The solids the page of `machine` draws it of made, each step told, where they are not."""
-    drawing = _drawing(machine)
-    if drawing is not None and not drawing.meshes_current():
-        drawing.warm_meshes(lambda share, text: _said(machine, share, 'SOLIDS: %s' % str(text).upper()))
+    solids = _solids(machine)
+    if solids is not None and not solids[0]():
+        solids[1](lambda share, text: _said(machine, share, 'SOLIDS: %s' % str(text).upper()))
 
 
 def main(argv=None):

@@ -2,6 +2,7 @@
 from coaxial.devices import owning
 from coaxial.errors import RigError
 from machine.rig import links
+from terminal import code_loaded
 from terminal.ui.screen import PORT
 import argparse
 import ctypes
@@ -502,6 +503,8 @@ def _run(args, state, interactive, tubed):
         view = listing()[3].get(code)
         if view is None and code != TO_MENU:
             return code
+        if view is None and interactive and code_loaded.moved():
+            return code_loaded.AGAIN
         kept(args, pages())
 
 
@@ -558,6 +561,8 @@ def main(argv=None):
         code = _run(args, state, interactive, tubed)
     finally:
         _left(args, tubed)
+    if code == code_loaded.AGAIN:
+        return code_loaded.again([word for word in argv if word != args.name])
     plan = owning.handed()
     if plan is None:
         return code

@@ -124,7 +124,9 @@ jobs:
       - id: meshes
         uses: actions/cache/restore@v6
         with:
-          path: .cache/compiled
+          path: |
+            .cache/compiled
+            .cache/solids
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true

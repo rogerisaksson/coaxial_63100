@@ -12,7 +12,7 @@ from coaxial.graphics.guard_slab import FILL, Arc
 from coaxial.graphics.guards import cells
 from coaxial.graphics.livery import BOARD, FRAME
 from coaxial.graphics.shapes import joined
-from machine.body import lapped
+from machine.body import guards, lapped
 
 #: How wide a plate's rim is, and how far under the rim's face its honeycomb ends, m: run into the rim, it is hid.
 RIM_M, UNDER_M = 0.5 * 0.007, 0.00025
@@ -74,6 +74,13 @@ def _compiled():
     from coaxial.model.blocks import numpy as np
     from tools.cores import bodied
     return bodied.on_args(lapped.hung, 'lapped_hung', (0,)), np.empty((len(lapped.BORNE), 3, 4))
+
+
+def ahead():
+    """The C of `hung` built and held now."""
+    laid, stood = _compiled()
+    stood[:] = guards.upright(lapped.BORNE)
+    laid.wait(stood)
 
 
 def hung(placed):

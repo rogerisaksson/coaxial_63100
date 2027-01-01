@@ -11,6 +11,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from machine.rig import links
+from terminal import code_loaded
 from terminal import compiling
 from terminal import fusta_link
 from terminal import loader
@@ -271,7 +272,7 @@ def _shown(live, shown, held, console, period):
     return live.writer.took
 
 
-def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
+def _menu_loop(page, live, keys, args, nav, view, last, *, console, watch):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
     frame = 0
@@ -283,7 +284,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
         stand.idle(view, now, now - last)
         last = now
         if console and not args.frames:
-            _hovered(nav, now, warmer)
+            _hovered(nav, now, watch.warmer)
         # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
         if not can_hold or live.flushed():
             shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
@@ -296,6 +297,8 @@ def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
         leave = leave or bindings.act_on(FRONT, typed, nav)[0]
         if leave:
             return loader.answer(leave)
+        if watch.again.is_set():
+            return code_loaded.AGAIN
         stand.grab(view, keys, moved, time.monotonic())
 
 
@@ -388,7 +391,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
             if warmup_tasks:
                 began = _warm_told(watch, on_warmed, view)
             hint_tab(began)
-            return _menu_loop(page, live, keys, args, nav, view, began, console=console, warmer=watch.warmer)
+            return _menu_loop(page, live, keys, args, nav, view, began, console=console, watch=watch)
     finally:
         watch.end()
         if preload is None:
