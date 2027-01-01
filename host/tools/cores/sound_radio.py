@@ -11,15 +11,17 @@ import ctypes
 import math
 from typing import NamedTuple
 
-#: sound_radio.h's: a block's samples at the card's rate, and how many of them one of the set's is; a sample's taps; the pads at a time; what goes.
-BLOCK, FINER, TAPS, PADS, RUMBLE, RAIN = 480, 4, 8, 12, 0, 1
-#: The card's rate and the set's own, samples a second; the least a row takes, s.
-RATE, SLOW = 48000, 12000
+#: sound_radio.h's: a block's samples at the card's rate; how many of the room's one of the set's is, and its taps; how many of the card's one of the room's is, and its taps.
+BLOCK, FINER, TAPS, TWICE, WIDER = 960, 4, 8, 2, 16
+#: ... the pads at a time; what goes.
+PADS, RUMBLE, RAIN = 12, 0, 1
+#: The card's rate, the room's and the set's own, samples a second; the least a row takes, s.
+RATE, ROOM, SLOW = 96000, 48000, 12000
 LEAST_S = 1.0 / SLOW
 #: The dampings of a fourth order's two sections (Butterworth's), one over twice the Q.
 BUTTER = (0.92388, 0.38268)
-#: Where a sample's taps are to part what a set gives from its images, Hz; where nothing hisses, a hiss's middle and breadth, Hz.
-PARTED_HZ, HISS_HZ, HISS_BROAD = 5400.0, 2000.0, 1000.0
+#: Where a sample's taps are to part what a set gives from its images, and what a room gives, Hz; where nothing hisses, a hiss's middle and breadth, Hz.
+PARTED_HZ, WIDER_HZ, HISS_HZ, HISS_BROAD = 5400.0, 22000.0, 2000.0, 1000.0
 #: A mouth's resonances, Hz, and a throat's pitch, Hz, where none speaks.
 STILL_HZ, PITCH_HZ = (500.0, 1500.0, 2500.0), 100.0
 
@@ -46,7 +48,7 @@ class Laid(NamedTuple):
 
     """A set and its room: a mouth's `broad` resonances, Hz, the `fourth`'s own place, a throat's `tilt`, what a station `lifts`, all Hz; its `band`'s two ends, Hz; the hall's `lines`,
     s, how long it `lasts`, s, and where it `dulls`, Hz; how much the radio, a beep and a pad `sends` into it; how far a pad's sides are `apart`, a share; the `rumble`'s pole and
-    the `rain`'s two, Hz."""
+    the `rain`'s two, Hz; its `drops`: what one rings at, how much higher the hardest, Hz, for how long, s, how many a second."""
 
     broad: tuple
     fourth: float
@@ -60,6 +62,7 @@ class Laid(NamedTuple):
     apart: float
     rumble: float
     rain: tuple
+    drops: tuple
 
 
 def _section(hz, damps, high):
@@ -70,13 +73,13 @@ def _section(hz, damps, high):
     return [b0, -2.0 * b0 if high else 2.0 * b0, b0, 2.0 * (k * k - 1.0) * whole, (1.0 - 2.0 * damps * k + k * k) * whole]
 
 
-def _taps():
-    """What each of the card's samples between two of the set's takes of the last ones: a sine's over a raised cosine."""
-    many = FINER * TAPS
+def _taps(finer, taps, hz, rate):
+    """What each of the `finer` samples between two takes of the last `taps`, parted at `hz` of `rate`: a sine's over a raised cosine."""
+    many = finer * taps
     at = [k - 0.5 * (many - 1) for k in range(many)]
-    turn = 2.0 * math.pi * PARTED_HZ / RATE
+    turn = 2.0 * math.pi * hz / rate
     whole = [math.sin(turn * x) / x * (0.5 + 0.5 * math.cos(2.0 * math.pi * x / many)) for x in at]
-    rows = [whole[p::FINER] for p in range(FINER)]
+    rows = [whole[p::finer] for p in range(finer)]
     return [v / sum(row) for row in rows for v in row]
 
 
@@ -89,9 +92,12 @@ def laid(told):
     out = [math.exp(-math.pi * hz / SLOW) for hz in told.broad]
     out += [told.fourth / SLOW, _pole(told.tilt, SLOW), SLOW / (2.0 * math.pi * told.lifts)]
     out += [v for hz, high in zip(told.band, (True, False)) for damps in BUTTER for v in _section(hz, damps, high)]
-    out += _taps()
-    out += [v for late in told.lines for v in (round(late * SLOW), 10.0 ** (-3.0 * late / told.lasts))]
-    return [*out, _pole(told.dulls, SLOW), *told.sends, told.apart, _pole(told.rumble, SLOW), *(_pole(hz, RATE) for hz in told.rain), float(SLOW)]
+    out += _taps(FINER, TAPS, PARTED_HZ, ROOM) + _taps(TWICE, WIDER, WIDER_HZ, RATE)
+    out += [v for late in told.lines for v in (round(late * ROOM), 10.0 ** (-3.0 * late / told.lasts))]
+    out += [_pole(told.dulls, ROOM), *told.sends, told.apart, _pole(told.rumble, ROOM), *(_pole(hz, RATE) for hz in told.rain)]
+    plinks, higher, rings, many = told.drops
+    out += [plinks / RATE, higher / RATE, math.exp(-1.0 / (rings * RATE)), many / RATE]
+    return [*out, float(SLOW)]
 
 
 def typed(lib):
@@ -133,11 +139,11 @@ class Set:
 
     def beep(self, after_s, hz, slides, rings_s, loud):
         """A beep `after_s` from now, from `hz` to `slides`, that rings `rings_s`."""
-        self.lib.sr_beep(self.at, (ctypes.c_double * 5)(after_s * SLOW, hz / SLOW, slides / SLOW, math.exp(-1.0 / (rings_s * SLOW)), loud))
+        self.lib.sr_beep(self.at, (ctypes.c_double * 5)(after_s * ROOM, hz / ROOM, slides / ROOM, math.exp(-1.0 / (rings_s * ROOM)), loud))
 
     def pad(self, k, hz, loud, bright, seconds):
         """The pad `k` on its way to as `loud` and as `bright`, Hz; another `hz` is taken while it is silent alone."""
-        self.lib.sr_pad(self.at, k, (ctypes.c_double * 4)(hz / SLOW, loud, bright / SLOW, seconds * RATE / BLOCK))
+        self.lib.sr_pad(self.at, k, (ctypes.c_double * 4)(hz / ROOM, loud, bright / ROOM, seconds * RATE / BLOCK))
 
     def goes(self, which, loud, seconds):
         """RUMBLE or RAIN on its way to as `loud`."""

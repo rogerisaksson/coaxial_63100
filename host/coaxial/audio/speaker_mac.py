@@ -7,7 +7,7 @@ import time
 LIBRARY = '/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox'
 LINEAR, FLOATS_PACKED = int.from_bytes(b'lpcm', 'big'), 1 | 8
 #: A buffer's frames, a block of a craft's sound (`tools.cores.sound`): what is put comes in no more at a time; how many wait at the least.
-FRAMES, LEAST = 480, 4
+FRAMES, LEAST = 960, 4
 #: macOS' quality of service of what its user hears and sees (QOS_CLASS_USER_INTERACTIVE): run before the host's other loads.
 INTERACTIVE = 0x21
 _P, _U = ctypes.c_void_p, ctypes.c_uint32

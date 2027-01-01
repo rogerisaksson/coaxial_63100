@@ -98,7 +98,7 @@ def test_a_propeller_on_the_bench(r):
     one = sound.Hub(2, (0.0,) * 3, bench.AXES, at_m, (at_m, 0.1, 0.1, 0.1), (1.0, *zero), (1.0, *zero), (0.0,) * 4)
     worst = 0.0
     for deg in (-30.0, 0.0, 40.0):
-        x = bench.Rig([one], 60.0, deg).recorded(_still(sound.Load(w, thrust, torque)), 1.0)[4800:]
+        x = bench.Rig([one], 60.0, deg).recorded(_still(sound.Load(w, thrust, torque)), 1.0)[round(0.1 * sound.RATE):]
         off = math.radians(90.0 - deg)
         for m in (1, 2, 3):
             z = 2 * m * w * at_m / loads.C * math.sin(off)
@@ -116,7 +116,7 @@ def test_a_propeller_on_the_bench(r):
         hz = speed(t - 0.006) / math.pi
         off.append(abs(bench.line_db(x[round((t - 0.1) * sound.RATE):round((t + 0.1) * sound.RATE)], hz, 25.0)[1] / hz - 1.0))
     r.check('thrown up and let back its blade tone goes with it', max(off) < 0.06, ' '.join('%.3f' % v for v in off))
-    free, over = (bench.Rig([its]).recorded(turned(lambda _t: 400.0, gusts=0.0), 1.2)[9600:] for its, turned in (bench.propelled(False), bench.propelled(True)))
+    free, over = (bench.Rig([its]).recorded(turned(lambda _t: 400.0, gusts=0.0), 1.2)[round(0.2 * sound.RATE):] for its, turned in (bench.propelled(False), bench.propelled(True)))
     high = [sum(bench.tone(v, k * 400.0 / math.pi) ** 2 for k in (3, 4, 5, 6)) for v in (free, over)]
     r.check('over its arm the higher blade tones come up', high[1] > 30.0 * high[0], '%.0f dB' % (10.0 * math.log10(high[1] / high[0])))
 
@@ -175,7 +175,7 @@ def _passed(vel, ear, ear_vel=(0.0,) * 3, at=(0.0, 60.0, 0.0), since=0.8, second
         ends = [[e + v * s for e, v in zip(ear, ear_vel)] + [1.0, 0.0, 0.0, *ear_vel] for s in (t, t + 0.01)]
         engine.block(t, t + 0.01, *ends)
         out.append(np.array(engine.pressed()[0], float))
-    return np.concatenate(out)[4800:]
+    return np.concatenate(out)[round(0.1 * sound.RATE):]
 
 
 def test_the_doppler_and_the_floor(r):
@@ -203,8 +203,8 @@ def test_the_doppler_and_the_floor(r):
             engine.said(sound.state(0.4 + k * 0.01, (15.0, 5.0, 0.0), (0.0,) * 3, bench.STILL, (0.0,) * 3, [sound.Load(467.0, 0.0, 0.0, 0.5, 2000.0)], []))
         engine.block(0.2 + k * 0.01, 0.21 + k * 0.01, ear, ear)
         out.append(np.array(engine.pressed(), float))
-    straight, echo = np.concatenate(out, 1)[:, 4800:]
-    n = 4096
+    straight, echo = np.concatenate(out, 1)[:, round(0.1 * sound.RATE):]
+    n = round(0.0853 * sound.RATE)
     power = lambda x: (np.abs(np.fft.rfft(x[:len(x) // n * n].reshape(-1, n) * np.hanning(n), axis=1)) ** 2).mean(0)
     f, ratio = np.fft.rfftfreq(n, 1.0 / sound.RATE), power(straight + echo) / power(straight)
     dip = c / (2.0 * (math.hypot(15.0, 6.7) - math.hypot(15.0, 3.3)))
@@ -281,7 +281,7 @@ def test_every_craft_is_heard_without_a_crack(r):
             loud.append(engine.block(0.2 + k * 0.01, 0.21 + k * 0.01, ear, ear))
             blocks.append(np.array(engine.out))
             pressures.append(np.array(engine.pressed()[0], float))
-        x, p = np.concatenate(blocks), np.concatenate(pressures)[4800:]
+        x, p = np.concatenate(blocks), np.concatenate(pressures)[round(0.1 * sound.RATE):]
         sharp = np.abs(np.diff(p, 2))
         joint = np.isin(np.arange(len(sharp)) % 120, (117, 118, 119, 0))
         r.check('the %s is heard' % kind, bool(np.isfinite(x).all()) and np.abs(x).max() < 1.0 and 40.0 < float(np.median(loud)) < LOUDEST.get(kind, 80.0)

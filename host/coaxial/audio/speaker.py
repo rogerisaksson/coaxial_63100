@@ -12,7 +12,7 @@ import os
 import sys
 
 #: Frames a second, and how much a card has room for, s.
-RATE, ROOM_S = 48000, 0.2
+RATE, ROOM_S = 96000, 0.2
 #: Set to 0 no sound is made: a relay's suites, whose pages fly on a desk where its user listens to something else.
 SOUND = 'COAXIAL_SOUND'
 #: Each system's own module, by `sys.platform`.

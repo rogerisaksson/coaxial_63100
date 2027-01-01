@@ -25,7 +25,7 @@ SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for na
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
 #: sound_places.h's; the most tones and noises; a blade's strips; a state's before its hubs, a hub's, a limb's and a laid hub's doubles; an ear's.
-BLOCK, RATE = 480, 48000.0
+BLOCK, RATE = 960, 96000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
 MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 78, 9, 4, 2, 17
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
@@ -44,6 +44,8 @@ OUT = 0.7
 FLOOR, DULL_HZ = 0.85, 1000.0
 #: The air's pole a metre off, Hz: at 20 C and 60 % (`coaxial.audio.acoustics.air_pole_hz`).
 AIR_HZ = 54500.0
+#: Where a hiss has its hump where none is told, Hz.
+HUMP_HZ = 1000.0
 #: A head's radius, m: a grown man's mean.
 HEAD_M = 0.0875
 #: The ear.
@@ -209,7 +211,7 @@ class Load(NamedTuple):
     thrust: float
     torque: float
     hiss: float = 0.0
-    hump: float = RATE / 48.0
+    hump: float = HUMP_HZ
     gust: float = 0.0
     gusts: float = 10.0
     gap: float = 1.0

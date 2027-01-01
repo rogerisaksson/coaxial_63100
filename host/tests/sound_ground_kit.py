@@ -6,13 +6,16 @@ import numpy as np
 from sound_field_kit import _field, _heard, _still
 from coaxial.audio import scrub
 from machine.aircraft import touched
+from tools.cores import sound
 
 #: A craft's slide told, m/s, how long it takes to stand first, s, how near its weight and its rubbing it is told, a share; a drop, m; how far under what it is in the air a sound is none, a share of it.
 SLIDES_M_S, STANDS_S, NEAR, DROP_M, NONE = 3.0, 0.5, 0.1, 0.05, 1e-6
+#: A film's samples a second.
+FILM_HZ = 48000
 #: How much a filmed slide's loudness spreads from a millisecond to the next, over its mean (youtube.com/shorts/igguL-NB6Q0), and how near ours is; a millisecond's samples.
-FILMED, EVEN, MILLI = 0.50, 0.15, 48
-#: The engine's samples a second; how much higher a slide at 3 m/s is than one that is all but still, the least and the most.
-RATE_HZ, SINKS = 48000, (1.4, 2.4)
+FILMED, EVEN, MILLI = 0.50, 0.15, round(0.001 * FILM_HZ)
+#: How much higher a slide at 3 m/s is than one that is all but still, the least and the most.
+SINKS = (1.4, 2.4)
 #: The drum's beat, rad/s.
 BEAT_RAD_S = 100.0
 
@@ -72,11 +75,17 @@ def test_a_touch_is_heard(r):
 
 
 
+def _on_film(x):
+    """`x` as a film has it, nothing over half its own samples a second."""
+    few = round(len(x) * FILM_HZ / sound.RATE)
+    return np.fft.irfft(np.fft.rfft(x)[:few // 2 + 1], few) * few / len(x)
+
+
 def test_a_slide_is_as_even_as_one_filmed(r):
     """A 700 on its skids at 1 m/s hisses."""
     newton, slides, skin = 6.0 * 9.81, 1.0, 1.0
     many, loud = scrub.scrubbed(0.35 * newton * slides, slides, newton)
-    heard = np.diff(np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float))
+    heard = np.diff(_on_film(np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float)))
     each = np.sqrt((heard[:len(heard) // MILLI * MILLI].reshape(-1, MILLI) ** 2).mean(1))
     spread = float(each.std() / each.mean())
     r.check('a slide is as even as one filmed', abs(spread - FILMED) < EVEN, '%.2f of its mean, %.2f filmed' % (spread, FILMED))
@@ -88,7 +97,7 @@ def _middle_hz(slides, skin=1.0):
     many, loud = scrub.scrubbed(0.35 * newton * slides, slides, newton)
     heard = np.asarray(_heard(_field(), _still(0.0, 1.7, 5.0), 8.5, about=(0.0,) * 10 + (many, loud, 0.0, 0.0, slides, skin))[:, 0], float)
     power = np.abs(np.fft.rfft(heard * np.hanning(len(heard)))) ** 2
-    return float(np.fft.rfftfreq(len(heard), 1.0 / RATE_HZ)[np.searchsorted(np.cumsum(power), 0.5 * power.sum())])
+    return float(np.fft.rfftfreq(len(heard), 1.0 / sound.RATE)[np.searchsorted(np.cumsum(power), 0.5 * power.sum())])
 
 
 def test_a_slide_sinks_in_pitch_as_it_slows(r):

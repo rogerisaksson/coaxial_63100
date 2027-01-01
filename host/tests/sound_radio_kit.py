@@ -121,7 +121,7 @@ class _Card:
 
     """A card that plays in no time: what it was given."""
 
-    least = 960
+    least = 2 * far.BLOCK
 
     def __init__(self, told):
         self.told, self.given, self.waits = told, [], 0

@@ -112,7 +112,7 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   the retro effects, a tube's cell planes; `quick_crt.c`, `quick_tty.c` and
   `quick_tty_runs.c` the CRT's trail, the cell planes and a drawing's runs in
   the interpreter's C API.
-- The sound's C11 kernel: `tools/cores/sound*.c`, a block of 10 ms at 48 kHz -
+- The sound's C11 kernel: `tools/cores/sound*.c`, a block of 10 ms at 96 kHz -
   what the page shows when and what a state sounds like, the ways to the ear, a
   stretch in rows, the blades' strips, the noise and the tones, the ear; its
   float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md); the

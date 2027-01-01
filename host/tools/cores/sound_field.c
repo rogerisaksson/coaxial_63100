@@ -33,8 +33,8 @@
 #define SD_SHADED_LEAF  0.9
 #define SD_LEE          1.4
 /* A tree's leaves are one of the lanes', each tree so many samples behind the next, and more by the square of how many. */
-#define SD_BEHIND_TREE  1777.0
-#define SD_BEHIND_TREES 211.0
+#define SD_BEHIND_TREE  3554.0
+#define SD_BEHIND_TREES 422.0
 /* The least one is told near a tree, m. */
 #define SD_UNDER_M 1.0
 /* So little is not heard, Pa. */

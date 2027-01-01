@@ -300,7 +300,7 @@ def test_a_hall_rings_as_it_is_flown_through(r):
             engine.said(row(0.4 + k * 0.01))
             engine.block(0.2 + k * 0.01, 0.21 + k * 0.01, ear, ear)
             out.append(np.array(engine.out, float))
-        y = np.concatenate(out).reshape(-1, 2)[96000:, 0]
+        y = np.concatenate(out).reshape(-1, 2)[round(2.0 * sound.RATE):, 0]
         return float(np.sqrt(np.mean((y / np.sqrt(1.0 - y * y) / GAIN / RODE) ** 2)))
     middle, near = (x, 2.5, z), (x - 3.0, 1.7, z - 3.0, *EAR[3:])
     alone = 1.0 / math.dist(middle, near[:3])

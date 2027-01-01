@@ -16,7 +16,7 @@ from tools.cores.sound_radio import BLOCK, RATE, Laid, Row
 #: The set and its room: a mouth's resonances' breadths (Peterson and Barney's men), a station's own lift (75 us' near), a narrow set's band, Hz; a hall that lasts four seconds,
 #: its lines no multiple of one another; much of a beep goes into it, less of a voice; the chorus of two strings; a hull's rumble and rain on it, Hz.
 LAID = Laid(broad=(80.0, 100.0, 150.0, 260.0), fourth=3400.0, tilt=250.0, lifts=500.0, band=(380.0, 2300.0), lines=(0.0859, 0.1106, 0.1269, 0.1501), lasts=4.0, dulls=1800.0,
-            sends=(0.16, 0.45, 0.14), apart=0.0022, rumble=85.0, rain=(900.0, 4200.0))
+            sends=(0.16, 0.45, 0.14), apart=0.0022, rumble=85.0, rain=(900.0, 4200.0), drops=(2640.0, 2400.0, 0.0014, 77.0))
 #: How loud a station and the static between two are, of the card's whole.
 VOICES, BETWEEN = 0.0105, (0.0015, 0.0027)
 #: How long it stays on a station and is between two, s; the static under a station; how many stations till it falls silent, and for how long, s.

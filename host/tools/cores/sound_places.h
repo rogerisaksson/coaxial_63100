@@ -3,12 +3,12 @@
 #define SOUND_PLACES_H
 
 /* A block's samples, a stretch's. */
-#define SD_BLOCK     480U
-#define SD_STRETCH   120U
+#define SD_BLOCK     960U
+#define SD_STRETCH   240U
 #define SD_STRETCHES 4U
 #define SD_ENDS      7U
 /* What a blade's way and load give goes smoothly, a tenth of the samples' rate at the most. So many half samples of it are kept: a slope's two either way and the taps' three. */
-#define SD_HALF  60U
+#define SD_HALF  120U
 #define SD_SLOPE 4U
 #define SD_TAPS  5U
 /* ... of which the first so many are the block before's. */
@@ -49,11 +49,11 @@
 #define SD_F_FULL  7U
 #define SD_HELD    6U
 /* The humps, a fifth of an octave apart from the least on, a lane's own loudness is laid at. */
-#define SD_HUMPS 48U
+#define SD_HUMPS 53U
 /* The states kept, a noise lane's ring - 0.68 s of it, 236 m - and an ear's, samples: powers of two. */
 #define SD_KEPT 256U
-#define SD_RING 32768U
-#define SD_EAR  64U
+#define SD_RING 65536U
+#define SD_EAR  128U
 
 /* A state's places: its time, place, speed, turn (a row an axis), way through the air in its own axes; then its hubs (SD_OF_HUB), its airframe's noises, its limbs (SD_OF_LIMB). */
 #define SD_AT      1U
@@ -246,7 +246,7 @@
 #define SD_FRAMED  12U
 
 /* An ear's middle in what comes to it, samples back: more than a head's lag either way. */
-#define SD_LATE 32.0
+#define SD_LATE 64.0
 /* A way is sought from where the last one told goes on to, this often; from nothing as often as it takes. */
 #define SD_STEPS  2U
 #define SD_AFRESH 7U
@@ -258,7 +258,7 @@
 /* A blade's swings: two bends off the disc, one in it, its twist. */
 #define SD_FORKS 4U
 /* The most samples a sound takes from a craft's belly to the ground and back that is told of, a power of two. */
-#define SD_TRAP 1024U
+#define SD_TRAP 2048U
 /* A blade's own beats a grain knocks at; the hubs that have a strand, two beats each; all of them; the skin's that the ground knocks at. */
 #define SD_GRAINED 4U
 #define SD_STRUNG  2U

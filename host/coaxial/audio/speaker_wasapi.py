@@ -13,8 +13,8 @@ NAMED = ('a45c254e-df1c-4efd-8020-67d146a850e0', 14)
 ANYWHERE, FLAGS, FLOATS, TEXT = 23, 0x80000000 | 0x08000000, 3, 31
 #: What Windows' multimedia scheduler calls a thread that plays sound: run before the host's other loads.
 TASK = 'Audio'
-#: The mixer takes 10 ms at a time: so many frames are to wait for it at the least, three of its turns.
-LEAST = 1440
+#: The mixer takes 10 ms at a time: so long is to wait for it at the least, three of its turns, s.
+LEAST_S = 0.03
 #: Every place asked of in an object's table of calls, by the interface that has it.
 RELEASE = 2
 DEFAULT_ENDPOINT = 4                                                       # IMMDeviceEnumerator
@@ -94,7 +94,7 @@ class Card:
     """The default output's shared stream, with room for `room_s` s."""
 
     def __init__(self, rate, room_s):
-        self.rate, self.name, self.least = rate, '', LEAST
+        self.rate, self.name, self.least = rate, '', round(LEAST_S * rate)
         self._client, self._render, self._task, self._mixed_s = _P(), _P(), None, 0.0
         self._avrt = ctypes.WinDLL('avrt')
         self._avrt.AvSetMmThreadCharacteristicsW.restype = wintypes.HANDLE

@@ -9,8 +9,8 @@ import time
 LIBRARY, DEVICE = 'libasound.so.2', b'default'
 #: ALSA's own numbers (pcm.h): a stream that plays, floats low byte first, frames whole, a rate it may resample to.
 PLAYBACK, FLOATS, WHOLE, RESAMPLED = 0, 14, 3, 1
-#: ... a stream's state that has all it needs and waits to be started; a block's frames, over a period of the card's to wait at the least.
-PREPARED, SPARE = 2, 480
+#: ... a stream's state that has all it needs and waits to be started; a block's time, s, over a period of the card's to wait at the least.
+PREPARED, SPARE_S = 2, 0.01
 #: What ALSA's library says of a host with no card goes to the page's terminal unless it is told where: here, nowhere.
 _SAY = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p)
 _unsaid = _SAY(lambda *_told: None)
@@ -48,7 +48,7 @@ class Card:
         except OSError:
             self.close()
             raise
-        self._whole, self.least = whole.value, period.value + SPARE
+        self._whole, self.least = whole.value, period.value + round(SPARE_S * rate)
         if sys.platform == 'linux':
             with contextlib.suppress(OSError):              # a user no real-time priority is given to: as the host has it
                 os.sched_setscheduler(0, os.SCHED_RR, os.sched_param(1))

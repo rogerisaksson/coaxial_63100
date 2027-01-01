@@ -107,7 +107,8 @@ def test_a_foot_comes_down_on_boards(r):
     far = math.dist((0.0, 0.88, along), EAR[:3])
     apart = _rung(ground, 0, along) / far
     at = int(np.argmax(np.abs(np.correlate(p, apart[round(BEGINS_S * sound.RATE):], 'valid'))))
-    mine, theirs = p[at:at + 4800], apart[round(BEGINS_S * sound.RATE):round(BEGINS_S * sound.RATE) + 4800]
+    tenth = round(0.1 * sound.RATE)
+    mine, theirs = p[at:at + tenth], apart[round(BEGINS_S * sound.RATE):round(BEGINS_S * sound.RATE) + tenth]
     off = float(np.abs(mine - theirs).max() / np.abs(theirs).max())
     r.check('a foot on the boards is heard as its sole and those swing', off < NEAR, '%.1f %% off, %.2f Pa at the most' % (100.0 * off, np.abs(mine).max()))
     late = at / sound.RATE - BEGINS_S
@@ -144,8 +145,9 @@ def test_a_joint_is_its_motor_and_its_rollers(r):
     _loud, p, _score = _heard(rows)
     drive, box = robot.motor('left_knee'), robot.drives.box('left_knee')
     turns = w * drive.turns / math.tau
-    x = p[-24000:] * np.hanning(24000)
-    spectrum, hz = np.abs(np.fft.rfft(x)) / 6000.0, np.fft.rfftfreq(24000, 1.0 / sound.RATE)
+    half = round(0.5 * sound.RATE)
+    x = p[-half:] * np.hanning(half)
+    spectrum, hz = np.abs(np.fft.rfft(x)) / (0.25 * half), np.fft.rfftfreq(half, 1.0 / sound.RATE)
     amps = torque / drive.kt
     whine = acoustics.force_wave_pa(drive.slots, drive.pairs, drive.can_m2, w * drive.turns, amps * drive.flux)
     wants = {'its motor': (2.0 * drive.pairs * turns, robot.HOUSED * whine),

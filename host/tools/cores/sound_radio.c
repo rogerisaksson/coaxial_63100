@@ -252,12 +252,13 @@ static void sr_drifted(sr_radio_t *r, const float *restrict to, float *restrict 
   }
 }
 
-/** The set's next block into `set`. */
+/** The set's next block into `set`, after its last samples before. */
 void sr_received(sr_radio_t *r)
 {
+  (void)memmove(r->set, &r->set[SR_SLOW], SR_TAPS * sizeof(float));
   for (uint32_t s = 0U; s < (SR_SLOW / SR_STEP); s++)
   {
-    float *x = &r->set[s * SR_STEP];
+    float *x = &r->set[SR_TAPS + (s * SR_STEP)];
     float  ends[SR_ROW];
     sr_asked(r, ends);
     sr_beaten(r, ends, x);

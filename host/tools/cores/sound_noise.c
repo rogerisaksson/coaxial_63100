@@ -17,9 +17,9 @@
 #define SD_GUSTS_BY 0.3333333333333333
 /* The most a pole stands at, of the samples a second. */
 #define SD_POLE_MOST 0.45
-/* What a lane remembers of its noise: its two poles and its resonance's two; its loudness's sum doubled so often: 2^20 samples, past the slowest pole's. */
+/* What a lane remembers of its noise: its two poles and its resonance's two; its loudness's sum doubled so often: 2^21 samples, past the slowest pole's. */
 #define SD_KEEPS   4U
-#define SD_DOUBLED 20U
+#define SD_DOUBLED 21U
 /* One over the rms of a noise and its cube together, of one's rms. */
 #define SD_PAPER   0.213f
 /* The least a lane's square is told as: a hub not there has none. */

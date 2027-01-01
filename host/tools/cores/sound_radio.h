@@ -6,10 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* A block's samples at the card's rate, how many of them one of the set's own is, and a block of the set's. */
-#define SR_BLOCK 480U
+/* A block's samples at the card's rate, at the room's and at the set's, and how many of the finer one each one is. */
+#define SR_BLOCK 960U
+#define SR_TWICE 2U
+#define SR_MID   (SR_BLOCK / SR_TWICE)
 #define SR_FINER 4U
-#define SR_SLOW  (SR_BLOCK / SR_FINER)
+#define SR_SLOW  (SR_MID / SR_FINER)
 #define SR_SIDES 2U
 /* The set's samples between two looks at a row: 5 ms; the most rows that wait. */
 #define SR_STEP 60U
@@ -31,12 +33,13 @@
 #define SR_RINGS 4U
 #define SR_BANDS 4U
 #define SR_COEFS 5U
-/* The taps a sample of the card's is laid of; the second way's ring. */
+/* The taps a sample of the room's is laid of, and one of the card's; the second way's ring. */
 #define SR_TAPS  8U
+#define SR_WIDER 16U
 #define SR_AGAIN 32U
 /* The room: its hall's lines and the longest, the pads at a time and the overtones of one, the beeps at a time. */
 #define SR_LINES 4U
-#define SR_HALL  2048U
+#define SR_HALL  8192U
 #define SR_PADS  12U
 #define SR_OVERS 8U
 #define SR_BEEPS 8U
@@ -54,12 +57,15 @@ typedef struct
   double lifts;                    /* how much of a sample's rise a station adds */
   double bands[SR_BANDS][SR_COEFS];
   double taps[SR_FINER][SR_TAPS];
+  /* the room's, at its own rate */
+  double wider[SR_TWICE][SR_WIDER];
   double lines[SR_LINES][2];       /* how many samples long each of the hall's lines is, and what is left of a sound once round it */
   double dulls;                    /* the hall's pole's share */
   double sends[3];                 /* how much of the radio, of a beep and of a pad goes into the hall */
   double apart;                    /* how far a pad's two sides are out of tune, a share */
   double rumbles;                  /* the rumble's pole's share */
   double rains[2];                 /* the rain's two poles' shares, at the card's rate: over the one, under the other */
+  double drops[4];                 /* a drop's turns a sample of the card's, how many more the hardest has, what is left of it a sample on, how often one falls */
   double rate;
 } sr_laid_t;
 
@@ -112,10 +118,10 @@ typedef struct
   float     again[SR_AGAIN];
   uint32_t  again_at;
   float     wander[2];
-  float     set[SR_SLOW];
+  float     set[SR_TAPS + SR_SLOW];
   /* the room */
-  float     side[SR_SIDES][SR_TAPS + SR_SLOW];
-  float     sent[SR_SLOW];
+  float     side[SR_SIDES][SR_WIDER + SR_MID];
+  float     sent[SR_MID];
   float     hall[SR_LINES][SR_HALL];
   float     dull[SR_LINES];
   uint32_t  hall_at;

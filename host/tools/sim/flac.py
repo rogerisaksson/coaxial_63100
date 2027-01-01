@@ -19,7 +19,7 @@ INFO, MD5_AT, FRAMES_AT, RATE_AT, EARS_AT, BITS_AT = 34, 26, 42, 44, 41, 36
 HEAD = 11
 #: What a frame's head and its whole are told by: a cyclic sum's bits and its polynomial's.
 HEAD_SUM, FRAME_SUM = (8, 0x07), (16, 0x8005)
-#: The most frames whose number the format's bytes tell as UTF-8 does: nine minutes.
+#: The most frames whose number the format's bytes tell as UTF-8 does: nine minutes at 48 kHz.
 MOST = 0xd800
 
 

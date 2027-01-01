@@ -23,7 +23,7 @@ DRAWN_S, FRAME_S, LEAD_S, STATE_S = 0.02, 1.0 / 30.0, 0.15, 0.02
 #: The craft's way: round the eye at its height, rad/s, m off, m up - so nothing but the page and the card can bend a tone.
 ROUND, OFF_M, UP_M = 0.8, 8.0, 3.0
 #: The motor's speed, rad/s, and the tone it is known by, Hz: 42 a turn; how long a stretch of that is read over, samples.
-DRIVE, READ = 400.0, 2401
+DRIVE, READ = 400.0, round(0.05 * sound.RATE) + 1
 TONE_HZ = 42.0 * DRIVE / math.tau
 #: The pictures a page keeps of those it asked for; the silence a card is given, frames; ALSA's library told of no card but its null one.
 ASKED, SILENCE, NULL_CARD = 8, 12000, 'pcm.default { type null }\nctl.default { type null }\n'
@@ -44,7 +44,7 @@ class Desk:
     def __init__(self, seconds, takes=lambda _k, _wall: DRAWN_S, naps=lambda _k: 0.0, flies=lambda wall: (wall, 0), on=lambda _wall: True, *,
                  behind=lambda _k: 1):
         self.seconds, self.takes, self.naps, self.flies, self.on, self.behind = seconds, takes, naps, flies, on, behind
-        self.words, self.least = [0.0] * heard.WORDS, 1440
+        self.words, self.least = [0.0] * heard.WORDS, round(0.03 * sound.RATE)
         self.states, self.frames = heard.Ring(score.STATES, flown.RAW), heard.Ring(heard.FRAMES, heard.FRAME)
         self.now, self.ends, self.turn, self.dry, self.blocks, self.rows = 0.0, 0.0, 0, 0, [], []
         self.playback, self.shown, self.told, self.scene = Playback.steady(lambda _a, _b, _k: {}), [], -STATE_S, 0

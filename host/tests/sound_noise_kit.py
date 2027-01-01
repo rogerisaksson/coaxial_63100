@@ -23,9 +23,9 @@ def test_blades_a_wing_and_rods_in_the_wind(r):
     blade = [acoustics.level(bench.tone(bench.step_of(x, k), bench.ACROSS_RAD_S / math.pi)) for k in range(4)]
     r.check("across a wind a blade tone on its axis, by the wind's square", blade[0] < blade[1] - 20.0
             and all(abs(b - a - 12.04) < 1.0 for a, b in zip(blade[1:], blade[2:])), ' '.join('%.1f' % v for v in blade))
-    x = bench.Rig([bench.motor()[1]]).recorded(bench.blown(bench.steps(bench.WINDS), bench.WING), bench.STEP_S * 4)
+    x = bench.Rig([bench.motor()[1]], bursts=0.0).recorded(bench.blown(bench.steps(bench.WINDS), bench.WING), bench.STEP_S * 4)      # in bursts a seed is 2 dB from the next
     wing = [bench.level_db(bench.step_of(x, k)) for k in range(4)]
-    y = bench.Rig([bench.motor()[1]]).recorded(bench.blown(bench.steps(bench.WINDS), None, bench.BARS[:1]), bench.STEP_S * 4)
+    y = bench.Rig([bench.motor()[1]], bursts=0.0).recorded(bench.blown(bench.steps(bench.WINDS), None, bench.BARS[:1]), bench.STEP_S * 4)
     rod = [bench.level_db(bench.step_of(y, k)) for k in range(4)]
     r.check("a wing's by the fifth power, a rod's by the sixth", abs(wing[2] - wing[1] - 15.05) < 1.5 and abs(rod[2] - rod[1] - 18.06) < 1.5,
             'twice the wind: %+.1f and %+.1f dB' % (wing[2] - wing[1], rod[2] - rod[1]))
@@ -45,7 +45,7 @@ def test_each_noise_has_its_sources_colour(r):
              QUADCOPTER),
             ("a wing's", 270.0, bare, bench.Told([sound.Load(0.0, 0.0, 0.0)], [(0.0, 0.0)] * 3 + [(1.0, 270.0)]), FINK),
             ("a rod's", 330.0, bare, bench.Told([sound.Load(0.0, 0.0, 0.0)], [(1.0, 330.0)]), STRUT)):
-        x = bench.Rig([hub], bursts=0.0).recorded(lambda _t, told=told: told, 6.0)[24000:]
+        x = bench.Rig([hub], bursts=0.0).recorded(lambda _t, told=told: told, 6.0)[round(0.5 * sound.RATE):]
         f, p = bench.spectrum(x)
         off = [10.0 * math.log10(p[(f >= k * hump * 2.0 ** (-1.0 / 6.0)) & (f < k * hump * 2.0 ** (1.0 / 6.0))].sum()) - db for k, db in want.items()]
         off = [v - 0.5 * (min(off) + max(off)) for v in off]

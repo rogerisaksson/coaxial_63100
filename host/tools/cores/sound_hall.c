@@ -1,4 +1,4 @@
-/** sound_hall.c - the room a far radio stands in: its hall, pads, beeps, a hull's rumble, rain, at the card's rate. */
+/** sound_hall.c - the room a far radio stands in: its hall, pads, beeps, a hull's rumble, rain. */
 #include "sound_radio.h"
 
 #include <math.h>
@@ -8,22 +8,19 @@
 
 /* A beep's second harmonic, the samples it comes in, and what of it is none; how much of it each side has. */
 #define SR_SECOND 0.20f
-#define SR_COMES  36.0
+#define SR_COMES  144.0
 #define SR_NONE   1e-4
 #define SR_SILENT 1e-7f
 #define SR_ASIDE  0.3f
 /* A pad's other side heard on a side; the overtones die as 1 / n and over its brightness as 1 / (1 + (f / f0)^2). */
 #define SR_CROSS 0.55f
 /* The rumble and the rain of a word of the dice; how much of the one side's rumble the other has. */
-#define SR_RUMBLES 14.0f
+#define SR_RUMBLES 28.0f
 #define SR_SHARED  0.5f
-#define SR_RAINS   1.6f
-/* A drop: how often one falls, of a sample of full rain; how loud; what it rings at, turns a sample, and leaves a sample on. */
-#define SR_FALLS 0.0016f
-#define SR_DROP  2.2f
-#define SR_PLINK 0.055f
-#define SR_HIGHER 0.05f
-#define SR_LEAVES 0.985f
+#define SR_RAINS   2.26f
+/* A drop: how hard it falls, and how much of the rain it is. */
+#define SR_DROP    2.2f
+#define SR_PLINKS  0.07f
 
 /** A beep in the place of the oldest, the first five of an sr_beep_t. */
 void sr_beep(sr_radio_t *r, const double *beep)
@@ -71,28 +68,30 @@ static void sr_padded(sr_radio_t *r, sr_pad_t *p)
   p->loud = (now > SR_SILENT) ? now : 0.0f;
   p->bright += goes ? p->brighter : 0.0f;
   p->left -= goes ? 1.0f : 0.0f;
-  const float in = 1.0f / (float)SR_SLOW;
+  const float in = 1.0f / (float)SR_MID;
   const float send = (float)r->laid.sends[2];
   for (uint32_t w = 0U; w < SR_SIDES; w++)
   {
     const double turns = p->turns * (1.0 + (((w == 0U) ? -1.0 : 1.0) * r->laid.apart));
     const float  from = (float)p->turn[w];
+    float *restrict own = &r->side[w][SR_WIDER];
+    float *restrict other = &r->side[1U - w][SR_WIDER];
     for (uint32_t n = 1U; n <= SR_OVERS; n++)
     {
       const float f = (float)n * (float)turns;
       const float a = was / ((float)n * (1.0f + ((f / dim) * (f / dim))));
       const float b = p->loud / ((float)n * (1.0f + ((f / p->bright) * (f / p->bright))));
       const float on = (b - a) * in;
-      for (uint32_t i = 0U; i < SR_SLOW; i++)
+      for (uint32_t i = 0U; i < SR_MID; i++)
       {
         const float t = (float)i;
         const float y = (a + (on * t)) * sd_sin_turn((float)n * (from + ((float)turns * t)));
-        r->side[w][SR_TAPS + i] += y;
-        r->side[1U - w][SR_TAPS + i] += SR_CROSS * y;
+        own[i] += y;
+        other[i] += SR_CROSS * y;
         r->sent[i] += send * y;
       }
     }
-    const double turn = p->turn[w] + (turns * (double)SR_SLOW);
+    const double turn = p->turn[w] + (turns * (double)SR_MID);
     p->turn[w] = turn - floor(turn);
   }
 }
@@ -101,8 +100,8 @@ static void sr_padded(sr_radio_t *r, sr_pad_t *p)
 static void sr_beeped(sr_radio_t *r, sr_beep_t *b, float left, float right)
 {
   const float    send = (float)r->laid.sends[1];
-  const uint32_t from = (uint32_t)fmin((double)SR_SLOW, (b->left > 0.0) ? ceil(b->after) : (double)SR_SLOW);
-  for (uint32_t i = from; i < SR_SLOW; i++)
+  const uint32_t from = (uint32_t)fmin((double)SR_MID, (b->left > 0.0) ? ceil(b->after) : (double)SR_MID);
+  for (uint32_t i = from; i < SR_MID; i++)
   {
     b->at += 1.0;
     b->turns = b->slides + ((b->turns - b->slides) * b->rings);
@@ -110,21 +109,21 @@ static void sr_beeped(sr_radio_t *r, sr_beep_t *b, float left, float right)
     b->turn -= floor(b->turn);
     const float u = (float)b->turn;
     const float y = (float)(b->loud * (b->left * fmin(1.0, b->at / SR_COMES))) * (sd_sin_turn(u) + (SR_SECOND * sd_sin_turn(2.0f * u)));
-    r->side[0][SR_TAPS + i] += left * y;
-    r->side[1][SR_TAPS + i] += right * y;
+    r->side[0][SR_WIDER + i] += left * y;
+    r->side[1][SR_WIDER + i] += right * y;
     r->sent[i] += send * y;
     b->left *= b->rings;
   }
   b->left = (b->left > SR_NONE) ? b->left : 0.0;
-  b->after = fmax(0.0, b->after - (double)SR_SLOW);
+  b->after = fmax(0.0, b->after - (double)SR_MID);
 }
 
 /** The hull's rumble, a side its own half. */
 static void sr_rumbled(sr_radio_t *r, float was, float now)
 {
   const float a = (float)r->laid.rumbles;
-  const float on = (now - was) / (float)SR_SLOW;
-  for (uint32_t i = 0U; i < SR_SLOW; i++)
+  const float on = (now - was) / (float)SR_MID;
+  for (uint32_t i = 0U; i < SR_MID; i++)
   {
     const float loud = SR_RUMBLES * (was + (on * (float)i));
     const float both = SR_SHARED * sr_even(r);
@@ -132,7 +131,7 @@ static void sr_rumbled(sr_radio_t *r, float was, float now)
     {
       r->low[w][0] += a * ((both + ((1.0f - SR_SHARED) * sr_even(r))) - r->low[w][0]);
       r->low[w][1] += a * (r->low[w][0] - r->low[w][1]);
-      r->side[w][SR_TAPS + i] += loud * r->low[w][1];
+      r->side[w][SR_WIDER + i] += loud * r->low[w][1];
     }
   }
 }
@@ -141,7 +140,7 @@ static void sr_rumbled(sr_radio_t *r, float was, float now)
 static void sr_echoed(sr_radio_t *r)
 {
   const float dulls = (float)r->laid.dulls;
-  for (uint32_t i = 0U; i < SR_SLOW; i++)
+  for (uint32_t i = 0U; i < SR_MID; i++)
   {
     float y[SR_LINES];
     float sum = 0.0f;
@@ -157,8 +156,8 @@ static void sr_echoed(sr_radio_t *r)
       r->hall[k][r->hall_at] = r->sent[i] + (y[k] - (0.5f * sum));
     }
     r->hall_at = (r->hall_at + 1U) % SR_HALL;
-    r->side[0][SR_TAPS + i] += y[0] + y[2];
-    r->side[1][SR_TAPS + i] += y[1] + y[3];
+    r->side[0][SR_WIDER + i] += y[0] + y[2];
+    r->side[1][SR_WIDER + i] += y[1] + y[3];
   }
 }
 
@@ -167,6 +166,10 @@ static void sr_rained(sr_radio_t *r, float was, float now, float *restrict out)
 {
   const float over = (float)r->laid.rains[0];
   const float under = (float)r->laid.rains[1];
+  const float plinks = (float)r->laid.drops[0];
+  const float higher = (float)r->laid.drops[1];
+  const float leaves = (float)r->laid.drops[2];
+  const float often = 1.0f - (float)r->laid.drops[3];
   const float on = (now - was) / (float)SR_BLOCK;
   for (uint32_t i = 0U; i < SR_BLOCK; i++)
   {
@@ -176,14 +179,14 @@ static void sr_rained(sr_radio_t *r, float was, float now, float *restrict out)
       const float word = sr_even(r);
       r->wet[w][0] += over * (word - r->wet[w][0]);
       r->wet[w][1] += under * ((word - r->wet[w][0]) - r->wet[w][1]);
-      float     *d = r->drop[w];
-      const bool falls = fabsf(word) > (1.0f - SR_FALLS);
+      float      *d = r->drop[w];
+      const bool  falls = fabsf(word) > often;
       const float hit = falls ? (SR_DROP * sr_even(r)) : 0.0f;
-      d[2] = falls ? (SR_PLINK + (SR_HIGHER * fabsf(hit))) : d[2];
-      const float y = (hit + ((2.0f * SR_LEAVES) * (sd_cos_turn(d[2]) * d[0]))) - ((SR_LEAVES * SR_LEAVES) * d[1]);
+      d[2] = falls ? (plinks + (higher * fabsf(hit))) : d[2];
+      const float y = (hit + ((2.0f * leaves) * (sd_cos_turn(d[2]) * d[0]))) - ((leaves * leaves) * d[1]);
       d[1] = d[0];
       d[0] = y;
-      out[(SR_SIDES * i) + w] += loud * ((SR_RAINS * r->wet[w][1]) + (y * 0.1f));
+      out[(SR_SIDES * i) + w] += loud * ((SR_RAINS * r->wet[w][1]) + (y * SR_PLINKS));
     }
   }
 }
@@ -197,6 +200,46 @@ static float sr_gone(sr_radio_t *r, uint32_t which)
   return g[0];
 }
 
+/** The set's block at the room's rate, in the middle of both sides and into the hall. */
+static void sr_stood(sr_radio_t *r)
+{
+  const float send = (float)r->laid.sends[0];
+  for (uint32_t n = 0U; n < SR_SLOW; n++)
+  {
+    const float *x = &r->set[n + 1U];
+    for (uint32_t p = 0U; p < SR_FINER; p++)
+    {
+      const uint32_t i = (n * SR_FINER) + p;
+      float          sum = 0.0f;
+      for (uint32_t k = 0U; k < SR_TAPS; k++)
+      {
+        sum += (float)r->laid.taps[p][k] * x[(SR_TAPS - 1U) - k];
+      }
+      r->side[0][SR_WIDER + i] = sum;
+      r->side[1][SR_WIDER + i] = sum;
+      r->sent[i] = send * sum;
+    }
+  }
+}
+
+/** The side `w` of the room at the card's rate into `out`. */
+static void sr_heard(const sr_radio_t *r, uint32_t w, float *restrict out)
+{
+  for (uint32_t n = 0U; n < SR_MID; n++)
+  {
+    const float *x = &r->side[w][n + 1U];
+    for (uint32_t p = 0U; p < SR_TWICE; p++)
+    {
+      float sum = 0.0f;
+      for (uint32_t k = 0U; k < SR_WIDER; k++)
+      {
+        sum += (float)r->laid.wider[p][k] * x[(SR_WIDER - 1U) - k];
+      }
+      out[(SR_SIDES * ((n * SR_TWICE) + p)) + w] = sum;
+    }
+  }
+}
+
 /** The next SR_BLOCK samples, left and right each, from as loud as it `was` to `gain`, shares. */
 void sr_block(sr_radio_t *r, double was, double gain, float *out)
 {
@@ -204,15 +247,10 @@ void sr_block(sr_radio_t *r, double was, double gain, float *out)
   const float rain = r->goes[SR_RAIN][0];
   for (uint32_t w = 0U; w < SR_SIDES; w++)
   {
-    (void)memmove(r->side[w], &r->side[w][SR_SLOW], SR_TAPS * sizeof(float));
+    (void)memmove(r->side[w], &r->side[w][SR_MID], SR_WIDER * sizeof(float));
   }
   sr_received(r);
-  for (uint32_t i = 0U; i < SR_SLOW; i++)
-  {
-    r->side[0][SR_TAPS + i] = r->set[i];
-    r->side[1][SR_TAPS + i] = r->set[i];
-    r->sent[i] = (float)r->laid.sends[0] * r->set[i];
-  }
+  sr_stood(r);
   for (uint32_t k = 0U; k < SR_PADS; k++)
   {
     sr_padded(r, &r->pads[k]);
@@ -224,22 +262,8 @@ void sr_block(sr_radio_t *r, double was, double gain, float *out)
   }
   sr_echoed(r);
   sr_rumbled(r, rumble, sr_gone(r, SR_RUMBLE));
-  for (uint32_t w = 0U; w < SR_SIDES; w++)
-  {
-    for (uint32_t n = 0U; n < SR_SLOW; n++)
-    {
-      const float *x = &r->side[w][n + 1U];
-      for (uint32_t p = 0U; p < SR_FINER; p++)
-      {
-        float sum = 0.0f;
-        for (uint32_t k = 0U; k < SR_TAPS; k++)
-        {
-          sum += (float)r->laid.taps[p][k] * x[(SR_TAPS - 1U) - k];
-        }
-        out[(SR_SIDES * ((n * SR_FINER) + p)) + w] = sum;
-      }
-    }
-  }
+  sr_heard(r, 0U, out);
+  sr_heard(r, 1U, out);
   const float raining = sr_gone(r, SR_RAIN);
   if ((rain > 0.0f) || (raining > 0.0f))
   {

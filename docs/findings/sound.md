@@ -265,6 +265,12 @@ one after that seen in 45.
 
 ## What it costs, and what is not known
 
+- At 96 kHz, in floats of 24 bits, nothing under 4 kHz moved by more than half a dB;
+  8 kHz came up by 1 to 3 and 16 kHz by 4 to 8. At 48 what is laid between two
+  samples, and every pole near half the rate, had taken that. At 192 kHz 16 kHz has
+  1.5 more, for three times the work. A craft takes 4 to 7 % of a core where 2 to 4 did.
+- A noise comes in bursts, and how loud one seed's is over a second strays 1.8 dB: a
+  wing's growth by the wind's fifth power is read without them, 15.05 dB to 0.3.
 - A block of 10 ms takes 0.08 to 0.19 ms of one core, a craft, its states told
   with it; 0.42 to 0.85 before. What stands about it takes 0.1 ms more. What it took was waiting, not reckoning: a
   sample's sums hung on one another in one long loop. Now a stretch lies in
