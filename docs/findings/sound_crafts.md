@@ -125,10 +125,16 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   idle on, where a loop of 3 Hz has it, it sways.
 - A head came from its idle to its speed at one acceleration, a 550 in 0.5 s and a
   heliquad on 90 A a motor: heard as a game's sound chip bending a note, a corner at
-  either end of a ruled line. A head is run up as what has a mass is (`runup.py`): soft
-  off its idle, then by power, soft onto its speed, a 700 in 5 s and the others in 3.5. The
-  most a motor takes till it lifts is 51 A for 62, 15 for 53 and 21 for 90, and a head
-  leaves its pad at 97 % of its speed, not by the clock.
+  either end of a ruled line. A head is run up as a filmed 700 is (`runup.py`,
+  youtu.be/EwNmlqAcezw): its motor let in softly, 20 to 37 turns a second in 1.7 s, held
+  there half a second as its drive locks, then by one power to its speed, the film's in
+  13 s. The 700 takes 11.5, the others 5. The most a motor takes till it lifts is 31 A for
+  62, 19 for 53 and 43 for 90, and a head leaves its pad at 97 % of its speed, not by the
+  clock.
+- A 700 off its pad was heard to break off and clatter: its pitch went from none to one and
+  a half times its weight in 0.1 s, and 0.8 s on its show began. That pitch is let in over
+  1.8 s (`runup.let_in_s`), light on its skids after half a second, and it hangs for one
+  before that show.
 
 ## What is loose
 

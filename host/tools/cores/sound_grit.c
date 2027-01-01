@@ -53,8 +53,8 @@ static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 #define SD_LEVEL 1e-3
 /* So many stretches after the last knock nothing of it is left: a boom rings on. */
 #define SD_RATTLES 24U
-/* How wide what makes a craft's sound is, m. The least a belly is over the ground, m. A plate gives back what is over so many Hz. So little of a round is none. */
-#define SD_SPREADS_M 0.7
+/* A round belly gives back from half its round behind it, a share. The least a belly is over the ground, m. A plate gives back what is over so many Hz. So little of a round is none. */
+#define SD_ROUND_BY  0.5
 #define SD_LOW_M     0.05
 #define SD_ZONE      0.3
 #define SD_NO_ROUND  0.01f
@@ -349,8 +349,9 @@ static float sd_round_of(const sd_engine_t *e, uint32_t end, float *takes)
   const sd_field_t *f = &e->field;
   const double     *at = &e->frame[end][0][SD_F_AT];
   const double      under = fmax(at[1] - f->belly[1], SD_LOW_M);
+  const double      spreads = SD_ROUND_BY * f->belly[0];
   *takes = (float)fmin((2.0 * under * e->air[SD_A_RATE]) / e->air[SD_A_C], (double)SD_TRAP - 2.0);
-  return (float)(((sd_hard(f, f->which, at[0], at[2]) * f->paved[0]) * SD_SPREADS_M) / (SD_SPREADS_M + (2.0 * under)));
+  return (float)(((sd_hard(f, f->which, at[0], at[2]) * f->paved[0]) * spreads) / (spreads + (2.0 * under)));
 }
 
 /** What stands between a low belly and hard ground, into what comes straight this stretch from end `a`. */

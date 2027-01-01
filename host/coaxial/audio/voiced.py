@@ -90,7 +90,7 @@ def _eased(part, db):
 
 
 def _runs(kind, rad_s):
-    """How loud the craft `kind`'s drive runs, its motor at `rad_s` as it is flown, Pa at 1 m a rad/s."""
+    """How loud the craft `kind`'s drive runs, its motor at `rad_s` as it is flown, Pa at 1 m a rad/s to 3/2."""
     return trains.runs(trains.RUNS_DB[kind], rad_s)
 
 

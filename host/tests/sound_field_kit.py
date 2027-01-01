@@ -123,7 +123,7 @@ def test_a_sound_stands_under_a_low_belly(r):
     """Between a low belly and what is paved a sound goes to and fro and stands."""
     hiss, all_over = ((1.0, 1200.0),), ((0.0, 0.0, 0.0, 60.0, 60.0),)
     broad, down = fields.BELLY['heli700']
-    for up, least, most in ((0.2, 2.5, 11.0), (1.2, -0.6, 0.6)):
+    for up, least, most in ((0.2, 0.5, 3.0), (1.2, -0.6, 0.6)):       # a belly is round: one filmed on its pad has no such tone past 1.5 dB
         stands = 0.5 * laws.C / (up - down)
         x, y = (_heard(_field(paved=all_over)._replace(belly=(wide, down)), _still(0.0, up, 9.0), 4.0, noises=hiss)[:, 0] for wide in (broad, 1e-3))
         more = _third(x, 1.1 * stands) - _third(y, 1.1 * stands)        # a belly gives a long wave back a little late

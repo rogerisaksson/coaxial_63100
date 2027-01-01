@@ -122,7 +122,9 @@
 #define SD_G_SCRUB       49U
 #define SD_G_FALLS       50U
 #define SD_G_BEARS       51U
-#define SD_LAWS          52U
+#define SD_G_SOFT        52U
+#define SD_G_COASTS      53U
+#define SD_LAWS          54U
 /* An airframe's noise; a wing's which of the craft's axes its chord lies along, 1 or 2; the wind a hollow sings loudest in, m/s. */
 #define SD_OF_SHED 6U
 

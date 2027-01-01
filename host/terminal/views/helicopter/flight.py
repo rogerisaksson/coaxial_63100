@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 from coaxial.model import inverter
-from machine.aircraft import aerobatics, aerokin, budget, course, flightpack, helicopter, pull, senses, sweep, weather
+from machine.aircraft import aerobatics, aerokin, budget, course, flightpack, helicopter, pull, repertoire, senses, sweep, weather
 from terminal.views.helicopter import wreck
 from terminal.views.quad import drives, flight as qflight, flying
 from terminal.views.quad.flight import CRASHED, TICK_S, lined, step_bus_and_heat, step_drives
@@ -66,7 +66,7 @@ def fresh(craft=helicopter, needs=NEEDS, top=None):
             'pull': aerokin.HEADROOM * min(craft.PULL_MAX, top), 'row': dict(aerobatics.DOWN),
             'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells, 'needs': needs,
             'peak': {'watts': 0.0, 'low': cells['volts']}, 'hands': qflight.SWAPPED_S / qflight.SWAP_S,
-            'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
+            'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0, 'lets': 1.0}
 
 
 def shell(flight, rotors, craft=helicopter, need=0.0):
@@ -126,7 +126,10 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     route['seen'] = dict(aerokin.seen(law, told, dt, sphere, top), spent=spent, spares=min(1.0, share))
     figure = not was_lined and route['card'][route['row']][0] not in budget.PLAIN
     flight['stands'], holds = budget.weighed(flight['stands'], share, figure and hasattr(craft, 'SPARES_M'), qflight.words(law, spent, fit), getattr(craft, 'SPARES_M', 0.0), dt)
+    was = route['card'][route['row']][0]
     name, row = aerobatics.fly(route, clock, holds, _spun(flight, rotors, craft), drives.standing(rotors))
+    if name == repertoire.LIFT != was:
+        flight['lets'] = float(not hasattr(craft, 'LIFTS_S'))       # a head's pitch alone is let in
     if aerobatics.ground(route) != was_on:
         sky.stand(lined(route))
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
@@ -167,6 +170,12 @@ def _softly(craft, up):
     if (head is None and steady == math.inf) or up >= craft.SKID_M + craft.FOOT_M + OFF_M:
         return _unbound
     return head.quick if head else lambda _w: steady
+
+
+def _let_in(flight, craft, dt):
+    """How much of its pitch a head has `dt` s on, a share: all but as it lifts off its pad, `LIFTS_S` till then."""
+    flight['lets'] = min(1.0, flight['lets'] + dt / craft.LIFTS_S) if flight['lets'] < 1.0 else 1.0
+    return aerobatics.ease(flight['lets'])
 
 
 def _unspun(_left):
@@ -257,7 +266,8 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
             rotor['ask'] = max(craft.IDLE_RAD_S, speed)
         if air is not None:
             weather.blown(air, TICK_S)
-        sky.step(tuple(rotors[d]['w'] for d in sky._turns) + tuple(out.controls), TICK_S, air, driven=True)
+        coll, *rest = out.controls
+        sky.step(tuple(rotors[d]['w'] for d in sky._turns) + (coll * _let_in(flight, craft, TICK_S), *rest), TICK_S, air, driven=True)
     assert out is not None
     flight['controls'] = out.controls
     step_bus_and_heat(rotors, sky, flight, dt, craft.COOLING)

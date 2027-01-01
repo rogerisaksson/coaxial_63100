@@ -13,8 +13,10 @@ FLOWN_S, OVER, UNDER_DB, STARTS = 9.0, 1.3, 30.0, (0.02, 0.04)
 #: Whose drives are run up softly.
 SOFT = ('ornithopter', 'aerobat')
 WINDOW = 10
-#: The governed heads, how long each is flown at the most, s, and how much of the drive's clamp one may take till it lifts.
-HEADS, LIFTS_BY_S, TAKES = ('helicopter', 'heliquad', 'heli700'), 12.0, 0.6
+#: The governed heads, how long each has till it lifts, s, and how much of the drive's clamp one may take till then.
+HEADS, TAKES = {'helicopter': 12.0, 'heliquad': 12.0, 'heli700': 17.0}, 0.6
+#: A 700 filmed as it starts: its motor's turns a second by the seconds from where it did so many, till its drive had locked; how near ours comes, a share.
+FILMED, FILMED_FROM, NEAR = {0.5: 24.0, 1.0: 30.0, 1.4: 34.0, 1.7: 37.0, 2.0: 39.0, 2.3: 43.0}, 20.0, 0.1
 
 
 def _still(load):
@@ -42,36 +44,44 @@ def test_a_craft_is_run_up_softly(report):
 
 def test_a_head_is_run_up_on_a_curve(report):
     """Each governed head from its pad: soft off its idle, soft onto its speed, and off the pad at that."""
-    from machine.aircraft import pull, runup
+    from machine.aircraft import pull, repertoire, runup
     from terminal.views.quad import flying
-    for kind in HEADS:
+    for kind, lifts_by in HEADS.items():
         craft, page = (importlib.import_module(name % kind) for name in ('machine.aircraft.%s', 'terminal.views.%s.flight'))
         f, rows = flying.Flight(craft, page, len(page.ROTORS)), []
         try:
-            while f.t < LIFTS_BY_S and f.sky.state(False)['h'] < craft.SKID_M + craft.FOOT_M:
+            while f.t < lifts_by and f.sky.state(False)['h'] < craft.SKID_M + craft.FOOT_M:
                 f.step()
-                rows.append((f.t, f.rotors[0]['w'], max(r['amps'] for r in f.rotors)))
+                rows.append((f.t, f.rotors[0]['w'], max(r['amps'] for r in f.rotors), f.flight['stage']))
         finally:
             f.close()
         up, head = [(a, b) for a, b in zip(rows, rows[WINDOW:]) if a[1] > 1.05 * craft.RUN_UP.idle and b[1] < runup.SPUN * craft.RUN_UP.top], craft.RUN_UP
         over = max((b[1] - a[1]) / (b[0] - a[0]) / max(head.quick(w) for w in (a[1], 0.5 * (a[1] + b[1]), b[1])) for a, b in up)
         report.check('%s: its head is run up by its curve' % kind, over < OVER, '%.2f of that at the most' % over)
-        report.check('... and lifts at its speed', rows[-1][0] < LIFTS_BY_S and rows[-1][1] > runup.SPUN * head.top, '%.2f of it after %.1f s' % (rows[-1][1] / head.top, rows[-1][0]))
-        report.check('... on no more of its drive than it flies on', max(amps for _t, _w, amps in rows) < TAKES * pull.I_WEP, '%.0f A of %.0f' % (max(amps for _t, _w, amps in rows), pull.I_WEP))
+        report.check('... and lifts at its speed', rows[-1][0] < lifts_by and rows[-1][1] > runup.SPUN * head.top, '%.2f of it after %.1f s' % (rows[-1][1] / head.top, rows[-1][0]))
+        most = max(amps for _t, _w, amps, _stage in rows)
+        report.check('... on no more of its drive than it flies on', most < TAKES * pull.I_WEP, '%.0f A of %.0f' % (most, pull.I_WEP))
+        if hasattr(craft, 'LIFTS_S'):
+            off = rows[-1][0] - next(t for t, _w, _amps, stage in rows if stage == repertoire.LIFT)
+            report.check('... and its pitch is let in by and by', 0.2 * craft.LIFTS_S < off < craft.LIFTS_S, 'off its skids after %.2f s of %.1f' % (off, craft.LIFTS_S))
 
 
 def test_a_run_up_takes_as_long_as_it_is_given(report):
     """`runup.within` alone."""
     from machine.aircraft import runup
-    for idle, top, seconds in ((87.0, 631.0, 3.5), (87.0, 2660.0, 5.0)):
-        head, w, t, was = runup.within(idle, top, seconds), idle, 0.0, 0.0
-        steepest = 0.0
+    for idle, top, seconds in ((87.0, 631.0, 5.0), (87.0, 2660.0, 11.5)):
+        head = runup.within(idle, top, seconds)
+        w, t, was, steepest, told, since = idle, 0.0, head.quick(idle), 0.0, {}, 0.0
         while w < head.lifts(math.inf) and t < 2.0 * seconds:
             now = head.quick(w)
-            steepest, was = max(steepest, abs(now - was) if t else 0.0), now
+            steepest, was = max(steepest, abs(now - was)), now
             w, t = w + now * 1e-3, t + 1e-3
+            since += 1e-3 * (w > FILMED_FROM * math.tau)
+            told.update({at: w / math.tau for at in FILMED if abs(at - since) < 5e-4})
         report.check('%g to %g rad/s in %g s' % (idle, top, seconds), abs(t - seconds) < 0.02 * seconds, '%.2f s' % t)
         report.check('... with no jerk on the way', steepest < 0.02 * head.most, '%.3f of the most in a millisecond' % (steepest / head.most))
+        report.check('... and as a filmed one till its drive has locked', all(abs(told[at] / turns - 1.0) < NEAR for at, turns in FILMED.items()),
+                     ' '.join('%.0f for %.0f' % (told[at], turns) for at, turns in FILMED.items()) + ' turns a second')
 
 
 def test_a_motor_is_heard_from_its_first_turn(report):

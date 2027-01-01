@@ -148,6 +148,7 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
   const double turns = fmin(1.0, w / laws[SD_G_SLOW]);
   double       clear[SD_MOTOR];
   const double gear = of[SD_W_GEAR] * wbc_power(fabs(hub[SD_D_WATT]) / 1e3, laws[SD_G_GEAR]);
+  const double held = fmin(1.0, fabs(hub[SD_D_AMPS]) / SD_COGS_A);
   for (uint32_t k = 0U; k < SD_MOTOR; k++)
   {
     const double hz = ((laws[SD_G_TIMES + k] * of[SD_W_PAIRS]) * w) / (TWO_PI * laws[SD_G_RATE]);
@@ -158,13 +159,14 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
   if (of[SD_W_COGS] > 0.0)
   {
     const double hz = ((laws[SD_G_TIMES + SD_COGGED] * of[SD_W_PAIRS]) * w) / TWO_PI;
-    const double held = fmin(1.0, fabs(hub[SD_D_AMPS]) / SD_COGS_A);
     tones[SD_COGGED] = ((of[SD_W_COGS] / wbc_hypot(1.0, hz / of[SD_W_COG_HZ])) * held) * clear[SD_COGGED];
   }
   const double mesh = (order * fabs(hub[SD_D_OMEGA])) / TWO_PI;
+  const double slow = fmin(1.0, w / laws[SD_G_SOFT]);
   const bool   worn = of[SD_W_RUNS] > 0.0; /* a drive laid round its turns has its teeth's overtones there */
-  tones[SD_MOTOR] = (gear * (worn ? turns : on)) * sd_let_out(of, mesh);
-  tones[SD_MOTOR + 1U] = (worn ? (of[SD_W_RUNS] * w) : ((gear * laws[SD_G_SECOND]) * on)) * sd_let_out(of, 2.0 * mesh);
+  tones[SD_COGGED] *= worn ? ((slow * slow) * slow) : 1.0;
+  tones[SD_MOTOR] = (gear * (worn ? slow : on)) * sd_let_out(of, mesh);
+  tones[SD_MOTOR + 1U] = (worn ? ((((of[SD_W_RUNS] * w) * sqrt(w)) * slow) * sqrt(laws[SD_G_COASTS] + ((1.0 - laws[SD_G_COASTS]) * held))) : ((gear * laws[SD_G_SECOND]) * on)) * sd_let_out(of, 2.0 * mesh);
 }
 
 /** How high over the ground a hub's middle is in the state `raw`, m. */

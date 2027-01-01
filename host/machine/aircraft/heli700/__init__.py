@@ -16,7 +16,7 @@ from machine.aircraft.heli700.airframe import (BLADE_PITCH, BODY_CDA, CARD, CLAM
                                                   MANIFEST, MASS_KG, PACK, PULL_MAX, QUAD_MANIFEST, RHO, ROTOR,
                                                   ROTOR_INERTIA, ROTOR_R, SKID_M, SKID_X, SPARES_M, STREAMS, STRUT_Z,
                                                   ROTOR_DRAGS, ROTOR_TURNS, STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M,
-                                                  TAIL_R, W_TOP, bends, going, governed, holds, laden, lifted, rotor_thrust, drive_loads, mjcf, spun, RUN_UP)
+                                                  TAIL_R, W_TOP, bends, going, governed, holds, laden, lifted, rotor_thrust, drive_loads, mjcf, spun, LIFTS_S, RUN_UP)
 from machine.aircraft.helicopter.kit import SO3 as _SO3
 from machine.aircraft.heli700.law import Core
 from machine.aircraft.heli700.scraped import FROM_M as _FROM_M, RUNS as _RUNS
@@ -38,6 +38,6 @@ __all__ = [
     'LIGHT_ROTORS', 'LISP_PATH', 'MAIN_GEAR', 'MANIFEST', 'MASS_KG', 'PACK', 'PULL_MAX', 'QUAD_MANIFEST', 'RHO',
     'ROTOR', 'ROTOR_INERTIA', 'ROTOR_R', 'SKID_M', 'SKID_X', 'SPARES_M', 'STREAMS', 'STRUT_Z',
     'ROTOR_DRAGS', 'ROTOR_TURNS', 'STUNTS', 'TAIL_DEG', 'TAIL_INERTIA', 'TAIL_M', 'TAIL_R',
-    'W_TOP', 'bends', 'going', 'governed', 'holds', 'laden', 'lifted', 'rotor_thrust', 'drive_loads', 'mjcf', 'spun', 'RUN_UP', 'Core', 'Sky',
+    'W_TOP', 'bends', 'going', 'governed', 'holds', 'laden', 'lifted', 'rotor_thrust', 'drive_loads', 'mjcf', 'spun', 'RUN_UP', 'LIFTS_S', 'Core', 'Sky',
     'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
 ]

@@ -13,12 +13,23 @@
 /* A knock told: its sound, where in all the turns laid, how loud, half of it, places; laid so many of those out. */
 #define SD_OF_KNOCK 4U
 #define SD_LAID_BY  4.5
-/* What rolls told: its rms, and the shares a place of the poles under it and over it. */
-#define SD_OF_ROLL 3U
-/* A beat of the frame's told: its Hz, one over its Q, how loud. */
+/* A beat told, the bell's or the frame's: its Hz, one over its Q, how loud. */
 #define SD_OF_RING 3U
-#define SD_ROUGH   1664525U
-#define SD_BARE    1e-30
+/* What rushes told: how much of each sound is that, what it is heard over and, its hub at so many rad/s, under, Hz. */
+#define SD_R_OVER  SD_WEARS
+#define SD_R_UNDER (SD_WEARS + 1U)
+#define SD_R_OWN   (SD_WEARS + 2U)
+/* How a drive's turns stray told: how far, a turn of its hub, as that turns so fast as what rushes is told for and past it, and by how many Hz. */
+#define SD_R_STRAYS (SD_WEARS + 3U)
+#define SD_R_BY     (SD_WEARS + 4U)
+#define SD_A_EVEN   3.0 /* one over white noise's mean square, one either way */
+/* How much that swells once a turn of its hub, a share, and the less so the faster it turns past so many rad/s. */
+#define SD_SWELLS    0.2
+#define SD_SWELLS_BY 25.0
+#define SD_A_THIRD   0.3333333333333333
+#define SD_A_RUSH  1664525U
+/* How far from one hub's to the next one's that is taken, samples: an eighth of all there are. */
+#define SD_RUSHES_ON 536870912U
 
 /** A `line` laid round: a wave turned on a place at a time. */
 static void sd_lined(sd_worn_t *w, const double *line)
@@ -53,52 +64,36 @@ static void sd_knocked(sd_worn_t *w, const double *knock)
   }
 }
 
-/** How rough the place `n` is, one either way: the same each time round. */
-static double sd_rough(uint32_t in, uint32_t n)
+/** What a beat's `ring` is at a sample: its turn, one over its whole, how loud. */
+static void sd_rings(const sd_engine_t *e, const double *ring, float *turn, float *part, float *loud)
 {
-  uint32_t x = (SD_ROUGH + in) * ((n * 2U) + 1U);
+  const double on = lm_tan_near((ONE_PI * ring[0]) / e->air[SD_A_RATE]);
+  *turn = (float)on;
+  *part = (float)(1.0 / (1.0 + (on * (on + ring[1]))));
+  *loud = (float)(ring[1] * ring[2]);
+}
+
+/** The share a sample of a pole at `hz`, a trapezoid's. */
+static float sd_eases(const sd_engine_t *e, double hz)
+{
+  const double on = lm_tan_near((ONE_PI * hz) / e->air[SD_A_RATE]);
+  return (float)(on / (1.0 + on));
+}
+
+/** White noise, one either way, of the sample `n`: the same whenever that is asked. */
+static float sd_white(uint32_t n)
+{
+  uint32_t x = (n * 2654435769U) + SD_A_RUSH;
   x ^= x >> 15U;
   x *= 2246822519U;
   x ^= x >> 13U;
   x *= 3266489917U;
   x ^= x >> 16U;
-  return ((double)x * (double)SD_A_WORD * 2.0) - 1.0;
-}
-
-/** What is rough at the next place through three poles over it and one under. */
-static double sd_waved(double *stands, const double *roll, double rough)
-{
-  stands[0] += roll[2] * (rough - stands[0]);
-  stands[1] += roll[2] * (stands[0] - stands[1]);
-  stands[2] += roll[2] * (stands[1] - stands[2]);
-  stands[3] += roll[1] * (stands[2] - stands[3]);
-  return stands[2] - stands[3];
-}
-
-/** What rolls laid round: twice, for its end to go on into its beginning. */
-static void sd_rolled(sd_worn_t *w, uint32_t in, const double *roll)
-{
-  double stands[4] = {0.0, 0.0, 0.0, 0.0};
-  double square = SD_BARE;
-  for (uint32_t n = 0U; n < SD_WORN; n++)
-  {
-    (void)sd_waved(stands, roll, sd_rough(in, n));
-  }
-  for (uint32_t n = 0U; n < SD_WORN; n++)
-  {
-    const double y = sd_waved(stands, roll, sd_rough(in, n));
-    w->round[n] = (float)y;
-    square += y * y;
-  }
-  const float loud = (float)(roll[0] / sqrt(square / (double)SD_WORN));
-  for (uint32_t n = 0U; n < SD_WORN; n++)
-  {
-    w->laid[n][in] += loud * w->round[n];
-  }
+  return (float)(int32_t)x * (2.0f * SD_A_WORD);
 }
 
 /** A drive laid: what comes round in `turns` of its hub, its own two and its motor's (tools.cores.sound_worn). */
-void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rolls, const double *rings)
+void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rush, const double *rings)
 {
   sd_worn_t *w = &e->worn;
   (void)memset(w, 0, sizeof(*w));
@@ -112,24 +107,46 @@ void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const do
   }
   for (uint32_t in = 0U; in < SD_WEARS; in++)
   {
-    sd_rolled(w, in, &rolls[in * SD_OF_ROLL]);
+    w->rough[in] = (float)rush[in];
   }
+  w->over = sd_eases(e, rush[SD_R_OVER]);
+  w->under = rush[SD_R_UNDER];
+  w->own = rush[SD_R_OWN];
+  const double stays = wbc_exp(-((TWO_PI * rush[SD_R_BY]) * (double)SD_STRETCH) / e->air[SD_A_RATE]);
+  const double left = 1.0 - (stays * stays);
+  const double comes = (1.0 - stays) * (1.0 - stays);
+  w->comes = 1.0 - stays;
+  w->strays = rush[SD_R_STRAYS] * sqrt((SD_A_EVEN * ((left * left) * left)) / ((comes * comes) * (1.0 + (stays * stays)))); /* two poles' */
   (void)memcpy(w->laid[SD_WORN], w->laid[0], sizeof(w->laid[0]));
   (void)memcpy(w->turns, turns, sizeof(w->turns));
   w->plain = (float)rings[0];
+  sd_rings(e, &rings[1], &w->bell[0], &w->bell[1], &w->bell[2]);
   for (uint32_t m = 0U; m < SD_RINGING; m++)
   {
-    const double *ring = &rings[1U + (m * SD_OF_RING)];
-    const double  turn = lm_tan_near((ONE_PI * ring[0]) / e->air[SD_A_RATE]);
-    w->turn[m] = (float)turn;
-    w->part[m] = (float)(1.0 / (1.0 + (turn * (turn + ring[1]))));
-    w->loud[m] = (float)(ring[1] * ring[2]);
+    sd_rings(e, &rings[1U + ((m + 1U) * SD_OF_RING)], &w->turn[m], &w->part[m], &w->loud[m]);
   }
 }
 
-/** The sounds `in` and the one after it a stretch on, round once in `turns`, `of` them gone before it. */
-static void sd_read(sd_worn_t *w, uint32_t in, double turns, double of, const float *restrict turn)
+/** How far each hub's turns stray by this stretch's end: no drive turns as evenly as it is told. */
+void sd_strayed(sd_engine_t *e)
 {
+  sd_worn_t *w = &e->worn;
+  for (uint32_t h = 0U; h < e->hubs; h++)
+  {
+    double      *held = w->held[h];
+    const double thrown = w->strays * (double)sd_white((e->at / SD_STRETCH) + (h * SD_RUSHES_ON));
+    held[0] += w->comes * (thrown - held[0]);
+    held[1] += w->comes * (held[0] - held[1]);
+    w->strayed[h][0] = w->strayed[h][1];
+    w->strayed[h][1] = held[1];
+  }
+}
+
+/** The sounds `in` and the one after it a stretch on, round once in `turns`, `of` them gone before it, `off` that by its ends. */
+static void sd_read(sd_worn_t *w, uint32_t in, double turns, double of, const float *restrict turn, const float *restrict into, const float off[2])
+{
+  const float     first = off[0];
+  const float     on = off[1] - off[0];
   const double    at = ((of / turns) - floor(of / turns)) * (double)SD_WORN;
   const uint32_t  from = (uint32_t)at;
   const float     part = (float)(at - (double)from);
@@ -140,7 +157,7 @@ static void sd_read(sd_worn_t *w, uint32_t in, double turns, double of, const fl
   float           past[SD_STRETCH];
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
-    const float x = part + (each * turn[i]);
+    const float x = part + (each * (turn[i] + (first + (on * into[i]))));
     const float down = floorf(x);
     past[i] = x - down;
     place[i] = (from + (uint32_t)(int32_t)down) % SD_WORN;
@@ -154,27 +171,70 @@ static void sd_read(sd_worn_t *w, uint32_t in, double turns, double of, const fl
   }
 }
 
-/** Hub `hub`'s stretch of it, past its `whole` turns; each hub's begins elsewhere. */
-void sd_worn(sd_engine_t *e, uint32_t hub, double whole)
+/** Hub `hub`'s stretch of it at `omega`, past its `whole` turns; each hub's begins elsewhere. */
+void sd_worn(sd_engine_t *e, uint32_t hub, double omega, double whole)
 {
   sd_worn_t   *w = &e->worn;
   const double on = (double)hub / (double)SD_HUBS;
-  sd_read(w, SD_Y_TEETH, w->turns[0], whole + (on * w->turns[0]), e->turn);
-  sd_read(w, SD_Y_PULLS, w->turns[1], whole + (on * w->turns[1]), e->turn);
+  const double fast = fmin(1.0, omega / w->own);
+  const float  off[2] = {(float)(fast * w->strayed[hub][0]), (float)(fast * w->strayed[hub][1])};
+  sd_read(w, SD_Y_TEETH, w->turns[0], whole + (on * w->turns[0]), e->turn, e->into, off);
+  sd_read(w, SD_Y_PULLS, w->turns[1], whole + (on * w->turns[1]), e->turn, e->into, off);
 }
 
-/** What of the drives shakes their frame this stretch along way `way`, as that rings of it. */
+/** What rushes at hub `hub` at `omega`, so loud `from` a stretch's one end `to` its other: a frame's floor has other parts of it. */
+void sd_rushes(sd_engine_t *e, uint32_t way, uint32_t hub, double omega, float from, float to)
+{
+  const float           swells = (float)(SD_SWELLS * fmin(1.0, SD_SWELLS_BY / fmax(omega, SD_SWELLS_BY)));
+  const float *restrict turn = e->turn;
+  const float *restrict far = e->far;
+  const float *restrict into = e->into;
+  float *restrict       out = e->worn.driven[SD_X_RUSH][way];
+  const uint32_t        first = e->at + ((hub + (way * SD_HUBS)) * SD_RUSHES_ON);
+  const float           metre = (float)(e->air[SD_A_RATE] / e->air[SD_A_C]);
+  const float           on = to - from;
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    const float    lag = far[i] * metre;
+    const int32_t  whole = (int32_t)lag;
+    const uint32_t at = (first + (uint32_t)i) - (uint32_t)whole;
+    const float    a = sd_white(at);
+    const float    b = sd_white(at - 1U);
+    const float    swell = 1.0f + (swells * sd_cos_turn(turn[i] - floorf(turn[i] + 0.5f)));
+    out[i] += (((from + (on * into[i])) * swell) * (a + ((b - a) * (lag - (float)whole)))) / far[i];
+  }
+  e->worn.turns_at[way] = fmax(e->worn.turns_at[way], omega);
+}
+
+/** What of the drives shakes their frame this stretch along way `way`, as their bells and that ring of it. */
 void sd_resounds(sd_engine_t *e, uint32_t way)
 {
   sd_worn_t            *w = &e->worn;
-  const float *restrict in = w->driven[way];
+  const float *restrict gears = w->driven[SD_X_GEAR][way];
+  const float *restrict motors = w->driven[SD_X_MOTOR][way];
+  const float *restrict rush = w->driven[SD_X_RUSH][way];
   float *restrict       out = &e->pressed[way][e->from];
   float *restrict       low1 = w->held1[way];
   float *restrict       low2 = w->held2[way];
+  float *restrict       bell = w->belled[way];
+  float *restrict       ease = w->eased[way];
+  const float           lets = sd_eases(e, w->under * wbc_power(w->turns_at[way] / w->own, SD_A_THIRD)); /* its treble comes with its speed */
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
-    const float x = in[i];
+    const float b1 = (bell[0] + (w->bell[0] * (motors[i] - bell[1]))) * w->bell[1];
+    const float b2 = bell[1] + (w->bell[0] * b1);
+    const float up0 = w->over * (rush[i] - ease[0]);
+    const float high = rush[i] - (ease[0] + up0);
+    const float up1 = lets * (high - ease[1]);
+    const float under = ease[1] + up1;
+    const float up2 = lets * (under - ease[2]);
+    const float x = (gears[i] + (motors[i] + (w->bell[2] * b1))) + (ease[2] + up2);
     float       rung[SD_RINGING];
+    bell[0] = (2.0f * b1) - bell[0];
+    bell[1] = (2.0f * b2) - bell[1];
+    ease[0] += 2.0f * up0;
+    ease[1] += 2.0f * up1;
+    ease[2] += 2.0f * up2;
     for (size_t m = 0U; m < SD_RINGING; m++)
     {
       const float v1 = (low1[m] + (w->turn[m] * (x - low2[m]))) * w->part[m];

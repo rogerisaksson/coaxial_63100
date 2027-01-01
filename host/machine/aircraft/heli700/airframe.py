@@ -62,8 +62,10 @@ LIGHT_ROTORS = (laden(ROTOR, LOAD_BASE),)
 PACK = flightpack.carried('heli700')
 W_TOP = pull.ceiling(flightpack.open_volts(1.0, PACK), pull.I_WEP, LIGHT_ROTORS[0])
 #: How long its head's speed is asked in on the pad, s, and how long it is run up in then.
-ASKED_S, WINDS_S = 1.0, 5.0
+ASKED_S, WINDS_S = 1.0, 11.5
 SPOOL_S, RUN_UP = ASKED_S + WINDS_S, runup.within(IDLE_RAD_S, GOV_RAD_S, WINDS_S)
+#: How long its pitch is let in over as it leaves its pad, s.
+LIFTS_S = runup.let_in_s(CARD)
 #: The one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
 DRIVES, DRIVE_ROTORS = (('MAIN', ROTOR),), (ROTOR,)
 #: Which drive turns each rotor (main, tail), and each rotor's drag a unit of that drive's model's.

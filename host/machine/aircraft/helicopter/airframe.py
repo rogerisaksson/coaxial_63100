@@ -45,8 +45,8 @@ LOAD_BASE, LOAD_COLL, LOAD_CYC, LOAD_CEIL = (
     _DL['main_base'], _DL['main_collective'], _DL['main_cyclic'], _DL['main_ceiling'])
 #: The 63100's can turning the geared main rotor and, by its belt, the tail rotor: both reflected to its shaft.
 ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'] + _TR['rotor_inertia'], K_DRAG)
-#: How its head is run up on the pad.
-RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S)
+#: How its head is run up on the pad, and how long its pitch is let in over as it leaves that, s.
+RUN_UP, LIFTS_S = runup.within(IDLE_RAD_S, GOV_RAD_S), runup.let_in_s(CARD)
 #: The pull, m/s^2, its drive holds that turns its whole load at a speed.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 #: The helicopter's one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.

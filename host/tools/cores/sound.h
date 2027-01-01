@@ -198,9 +198,20 @@ typedef struct
 typedef struct
 {
   float  laid[SD_WORN + 1U][SD_WEARS];
-  float  round[SD_WORN];              /* what rolls, as it is laid */
-  float  heard[SD_WEARS][SD_STRETCH]; /* a hub's stretch of it */
-  float  driven[SD_WAYS][SD_STRETCH]; /* what shakes its frame, Pa */
+  float  heard[SD_WEARS][SD_STRETCH];            /* a hub's stretch of it */
+  float  rough[SD_WEARS];                        /* how much of each rushes, whatever it turns by: a share */
+  float  driven[SD_X_ALL][SD_WAYS][SD_STRETCH];  /* what shakes its frame, Pa: the gears', the motors', what rushes */
+  float  over;                                   /* that one's first pole's share a sample, and what all three keep */
+  float  eased[SD_WAYS][3];
+  double under;                                  /* ... and what it is heard under, Hz, as its hub turns so fast, rad/s */
+  double own;
+  double turns_at[SD_WAYS];
+  double strays;                                 /* how far what is thrown a stretch has its turns stray, and a pole's share of it */
+  double comes;
+  double held[SD_HUBS][2];
+  double strayed[SD_HUBS][2];                    /* ... and that at this stretch's two ends, a turn of its hub */
+  float  bell[3];                                /* the motors' bells' beat, as the frame's are, and what that keeps */
+  float  belled[SD_WAYS][2];
   float  turn[SD_RINGING];            /* a beat of that one's: its turn a sample, its half's tangent, one over its whole, how loud */
   float  part[SD_RINGING];
   float  loud[SD_RINGING];
@@ -395,8 +406,10 @@ void sd_hissed(sd_engine_t *e);
 void sd_behind(sd_engine_t *e, const float *restrict far);
 void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out);
 /* sound_worn.c */
-void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rolls, const double *rings);
-void sd_worn(sd_engine_t *e, uint32_t hub, double whole);
+void sd_wears(sd_engine_t *e, const double *turns, const double *lines, const double *knocks, const uint32_t *many, const double *rush, const double *rings);
+void sd_rushes(sd_engine_t *e, uint32_t way, uint32_t hub, double omega, float from, float to);
+void sd_strayed(sd_engine_t *e);
+void sd_worn(sd_engine_t *e, uint32_t hub, double omega, double whole);
 void sd_resounds(sd_engine_t *e, uint32_t way);
 /* sound_tone.c */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole);

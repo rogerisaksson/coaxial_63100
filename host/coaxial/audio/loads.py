@@ -10,7 +10,7 @@ import os
 from typing import Any, Callable, NamedTuple
 
 from coaxial.audio import acoustics, cogging, grit, loose, scrub, told
-from coaxial.audio.laws import APART_S, C, LAWS, LET_GO, PULLED_LIFT, RHO, SLOW_RAD_S, SURGE_LIFT, SURGES, WASH_LEAST
+from coaxial.audio.laws import APART_S, C, COASTS, LAWS, LET_GO, PULLED_LIFT, RHO, SLOW_RAD_S, SOFT_RAD_S, SURGE_LIFT, SURGES, WASH_LEAST
 from coaxial.devices.drive import PROFILES
 from machine.body import mechatronics
 from tools.cores import sound
@@ -104,7 +104,7 @@ class Made(NamedTuple):
     blades - half its width, its gap, m, its share -, its `Wash` (None: told as its thrust holds it), the shell its
     motor and its gear are in (`acoustics.cloth`), the gear's teeth a turn; how much of its lift comes and goes with its
     beat, a share, and what of its craft it holds up, kg (`scrub.drums`); how loud its drive `runs` whatever it carries, Pa
-    at 1 m a rad/s of its motor (`trains.runs`), none where its hub has no train."""
+    at 1 m a rad/s of its motor to 3/2 (`trains.runs`), none where its hub has no train."""
 
     part: Part
     motor: Any = None
@@ -204,8 +204,11 @@ def _tones(made, w, amps, watt):
         return ()
     turn, shaft, (first, second) = abs(w) / math.tau, w * made.motor.turns, acoustics.gear_pa(watt)
     orders = (*(k * made.motor.pairs * made.motor.turns for k, _share in acoustics.MOTOR_ORDERS), made.teeth, 2.0 * made.teeth)
-    driven = (first * turning(shaft), made.runs * abs(shaft)) if made.runs else (first * turning(w), second * turning(w))
-    tones = (*made.motor.tones(shaft, amps), *driven)
+    slow = min(1.0, abs(shaft) / SOFT_RAD_S) if made.runs else 1.0
+    runs = made.runs * abs(shaft) * math.sqrt(abs(shaft)) * slow * math.sqrt(COASTS + (1.0 - COASTS) * min(1.0, abs(amps) / cogging.HELD_A))
+    driven = (first * slow, runs) if made.runs else (first * turning(w), second * turning(w))
+    *waves, cogged = made.motor.tones(shaft, amps)
+    tones = (*waves, cogged * slow * slow * slow, *driven)
     return tuple(tone * acoustics.let_out(turn * order, made.shell) for tone, order in zip(tones, orders))
 
 

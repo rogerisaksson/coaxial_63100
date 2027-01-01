@@ -67,26 +67,49 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
 - A start of bare tones is heard as a game's sound chip. What a drive has besides is
   laid round its turns till all of it comes round (`trains.py`, `sound_worn.c`), nine
   of a 700's head: each tooth unlike the next, its planets and pinions either side of
-  the teeth's lines, the tail's belt over its rollers, balls in their races. Read by
-  the head's own turn, all of it rises with that: what rolls lies an octave lower at
-  half the speed. The frame rings at eight beats, 6 dB over what lies between.
-- Four outrunners filmed on benches with no load have no four tones but a line at every
-  turn of their shaft. One of seven pole pairs at 43 turns a second (youtu.be/wZ810eGoykE
-  from 34 s) has them from 12 to 49 a turn 11 to 20 dB under the loudest, that at six
-  times its electrical turn; 3 times is 6 dB under that, 4 times 10, 14 times 4. Another
-  at 20 (LM9sHoysKD8) has 36 a turn 2 dB under, 24 a turn 7: its slots'. At a crawl, 13,
-  the loudest is its cogs', 84 a turn, and 2 turns past them 4 dB under. Their loudness
-  strays by 0.44 to 0.53 of its mean and their peaks stand 2.7 to 3.9 over their rms; so
-  laid, a motor of ours has 0.50 and 3.1 to 4.2, where four tones had none of it. Begun
-  each at one and the same angle, the lines are a click a turn.
-- At a crawl a motor is blows, not a tone: its bridge lets current into one winding
-  after another. The first of those films, idling from 26 s, has peaks 11 over its rms,
-  uneven and not in time, a thud at 250 Hz and a click 15 dB under it up to 4 kHz. So
-  are a motor's cogs laid, each a thud with a click on it, by 7 dB unlike and a quarter
-  of their way off their place; with its speed they run together.
-- The motor's sound stands 15 dB over the roar beside it as the 700 hangs by its pad,
-  where it was 7 and sank in it as the current fell from 62 to 14 A. In a hard
-  figure the roar has it, as on the films.
+  the teeth's lines, the tail's belt over its rollers, balls in their races.
+- Most of a drive is no line: it rushes. A 700 filmed as it starts (youtu.be/EwNmlqAcezw,
+  2 to 15 s, 20 to 277 turns a second of its motor) has that one's ten a turn 9 to 16 dB
+  over the rush beside it, in 9 Hz, and its cogs' sixty 13 at 37 turns a second; half a per
+  cent of all its orders under 90 stands 10 dB out. Laid after motors on benches ours had 6
+  to 11 per cent there, thirty and thirty six a turn 15 to 36 dB out: their bridges step,
+  ours makes sines.
+- What rushes keeps its colour whatever turns. Laid round the turns it rose in pitch with
+  them, and that was the chip. The film's is even to 6 dB from 0.6 to 4 kHz at every speed,
+  comes up by 10 dB an octave of speed, its treble last, and at a crawl is a fifth louder
+  once a turn of the head. The wind had a third and more of it under 2 kHz at 3 s, under a
+  tenth from 6 s on, and is taken off. Ours is white noise through two corners and the
+  frame's eight beats: on the pad no third octave from 630 Hz to 10 kHz lies 2 dB off.
+- Told by its steady speed, 16 to 30 s, to a four thousandth of a motor's turn: that
+  one's 281.8 a second, its head's 41.15, its tail's 4.75 times that, a shaft between
+  motor and head 2.08 times. That head's tones at 2, 4, 6 and 8 a turn lie as our blades'
+  are reckoned at flat pitch, each within 1.5 dB of the same difference.
+- Let go at 145 s, its head at the turns it had as it was driven up, the noise is 3 to 7
+  dB less: two thirds of it are the motor's and its first wheels' at work, a third the
+  head's, the tail's and the air's. So much of ours is left when a motor lets go.
+- As its blades take their load the octave about 1 kHz comes up by 4 to 8 dB and those
+  about 4 and 8 go down by 2 and 3; ours by 5, 2 and 1. No camera's colour is in that.
+- Each of its motor's lines swells by 3 kHz, twenty, thirty and forty a turn at 174, 116
+  and 87 turns a second: a thing that rings, two to one wide, and no beat of a bridge
+  against the turns. No path off a carrier stands more than 5 dB out, the motor's own 7
+  to 13. At 50 kHz ours has none under 20 kHz before its fifteenth electrical turn. The
+  ring is laid as the bell's, and the cogs ping as they come by it, past the speed the
+  drive locks at.
+- Our board's own law (`drive/`) run on the 700's motor at 50 kHz, its dead time and the
+  0.38 A of noise measured of its currents in it, has 39 to 50 dB less torque at thirty a
+  turn than it gives on the whole, from 14 to 150 turns a second; a bridge that steps has
+  25. All else of it is 2 mN m rms up to 15 kHz. What is heard of the motor is its
+  magnets, and next to nothing its board's.
+- Told apart by least squares, what stands still and what goes with the motor, the film's
+  rush has 8 and 4 dB more about ten and twenty a turn: no thin lines but bands 40 Hz to
+  either side, for no drive turns evenly. Ours strays by 5 degrees of its motor's turn at
+  40 Hz, and its lines are as wide.
+- The rush is laid 3 to 6 dB under the film's, that has a camera's in it. The motor's band
+  stands 1 to 6 dB over the roar as the 700 flies; while its bell rang over 400 Hz instead
+  of 1200 it was put out at 4 kHz, a second before the head had its speed.
+- Going to and fro between belly and pad a sound put out 1, 2.9, 4.9 and 6.8 kHz by 3 to
+  7 dB, bands the film has not. A belly is round: a quarter of it comes back at 9 cm, where
+  three quarters did.
 - What whines on a filmed 3D helicopter is the tail. Followed through both films
   by the turns of the head, the tones stand at 29.4, 39.2 and 49.0 a turn in the
   first, the tail's blades' third to fifth at 4.9 to 1, 5.1, 3.6 and 2.1 dB over

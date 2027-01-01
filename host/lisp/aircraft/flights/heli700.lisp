@@ -210,8 +210,8 @@
 
 (defroutine heli700_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
-  (stage spool (stunt pressed) (duration 5.0s) (ramp 2.5s) (gate turning))
-  (stage lift (stunt launch) (duration 1.0s) (ramp 1.0s))
+  (stage spool (stunt pressed) (duration 3.2s) (ramp 2.5s) (gate turning))
+  (stage lift (stunt launch) (duration 2.8s) (ramp 1.8s))
   (stage hover (stunt hover) (duration 0.5s) (ramp 0.5s) (gate held))
   (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.5s))
   (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))

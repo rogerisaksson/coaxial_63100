@@ -109,8 +109,18 @@ static double sd_pulls(const double *tones)
   return sqrt(((tones[0] * tones[0]) + (tones[1] * tones[1])) + (tones[2] * tones[2]));
 }
 
+/** What of a drive's `tones` rushes, whatever it turns by, Pa at 1 m. */
+static float sd_rushing(const float *restrict rough, const double *tones)
+{
+  const double pulls = (double)rough[SD_Y_PULLS] * sd_pulls(tones);
+  const double cogs = (double)rough[SD_Y_COGS] * tones[SD_MOTOR - 1U];
+  const double teeth = (double)rough[SD_Y_TEETH] * tones[SD_MOTOR];
+  const double runs = (double)rough[SD_Y_RUNS] * tones[SD_MOTOR + 1U];
+  return (float)sqrt(((pulls * pulls) + (cogs * cogs)) + ((teeth * teeth) + (runs * runs)));
+}
+
 /** A drive as it is laid round its turns: its motor's pull and cogs, its teeth and what runs with it. */
-static void sd_driven(const sd_engine_t *e, const double *a, const double *b, float *restrict out)
+static void sd_driven(sd_engine_t *e, uint32_t way, const double *a, const double *b)
 {
   const float           pulls = (float)sd_pulls(a);
   const float           cogs = (float)a[SD_MOTOR - 1U];
@@ -127,18 +137,19 @@ static void sd_driven(const sd_engine_t *e, const double *a, const double *b, fl
   const float *restrict pull = e->worn.heard[SD_Y_PULLS];
   const float *restrict cog = e->worn.heard[SD_Y_COGS];
   const float *restrict teeth = e->worn.heard[SD_Y_TEETH];
-  const float *restrict rolls = e->worn.heard[SD_Y_RUNS];
+  const float *restrict wheels = e->worn.heard[SD_Y_RUNS];
+  float *restrict       motors = e->worn.driven[SD_X_MOTOR][way];
+  float *restrict       gears = e->worn.driven[SD_X_GEAR][way];
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
     const float x = into[i];
-    const float motor = (((pulls + (pulls_on * x)) * pull[i]) + ((cogs + (cogs_on * x)) * cog[i])) * slowed[i];
-    const float driven = (((carries + (carries_on * x)) * teeth[i]) * swung[i]) + ((runs + (runs_on * x)) * rolls[i]);
-    out[i] += (motor + driven) / far[i];
+    motors[i] += ((((pulls + (pulls_on * x)) * pull[i]) + ((cogs + (cogs_on * x)) * cog[i])) * slowed[i]) / far[i];
+    gears[i] += ((((carries + (carries_on * x)) * teeth[i]) * swung[i]) + ((runs + (runs_on * x)) * wheels[i])) / far[i];
   }
 }
 
 /* A hub's motor heard, and its gear where it has one. */
-static void sd_toned_orders(uint32_t hub, sd_engine_t *e, double whole, float s[SD_STRETCH], float c[SD_STRETCH],
+static void sd_toned_orders(uint32_t hub, uint32_t way, sd_engine_t *e, double whole, double omega, float s[SD_STRETCH], float c[SD_STRETCH],
                             const double *from, const double *to, float *out)
 {
   const double *laid = e->laid[hub];
@@ -153,8 +164,9 @@ static void sd_toned_orders(uint32_t hub, sd_engine_t *e, double whole, float s[
   }
   if (worn)
   {
-    sd_worn(e, hub, whole);
-    sd_driven(e, from, to, out);
+    sd_worn(e, hub, omega, whole);
+    sd_driven(e, way, from, to);
+    sd_rushes(e, way, hub, omega, sd_rushing(e->worn.rough, from), sd_rushing(e->worn.rough, to));
   }
   else
   {
@@ -177,11 +189,11 @@ void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double who
 {
   const double *from = &e->told[a][way][hub][SD_T_TONES];
   const double *to = &e->told[a + 1U][way][hub][SD_T_TONES];
-  float        *out = (e->worn.turns[0] > 0.0) ? e->worn.driven[way] : &e->pressed[way][e->from];
+  float        *out = &e->pressed[way][e->from];
   float         s[SD_STRETCH];
   float         c[SD_STRETCH];
   if (e->laid[hub][SD_L_ORDERS] > 0.0)
   {
-    sd_toned_orders(hub, e, whole, s, c, from, to, out);
+    sd_toned_orders(hub, way, e, whole, fabs(e->told[a][way][hub][SD_T_OMEGA]), s, c, from, to, out);
   }
 }

@@ -99,7 +99,7 @@
 #define SD_H_STALL  10U
 #define SD_H_TONES  11U
 
-/* A drive's turns (sound_worn.c): so many places round; each one's sounds; its frame's beats. */
+/* A drive's turns (sound_worn.c): so many places round; each one's sounds; its frame's beats; what shakes that. */
 #define SD_WORN     16384U
 #define SD_WEARS    4U
 #define SD_Y_TEETH  0U
@@ -107,6 +107,10 @@
 #define SD_Y_PULLS  2U
 #define SD_Y_COGS   3U
 #define SD_RINGING  8U
+#define SD_X_GEAR   0U
+#define SD_X_MOTOR  1U
+#define SD_X_RUSH   2U
+#define SD_X_ALL    3U
 
 /* A hub as laid: its blades, its beat's rad (none: it turns), its place and three axes, the way of what its blades pass (cos, sin), its edgewise air's radius, its turn as it begins, rad; its strips. */
 #define SD_L_BLADES 0U

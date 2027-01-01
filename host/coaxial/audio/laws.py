@@ -18,6 +18,10 @@ C = acoustics.sound_m_s(CELSIUS)
 LET_GO = (0.40, 0.45)
 #: Under this many rad/s a hub's noise and tones go with its turning; where that stands in LAWS (SD_G_SLOW).
 SLOW_RAD_S, SLOW = 50.0, 18
+#: Under this, rad/s of its motor, a craft's cogs are the softer the slower: a 700 filmed as it starts.
+SOFT_RAD_S = 290.0
+#: What is left of how a drive runs as its motor lets go of it, a power's share: that 700 as it came down, at the same turns of its head.
+COASTS = 0.33
 #: States further apart than this are another flight's, s: a rotor's wash as its thrust holds it. The least wash a change is told of, m/s.
 APART_S, WASH_LEAST = 0.1, 1.0
 #: The most a blade's lift comes to in a jerk of pitch, a coefficient, over what it holds, and its load over the law's, a ratio; the least an arm's pull is told at, a coefficient.
@@ -30,7 +34,7 @@ LAWS = (acoustics.LIFT_LEAST, acoustics.LIFT_MOST, SURGE_LIFT, SURGES, acoustics
         *(float(k) for k, _share in acoustics.MOTOR_ORDERS), *(share for _k, share in acoustics.MOTOR_ORDERS), acoustics.ROUND_WASH,
         acoustics.needles_pa(1.0, RHO, C), 0.5 * (acoustics.NEEDLES_BY + 1.0), acoustics.needles_hz(1.0),
         grit.JET, grit.JET_UP, grit.HOPS_M_S, grit.GRAINS, grit.RISES, grit.GRIT, grit.TURF, acoustics.WING_SLOPE, acoustics.PROPELLER_STALLS, acoustics.FLUTTER,
-        acoustics.TRIPS * acoustics.NU, acoustics.TRIPPED, scrub.TOPS_M, scrub.SCRUB, scrub.FALLS, scrub.BEARS)
+        acoustics.TRIPS * acoustics.NU, acoustics.TRIPPED, scrub.TOPS_M, scrub.SCRUB, scrub.FALLS, scrub.BEARS, SOFT_RAD_S, COASTS)
 
 
 def air(floor=sound.FLOOR, dull=sound.DULL_HZ, *, strays=acoustics.STRAYS):
