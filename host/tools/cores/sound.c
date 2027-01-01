@@ -119,6 +119,7 @@ static void sd_emptied(sd_engine_t *e, uint32_t way)
   (void)memset(&sums->near[SD_SLOPE], 0, SD_HALF * sizeof(float));
   (void)memset(&sums->volume[SD_SLOPE], 0, SD_HALF * sizeof(float));
   (void)memset(&e->pressed[way][e->from], 0, SD_STRETCH * sizeof(float));
+  (void)memset(e->worn.driven[way], 0, sizeof(e->worn.driven[way]));
 }
 
 /** Whether hub `h` makes any sound over the stretch from end `a` along way `w`. */
@@ -156,6 +157,10 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
       {
         sd_hub_heard(e, a, w, h, seconds);
       }
+    }
+    if (e->worn.turns > 0.0)
+    {
+      sd_resounds(e, w);
     }
     sd_shed(e, a, w);
     sd_radiated(e, a, w, (double)SD_STRETCH / seconds, first);

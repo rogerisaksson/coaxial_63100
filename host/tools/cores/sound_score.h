@@ -72,7 +72,8 @@
 #define SD_W_COG_HZ 23U
 #define SD_W_HOPS   24U
 #define SD_W_HOPS_KG 25U
-#define SD_LAW      26U
+#define SD_W_RUNS   26U
+#define SD_LAW      27U
 
 /* The laws' own numbers (SD_LAWS doubles; coaxial.audio.acoustics has their sources): the lift coefficients taken, a pitch's jerk, a lift's slope, how a stall comes. */
 #define SD_G_LEAST       0U

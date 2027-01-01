@@ -82,16 +82,20 @@ class Motor:
         with open(os.path.join(PROFILES, name + '.json'), encoding='utf-8') as f:
             self.slots = int(json.load(f)['slots'])
         self.can_m2 = math.pi * float(spec['can_m']) * float(spec['height_m'])
-        self.flux = float(spec['lq_h']) / float(spec['flux_vs'])
+        self.flux, self.nm_a = float(spec['lq_h']) / float(spec['flux_vs']), 1.5 * self.pairs * float(spec['flux_vs'])
         self.order = acoustics.MOTOR_ORDERS[0][0] * self.pairs * turns
         self.cogs = cogging.cogs(self.slots, self.pairs, self.can_m2, float(spec['can_m']), C)
 
+    def gives(self, w, amps):
+        """What the gear on its shaft carries at `w` rad/s on `amps`, W: what speeds the blades up with what the air takes of them."""
+        return self.nm_a * abs(amps * w)
+
     def tones(self, w, amps):
         """The tones, Pa at 1 m, at `w` rad/s of its shaft on `amps`."""
-        loud, (cogs, falls) = acoustics.force_wave_pa(self.slots, self.pairs, self.can_m2, w, abs(amps) * self.flux), self.cogs
+        loud, (cogs, falls), on = acoustics.force_wave_pa(self.slots, self.pairs, self.can_m2, w, abs(amps) * self.flux), self.cogs, turning(w)
         *waves, (last, _share) = acoustics.MOTOR_ORDERS
-        cogged = cogs / math.hypot(1.0, last * self.pairs * w / math.tau / falls) * min(1.0, abs(w) / SLOW_RAD_S) * min(1.0, abs(amps) / cogging.HELD_A)
-        return (*(loud * share * _kept(k * self.pairs * w) for k, share in waves), cogged * _kept(last * self.pairs * w))
+        cogged = cogs / math.hypot(1.0, last * self.pairs * w / math.tau / falls) * min(1.0, abs(amps) / cogging.HELD_A)
+        return (*(on * loud * share * _kept(k * self.pairs * w) for k, share in waves), on * cogged * _kept(last * self.pairs * w))
 
 
 class Made(NamedTuple):
@@ -99,7 +103,8 @@ class Made(NamedTuple):
     """What sounds at a hub: its blades (a `Part`), its motor (None: another hub's turns it), a body `beneath` its
     blades - half its width, its gap, m, its share -, its `Wash` (None: told as its thrust holds it), the shell its
     motor and its gear are in (`acoustics.cloth`), the gear's teeth a turn; how much of its lift comes and goes with its
-    beat, a share, and what of its craft it holds up, kg (`scrub.drums`)."""
+    beat, a share, and what of its craft it holds up, kg (`scrub.drums`); how loud its drive `runs` whatever it carries, Pa
+    at 1 m a rad/s of its motor (`trains.runs`), none where its hub has no train."""
 
     part: Part
     motor: Any = None
@@ -108,6 +113,7 @@ class Made(NamedTuple):
     shell: tuple = acoustics.BARE
     teeth: float = 0.0
     hops: tuple = (0.0, 1.0)
+    runs: float = 0.0
 
 
 class Voice(NamedTuple):
@@ -196,10 +202,16 @@ def _tones(made, w, amps, watt):
     """The tones of what is `made` at a hub that turns at `w` rad/s."""
     if not made.motor:
         return ()
-    turn = abs(w) / math.tau
+    turn, shaft, (first, second) = abs(w) / math.tau, w * made.motor.turns, acoustics.gear_pa(watt)
     orders = (*(k * made.motor.pairs * made.motor.turns for k, _share in acoustics.MOTOR_ORDERS), made.teeth, 2.0 * made.teeth)
-    tones = (*made.motor.tones(w * made.motor.turns, amps), *acoustics.gear_pa(watt))
+    driven = (first * turning(shaft), made.runs * abs(shaft)) if made.runs else (first * turning(w), second * turning(w))
+    tones = (*made.motor.tones(shaft, amps), *driven)
     return tuple(tone * acoustics.let_out(turn * order, made.shell) for tone, order in zip(tones, orders))
+
+
+def turning(rad_s):
+    """How much of what goes with its turning a shaft gives at `rad_s`, a share."""
+    return min(1.0, abs(rad_s) / SLOW_RAD_S)
 
 
 def shed(rods, wing, m_s, through=(0.0,) * 3, rubs=(0.0,) * sound.NOISES, hollow=()):
@@ -235,7 +247,7 @@ def _passed(part, w, lift, seen, wash, beneath):
 def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 0.0)):
     """A `Load` of `part` at `w` rad/s of its hub under the laws' `thrust` and `torque`."""
     tip = w * part.reach_m
-    meets, on = sound.OUT * abs(tip), min(1.0, abs(w) / SLOW_RAD_S)
+    meets, on = sound.OUT * abs(tip), turning(w)
     now, held = wash.blown(seen.t, thrust, part) if wash is not None else (acoustics.wash_m_s(thrust, part.disc_m2, RHO),) * 2
     lift = max(acoustics.LIFT_LEAST, acoustics.mean_lift(thrust, part.blade_m2, tip, RHO))
     late = (held - now) * math.copysign(1.0, thrust) / max(meets, 1.0)
@@ -249,7 +261,7 @@ def load(part, w, thrust, torque, tones, seen, *, wash=None, beneath=(0.0, 1.0, 
     gap, pull, slap = _passed(part, w, surged, seen, (now, held), beneath)
     return sound.Load(w, more * thrust, more * torque, hiss * on, lower * acoustics.hump_hz(part.chord_m, meets, part.strouhal),
                       acoustics.unrest(rough, lift, meets), meets / (math.tau * eddy_m), gap, pull * on, slap * on,
-                      acoustics.left(surged, part.stalls), tuple(x * on for x in tones))
+                      acoustics.left(surged, part.stalls), tuple(tones))
 
 
 def filmed(part, got, watt):
@@ -257,7 +269,7 @@ def filmed(part, got, watt):
     if not part.film_m:
         return got
     meets = sound.OUT * abs(got.omega) * part.reach_m
-    return got._replace(hiss=acoustics.creases_pa(watt / part.blades, RHO, C) * min(1.0, abs(got.omega) / SLOW_RAD_S), hump=acoustics.creases_hz(),
+    return got._replace(hiss=acoustics.creases_pa(watt / part.blades, RHO, C) * turning(got.omega), hump=acoustics.creases_hz(),
                         gust=acoustics.FLUTTER, gusts=acoustics.STROUHAL_FILM * meets / part.film_m)
 
 
@@ -271,7 +283,7 @@ def law(made):
               acoustics.gear_pa(1e3)[0]) if motor else (0.0,) * 5
     return (part.reach_m, acoustics.MEAN_LIFT / (RHO * part.blade_m2), 1.0 / (2.0 * RHO * part.disc_m2), math.sqrt(part.disc_m2 / math.pi),
             float(wash is not None), hiss / (C ** 3 * math.sqrt(acoustics.LIFT * part.blades)), acoustics.hump_hz(part.chord_m, 1.0, part.strouhal),
-            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film, *(motor.cogs if motor else (0.0, 1.0)), *made.hops)
+            part.stalls, part.chord_m, part.blades, gap, pull, *turned, *made.shell, *film, *(motor.cogs if motor else (0.0, 1.0)), *made.hops, made.runs)
 
 
 def sheds(rods, wing, hollow=()):

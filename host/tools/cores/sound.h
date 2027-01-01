@@ -194,6 +194,23 @@ typedef struct
   float    blows[SD_STRETCH][SD_KNOCKS];
 } sd_loose_t;
 
+/** A drive's turns (sound_worn.c). */
+typedef struct
+{
+  float  laid[SD_WORN + 1U][SD_WEARS];
+  float  round[SD_WORN];              /* what rolls, as it is laid */
+  float  heard[SD_WEARS][SD_STRETCH]; /* a hub's stretch of it, and its turn as its motor's pull has it */
+  float  strayed[SD_STRETCH];
+  float  driven[SD_WAYS][SD_STRETCH]; /* what shakes its frame, Pa */
+  float  turn[SD_RINGING];            /* a beat of that one's: its turn a sample, its half's tangent, one over its whole, how loud */
+  float  part[SD_RINGING];
+  float  loud[SD_RINGING];
+  float  held1[SD_WAYS][SD_RINGING];
+  float  held2[SD_WAYS][SD_RINGING];
+  float  plain; /* what is heard beside them, a share */
+  double turns; /* none where no drive is laid */
+} sd_worn_t;
+
 /** The field a craft flies over (sound_field.c): as it is laid, `which` one. */
 typedef struct
 {
@@ -314,6 +331,7 @@ typedef struct
   sd_room_t   room;
   sd_field_t  field;
   sd_ear_t    ear;
+  sd_worn_t   worn;
 } sd_engine_t;
 
 /* sound_ear.c */
@@ -377,6 +395,10 @@ void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32
 void sd_hissed(sd_engine_t *e);
 void sd_behind(sd_engine_t *e, const float *restrict far);
 void sd_lagged(const sd_engine_t *e, const float *restrict ring, const float *restrict env, float *restrict out);
+/* sound_worn.c */
+void sd_wears(sd_engine_t *e, double turns, const double *lines, uint32_t many, const double *rolls, const double *rings);
+void sd_worn(sd_engine_t *e, uint32_t hub, double whole);
+void sd_resounds(sd_engine_t *e, uint32_t way);
 /* sound_tone.c */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole);
 

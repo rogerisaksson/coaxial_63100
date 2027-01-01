@@ -61,6 +61,19 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   12.3 for ten times that (the 80 % line of VDI 2159). A share of the tooth's
   load that shakes the wheel, 2 % assumed, had 47 dB at 1 m for 58 at 140 W, and
   the same 69 at 1.8 kW.
+- What it carries is what its motor gives, not what the air takes of the blades: a
+  700's head takes 900 W at 1 120 rad/s on its way up and the air 31 of them, so its
+  gears stood 18 dB too low until it flew.
+- A start of bare tones is heard as a game's sound chip. What a drive has besides is
+  laid round its turns till all of it comes round (`trains.py`, `sound_worn.c`), nine
+  of a 700's head: each tooth unlike the next, its planets and pinions either side of
+  the teeth's lines, the tail's belt over its rollers, balls in their races, magnets
+  not as strong. Read by the head's own turn, all of it rises with that. A tenth of
+  the motor's tone stands a turn of it to either side, and what rolls lies an octave
+  lower at half the speed. The frame rings at eight beats, 6 dB over what lies between.
+- The motor's tone stands 15 dB over the roar beside it as the 700 hangs by its pad,
+  where it was 7 and sank in it as the current fell from 62 to 14 A. In a hard
+  figure the roar has it, 0.3 dB, as on the films.
 - What whines on a filmed 3D helicopter is the tail. Followed through both films
   by the turns of the head, the tones stand at 29.4, 39.2 and 49.0 a turn in the
   first, the tail's blades' third to fifth at 4.9 to 1, 5.1, 3.6 and 2.1 dB over

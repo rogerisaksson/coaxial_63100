@@ -23,9 +23,10 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
 from sound_robot_kit import TESTS as ROBOT_TESTS
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
+from sound_train_kit import TESTS as TRAIN_TESTS
 from starts_kit import test_a_motor_is_heard_from_its_first_turn, test_a_motor_on_a_silent_brake
 from structure_kit import HOST, Report
-from coaxial.audio import acoustics, fields, loads, score, voiced
+from coaxial.audio import acoustics, fields, loads, score, told as flown, voiced
 from machine.aircraft import touched
 from machine.solver import aero
 from tools.cores import sound
@@ -43,6 +44,8 @@ RUBS = (25.0, 7.0, 12.0, 0.4)
 SKINS = tuple(high for _share, high in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
 #: How loud what is broken and loose in it knocks at the most, Pa a metre off.
 KNOCK_PA = 30.0
+#: How fast a motor turns as it begins, a share of its craft's own speed.
+CRAWLS = 0.02
 #: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
 LOUDEST = {'heli700': 90.0}
 
@@ -262,6 +265,10 @@ def test_a_crafts_state_is_told_as_it_loads(r):
             row, said = _by_lift(voice.row(raw)), _by_lift(laws.voiced(told.told(raw)))
             off = max(off, float(np.max(np.abs(said - row) / np.maximum(least, np.abs(row)))))
         r.check("the %s's state is the C's as its twin's" % kind, off < 1e-7, '%.1e' % off)
+        raw = _flown(kind, voice, 0.5)
+        raw[flown.DRIVES:flown.DRIVES + 2 * voice.drives:2] = [CRAWLS * w for w in raw[flown.DRIVES:flown.DRIVES + 2 * voice.drives:2]]
+        row, said = (_by_lift(v) for v in (voiced.voice(kind).row(raw), score.Score(voiced.engine(told.hubs), told).voiced(voiced.voice(kind).told(raw))))
+        r.check('... and as its motors begin to turn', float(np.max(np.abs(said - row) / np.maximum(least, np.abs(row)))) < 1e-6)
     heli = voiced.voice('helicopter')
     merits = [math.sqrt(abs(thrust) ** 3 / (2.0 * loads.RHO * made.part.disc_m2)) / abs(torque * w)
               for (w, thrust, torque, *_), made in zip(heli.works(heli.seen(_flown('helicopter', heli, 0.0, fast=0.0))[0]), heli.made)]
@@ -299,7 +306,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
          test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
-         test_a_host_with_no_card_flies_silent, *LAST_TESTS, *FIELD_TESTS, test_grains_knock_in_low_blades, *GROUND_TESTS, *LOOSE_TESTS, *ROBOT_TESTS, *RADIO_TESTS]
+         test_a_host_with_no_card_flies_silent, *LAST_TESTS, *TRAIN_TESTS, *FIELD_TESTS, test_grains_knock_in_low_blades, *GROUND_TESTS, *LOOSE_TESTS, *ROBOT_TESTS, *RADIO_TESTS]
 
 
 def main(argv=None):

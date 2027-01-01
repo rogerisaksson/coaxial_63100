@@ -162,8 +162,9 @@ static void sd_sounded(const double *laws, const double *of, const double *hub, 
     tones[SD_COGGED] = ((of[SD_W_COGS] / wbc_hypot(1.0, hz / of[SD_W_COG_HZ])) * held) * clear[SD_COGGED];
   }
   const double mesh = (order * fabs(hub[SD_D_OMEGA])) / TWO_PI;
-  tones[SD_MOTOR] = (gear * on) * sd_let_out(of, mesh);
-  tones[SD_MOTOR + 1U] = ((gear * laws[SD_G_SECOND]) * on) * sd_let_out(of, 2.0 * mesh);
+  const bool   worn = of[SD_W_RUNS] > 0.0; /* a drive laid round its turns has its teeth's overtones there */
+  tones[SD_MOTOR] = (gear * (worn ? turns : on)) * sd_let_out(of, mesh);
+  tones[SD_MOTOR + 1U] = (worn ? (of[SD_W_RUNS] * w) : ((gear * laws[SD_G_SECOND]) * on)) * sd_let_out(of, 2.0 * mesh);
 }
 
 /** How high over the ground a hub's middle is in the state `raw`, m. */

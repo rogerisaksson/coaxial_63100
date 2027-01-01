@@ -103,10 +103,31 @@ static void sd_geared(const sd_engine_t *e, const float *restrict s, const float
   }
 }
 
+/** A drive's teeth and what runs with it, as they are laid round its turns. */
+static void sd_driven(const sd_engine_t *e, const double *a, const double *b, float *restrict out)
+{
+  const float           carries = (float)a[SD_MOTOR];
+  const float           runs = (float)a[SD_MOTOR + 1U];
+  const float           carries_on = (float)(b[SD_MOTOR] - a[SD_MOTOR]);
+  const float           runs_on = (float)(b[SD_MOTOR + 1U] - a[SD_MOTOR + 1U]);
+  const float *restrict into = e->into;
+  const float *restrict far = e->far;
+  const float *restrict swung = e->swung[1];
+  const float *restrict teeth = e->worn.heard[SD_Y_TEETH];
+  const float *restrict rolls = e->worn.heard[SD_Y_RUNS];
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    const float bitten = ((carries + (carries_on * into[i])) * teeth[i]) * swung[i];
+    out[i] += (bitten + ((runs + (runs_on * into[i])) * rolls[i])) / far[i];
+  }
+}
+
 /* A hub's motor heard, and its gear where it has one. */
-static void sd_toned_orders(const double *laid, sd_engine_t *e, double whole, float s[SD_STRETCH], float c[SD_STRETCH],
+static void sd_toned_orders(uint32_t hub, sd_engine_t *e, double whole, float s[SD_STRETCH], float c[SD_STRETCH],
                             const double *from, const double *to, float *out)
 {
+  const double *laid = e->laid[hub];
+  const bool    worn = e->worn.turns > 0.0;
   if (laid[SD_L_SLOWS] > 0.0)
   {
     sd_swung(e, laid);
@@ -115,26 +136,37 @@ static void sd_toned_orders(const double *laid, sd_engine_t *e, double whole, fl
   {
     sd_even(e, laid);
   }
-  sd_sung(e->turn, laid[SD_L_ORDERS], whole, s, c);
+  if (worn)
+  {
+    sd_worn(e, hub, whole);
+  }
+  sd_sung(worn ? e->worn.strayed : e->turn, laid[SD_L_ORDERS], whole, s, c);
   sd_motor(e, s, c, from, to, out);
-  if (laid[SD_L_ORDERS + 1U] > 0.0)
+  if (worn)
+  {
+    sd_driven(e, from, to, out);
+  }
+  else if (laid[SD_L_ORDERS + 1U] > 0.0)
   {
     sd_sung(e->turn, laid[SD_L_ORDERS + 1U], whole, s, c);
     sd_geared(e, s, c, from, to, out);
+  }
+  else
+  {
+    /* a motor on its own shaft */
   }
 }
 
 /** Hub `hub`'s tones a stretch from end `a` along way `way`, its turn past its `whole` ones. */
 void sd_toned(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double whole)
 {
-  const double *laid = e->laid[hub];
   const double *from = &e->told[a][way][hub][SD_T_TONES];
   const double *to = &e->told[a + 1U][way][hub][SD_T_TONES];
-  float        *out = &e->pressed[way][e->from];
+  float        *out = (e->worn.turns > 0.0) ? e->worn.driven[way] : &e->pressed[way][e->from];
   float         s[SD_STRETCH];
   float         c[SD_STRETCH];
-  if (laid[SD_L_ORDERS] > 0.0)
+  if (e->laid[hub][SD_L_ORDERS] > 0.0)
   {
-    sd_toned_orders(laid, e, whole, s, c, from, to, out);
+    sd_toned_orders(hub, e, whole, s, c, from, to, out);
   }
 }

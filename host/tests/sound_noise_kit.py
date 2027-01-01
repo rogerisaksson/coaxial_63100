@@ -80,7 +80,7 @@ def test_a_wing_hisses_from_where_it_is(r):
 
 def test_a_vector_holds_a_beat_even(r):
     """A wing's motor hums evenly while its vector turns it up, and is swung by the wings' mass once its own loop has it."""
-    hub = voiced.voice('ornithopter').hubs[0]
+    hub = voiced.voice('ornithopter').hubs[0]._replace(train=None)           # its motor's pull alone, none of its drive's own
     def sways(share):
         """How far the motor's tone goes off its mean at `share` of the rate its vector leads it to, a share."""
         rate, half = share * hub.led, round(0.5 * sound.RATE)

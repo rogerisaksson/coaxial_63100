@@ -15,10 +15,10 @@ import os
 from typing import NamedTuple
 
 from tools import REPO
-from tools.cores import build, found, sound_loose, sound_radio
+from tools.cores import build, found, sound_loose, sound_radio, sound_worn
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
-    'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
+    'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_worn.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
     'sound_grit.c', 'sound_loose.c', 'sound_scrub.c', 'sound_radio.c', 'sound_hall.c',
     'sound_ear.c', 'sound_last.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest (`ccode.included`).
@@ -31,7 +31,7 @@ MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 78, 9, 4, 2
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
 FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
 #: sound_score.h's; the passes a second a limb's force is told at; what is told of what is about a craft.
-TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 26, 52, 6, 9, 1000.0, 11
+TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 27, 52, 6, 9, 1000.0, 11
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
 SILENT, HEARD = 0.0, 1.0
 #: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
@@ -171,7 +171,7 @@ class Hub(NamedTuple):
     eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz, and by
     how much of its load that does; a wing's `film`: how much later than its root its tip turns over, rad, how much of
     what that meets there tears, a share, and what it gives the air as it snaps over, of its load; what is `loose` at
-    it."""
+    it; what its drive lays round its turns (`train`)."""
 
     blades: int
     at: tuple
@@ -197,6 +197,7 @@ class Hub(NamedTuple):
     film: tuple = (0.0,) * 3
     loose: sound_loose.Loose = sound_loose.Loose()
     led: float = 0.0
+    train: sound_worn.Train | None = None
 
 
 class Load(NamedTuple):
@@ -319,6 +320,7 @@ def library(size=CRAFT):
     lib.sl_begin.argtypes, lib.sl_begin.restype = [vp, f64], None
     lib.sl_let.argtypes, lib.sl_let.restype = [vp, vp, ctypes.c_size_t], None
     sound_radio.typed(lib)
+    sound_worn.typed(lib)
     return lib
 
 
@@ -354,6 +356,9 @@ class Engine:
         self._raw, self.at = _aligned(lib.sd_bytes())
         lib.sd_begin(self.at, len(hubs), _doubles([v for hub in hubs for v in laid(hub)]), _doubles([v for colour in body for v in colour]),
                      _doubles(air), seed)
+        train = next((hub.train for hub in hubs if hub.train is not None), None)
+        if train is not None:
+            sound_worn.laid(lib, self.at, train, _doubles)
         self._state, self._ears = (ctypes.c_double * size.state)(), (ctypes.c_double * (2 * EAR))()
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()
