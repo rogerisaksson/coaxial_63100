@@ -6,6 +6,7 @@ Each laid along x and printable from a face across it, nothing past 45 degrees: 
 import math
 
 from tools.render import elbow_mount as em
+from tools.render import knee_loads as kl
 
 #: The 45-degree chamfer on each printed edge, and the round on a block's upright corners, m.
 EDGE_M, FILLET_M = 0.0015, 0.005
@@ -13,16 +14,27 @@ EDGE_M, FILLET_M = 0.0015, 0.005
 LEAST_M, NONE_M = 0.0002, 1e-9
 #: A cage's honeycomb: a cell's width round and its upright sides' length, the struts' width, the solid rims at its
 #: ends, m.
-CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
+CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 1e-3 * kl.THIN, 0.003
 #: The most of a band's end step and of its wall a chamfer takes.
 STEP_SHARE, WALL_SHARE = 0.45, 0.4
 #: How many corners a drum and an oval are drawn with.
 ROUND_N, OVAL_N = 48, 96
-#: How far a saddle eases from the cover's radius to the band's for their difference; how thick a shell it is round the cover, and round the
-#: band it is one with; the round it leaves its socket's sides by, m, and that round's steps; how many corners it hugs its circle by.
-EASE, SHELL_M, IN_BAND_M, SOFT_M, SOFT_N, HUG_N = 1.25, 0.005, 0.001, 0.012, 8, 37
-#: How far round its circle from the socket's way a saddle's flank goes on at the most, rad.
-ENDS = math.radians(74.5)
+#: How thick a shell a saddle is round the cover, and how deep it is sunk in the band it is one with, past that one's edges' chamfer; the round it leaves its socket's sides by, m, and that round's
+#: steps; how many corners it hugs its circle by.
+SHELL_M, IN_BAND_M, SOFT_M, SOFT_N, HUG_N = 0.012, 0.002, 0.012, 8, 37
+#: The round a saddle's shell steps down behind its band by, and that its flanks stand on the band by, m, that one no more than a share of how far they
+#: stand off it; how far short of its front those rounds end and how deep they are sunk in what they join, m, and how many rings they are drawn by.
+STEP_M, FOOT_M, FOOT_SHARE, FOOT_IN_M, SUNK_M, FOOT_N = 0.004, 0.008, 0.8, 0.003, 0.0008, 6
+#: What is off the edge of such a foot where it begins, m, and over how much of its length, times that.
+FOOT_OUT_M, FOOT_RISE = 0.0012, 1.3
+#: How far round its circle from the socket's way a saddle's flank goes on at the most, rad: what went further bore only at its own tip, the clamp's
+#: weakest place.
+ENDS = math.radians(85.0)
+#: How far on round its circle a saddle's shell goes past where its flank meets it, rad, and that arc's corners.
+PAST_RAD, PAST_N = 0.5, 9
+#: How little past it the shell goes on at its own back, behind the band, rad: from there its end runs aslant to the band's. Square off behind the band, all it bore there came in at that
+#: one corner, x0.48.
+PAST_BACK_RAD = 0.02
 #: The least round a web leaves its circles by where they stand too near for the one asked, m, and what it shrinks by at a time.
 SOFT_LEAST_M, SOFT_LESS = 0.002, 0.9
 
@@ -87,9 +99,10 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME):
     return [(t, colour) for t in honeycombs.slotted(inner, outer, x0, x1, slots)]
 
 
-def _hugging(r, y, zs, thick):
-    """[(y, z)] m: a saddle's outline from a socket's two sides `zs` at the height `y` down round a circle `r`: off either side by a round SOFT_M,
-    straight on to the tangent of a shell `thick` round the circle, and back along the circle between the two."""
+def _hugging(r, y, zs, thick, past=None):
+    """([(y, z)] m, its two flanks' bearings on the circle, rad): a saddle's outline from a socket's two sides `zs` at the height `y` down round a
+    circle `r`: off either side by a round SOFT_M, straight on to the tangent of a shell `thick` round the circle and `past` that, rad, PAST_RAD where none is
+    told, in to the circle there and back along it between the two."""
     import numpy as np
     shell, halves, ends = r + thick, [], []
     for z, way in ((zs[1], 1.0), (zs[0], -1.0)):
@@ -99,36 +112,61 @@ def _hugging(r, y, zs, thick):
         if abs(bearing) > ENDS:                          # no further round than that: what went on bore only at its own tip, the clamp's weakest place
             bearing = way * ENDS
             meets = np.array((y, z)) + down * (math.tan(bearing) * y - z) / (down[1] - math.tan(bearing) * down[0])
+        end = way * min(abs(bearing + way * (PAST_RAD if past is None else past)), max(ENDS, abs(bearing)))
+        on = [(shell * math.cos(t), shell * math.sin(t)) for t in np.linspace(bearing, end, PAST_N)[1:]] if abs(end - bearing) > 1e-3 else []
+        bearing = end if on else bearing
         turn = math.acos(max(-1.0, min(1.0, -float(down[0]))))               # from straight down the socket's side to that tangent
         off = SOFT_M * math.tan(0.5 * turn)
         halves.append([(y + off - SOFT_M * math.sin(k * turn / SOFT_N), z + way * SOFT_M * (1.0 - math.cos(k * turn / SOFT_N)))
-                       for k in range(SOFT_N + 1)] + [tuple(meets)])
+                       for k in range(SOFT_N + 1)] + [tuple(meets), *on, (r * math.cos(bearing), r * math.sin(bearing))])
         ends.append(bearing)
     inner = [(r * math.cos(t), r * math.sin(t)) for t in np.linspace(ends[0], ends[1], HUG_N)]
-    return np.array(halves[0] + inner + halves[1][::-1])
+    return np.array(halves[0] + inner[1:-1] + halves[1][::-1]), ends
+
+
+def _footed(xs, out, ends, band):
+    """[[(k, 3)], [(k, 3)]] m: the lofts of the hollow rounds a shell's two flanks stand on a band `band` round by, over `xs` (from, to) along x: the shell
+    `out`(x) round there, its flanks at the bearings `ends`(x), rad. A flank square on its band is a notch: the shell bore x0.64 there."""
+    import numpy as np
+    from tools.render import csg_flat
+    lofts, turns = [], np.linspace(0.0, 0.5 * math.pi, SOFT_N + 1)
+    for side, way in ((0, 1.0), (1, -1.0)):
+        rings = []
+        for k, x in enumerate((xs[0], xs[0] + FOOT_RISE * FOOT_OUT_M, *np.linspace(xs[0], xs[1], FOOT_N)[1:])):
+            at, r = ends(x)[side], min(FOOT_M, FOOT_SHARE * (out(x) - band))
+            # known(form: a quarter of a circle from the flank out to the band, and back under both)
+            rows = [(band + r, -SUNK_M), *((band + r * (1.0 - math.sin(t)), r * (1.0 - math.cos(t))) for t in turns), (band - SUNK_M, r), (band - SUNK_M, -SUNK_M)]
+            p2 = np.array([(far * math.cos(at + way * u / band), far * math.sin(at + way * u / band)) for far, u in rows])
+            rings.append(np.c_[np.full(len(p2), x), p2 if k else csg_flat.inset2d(p2, FOOT_OUT_M, outer=True)])
+        lofts.append(rings)
+    return lofts
 
 
 def saddled(xs, over, y, zs, on, wide):
-    """[(k, 3)] m: the rings of a saddle along x over `xs` (from, to), a loft's: from a tube's socket's sides `zs` at the height `y` down round a
-    band `over` round (`_hugging`): `wide` round as far as `on` - a cover under it -, then eased down onto the band, C1 smooth, a shell
-    SHELL_M thick over the cover that comes in straight to the band's own round at its front; 37.6-deg chamfers at its ends.
+    """([[(k, 3)], ...], what is turned out of the first round its band's axis [(x, r)], its two flanks' bearings where that ends, rad): a saddle along x
+    over `xs` (from, to), m, as lofts through rings: from a tube's socket's sides `zs` at the height `y` down round a band `over` round (`_hugging`), a
+    shell SHELL_M thick over a cover `wide` round as far as the band's back `on` that comes in straight to the band's own round at its front, chamfered at
+    its ends; and the rounds its flanks stand on the band by (`_footed`). The shell steps down behind the band by a round STEP_M: where it stood on what a
+    cover's edge left of the band, over a gap to that edge, it bore x0.65. Behind the band its two ends run aslant to where they stand on it.
     known(form: its rings' places and its ends' chamfer, m)"""
     import numpy as np
     from tools.render import csg_flat
-    step = on + EASE * max(0.0, wide - over)
-    stations = sorted({xs[0], xs[0] + 0.00156, min(on, xs[1] - 0.002),
-                       *np.linspace(min(on, xs[1] - 0.002), min(step, xs[1] - 0.002), 8)[1:],
-                       xs[1] - 0.00156, xs[1]})
-    rings = []
+    band = over + IN_BAND_M
+    out = lambda x: float(np.interp(x, (on, xs[1]), (wide + SHELL_M, band))) if wide > over else band
+    ends = lambda x: _hugging(over, y, zs, out(x) - over)[1]
+    rise = FOOT_RISE * FOOT_OUT_M
+    stations = sorted({xs[0], xs[0] + rise, *((on,) if wide > over else ()), xs[1] - rise, xs[1]})
+    body = []
     for k, x in enumerate(stations):
-        t = 0.0 if x <= on or step <= on + 1e-9 else float(np.clip((x - on) / (step - on), 0.0, 1.0))
-        r = wide - (wide - over) * 0.5 * (1.0 - math.cos(math.pi * t))
-        far = float(np.interp(x, (on, xs[1]), (wide + SHELL_M, over + IN_BAND_M))) if wide > over else over + IN_BAND_M
-        p2 = _hugging(r, y, zs, far - r)                 # its outside straight from the band's at its front to the shell's over the cover
+        p2, _ends = _hugging(over, y, zs, out(x) - over, float(np.interp(x, (xs[0], on), (PAST_BACK_RAD, PAST_RAD))) if wide > over else None)
         if k in (0, len(stations) - 1):
-            p2 = csg_flat.inset2d(p2, 0.0012, outer=True)
-        rings.append(np.c_[np.full(len(p2), x), p2])
-    return rings
+            p2 = csg_flat.inset2d(p2, FOOT_OUT_M, outer=True)
+        body.append(np.c_[np.full(len(p2), x), p2])
+    if wide <= over:
+        return [body], [], ends(on)
+    step = [(on - STEP_M * (1.0 - math.sin(t)), wide - STEP_M * (1.0 - math.cos(t))) for t in np.linspace(0.0, 0.5 * math.pi, SOFT_N + 1)]
+    behind = [(xs[0] - STEP_M, wide), *step, (on, over - STEP_M), (xs[0] - STEP_M, over - STEP_M)]
+    return [body, *_footed((on, xs[1] - FOOT_IN_M), out, ends, band)], behind, ends(on)
 
 
 def box(xs, zs):

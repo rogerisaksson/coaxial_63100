@@ -70,7 +70,7 @@ thigh = false
 # pictures the robot's look is drawn after wear them.
 [guards]
 thick_m = 0.0035
-# Printed, not foam under a shell: as dense as the plates down the back are weighed (`[guards.lapped]`, 1.55 kg/m^2 at 1.8 mm).
+# Printed, not foam under a shell: as dense as the plates down the back were weighed at first (1.55 kg/m^2 at 1.8 mm).
 kg_m2 = 3.01
 # A thigh's pad stands on the hip's outside from just under the hip's joint, wider at its top than at its foot, on the
 # hip's rise (`coaxial.graphics.formed`): the hip's curve is the pad's. Ahead of the thigh and lower, as the stock's,
@@ -107,15 +107,16 @@ ends = [1.0, 1.4]
 air_m = 0.002
 
 # Down the back from the nape to the pelvis's end: plates that lap as a lobster's tail, printed, each riveted at its head on a strap of soft
-# rubber (`machine.body.lapped`), so thick and bent so round. A run of them: how tall they are, how wide from its lowest plate to its
+# rubber (`machine.body.lapped`), so thick - a skin, on it a rim and a net - and bent so round. A run of them: how tall they are, how wide from its lowest plate to its
 # highest, told evenly, and its strap's two holds, the lower first - the segment that holds it, up and behind in that one's frame, which way
 # it goes there, deg in from straight up -, how many plates on from the one hold to the other, and how round it curves between: its ways
 # at them, times as long as they are apart. The waist's run is narrow between the cranks; the name's plate stands between the two.
 [guards.lapped]
-thick_m = 0.0018
+thick_m = 0.0030
+skin_m = 0.0024
 round_m = 0.160
 power = 4.0
-kg_m2 = 1.55
+kg_m2 = 3.20
 name_off_m = 0.010
 
 # A shoulder blade a side, broad at its head and narrow at its foot, beside the plates, close on the covers of the chest's drives: how round it

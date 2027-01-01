@@ -19,7 +19,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import elbow_mount as em  # noqa: E402
-from tools.render import knee_clamped as kc  # noqa: E402
+from tools.render import ankle_levered as al, knee_clamped as kc  # noqa: E402
 from tools.render import leaves  # noqa: E402
 from tools.render import leg_clamped as lc  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
@@ -30,10 +30,10 @@ GAP_M, LEG, BACK_M = 0.014, 0.55, 0.11
 #: How far behind its motor's back the knee's board is looked for, m.
 BOARD_M = 0.02
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
-#: What goes with another bundle than its sketch's: the thigh's seat and foot on the knee's clamp, the knee's
-#: output's on the calf's side, the shank's seat and head under the cage, the levers and covers on the drives.
-THIGH, KNEE, SHANK, CALF = ('thigh tube',), ('output ring', 'output band', 'web'), (
-    'shank seat', 'shank tube'), ('bands', 'lugs', 'crank covers')
+#: What goes with another bundle than its sketch's: the thigh's tube on the knee's clamp, the knee's
+#: output's on the calf's side, the shank's tube under the cage, the levers and covers on the drives.
+THIGH, KNEE, SHANK, CALF = ('thigh tube',), ('output ring', 'link'), (
+    'shank tube',), ('levers', 'crank covers')
 
 
 def _inked(name, tris):
@@ -90,7 +90,7 @@ def bundles():
     for kind in leaves.KINDS:
         _at, axes, _span = leaves.frame(kind)
         out.append(('rod ' + kind, tuple(axes[1]), list(zip(('leaf', 'stem', 'head'), leaves.laid(
-            kind, 0.0, 0.0, lc.lever(kind)[2])))))
+            kind, 0.0, 0.0, al.lever(kind)[1])))))
     return out
 
 

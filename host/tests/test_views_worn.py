@@ -1,4 +1,4 @@
-"""The prints with their dead material out: how they are solved, worn, cut and chamfered."""
+"""The prints with their dead material out: solved, read, worn, cut, rounded and chamfered."""
 import os
 import sys
 from typing import Any
@@ -77,6 +77,93 @@ def test_a_move_only_rounding_stiffens_is_none(report):
     report.check('and as far as with no rounding, within a millionth', told.get('off', 1.0) < 1e-6, told)
 
 
+def test_a_print_is_read_as_its_stress_is_known(report):
+    """`case_read` of a solid stood in the voxels by its small cells: a wall bent, the same with a hole in it plugged as stiff, a bar twisted and a stepped shaft bent, their stress
+    known, wherever the grid lies. Read voxel by voxel, all of each or none, in its middle, they told a margin up to x2.5 of theirs."""
+    told: Any = _told(
+        'from machine.body import structural\n'
+        'from tools.render import cad, case_read as cr, cut_cells as cc, primitives as p, rings, topo\n'
+        'M, h = 1e5, 3.0\n'
+        'def read(tris, place, moment, plug):\n'
+        '    room, turn, corner, spots = topo.filled([(t, None) for t in tris], (0.0, 1.0, 0.0), h, place=place)\n'
+        '    x, more = spots[0], {"inlaid": 1e3 * structural.PAHT_CF[0] * cc.filling(plug, spots, turn, h)} if plug else {}\n'
+        '    held, pulled = room & (x < 6.0), room & (x > 1e3 * tris[:, :, 0].max() - 6.0)\n'
+        '    load = [(pulled, np.zeros(3), turn @ np.array(moment), (np.argwhere(pulled).mean(axis=0) + 0.5) * h)]\n'
+        '    return cr.whole(cc.laid({"room": room, "kept": held | pulled, "held": held, "h": h, "stands": (turn, corner), "loads": [load], **more}, tris))["margin"]\n'
+        'a = np.linspace(0.0, 0.5 * np.pi, 9)\n'
+        'wall = p.prism(np.array([(0.0, 0.0), (0.015, 0.0), (0.015, 0.024), (0.0, 0.024)]), 0.0, 0.12, 0)\n'
+        'step = rings.turned([(0.0, 0.0, 0.018), (0.05, 0.0, 0.018), *zip(0.0536 - 0.0036 * np.cos(a), 0.0 * a, 0.0156 - 0.0036 * np.sin(a)), (0.13, 0.0, 0.012)])\n'
+        'import cadquery as cq\n'
+        'holed = cad.told(cq.Solid.makeBox(120.0, 15.0, 24.0).cut(cq.Solid.makeCylinder(5.0, 17.0, cq.Vector(60.0, -1.0, 12.0), cq.Vector(0.0, 1.0, 0.0))).Solids()[0])\n'
+        'known = {"wall": (wall, (0, 0, M), 6.0 * M / (24.0 * 15.0 ** 2)), "bar": (rings.turned([(0.0, 0.0, 0.01), (0.12, 0.0, 0.01)]), (M, 0, 0), 2.0 * M / (np.pi * 10.0 ** 3)),\n'
+        '         "step": (step, (0, 0, M), 1.50 * 32.0 * M / (np.pi * 24.0 ** 3)), "plugged": (holed, (0, 0, M), 6.0 * M / (24.0 * 15.0 ** 2))}\n'
+        'plugs = {"plugged": lambda x, _y, z: np.hypot(x - 60.0, z - 12.0) < 5.0}\n'
+        'print(json.dumps({k: [read(tris, topo.PLACES[n], moment, plugs.get(k)) * most / structural.PAHT_CF[2] for n in (0, 5)] for k, (tris, moment, most) in known.items()}))')
+    for name, what in (('wall', 'a wall five voxels thick, bent'), ('plugged', 'that wall, a hole in it plugged as stiff'), ('bar', 'a round bar, twisted'), ('step', "a shaft's round, bent, its peak x1.50 its own")):
+        got = told.get(name) or [0.0]
+        report.check('%s: its margin x%s of what is known' % (what, ' and x'.join('%.2f' % v for v in got)), 0.8 < min(got) and max(got) < 1.2, told)
+
+
+def test_two_prints_are_joined_where_they_are_screwed(report):
+    """`cut_cells.laid`: a print on another holds it where the two are joined alone, a voxel's gap between them else: glued all over, the edges they met in
+    were corners that bore without end. What hangs on nothing is let go."""
+    told: Any = _told(
+        'from tools.render import cut_cells as cc, primitives as p\n'
+        'box = lambda x0, x1, y0, y1: p.prism(np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 0.0, 0.012, 2)\n'
+        'low, high = box(0.0, 0.024, 0.0, 0.012), box(0.0, 0.024, 0.012, 0.024)\n'
+        'x, y, z = np.meshgrid(*(3.0 * (np.arange(n) + 0.5) for n in (8, 8, 4)), indexing="ij")\n'
+        'c = {"room": y < 12.0, "kept": y < 3.0, "held": y > 21.0, "h": 3.0, "stands": (np.eye(3), np.zeros(3)), "loads": [[(y < 3.0, np.ones(3), np.zeros(3), np.zeros(3))]]}\n'
+        'def laid(joined):\n'
+        '    got = cc.laid(dict(c, joined=joined, mounted=np.zeros(x.shape)), low, high)\n'
+        '    near = (y > 12.0) & (y < 15.0)\n'
+        '    return [int(got["room"].sum()), int((got["mounted"][near & (x < 6.0)] > 0.0).sum()), int((got["mounted"][near & (x > 6.0)] > 0.0).sum())]\n'
+        'print(json.dumps({"screwed": laid((x < 6.0) & (y > 9.0) & (y < 15.0)), "loose": laid(np.zeros(x.shape, bool))}))')
+    report.check('joined at one end the other print holds it there, and has a gap to it along the rest', told.get('screwed') == [8 * 4 * 4, 2 * 4, 0], told)
+    report.check('joined nowhere it hangs on nothing, and none of it is left', told.get('loose') == [0, 0, 0], told)
+
+
+def test_a_hollow_corner_is_rounded(report):
+    """`rooted`: the corner a block's step stands in gets its round and no other edge does; a round the kernel cannot close, or a place no hollow edge
+    passes any more, is refused."""
+    told: Any = _told(
+        'import cadquery as cq\n'
+        'from machine.errors import MachineError\n'
+        'from tools.render import rooted\n'
+        'one = cq.Workplane("XY").box(60.0, 40.0, 10.0, centered=False).union(cq.Workplane("XY", origin=(0.0, 0.0, 10.0)).box(20.0, 40.0, 20.0, centered=False)).val()\n'
+        'def tried(*root):\n'
+        '    try:\n'
+        '        return rooted.rounded(one, [root], "step").Volume() - one.Volume()\n'
+        '    except MachineError as refused:\n'
+        '        return str(refused)\n'
+        'print(json.dumps({"hollow": len(rooted.hollow(one)), "round": tried(20.0, 12.0, 10.0, 5.0), "off": tried(20.0, 12.0, 14.0, 5.0), "wide": tried(20.0, 12.0, 10.0, 45.0)}))')
+    more = (1.0 - 0.25 * 3.14159265) * 25.0 * 40.0                                       # known(the corner's square less a quarter of a disc, by 40 mm)
+    report.check('one hollow edge, its round %.1f mm3 of print more' % more, told.get('hollow') == 1 and abs(told.get('round', 0.0) / more - 1.0) < 1e-3, told)
+    report.check('a place off it, or a round with no room, is refused', all('no hollow corner' in str(told.get(k)) for k in ('off', 'wide')), told)
+
+
+def test_loads_are_borne_as_they_came(report):
+    """`met_loads`: each of a joint's six alone at its margin and all six as they were measured at once, that margin on them; a build with none measured
+    is held to all of them together. `trunk_laid.carried`: the rods' pulls and the cross's twist carry the chest's moment whole."""
+    told: Any = _told(
+        'from machine.body import mechatronics\n'
+        'from tools.render import met_loads as ml, trunk_laid as tl\n'
+        'force, moment = np.array([1.0, 2.0, 3.0]), np.array([4.0, 5.0, 6.0])\n'
+        'met, table = ml.rows("knee", force, moment), mechatronics.met_table\n'
+        'most = np.abs(np.array(table()["knee"]["rows"], float))[:, :6].max(axis=0)\n'
+        'mechatronics.met_table = lambda: {}\n'
+        'bare = ml.rows("knee", force, moment)\n'
+        'loads, posed = np.array([[10.0, -400.0, 30.0, 20.0, -15.0, 70.0], [0.0, -300.0, 0.0, -60.0, 10.0, 90.0]]), np.array([[4.0, -6.0], [-8.0, 2.0]])\n'
+        'got = tl.carried(posed, loads)\n'
+        'left, right, cross, twist = (got[:, k:k + 3] for k in (0, 3, 6, 9))\n'
+        'ball = np.array(tl.BALL)\n'
+        'back = np.cross(ball * (1.0, 1.0, 1.0), left) + np.cross(ball * (-1.0, 1.0, 1.0), right) + twist\n'
+        'print(json.dumps({"alone": np.allclose(met[:6], np.diag([1, 2, 3, 4, 5, 6])), "most": (np.abs(met[6:]).max(axis=0) / most).round(3).tolist(), "bare": bare[6:].tolist(),\n'
+        '                  "force": float(np.abs(left + right + cross - loads[:, :3]).max()), "moment": float(np.abs(back - loads[:, 3:]).max())}))')
+    report.check('each of the six alone, then those measured at the margin', told.get('alone') is True and told.get('most') == [1.5, 1.5, 1.5, 1500.0, 1500.0, 1500.0], told)
+    report.check('all six together where none are', told.get('bare') == [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]], told.get('bare') or told)
+    report.check("what the trunk's rods and cross carry is what the chest lays on them", told.get('force', 1.0) < 1e-6 and told.get('moment', 1.0) < 1e-6, told)
+
+
 def test_a_piece_is_worn_where_it_bears_least(report):
     """`worn_out.down`: a beam held by one end and pushed aside at the other, deep for its load: it comes out lighter, bears what is asked,
     and keeps every voxel told to stay."""
@@ -139,7 +226,7 @@ def test_a_part_is_cut_as_the_solid_it_is(report):
         't = np.linspace(0.0, 2.0 * np.pi, 17)[:-1]\n'
         'ring = lambda tall: np.c_[0.04 + 0.012 * np.cos(t), 0.02 + tall * np.sin(t)]\n'
         'room = lambda q: float(np.einsum("ij,ij->i", q[:, 0], np.cross(q[:, 1], q[:, 2])).sum()) / 6.0\n'
-        'row = [None, [ring(0.012)], 1]\n'
+        'row = [None, [ring(0.012)], 1, []]\n'
         'wd.stated = lambda name: row if name == "plate" else None\n'
         'steel = box(0.07, 0.09, 0.0, 0.01, (9, 9, 9))\n'
         'out = wd.opened("plate", part + steel)\n'
@@ -177,8 +264,10 @@ def test_an_edge_in_a_layer_is_chamfered(report):
     report.check('and it is one closed solid', told.get('closed') is True and told.get('bodies') == 1, told)
 
 
-ROSTER = (test_a_long_pieces_steps_are_few_and_right, test_a_piece_is_worn_where_it_bears_least, test_a_window_is_a_smooth_curve_round_what_goes,
-          test_a_part_is_cut_as_the_solid_it_is, test_an_edge_in_a_layer_is_chamfered)
+ROSTER = (test_a_long_pieces_steps_are_few_and_right, test_a_move_only_rounding_stiffens_is_none, test_a_print_is_read_as_its_stress_is_known,
+          test_two_prints_are_joined_where_they_are_screwed, test_a_hollow_corner_is_rounded, test_loads_are_borne_as_they_came,
+          test_a_piece_is_worn_where_it_bears_least, test_a_window_is_a_smooth_curve_round_what_goes, test_a_part_is_cut_as_the_solid_it_is,
+          test_an_edge_in_a_layer_is_chamfered)
 
 
 def main(argv=None):

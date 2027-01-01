@@ -31,7 +31,7 @@ BATCH_GB, SPARED, WORK = 3.0, 0.5, 4.0
 UNREACHED = 'refused: the finite elements reached no answer in %d steps: a part of the piece that nothing holds?'
 
 
-def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=GOAL):
+def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=GOAL, cut=None):
     """[displacements] of the load cases by conjugate gradients."""
     background.capped()
     import numpy as np
@@ -42,7 +42,7 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=
     mesh_checked.bricks(basis.mesh.p.T, basis.mesh.t.T, held[basis.nodal_dofs].T, 'this piece')
     card = _card()
     if card is not None:                                 # on the card, no matrix laid (`FE_GPU`, `_on_card`)
-        return _on_card(card, basis, k0, young, loads, free, starts, also=also, share=goal)
+        return _on_card(card, basis, k0, young, loads, free, starts, also=also, share=goal, cut=cut)
     ed = basis.element_dofs.astype(np.int32)
     n = ed.shape[1]
     rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
@@ -50,6 +50,8 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=
     each = k0[:, :, None] * young[None, None, :]
     for more, moduli in also or ():
         each = each + more[:, :, None] * moduli[None, None, :]
+    if cut is not None:
+        each[:, :, cut[0]] = np.moveaxis(cut[1], 0, 2)
     stiff = coo_matrix((each.ravel(), (rows, cols)), shape=(basis.N, basis.N)).tocsr()[free][:, free]
     del rows, cols, each
     held = stiff.diagonal()
@@ -113,7 +115,7 @@ def _solvable(loose, loads):
         raise MachineError('refused: the loads %s pull at nothing that can move: a patch with no voxel left? The piece would read as holding for ever' % idle)
 
 
-def _on_card(card, basis, k0, young, loads, free, starts, *, also, share):
+def _on_card(card, basis, k0, young, loads, free, starts, *, also, share, cut=None):
     """`moved` on the card with no stiffness matrix laid: every voxel is the same cube, so K u is each element's
     corners gathered, its 24 x 24 stiffness times its modulus applied, and scattered back - a few arrays the size
     of the mesh, where the matrix took gigabytes. Conjugate gradients, Jacobi's diagonal with the piece's
@@ -127,15 +129,20 @@ def _on_card(card, basis, k0, young, loads, free, starts, *, also, share):
     keep = cp.zeros((size, 1), dtype=bool)
     keep[at] = True
     mats = [(cp.asarray(local), cp.asarray(modulus)) for local, modulus in [(k0, young), *(also or ())]]
+    which, own = (np.zeros(0, np.int64), np.zeros((0, 24, 24))) if cut is None else cut
+    whole, sides, own = cp.ones(ed.shape[1]), ed[:, cp.asarray(which)], cp.asarray(own)          # what a face goes through goes by its own
+    whole[cp.asarray(which)] = 0.0
 
     def stiff(u):                                        # K u of a run of loads (freedoms, loads)
         got, part = cp.zeros(u.shape), u[ed]
         for local, modulus in mats:
-            cupyx.scatter_add(got, ed, cp.tensordot(local, part, 1) * modulus[None, :, None])
+            cupyx.scatter_add(got, ed, cp.tensordot(local, part, 1) * (modulus * whole)[None, :, None])
+        cupyx.scatter_add(got, sides, cp.einsum('mij,jml->iml', own, u[sides]))
         return got * keep
     diagonal = cp.zeros(size)
     for local, modulus in mats:
-        cupyx.scatter_add(diagonal, ed, cp.diag(local)[:, None] * modulus)
+        cupyx.scatter_add(diagonal, ed, cp.diag(local)[:, None] * modulus * whole)
+    cupyx.scatter_add(diagonal, sides, cp.einsum('mii->im', own))
     _solvable(int(cp.count_nonzero(keep[:, 0] & ~(diagonal > 0.0))), [f[free] for f in loads])
     inverse = cp.where(keep[:, 0], 1.0 / cp.where(diagonal > 0.0, diagonal, 1.0), 0.0)[:, None]
     smooth, out = topo_coarse.laid(cp, cupyx.scatter_add, basis, mats, keep, inverse), []

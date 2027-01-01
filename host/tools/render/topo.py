@@ -28,6 +28,9 @@ from tools.render.topo_outline import outlined  # noqa: E402
 #: printing filter's power, its least's rounding and the density its most is exact at; the levels a solid is cut at.
 PENALTY, MOVE, ROUNDS, VOID = 3.0, 0.2, 60, 1e-3
 SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
+#: How stiff what is in a drive's housing is taken to be, GPa: a stack of steel plates wound with copper, a guess on the low side - more makes no odds to a
+#: print of 4.5.
+CORE_GPA = 20.0
 #: How far off a load's patch or a hold the stress is read, mm: next to one the FE's stress grows with every refinement
 #: (the knuckle's room 0.98 -> 0.74 from 3 to 2 mm voxels; a stator clamp's band 142 -> 247 MPa from 3 to 1.5), 3 to 6
 #: mm off it converges - a quarter of the piece at the least left to read (`fe_prints` reads its pieces so too).
@@ -66,13 +69,14 @@ def housed(off, radius, along, room, h):
     within one voxel under the bore's `radius`, where `along` holds (bool: the drive's length), that are not the
     `room`'s: a ring a voxel deep at the most, its wall's stretch (`knee_loads.housing`: its modulus over its wall,
     the build's `[frame]`) spread over the voxel's `h` mm - never more wall than stated, less where the band's own
-    voxels reach in. The band's pinch holds it without slip, and shut under the joint's tilt (`sized.band`,
-    `sized.leant`): within the loads the piece is sized for it moves as one with the band."""
+    voxels reach in -, and what is in it, CORE_GPA stiff: a drive is no tube, its stator's stack of plates is pressed in its
+    housing and two shields close it, so that it turns and leans whole and no load makes it oval. The band's pinch holds it
+    without slip, and shut under the joint's tilt (`sized.band`, `sized.leant`): within the loads the piece is sized for it moves as one with the band."""
     import numpy as np
     from tools.render import knee_loads as kl
     gpa, wall = kl.housing()
-    ring = (off < radius) & (off >= radius - h) & along & ~room
-    return np.where(ring, 1e3 * gpa * wall / h, 0.0)
+    ring, core = (off < radius) & (off >= radius - h) & along & ~room, (off < radius - h) & along & ~room
+    return np.where(ring, 1e3 * gpa * wall / h, np.where(core, 1e3 * CORE_GPA, 0.0))
 
 
 def own_voxels(c, cells):
@@ -237,14 +241,17 @@ def meshed(c):
     dofs = basis.nodal_dofs
     assert dofs is not None
     fixed = dofs[:, np.unique(mesh.t[:, c['held'][tuple(cells.T)]])].ravel()
-    loads = []
-    for parts in c['loads']:
-        f = np.zeros(basis.N)
-        for patch, force, moment, about in parts:
-            nodes = np.unique(mesh.t[:, patch[tuple(cells.T)]])
-            f[dofs[:, nodes].T.ravel()] += wrench(mesh.p[:, nodes].T, force, moment, about).ravel()
-        loads.append(f)
-    return mesh, basis, cells, fixed, loads
+    return mesh, basis, cells, fixed, [laid_on(parts, mesh, basis, cells) for parts in c['loads']]
+
+
+def laid_on(parts, mesh, basis, cells):
+    """(freedoms,) N: a load of a case, [(a patch of voxels, force, moment, about)], on the corners of its patches (`wrench`)."""
+    import numpy as np
+    f = np.zeros(basis.N)
+    for patch, force, moment, about in parts:
+        nodes = np.unique(mesh.t[:, patch[tuple(cells.T)]])
+        f[basis.nodal_dofs[:, nodes].T.ravel()] += wrench(mesh.p[:, nodes].T, force, moment, about).ravel()
+    return f
 
 
 def _grown(c, cells, own, kept):
@@ -361,8 +368,11 @@ def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
 
 
 def whole(c):
-    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep."""
+    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep; one laid by its solid's own cells (`cut_cells.laid`) read so."""
     import numpy as np
+    if 'part' in c:
+        from tools.render import case_read
+        return case_read.whole(c)
     mesh, basis, cells, fixed, loads = meshed(c)
     return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
                               cells=cells),

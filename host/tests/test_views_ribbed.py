@@ -213,9 +213,9 @@ def test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses(report):
     """`tools.render.fe_sections` on voxel bars with the handbook's answers: a 30 x 10 bar laid along the grid reads
     its bending either way and its twist within 2 %, turned 30 degrees in it within 10 % over; a round bar and a tube
     24 voxels across read their twist within 20 % over and their pull within 2 % - never under. And `fe_net` passes
-    the trunk's lever's cuts what statics carries there, by its nodes: the same stresses within 1 %."""
+    the thigh's arm's cuts what statics carries there, by its nodes: the same stresses within 1 %."""
     told: Any = _told(
-        'import numpy as np; from tools.render import fe_net, fe_sections as fs, trunk_shaped as ts\n'
+        'import numpy as np; from tools.render import fe_net, fe_sections as fs, leg_shaped as ls\n'
         'def cut(section, force, moment):\n'
         '    room = np.repeat(section[:, :, None], 40, axis=2); load = np.zeros_like(room); load[:, :, :2] = room[:, :, :2]\n'
         '    mid, way = np.array((section.shape[0] / 2, section.shape[1] / 2, 20.0)), np.array((0.0, 0.0, 1.0))\n'
@@ -233,7 +233,7 @@ def test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses(report):
         'out["round"] = [cut(disc, (0, 0, 0), (0, 0, m)) / (2 * m / (np.pi * 12.0 ** 3)),\n'
         '                cut(tube, (0, 0, 0), (0, 0, m)) / (m * 12.0 / (np.pi * (12.0 ** 4 - 8.0 ** 4) / 2)),\n'
         '                cut(disc, (0, 0, 3.0e3), (0, 0, 0)) / (3.0e3 / (np.pi * 144.0))]\n'
-        'case = ts.cases()["lever"]; h = case["h"]; mesh, basis, _c, own, forces, _t = fe_net._solved(case)\n'
+        'case = ls.one("thigh arm"); h = case["h"]; mesh, basis, _c, own, forces, _t = fe_net._solved(case)\n'
         'mids = mesh.p[:, mesh.t].mean(axis=1).T; centres = (np.argwhere(case["room"]) + 0.5) * h\n'
         'held = (np.argwhere(case["held"]) + 0.5) * h; out["nodes"] = []\n'
         'for parts, each in zip(case["loads"], forces):\n'
@@ -255,8 +255,8 @@ def test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses(report):
     report.check('a round bar and a tube read their twist within 20 % over and the bar its pull within 2 %',
                  len(round_) == 3 and all(1.0 <= r <= 1.20 for r in round_[:2]) and 1.0 <= round_[2] <= 1.02,
                  round_)
-    report.check("by the FE's nodes the lever's cuts carry what statics carries there: the stresses within 1 %",
-                 len(nodes) == 4 and all(r is not None and abs(r - 1.0) <= 0.01 for r in nodes), nodes)
+    report.check("by the FE's nodes the thigh's arm's cuts carry what statics carries there: the stresses within 1 %",
+                 len(nodes) == 12 and all(r is not None and abs(r - 1.0) <= 0.01 for r in nodes), nodes)
 
 
 def test_the_foot_is_read_as_the_beam_it_is_sized_as(report):

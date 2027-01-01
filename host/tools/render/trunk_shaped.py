@@ -3,14 +3,9 @@
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/trunk_shaped.py [OUT_DIR]
 
 A print of `trunk_clamped` is the optimiser's room as drawn: its drawing filled to voxels on its bed (`_room`),
-nothing added to it - material is only taken away. A print's case (`cases`) holds it where it is screwed on and
-loads it with what the trunk bears at the margin, a case a load. The pelvis's yoke is held by its base on the web;
-the rods pull its two pins with what holds the chest's measured bow and lean through the linkage at the poses
-`trunk_laid.cases` names - upright, at the travel's corner leant either way, bowed its most -, each rod at most
-its drive's own torque at the margin on its crank (`trunk_laid.pulled`),
-the cross pushing back on its eyes and turning them back about its own third axis - what the rods' pulls turn
-the chest about it the cross passes on, so the base bears the chest's moment alone -; and on those eyes the
-spine's thrust and twist. A drive's lever is held where its band grips the output ring and the rod pulls its pin
+nothing added to it - material is only taken away. A print's case (`one`) holds it where it is screwed on and
+loads it with what the trunk bears at the margin. The pelvis's yoke is held by its base on the web; the rods pull
+its two pins, the cross pushes on its eyes and turns them about its own third axis (`_yoked`). A drive's lever is held where its band grips the output ring and the rod pulls its pin
 across the arm and along it, at the cross out on the pin. `shaped` runs a case once
 (.cache/topo keeps it), `drawn` gives its solid's voxels' faces in the joint's frame - a solid that carries its
 loads, with nothing told to stay lost: else the print stays as drawn -, `posed` the trunk with every such print in
@@ -29,7 +24,7 @@ from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import topo  # noqa: E402
 from tools.render import trunk_clamped as tc  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
-from tools.render import trunk_rods as tr  # noqa: E402
+from tools.render import trunk_levered as tv, trunk_rods as tr  # noqa: E402
 from tools.render import trunk_room as tm  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's that it may keep - both rooms as
@@ -43,13 +38,14 @@ STL = 'trunk_%s.stl'
 def _room(name, h, place=topo.PLACES[0]):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's one solid (`bodied.faces`) filled to `h`-mm voxels on its bed -
     the frame's rows across, up the way it grows and deep, its low corner there, mm - and its voxels' middles in
-    the joint's frame, mm."""
+    the joint's frame, mm; as much room round it as what is bonded on it takes."""
     if name == 'yoke' and tm.stated():                   # a frame: all its plates, printed flat on their faces
         plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
                   for tri, c in tris if tuple(c) == em.FRAME]
         return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE, place)
     from tools.render import bodied
-    return topo.filled([(t, None) for t in bodied.faces('trunk ' + name)], tc.printed()[0][name][1], h, FINE, place)
+    around = [[(tri, None) for tri in tv.sheet()]] if name == 'lever' else []                 # what is bonded on it
+    return topo.filled([(t, None) for t in bodied.faces('trunk ' + name)], tc.printed()[0][name][1], h, FINE, place, around)
 
 
 def loader(turn, corner):
@@ -67,11 +63,11 @@ def _yoke(name, h, share, place=topo.PLACES[0]):
     """The pelvis's yoke's case: held by its base's foot on the web - a frame's where its web plates reach into the
     yaw drives' bands' walls -, loaded on its pins and its eyes."""
     import numpy as np
-    spine, none = kl.loads('spine'), (0.0, 0.0, 0.0)
+    none = (0.0, 0.0, 0.0)
     room, turn, corner, (x, y, z) = _room(name, h, place)
     load, ball = loader(turn, corner), 1e3 * np.array(tl.BALL)
     held = ((y <= y[room].min() + 2.0 * h) & (np.abs(x) <= 1e3 * tc.BASE_X)          # the base's foot on the web
-            & (z >= 1e3 * max(tc.BASE_Z[0], tc.WEB_Z[0])) & (z <= 1e3 * min(tc.BASE_Z[1], tc.WEB_Z[1])))
+            & (z >= 1e3 * max(tc.BASE_Z[0], tc.WEB_Z[0])) & (z <= 1e3 * min(tc.TOE[-1][2], tc.WEB_Z[1])))
     eyes = (np.hypot(y, z) <= 1e3 * tc.PIN_R + ROUND_MM) & (np.abs(x) >= 1e3 * tc.ARM_X)
     boss = ((np.hypot(y - ball[1], z - ball[2]) <= 1e3 * tr.PIN_R[0] + ROUND_MM)
             & (np.abs(x) >= 1e3 * (tl.BALL[0] - tr.LEAN_M - tr.SEAT_M)))
@@ -82,55 +78,75 @@ def _yoke(name, h, share, place=topo.PLACES[0]):
         band = (1e3 * (hip[1] + yaw[0] - j[1]), 1e3 * (hip[1] + yaw[1] - j[1]))
         held = room & (off <= 1e3 * (yaw[2] + tc.WEB_IN) + h) & (y >= band[0]) & (y <= band[1])
 
-    def holding(pose, moment):
-        pulls = tl.pulled(pose[0], pose[1], moment)
+    ways = np.eye(3)
+    loads = ([[load(side, way, none, pin)] for side, pin in zip(sides, pins) for way in ways]
+             + [[load(eyes, way, none, none)] for way in ways] + [[load(eyes, none, way, none)] for way in ways])
+    return dict(topo.case('trunk ' + name, room, held | eyes | boss, held, loads, h, share, extruded=True), rows=_yoked())
+
+
+def _yoked():
+    """(n, 12) N and N mm: how much at once of what bears on the pelvis's yoke - each rod's pull on its pin, the left's first, the cross's push on the
+    eyes, the twist it passes about its own third axis -: the chest's measured bow and lean held by the rods, each at its most, upright and bowed its
+    most, each rod at most its drive's own torque (`trunk_laid.pulled`); the spine's thrust and its twist alone; and the instants measured, the trunk in
+    the pose it was in (`trunk_laid.carried`). With none measured the bow and the lean are held at the travel's corners too, which no robot has borne."""
+    import numpy as np
+    from tools.render import met_loads
+    spine, met, rows = kl.loads('spine'), met_loads.measured('spine'), []
+    for pose, moment in (one for one in tl.cases() if not (len(met) and one[0][0])):
+        pulls = tl.pulled(*pose, moment)
         assert pulls is not None, 'every pose of the travel is reached (trunk_laid.reached)'
         way = tl.turn(*pose)[0] @ np.array((0.0, 1.0, 0.0))         # the cross's own y: the twist it passes on
-        twist = sum(np.cross(pin, force) for pin, force in zip(pins, pulls)) @ way * way
-        return ([load(side, force, none, pin) for side, force, pin in zip(sides, pulls, pins)]
-                + [load(eyes, -sum(pulls), -twist, none)])
-    loads = ([holding(pose, moment) for pose, moment in tl.cases()]
-             + [[load(eyes, (0.0, -spine['axial'], 0.0), (0.0, spine['torsion'], 0.0), none)]])
-    return topo.case('trunk ' + name, room, held | eyes | boss, held, loads, h, share, extruded=True)
+        ball = 1e3 * np.array(tl.BALL)
+        twist = sum(np.cross(ball * (side, 1.0, 1.0), pull) for side, pull in zip((1.0, -1.0), pulls)) @ way * way
+        rows.append(np.concatenate([*pulls, -sum(pulls), -twist]))
+    rows += [np.eye(12)[7] * spine['axial'], np.eye(12)[10] * spine['torsion']]
+    if len(met):                                                    # a moment in N mm: the linkage's in m
+        borne = tl.carried(met[:, 6:], -met[:, :6] * ([1.0] * 3 + [1e-3] * 3))
+        rows += list(borne * ([1.0] * 9 + [1e3] * 3))
+    return np.array(rows)
+
+
+def pushes():
+    """[(N (3,), where (3,) mm)]: the rod's most pull (`trunk_rods.worst`) on the lever's pin's middle out at the cross, along the arm and across it, the chest's frame."""
+    import numpy as np
+    lay = tr.laid()
+    at, pin = 1e3 * lay['at'], 1e3 * lay['pin']
+    out, about = (pin - at) / np.linalg.norm(pin - at), np.array((1e3 * tl.HUB[0], pin[0], pin[1]))
+    return [(tr.worst() * np.array(way), about) for way in ((0.0, out[0], out[1]), (0.0, -out[1], out[0]))]
 
 
 def _lever(name, h, share, place=topo.PLACES[0]):
-    """A drive's lever's case: held at its band's bore round the output ring, its band and its eye kept, the rod's
-    most pull (`trunk_rods.worst`) on the pin's middle out at the cross, across the arm and along it."""
-    import numpy as np
-    room, turn, corner, (_x, y, z) = _room(name, h, place)
-    lay, load = tr.laid(), loader(turn, corner)
-    at, pin = 1e3 * lay['at'], 1e3 * lay['pin']
-    hub, round_pin = np.hypot(y - at[0], z - at[1]), np.hypot(y - pin[0], z - pin[1])
-    out = (pin - at) / np.linalg.norm(pin - at)
-    about, bore = np.array((1e3 * tl.HUB[0], pin[0], pin[1])), round_pin <= 1e3 * tr.PIN_R[1] + ROUND_MM
-    loads = [[load(bore, tr.worst() * np.array(way), (0.0, 0.0, 0.0), about)]
-             for way in ((0.0, out[0], out[1]), (0.0, -out[1], out[0]))]
-    kept = (hub <= 1e3 * lay['rim'] + ROUND_MM) | (round_pin <= 1e3 * (tr.PIN_R[1] + tr.EYE_M))
-    return topo.case('trunk ' + name, room, kept, hub <= 1e3 * lay['ring'] + ROUND_MM, loads, h, share, extruded=True)
+    """A drive's lever's case (`knee_shaped.levered`)."""
+    from tools.render import knee_shaped as kp
+    laid = _room(name, h, place)
+    return kp.levered('trunk ' + name, laid, tv.levered(), pushes(), h, share, (tv.on_sheet, 1e3 * tr.EYE_X))
+
+
+def bare(name, place=topo.PLACES[0], voxel=None):
+    """(the case of the one print `name` before its solid is stood in it and its clamps are drawn, its voxels' middles (x, y, z), mm)."""
+    h, share = voxel or SHAPED[name][0], SHAPED[name][1]
+    _room_, turn, corner, spots = _room(name, h, place)
+    return dict({'yoke': _yoke, 'lever': _lever}[name](name, h, share, place), stands=(turn, corner)), spots
 
 
 def one(name, place=topo.PLACES[0], voxel=None):
-    """The case of the one print `name`, as `cases` holds it - or on voxels of `voxel` mm -: no other is drawn or filled for it."""
-    h, share = voxel or SHAPED[name][0], SHAPED[name][1]
-    return dict({'yoke': _yoke, 'lever': _lever}[name](name, h, share, place), stands=_room(name, h, place)[1:3])
-
-
-def cases(place=topo.PLACES[0]):
-    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
-    laid at `place` (`topo.PLACES`), and where that stands in the drawing (`stands`: its turn, its low corner mm)."""
-    return {name: one(name, place) for name in SHAPED}
+    """The case of the one print `name` for `topo`, its room's voxels laid at `place` (`topo.PLACES`) or `voxel` mm wide: the room, what must stay, what holds it and its loads, in its bed's frame, and where that stands in the
+    drawing (`stands`: its turn, its low corner mm). No other is drawn or filled for it."""
+    from tools.render import bodied, clamps, cut_cells, gripped
+    (c, spots), held = bare(name, place, voxel), clamps.of('trunk ' + name)
+    c = gripped.laid(c, held, spots, *c['stands']) if held else c
+    return c if name == 'yoke' and tm.stated() else cut_cells.laid(c, bodied.faces('trunk ' + name))         # a frame of plates is no one solid
 
 
 def shaped(name, log=None) -> dict[str, Any]:
     """A print shaped (`topo.shaped`): run once, then from .cache/topo."""
-    return topo.shaped(cases()[name], log)
+    return topo.shaped(one(name), log)
 
 
 def drawn(name):
     """[(tri, colour)] of a shaped print's CAD solid (`topo.faced`), the joint's frame, m - None where the print is not
     shaped yet, or its solid does not carry its loads or lost a voxel told to stay."""
-    case = cases()[name]
+    case = one(name)
     if not topo.ready(case):
         return None
     _room_, turn, corner, _at = _room(name, SHAPED[name][0])
@@ -167,7 +183,7 @@ def main(argv=None):
             name, got['grams'], got['room'], got['level'], got['margin'], got['hung'], got['lost']))
         if out:
             os.makedirs(out[0], exist_ok=True)
-            csg.stl([(t, None) for t in topo.faced(shaped(name), cases()[name])],
+            csg.stl([(t, None) for t in topo.faced(shaped(name), one(name))],
                     os.path.join(out[0], STL % name), scale=1.0)
     return 0
 

@@ -1,6 +1,7 @@
 """A flat outline as the kernel's own wire of lines, true arcs and curves, and that wire as a face.
 
     face = outlines.face(outline, h, axis)      # the CadQuery face of the 2-d outline (k, 2) m laid at h across `axis`, mm
+    face = outlines.across(outline, at, up, side)       # the same laid at a place in the plane of two ways
     wire = outlines.wire(points)                # a closed wire through corners (k, 3) m
     points = outlines.lay(flat, h, axis)        # (k, 3): 2-d points laid in that plane, as the drawing lays them
 
@@ -50,7 +51,7 @@ def _circle(a, b, c):
     return a + off, float(np.hypot(*off))
 
 
-def _arcs(flat):
+def arcs_of(flat):
     """[(from, to)]: the runs of a closed outline's corners `flat` (k, 2) m, ARC of them or more in turn, that lie on one circle: an
     arc drawn as its chords, each turning less than ARC_STEP. Each goes from corner `from` on to `to`, past the outline's end
     where it does; two that meet share that corner."""
@@ -97,12 +98,12 @@ def _curved(flat):
 
 def _closed(flat, lay):
     """The closed CadQuery wire of the outline `flat` (k, 2) m, each corner laid by `lay` in mm: one curve through them all where they tell one
-    (`_curved`), else a true arc for each run of chords of one (`_arcs`), a line for each side else."""
+    (`_curved`), else a true arc for each run of chords of one (`arcs_of`), a line for each side else."""
     import cadquery as cq
     pts = [cq.Vector(*p) for p in lay(flat)]
     if _curved(flat):
         return cq.Wire.assembleEdges([cq.Edge.makeSpline(pts, periodic=True)])
-    k, arcs = len(flat), _arcs(flat)
+    k, arcs = len(flat), arcs_of(flat)
     held = {(a % k + j) % k for a, b in arcs for j in range(b - a)}      # the sides, by the corner each begins at, an arc stands for
     edges = [cq.Edge.makeLine(pts[i], pts[(i + 1) % k]) for i in range(k) if i not in held]
     edges += [cq.Edge.makeThreePointArc(pts[a % k], pts[(a + (b - a) // 2) % k], pts[b % k]) for a, b in arcs]
@@ -132,6 +133,13 @@ def face(outline, h, axis):
         raise MachineError('an outline of %d corners crosses itself: its sides from (%.2f, %.2f) and from (%.2f, %.2f) mm' % (
             len(flat), *(1e3 * flat[met[0]]), *(1e3 * flat[met[1]])))
     return cq.Face.makeFromWires(_closed(flat, lambda q: 1e3 * lay(q, h, axis)))
+
+
+def across(outline, at, up, side):
+    """A CadQuery face, mm, of `outline` [(u, v)] m, lines and arcs, no whole circle: laid at `at` (3,) m, u along `up` and v along `side`, (3,) each."""
+    import cadquery as cq
+    import numpy as np
+    return cq.Face.makeFromWires(_closed(np.asarray(outline, float), lambda q: 1e3 * (np.asarray(at) + q[:, :1] * up + q[:, 1:] * side)))
 
 
 def wire(points):

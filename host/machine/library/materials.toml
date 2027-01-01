@@ -16,8 +16,16 @@ kv_ref = 120.0
 min_wall_m = 0.001
 # The line the frame's printer lays, m: its nozzle's 0.6 mm. A wall is whole lines, or a gap is left in it.
 print_line_m = 0.0006
+# How much wider across a screw's hole and its head's recess are printed than the screw and the washer have to have, m: the roof of a hole that lies across the layers sags a little,
+# and none is to be drilled after. An insert's own hole keeps its size: that is melted in.
+print_sag_m = 0.0003
 # The least wall a piece of the frame is printed with, m (`tools/render/knee_loads.py`'s WALL): five lines.
 print_wall_m = 0.003
+# The thinnest anything of a print is, a honeycomb's strut or a floor, m: four lines; less prints badly and is leaf-thin.
+thin_wall_m = 0.0024
+# A print's friction on a drive's housing: carbon-fibre polymer as the nozzle leaves it grips as sandpaper does. The user's figure, till a clamp of the
+# bench's own is turned till it slips.
+grip = 0.35
 # The least wall round what bears - a drive's band, a tube's socket, a cage's rim -, m: three millimetres of print is leaf-thin; this is
 # ten lines. A cover, a lid or a guard bears nothing and keeps the least of any.
 bearing_wall_m = 0.006
@@ -57,7 +65,8 @@ asa = [37.0, 31.0, 2450.0, 2120.0, 41.0, 1050.0]
 # A carbon-to-print bond: a sleeve over both faces of the carbon - a tube's spigot inside and its collar outside,
 # both from the socket's base (a flat plate bonds by its keel's footprint alone: a printed pan under the plate would
 # take some 3 % of the shear) -, the carbon matte and roughened hard with coarse paper, a toughened epoxy, the
-# printed face as printed rough enough to key it. The bond's line, mm; the shear its printed face yields at under
+# printed face as printed rough enough to key it. The bond's line all round, mm: a loose fit, for a printed bore comes out a
+# tenth or two narrow and a tube a little thick, and what is left is glue that fills it - a tenth of it is enough, a tight one scrapes it off. The shear its printed face yields at under
 # the adhesive (the face's, below the adhesive's own) and the adhesive's shear modulus, MPa; its plastic strain. A bond
 # is checked by its local shear (`tools/render/knee_loads.py`, `foot_checked.py`), never against a single lap's
 # average: lap coupons of printed polyamide part at 1.6 MPa (fused-filament PA-CF, a room-temperature epoxy, faces
@@ -65,7 +74,7 @@ asa = [37.0, 31.0, 2450.0, 2120.0, 41.0, 1050.0]
 # at the laps' ends - a printed coupon of the build's own is to pin it. Holes drilled through the carbon inside the
 # sleeve, the epoxy keyed through them, are a repair, never the design.
 [bond]
-line_mm = 0.2
+line_mm = 0.3
 face_shear_mpa = 20.0
 shear_modulus_mpa = 1000.0
 plastic_strain = 0.3
@@ -79,6 +88,7 @@ hm_carbon = [130.0, 30.0, 300.0]
 rod = [130.0, 5.0, 600.0]
 paht_cf = [4.5, 1.6, 50.0]
 steel = [200.0, 80.0, 250.0]
+brass = [100.0, 37.0, 150.0]
 aluminium = [70.0, 26.0, 160.0]
 
 # Stock roll-wrapped carbon tubes: [outer_diameter_mm, wall_m], as bought - 3k twill, a metre long, sawn to length
@@ -133,6 +143,37 @@ M3 = [3.4, 4.0, 5.7]
 M4 = [4.5, 5.6, 8.1]
 M5 = [5.5, 6.4, 9.5]
 M6 = [6.6, 8.0, 12.7]
+M8 = [9.0, 9.7, 12.7]
+
+# What draws a print's clamp round a drive, by its screw's size, mm: its low cylinder head's diameter and height and its hexalobular socket's number (ISO 14580); the
+# short insert of the same makers', its length, for the bore `[fasteners]` has; the washer under that head (ISO 7089), its diameter and thickness.
+[pinch]
+M3 = [5.5, 2.4, 10, 3.0, 7.0, 0.5]
+M4 = [7.0, 3.1, 20, 4.0, 9.0, 0.8]
+M5 = [8.5, 3.65, 25, 5.8, 10.0, 1.0]
+
+# What a link turns in that nobody oils, off the shelf, by its catalogue number: its bore, its outside, its length, its flange's
+# diameter and thickness (nought with none), mm. `eye`: two of them, back to back, in an ankle lever's eye on the rod's pin;
+# `cross`: in the arms of the ankle's fork on its cross: steel lined with sintered bronze and PTFE (ISO 3547); `journal`: the
+# chest's yokes' on the trunk's cross, a self-lubricating polymer, as all that turn on carbon: `pelvis_pin` and `crank_pin` in the
+# steel collars of a trunk's rod's crosses, `stub` in their forks' cheeks, `swivel` and its washer `thrust` round the stem that
+# turns in its lower block; `polymer`: what those bear at rest, MPa. `lined`: the pressure a PTFE lining takes at rest, and as it
+# turns slowly back and forth, MPa. `rod_end`: a steel rod end with a lined ball and a thread outside, as a car's links have
+# (ISO 12240-4, series K), in a leg's rod's lower end: its bore, its ball's width and its head's, its head's diameter, from the
+# ball's middle to the thread's end and how long that is, its thread, mm; and what it takes turning and at rest, N. Between slim
+# shoulders its ball tilts 31 degrees, and the foot's roll asks 22 of it; a plain spherical bearing's takes 15.
+[plain]
+eye = ["PCMF 081005.5 E", 8.0, 10.0, 5.5, 15.0, 1.0]
+cross = ["PCM 141615 E", 14.0, 16.0, 15.0, 0.0, 0.0]
+journal = ["GFM-2023-21", 20.0, 23.0, 21.0, 30.0, 1.5]
+pelvis_pin = ["GSM-1618-15", 16.0, 18.0, 15.0, 0.0, 0.0]
+crank_pin = ["GSM-2225-15", 22.0, 25.0, 15.0, 0.0, 0.0]
+stub = ["GFM-1012-06", 10.0, 12.0, 6.0, 18.0, 1.0]
+swivel = ["GSM-0810-10", 8.0, 10.0, 10.0, 0.0, 0.0]
+thrust = ["GTM-0815-015", 8.0, 15.0, 1.5, 0.0, 0.0]
+polymer = 80.0
+lined = [250.0, 80.0]
+rod_end = ["GAKSR 8-PS", 8.0, 12.0, 9.0, 24.0, 42.0, 25.0, 8.0, 7200.0, 8000.0]
 
 # A flanged bush printed of a tribological filament - a polymer filled with solid lubricant, run dry on steel -,
 # passed to its journal by a test print and glued in its hub. `printed`: the most pressure its maker recommends,

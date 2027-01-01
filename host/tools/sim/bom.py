@@ -23,6 +23,8 @@ sys.path.insert(0, HOST)
 PAGE = os.path.join(os.path.dirname(HOST), 'docs', 'BOM.md')
 #: The endings of the lines that are an amount - metres of tube, kilograms of filament - and no count.
 AMOUNTS = (', m', ', kg')
+#: The trunk's rods, one each side, and the chest's yokes, one before the cross and one behind it: as many.
+TRUNK_RODS = ('left', 'right')
 #: How far a trunnion's pin lies inside its bearing's radius, m; a list's line on the page, characters.
 PIN_IN_M, LINE_COLS = 0.002, 78
 
@@ -58,7 +60,6 @@ def _linked(out, kinds):
     count = {kind: len(linkage.joints(kind)) for kind in kinds}
     for kind in kinds.intersection(linkage.RODS):
         out['rod %g mm, bent' % (members.ACROSS_MM * linkage.ROD_R)] += count[kind]
-        out['rod end'] += 2 * count[kind]
         out['crank, printed'] += count[kind]
     for kind in kinds.intersection(linkage.PLANAR):
         out['rod %g mm' % (members.ACROSS_MM * linkage.ROD_R)] += count[kind]
@@ -72,6 +73,23 @@ def _linked(out, kinds):
         out['bevel pair %g mm' % (members.ACROSS_MM * linkage.BEVELS[kind])] += count[kind]
     for kind in kinds.intersection(linkage.GEARS):
         out['spur pair 1:%.2f' % linkage.GEARS[kind]] += count[kind]
+
+
+def _bearing(out, kinds):
+    """What the links of the driven `kinds` turn in counted into `out`, each by its catalogue number (`materials.toml`: `plain`): the ankles' rods' two ends and their crosses, the trunk's two rods' crosses, forks and
+    swivels, and the chest's two yokes."""
+    from machine.body import linkage, mechatronics
+    plain = mechatronics.materials()['plain']
+    told = lambda row, where: '%s, %s' % (plain[row][0], where)
+    rods = sum(len(linkage.joints(kind)) for kind in kinds.intersection(linkage.RODS))
+    if rods:
+        out[told('rod_end', "a rod end M%.0f, an ankle's rod's low end" % plain['rod_end'][7])] += rods
+        out[told('eye', "a flanged bushing 8x10 mm, an ankle's lever's eye")] += 2 * rods
+        out[told('cross', "a bushing 14x16 mm, the ankles' forks")] += rods
+    trunk = len(TRUNK_RODS) if 'spine' in kinds else 0
+    for row, where, many in (('pelvis_pin', "a bushing 16x18 mm, a trunk's rod's lower cross", 1), ('crank_pin', "a bushing 22x25 mm, a trunk's rod's upper cross", 1), ('stub', "a flanged bushing 10x12 mm, a trunk's rod's forks", 4),
+                             ('swivel', "a bushing 8x10 mm, a trunk's rod's swivel", 1), ('thrust', "a thrust washer 8x15 mm, a trunk's rod's swivel", 1), ('journal', "a flanged bushing 20x23 mm, the chest's yokes", 1)):
+        out[told(row, where)] += many * trunk
 
 
 def _printed(out):
@@ -93,6 +111,7 @@ def parts(lib=None):
     kinds = _driven(out, (mechatronics.library() if lib is None else lib)['gearboxes'])
     _tubes(out)
     _linked(out, kinds)
+    _bearing(out, kinds)
     r, half, _z = skeleton.BEARING
     out['bearing %gx%g mm, the hips\' roll' % (members.ACROSS_MM * r, members.ACROSS_MM * half)] += 4
     out['pin %g mm, the hips\' trunnions' % (members.ACROSS_MM * (r - PIN_IN_M))] += 4

@@ -125,7 +125,8 @@ def case(name):
     turn, corner = got['stands']
     for tool in bored.tools(name):
         way = topo.standing([(tri, None) for tri in cad.told(tool)], turn, corner, got['h'], got['room'].shape)
-        kept |= ndimage.distance_transform_edt(~way) * got['h'] <= RIB_MM if way.any() else way
+        off: Any = ndimage.distance_transform_edt(~way)
+        kept |= off * got['h'] <= RIB_MM if way.any() else way
     return dict(got, kept=kept & got['room'], extruded=True)
 
 
@@ -134,8 +135,8 @@ def worn(c, aim, log=None) -> dict[str, Any]:
     import inspect
     import json
     import numpy as np
-    from tools.render import roomed, topo, worn_out
-    sources = [inspect.getsource(worn_out), inspect.getsource(cleared), WINDOW_MM, RIM_MM, RIB_MM, BITE_MM]
+    from tools.render import case_read, cut_cells, roomed, topo, worn_out
+    sources = [*(inspect.getsource(module) for module in (worn_out, case_read, cut_cells)), inspect.getsource(cleared), WINDOW_MM, RIM_MM, RIB_MM, BITE_MM]
 
     def make():
         got = worn_out.down(c, aim, log)
@@ -177,9 +178,9 @@ def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, flo
     again, TRIES times at the most; (None, ...) where none of it holds, or what is left of it is not worth its walls."""
     import numpy as np
     from scipy import ndimage
-    from tools.render import knee_topo as kt, softened, topo, worn_out
+    from tools.render import cut_cells, knee_topo as kt, softened, worn_out
     gone, whole, say = got['gone'].copy(), softened.whole(name), log or (lambda _line: None)
-    (turn, corner), inset, was = c['stands'], 0.0, whole.Volume() * 1e-6 * kt.DENSITY
+    inset, was = 0.0, whole.Volume() * 1e-6 * kt.DENSITY
     for _try in range(TRIES):
         row = found(c, gone, inset)
         if not row['rim'] and not row['rings']:
@@ -189,9 +190,7 @@ def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, flo
             inset += NUDGE_MM
             say('  drawn smaller: ' + why)
             continue
-        room = c['room'] & topo.standing([(tri, None) for tri in faces], turn, corner, c['h'], c['room'].shape)
-        stands = room | (c['mounted'] > 0.0) if 'mounted' in c else room         # what is mounted in it may be what holds it
-        margin, spot, _score = worn_out.reader(dict(c, room=room, kept=c['kept'] & room, held=c['held'] & stands))(np.zeros(gone.shape, bool))
+        margin, spot, _score = worn_out.reader(cut_cells.laid(c, faces))(np.zeros(gone.shape, bool))
         grams = cut.Volume() * 1e-6 * kt.DENSITY
         say('  drawn: %.0f g, x%.2f' % (grams, margin))
         if grams > WORTH * was:
@@ -207,12 +206,13 @@ def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, flo
 
 def told(rows):
     """The windows as the build's file holds them."""
-    head = ('# The windows of each print of the build: written by host/tools/render/windows_found.py, not by hand.\n'
-            '# The axis each goes along, what the print weighed and how many times over it bore its loads before and after, all solid, the rim it is\n'
-            '# kept within - none: its own - and each window, closed smooth curves through their points, mm.\n')
-    ring = lambda pts: '[%s]' % ', '.join('[%s, %s]' % tuple(p) for p in pts)
-    return head + ''.join('\n["%s"]\naxis = %d\ngrams = [%.0f, %.0f]\nmargin = [%.2f, %.2f]\nrim = %s\nrings = [\n%s]\n' % (
-        name, row['axis'], *row['grams'], *row['margin'], ring(row['rim']), ''.join('    %s,\n' % ring(r) for r in row['rings']))
+    head = ('# The windows of each print of the build, and the rounds in its hollow corners: written by host/tools/render/windows_found.py and\n'
+            '# roots_found.py, not by hand.\n'
+            '# The axis the windows go along, what the print weighed and how many times over it bore its loads before and after them, all solid, the rim it\n'
+            '# is kept within - none: its own - and each window, closed smooth curves through their points, mm; each round\'s place on its edge and its radius, mm.\n')
+    ring = lambda pts: '[%s]' % ', '.join('[%s]' % ', '.join(map(str, p)) for p in pts)
+    return head + ''.join('\n["%s"]\naxis = %d\ngrams = [%.0f, %.0f]\nmargin = [%.2f, %.2f]\nrim = %s\nrings = [\n%s]\nroots = %s\n' % (
+        name, row['axis'], *row['grams'], *row['margin'], ring(row['rim']), ''.join('    %s,\n' % ring(r) for r in row['rings']), ring(row.get('roots', [])))
         for name, row in sorted(rows.items()))
 
 
@@ -233,7 +233,9 @@ def main(argv=None):
         print('%s: %.0f g x%.2f -> %.0f g x%.2f, %s' % (name, was, first, grams, margin, 'whole' if row is None else '%d windows%s' % (
             len(row['rings']), ', a new rim' if row['rim'] else '')), flush=True)
         if args.write:
-            windowed.keep(name, row and dict(row, grams=[was, grams], margin=[first, margin]), mechatronics.ROBOT, told)
+            roots = windowed.build(mechatronics.ROBOT).get(name, windowed.BARE).get('roots', [])
+            row = dict(row or windowed.BARE, grams=[was, grams], margin=[first, margin], roots=roots) if row or roots else None
+            windowed.keep(name, row, mechatronics.ROBOT, told)
     return 0
 
 

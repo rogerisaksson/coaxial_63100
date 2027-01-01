@@ -4,6 +4,7 @@
     tris, end = tees.tee(at, toward, come=way)     # a T-cross on a holder, its marks on its body; tees.mouth(...)
     tris, end, line = tees.fed(at, toward, feed)   # that cross, the trunk into it from an outlet up the axis
     tris = tees.bridge(a, b)                       # a stiff pipe between two outlets too near for a hose
+    tris, end = tees.swan(at, way, apart, stub)    # an outlet's pipe that goes on out along the axis, so far aside
     line = tees.laid(a, u, b, v)                   # a hose lying still between two fittings, bent the least
     tris = tees.hose(line)                         # it drawn; tees.tightest(tris) the least any hose drawn bends at
 
@@ -48,7 +49,7 @@ LEAN, HANDLES = 0.25 * math.pi, (0.1, 1.2, 45)
 #: A joint's hose bowed one way its whole travel (`leant`): how far round from across the turning outlet the still one stands, deg, +y toward
 #: +z, and how far the still one's arm and the turning one's lean off the way to the axis. Aimed at it from either side the two faced each other
 #: midway: the hose had two lies there and went from the one to the other through the drive, and in the wrong one it bent at half its least.
-BOWED_DEG = 40.0, -5.0, -44.0
+BOWED_DEG = 10.0, -10.0, -20.0
 #: A pipe's root's collar past the pipe's radius and its own radius, m; a T-cross's body's over its stem: as far round as its arms' bends reach.
 COLLAR_PAST = 0.0018
 COLLAR_R, BODY_R = PIPE[1] + COLLAR_PAST, PIPE[0]
@@ -124,6 +125,26 @@ def pipe(at, toward, stub=None, mark=None):
     if mark:
         tris = tris + chain.mark(mark, end - (FITTING[1], 0.5 * FITTING[0], 0.0), (-1.0, 0.0, 0.0))
     return [((tri - at) @ turn.T + at, colour) for tri, colour in tris], (end - at) @ turn.T + at
+
+
+def _bend(corner, into, out):
+    """[(3,)]: a pipe's quarter bend from along `into` to along `out`, its lines met in `corner`."""
+    import numpy as np
+    middle = corner + PIPE[0] * (out - into)
+    return [middle + PIPE[0] * (math.sin(t) * into - math.cos(t) * out) for t in np.linspace(0.0, 0.5 * math.pi, 13)]
+
+
+def swan(at, way, apart, stub):
+    """([(tri, colour)], its end): `at`'s pipe `stub` out, `apart` m aside toward `way`, and out again."""
+    import numpy as np
+    from machine.errors import MachineError
+    if apart < 2.0 * PIPE[0] or stub < 0.0:
+        raise MachineError("a pipe's two bends want %.4f m aside and %.4f m out, and it has %.4f and %.4f" % (2.0 * PIPE[0], 2.0 * PIPE[0], apart, 2.0 * PIPE[0] + stub))
+    at, out, aside = np.asarray(at, float), np.array([-1.0, 0.0, 0.0]), np.r_[0.0, way]
+    corner = at + (stub + PIPE[0]) * out
+    path = [at, *_bend(corner, out, aside), *_bend(corner + apart * aside, aside, out)]
+    tris = km.rod(at - COLLAR_IN * out, at + COLLAR_OUT * out, COLLAR_R, PIPE_INK)
+    return tris + [t for a, b in zip(path[:-1], path[1:]) if np.linalg.norm(b - a) > 1e-9 for t in km.rod(a, b, PIPE[1], PIPE_INK)], path[-1]
 
 
 def body(at, ways, kinds=('out', 'in'), stub=None):

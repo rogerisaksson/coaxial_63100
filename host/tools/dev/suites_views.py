@@ -1,14 +1,14 @@
 """The views' suites, a file a subject (`suites.VIEWS`): suites.py stood 8 characters over its budget."""
 
 from tools.dev.suites_named import (AEROBAT, FUSTA, GROUND, GYNOID, HELICOPTER, RENDER, UNLOADER, VIEWS_AIR, VIEWS_APPS,
-                                    VIEWS_ATLAS, VIEWS_BACK, VIEWS_BARED, VIEWS_BOUNDS, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH,
+                                    VIEWS_ATLAS, VIEWS_BACK, VIEWS_BARED, VIEWS_BOUNDS, VIEWS_BUILT, VIEWS_CLAMPS, VIEWS_CLIPPED, VIEWS_CLOTH,
                                     VIEWS_CLOTH_CORE, VIEWS_CLOTHES, VIEWS_DEMO,
                                     VIEWS_DRAWING, VIEWS_FACE, VIEWS_FLOOR, VIEWS_FLYING, VIEWS_FRONT, VIEWS_GAUGES, VIEWS_GNARLY,
                                     VIEWS_GROVE, VIEWS_HOSES, VIEWS_HUMANOID, VIEWS_INSET, VIEWS_JITTER, VIEWS_KEYS, VIEWS_KITTY,
-                                    VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_MOTION, VIEWS_PLANE,
+                                    VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_MOTION, VIEWS_PASSED, VIEWS_PLANE,
                                     VIEWS_PROMPT, VIEWS_QUAD, VIEWS_QUAD_FLIGHT, VIEWS_RETRO, VIEWS_RIBBED, VIEWS_ROOMS,
-                                    VIEWS_ROTOR, VIEWS_SEAT, VIEWS_SEGMENTS, VIEWS_STUTTERS, VIEWS_TERMINAL,
-                                    VIEWS_THERMAL, VIEWS_TIER, VIEWS_TUBE)
+                                    VIEWS_ROTOR, VIEWS_SEAT, VIEWS_SEGMENTS, VIEWS_SOFT, VIEWS_STUTTERS, VIEWS_TERMINAL,
+                                    VIEWS_THERMAL, VIEWS_TIER, VIEWS_TUBE, VIEWS_WORN)
 
 #: Every live view against the stand-in, by subject: a file a subject, each under the token
 #: budget (tools/dev/token_budget.py); one 32 k-token file before.
@@ -22,7 +22,7 @@ VIEWS = (VIEWS_TERMINAL, VIEWS_FRONT, VIEWS_ROTOR,
          VIEWS_MARKS, VIEWS_MOTION, VIEWS_RETRO, VIEWS_GNARLY,
          VIEWS_BARED, VIEWS_BACK, VIEWS_HOSES, VIEWS_CLIPPED, VIEWS_SEAT, VIEWS_TUBE, VIEWS_ATLAS,
          VIEWS_APPS,
-         VIEWS_GROVE, VIEWS_BUILT, VIEWS_ROOMS, VIEWS_RIBBED, VIEWS_BOUNDS, VIEWS_FACE,
+         VIEWS_GROVE, VIEWS_BUILT, VIEWS_ROOMS, VIEWS_RIBBED, VIEWS_SOFT, VIEWS_WORN, VIEWS_CLAMPS, VIEWS_PASSED, VIEWS_BOUNDS, VIEWS_FACE,
          VIEWS_STUTTERS, VIEWS_JITTER, VIEWS_PLANE,
          VIEWS_KITTY, VIEWS_TIER, VIEWS_AIR, FUSTA, UNLOADER)
 #: The suites whose robot is drawn with the coaxial build's mechanism (`coaxial.graphics.mecha_coax`): CAD a

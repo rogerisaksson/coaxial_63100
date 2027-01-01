@@ -41,6 +41,11 @@ SKIN_M, MARK_M, LET_M, INSIDE_M = m.SKIN_M, m.MARK_M, 0.002, 0.002
 #: A loft's edge on its bed: in by and up by; its top's, down by, and a fin's chamfer, m; an extruded frame's chamfer
 #: and its rise for a length in.
 EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 0.0013, 0.0009, 0.0012, 1.3
+#: The round of a fin's root on the yoke's cheek, m: at ROOT_M the root bore x0.62 where the fin beside it bore x3; past this it nears the yaw's band.
+FIN_ROOT_M = 0.014
+#: Where round the roll drive's band the block's ears come off it, rad from its side: the cleft between the two 120 degrees wide there, 76 at a fifth
+#: of half a turn, and by the screws it bore x1.01.
+CLEFT = 0.29 * math.pi
 #: The rise of the yoke's collar and of the saddle's shoulders for a length out: just under 45 degrees off the bed.
 COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
 #: The glue's room round a tube in its collar, m; the air the drive's housing and its output ring are drawn with in the
@@ -203,7 +208,7 @@ def yoke(low, back):
                            + [xz_y(csg_flat.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
     # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek; a fin that
     # stands no higher over the cheek than its own corner has no wall for a round, and goes straight down in it.
-    root, foot_y = min(ROOT_M, hl.FIN[0] - CORNER_M - top_y), top_y - 2.0 * ROOT_M
+    root, foot_y = min(FIN_ROOT_M, hl.FIN[0] - CORNER_M - top_y), top_y - 2.0 * ROOT_M
     ahead = _round_in((top_y, hl.FIN[1]), root) + [(foot_y, hl.FIN[1] + root)] if root > cl.EDGE_M else [(foot_y, hl.FIN[1])]
     fin = [(foot_y, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
            (hl.FIN[0] - CORNER_M, hl.FIN[1])] + ahead
@@ -213,12 +218,29 @@ def yoke(low, back):
     return {'yoke': out, 'hub screws': sunk(hub_spots(), floor, -1.0, 1, em.HEAD)}
 
 
+def _saddle(ring, zs, outer_x, hole):
+    """[(tri, colour)]: the block's rear saddle, a CAD solid: its outline `ring` (x, y) stood along z from the first of `zs` to the last, off its outer side
+    what stands behind a plane that comes out to `outer_x` at the second, a little under 45 degrees off the bed, and the pin's bearings' `hole` through it."""
+    from tools.render import outlines, primitives
+    bed, full, top = zs
+
+    def make():
+        import cadquery as cq
+        mm, past = 1e3, outer_x
+        rise = SADDLE_RISE * (full - bed + past)
+        side = [(-outer_x - past, full), (-outer_x, full), (-outer_x + rise, bed - past), (-outer_x - past, bed - past)]
+        wedge = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(mm * x, -mm * past, mm * z) for x, z in side], close=True))
+        bore = cq.Solid.extrudeLinear(outlines.face(hole[:, :2], bed - past, 2), cq.Vector(0.0, 0.0, mm * (top - bed + 2.0 * past)))
+        return primitives.prism_solid(ring, bed, top, 2).cut(cq.Solid.extrudeLinear(wedge, cq.Vector(0.0, mm * 4.0 * past, 0.0))).cut(bore)
+    return [(t, em.FRAME) for t in primitives.kept('saddle', make, ring.tobytes(), hole.tobytes(), repr((zs, outer_x, SADDLE_RISE)))]
+
+
 def block(stack, wall, low):
     """{'block', 'block screws'}: the roll drive's (`stack`, its band's `wall`) slit band round its motor and its
     gearbox's housing, the pin's two needle bearings' housing under it - its cap behind the pin's end apart, the
     bus's way in -, an A-frame to both ears and a 45-degree rear saddle to `b0`; the drive's bore - its can's, a cone
     down to its gearbox's - and the bearings' through both. One print, grown off its front face. known(form: the A-frame's and the
-    rear saddle's outlines (x, y) and the heights they are lofted through, m and rad)"""
+    rear saddle's outlines (x, y) and the heights the frame is lofted through, m and rad)"""
     import numpy as np
     from tools.render import csg_flat
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']
@@ -230,8 +252,8 @@ def block(stack, wall, low):
     boss, outer_x = hl.NEEDLE[0] + hl.HOUSED_M, hl.CHEEK[1]
     out += prism(m.circle(boss, ROUND_N), b0 - CAP * hl.HOUSED_M, b0, tees.PIPE_INK, 2)
     low_semi = [(boss * math.cos(a), boss * math.sin(a)) for a in np.linspace(-0.75 * math.pi, 0.08 * math.pi, 13)]
-    top_arc = [(outside * 0.95 * math.cos(a), hl.ROLL_AT[1] + outside * 0.95 * math.sin(a))
-               for a in np.linspace(0.20 * math.pi, 0.80 * math.pi, 15)]
+    over = 0.95 * outside
+    top_arc = [(over * math.cos(a), hl.ROLL_AT[1] + over * math.sin(a)) for a in np.linspace(CLEFT, math.pi - CLEFT, 11)]
     af_poly = ([(-0.052, 0.002), (-0.028, -0.018)] + low_semi + [(0.018, 0.040), (outer_x, 0.046), (outer_x, hl.FIN[0])]
                + top_arc + [(-outer_x, hl.FIN[0]), (-outer_x, 0.024)])
     frame, edge = csg_flat.oriented(csg_flat.filleted2d(af_poly, r=0.0022), ccw=True), FRAME_EDGE_M
@@ -245,18 +267,8 @@ def block(stack, wall, low):
                    [list(run) for run in zip(*[bored(z, r) for z, _c, r in stops])])
     round_r, over = hl.BLOCK_AT[0][0], hl.ROLL_AT[1]                    # the rear ring's arc, through the screws
     rg_arc = [(round_r * math.sin(a), over - round_r * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
-
-    def rear_ring(z):
-        dz = max(0.0, (m0 + 0.002) - z)
-        return np.asarray([(-0.049, 0.002), (-0.028, -0.018)] + low_semi + rg_arc
-                          + [(-outer_x + SADDLE_RISE * dz, 0.058 - SADDLE_RISE * dz),
-                             (-outer_x + SADDLE_RISE * dz, 0.024 - SADDLE_RISE * dz)],
-                          float)
-
-    r_b0 = csg_flat.inset2d(rear_ring(b0), EDGE_IN_M, outer=True)
-    zs_blk = [b0, b0 + EDGE_UP_M, m0 + 0.002, g1]         # a ring where it turns, none between: a side in ten slices was ten twisted strips of needles
-    out += _lofted([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)] for k, z in enumerate(zs_blk)],
-                   [[bored(z, can)[1] for z in zs_blk]])
+    ring = [(-0.049, 0.002), (-0.028, -0.018)] + low_semi + rg_arc + [(-outer_x, 0.058), (-outer_x, 0.024)]
+    out += _saddle(np.array(ring), (b0, m0 + 0.002, g1), outer_x, bored(b0, can)[1])
     screws = []
     for way in (1.0, -1.0):
         spots, dowel = [(way * x, y) for x, y in hl.BLOCK_AT], (hl.BARREL[0], hl.BARREL[0])

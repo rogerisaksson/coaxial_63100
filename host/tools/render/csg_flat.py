@@ -9,7 +9,7 @@ ROUND_N, SOFT_M = 48, 0.002
 MITRE_LEAST, EDGE_SHARE = 0.40, 0.80
 
 
-def _signed_area(pts):
+def signed_area(pts):
     """Signed 2D area of closed polygon `pts` (CCW positive)."""
     import numpy as np
     p = np.asarray(pts, float)
@@ -41,7 +41,7 @@ def oriented(pts, ccw=True, clean=True):
     """Return 2D loop wound CCW (`ccw=True`) or CW (`ccw=False`), removing collinear vertices when `clean`."""
     import numpy as np
     p = clean2d(pts) if clean else np.asarray(pts, float)
-    return p if (_signed_area(p) >= 0.0) == ccw else p[::-1].copy()
+    return p if (signed_area(p) >= 0.0) == ccw else p[::-1].copy()
 
 
 def box2d(u, v):
@@ -100,7 +100,7 @@ def inset2d(pts, amount, outer=True):
     l_next = np.linalg.norm(e_next, axis=1)
     t1 = e_prev / np.maximum(l_prev[:, None], 1e-12)
     t2 = e_next / np.maximum(l_next[:, None], 1e-12)
-    ccw_poly = _signed_area(p) >= 0.0
+    ccw_poly = signed_area(p) >= 0.0
     # Left normal (-ty, tx) points inward for a CCW loop, outward for a CW loop.
     sgn = (1.0 if ccw_poly else -1.0) * (1.0 if outer else -1.0)
     n1 = sgn * np.c_[-t1[:, 1], t1[:, 0]]
@@ -117,7 +117,7 @@ def inset2d(pts, amount, outer=True):
     bad = de < -1e-12
     alpha = float(np.min(EDGE_SHARE * e2[bad] / (-de[bad]))) if np.any(bad) else 1.0
     out = p + min(1.0, alpha) * disp
-    while _signed_area(out) * _signed_area(p) <= 0.0 and alpha > 1e-3:
+    while signed_area(out) * signed_area(p) <= 0.0 and alpha > 1e-3:
         alpha *= 0.5
         out = p + alpha * disp
     return out

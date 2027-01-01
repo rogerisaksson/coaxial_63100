@@ -43,10 +43,12 @@ BLACK = (30, 31, 35)
 HEATSINK, FIRST_M = -0.5 * math.pi, 0.0006
 #: The lid: the gap round it, how far its outside lies under the ring's face - the nibs' thickness over its edge -,
 #: its solid edge's width, a nib's reach over that edge and its width, m; how many nibs hold it.
-GAP_M, IN_M, EDGE_M, NIB_M, NIBS = 0.0004, 0.0006, 0.002, (0.0012, 0.004), 3
+GAP_M, IN_M, EDGE_M, NIB_M, NIBS = 0.0004, 0.0006, 1e-3 * kl.THIN, (0.0012, 0.004), 3
 #: How far the socket's cone begins ahead of the motor's back and the wall's honeycomb under the face's ring: two pieces
 #: of one print lapped, m.
 CONE_LAP_M, RING_LAP_M = 0.0005, 0.0015
+#: The least arc of what laps the band that stands between two openings, m along it: less goes with them.
+LEAST_ARC_M = 0.010
 
 
 def room(board_r):
@@ -54,10 +56,10 @@ def room(board_r):
     return board_r + boards.LEAD_M
 
 
-def span(face, seat, board_r, band_r):
+def span(face, seat, board_r, band_r, on=ON_M):
     """(x0, x1, outside) of the guard (`cover`), m."""
     bore = max(room(board_r), band_r + FIT_M)
-    return face, seat + max(bore - band_r - FIT_M, 0.0) + ON_M, bore + WALL_M
+    return face, seat + max(bore - band_r - FIT_M, 0.0) + on, bore + WALL_M
 
 
 def edge(board_r, band_r):
@@ -155,12 +157,25 @@ def lid(face, board_r, band_r, chain=(), outlet=(0.0, 0.0), turn=None):
     return tris + [t for kind, (y, z) in marks for t in ch.mark(kind, (x0, y, z), (-1.0, 0.0, 0.0))]
 
 
-def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
-    """[(tri, colour)]: the guard from its face at `face` (x) to the motor's back at `seat`, on over the band round the
+def _lapped(stations, open_):
+    """[(tri, colour)]: the ring a guard laps its band with, turned to `stations`, open over each of `open_` [(mid, half)] rad."""
+    turn = 2.0 * math.pi
+    shut = []
+    for a, b in sorted(((mid - half) % turn, (mid - half) % turn + 2.0 * half) for mid, half in open_):
+        shut[-1:] = [(shut[-1][0], max(shut[-1][1], b))] if shut and a <= shut[-1][1] + LEAST_ARC_M / stations[-1][1] else [*shut[-1:], (a, b)]
+    if not shut:
+        return cl.turned(stations, None, BLACK)
+    arcs = [(b, a) for (_a, b), (a, _b) in zip(shut, [*shut[1:], (shut[0][0] + turn, 0.0)])]
+    return [t for a, b in arcs for t in cl.turned(stations, a - 0.5 * (turn - (b - a)), BLACK, gap=turn - (b - a))]
+
+
+def cover(face, seat, board_r, band_r, on=ON_M, *, outlet=None, window=None, lidded=False, stood=None):
+    """[(tri, colour)]: the guard from its face at `face` (x) to the motor's back at `seat`, `on` m on over the band round the
     motor `band_r` round outside, over a board `board_r` round, about the x axis: its face an open honeycomb, or -
     where a pipe leaves it at `outlet` (y, z) m - its ring alone, the hose's holder's pad on it and the nibs its lid
     (`lid`) snaps under; its wall under that ring open over `window` (mid, half) rad, where leads come in at its
-    side. `lidded` with no outlet: the ring and its lid's nibs alone, the bus through its wall."""
+    side; what laps the band open over `stood` (mid, half) rad, where something else stands on it. `lidded` with no outlet: the ring and its lid's
+    nibs alone, the bus through its wall."""
     import numpy as np
     bore = max(room(board_r), band_r + FIT_M)
     outside = bore + WALL_M
@@ -168,15 +183,15 @@ def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
     stations = [(seat - CONE_LAP_M, bore, outside), (seat, bore, outside)]
     if seat_r < bore - 1e-6:                             # a cone down onto the narrower band, at 45 degrees
         stations.append((seat + bore - seat_r, seat_r, max(seat_r + WALL_M, outside - (bore - seat_r))))
-    stations.append((stations[-1][0] + ON_M, seat_r, seat_r + WALL_M))
+    stations.append((stations[-1][0] + on, seat_r, seat_r + WALL_M))
+    wall = _lapped(stations, [arc for arc in (window, stood) if arc is not None])
     if window is None:
-        wall = cl.honeycomb(bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK) + cl.turned(stations, None, BLACK)
+        wall += cl.honeycomb(bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK)
     else:                                                # laid open about -y, then turned to where the leads are
         mid, half = window
         turn = km.rx(math.degrees(mid) - 180.0)
-        wall = [(tri @ turn.T, colour) for tri, colour in cl.honeycomb(
-            bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK, (math.pi - half, math.pi + half))
-            + cl.turned(stations, math.pi, BLACK, gap=2.0 * half)]
+        wall += [(tri @ turn.T, colour) for tri, colour in cl.honeycomb(
+            bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK, (math.pi - half, math.pi + half))]
     first = face + FIRST_M                               # its first layers on the bed: the accent's
     tris = wall + m.band_x(outside - RING_M, outside, first, face + WALL_M, BLACK)
     tris += m.band_x(outside - RING_M, outside, face, first, ch.ACCENT)

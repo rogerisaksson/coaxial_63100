@@ -77,7 +77,7 @@ def main(argv=None):
     centre, half = m.framed(parts)
     views.append(('together', m.draw(parts + cables, px=px, half=half, centre=centre)))
     views.append(('from behind', m.draw(parts + cables, yaw=-50.0, pitch=18.0, px=px, half=half, centre=centre)))
-    near = [t for k in ('cage', 'pitch drive', 'roll drive', 'collar', 'collar screws', 'pitch band')
+    near = [t for k in ('link', 'pitch drive', 'roll drive', 'collar', 'collar screws')
             for t in turning[k]]
     centre, half = m.framed(near, pad=1.2)
     views.append(('the cage round the inverters, its phase slots', m.draw(near, yaw=15.0, pitch=10.0, px=px, half=half,

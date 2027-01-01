@@ -39,7 +39,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     lo, hi = edge + roof, tall - edge - roof
     if hi <= lo + ROW_M:
         return rings.band(inner, outer, min(x0, x1), max(x0, x1), gap)
-    rows = max(1, int(round((hi - lo - side) / (side + roof))))
+    rows = max(0, int(round((hi - lo - side) / (side + roof))))          # a short wall has one row: made two, their sides stood upside down
     height = (hi - lo - rows * roof) / (rows + 1)
     keep = (0.0, 2.0 * math.pi) if gap is None else (gap[1], 2.0 * math.pi - (gap[1] - gap[0]))
     key = tuple(round(float(v), 9) for v in (inner, outer, tall, cell, side, strut, edge, keep[0], keep[1], FLARE))
@@ -146,7 +146,7 @@ def _cells(within, cell, strut, *, open_in, shut):
     # known(form: a hexagon's six corners, 30 to 390 deg)
     shape = np.array([(corner * math.cos(t), corner * math.sin(t)) for t in np.radians(np.arange(30.0, 390.0, 60.0))])
     sides = csg_flat.inset2d(csg_flat.oriented(shape, ccw=True), 0.5 * strut, True)
-    soft, reach, out = csg_flat.filleted2d(sides, CELL_ROUND_M, CELL_STEPS), corner - 0.5 * strut, []
+    soft, reach, out = csg_flat.filleted2d(sides, CELL_ROUND_M, CELL_STEPS), corner - strut / math.sqrt(3.0), []        # a cell's own corner, its struts off
     for j in range(-rows, rows + 1):
         for i in range(-rows, rows + 1):
             mid = np.array([(i + 0.5 * (j % 2)) * cell, j * 0.5 * math.sqrt(3.0) * cell])

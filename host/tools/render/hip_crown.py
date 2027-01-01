@@ -3,7 +3,7 @@
     tris = hip_crown.drawn(floor, low, top, back, slot)      # [(tri, colour)]: upright, the hip's frame, m
 
 The crown stands on its under face at `floor`, on its bed: the two cheeks back to `back` with the slot between them; ahead a collar round the yaw's
-ring that grows out at COLLAR_RISE and stops ahead at 45 degrees, and either side of it the cheek's front brought in to the collar. Over the
+ring that grows out at COLLAR_RISE and stops ahead at a leant plane (LEANS), and either side of it the cheek's front brought in to the collar. Over the
 hub's face at `low` it is bored for the ring. Drawn before as six outlines of 26 corners lofted into each other it closed at some thicknesses and at
 others not: where an outline's corners fell in one line the loft had faces of no area. Here the same form is what it is.
 """
@@ -12,8 +12,13 @@ from typing import Any, NamedTuple
 
 #: Where the cheeks' front stands, z m, how far into them what is ahead reaches, and where round the collar their fronts meet it, rad from across.
 FRONT_Z, INTO_M, MEETS = -0.001, 0.008, 0.15 * math.pi
+#: How far ahead the collar's front leans for a length up: a thigh folded to its end passes 1.4 mm off it, and at 45 degrees was in it.
+LEANS = 0.5
 #: The collar's wall round the bore, the round of the cheeks' corners, the bore's mouth's chamfer, m, and how far a cut goes on past what it cuts, mm.
 WALL_M, ROUND_M, MOUTH_M, PAST_MM = 0.004, 0.0018, 0.001, 1.0
+#: How far in along its floor and up its wall the bore's hollow corner is drawn soft, beside the ring that stands in it, m, and in how many flats:
+#: square, the crown bore x1.06 there.
+FLOOR_M, FLOOR_N = (0.002, 0.005), 4
 #: How many corners a round is told by; how far past the hub's flange the collar's foot stands, m.
 ROUND_N, FOOT_PAST_M = 7, 0.0005
 
@@ -50,7 +55,7 @@ def drawn(floor, low, top, back, slot):
 def _source():
     """What the solid is made by, for its key."""
     import inspect
-    return ''.join(inspect.getsource(part) for part in (Sizes, _solid, _collar, _fronts)) + repr((FRONT_Z, INTO_M, MEETS, ROUND_M, MOUTH_M))
+    return ''.join(inspect.getsource(part) for part in (Sizes, _solid, _collar, _fronts)) + repr((FRONT_Z, INTO_M, MEETS, LEANS, ROUND_M, MOUTH_M, FLOOR_M, FLOOR_N))
 
 
 def _solid(at) -> Any:
@@ -65,8 +70,9 @@ def _solid(at) -> Any:
     whole = softened.fused([seat, _fronts(at), _collar(at)])
     if at.top <= at.low:
         return whole
-    mouth, over = 1e3 * MOUTH_M, at.top + PAST_MM
-    hole = [(0.0, at.low), (at.bore, at.low), (at.bore, at.top - mouth), (at.bore + mouth, at.top), (at.bore + mouth, over), (0.0, over)]
+    mouth, over, (out, up) = 1e3 * MOUTH_M, at.top + PAST_MM, (1e3 * v for v in FLOOR_M)
+    root = [(at.bore - out * (1.0 - math.sin(t)), at.low + up * (1.0 - math.cos(t))) for t in (0.5 * math.pi * k / FLOOR_N for k in range(FLOOR_N + 1))]
+    hole = [(0.0, at.low), *root, (at.bore, at.top - mouth), (at.bore + mouth, at.top), (at.bore + mouth, over), (0.0, over)]
     bored: Any = cq.Workplane('XY').polyline(hole).close().revolve(360.0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)).val()
     return whole.cut(bored)
 
@@ -92,11 +98,11 @@ def _fronts(at):
 
 def _collar(at):
     """The CadQuery solid, mm, of the collar: a cone out from its foot to its full round about the yaw's axis and straight up from there, from in the cheeks
-    ahead as far as a plane that stands `ahead` of the axis on the bed and leans out 45 degrees."""
+    ahead as far as a plane that stands `ahead` of the axis on the bed and leans out LEANS of its rise."""
     import cadquery as cq
     behind, wide = 1e3 * (FRONT_Z - INTO_M), at.full + PAST_MM
     side = [(0.0, at.floor), (at.foot, at.floor), (at.full, at.grown()), (at.full, at.top), (0.0, at.top)]
     ring: Any = cq.Workplane('XY').polyline(side).close().revolve(360.0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)).val()
-    ends = [(at.floor, behind), (at.floor, at.ahead), (at.top, at.ahead + at.top - at.floor), (at.top, behind)]
+    ends = [(at.floor, behind), (at.floor, at.ahead), (at.top, at.ahead + LEANS * (at.top - at.floor)), (at.top, behind)]
     room = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(-wide, y, z) for y, z in ends], close=True))
     return ring.intersect(cq.Solid.extrudeLinear(room, cq.Vector(2.0 * wide, 0.0, 0.0)))

@@ -200,7 +200,7 @@ def read(name, sample=SAMPLE):
     from tools.render import fe_prints
     if name in fe_prints.CASES:
         module, called = fe_prints.CASES[name]
-        return cut_up([importlib.import_module('tools.render.' + module).cases()[called]], sample)
+        return cut_up([importlib.import_module('tools.render.' + module).one(called)], sample)
     return cut_up(fe_prints.case(name)['case'] or [], sample)
 
 

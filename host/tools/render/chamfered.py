@@ -52,7 +52,7 @@ def _sides(edge, faces, up, t):
     return spot, way, into[0] / np.linalg.norm(into[0]), into[1] / np.linalg.norm(into[1])
 
 
-def _netted(shape, up):
+def netted(shape, up):
     """The edges (their hashes) round the cells of a honeycomb: a face in a layer with more than NET holes in it, the holes less than CELL_MM round."""
     import numpy as np
     out = set()
@@ -65,10 +65,10 @@ def _netted(shape, up):
 
 def _wanted(shape, up):
     """[(edge, its two faces)] of `shape`: those that lie in a layer across `up`, stand out, one face in the layer and the other turned from it; none
-    round a honeycomb's cells (`_netted`)."""
+    round a honeycomb's cells (`netted`)."""
     import numpy as np
     from tools.render import softened
-    out, net = [], _netted(shape, up)
+    out, net = [], netted(shape, up)
     for edge, faces in softened.faces_at(shape):
         if edge.hashCode() in net:
             continue

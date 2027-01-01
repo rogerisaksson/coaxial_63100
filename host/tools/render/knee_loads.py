@@ -25,9 +25,15 @@ from machine.body import mechatronics  # noqa: E402
 
 _BONDED = mechatronics.materials()['bond']
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
-#: the least printed wall, the least round what bears and the printer's line (`materials.toml`), mm.
+#: the least printed wall, the least round what bears, the thinnest of any strut and the printer's line (`materials.toml`), mm.
 ACROSS, BOND, WALL = 0.5, float(_BONDED['line_mm']), 1e3 * float(mechatronics.materials()['print_wall_m'])
-BEARING, LINE = (1e3 * float(mechatronics.materials()[k]) for k in ('bearing_wall_m', 'print_line_m'))
+BEARING, THIN, LINE = (1e3 * float(mechatronics.materials()[k]) for k in ('bearing_wall_m', 'thin_wall_m', 'print_line_m'))
+#: How much wider a screw's hole and its head's recess are printed than they have to be, mm across: their roofs sag (`materials.toml`).
+SAG = 1e3 * float(mechatronics.materials()['print_sag_m'])
+#: What the robot's links turn in, off the shelf, by what of them it is for.
+PLAIN = mechatronics.materials()['plain']
+#: What the filament's own bars bear once, conditioned, along their layers and across them, MPa: what a load that stays as it is is held to.
+STRENGTH = tuple(row * (1.0 - mechatronics.materials()['filament']['paht_cf'][6]) for row in mechatronics.materials()['filament']['paht_cf'][:2])
 #: 12.9 socket screws: preload at 70 % of proof (970 MPa) on the stress area, N, and the head's radius and height,
 #: mm; friction on steel sleeves; the bond (`materials.toml`'s [bond]): its printed face's plastic shear (below the
 #: adhesive's own), the adhesive's shear modulus, MPa, and its plastic strain.

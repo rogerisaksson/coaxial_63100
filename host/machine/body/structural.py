@@ -7,8 +7,8 @@ _MAT, _BUILD, _LIB = mechatronics.materials(), mechatronics.robot(), mechatronic
 SOLIDS, _SHELL = _MAT['solids'], _BUILD['shell']
 _MIN_BACKLASH_DEG = min(float(_LIB['gearboxes'][s[1]]['backlash_deg']) for s in _BUILD['stacks'].values())
 #: Materials (`materials.toml`): (E GPa, G GPa, allowable MPa).
-CARBON, HM_CARBON, ROD, PAHT_CF, STEEL = (
-    tuple(float(x) for x in SOLIDS[k]) for k in ('carbon', 'hm_carbon', 'rod', 'paht_cf', 'steel'))
+CARBON, HM_CARBON, ROD, PAHT_CF, STEEL, BRASS = (
+    tuple(float(x) for x in SOLIDS[k]) for k in ('carbon', 'hm_carbon', 'rod', 'paht_cf', 'steel', 'brass'))
 #: The stock tubes' laminate (`[tubes]` laminate): the bones', the trunk's frames' and the boom's.
 TUBE = tuple(float(x) for x in SOLIDS[_MAT['tubes']['laminate']])
 #: Tube wall share of radius (`[shell]`), von Mises shear/flex share, half-backlash flex limit, and safety factor.

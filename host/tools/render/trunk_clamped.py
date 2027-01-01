@@ -13,7 +13,7 @@ behind it, each a stack of carbon sheets round its journal up to a foot under th
 calf's two drives; the clamp - the cage round their inverters and, off a 45 degree cone, the band round the left
 drive's motor -; the collar - the right drive's band, coned out to the cage's rim -; the seat on the cage the
 spine's tube's foot is screwed on, that foot, a stub of the tube. What each drive turns: its output ring and its
-lever (`trunk_rods.lever`) - a slit band round the ring, an arm out to an eye, a carbon pin bonded through it; from
+lever (`trunk_levered.lever`) - a slit band round the ring, an arm out to an eye, a carbon pin bonded through it; from
 that pin down to the pelvis's a rod (`trunk_rods`) - a cardan cross either end, a swivel over the lower one, the
 calf's leaves between. The pins are carbon, the cross's block steel. `posed` turns it all to a pose; what moves apart
 there keeps the air `trunk_aired` tells.
@@ -33,12 +33,13 @@ from tools.render import hip_clamped as hc  # noqa: E402
 from tools.render import hip_frame as hf  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_clamped as kc  # noqa: E402
+from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import sized as ks, sockets  # noqa: E402
 from tools.render import trunk_bused as tb  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
-from tools.render import trunk_rods as tr  # noqa: E402
+from tools.render import trunk_levered as tv, trunk_rods as tr  # noqa: E402
 from tools.render import trunk_plates as tp, trunk_room as tm  # noqa: E402
 from tools.render import trunk_yokes as ty, windowed  # noqa: E402
 
@@ -60,7 +61,7 @@ BLOCK_M, PIN_R, PIN_X = 0.017, 0.008, 0.033
 #: outside it, as wide as the yaw drives leave, its top - a 45 deg chamfer out from the plate - under where the
 #: cage comes leant: the plate's depth where the notch takes it, and down the notch's sides where they cut the
 #: plate lower, so that in print no edge of it hangs off the plate; m.
-ARM_X, ARM_M, EYE_R, TOP_Y, LOW_Y, CHAMFER_M, NOTCH_M = 0.021, 0.0145, 0.013, 0.013, -0.091, 0.0080, 0.028
+ARM_X, ARM_M, EYE_R, TOP_Y, LOW_Y, CHAMFER_M, NOTCH_M = 0.021, 0.0145, 0.013, 0.013, -0.091, 0.0080, 0.031
 #: How far ahead of the middle between the eye and the bar the notch's root lies, m: the chest passes its flank ahead alone, 1 mm off, so its
 #: root is raised along that - 30 mm deep in the middle the room gave at that root, x0.96, and a thicker plate only drew more of the load past it.
 NOTCH_ON_M = 0.002
@@ -68,7 +69,7 @@ BASE_X, BASE_Z, BASE_Y, BAR_Y, SKIRT_Y = 0.037, (-0.040, 0.012), -0.044, -0.048,
 #: The seat's thickness over the cage's top under the spine's tube's foot; the cage's floor - flat under the
 #: inverters, its wall and its air over them: the round cage dips onto the pelvis's eyes leant 35 deg and bowed
 #: back, and the hubs 6 mm higher would cost a tenth of the pair's least share; m.
-SADDLE_M, FLOOR_M = 0.008, (0.002, 0.002)
+SADDLE_M, FLOOR_M = 0.008, (1e-3 * kl.THIN, 0.002)
 #: How far the seat's tongue between the chest's drives reaches back into the seat, m.
 TONGUE_IN_M = 0.004
 #: The base's foot over the yaw drives' bands, the joint's frame, m: the web stands under it.
@@ -76,11 +77,22 @@ FOOT_Y = -0.0455
 #: A band's ends in from its motor's, each and both, a rod's pin's end past its cross's collar, the bar's corners' round,
 #: the drawn stub's end over the seat, m.
 IN_M, BOTH_M, PIN_PAST_M, BAR_SOFT_M, STUB_M = 0.002, 0.004, 0.003, 0.002, 0.120
+#: How deep the gussets under the bar's ends are sunk in the bar and in the plates, m: past the bar's edges' chamfer. Square on the plates, the corner
+#: the bar's ends made with them was where the yoke bore least.
+GUSSET_IN_M = 0.002
 #: The bar's end round each rod's pin, its half depth and how far it stands over the pin, m; the pin's seat in it
 #: and its face are the rods' (`trunk_rods`).
 PIN_EYE = 0.014
-#: The web's z between the yaw drives' bands and its reach into a band's wall, m.
-WEB_Z, WEB_IN = (0.0, 0.018), 0.0025
+#: The web's z between the yaw drives' bands - ahead of what the hips' yokes sweep, as deep as the base's toe - and its reach into a band's wall, m.
+WEB_Z, WEB_IN = (0.0, 0.026), 0.0025
+#: How far ahead of the eye's middle a plate's front goes straight down from the eye to the base, m: what the chest sweeps passes 3 mm off it. Cut in
+#: under the eye there was a hollow that bore x0.89.
+FRONT_M = 0.0085
+#: Where the two slopes from the plates' front down to the toe's end begin, (y, z) m: stepped out by two 45 degree corners there the yoke bore least.
+SLOPES = ((-0.012, FRONT_M), (-0.034, 0.0130))
+#: The base's toe, by which it stands as deep on the web as that is: (x, y, z) of its corners on the left, m, down 45 degrees off the base's face and
+#: under the legs' buses' outlets at its sides; its foot is the base's. On the 12 mm of the web the base alone covers it bore x0.81.
+TOE = ((0.031, -0.053, 0.011), (0.031, -0.068, 0.026), (0.037, -0.070, 0.011), (0.037, -0.085, 0.026))
 #: The printed parts, each a print: (its link, the way it grows off its bed in the joint's frame).
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
           'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
@@ -150,6 +162,27 @@ def _hulled(points, colour):
     return [(t, colour) for t in primitives.hulled(points)]
 
 
+def _plated(top, low, ends, notch):
+    """[(y, z)] m: a yoke's plate's outline, its top at `top`: `low` its foot and its low end; `ends` the bar's back and where the eye's round leaves its tangent (y + z); the `notch` in it, how deep and its middle."""
+    import numpy as np
+    (roof_y, low_y), (back, tip), (dip, mid) = low, ends, notch
+    start = min(math.asin(min(top / EYE_R, 1.0)), 0.25 * math.pi)      # the eye's round where it falls past 45 deg
+    arc = [(EYE_R * math.sin(a), EYE_R * math.cos(a)) for a in np.linspace(start, -math.acos(FRONT_M / EYE_R), 13)]
+    return np.array(([(top, tip - top)] if top > arc[0][0] + 1e-9 else []) + arc + [
+        (BASE_Y + BASE_Z[1] - FRONT_M, FRONT_M), (BASE_Y, BASE_Z[1]), (roof_y, BASE_Z[1]), (roof_y, BASE_Z[0]), (low_y, BASE_Z[0] - (low_y - roof_y)),
+        (BAR_Y, back), (top, back), (top, mid - (top - dip)), (dip, mid), (top, mid + (top - dip))])
+
+
+def _fallen(cut, edge, tip):
+    """[(x, y, z)] m: the chamfer along a plate's top ahead of its eye, as the plate's front falls: from `cut` and the `edge` it is off by at the most, the eye's tangent (y + z) at `tip`."""
+    import numpy as np
+    out = []
+    for z in np.linspace(0.0, math.sqrt(EYE_R ** 2 - cut ** 2), 9):
+        top = min(TOP_Y, tip - z, math.sqrt(EYE_R ** 2 - z * z))
+        out += [(edge, cut, z), (ARM_X + ARM_M, cut, z), (edge + TOP_Y - top, top, z), (edge, top, z)]
+    return out
+
+
 def _stood():
     """{part: tris} of what stands with the pelvis: the web between the yaw drives' bands, the yoke - its base, its
     plates with their eyes, its bar across the back with the bosses at its ends - and the rods' two pins. The base's
@@ -163,36 +196,31 @@ def _stood():
     back, boss = ball[2] - PIN_EYE, (ball[0] - tr.LEAN_M - tr.SEAT_M, ball[0] - tr.LEAN_M)
     front, rear = -EYE_R, ball[2] + PIN_EYE                          # the notch's ends: by the eye, by the beam
     dip, mid, tip = TOP_Y - NOTCH_M, 0.5 * (front + rear) + NOTCH_ON_M, EYE_R * math.sqrt(2.0)   # tip: y + z on the eye's tangent
-
-    def outline(top):                                    # a plate's (y, z) round, its top at `top`, the notch in it
-        start = min(math.asin(min(top / EYE_R, 1.0)), 0.25 * math.pi)  # the eye's round where it falls past 45 deg
-        arc = [(EYE_R * math.sin(a), EYE_R * math.cos(a)) for a in np.linspace(start, -0.5 * math.pi, 13)]
-        return np.array(([(top, tip - top)] if top > arc[0][0] + 1e-9 else []) + arc + [
-            (BASE_Y, BASE_Z[1]), (low_y, back), (top, back), (top, mid - (top - dip)), (dip, mid),
-            (top, mid + (top - dip))])
-
-    def skirt(top):                                      # a skirt's (x, y) corners, its top at the plate `top`
-        return [(ARM_X + ARM_M, low_y), (BASE_X, low_y), (BASE_X, top - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, top)]
+    outline = lambda top: _plated(top, (roof_y, low_y), (back, tip), (dip, mid))
     cut, edge = TOP_Y - CHAMFER_M, ARM_X + ARM_M - CHAMFER_M
     tri = [(edge, cut), (ARM_X + ARM_M, cut), (edge, TOP_Y)]          # the chamfer's section, ended on the notch's flanks
-    ahead = [p for z in np.linspace(0.0, math.sqrt(EYE_R ** 2 - cut ** 2), 9)   # and ahead as the plate's front falls
-             for top in (min(TOP_Y, tip - z, math.sqrt(EYE_R ** 2 - z * z)),)
-             for p in ((edge, cut, z), (ARM_X + ARM_M, cut, z), (edge + TOP_Y - top, top, z), (edge, top, z))]
+    ahead = _fallen(cut, edge, tip)
     knee = boss[1] - (TOP_Y - ball[1] - PIN_EYE)                     # the bar's top falls 45 deg to each boss
     bar = [(-boss[1], BAR_Y), (boss[1], BAR_Y), (boss[1], ball[1] + PIN_EYE), (knee, TOP_Y), (-knee, TOP_Y),
            (-boss[1], ball[1] + PIN_EYE)]
-    za, zb = mid - (SKIRT_Y - dip), mid + (SKIRT_Y - dip)
     side = (hf.slab(outline(TOP_Y), ARM_X, edge, em.FRAME, rounded=False)
             + hf.slab(outline(cut), edge, ARM_X + ARM_M, em.FRAME, rounded=False)
             + _hulled([(x, y, back) for x, y in tri] + [(x, y, mid - (y - dip)) for x, y in tri], em.FRAME)
             + _hulled([(x, y, mid + (y - dip)) for x, y in tri] + ahead, em.FRAME)
-            + [t for z0, z1 in ((back, za), (zb, BASE_Z[1]))
-               for t in hf.slab(np.array(skirt(SKIRT_Y)), z0, z1, em.FRAME, 2, False)]
-            + [t for z0, z1, t0, t1 in ((za, mid, SKIRT_Y, dip), (mid, zb, dip, SKIRT_Y))
-               for t in _hulled([(x, y, z0) for x, y in skirt(t0)] + [(x, y, z1) for x, y in skirt(t1)], em.FRAME)])
+            + hf.slab(outline(SKIRT_Y), ARM_X + ARM_M - CHAMFER_M, BASE_X, em.FRAME, 0, False, chamfer_hi=BASE_X - ARM_X - ARM_M, slope=1.0))
     roof = [(-BASE_X, roof_y), (BASE_X, roof_y), (BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, BASE_Y),
             (ARM_X, BASE_Y), (0.0, BASE_Y - ARM_X), (-ARM_X, BASE_Y), (-ARM_X - ARM_M, BASE_Y),
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
+    toe = _hulled([(way * x, y, z) for way in (1.0, -1.0) for x, y, z in TOE + tuple((TOE[-1][0], roof_y, z) for z in (TOE[0][2], TOE[-1][2]))], em.FRAME)
+    (x_t, y_t, z_t), (x_o, y_o, z_o) = TOE[1:3]                       # two soft slopes from the plates' front down to the toe's end, no step between
+    (y_s, z_s), (y_m, z_m), rim = SLOPES[0], SLOPES[1], (ARM_X, ARM_X + ARM_M)
+    slope = _hulled([(x, *at) for x in rim for at in ((y_s, z_s), (y_m, z_m), (y_s, 0.0), (y_m - z_m, 0.0))], em.FRAME) + _hulled(
+        [(x, *at) for x in rim for at in ((y_m, z_m), (y_m, 0.0))] + [
+            (ARM_X, y_t, z_t), (x_t, y_t, z_t), (x_o, y_o, z_o), (x_o, y_o, 0.0), (ARM_X, y_o, 0.0), (ARM_X, y_o, z_t), (x_t, y_o, z_t),
+            (BASE_X, BASE_Y - BASE_X + ARM_X + ARM_M, BASE_Z[1])], em.FRAME)
+    inside, over, low_ = BASE_X - GUSSET_IN_M, BAR_Y + GUSSET_IN_M, BAR_Y - boss[1] + BASE_X          # under the bar's ends, 45 degrees down on the plates
+    gusset = _hulled([(inside, over, rear), (boss[1], over, rear), (boss[1], BAR_Y, rear), (inside, low_, rear), (inside, over, back), (boss[1], over, back),
+                      (boss[1], BAR_Y, back), (inside, BAR_Y, back)], em.FRAME)
     pin = m.cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + PIN_PAST_M, em.CARBON, at=(ball[1], ball[2]))
     from tools.render import csg_flat
     if tm.stated():                                      # a frame out of the room: the pins one rod through it
@@ -200,7 +228,7 @@ def _stood():
         return {**tm.parts(), 'pins': m.cylinder_x(tr.PIN_R[0], -far, far, em.CARBON, at=(ball[1], ball[2]))}
     out = {'web': hf.prism(hf.box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
             'yoke': windowed.opened('trunk yoke', side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
-                                    + _bar(csg_flat.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
+                                    + toe + slope + _mirrored(slope) + gusset + _mirrored(gusset) + _bar(csg_flat.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
 
@@ -208,7 +236,6 @@ def _stood():
 def _chest():
     """{part: tris} of what the chest carries, upright: the pair, the clamp and the collar, the two yokes, the seat,
     the tube's foot and a stub of the tube."""
-    from tools.render import knee_loads as kl
     stacks, at = _pair()
     c0, c1, bore, outside = kc.laid()['cage']
     still, bands = [], {}
@@ -271,7 +298,7 @@ def _buses():
 def _moving():
     """{'chest', 'left crank', 'right crank', 'cross': {part: [(tri, colour)]}}: what turns with the trunk, upright,
     the joint's frame."""
-    crank, reach = tr.lever(), [max(abs(z) for z in ty.stack_sheets(name)[-1][:2]) for name in ty.STACKS]
+    crank, reach = tv.lever(), [max(abs(z) for z in ty.stack_sheets(name)[-1][:2]) for name in ty.STACKS]
     return {'chest': _chest(), 'left crank': crank, 'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
             'cross': {'block': hf.prism(hf.box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
                       'pitch pin': m.cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),

@@ -21,7 +21,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import clips  # noqa: E402
-from tools.render import knee_clamped as kc  # noqa: E402
+from tools.render import ankle_levered as al, knee_clamped as kc  # noqa: E402
 from tools.render import knee_hose  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import leg_clamped as lc  # noqa: E402
@@ -39,7 +39,7 @@ JEANS = ('like_left_thigh', 'like_left_shank')
 #: The leg's cables (`knee_hose`), and the parts each runs into - its channel's - never through, and what runs in
 #: it: the knee's pipes carry the knee's and the calf's drives' leads, their boards' branches off the bus.
 CABLES = ('knee pipes', 'knee hose', 'ankle pipe', 'ankle hose')
-CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee saddle', 'knee shank seat', 'knee knee leads',
+CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee thigh link', 'knee link', 'knee knee leads',
                            'knee calf leads'),
             'ankle pipe': ('fork',),
             'ankle hose': ('foot box',)}
@@ -171,7 +171,7 @@ def _guards_cached(robot, like, ahead, step):
     parts = dict({'knee ' + k: v for k, v in dict(still, **turning).items()}, **lc.thigh(ahead), **lc.hip(), **sh)
     bent = [(knee_hose.knee(float(d)), float(d)) for d in _travel(step)]
     moving = {'left_thigh': [t for c, _d in bent for v in c.values() for t in v],
-              'left_shank': [t for c, d in bent for v in c.values() for t in km.turn(v, -d)] + lc.swept()
+              'left_shank': [t for c, d in bent for v in c.values() for t in km.turn(v, -d)] + al.swept()
               + [t for v in knee_hose.ankle(lc.under(), sh['fork']).values() for t in v]}
     got = worn(parts, {'left_thigh': np.array([0.0, THIGH, 0.0]), 'left_shank': np.zeros(3)},
                {'left_thigh': 'thigh tube', 'left_shank': 'shank tube'}, moving)

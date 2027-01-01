@@ -17,6 +17,9 @@ def digest_of(c, *, penalty, move, rounds, void, sharp, eps, levels, read_off_mm
         h.update(np.packbits(part).tobytes() + repr(part.shape).encode())
     if 'mounted' in c:
         h.update(np.asarray(c['mounted'], np.float32).tobytes())
+    for part in (c[k] for k in ('part', 'beside') if k in c):
+        h.update(np.packbits(part).tobytes())
+    h.update(np.asarray(c.get('rows', ()), float).round(3).tobytes())
     for patch, force, moment, about in (part for parts in c['loads'] for part in parts):
         h.update(np.packbits(patch).tobytes() + np.asarray((force, moment, about), float).round(6).tobytes())
     return h.hexdigest()[:16] + '-%d' % len(c['loads'])
@@ -27,14 +30,28 @@ def cache_path(c, digest_fn):
     return os.path.join(os.path.dirname(mechatronics.CACHE), 'topo', roomed.KEPT % (c['name'], digest_fn(c)))
 
 
+def near(mask, steps):
+    """The voxels of a grid with less than `steps` voxels' sides between them and the nearest of a `mask`'s, whichever way they lie from it; its own with nought. Told in steps along the grid's ways alone, one that lies
+    aslant was taken for further off than it is: a lever's margin was read at x0.75 off two voxels 1 mm from what holds it."""
+    import numpy as np
+    from scipy import ndimage
+    if not steps:
+        return mask
+    gaps = np.maximum(np.abs(np.arange(-steps, steps + 1)) - 1, 0) ** 2
+    ball = gaps[:, None, None] + gaps[None, :, None] + gaps[None, None, :] <= (steps - 1) ** 2
+    return np.asarray(ndimage.binary_dilation(mask, ball), bool)
+
+
 def read_mask(c, cells, kept, own_fn, read_off_mm):
     """Which meshed voxels stress is read on: own, not kept, `read_off_mm` off loads and holds."""
     import numpy as np
     from scipy import ndimage
     own = own_fn(c, cells)[0]
     entry = c['held'] | np.any([p for parts in c['loads'] for p, _f, _m, _a in parts], axis=0)
+    if 'part' in c:                                      # read out at a voxel's near side, not in its middle: that side as far off as the middle was
+        read_off_mm += 0.5 * c['h']
     for off in range(int(math.ceil(read_off_mm / c['h'])), -1, -1):
-        band = np.asarray(ndimage.binary_dilation(entry, iterations=off), bool) if off else entry
+        band = near(entry, off) if 'part' in c or not off else np.asarray(ndimage.binary_dilation(entry, iterations=off), bool)
         read = own & ~kept & ~band[tuple(cells.T)]
         if read.sum() >= 0.25 * own.sum():
             return read

@@ -35,6 +35,8 @@ _MADE: list[dict[str, Any]] = []
 OWN = ('primitives.py', 'rings.py', 'honeycombs.py', 'topo_outline.py')
 #: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
 SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
+#: How near the room of a solid whose ends' edges the kernel took off is to what its outlines tell, a share.
+BEVELLED = 5e-3
 #: The most a worn edge may take of a solid (`worn`): this share of the round's square, along it - a chamfer takes half of it -; how near two
 #: volumes are one, a share.
 WORN, NEAR = 0.6, 1e-4
@@ -187,39 +189,81 @@ def rounded(outline, a, b, axis=1, r=SOFT_M):
     return tris + shift
 
 
+def _through(runs):
+    """The CadQuery solid, mm, through the first of `runs` of rings [(k, 3)] m, each ring joined to the next by ruled faces, less that through each other."""
+    import cadquery as cq
+    body, *holes = [cq.Solid.makeLoft([outlines.wire(ring) for ring in run], True) for run in runs]
+    for hole in holes:
+        body = body.cut(hole)
+    return body
+
+
 def lofted(rings, holes=()):
     """(n, 3, 3) m: the solid through `rings` [(k, 3) corners, m] in turn, each joined to the next by ruled faces,
     less each hole's run of rings likewise."""
-    import cadquery as cq
+    import inspect
     import numpy as np
-    runs = [[np.round(np.asarray(r, float), 9) for r in rings]] + [[np.round(np.asarray(r, float), 9) for r in hole]
-                                                                  for hole in holes]
-
-    def make():
-        body = cq.Solid.makeLoft([outlines.wire(r) for r in runs[0]], True)
-        for hole in runs[1:]:
-            body = body.cut(cq.Solid.makeLoft([outlines.wire(r) for r in hole], True))
-        return body
-    return kept('lofted', make, b''.join(r.tobytes() for run in runs for r in run))
+    runs = [[np.round(np.asarray(r, float), 9) for r in run] for run in (rings, *holes)]
+    return kept('lofted', lambda: _through(runs), inspect.getsource(_through), b''.join(r.tobytes() for run in runs for r in run))
 
 
-def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, *, slope=1.30):
-    """(n, 3, 3) m: the solid `csg.extrude` stands in for - `outer` less `holes` from `a` to `b` along `axis`, each
-    end's chamfer `chamfer_lo`/`chamfer_hi` in from its outline over `slope` times as much of its length, the two
-    no more than seven tenths of it -: lofted through those rings where it is chamfered, extruded where not."""
-    from tools.render import csg_flat
-    lo, hi = min(a, b), max(a, b)
-    c_lo, c_hi = max(float(chamfer_lo), 0.0), max(float(chamfer_hi), 0.0)
+def _bevelled(rims, stops, axis, volume):
+    """The CadQuery solid, mm, of the outline `rims`[0] less the others stood from the first of `stops` [(z, how far in)] m to the last along `axis`, the edges
+    round either end taken off as far in as is told there and up to the next stop, its rounds true arcs with cones on them; None where the kernel makes
+    no sound one, of `volume` mm3 within BEVELLED of it."""
+    import cadquery as cq
+    from tools.render import cad
+    (lo, c_lo), (hi, c_hi) = stops[0], stops[-1]
+    try:
+        body: Any = prism_solid(rims[0], lo, hi, axis)
+        for hole in rims[1:]:
+            body = body.cut(prism_solid(hole, lo, hi, axis))
+        body = body.Solids()[0]
+        for z, deep, tall in ((lo, c_lo, stops[1][0] - lo), (hi, c_hi, hi - stops[-2][0])):
+            if deep <= 0.0:
+                continue
+            end = next(f for f in body.Faces() if f.geomType() == 'PLANE' and abs((f.Center().toTuple()[axis]) - 1e3 * z) < NEAR
+                       and abs(f.normalAt().toTuple()[axis]) > 1.0 - NEAR)
+            maker = cad.kernel('BRepFilletAPI').BRepFilletAPI_MakeChamfer(body.wrapped)
+            for edge in end.Edges():
+                maker.Add(1e3 * deep, 1e3 * tall, edge.wrapped, end.wrapped)
+            body = cq.Shape.cast(maker.Shape()).Solids()[0]
+    except Exception:                                    # the kernel's faults share no class of their own; any of them is no such solid
+        return None
+    return body if body.isValid() and abs(body.Volume() / volume - 1.0) < BEVELLED else None
+
+
+def _stops(lo, hi, c_lo, c_hi, slope):
+    """[(how far along, how far in)] m: where an extrusion from `lo` to `hi` turns, its ends' chamfers `c_lo` and `c_hi` in over `slope` times as much of its length, the two no more than ENDS_SHARE of it."""
     whole = slope * (c_lo + c_hi)
     fit = min(1.0, ENDS_SHARE * max(hi - lo, 1e-6) / whole) if whole > 1e-9 else 1.0
     c_lo, c_hi = fit * c_lo, fit * c_hi
     stops = [(lo, c_lo)] + ([(lo + slope * c_lo, 0.0)] if c_lo > 1e-6 else [])
     if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
         stops.append((hi - slope * c_hi, 0.0))
-    stops.append((hi, c_hi))
-    out_, holes_ = csg_flat.oriented(outer, ccw=True), [csg_flat.oriented(h, ccw=False) for h in holes]
-    return lofted([csg_flat.lay2d(csg_flat.inset2d(out_, c, True), z, axis) for z, c in stops],
-                  [[csg_flat.lay2d(csg_flat.inset2d(h, c, False), z, axis) for z, c in stops] for h in holes_])
+    return [*stops, (hi, c_hi)]
+
+
+def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, *, slope=1.30):
+    """(n, 3, 3) m: the solid `csg.extrude` stands in for - `outer` less `holes` from `a` to `b` along `axis`, each
+    end's chamfer `chamfer_lo`/`chamfer_hi` in from its outline over `slope` times as much of its length, the two
+    no more than seven tenths of it -: where it is chamfered and has a round, stood with that round a true arc and its ends' edges taken off
+    (`_bevelled`), for a loft draws a round as so many flats; else lofted through those rings."""
+    import inspect
+    import numpy as np
+    from tools.render import csg_flat
+    stops = _stops(min(a, b), max(a, b), max(float(chamfer_lo), 0.0), max(float(chamfer_hi), 0.0), slope)
+    rims = [np.round(csg_flat.oriented(rim, ccw=not k), 9) for k, rim in enumerate((outer, *holes))]
+    flats = [[csg_flat.inset2d(rim, c, not k) for _z, c in stops] for k, rim in enumerate(rims)]
+    runs = [[np.round(csg_flat.lay2d(flat, z, axis), 9) for flat, (z, _c) in zip(run, stops)] for run in flats]
+    rounds = len(stops) > 2 and any(len(outlines.arcs_of(rim)) for rim in rims)
+    # known(a prismatoid's room between two stops by its ends' areas, a hole's turned the other way its own sign)
+    area = [1e6 * sum(csg_flat.signed_area(run[k]) for run in flats) for k in range(len(stops))]
+    volume = 1e3 * sum(0.5 * (one + other) * (z1 - z0) for one, other, (z0, _), (z1, _c) in zip(area, area[1:], stops, stops[1:]))
+
+    def make():
+        return (_bevelled(rims, stops, axis, volume) if rounds else None) or _through(runs)
+    return kept('shaped', make, *(inspect.getsource(f) for f in (_through, _bevelled)), repr((stops, axis, rounds)), b''.join(r.tobytes() for run in runs for r in run))
 
 
 def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), chamfer=0.0, rounded=0.0):

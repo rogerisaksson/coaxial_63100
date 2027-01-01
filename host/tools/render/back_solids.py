@@ -3,7 +3,7 @@
     tris = back_solids.plate(tall, wide, around, taper)     # (n, 3, 3) m, the frame `coaxial.graphics.back_plates.plate` draws it in
 
 The page draws a plate as three meshes laid on each other; a print is one body. Here its outline is stood through a bent sheet as thick as the
-plate, and each cell the page draws is a pocket cut from behind down to the skin, half the thickness deep, its corners rounded for the nozzle.
+plate, and each cell the page draws is a pocket cut from behind down to the skin, its corners rounded for the nozzle.
 Where the page leaves a crumb of a cell open along the rim the print is whole.
 """
 import math
@@ -22,7 +22,7 @@ def plate(tall, wide, around, taper=0.0):
     from coaxial.graphics.guards import cells
     from machine.body import lapped
     from tools.render import csg_flat, honeycombs, outlines, primitives
-    thick, slab = lapped.LAPPED['thick_m'], Arc(tall, wide, around, (lapped.LAPPED['power'], taper))
+    thick, skin, slab = lapped.LAPPED['thick_m'], lapped.LAPPED['skin_m'], Arc(tall, wide, around, (lapped.LAPPED['power'], taper))
     flat = lambda heights, angles: np.round(np.c_[around * np.sin(angles - slab.am), heights - 0.5 * tall], 9)      # as seen from behind
     outline = flat(*slab.bent(0.0, slab.yh, slab.ah, slab.u, slab.v))
     cy, ca, ry, ra = cells(slab, 0.0, slab.yh - RIM_M, slab.ah - RIM_M / around)
@@ -40,6 +40,6 @@ def plate(tall, wide, around, taper=0.0):
         def through(shape):                                                 # an outline stood along z through the sheet, behind its axis
             return cq.Solid.extrudeLinear(outlines.face(shape, -thick - 1e-3 * PAST_MM, 2), cq.Vector(0.0, 0.0, mm * (0.5 * around + thick)))
         sheet: Any = drum(thick).cut(drum(0.0)).intersect(through(outline))
-        holes = [through(pocket).cut(drum(0.5 * thick)) for pocket in pockets]
+        holes = [through(pocket).cut(drum(skin)) for pocket in pockets]
         return sheet.cut(*holes) if holes else sheet
-    return primitives.kept('back plate', make, outline.tobytes(), b''.join(p.tobytes() for p in pockets), repr((tall, around, thick, math.pi)))
+    return primitives.kept('back plate', make, outline.tobytes(), b''.join(p.tobytes() for p in pockets), repr((tall, around, thick, skin, math.pi)))

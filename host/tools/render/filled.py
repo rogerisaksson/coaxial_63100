@@ -21,13 +21,11 @@ import functools
 import json
 import os
 import sys
-from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_loads as kl, knee_topo as kt  # noqa: E402
-from tools.render import topo, topo_solve  # noqa: E402
 
 #: A line's width as the nozzle lays it, mm; the lines round every face tried, the fewest first, and all solid; the core's fill inside them,
 #: and what it is counted as, a share of the solid's modulus.
@@ -38,48 +36,22 @@ LINES = (3, 5, 6, 8, 10, 12, 14, 17, SOLID)
 ENOUGH = 1.1
 #: How much of what a print bears all solid its lines must bear where that is less than ENOUGH: what more of them would bear is not there to be had.
 NEARLY = 0.97
-#: The voxels a print is read on, mm, or how many at the most: held against bars and shafts whose stress is known, voxels a tenth of a bar's width
-#: read 3 to 20 % under it, never over; a coarser grid read the multi-clamp x0.94 where this reads x0.69.
+#: The voxels a print is read on, mm, or how many at the most: four lines of the nozzle a side, a line a small cell (`cut_cells`).
 VOXEL_MM, CELLS = 2.4, 200000
-#: How many cells a voxel's side is parted in to tell how much of it is lines; the least share of a voxel its stress is read as lines' in.
-FINE, TRACE = 3, 0.3
 #: Where the build's rows are kept, a build a file.
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'machine', 'body', 'fills')
-
-
-def lined(room, h, lines):
-    """[across, up, deep]: how much of each of a room's voxels (bool, `h` mm a side) lies within `lines` lines of a face; every one whole
-    where there are none (SOLID)."""
-    import numpy as np
-    from scipy import ndimage
-    if not lines:
-        return np.ones(room.shape)
-    fine: Any = room
-    for axis in range(3):
-        fine = np.repeat(fine, FINE, axis)
-    far: Any = ndimage.distance_transform_edt(np.pad(fine, 1))
-    far = (far[1:-1, 1:-1, 1:-1] - 0.5) * h / FINE       # to a cell's middle from the nearest cell outside, half a cell off
-    n = room.shape
-    return np.clip((lines * LINE_MM - far) / (h / FINE) + 0.5, 0.0, 1.0).reshape(
-        n[0], FINE, n[1], FINE, n[2], FINE).mean(axis=(1, 3, 5))
 
 
 def held(c, lines=LINES):
     """{lines: (their margin, g)} of one `topo` case with so many round every face."""
     import numpy as np
-    from machine.body import structural
-    mesh, basis, cells, fixed, loads = topo.meshed(c)
-    own, stiff = topo.own_voxels(c, cells)
-    free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(c['h'])
-    e0, allow, at = 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2], tuple(cells.T)
-    seen, starts, out = own & topo.read_in(c, cells, c['kept'][at]), [None] * len(loads), {}
+    from tools.render import case_read
+    got = case_read.opened(c)
+    deep, out = case_read.depths(got), {}
     for n in lines:
-        share = lined(c['room'], c['h'], n)[at]
-        young = np.where(own, e0 * (share + (1.0 - share) * NOTHING), stiff)
-        moved = topo_solve.moved(basis, k0, young, loads, free, starts)
-        s = kt.stresses(basis, mesh, k0, young, loads, fixed, c['h'], e0=e0, moved=moved + [-u for u in moved])[seen & (share > TRACE)]
-        grams = float((share + (1.0 - share) * CORE)[own].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3
-        out[n] = (float(min(allow / s[:, 0].max(), kt.ACROSS_SHARE * allow / max(s[:, 3].max(), 1e-9))), grams)
+        walls = deep < (n * LINE_MM if n else np.inf)
+        share = case_read.borne(got, case_read.kept(got, walls, NOTHING), got.part & walls)
+        out[n] = (case_read.margin(got, share), case_read.grams(got, np.where(walls, 1.0, CORE)))
     return out
 
 
@@ -97,7 +69,7 @@ def cases(name, voxel=None, cells=None):
     """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it, a trunk's yoke by its own sketch; on voxels of
     `voxel` mm where its sketch lays them, on `cells` of them at the most where its region does, else as either tells."""
     import importlib
-    from tools.render import fe_prints
+    from tools.render import cut_cells, fe_prints
     if name in fe_prints.CASES:
         module, called = fe_prints.CASES[name]
         return 'case', [importlib.import_module('tools.render.' + module).one(called, voxel=voxel)]
@@ -105,7 +77,7 @@ def cases(name, voxel=None, cells=None):
         from tools.render import trunk_shaped
         return 'case', [trunk_shaped.one('yoke', voxel=voxel)]
     got = fe_prints.case(name, cells or fe_prints.CELLS)
-    return got['loads'], got['case'] or []
+    return got['loads'], [cut_cells.laid(c, got['solid']) for c in got['case'] or []]
 
 
 def read(name, lines=LINES):

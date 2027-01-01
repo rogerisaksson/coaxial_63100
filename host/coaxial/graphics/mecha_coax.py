@@ -196,12 +196,12 @@ def _leg_links():
     """The left leg's links under the hip: the twin-calf knee's drives and stator, the shank, its levers and leaves, the keel
     foot bare."""
     from machine.body import skeleton
-    from tools.render import knee_clamped as kc, knee_loads as kl, leaves, leg_clamped as lc
+    from tools.render import ankle_levered as al, knee_clamped as kc, knee_loads as kl, leaves, leg_clamped as lc
     (_kp, _cab, still, turning), shank = kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
-    footed = ('foot', 'plate', 'soles', 'heel bar', 'bands', 'lugs')
+    footed = ('foot', 'plate', 'soles', 'heel bar', 'levers')
     fixed = _all({n: ts for n, ts in shank.items() if not n.startswith('leaf ')}, footed)
-    levers = {kind: [(t - mecha_links.linked()['left_' + kind][1], c) for part in lc.lever(kind)[:2] for t, c in part]
-              for kind in leaves.KINDS}                      # each crank's band and lug about its pin's circle
+    levers = {kind: [(t - mecha_links.linked()['left_' + kind][1], c) for t, c in al.lever(kind)[0]]
+              for kind in leaves.KINDS}                      # each crank about its pin's circle
     sole = [tc for k in footed[:3] for tc in shank[k]] + list(shank.get('heel bar', ()) or _heel_bar())
     leaf_a, leaf_r = (_rod_local(shank['leaf ' + kind], skeleton.rod('left_', kind)[4], skeleton.rod('left_', kind)[2])
                       for kind in ('ankle', 'ankle_roll'))

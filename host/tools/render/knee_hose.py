@@ -28,7 +28,6 @@ from tools.render import knee_clamped as kc
 from tools.render import knee_loads as kl
 from tools.render import knee_mount as km
 from tools.render import mounting as m
-from tools.render import socketed as so
 from tools.render import tees
 
 #: The air the hose keeps off what it passes, m (the clamps' own).
@@ -36,8 +35,10 @@ AIR_M = kc.AIR_M
 #: The foot's box (across, up, along the foot) on its plate beside the keel at the forefoot, m: room for the soles'
 #: pressure sensors' board; the ankle's hose's radius, and a chain mark's offset beside the pipe it tells of, m.
 BOX_M, ANKLE_R, MARK_M = (0.016, 0.010, 0.026), 0.7 * tees.HOSE_R, 0.012
-#: How far in from the cage's end the trunk's hose reaches the shank's seat; how densely the fork is sampled, m.
-SEAT_IN_M, STEP_M = 0.008, 0.002
+#: How far ahead of the shank's tube's middle the foot's cable leaves the fork, and how much further than a pipe's leg its own stands out: clear of the arch's round corners, m.
+AHEAD_M, LEG_M = 0.0095, 0.0040
+#: How densely the fork is sampled, and how far about its pin its arms are seen, m.
+STEP_M, ABOUT_M = 0.002, 0.010
 
 
 def knee(flex=0.0) -> dict[str, Any]:
@@ -66,13 +67,14 @@ def _fitted():
     """(the knee's hose's span, its still pipes' tris, its turning pipes', the calf's clips): its outlets as
     `knee_clamped.fittings` lays them, a T-cross each (`tees`), one arm leant off the knee's axis - the guard's other
     arm a stiff bridge on into the thigh's saddle's outlet, the trunk in, that outlet's collar under the seat's
-    plate; the collar's out to the guard's fitting's plane, the trunk on from its other arm a hose laid still, a
-    helix round the cage to the shank's seat, clipped to the collar and the cage (`tees.clipped`); the chain's
+    plate; the collar's by a swan's neck (`tees.swan`) past the roll's lever's sweep to the guard's fitting's plane, the trunk on from its other arm a hose laid still, a
+    helix round the cage and square into the shank's socket's bevel (`knee_clamped.way_in`), clipped to the collar and the cage (`tees.clipped`); the chain's
     marks on the crosses' bodies (`tees.body`) - in toward the bridge and out toward the guard's fitting, in toward
     the collar's fitting where the knee's hose comes and out toward its other arm. The knee's stator band and guard
     still, its output band and the calf's drives, cage, pitch band and collar turning - each a cylinder."""
     import numpy as np
     from machine.body import drives
+    from tools.render import ankle_levered as al, pinched
     lay = kc.laid()
     (cy, cz), o_c = lay['roll'][1], lay['cage'][3]
     fitted: Any = kc.fittings()
@@ -80,27 +82,33 @@ def _fitted():
     aim = np.array(tees.leant(pad, tees.BOWED_DEG[1]))
     at, lead = (lay['cover'][0], float(pad[0]), float(pad[1])), kl.stated()
     lean, top = kc.tilt(lead), kc.seats(lead)[0] - kc.IN_M - tees.COLLAR_R       # under the seat's plate's 2 mm lap
-    left = (at[0], top * math.cos(lean) + lead * math.sin(lean), lead * math.cos(lean) - top * math.sin(lean))
+    # on the saddle's back, that stands out past the guard's face: told on that face the way out ended 2 mm under the print
+    left = (lay['saddle'][0], top * math.cos(lean) + lead * math.sin(lean), lead * math.cos(lean) - top * math.sin(lean))
     pipes, fit_t = tees.pipe(at, aim, tees.STUB_M)
     up = (np.array(left[1:]) - pad) / np.linalg.norm(np.array(left[1:]) - pad)     # the trunk in, out of the thigh's
     pipes = pipes + tees.bridge(at, left) + tees.body(at, (aim, up))               # saddle; the cross's body
     x_f = lay['collar'][2][0]                                       # the collar's flange's face
-    toward, away = tees.leant(spot, tees.BOWED_DEG[2]), tees.leant(-spot, 0.0)
-    low, stub = (x_f, float(spot[0]), float(spot[1])), x_f - fit_t[0] - tees.PIPE[0]
-    pipe_s, fit_s = tees.tee(low, toward, stub, away, ('in', 'out'))
-    on, reach = tees.mouth(low, toward, stub, away), o_c + tees.HOSE_R + AIR_M      # the trunk on: off the cross's arm
-    turns, seat_x = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.pi, 3), lay['cage'][0] + SEAT_IN_M
+    off = float(np.hypot(*(spot - (cy, cz))))
+    out = (spot - (cy, cz)) / off
+    clear = 1e-3 * pinched.reach(al.levered('ankle_roll').ears) + tees.BODY_R + AIR_M         # past what the roll's lever's ears sweep
+    neck, stands = tees.swan((x_f, *spot), out, max(clear - off, 2.0 * tees.PIPE[0]), x_f - fit_t[0] - 3.0 * tees.PIPE[0])
+    toward, away = tees.leant(stands[1:], tees.BOWED_DEG[2]), (-float(out[1]), float(out[0]))
+    pipe_s, fit_s = tees.tee(stands, toward, 0.0, away, ('in', 'out'))
+    on, reach = tees.mouth(stands, toward, 0.0, away), o_c + tees.HOSE_R + AIR_M    # the trunk on: off the cross's arm
+    seat = kc.way_in()
+    seat_x = seat[0][0]
+    turns = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.atan2(seat[0][2] - cz, seat[0][1] - cy), 3)
 
     def knot(t, x, rise):                                           # on the helix round the cage: where, which way
         way = np.array([rise, -reach * math.sin(t), reach * math.cos(t)])
         return np.array([x, cy + reach * math.cos(t), cz + reach * math.sin(t)]), way / np.linalg.norm(way)
     line = tees.run([(on, np.r_[0.0, away]),
                      knot(turns[1], 0.5 * (on[0] + seat_x), (seat_x - on[0]) / (turns[2] - turns[0])),
-                     knot(turns[2], seat_x, 0.0)])
-    line, ending = tees.ended(line, kc.seated())                      # into the seat's channel the cable goes on alone
-    pipe_s = pipe_s + tees.hose(line) + ending
-    carry = cl.turned(lay['collar'], em.SLIT) + m.band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
-    clips = tees.clipped(line, [(tri + (0.0, cy, cz), c) for tri, c in carry])
+                     tuple(np.array(q) for q in seat)])
+    foot, into = (np.array(q) for q in seat)                          # square on the socket's bevel; into that one's channel the cable goes on alone
+    pipe_s = neck + pipe_s + tees.hose(line) + km.rod(foot - 2.0 * tees.FITTING[0] * into, foot, tees.FITTING[1], tees.PIPE_INK)
+    cage = m.band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
+    clips = tees.clipped(line, kc.collar() + [(tri + (0.0, cy, cz), c) for tri, c in cage])
     calf = list(lay['pitch'][0].values()) + list(lay['roll'][0].values()) + [(lay['cage'][0], lay['cage'][1], o_c)]
 
     def drum(side, x0, x1, r, at=(0.0, 0.0)):
@@ -111,7 +119,7 @@ def _fitted():
     span_ = {'name': 'knee', 'kind': 'bus', 'travel': tuple(drives.TRAVEL['knee']),
              'from': ('still', tuple(fit_t), (0.0, aim[0], aim[1])),
              'to': ('turning', tuple(fit_s), (0.0, toward[0], toward[1])), 'solids': solids}
-    return span_, pipes, pipe_s, clips, (np.array(left), (line[-1], (line[-1] - line[-2]) / np.linalg.norm(line[-1] - line[-2])))
+    return span_, pipes, pipe_s, clips, (np.array(left), (foot, into))
 
 
 def outlets():
@@ -120,12 +128,10 @@ def outlets():
     return _fitted()[4]
 
 
-def out(arm, under):
-    """(3,) m: where the foot's cable leaves the fork's yoke's underside, `under` m up the knee's frame, its arms' inner faces `arm` off the
-    leg's middle: out of the well under the shank's tube's end, ahead."""
+def out(under):
+    """(3,) m: where the foot's cable leaves the fork's yoke's underside, `under` m up the knee's frame: out of the well under the shank's tube's end, straight ahead of its middle, where the arch is level."""
     import numpy as np
-    aside, well = -(arm - AIR_M - tees.PIPE[1]), kc.stack()[4] - so.LEDGE_M - tees.PIPE[1]
-    return np.array([aside, under, kc.shank_line() + math.sqrt(max(well ** 2 - (aside - kc.laid()['bone']) ** 2, 0.0))])
+    return np.array([kc.laid()['bone'], under, kc.shank_line() + AHEAD_M])
 
 
 def ankle(under, fork):
@@ -142,9 +148,9 @@ def ankle(under, fork):
     from machine.body import skeleton
     from machine.body.figure import BALL, SHANK
     pts = km.points(list(fork), STEP_M)
-    arm = float(np.abs(pts[pts[:, 1] < under - 0.002][:, 0]).min())   # the fork's arms' inner faces
-    top = out(arm, under)
-    end = top - (0.0, tees.PIPE_LEG, 0.0)
+    arm = float(np.abs(pts[np.abs(pts[:, 1] + SHANK) < ABOUT_M][:, 0]).min())   # the fork's arms' inner faces
+    top = out(under)
+    end = top - (0.0, tees.PIPE_LEG + LEG_M, 0.0)
     ring = tees.PIPE[1] + 0.0016
     pipe = (km.rod(top + (0.0, 0.002, 0.0), end, tees.PIPE[1], tees.PIPE_INK)
             + km.rod(end + (0.0, 0.007, 0.0), end, ring, tees.PIPE_INK))

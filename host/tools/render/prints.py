@@ -41,7 +41,7 @@ PRINTED, BED = (em.FRAME, cv.BLACK, chain.ACCENT), (70, 74, 84)
 END_SHARE, BED_M = 0.2, 0.003
 X, Y, Z, IN = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0)
 #: (name, the sketch it is drawn in, its parts there, the way it grows off its bed or None, how many a leg takes).
-#: A rod's three prints lie in the rod's own frame: back from its line, up it, out across it.
+#: A rod's two prints lie in the rod's own frame: back from its line, up it, out across it.
 _ALL_PIECES = (
     ('yaw band', 'pelvis', ('yaw band',), Y, 1), ('yaw guard', 'pelvis', ('yaw guard',), (0.0, -1.0, 0.0), 1),
     ('yaw lid', 'pelvis', ('yaw lid',), (0.0, -1.0, 0.0), 1), ('yoke', 'yaw', ('yoke',), Y, 1),
@@ -49,15 +49,15 @@ _ALL_PIECES = (
     ('roll guard', 'yaw', ('roll guard',), Z, 1), ('roll lid', 'yaw', ('roll lid',), Z, 1),
     ('cradle', 'roll', ('cradle band', 'saddle'), X, 1), ('pitch guard', 'roll', ('pitch guard',), X, 1),
     ('pitch lid', 'roll', ('pitch lid',), X, 1), ('thigh arm', 'thigh', ('neck',), IN, 1),
-    ('thigh knuckle', 'thigh', ('knuckle',), None, 1), ('stator clamp', 'still', ('stator band', 'saddle'), IN, 1),
+    ('thigh knuckle', 'thigh', ('knuckle',), None, 1), ('stator clamp', 'still', ('thigh link',), IN, 1),
     ('knee guard', 'still', ('board cover',), X, 1), ('knee lid', 'still', ('board lid',), X, 1),
-    ('multi-clamp', 'turning', ('output band', 'web', 'pitch band', 'cage', 'shank seat'), IN, 1),
+    ('multi-clamp', 'turning', ('link',), IN, 1),
     ('collar', 'turning', ('collar',), IN, 1), ('fork', 'shank', ('fork',), (0.0, -1.0, 0.0), 1),
     ('pitch lever', 'shank', ('lever ankle',), X, 1), ('roll lever', 'shank', ('lever ankle_roll',), IN, 1),
     ('pitch cover', 'shank', ('cover ankle',), IN, 1), ('roll cover', 'shank', ('cover ankle_roll',), X, 1),
     ('pitch leaf head', 'rods', ('head ankle',), IN, 1), ('roll leaf head', 'rods', ('head ankle_roll',), IN, 1),
-    ('pitch leaf', 'rods', ('leaf ankle',), IN, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), IN, 1),
-    ('pitch leaf stem', 'rods', ('stem ankle',), Z, 1), ('roll leaf stem', 'rods', ('stem ankle_roll',), Z, 1),
+    # laid on its front, where its block is flush with its leaves: behind them that stands 4 mm out for its pins
+    ('pitch leaf', 'rods', ('leaf ankle',), X, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), X, 1),
     ('foot half', 'shank', ('foot half',), X, 2))
 #: The yaw's shell a carbon ring where the frame's shell is a tube: bought, sawn, no band printed.
 PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
@@ -65,7 +65,7 @@ PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
 #: The pieces told by other inks than PRINTED: the seats' own, and the clamps' without their seats.
 INKS = {**{name: (em.PLATE,) for name in ('trunk tube shim', 'upper elbow shim', 'upper forearm shim', 'upper arm shim', 'upper spine shim')},
         'upper bay puck': (em.FRAME,)}
-#: The tubes' feet and heads, each grown up its tube: (the sketch, the part its tube is drawn in).
+#: The tubes' heads, each stood on its tube's mouth: (the sketch, the part its tube is drawn in).
 ON_TUBE = {'thigh knuckle': ('thigh', 'thigh tube')}
 
 
@@ -106,19 +106,18 @@ def _back():
 @functools.lru_cache(maxsize=None)
 def drawn_parts():
     """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides, the shank's (each lever and each
-    drive's cover apart, the foot's one half), each rod's three prints in the rod's own frame, the hip's four
+    drive's cover apart, the foot's one half), each rod's two prints and its rod end in the rod's own frame, the hip's four
     links."""
     from tools.render import foot, hip_clamped as hc
-    from tools.render import knee_clamped as kc
+    from tools.render import ankle_covered, ankle_levered as al, knee_clamped as kc
     from tools.render import leaves
     from tools.render import leg_clamped as lc
     _p, _c, still, turning = kc.bodies(ahead=lc.stated())
     shank, rods = dict(lc.shank()), {}
     for kind in leaves.KINDS:
-        band, lug, faces = lc.lever(kind)
-        shank['lever ' + kind] = band + lug
+        shank['lever ' + kind], faces = al.lever(kind)
         way = math.copysign(1.0, faces[1])
-        shank['cover ' + kind] = [(tri, c) for tri, c in lc.covers() if way * tri[:, 0].mean() > 0.0]
+        shank['cover ' + kind] = [(tri, c) for tri, c in ankle_covered.covers() if way * tri[:, 0].mean() > 0.0]
         at, axes, _span = leaves.frame(kind)
         for word, part in zip(('leaf ', 'stem ', 'head '), leaves.laid(kind, 0.0, 0.0, faces)):
             rods[word + kind] = [((tri - at) @ axes.T, c) for tri, c in part]
@@ -176,7 +175,10 @@ def piece(name):
     drawn = {'trunk': _trunk, 'upper': upper_printed.drawn, 'back': _back}.get(sketch, lambda: drawn_parts()[sketch])()
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
     points = np.unique(np.concatenate([tri for tri, _c in tris]), axis=0)          # each corner once (`_tube`)
-    return tris, np.asarray(way, float) if way else _way(points, _tube(*ON_TUBE[name])[1] if name in ON_TUBE else None)
+    if name in ON_TUBE:
+        middle, along, _points = _tube(*ON_TUBE[name])
+        return tris, along * math.copysign(1.0, float((points.mean(axis=0) - middle) @ along))
+    return tris, np.asarray(way, float) if way else _way(points)
 
 
 @functools.lru_cache(maxsize=None)
@@ -198,8 +200,37 @@ def laid(name):
         if by < best[0]:
             best = (by, spin @ turn, size)
     _area, turn, size = best
+    if min(size[0], size[2]) > PLATE_M - 2.0 * AIR_M - min(CORNER_M):           # no room beside the corner kept free nor behind it: over that, a quarter turned till its own outline leaves it
+        quarter = np.array(((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
+        ways = [np.linalg.matrix_power(quarter, k) @ turn for k in range(4)]
+        sides = [np.ptp(points @ way.T, axis=0) for way in ways]
+        turn, size = next(((way, side) for way, side in zip(ways, sides) if side[0] >= side[2] and not _cornered(points @ way.T)), (turn, size))
     low = (points @ turn.T).min(axis=0)
     return [(tri @ turn.T - low, c) for tri, c in tris], (float(size[0]), float(size[2]), float(size[1]))
+
+
+def _cornered(points):
+    """Whether what has its corners at `points` (n, 3) m, up y, laid AIR_M off the plate's front and its left edge, comes over the corner CORNER_M: its outline drawn tight round them from above."""
+    import numpy as np
+    from scipy.spatial import ConvexHull
+    flat = (points - points.min(axis=0))[:, (0, 2)] + AIR_M
+    (across, deep), sides = CORNER_M, ConvexHull(flat).equations
+    off = sides[:, :2] @ np.array(((0.0, across, across, 0.0), (0.0, 0.0, deep, deep))) + sides[:, 2:]
+    return not bool((off > 0.0).all(axis=1).any())       # known(two that bulge nowhere in are apart where a line along a side of one has the other beyond it)
+
+
+def _corners(name):
+    """(n, 3) m: the corners of a piece as it lies on its bed."""
+    import numpy as np
+    return np.concatenate([tri for tri, _c in laid(name)[0]])
+
+
+def _first(name, a, d):
+    """(x, z) m: where a plate's first piece lies: beside the corner kept free, behind it, or over it where its outline leaves that free."""
+    behind = CORNER_M[1] + AIR_M
+    if CORNER_M[0] + a <= PLATE_M - 2.0 * AIR_M:
+        return CORNER_M[0] + AIR_M, AIR_M
+    return AIR_M, AIR_M if behind + d > PLATE_M - AIR_M and not _cornered(_corners(name)) else behind
 
 
 def plates(rows=PIECES):
@@ -225,9 +256,7 @@ def plates(rows=PIECES):
             line[2] = x + a + AIR_M
             break
         else:
-            x, z = CORNER_M[0] + AIR_M, AIR_M
-            if x + a > PLATE_M - AIR_M:                    # too long beside the corner: its row behind it
-                x, z = AIR_M, CORNER_M[1] + AIR_M
+            x, z = _first(name, a, d)
             out.append([(name, x, z, a, d)])
             rows.append([[z, d, x + a + AIR_M]])
     return out

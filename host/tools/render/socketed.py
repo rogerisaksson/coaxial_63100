@@ -10,7 +10,7 @@ socket is part of the saddle instead, DEEP of the tube's width deep, the bond al
 bends the tube bends the socket along its layers where it is printed lying.
 
 Printed so, its layers across x and grown the way `grow` tells, nothing hangs: the bore is the tube's round but for its roof, two flats at 45
-degrees that meet over the tube, a channel along it; the outside runs straight down to the bed from its widest and in at 45 degrees
+degrees that run out in a round over the tube (`hollow`), a channel along it; the outside runs straight down to the bed from its widest and in at 45 degrees
 over the roof. A socket that stands out past the print's foot on the bed comes in from the bed at 45 degrees
 (`foot`). Printed standing, on its mouth, what bends the tube runs across its layers: its wall is held to `knee_loads.ACROSS` of the
 polymer's allowable. Over a tube's end its bore closes in a cone, for a flat floor would hang: the well its cable turns out by.
@@ -26,9 +26,9 @@ from tools.render import outlines, primitives
 
 #: How deep a tube stands in its socket, a share of its width; the print left under its end, m.
 DEEP, FLOOR_M = 1.1, 0.003
-#: The print left over the ridge of a bore's roof, three lines of the nozzle, m; the chamfer along the bed, the mouth's outside and in, m; what
+#: The print left over the line a bore's roof's two flats would meet in, the thinnest a print has, m: more of it over the round they end in; the chamfer along the bed, the mouth's outside and in, m; what
 #: a wall grows by at a time till it holds, a line, and the most of it, m.
-RIDGE_M, BED_M, EDGE_M, LEAD_M, STEP_M, MOST_M = 3e-3 * kl.LINE, 0.004, 0.001, 0.0008, 1e-3 * kl.LINE, 0.020
+RIDGE_M, BED_M, EDGE_M, LEAD_M, STEP_M, MOST_M = 1e-3 * kl.THIN, 0.004, 0.001, 0.0008, 1e-3 * kl.LINE, 0.020
 #: How much narrower than its tube a lying socket's well is, m: the ledge the tube's end stands on.
 LEDGE_M = 0.004
 #: How far past a socket's mouth what cuts its bore reaches, times its length.
@@ -37,6 +37,11 @@ PAST = 1.1
 #: the layers at which a round's skin stands so, rad.
 STEEP = 1.06
 ROOFED = math.atan(STEEP)
+#: The round the roof of a hole that lies across the layers ends in, its radius, m: what of it leans more than 45 degrees is 6.7 mm broad, no more than a
+#: printer bridges over nothing (`overhung.BRIDGED`). Run on to a point the roof was a notch of 87 degrees, the thinnest print there is over it.
+CROWN_M = 0.0048
+#: How near that a round is as wide, m; how much narrower than its hole the round is at the least a roof ends in, m: by less its flats were a quarter of a millimetre long and took no edge off.
+SAME_M, FLAT_M = 1e-7, 0.0015
 #: How many sides an eighth of a round is drawn with: a true arc's in the solid (`primitives`); how many a standing socket's flare, and how
 #: far its top stands proud of the socket, m: flush with it, the flare's sides ran into its round in slivers of no width.
 ARC_N, FLARE_N, FLARE_M = 8, 64, 1e-4
@@ -53,7 +58,7 @@ def deep(r):
 
 
 def roofed(r):
-    """How far over the axis of a tube `r` round its lying socket reaches at the least, m: its bore's roof's ridge and RIDGE_M on it."""
+    """How far over the axis of a tube `r` round its lying socket reaches at the least, m: to where its bore's roof's flats would meet and RIDGE_M on."""
     return round(bore_r(r) / math.cos(ROOFED) + RIDGE_M, 6)
 
 
@@ -61,6 +66,61 @@ def _arc(r, a0, a1):
     """[(u, v)] on a circle `r` from the bearing `a0` to `a1`, rad off up the layers."""
     n = max(1, round(abs(a1 - a0) / (0.25 * math.pi) * ARC_N))
     return [(r * math.cos(a0 + (a1 - a0) * k / n), r * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+
+
+def gabled(r):
+    """Whether a hole `r` m round that lies across the layers is too wide for its own round to be bridged: it wants a roof (`hollow`)."""
+    return r > CROWN_M + SAME_M
+
+
+def crown(r):
+    """The round the roof of a hole `r` round that lies across the layers ends in, its radius, m: its own where it wants none."""
+    return min(CROWN_M, r - FLAT_M) if gabled(r) else r
+
+
+def drawn_by():
+    """What such a hole is drawn by, told: for what is kept of a print with one in it (`primitives.kept`)."""
+    return ''.join(inspect.getsource(part) for part in (gabled, crown, crest, holed)) + repr((CROWN_M, FLAT_M, STEEP))
+
+
+def rimmed(r, u, v, near=2e-6):
+    """Whether (u, v) m, u up the layers from the axis of a hole `r` round that lies across them, is on that one's outline (`hollow`), to `near` m."""
+    if not gabled(r):
+        return abs(math.hypot(u, v) - r) < near
+    over = crest(r) - crown(r)
+    if math.atan2(abs(v), u) >= ROOFED:
+        return abs(math.hypot(u, v) - r) < near
+    crowned = math.atan2(abs(v), u - over) < ROOFED
+    return abs(math.hypot(u - over, v) - crown(r)) < near if crowned else abs(u * math.cos(ROOFED) + abs(v) * math.sin(ROOFED) - r) < near
+
+
+def crest(r):
+    """How far over its axis the roof of a hole `r` round that lies across the layers comes, m."""
+    return (r - crown(r)) / math.cos(ROOFED) + crown(r)
+
+
+def hollow(r):
+    """[(u, v)] m: the outline of a hole `r` round that lies across a print's layers, u up them from its axis: round but for its roof, two flats at 45
+    degrees that run out in a round (`crown`); all of it round where it is no wider than CROWN_M."""
+    if not gabled(r):
+        return _arc(r, 0.0, 2.0 * math.pi)[:-1]
+    over = crest(r) - crown(r)                           # known(a round that touches the two lines another round touches)
+    return _arc(r, ROOFED, 2.0 * math.pi - ROOFED) + [(over + u, v) for u, v in _arc(crown(r), -ROOFED, ROOFED)]
+
+
+def holed(r, at, up, side) -> Any:
+    """The CadQuery face, mm, of a hole `r` m round that lies across a print's layers (`hollow`): its middle at `at` (3,) m, `up` the layers and `side` across them, (3,) each. Laid by its own arcs and lines: told by its
+    corners the outline was taken for one curve, its flats a spline's, and what was cut across it next lost its way."""
+    import cadquery as cq
+    import numpy as np
+    at, up, side = (np.asarray(v, float) for v in (at, up, side))
+    spot = lambda middle, wide, turn: cq.Vector(*(1e3 * (at + (middle + wide * math.cos(turn)) * up + wide * math.sin(turn) * side)))
+    if not gabled(r):
+        return cq.Face.makeFromWires(cq.Wire.makeCircle(1e3 * r, cq.Vector(*(1e3 * at)), cq.Vector(*np.cross(up, side))))
+    over, small = crest(r) - crown(r), crown(r)
+    a, b, c, d = spot(0.0, r, ROOFED), spot(0.0, r, -ROOFED), spot(over, small, -ROOFED), spot(over, small, ROOFED)
+    round_ = cq.Edge.makeThreePointArc
+    return cq.Face.makeFromWires(cq.Wire.assembleEdges([round_(a, spot(0.0, r, math.pi), b), cq.Edge.makeLine(b, c), round_(c, spot(over, small, 0.0), d), cq.Edge.makeLine(d, a)]))
 
 
 def section(r, wall, bed, roof):
@@ -71,8 +131,7 @@ def section(r, wall, bed, roof):
     side = outer * math.sqrt(2.0) - top
     outside = [(BED_M - bed, outer), (-bed, outer - BED_M), (-bed, BED_M - outer), (BED_M - bed, -outer)] + _arc(
         outer, -0.5 * math.pi, -0.25 * math.pi) + [(top, -side), (top, side)] + _arc(outer, 0.25 * math.pi, 0.5 * math.pi)
-    bore = _arc(inner, ROOFED, 2.0 * math.pi - ROOFED) + [(inner / math.cos(ROOFED), 0.0)]
-    return outside, bore
+    return outside, hollow(inner)
 
 
 def stressed(r, wall, ld, bed, roof):
@@ -115,11 +174,11 @@ def footed(r, wall, long, bed):
     return max(long - (bed - bore_r(r) - wall) / STEEP, 0.0)
 
 
-def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=()):
+def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=(), off=()):
     """[(tri, colour)]: a socket about the tube's axis, its floor at y = 0 and its mouth `long` off toward `way` (+1 up, -1 down), its layers across x
     and grown toward `grow` (+1 or -1): `section`'s, its mouth chamfered outside and in; its foot on the bed `foot` m from the floor,
-    from there in at STEEP - all of it on the bed where none is told; one solid with the loft through the rings `on` [(k, 3)] m it stands
-    on, the bore through both."""
+    from there in at STEEP - all of it on the bed where none is told; one solid with the lofts it stands `on`, each through its rings [(k, 3)] m, less what
+    is turned out of the first: `off`, the axis' middle (y, z) and the outline [(x, r)] turned round it; the bore through all."""
     outside, bore = section(r, wall, bed, roof)
     laid = lambda ring: [(round(grow * u, 9), round(v, 9)) for u, v in ring][::int(grow)]
     outer, inner, tall = laid(outside), laid(bore), round(long, 9)
@@ -137,14 +196,15 @@ def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=()):
         mouth = 1e3 * way * tall
         body = primitives.worn(body, 1e3 * EDGE_M, ('chamfer', _at(body, mouth)))
         if len(on):
-            body = body.fuse(cq.Solid.makeLoft([outlines.wire(ring) for ring in on], True))
+            first, *more = [cq.Solid.makeLoft([outlines.wire(ring) for ring in rings], True) for rings in on]
+            body = body.fuse(first.cut(_turned(*off)) if off else first, *more)
         hole = cq.Solid.extrudeLinear(outlines.face(inner, 0.0, 1), up * PAST)
         body = body.cut(hole)
         rim = [e for e in _at(body, mouth) if max(abs(e.Center().x), abs(e.Center().z)) < 1e3 * bore_r(r) * math.sqrt(2.0)
                and _within(e, 1e3 * bore_r(r) * math.sqrt(2.0) + 1e-3)]
         return primitives.worn(body, 1e3 * LEAD_M, ('chamfer', rim))
-    tris = primitives.kept('socket', make, *(inspect.getsource(f) for f in (_at, _within)), repr((outer, inner)), tall, way, foot, reach,
-                           *(ring.tobytes() for ring in on))
+    tris = primitives.kept('socket', make, *(inspect.getsource(f) for f in (_at, _within, _turned)), repr((outer, inner, off)),
+                           tall, way, foot, reach, *(ring.tobytes() for rings in on for ring in rings))
     return [(t, em.FRAME) for t in tris]
 
 
@@ -201,6 +261,14 @@ def standing(r, wall, long, way, *, base):
     tris = primitives.kept('standing socket', make, *(inspect.getsource(f) for f in (_at, _within)), low.tobytes(), high.tobytes(),
                            (outer, inner, tall, well, way, rise))
     return [(t, em.FRAME) for t in tris]
+
+
+def _turned(middle, outline):
+    """The CadQuery solid, mm, of an `outline` [(x, r)] m turned round the axis along x through `middle` (y, z)."""
+    import cadquery as cq
+    flat = cq.Workplane('XY').polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
+    ring: Any = flat.revolve(360.0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val()
+    return ring.translate(cq.Vector(0.0, 1e3 * middle[0], 1e3 * middle[1]))
 
 
 def _at(body, y):

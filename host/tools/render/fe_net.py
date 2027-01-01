@@ -179,7 +179,7 @@ def read(name):
         return {'margin': None, 'across': None, 'spots': 0, 'entered': 0, 'converged': None}
     if name in fe_prints.CASES:
         module, called = fe_prints.CASES[name]
-        return dict(cut_up([importlib.import_module('tools.render.' + module).cases()[called]]), converged=None)
+        return dict(cut_up([importlib.import_module('tools.render.' + module).one(called)]), converged=None)
     if fe_prints.case(name)['kind'] in ('held all over', 'unheld'):   # nothing loads it, or nothing holds it
         return {'margin': None, 'across': None, 'spots': 0, 'entered': 0, 'converged': None}
     coarse = cut_up(fe_prints.case(name)['case'] or [])

@@ -17,8 +17,8 @@ import inspect
 
 
 def faces(name):
-    """(n, 3, 3) m: the print `name`'s solid's faces, its drawing's frame, closed, or refused by name; kept a build by what it is drawn of and
-    what fuses it."""
+    """(n, 3, 3) m: the print `name`'s solid's faces, its drawing's frame, closed, or refused by name; kept a build by what it is drawn of, what is cut
+    from that - a hole goes with the hose that comes to it, and was found again where it had stood - and what fuses it."""
     import numpy as np
     from tools.render import bored, cad, mesh_checked, primitives, prints, roomed, softened
     primitives.remember()                                # before anything is drawn: each shell's solid is found by what it was told of
@@ -26,7 +26,8 @@ def faces(name):
     def make():
         return {'tris': 1e-3 * mesh_checked.surface(1e3 * cad.told(softened.whole(name)), 'the ' + name)}
     drawn = np.array([tri for tri, _c in prints.piece(name)[0]], float)
-    key = roomed.digest(drawn.tobytes(), *(inspect.getsource(module) for module in (bored, softened)), inspect.getsource(make))
+    holes = [np.round(cad.told(tool), 6).tobytes() for tool in bored.tools(name)]
+    key = roomed.digest(drawn.tobytes(), *holes, *(inspect.getsource(module) for module in (bored, softened)), inspect.getsource(make))
     return roomed.kept(name, key, make, folder='prints')['tris']
 
 

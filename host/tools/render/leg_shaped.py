@@ -8,8 +8,8 @@ hip's yoke and block stand screwed together.
 As `trunk_shaped` does the trunk's: a print of the hip's sketch (`hip_clamped.links`) is the optimiser's room as
 drawn - its drawing filled to voxels on its bed, grown the way it is printed (`prints.piece`, `topo.filled`),
 nothing added to it -, held where it is screwed on and loaded where the next part bears on it with the hip's loads
-at the margin (`hip_laid.loads`), a case a load: each force and each moment alone about the hip's middle, and all
-of them at once - the scenarios' worst need not come together, and the hand checks take them so. The thigh's arm
+at the margin (`hip_laid.loads`): each force and each moment alone about the hip's middle, and all of them as they were
+measured at once (`met_loads`). The thigh's arm
 hangs from the pitch drive's hub: held by its head's face on the hub, what the hub's screws clamp and the bosses round the
 knuckle's four screws kept, the thigh's loads on those bosses. The knuckle is held by the same four screws on the
 arm's pad and bears the thigh's tube in its collar and spigot. The yoke and the block are read as they stand screwed together,
@@ -36,7 +36,6 @@ from tools.render import hip_frame as hf  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import topo  # noqa: E402
-from tools.render import sockets  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's to shape that it may keep)};
 #: how far round a screw's axis its boss is kept and loaded, and past a seat's face its voxels are, mm. Every room
@@ -44,10 +43,15 @@ from tools.render import sockets  # noqa: E402
 #: stator clamp x1.60 and the block x1.24 - those two with their drives' housings mounted in their bands
 #: (`topo.housed`), alone x1.32 and x1.11.
 SHAPED = {'thigh arm': (3.0, 0.7), 'thigh knuckle': (3.0, 0.4), 'yoke': (3.0, 0.5), 'block': (3.0, 0.65),
-          'stator clamp': (3.0, 0.6)}
+          'stator clamp': (2.4, 0.6), 'multi-clamp': (3.0, 0.5), 'fork': (3.0, 0.5), 'pitch lever': (2.4, 0.5), 'roll lever': (2.4, 0.5),
+          'pitch leaf head': (2.0, 0.5), 'roll leaf head': (2.0, 0.5)}
 BOSS_MM, SEAT_MM = 9.0, 4.0
 #: How deep a bonded bore's skin is held, voxels.
 SKIN_H = 1.5
+#: The least share of a voxel a tube's wall fills for it to be pushed by that.
+LEAST_OF = 0.25
+#: How far the thigh's tube goes on past the knuckle's mouth in its case, to be pushed there, mm.
+STUB_MM = 12.0
 #: How deep past an ear its screws' boss is kept, and how
 #: far past the needles' housing's wall their bore is loaded, m.
 EAR_PAST_M, BORE_PAST_M = 0.004, 0.006
@@ -60,35 +64,26 @@ JOINED = {'yoke': 'block', 'block': 'yoke'}
 
 
 @functools.lru_cache(maxsize=None)
-def _room(name, h, place=topo.PLACES[0]):
+def room_of(name, h, place=topo.PLACES[0]):
     """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright): a print's one
     solid (`bodied.faces`) filled to `h`-mm voxels on its bed, and its voxels' middles - upright as well: a thigh's print with the
     thigh's lean turned back about the hub, the rest as they stand."""
     from tools.render import knee_clamped as kc
     from tools.render import bodied, prints
-    around = [[(t, None) for t in bodied.faces(JOINED[name])]] if name in JOINED else []
+    around = [[(t, None) for t in bodied.faces(JOINED[name])]] if name in JOINED else [_stub()] if name == 'thigh knuckle' else []
     room, turn, corner, (x, y, z) = topo.filled([(t, None) for t in bodied.faces(name)], prints.piece(name)[1], h, place=place, around=around)
     lean = kc.tilt(kl.stated()) if name.startswith('thigh ') else 0.0
     c, s = math.cos(lean), math.sin(lean)
     return room, turn, corner, (x, y, z), (c * y - s * z, s * y + c * z)
 
 
-def _loads(patch, turn, corner, below=None):
-    """The hip's loads at the margin on `patch`, in the bed's frame: each force and each moment alone, and all at
-    once - about the hip's middle (a piece held at the hip's own height, its root then bears the hip's moment), or
-    for a piece held and loaded down the thigh (`below` its voxel, mm) where the force acts on it, the patch's
-    middle: the thigh's moment falls from the hip toward the foot, so a force's lever from the hip's middle is no
-    load of such a piece, its moment no more than the hip's."""
-    import numpy as np
+def _hipped(patch, turn, corner, lever=None):
+    """(the hip's loads on `patch`, a unit of each about the hip's middle, in the bed's frame; how much of each at once: `met_loads.rows`, each of the hip's
+    six at the margin alone and the instants measured, all of it as the thigh has it) - for a piece held and loaded down the thigh, `lever` mm off
+    the hip's middle, a force alone with no moment there: the thigh's falls from the hip toward the foot."""
+    from tools.render import met_loads
     ld = hl.loads()
-    force, moment, none = np.array(ld['force'], float), np.array(ld['moment'], float), np.zeros(3)
-    about = (np.argwhere(patch) + 0.5).mean(axis=0) * below if below else -corner   # mm on the bed
-
-    def load(f, m):
-        return [(patch, turn @ f, turn @ m, about)]
-    single = [load(np.where(np.arange(3) == k, force, 0.0), none) for k in range(3)]
-    single += [load(none, np.where(np.arange(3) == k, moment, 0.0)) for k in range(3)]
-    return single + [load(force, moment)]
+    return met_loads.units(patch, turn, -corner), met_loads.rows('hip', ld['force'], ld['moment'], lever)
 
 
 def _flange(r):
@@ -111,29 +106,43 @@ def _arm(name, h, share, place=topo.PLACES[0]):
     """The thigh's arm's case: held by its head's face under the hub's screws, what they clamp and the knuckle's
     screws' bosses kept, the hip's loads on those bosses."""
     import numpy as np
-    room, turn, corner, (x, y, z), (yu, zu) = _room(name, h, place)
+    room, turn, corner, (x, y, z), (yu, zu) = room_of(name, h, place)
     (_q0, q1, _r_q), r = hl.stacks()['pitch']['gear'], np.hypot(y, z)
     face, x0 = 1e3 * (q1 + hf.HEAD_AIR_M), 1e3 * (q1 + hl.ARM_X)
     x1, pad = x0 + 1e3 * hl.ARM_M, x0 - 1e3 * hl.PAD_M
     held = (x >= face) & (x <= face + 1.5 * h) & _flange(r)
     kept = (x >= face) & (x <= x1) & _flange(r)
     bosses = _screws(x, yu, zu, pad, x1)
-    return topo.case(name, room, kept | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=True)
+    loads, rows = _hipped(bosses & room, turn, corner)
+    return dict(topo.case(name, room, kept | bosses, held, loads, h, share, extruded=True), rows=rows)
+
+
+def _stub():
+    """[(tri, colour)] m, the hip's frame: the thigh's tube as far as the knuckle's case has it."""
+    from tools.render import clamped as cl, hip_knuckled as hk, hip_thigh as ht, knee_clamped as kc, mounting as m
+    at = ht.knuckled(0.0)
+    return cl.tilted(m.prism(m.circle(1e-3 * kl.tube('knee')[0], hf.TUBE_N, (kc.laid()['bone'], 0.0)), 1e-3 * (hk.mouth(at) - STUB_MM), 1e-3 * at.end, em.CARBON), -kc.tilt(kl.stated()), (0.0, 0.0))
 
 
 def _knuckle(name, h, share, place=topo.PLACES[0]):
-    """The thigh's knuckle's case: held by the four screws through it into the arm's pad, its collar and spigot
-    kept, the hip's loads on them where the thigh's tube bears."""
+    """The thigh's knuckle's case: held round its screws' sleeves, the hip's loads on its bonded tube."""
     import numpy as np
-    from tools.render import knee_clamped as kc
-    room, turn, corner, (x, _y, _z), (yu, zu) = _room(name, h, place)
-    x0 = 1e3 * (hl.stacks()['pitch']['gear'][1] + hl.ARM_X)
-    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc.stack()[3] + sockets.knuckle_collar() + hf.BOND_M)
-    held = _screws(x, yu, zu, -1e9, x0 - 1e3 * hl.PAD_M)
-    low = -1e3 * hl.JOG[1]                                # the collar's top, the tube's way down from it
-    seat = (np.hypot(x - bone, zu) <= tube + SEAT_MM) & (yu <= low + SEAT_MM)
-    return topo.case(name, room, held | seat, held, _loads(seat & room, turn, corner, h), h, share,
-                     extruded=True)
+    from machine.body import structural
+    from tools.render import cut_cells, hip_knuckled as hk, hip_thigh as ht, knee_clamped as kc
+    room, turn, corner, (x, y, z), (yu, zu) = room_of(name, h, place)
+    at, wall, lean = ht.knuckled(0.0), kl.tube('knee')[1], kc.tilt(kl.stated())
+    (bone, _z), low, c, s = at.tube, hk.mouth(at), math.cos(lean), math.sin(lean)
+    held = _screws(x, yu, zu, at.pad - at.sleeve[1], at.pad)
+    socket = (np.hypot(x - bone, zu) <= at.bore + at.wall) & (yu <= at.end)
+
+    def shell(x_, y_, z_):                               # the tube's wall and its glue on either side
+        up, out = c * y_ - s * z_, np.hypot(x_ - bone, s * y_ + c * z_)
+        return (up < at.end) & (up > low - STUB_MM) & (out > at.core) & (out < at.bore)
+    filled = cut_cells.filling(shell, (x, y, z), turn, h)
+    carbon = 1e3 * structural.TUBE[0] * wall / (at.bore - at.core) * filled
+    middle = 0.5 * (at.end + low)
+    loads, rows = _hipped((filled > LEAST_OF) & (yu < low), turn, corner, np.array((bone, c * middle, -s * middle)))
+    return dict(topo.case(name, room, held | socket, held, loads, h, share, extruded=True, mounted=carbon), rows=rows, inlaid=carbon)
 
 
 def _block_screws(x, y, z, z0, z1):
@@ -156,92 +165,71 @@ def _crossed(name, h, share, place=topo.PLACES[0]):
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
-    from tools.render import bodied
-    room, turn, corner, (x, y, z), _up = _room(name, h, place)
-    other = topo.standing([(t, None) for t in bodied.faces(JOINED[name])], turn, corner, h, room.shape) & ~room
+    from tools.render import bodied, met_loads
+    room, turn, corner, (x, y, z), _up = room_of(name, h, place)
     st, (small, big, _tip) = hl.stacks(), hl.teeth()
     (m0, m1, can), (_g0, g1, r_g) = st['roll']['motor'], st['roll']['gear']
     (_f0, _f1), (b0, _b1) = hl.needles()
+    bosses = _block_screws(x, y, z, 1e3 * (g1 - hl.EAR_M - EAR_PAST_M), 1e3 * (g1 + hl.EAR_M) + 2.0 * BOSS_MM)
+    stands = topo.standing([(t, None) for t in bodied.faces(JOINED[name])], turn, corner, h, room.shape) & ~room
+    round_: Any = np.ones((3, 3, 3), bool)
+    other, yoke = stands & (~np.asarray(ndimage.binary_dilation(room, round_), bool) | bosses), room if name == 'yoke' else stands
     low, roll = 1e3 * min(a for a, _b, _r in st['yaw'].values()), np.hypot(x - 1e3 * hl.ROLL_AT[0], y - 1e3 * hl.ROLL_AT[1])
     under, block = np.hypot(x, z), other if name == 'yoke' else room
     held = (room | other) & _flange(under) & (y >= low - 1.5 * h) & (y <= low + 1.0)
     seat = _flange(under) & (y <= low + 1.0)
-    bosses = _block_screws(x, y, z, 1e3 * (g1 - hl.EAR_M - EAR_PAST_M), 1e3 * (g1 + hl.EAR_M) + 2.0 * BOSS_MM)
     band = (roll <= 1e3 * (can + hl.walls()['roll']) + SEAT_MM) & (roll >= 1e3 * r_g) & (z >= 1e3 * m0) & (z <= 1e3 * g1) & block
     bore = (np.hypot(x, y) <= 1e3 * (hl.NEEDLE[0] + hl.HOUSED_M + BORE_PAST_M)) & (z >= 1e3 * b0) & (z <= 1e3 * g1) & block
-    ld = hl.loads()
-    force, moment = np.array(ld['force'], float), np.array(ld['moment'], float)
-    push = np.array([moment[2] / (1e3 * big), 0.0, 0.0])                 # the sector's tooth's, N: the roll's moment
+    ld, push = hl.loads(), np.array([1.0 / (1e3 * big), 0.0, 0.0])        # the sector's tooth's, N, a newton millimetre of the roll's moment
     # known(the plate's middle, half of its two faces' sum, m to mm)
     mesh = turn @ np.array([1e3 * hl.ROLL_AT[0], 1e3 * (hl.ROLL_AT[1] - small), 500.0 * sum(hl.plate())]) - corner
-    both, across = room | other, np.array([moment[0], moment[1], 0.0])
+    both = room | other
     cans = (topo.housed(roll, 1e3 * can, (z >= 1e3 * m0) & (z <= 1e3 * m1), both, h)
             + topo.housed(roll, 1e3 * r_g + 1.0, (z > 1e3 * m1) & (z <= 1e3 * g1), both, h))
+    cans = np.where(np.asarray(ndimage.binary_dilation(yoke, round_, iterations=2), bool), 0.0, cans)      # the drive stands in the block, off the yoke
 
-    def rolled(f, m):                                     # the pin's load and the roll's through the pinion
-        return [(bore, turn @ (f + push), turn @ m, -corner),
-                (cans > 0.0 if cans.any() else band, -(turn @ push), np.zeros(3), mesh)]
-    loads = _loads(bore, turn, corner)[:5] + [rolled(np.zeros(3), np.zeros(3)), rolled(force, across)]
-    # Where the two bear on each other the elements glue two edges into one corner; there are screws there, and the stress is read off it.
-    met: Any = ndimage.binary_dilation(other, iterations=math.ceil(topo.READ_OFF_MM / h))
+    loads = met_loads.units(bore, turn, -corner)[:5] + [[(bore, turn @ push, np.zeros(3), -corner),       # and the roll's through the pinion
+                                                         (cans > 0.0 if cans.any() else band, -(turn @ push), np.zeros(3), mesh)]]
+    met: Any = ndimage.binary_dilation(bosses & other, round_, iterations=math.ceil(topo.READ_OFF_MM / h))         # the stress is read off where they meet
     kept = (seat if name == 'yoke' else band | bore) | met
-    return topo.case(name, room, kept | bosses, held, loads, h, share, extruded=True,
-                     mounted=np.where(other, 1e3 * structural.PAHT_CF[0], cans))
+    return dict(topo.case(name, room, kept | bosses, held, loads, h, share, extruded=True,
+                          mounted=np.where(other, 1e3 * structural.PAHT_CF[0], cans)),
+                joined=bosses if name == 'yoke' else bosses | (cans > 0.0),       # they bear on each other where a screw holds them, no more
+                rows=met_loads.rows('hip_roll', ld['force'], ld['moment']))
 
 
-def _knee_loads(patch, turn, corner):
-    """The knee's loads at the margin (`knee_loads.loads`) on `patch`, about the knee's middle, in the bed's frame,
-    the leg straight - its swing about the knee's axis x, its lateral bending about z, its twist about the shank's
-    line y, its push along it -: each alone, and all at once."""
-    import numpy as np
-    ld, none = kl.loads('knee'), np.zeros(3)
-    each: list[tuple[Any, Any]] = [(none, np.array([ld['swing'], 0.0, 0.0])), (none, np.array([0.0, 0.0, ld['lateral']])),
-            (none, np.array([0.0, ld['torsion'], 0.0])), (np.array([0.0, ld['axial'], 0.0]), none)]
-    each.append((sum(f for f, _m in each), sum(m for _f, m in each)))
-    return [[(patch, turn @ f, turn @ m, -corner)] for f, m in each]
+def _made(name):
+    """What makes the case of the print `name`: the hip's here, the knee's and the ankle's in a module of their own."""
+    from tools.render import knee_shaped
+    return {'thigh arm': _arm, 'thigh knuckle': _knuckle, 'yoke': _crossed, 'block': _crossed, **knee_shaped.MADE}[name]
 
 
-def _stator(name, h, share, place=topo.PLACES[0]):
-    """The knee's stator clamp's case: held by the thigh's tube bonded in its socket, its band round the knee's motor and
-    on round the gearbox's housing kept, the motor's housing mounted in it (`topo.housed`), the knee's loads on that
-    housing - its stator's, the drive's torque and what the shank hands up through the drive's bearings."""
-    import numpy as np
-    from tools.render import knee_clamped as kc, leg_clamped as lc, socketed as so
-    room, turn, corner, (x, y, z), _up = _room(name, h, place)
-    ahead, lay, (m0, m1, can), thigh = lc.stated(), kc.laid(), kc.stack()[0], kc.stack()[3]
-    (x0, _r0, _o0), (x1, _r1, out) = lay['stator'][0], lay['stator'][-1]
-    c, s = math.cos(kc.tilt(ahead)), math.sin(kc.tilt(ahead))
-    up, fore = c * y - s * z, s * y + c * z              # the socket upright, as it is drawn before the thigh's lean
-    round_ = np.hypot(x - 1e3 * lay['bone'], fore - 1e3 * ahead)
-    held = room & (up >= 1e3 * kc.seats(ahead)[0]) & (round_ <= 1e3 * so.bore_r(thigh) + SKIN_H * h)
-    band = room & (np.hypot(y, z) <= 1e3 * out + SEAT_MM) & (x >= 1e3 * x0) & (x <= 1e3 * x1)
-    motor = topo.housed(np.hypot(y, z), 1e3 * can, (x >= 1e3 * m0) & (x <= 1e3 * m1), room, h)
-    grip = motor > 0.0 if motor.any() else band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - kc.IN_M))    # none stated: its band
-    return topo.case(name, room, held | band, held, _knee_loads(grip, turn, corner), h, share, extruded=True,
-                     mounted=motor)
+def bare(name, place=topo.PLACES[0], voxel=None):
+    """(the case of the print `name` before its solid is stood in it and its clamps are drawn, its voxels' middles (x, y, z), mm)."""
+    h, share = SHAPED[name]
+    h = voxel or h
+    _room_, turn, corner, spots, _up = room_of(name, h, place)
+    return dict(_made(name)(name, h, share, place), stands=(turn, corner)), spots
 
 
 @functools.lru_cache(maxsize=None)
 def one(name, place=topo.PLACES[0], voxel=None):
-    """The case of the one print `name`, as `cases` holds it - or on voxels of `voxel` mm -: no other is drawn or filled for it."""
-    made, (h, share) = {'thigh arm': _arm, 'thigh knuckle': _knuckle, 'yoke': _crossed, 'block': _crossed, 'stator clamp': _stator}, SHAPED[name]
-    h = voxel or h
-    return dict(made[name](name, h, share, place), stands=_room(name, h, place)[1:3])
-
-
-def cases(place=topo.PLACES[0]):
-    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
-    laid at `place` (`topo.PLACES`), and where that stands in the drawing (`stands`: its turn, its low corner mm)."""
-    return {name: one(name, place) for name in SHAPED}
+    """The case of the one print `name` for `topo`, its room's voxels laid at `place` (`topo.PLACES`) or `voxel` mm wide: the room, what must stay, what holds it and its loads, in its bed's frame, and where that stands in the
+    drawing (`stands`: its turn, its low corner mm). No other is drawn or filled for it."""
+    from tools.render import bodied, clamps, cut_cells, gripped
+    c, spots = bare(name, place, voxel)
+    held = clamps.of(name)
+    c = gripped.laid(c, held, spots, *c['stands']) if held else c
+    return cut_cells.laid(c, bodied.faces(name), bodied.faces(JOINED[name]) if name in JOINED else None)
 
 
 def drawn(name):
     """[(tri, colour)] of a shaped print's CAD solid (`topo.faced`), its sketch's frame, m - None where it is not
     shaped yet, or its solid does not carry its loads or lost a voxel told to stay."""
-    case = cases()[name]
+    case = one(name)
     if not topo.ready(case):
         return None
-    _room_, turn, corner, _at, _up = _room(name, SHAPED[name][0])
+    _room_, turn, corner, _at, _up = room_of(name, SHAPED[name][0])
     got: dict[str, Any] = topo.shaped(case)
     if got['margin'] < 1.0 or got['lost']:
         return None
@@ -271,7 +259,7 @@ def told(log=None):
     """{name: {'room', 'grams': g before and after, 'margin', 'level', 'lost', 'hung'}} of each print shaped."""
     out = {}
     for name in SHAPED:
-        got: dict[str, Any] = topo.shaped(cases()[name], log)
+        got: dict[str, Any] = topo.shaped(one(name), log)
         layers = got['solid'].transpose(1, 0, 2)
         out[name] = {'room': round(float(got['room']), 1), 'grams': round(float(got['grams']), 1),
                      'margin': round(float(got['margin']), 2), 'level': float(got['level']), 'lost': int(got['lost']),

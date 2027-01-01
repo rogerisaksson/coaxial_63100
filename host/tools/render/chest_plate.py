@@ -95,9 +95,8 @@ def plate():
     drives = [mm(s * ax, ay) for s in (1.0, -1.0)]
     low, high, behind, round_, ring, hole, soft, heel = mm(z0, z1, back, ROUND_M, RING_M, motor, CORNER_M, ROUND_M - HEEL_IN_M)
     slit, pinch = mm(em.SLIT_M)[0], mm(PINCH_DOWN_M, PINCH_R, PINCH_HEAD_R, PINCH_IN_M)
-    # one screw in the plate's own thickness, one in the foot behind it, each as far from the skin its hole's 45 degree roof comes to as from the other
-    roof = 0.5 * (math.sqrt(2.0) - 1.0) * PINCH_HEAD_R
-    levels = mm(0.5 * (z0 + z1) + roof, 0.5 * (back + z0) + roof)
+    # one screw in the middle of the plate's own thickness, one in that of the foot behind it: their holes lie across the layers, small enough to bridge
+    levels = mm(0.5 * (z0 + z1), 0.5 * (back + z0))
 
     def make():
         import cadquery as cq
@@ -105,10 +104,6 @@ def plate():
         def rod(x, y, z, r, long, way):
             return cq.Workplane(obj=cq.Solid.makeCylinder(r, long, cq.Vector(x, y, z), cq.Vector(*way)))
 
-        def lying(x, y, z, r, long, way):                                    # a hole across the print's layers' way, its roof at 45 degrees
-            flank = r * math.sqrt(0.5)
-            gable = cq.Workplane('YZ', origin=(x, y, z)).polyline([(0.0, 0.0), (flank, -flank), (0.0, -2.0 * flank), (-flank, -flank)]).close().extrude(way * long)
-            return rod(x, y, z, r, long, (way, 0, 0)).union(gable)
         flat = cq.Workplane('XY')
         whole = flat.polyline(told[0]).close().extrude(high - low)
         for outline in told[1:]:
@@ -127,9 +122,9 @@ def plate():
             out = out.cut(cq.Workplane('XY', origin=(x, y - round_, behind - 1.0)).rect(slit, 2.0 * round_).extrude(high - behind + 2.0))
             down, r, head, off = pinch
             for z in levels:
-                out = out.cut(lying(x - off - 1.0, y - down, z, r, 2.0 * off + 2.0, 1.0))
+                out = out.cut(rod(x - off - 1.0, y - down, z, r, 2.0 * off + 2.0, (1.0, 0, 0)))
                 for way in (1.0, -1.0):
-                    out = out.cut(lying(x + way * off, y - down, z, head, round_, way))
+                    out = out.cut(rod(x + way * off, y - down, z, head, round_, (way, 0, 0)))
         for x, y, r in pins:
             out = out.cut(rod(x, y, low - 1.0, r, high - low + 2.0, (0, 0, 1)))
         return out

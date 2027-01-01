@@ -71,7 +71,7 @@ SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
 #: The crown under the yaw's hub: its least thickness (`crown`), the hub's flange's radius, m; the cheeks on it either
 #: side of the yaw's ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far
 #: ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
-CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.015, 0.028, 0.030, 0.0022, 0.0245
+CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.018, 0.028, 0.030, 0.0022, 0.0245
 #: The thigh's neck: the arm's inner face off the gearbox's end, one plane with its head's on the hub (`arm_x`) - inboard of it a
 #: step's corner bore all the arm was worth -, its
 #: least thickness (`arm_m`), its head's radius past its ring's - the
@@ -79,8 +79,8 @@ CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.015, 0.028, 0.030, 0.0022, 0.0245
 #: reach from the hip's axis), its back there - the roll's plate, swung back, passes 50 mm behind the axis 40..48 mm
 #: down - and its z behind and ahead of that axis below; the jog's reach (from, to), its z and how much of its
 #: back top corner is cut off; m.
-ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = -0.0005, 0.032, 0.002, 0.058, -0.047, (-0.058, 0.006)
-JOG, JOG_Z, JOG_CUT = (0.106, 0.166), (-0.034, 0.0), 0.014
+ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = -0.0005, 0.0336, 0.002, 0.058, -0.047, (-0.058, 0.006)
+JOG, JOG_Z, JOG_CUT = (0.106, 0.1638), (-0.034, 0.0), 0.014
 #: Where the knuckle may be more than the jog, by what sweeps past the thigh through every pose asked (each other
 #: link's points in the thigh's frame, 2.5 deg of pitch a step, cells of 2 mm): ahead of it the pelvis's yaw band
 #: comes no nearer than 16 mm at 128..136 mm down the thigh, 18 at 140, 22 at 148, 28 at 156 - a chin of 45 degrees
@@ -88,16 +88,11 @@ JOG, JOG_Z, JOG_CUT = (0.106, 0.166), (-0.034, 0.0), 0.014
 #: 3.7 mm, the arm's foot's own stopped CHIN_M ahead by 6 -; behind it the yaw's block passes 40 mm back at 124 mm
 #: down, 44 at 128..132, nothing below 136: the back swells from (reach, by) at 45 degrees on to the arm's foot's
 #: cut. The jog alone bore 53 MPa of 50, its twist counted.
-CHIN_M, NOSE_M, JOG_SWELL = 0.020, 0.002, (0.128, 0.010)
+CHIN_M, NOSE_M, JOG_SWELL = 0.020, 0.006, (0.128, 0.010)
 #: The pad on the arm's foot's inner face the knuckle is screwed on - the foot alone, 58 mm wide beside the jog,
-#: bore 54 MPa of 50 - and how far under the jog's top the bus goes into the knuckle's inner end, between its
+#: bore 54 MPa of 50, and 16.5 mm deep it left the tube's collar 3 mm of wall at its flat, x0.84 - and how far under the jog's top the bus goes into the knuckle's inner end, between its
 #: screws' two rows; m.
-PAD_M, ENTRY_M = 0.0165, 0.025
-#: How far the knuckle stands in past its collar's inner edge, m: a voxel of section at its inner face, where the
-#: thigh's tube's seat hands the hip's loads across its layers. The knuckle's room all solid read 0.984 of the
-#: margin with none, 0.984 to 1.167 over 27 places of its grid a millimetre apart; 1 and 2 mm read 0.987 and 0.989
-#: at their worst places, 3 mm 1.079 (1.485 as laid).
-KNUCKLE_IN_M = 0.003
+PAD_M, ENTRY_M = 0.0135, 0.025
 #: The yoke's fins (`fin`): how far under the yaw drive's body's far end - under its guard - they stop, and from the
 #: cheeks' back ends ahead to z - 5.6 mm off the pelvis's yaw band at their inner front corners -; how long the
 #: block's ears lie on them, along the roll's axis; m.
@@ -109,15 +104,23 @@ FIN_M, FIN_Z, EAR_M = 0.008, -0.045, 0.030
 JOINT, SLEEVE, STRAP_M, BARREL, HUB_SLEEVE = 'M6', (0.006, 0.012), 0.013, (0.006, 0.025), 0.004
 #: The block's screws either side of the roll drive (`block_at`): in from the cheeks' outer faces, over the crown's
 #: under face, under the fins' tops, and how far apart its two rows stand, m. The knuckle's: (reach down the thigh,
-#: w ahead of its axis) m, the upper row and the lower - the bus's bore between them, the lower front one in the chin.
-BLOCK_IN, BLOCK_SPAN = (0.0075, 0.006, 0.008), 0.041
-KNUCKLE_AT = ((0.118, -0.009), (0.118, -0.021), (0.149, -0.027), (0.149, 0.005))
+#: w ahead of its axis) m, the upper two and the lower, each pair's back one first - the bus's bore between the lower.
+BLOCK_IN, BLOCK_SPAN = (0.0075, 0.009, 0.008), 0.041
+KNUCKLE_AT = ((0.118, -0.022), (0.127, -0.009), (0.149, -0.027), (0.149, 0.005))
+#: The thigh's tube in the knuckle: how far down its end stands, how deep in, the wall round it, m.
+SEATED_M, SEATED_WALL_M = (0.172, 0.038), 0.0098
+#: The socket's flat by the folded calf's rod: rad from the arm's way, off the tube's axis, under its end, m.
+PASSED = (math.radians(200.0), 0.0253, 0.0065)
+#: The air round a tube in a pocket that holds it inside and out, m: both faces as printed.
+POCKET_M = 0.0004
+#: The cable's channel out of the knuckle and its pipe's root there, their radii, m.
+CHANNEL_R = (0.0042, 0.0058)
 #: The arm's back cut away at its foot, where the ankle's pre-curved leaf lies with the knee folded to its travel's
 #: end: how far ahead of the arm's back the cut stands at the foot and how far up the arm it runs out, m. Measured
 #: with the arm uncut, the knee at 155 deg (`leg_clamped.folded`): the leaf's front 12.3 mm ahead of the arm's back
 #: at its foot, out of that back 29 mm up, the leaf across the arm's whole width - 12 mm inside it, 2.3 mm clear at
 #: 152.5; the cut that line and 3 mm, crawling back turning the knee 0.2 deg past its travel at 5.8 mm a degree.
-ARM_CUT = (0.016, 0.038)
+ARM_CUT = (0.0192, 0.038)
 #: What a derived thickness grows by at a time till it carries its load; a band's ends in from its motor's, both, m.
 THICKER_M, BAND_IN_M = 0.0005, 0.004
 

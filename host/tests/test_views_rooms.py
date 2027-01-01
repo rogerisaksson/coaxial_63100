@@ -79,39 +79,39 @@ def test_a_print_shaped_by_its_loads_stands_on_its_bed(report):
 
 def test_the_trunk_yoke_room_carries_its_loads(report):
     """The trunk's yoke's room (`trunk_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the trunk's yoke's room", {'trunk yoke': ('trunk_shaped', 'trunk_shaped.cases(p)["yoke"]')})
+    _check_rooms(report, "the trunk's yoke's room", {'trunk yoke': ('trunk_shaped', 'trunk_shaped.one("yoke", p)')})
 
 
 def test_the_trunk_lever_room_carries_its_loads(report):
     """The trunk's lever's room (`trunk_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the trunk's lever's room", {'trunk lever': ('trunk_shaped', 'trunk_shaped.cases(p)["lever"]')})
+    _check_rooms(report, "the trunk's lever's room", {'trunk lever': ('trunk_shaped', 'trunk_shaped.one("lever", p)')})
 
 
 def test_the_hip_yoke_room_carries_its_loads(report):
     """The hip's yoke's room (`leg_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the hip's yoke's room", {'hip yoke': ('leg_shaped', 'leg_shaped.cases(p)["yoke"]')})
+    _check_rooms(report, "the hip's yoke's room", {'hip yoke': ('leg_shaped', 'leg_shaped.one("yoke", p)')})
 
 
 def test_the_hip_block_room_carries_its_loads(report):
     """The hip's block's room (`leg_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the hip's block's room", {'hip block': ('leg_shaped', 'leg_shaped.cases(p)["block"]')})
+    _check_rooms(report, "the hip's block's room", {'hip block': ('leg_shaped', 'leg_shaped.one("block", p)')})
 
 
 def test_the_thigh_arm_room_carries_its_loads(report):
     """The thigh's arm's room (`leg_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the thigh's arm's room", {'thigh arm': ('leg_shaped', 'leg_shaped.cases(p)["thigh arm"]')})
+    _check_rooms(report, "the thigh's arm's room", {'thigh arm': ('leg_shaped', 'leg_shaped.one("thigh arm", p)')})
 
 
 def test_the_thigh_knuckle_room_carries_its_loads(report):
     """The thigh's knuckle's room (`leg_shaped`) carries its loads all solid and, where cached, shaped."""
     _check_rooms(report, "the thigh's knuckle's room",
-                 {'thigh knuckle': ('leg_shaped', 'leg_shaped.cases(p)["thigh knuckle"]')})
+                 {'thigh knuckle': ('leg_shaped', 'leg_shaped.one("thigh knuckle", p)')})
 
 
 def test_the_stator_clamp_room_carries_its_loads(report):
     """The knee's stator clamp's room (`leg_shaped`) carries its loads all solid and, where cached, shaped."""
     _check_rooms(report, "the knee's stator clamp's room",
-                 {'stator clamp': ('leg_shaped', 'leg_shaped.cases(p)["stator clamp"]')})
+                 {'stator clamp': ('leg_shaped', 'leg_shaped.one("stator clamp", p)')})
 
 
 ROSTER = (test_a_print_shaped_by_its_loads_stands_on_its_bed,

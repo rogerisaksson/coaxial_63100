@@ -10,32 +10,13 @@ is one that prints. A print that bears less than `aim` whole is not let bear les
 """
 from typing import Any
 
-from tools.render import knee_topo as kt, topo, topo_solve
+from tools.render import knee_topo as kt, topo
 
 #: How much of what is free goes in a round, a share; the most rounds; the least share of its own margin a print is worn to that never bore what is
 #: asked; how far round a spot that bore too much nothing more goes, and how far round it what went last comes back, mm.
 WORN, ROUNDS, WEAKER, HELD_MM, ROUND_MM = 0.05, 60, 0.96, 6.0, 16.0
 #: How far a column's stress is spread over those beside it, mm; how near each load is solved, a share of it: the reading is made on the solid.
 SPREAD_MM, NEAR = 3.0, 1e-3
-
-
-def pulled(basis, mesh, moved, h, e0):
-    """(voxels,): the worst each voxel meets of the loads that `moved` it, either way, as a share of what the print bears: along its layers or
-    across them, a void's as if it were full."""
-    import numpy as np
-    from machine.body import structural
-    nu, allow = kt.NU, structural.PAHT_CF[2]
-    lam, mu = e0 * nu / ((1 + nu) * (1 - 2 * nu)), e0 / (2 * (1 + nu))               # known(Lame's two)
-    at = basis.nodal_dofs[:, mesh.t]                     # (3, corners, voxels)
-    way = np.sign(mesh.p[:, mesh.t] - mesh.p[:, mesh.t].mean(axis=1, keepdims=True))
-    worst = np.zeros(mesh.t.shape[1])
-    for u in moved:
-        grad = np.einsum('ian,jan->nij', u[at], way) / (4.0 * h)
-        strain = 0.5 * (grad + np.swapaxes(grad, 1, 2))
-        s = 2.0 * mu * strain + (lam * np.trace(strain, axis1=1, axis2=2))[:, None, None] * np.eye(3)
-        along = np.linalg.eigvalsh(s)
-        worst = np.maximum.reduce([worst, along[:, -1] / allow, -along[:, 0] / allow, np.abs(s[:, 1, 1]) / (kt.ACROSS_SHARE * allow)])
-    return worst
 
 
 def _spread(score, room, h):
@@ -60,22 +41,22 @@ def _left(score, mine, volume, most):
 def reader(c):
     """What reads the case `c` with some of its columns gone (across, deep): (its margin, the column where it is least, each column's worst)."""
     import numpy as np
-    from machine.body import structural
-    mesh, basis, cells, fixed, loads = topo.meshed(c)
-    own, stiff = topo.own_voxels(c, cells)
-    plane, h = (cells[:, 0], cells[:, 2]), c['h']
-    free, k0, e0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h), 1e3 * structural.PAHT_CF[0]
-    seen = own & topo.read_in(c, cells, c['kept'][tuple(cells.T)])
-    room, starts = c['room'].any(axis=1), [None] * len(loads)
+    from tools.render import case_read
+    got, h = case_read.opened(c), c['h']
+    plane, room = (got.cells[:, 0], got.cells[:, 2]), c['room'].any(axis=1)
 
     def read(gone):
-        solid = own & ~gone[plane]
-        young = np.where(own, np.where(solid, e0, topo.VOID * e0), stiff)
-        ratio = np.where(solid, pulled(basis, mesh, topo_solve.moved(basis, k0, young, loads, free, starts, goal=NEAR), h, e0), 0.0)
-        worst, column = int(np.argmax(np.where(seen, ratio, 0.0))), np.zeros(room.shape)
-        np.maximum.at(column, plane, ratio)
-        return 1.0 / float(ratio[worst]), (int(plane[0][worst]), int(plane[1][worst])), _spread(column, room & ~gone, h)
+        stands = got.part & ~gone[plane][:, None]
+        share = case_read.borne(got, case_read.kept(got, stands, topo.VOID), stands, NEAR)
+        worst, column = int(np.argmax(np.where(got.seen, share, 0.0))), np.zeros(room.shape)
+        np.maximum.at(column, plane, share)
+        return 1.0 / float(share[worst]), (int(plane[0][worst]), int(plane[1][worst])), _spread(column, room & ~gone, h)
     return read
+
+
+def volumes(c):
+    """(across, deep): how much of each column of the case `c` is print, voxels."""
+    return (c['part'].mean(axis=3) if 'part' in c else c['room'].astype(float)).sum(axis=1)
 
 
 def near(spot, reach, shape, h):
@@ -97,7 +78,7 @@ def down(c, aim, log=None) -> dict[str, Any]:
     """The case `c` worn down to `aim` times its loads."""
     import numpy as np
     from tools.render import windows_found
-    read, h, room, volume = reader(c), c['h'], c['room'].any(axis=1), c['room'].sum(axis=1).astype(float)
+    read, h, room, volume = reader(c), c['h'], c['room'].any(axis=1), volumes(c)
     firm, gram = c['kept'].any(axis=1), h ** 3 * 1e-9 * kt.DENSITY * 1e3
     ours = float(volume[room & ~firm].sum())
     gone, share = np.zeros(room.shape, bool), 1.0

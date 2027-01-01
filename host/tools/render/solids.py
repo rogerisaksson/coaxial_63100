@@ -12,6 +12,7 @@ stand on their beds with nothing hung over them: the hip's own (STANDING), the t
 """
 import argparse
 import functools
+import math
 import os
 import sys
 from typing import Any
@@ -21,7 +22,7 @@ if __package__ in (None, ''):
 
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import knee_topo  # noqa: E402
-from tools.render import prints, upper_printed  # noqa: E402
+from tools.render import overhung, prints, upper_printed  # noqa: E402
 
 #: A cell's side, m, and how many points a cell's face is marked with along it.
 VOXEL_M, MARKS = 0.0006, 3.0
@@ -57,9 +58,46 @@ def filled(name):
     return cells(prints.laid(name)[0])[:2]
 
 
+#: The ways a line of plastic is tried over what hangs, cells (across, deep): no bridge lies further than 13 degrees off one, 3 % longer along it than it is.
+WAYS = ((1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1))
+#: How many cells of a free edge hold by the line laid beside them: two of a nozzle's, as the steps near a round hole's top are.
+FREE = 2
+
+
+def unbridged(hung, borne):
+    """Which of the cells that hang, bool [across, up, deep], a printer does not bridge: those on no line of their layer, across it, along it or aslant, that goes over what hangs from one place that is `borne` to another
+    `overhung.BRIDGED` from it at the most. A bore's round roof over a line's breadth is laid across it; a shelf that ends in the air is not, past the FREE cells of it that hold by what is beside them: 5 mm of one under a rod's
+    head's cheeks went by where it was asked how far it was to what bears it."""
+    import numpy as np
+    spans = np.zeros_like(hung)
+    for across, deep in WAYS:
+        most, off = math.ceil(overhung.BRIDGED / (1e3 * VOXEL_M * math.hypot(across, deep))) + 1, []        # a cell's own side to spare
+        for way in (1, -1):
+            far, still = np.full(hung.shape, 2 * most, np.int16), hung.copy()
+            for k in range(1, most + 1):
+                one, other = (_beside(what, k * way * across, k * way * deep) for what in (borne, hung))
+                far[still & one] = k
+                still &= other & ~one
+            off.append(far)
+        spans |= hung & (off[0] + off[1] <= most)
+    held = borne
+    for _step in range(FREE):
+        held = held | np.logical_or.reduce([_beside(held, across, deep) for across in (-1, 0, 1) for deep in (-1, 0, 1)])
+    return hung & ~spans & ~held
+
+
+def _beside(cells_, across, deep):
+    """`cells_` [across, up, deep] as each of them finds the one so many on, `across` and `deep`; none past the grid's edge."""
+    import numpy as np
+    out, (many, _tall, long_) = np.zeros_like(cells_), cells_.shape
+    own = lambda off, size: slice(min(max(-off, 0), size), max(size - max(off, 0), 0))
+    out[own(across, many), :, own(deep, long_)] = cells_[own(-across, many), :, own(-deep, long_)]
+    return out
+
+
 def told(name):
     """{'cm3', 'g': the piece's volume and mass, 'shell': the share of its cells that are faces alone, 'over': cm2 of
-    its faces with nothing under them within 45 degrees, off the bed}."""
+    its faces with nothing under them within 45 degrees, off the bed, that no printer bridges (`unbridged`)}."""
     import numpy as np
     from scipy import ndimage
     solid, faces = filled(name)
@@ -68,6 +106,7 @@ def told(name):
     under: Any = ndimage.binary_dilation(solid, np.ones((3, 1, 3), bool))[:, :-1, :]    # a cell below, or one aside
     hung = solid[:, 1:, :] & ~under
     hung[:, :2, :] = False                                 # the bed's own layers
+    hung = unbridged(hung, solid[:, 1:, :] & under)
     return {'cm3': round(1e6 * float(volume), 1), 'g': round(1e3 * float(volume) * knee_topo.DENSITY, 1),
             'shell': round(float(faces.sum()) / max(int(solid.sum()), 1), 2),
             'over': round(1e4 * float(hung.sum()) * VOXEL_M ** 2, 1)}

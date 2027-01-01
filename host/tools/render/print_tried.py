@@ -35,24 +35,19 @@ def set_(tried):
 def tried(name, lines):
     """[(which case, lines, [(a load's margin, [the places it tells most at, mm])])] of the print `name` with each of `lines` round its faces."""
     import numpy as np
-    from machine.body import structural
-    from tools.render import filled, knee_topo as kt, topo, topo_solve
-    out, allow, e0 = [], structural.PAHT_CF[2], 1e3 * structural.PAHT_CF[0]
+    from tools.render import case_read, filled
+    out = []
     for case_, c in enumerate(filled.cases(name)[1]):
-        mesh, basis, cells, fixed, loads = topo.meshed(c)
-        own, stiff = topo.own_voxels(c, cells)
-        free, k0, at = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(c['h']), tuple(cells.T)
-        seen, starts, (turn, corner) = own & topo.read_in(c, cells, c['kept'][at]), [None] * len(loads), c['stands']
+        got, (turn, corner) = case_read.opened(c), c['stands']
+        deep = case_read.depths(got)
         for n in lines:
-            share = filled.lined(c['room'], c['h'], n)[at]
-            young = np.where(own, e0 * (share + (1.0 - share) * filled.NOTHING), stiff)
-            walls, told = np.flatnonzero(seen & (share > filled.TRACE)), []
-            for load, moved in zip(loads, topo_solve.moved(basis, k0, young, loads, free, starts)):
-                s = kt.stresses(basis, mesh, k0, young, [load], fixed, c['h'], e0=e0, moved=[moved, -moved])[walls]
-                worst = np.maximum(s[:, 0], s[:, 3] / kt.ACROSS_SHARE)
-                order = walls[np.argsort(worst)[::-1]]
-                spots = [((corner + (cells[order[k]] + 0.5) * c['h']) @ turn).round().astype(int).tolist() for k in TOLD if k < len(order)]
-                told.append((round(float(allow / worst.max()), 2), spots))
+            walls, told = deep < (n * filled.LINE_MM if n else np.inf), []
+            moves = case_read.moved(got, case_read.kept(got, walls, filled.NOTHING))
+            for row in np.eye(len(got.loads)) if got.rows is None else got.rows:
+                share = np.where(got.seen, case_read.shared(got, moves, got.part & walls, row[None]), 0.0)
+                order = np.argsort(share)[::-1]
+                told.append((round(float(1.0 / share[order[0]]), 2),
+                             [((corner + (got.cells[order[at]] + 0.5) * c['h']) @ turn).round().astype(int).tolist() for at in TOLD if at < len(order)]))
             out.append((case_, n, told))
     return out
 

@@ -23,6 +23,8 @@ STRAIGHT_M = 2e-6
 CRUMB = 0.02
 #: The prints drawn whole all the same: their windows are being looked for.
 SHUT: set[str] = set()
+#: A print's row with nothing told of it yet.
+BARE = {'axis': 0, 'grams': [0.0, 0.0], 'margin': [0.0, 0.0], 'rim': [], 'rings': [], 'roots': []}
 
 primitives.remember()                                    # before a part is drawn: its solids are found again by its triangles
 
@@ -49,12 +51,12 @@ def keep(name, row, robot, told):
 
 def stated(name):
     """(the rim the print `name` of the build laid is kept within, (k, 2) m, None where it keeps its own outline; [(k, 2) m] its windows, each a
-    closed curve told by points; the axis they go along); None where the build tells of none."""
+    closed curve told by points; the axis they go along; [[x, y, z, r]] mm its hollow corners' rounds, `rooted`); None where the build tells of none."""
     from machine.body import mechatronics
-    row = None if name in SHUT else build(mechatronics.ROBOT).get(name)
-    if row is None:
+    row = build(mechatronics.ROBOT).get(name)
+    if row is None or (name in SHUT and not row.get('roots')):
         return None
-    return laid(row)
+    return (*laid(dict(row, rim=[], rings=[]) if name in SHUT else row), row.get('roots', []))
 
 
 def laid(row):
@@ -131,20 +133,20 @@ def _whole(tris, name):
 
 
 def opened(name, part):
-    """The drawn `part` [(tri, colour)] of the print `name` with what is printed of it (`prints.PRINTED`) kept within its rim, its windows cut from it,
-    one solid, in its first colour, and what is not - its steel - as it came; all as it came where the build tells of none."""
+    """The drawn `part` [(tri, colour)] of the print `name` with what is printed of it (`prints.PRINTED`) rounded in its hollow corners, kept within its rim,
+    its windows cut from it, one solid, in its first colour, and what is not - its steel - as it came; all as it came where the build tells of none."""
     import numpy as np
-    from tools.render import prints
+    from tools.render import prints, rooted
     row = stated(name)
     if row is None or not part:
         return part
-    (rim, rings, axis), inks = row, prints.INKS.get(name, prints.PRINTED)
+    (rim, rings, axis, roots), inks = row, prints.INKS.get(name, prints.PRINTED)
     ours, others = ([(tri, c) for tri, c in part if (tuple(c) in inks) is printed] for printed in (True, False))
     tris = np.array([tri for tri, _c in ours], float)
 
     def make():
-        return through(_whole(tris, name), rim, rings, axis, name)
-    key = (axis, b'' if rim is None else rim.tobytes(), *(ring.tobytes() for ring in rings))
+        return through(rooted.rounded(_whole(tris, name), roots, name), rim, rings, axis, name)
+    key = (axis, repr(roots), b'' if rim is None else rim.tobytes(), *(ring.tobytes() for ring in rings))
     return [(tri, ours[0][1]) for tri in primitives.kept('window', make, tris.tobytes(), *key)] + others
 
 

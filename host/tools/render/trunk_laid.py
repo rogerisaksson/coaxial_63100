@@ -6,7 +6,7 @@ The trunk as the leg's calf is built: the calf's two drives back to back on one 
 (`knee_clamped.laid`), their inverters between them, on the chest; under them one classic cardan joint, low by the
 hips - its cross's pitch pin in the pelvis's yoke, its roll journals in the chest's, each yoke holding its pins
 either side -; on each drive's output ring a lever clamped, as the calf's, its pin out past the gable
-(`trunk_rods.lever`); from each lever's pin a rod - a cartridge of leaves, as the calf's - down the back past the
+(`trunk_levered.lever`); from each lever's pin a rod - a cartridge of leaves, as the calf's - down the back past the
 joint to a pin on the pelvis's cross. Both drives one way bow the
 chest, one against the other lean it; nothing turns the chest about its own length - no waist's drive in this
 draft. The cross is turned a quarter from the build's order, the pitch before the roll: the drives ride the chest
@@ -59,6 +59,8 @@ OVER_M = float(_OWN.get('over_m', 0.09154))
 #: them -, the hubs 87 mm over the joint - the cage then keeps off the pelvis's eyes leant -, 0.625, four seeds
 #: alike, on the edge of the least lever. A pair
 #: whose rods' far end rides the body the roll's axis does not stand with reaches no such travel: the bow takes
+#: How far apart the poses stand the linkage is worked out at for what the trunk was measured to bear, deg (`carried`).
+STEP_DEG = 2.0
 #: the roll's lever. A build with other drives on its chest, or other things beside them, states its own.
 HUB, CRANK, BALL = (tuple(float(v) for v in _OWN.get(k, own)) for k, own in (
     ('hub', (0.093, 0.087, 0.003)), ('crank', (0.080, 37.5)), ('ball', (0.095, -0.015, -0.085))))
@@ -187,6 +189,37 @@ def pulled(roll, pitch, moment):
     most = structural.MARGIN * drive()
     pulls = pulls * min(1.0, min(most / abs(a) / max(abs(f), 1e-9) for f, a in zip(pulls, arms)))
     return [f * w for f, w in zip(pulls, ways)]
+
+
+def _linked(cell):
+    """(each rod's way, each's (pitch, roll) a newton, the axis the pitch is turned about and rolled about, the cross's own y) at a `cell` (roll, pitch)
+    of STEP_DEG, the nearest pose of the travel to it; None where a rod does not reach."""
+    import numpy as np
+    pose = tuple(float(np.clip(STEP_DEG * v, *span)) for v, span in zip(cell, travel()))
+    got, cross = _statics(*pose), turn(*pose)[0]
+    return None if got is None else (np.array(got[1]), np.array(got[3]), np.array([(1.0, 0.0, 0.0), cross @ np.array((0.0, 0.0, 1.0))]),
+                                     cross @ np.array((0.0, 1.0, 0.0)))
+
+
+def carried(posed, loads):
+    """(n, 12) N and N m, the joint's frame: what the chest's `loads` (n, 6) on the pelvis - force and moment about the joint's middle - at the trunk's
+    `posed` (n, 2) roll and pitch, deg, lay on the pelvis's yoke: the left rod's pull on its pin, the right's, the cross's push on the two eyes and the
+    twist it passes about its own third axis; nought where a rod does not reach."""
+    import numpy as np
+    loads = np.asarray(loads, float)
+    cells, which = np.unique(np.round(np.asarray(posed, float) / STEP_DEG).astype(int), axis=0, return_inverse=True)
+    out, ball = np.zeros((len(loads), 12)), np.array(BALL)
+    for k, cell in enumerate(cells):
+        linked, mine = _linked(cell), np.flatnonzero(which.ravel() == k)
+        if linked is None:
+            continue
+        ways, turns, axes, own = linked
+        force, moment = loads[mine, :3], loads[mine, 3:]
+        pulls = np.linalg.solve(turns.T, axes @ moment.T).T                                      # each rod's, N
+        rods = [pulls[:, side, None] * ways[side] for side in range(2)]
+        met = sum(np.cross(ball * (side, 1.0, 1.0), rod) for side, rod in zip((1.0, -1.0), rods))
+        out[mine] = np.concatenate([*rods, force - rods[0] - rods[1], ((moment - met) @ own)[:, None] * own], axis=1)
+    return out
 
 
 def cases():

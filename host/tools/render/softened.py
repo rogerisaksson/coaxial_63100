@@ -167,7 +167,7 @@ def _holds(shape, parts):
             return False
     except MachineError:                                 # a face the kernel tells no triangles of
         return False
-    within = _asker(shape)
+    within = asker(shape)
     for part in parts:
         tris = 1e3 * cad.told(part)
         ways = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
@@ -328,7 +328,7 @@ def _tool(edge, faces, frame, *, r, way, past):
     return made if made.isValid() else None
 
 
-def _asker(shape):
+def asker(shape):
     """Whether a point (3,) mm is inside `shape`: the kernel's classifier, laid once for all that is asked - `Shape.isInside` lays it anew for
     each, eight times as slow."""
     from tools.render import cad
@@ -341,8 +341,8 @@ def _asker(shape):
     return within
 
 
-def _way(within, edge, faces):
-    """-1 where `edge` stands out of the solid `within` tells of (`_asker`), +1 where it lies in it: whether a step from it along the difference of its
+def way_in(within, edge, faces):
+    """-1 where `edge` stands out of the solid `within` tells of (`asker`), +1 where it lies in it: whether a step from it along the difference of its
     faces' normals is in the piece."""
     import numpy as np
     at = edge.positionAt(0.5)
@@ -392,11 +392,11 @@ def soft(name) -> Any:
     up = frame[2]
     shape = whole(name)
     hard = {e.hashCode() for e in corners(shape, up)}
-    cut, laid, left, within = [], [], 0, _asker(shape)
+    cut, laid, left, within = [], [], 0, asker(shape)
     for edge, faces in faces_at(shape):
         if edge.hashCode() not in hard:
             continue
-        way = _way(within, edge, faces)
+        way = way_in(within, edge, faces)
         ways = [(r, past) for r in ROUNDS if _fits(within, edge, faces, frame, r=r, way=way) for past in PASTS_MM]
         tools = [functools.partial(_tool, edge, faces, frame, r=r, way=way, past=past) for r, past in ways]
         (cut if way < 0.0 else laid).append(tools)

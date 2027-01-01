@@ -12,7 +12,7 @@ behind a straight hip meets the hip's back before that (`heel`).
 Down the shank: its tube to a printed fork on the ankle's cross, bonded in a socket of it (`socketed`), the foot printed in profile, its plate and
 soles (`foot`); each ankle drive's tight clamp on its output ring, its lug out to its rod's pin, the rod - a
 printed cartridge of leaves between a head and an eye (`leaves`) - down to the heel's shaft on its steel horn, as
-`skeleton.rod` lays its ends, a printed cover on each drive's gable (`covers`); all of it turned with the ankle
+`skeleton.rod` lays its ends, a printed cover on each drive's gable (`ankle_covered`); all of it turned with the ankle
 by `linked` (`foot_swung` holds its air through the ankle's travel). The cables (`knee_hose`): the knee's into its
 board's cover, the foot's to the soles' box. Drawn from ahead, from the side, from behind and with the knee bent.
 """
@@ -21,11 +21,13 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import clamped as cl  # noqa: E402
+from tools.render import ankle_forked  # noqa: E402
+from tools.render import bored, clamped as cl  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import foot  # noqa: E402
 from tools.render import hip_clamped as hc  # noqa: E402
@@ -35,139 +37,28 @@ from tools.render import knee_mount as km  # noqa: E402
 from tools.render import knee_stop  # noqa: E402
 from tools.render import leaves  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
-from tools.render import mounting as m  # noqa: E402
+from tools.render import mounting as m, primitives, tees  # noqa: E402
 from tools.render import socketed as so  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render.knee_loads import stated  # noqa: E402
 
-#: The fork on the ankle's cross: its arms' inner face off the leg's middle and their thickness, the bosses round
-#: the cross's pins, the air its yoke keeps over the rods' eyes, and the least half depth of that yoke, m: as wide at an arm's root as its bending
+#: The fork on the ankle's cross: its arms' inner face off the leg's middle, the bosses round the cross's pins, the air its yoke keeps over the rods' eyes, and the least half depth of that yoke, m: as wide at an arm's root as its bending
 #: across the print's layers asks - with a yoke no deeper than the socket the arms bore x0.86.
-ARM_X, ARM_M, BOSS_M, AIR, YOKE_M = 0.022, 0.010, 0.012, 0.002, 0.030
+ARM_X, BOSS_M, AIR, YOKE_M = 0.022, 0.012, 0.002, 0.030
+#: What this leg's links turn in, off the shelf (`materials.toml`); how long the bushing is each arm of the fork turns on the cross's pin in, and the arm there with it, and that one's wall, m.
+ARM_M = 1e-3 * kl.PLAIN['cross'][3]
+BUSH_M = 0.5e-3 * (kl.PLAIN['cross'][2] - kl.PLAIN['cross'][1])
 #: The heel's horn, a steel plate between the foot's two halves: its half thickness and its radius round the shaft,
 #: m - 8 mm of steel twists 80 MPa under the roll's two rods (23 N m about its length), a printed lug 61 and across
 #: its layers.
 HORN_X, HORN_M = 0.004, 0.009
-#: How far round its band a lever's lug's root spreads from under its pin, deg; what folds up toward the hip; a
-#: gable cover's thickness and its air over what turns under it, m.
-SPREAD, HEEL, COVER_M = 50.0, ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll'), 0.002
+#: What folds up toward the hip.
+HEEL = ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll')
 STEEL = leaves.STEEL
-#: The lever: its band clear of the drive's still housing, its lug's root in the band, its boss past the ball's, m.
-SPLIT_M, INTO_M, BOSS_PAST_M = em.SPLIT_M, 0.0005, 0.003
-#: A cover: past what its lever sweeps, rad, over its pin's head, m; its three arms' bearings under the drive, ahead of
-#: its lever and its rod, deg, their roots in the clamp, m, and their radius for the cover's thickness.
-SWEEP_PAST, PIN_PAST_M, ARM_ROOT_M, ARM_SHARE = 0.2, 0.0015, 0.008, 1.75
-ARM_FORE, ARM_LOW, ARM_AFT = 135.0, 165.0, 195.0
-#: A seat's root in the yoke, m; a cone's radius at the horn and at the shaft's ends, a share of the shaft's.
-CONE_SHARE = 1.4
+#: The heel's shaft's radius beside the balls it carries and where it leaves the horn, and how far past a ball it goes for its clip, m.
+SHOULDER_R, CLIP_M = (0.005, 0.0085), 0.003
 #: How many corners a tube is drawn with; how densely a surface is sampled, m.
 TUBE_N, STEP_M = em.TUBE_N, 0.002
-
-
-@functools.lru_cache(maxsize=8)
-def _lever_cached(robot, kind):
-    """Cached `(tuple(band), tuple(lug), faces)` for `robot` and `kind`."""
-    from machine.body import skeleton
-    _ = robot
-    drive = kc.laid()['pitch' if kind == 'ankle' else 'roll'][0]
-    _seg, hub, pin, _bend, _ball = skeleton.rod('left_', kind)
-    (gx0, gx1, ring), (mx0, _mx1, _mr) = drive['gear'], drive['motor']
-    face, way = (gx1, 1.0) if gx0 >= mx0 else (gx0, -1.0)
-    x0, x1 = sorted((face, face - way * ((1.0 - em.OUTPUT_SHARE) * (gx1 - gx0) - SPLIT_M)))
-    wall = 1e-3 * ks.band(ks.torque(kind), 1e3 * ring, 1e3 * (x1 - x0))
-    band = [(t + (0.0, hub[1], hub[2]), c) for t, c in cl.turned([(x0, ring, ring + wall), (x1, ring, ring + wall)],
-                                                              em.SLIT)]
-    faces, rim = ((x0, x1)[way < 0.0], pin[0] + way * (leaves.GAP_X - leaves.PLAY_M)), ring + wall - INTO_M
-    at = math.atan2(pin[2] - hub[2], pin[1] - hub[1])      # the pin's bearing about the hub, +y toward +z
-    root = [(hub[1] + rim * math.cos(at + a), hub[2] + rim * math.sin(at + a))
-            for a in [math.radians(SPREAD) * i / 8.0 for i in range(9)]]
-    lug = em.rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + BOSS_PAST_M))),
-                      min(faces), max(faces), em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    return tuple(band), tuple(lug), faces
-
-
-def lever(kind):
-    """(band, lug, the lug's faces): the tight clamp on an ankle drive's output ring - a slit band, its screws hid
-    (`sized.band`) - and its lug out to its rod's pin (`skeleton.rod`'s), the knee's frame: a plate between the
-    rod's fork's cheeks (`leaves`), from the band's inner face - the bed the two are printed on, as one - to GAP_X
-    past the pin (the faces, x), as wide round the pin as the ball's boss, its root spread SPREAD round the band,
-    up the side its rod never hangs."""
-    from machine.body import mechatronics
-    band, lug, faces = _lever_cached(mechatronics.ROBOT, kind)
-    return list(band), list(lug), faces
-
-
-def linked(pitch=0.0, roll=0.0, bow=None):
-    """{'bands', 'lugs', 'leaf KIND': tris}: each ankle drive's clamp and its lug, turned to where its rod then holds
-    it, and the rod - its cartridge of leaves bowed `bow` (else as printed), its stem and eye, its head
-    (`leaves.laid`) - the ankle at `pitch` and `roll`, deg."""
-    from machine.body import skeleton
-    out = {'bands': [], 'lugs': []}
-    for kind in leaves.KINDS:
-        turn, hub = leaves.ends(kind, pitch, roll)[3], skeleton.rod('left_', kind)[1]
-        band, lug, faces = lever(kind)
-        out['bands'] += cl.tilted(band, -turn, (hub[1], hub[2]))
-        out['lugs'] += cl.tilted(lug, -turn, (hub[1], hub[2]))
-        out['leaf ' + kind] = [t for part in leaves.laid(kind, pitch, roll, faces, bow) for t in part]
-    return out
-
-
-@functools.lru_cache(maxsize=8)
-def _swept_cached(robot, turns):
-    """Cached tuple of `(tri, colour)` swept through the ankle's travel."""
-    import numpy as np
-    from machine.body import drives
-    _ = robot
-    out, (r0, r1), bow = [], drives.TRAVEL['ankle_roll'], leaves.stops()['push'][0]
-    for pitch in np.linspace(*drives.TRAVEL['ankle'], turns):
-        for roll in (r0, 0.5 * (r0 + r1), r1):
-            out += [t for name, part in linked(pitch, roll, bow).items() if name != 'bands' for t in part]
-    return tuple(out)
-
-
-def swept(turns=7):
-    """[(tri, colour)]: each ankle drive's lug and its whole rod, its leaves bowed as far as their stop lets them
-    (`leaves.stops`), at `turns` pitches through the ankle's travel, each at its roll's ends and middle: what a
-    guard by them clears."""
-    from machine.body import mechatronics
-    return list(_swept_cached(mechatronics.ROBOT, int(turns)))
-
-
-@functools.lru_cache(maxsize=8)
-def _covers_cached(robot):
-    """Cached tuple of `(tri, colour)` for the printed ankle gable covers."""
-    import numpy as np
-    from machine.body import drives, linkage, skeleton
-    _ = robot
-    out = []
-    for kind in leaves.KINDS:
-        _seg, hub, pin, _bend, _ball = skeleton.rod('left_', kind)
-        band, _lug, faces = lever(kind)
-        way, rim = math.copysign(1.0, pin[0]), max(float(np.hypot(*(tri[:, 1:] - hub[1:]).T).max()) for tri, _c in band)
-        spring = max(v[1] for v in leaves.stops().values()) / linkage.RODS[kind][0][2]
-        turns = [leaves.ends(kind, p, r)[3] + s * spring for p in drives.TRAVEL['ankle']
-                 for r in drives.TRAVEL['ankle_roll'] for s in (1.0, -1.0)]
-        at, reach = math.atan2(pin[2] - hub[2], pin[1] - hub[1]), math.dist(pin[1:], hub[1:]) + leaves.FORK_R + COVER_M
-        sweep = [(hub[1] + reach * math.cos(at - t), hub[2] + reach * math.sin(at - t))
-                 for t in np.linspace(min(turns) - SWEEP_PAST, max(turns) + SWEEP_PAST, 17)]
-        face = abs(faces[1]) + leaves.PLAY_M + leaves.CHEEK_M + PIN_PAST_M + COVER_M      # over the pin's head
-        x0, x1 = sorted((way * face, way * (face + COVER_M)))
-        out += em.rounded(cl.filleted(leaves.hull(leaves.ring(hub[1:], rim + 2.0 * COVER_M) + sweep)), x0, x1,
-                           em.FRAME, axis=0, r=0.001, steps=1)
-        for bearing in (ARM_FORE, ARM_LOW, ARM_AFT):
-            y, z = (hub[1] + (rim + 2.5 * COVER_M) * math.cos(math.radians(bearing)),
-                    hub[2] + (rim + 2.5 * COVER_M) * math.sin(math.radians(bearing)))
-            out += km.rod((way * (abs(faces[0]) - ARM_ROOT_M), y, z), (x0, y, z), ARM_SHARE * COVER_M, em.FRAME)
-    return tuple(out)
-
-
-def covers():
-    """[(tri, colour)]: a printed cover on each ankle drive's gable, COVER_M thick and as far off what turns under
-    it: round the gearbox and out over all its lever's fork sweeps (`leaves.ends`, the travel's ends, the roll's and
-    the leaves' strokes with them), on three arms from the drive's own clamp, under the drive: ahead of its lever
-    and its rod, clear of the knee's pipes."""
-    from machine.body import mechatronics
-    return list(_covers_cached(mechatronics.ROBOT))
 
 
 def lifted(parts, word=''):
@@ -227,6 +118,11 @@ def foot_socket():
     return wall, max(so.bore_r(r_s) + wall, YOKE_M)
 
 
+def sized_yoke():
+    """The fork's yoke's least thickness under the tube's axial load, mm (`sized.yoke`)."""
+    return ks.yoke(2e3 * ARM_X, 2e3 * foot_socket()[1])      # known(both sides, m to mm)
+
+
 def _foot_loads(lever):
     """The shank's foot's mouth's loads at the margin (`knee_loads.loads`' keys, N mm and N): the leg's forces as the
     ankle's cross passes them - its row's, the knee's measured push where a build has none -, their moments about the
@@ -250,6 +146,7 @@ def under():
 @functools.lru_cache(maxsize=8)
 def _shank_cached(robot):
     """Cached `{name: tuple(tris)}` of the shank's side below the multi-clamp."""
+    from tools.render import ankle_covered, ankle_levered as al
     from machine.body import skeleton
     from machine.body.figure import SHANK
     _ = robot
@@ -257,41 +154,31 @@ def _shank_cached(robot):
     lay = kc.laid()
     bone = lay['bone']
     out = {}
-    wall, deep = foot_socket()
+    wall = foot_socket()[0]
     ahead = kc.shank_line()                  # the shank's own line, nearly through the drives' axis
-    z_s = (ahead - deep, ahead + deep)
-    yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)  # the tube's axial load's: known(both sides, m to mm)
-    y_b = under() + yoke
-    side = ARM_X + ARM_M + 1e-3 * kl.LINE                    # a line outside the arms: flush with them, its round left their faces along their own
-    xs = (min(bone - deep, -side), max(bone + deep, side))   # plane, by a face of no area
-    plate = cl.filleted(cl.box(xs, z_s), ARM_M)
-    fork = em.rounded(plate, y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
-    stands = so.standing(r_s, wall, so.deep(r_s), 1.0, base=[(x - bone, z - ahead) for x, z in plate])
-    fork += [(tri + (bone, y_b, ahead), c) for tri, c in stands]             # the shank's tube's socket, one with the fork
-    tops = (z_s[0] + ARM_M, z_s[1] - ARM_M)                    # inside the yoke's rounded corners
-    arm = cl.filleted(leaves.hull(leaves.ring((-SHANK, 0.0), BOSS_M) + [(y_b - yoke + 0.001, z) for z in tops]
-                                  + [(y_b, z) for z in tops]))
-    for s in (1.0, -1.0):
-        x0, x1 = sorted((s * ARM_X, s * (ARM_X + ARM_M)))
-        fork += em.rounded(arm, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    out['fork'] = fork
+    y_b, (_stage, pin_r, half) = under() + 1e-3 * sized_yoke(), skeleton.CROSS
+    mm: Any = lambda *row: tuple(1e3 * float(v) for v in row)
+    at = ankle_forked.Sizes(-1e3 * SHANK, 1e3 * (pin_r + BUSH_M) + kl.BOND, mm(ARM_X, ARM_X + ARM_M), 1e3 * under(), 1e3 * y_b, mm(bone, ahead), 1e3 * so.bore_r(r_s), 1e3 * wall, 1e3 * so.deep(r_s),
+                             mm(*knee_hose.out(under())[[0, 2]], tees.PIPE[1] + bored.PLAY_M, bored.ROOT_M, tees.PIPE[1] - bored.THROUGH_M))
+    out['fork'] = [(tri, em.FRAME) for tri in ankle_forked.drawn(at)]
     out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), y_b + so.coned(r_s), kc.seats(ahead)[1], em.CARBON)
-    _stage, pin_r, half = skeleton.CROSS
-    out['cross'] = (em.drum(pin_r, -half, half, STEEL, at=(-SHANK, 0.0))
+    out['cross'] = (em.drum(pin_r, -ARM_X - ARM_M, ARM_X + ARM_M, STEEL, at=(-SHANK, 0.0))
                     + km.rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))
     out.update(foot.parts())                             # the printed foot, its plate and soles
-    out.update(linked(), **{'crank covers': covers()})
+    out.update(al.linked(), **{'crank covers': ankle_covered.covers()})
     balls = [skeleton.rod('left_', k)[4] for k in leaves.KINDS]
-    (_x, y_h, z_h), far = balls[0], ARM_X - AIR             # the heel's shaft through both balls, between the arms
+    (x_h, y_h, z_h), clip = balls[0], leaves.EYE_X + CLIP_M           # the heel's shaft through both balls, a clip past either
+    far = abs(x_h) + clip
     horn = leaves.hull(leaves.ring((y_h, z_h), HORN_M) + [(-SHANK + s * BOSS_M, z) for s in (1.0, -1.0)
                                                          for z in (-half, foot.PILLAR_M - half)])
     heel = em.rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
     heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
-    for b in balls:                                         # a cone a side of each eye: the foot's roll its tilt
-        inner, outer = sorted((math.copysign(HORN_X, b[0]), b[0] - math.copysign(leaves.EYE_X, b[0])), key=abs)
-        heel += km.rod((inner, y_h, z_h), (outer, y_h, z_h), CONE_SHARE * leaves.SHAFT_M, STEEL)
-        heel += km.rod((b[0] + math.copysign(leaves.EYE_X, b[0]), y_h, z_h), (math.copysign(far, b[0]), y_h, z_h),
-                        CONE_SHARE * leaves.SHAFT_M, STEEL)
+    slim, root = SHOULDER_R                                 # a cone from the horn to each ball, and a clip past it: slim beside them, for the foot's roll is their tilt
+    for b in balls:
+        way, inner = math.copysign(1.0, b[0]), abs(b[0]) - leaves.EYE_X
+        cone = [(0.0, way * HORN_X), (root, way * HORN_X), (slim, way * inner), (0.0, way * inner)]
+        heel += [(tri, STEEL) for tri in primitives.revolved(cone, axis=0, at=(y_h, z_h))]
+        heel += km.rod((b[0] + way * leaves.EYE_X, y_h, z_h), (way * far, y_h, z_h), slim, STEEL)
     out['heel bar'] = heel
     return {k: tuple(v) for k, v in out.items()}
 

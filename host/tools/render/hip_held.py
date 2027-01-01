@@ -13,10 +13,9 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import hip_laid as hl  # noqa: E402
+from tools.render import hip_knuckled as hk, hip_laid as hl, hip_thigh as ht  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
-from tools.render import sockets  # noqa: E402
 
 #: How far past the hip's middle, the arm's other side of it, the thigh's tube's line is taken to run, mm.
 LINE_MM = 9.0
@@ -38,11 +37,9 @@ def checks():
     thick = 1e3 * hl.ARM_M
     out['arm'] = (hl.armed(hl.ARM_M), allow)
     reach = 1e3 * (pitch['gear'][1] + hl.arm_x() + 0.5 * hl.ARM_M) + LINE_MM        # the arm's middle to the tube's line
-    # The knuckle between the tube and the arm, its section whole - the jog, its chin, its swell -: bent about both,
-    # twisted by the swing and pulled at once. The arm's foot at the knuckle's upper screws, its pad on: one section.
-    collar = 1e-3 * kl.tube()[0] + sockets.knuckle_collar()
-    whole = [(1e3 * r, 1e3 * w) for r, w in hl.jog(collar + hl.NOSE_M, collar)]
-    out['knuckle'] = (ks.borne(whole, (mz + fy * reach, my), mx, fx), allow)
+    # The knuckle between the tube and the arm, its section whole: bent about both, twisted by the swing and pulled at
+    # once. The arm's foot at the knuckle's upper screws, its pad on: one section.
+    out['knuckle'] = (ks.borne(hk.section(ht.knuckled(0.0)), (mz + fy * reach, my), mx, fx), allow)
     row, face, pad = 1e3 * hl.KNUCKLE_AT[0][0], reach - 0.5 * thick - LINE_MM, 1e3 * hl.PAD_M
     back = 1e3 * (hl.JOG_Z[0] + hl.JOG_CUT) - (row - 1e3 * hl.JOG[0])           # the knuckle's cut corner there
     foot = [(face + thick, 1e3 * hl.ARM_Z[0]), (face + thick, 1e3 * hl.JOG_Z[1]), (face - pad, 1e3 * hl.JOG_Z[1]),

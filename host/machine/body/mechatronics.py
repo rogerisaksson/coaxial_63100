@@ -181,6 +181,13 @@ def load_table(name: str = ROBOT) -> dict[str, Any]:
     return _table(_laid_by(name, 'body', 'loads'))
 
 
+def met_table(name: str = ROBOT) -> dict[str, Any]:
+    """The whole loads the build's joints bore at once at the instants that reach the furthest (`machine/body/loads/met/<name>.toml`, written by
+    `tools/sim/legload_met.py --write`), its own alone, `{}` if they are not measured."""
+    path = os.path.join(HERE, 'body', 'loads', 'met', name + '.toml')
+    return _table(path) if os.path.exists(path) else {}
+
+
 def body_sources(name=ROBOT):
     """All `.toml` and Python solver files governing humanoid `name`'s static body compilation."""
     body_dir = os.path.join(HERE, 'body')
