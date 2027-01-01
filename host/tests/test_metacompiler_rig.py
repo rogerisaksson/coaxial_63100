@@ -275,11 +275,12 @@ def test_constants_and_external_toml_specs(r):
     with open(os.path.join(HOST, 'machine', 'library', 'motors.toml'), 'rb') as f:
         raw_mot = tomllib.load(f)['outrunner_63100_14p']
     lib_mot = mechatronics.library()['motors']['outrunner_63100_14p']
-    coax_rods = mechatronics.robot('gynoid_mesomorph_medium_coax')['linkage']['rods']
-    r.check('motor peak torque and paired straight-rod linkage defaults derive from elementary specs',
+    rods = {build: mechatronics.robot('gynoid_mesomorph_medium_' + build)['linkage']['rods'] for build in ('coax', 'hands', 'bought')}
+    off = {build: (two['ankle'], two['ankle_roll']) for build, two in rods.items()
+           if any(two['ankle_roll'][k] != way * two['ankle'][k] for k, way in (('crank_x', -1.0), ('ball_x', -1.0), ('crank_m', 1.0), ('ball_m', 1.0)))}
+    r.check('motor peak torque and paired straight-rod linkage defaults derive from elementary specs, and what moves one rod of a pair moves both',
             'peak_nm' not in raw_mot and lib_mot['peak_nm'] == 3.91
-            and coax_rods['ankle_roll']['crank_x'] == -coax_rods['ankle']['crank_x']
-            and 'bend' not in coax_rods['ankle'], (lib_mot['peak_nm'], coax_rods['ankle_roll']['crank_x']))
+            and not off and 'bend' not in rods['coax']['ankle'], (lib_mot['peak_nm'], off))
 
 
 def test_robot2_coax_sea_tracks_and_kernel_parameters(r):

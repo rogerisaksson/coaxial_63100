@@ -210,10 +210,7 @@ def test_a_makers_step_becomes_the_model_the_drawing_reads(report):
 
 
 def test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses(report):
-    """`tools.render.fe_sections` on voxel bars with the handbook's answers: a 30 x 10 bar laid along the grid reads
-    its bending either way and its twist within 2 %, turned 30 degrees in it within 10 % over; a round bar and a tube
-    24 voxels across read their twist within 20 % over and their pull within 2 % - never under. And `fe_net` passes
-    the thigh's arm's cuts what statics carries there, by its nodes: the same stresses within 1 %."""
+    """`tools.render.fe_sections` on voxel bars with the handbook's answers."""
     told: Any = _told(
         'import numpy as np; from tools.render import fe_net, fe_sections as fs, leg_shaped as ls\n'
         'def cut(section, force, moment):\n'

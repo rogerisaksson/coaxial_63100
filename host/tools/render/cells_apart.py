@@ -12,12 +12,12 @@ from typing import Any, NamedTuple
 from machine.errors import MachineError
 from tools.render import cut_cells
 
-#: What may be lost of a piece as corners cut off and as crumbs that nothing holds, a share of it: more, and a slit goes all the way through it.
+#: What a piece may lose as cut corners and loose crumbs, a share: more is a slit right through it.
 CRUMBS = 0.02
 
 
 class Apart(NamedTuple):
-    """A mesh parted so: the scikit-fem mesh and its basis, which voxel each element is, and the small cells it holds (elements, FINE ** 3)."""
+    """A mesh parted so: the scikit-fem mesh and its basis, which voxel each element is."""
     mesh: Any
     basis: Any
     which: Any
@@ -25,7 +25,7 @@ class Apart(NamedTuple):
 
 
 def _labelled(stands):
-    """(voxels, FINE ** 3) ints: a number for each part of each voxel's small cells that stand side by side, the greatest place in it and one; nought where none stands."""
+    """(voxels, FINE ** 3) ints: a number for each part of a voxel's small cells that stand side by side."""
     import numpy as np
     side = cut_cells.FINE
     got = np.where(stands, np.arange(1, side ** 3 + 1, dtype=np.int16), 0).reshape(-1, side, side, side)
@@ -56,7 +56,7 @@ def greatest(stands):
 
 
 def _met(cells, there, way):
-    """((pairs,), (pairs,)): the voxels whose small cells touch through the side between them, the one below along `way` first."""
+    """((pairs,), (pairs,)): the voxels whose small cells touch through the side between them."""
     import numpy as np
     index = -np.ones(cells.max(axis=0) + 2, int)
     index[tuple(cells.T)] = np.arange(len(cells))
@@ -68,8 +68,7 @@ def _met(cells, there, way):
 
 
 def joined(cells, there, sides):
-    """((8, voxels) which of all corners each one has, (corners, 3) where they are, voxels, (voxels,) which body each is of): `sides` (3, 8) is the side, -1 or +1, each of a
-    voxel's own corners lies on along each way."""
+    """((8, voxels) each one's corners, (corners, 3) their places, voxels, (voxels,) each one's body)."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -93,7 +92,7 @@ def joined(cells, there, sides):
 
 
 def meshed(cells, stands, held, sides, h) -> Apart:
-    """The `Apart` of the voxels `cells` (n, 3) of `h` mm in which the small cells `stands` (n, FINE ** 3) bool hold something: of it the body that has a voxel `held` (n,) bool."""
+    """The `Apart` of `cells` (n, 3) of `h` mm whose small cells `stands`, joined to a `held` one."""
     import numpy as np
     from skfem import Basis, ElementHex1, ElementVector, MeshHex
     there = greatest(stands)

@@ -42,21 +42,17 @@ from tools.render import pinched, tees, thigh_linked, windowed  # noqa: E402
 #: The air each clamp keeps off what it passes, how far a lip overlaps the face of the drive pushed against it and
 #: how thick the stator clamp's lip is along the axis, m.
 AIR_M, LIP_M, LIP_X = 0.002, 0.004, 0.007
-#: The depth of the foot the shank's socket stands on, m; how far past its socket a tube is drawn, m; how high up the thigh's socket its saddle's
-#: flanks leave it, m - the tube has handed on half its moment there, and no corner stands under it -; how far past the cover's face that socket's
-#: back stands, m: so far that as much print is left between the tube and the clamp's bed as the thinnest a print has - it was 0.9 mm.
-FOOT_M, STUB_M, FLARE_M, PROUD_M = 0.016, 0.060, 0.020, 0.0035
-#: The least wall of the stator clamp's band, m, fifteen lines: a line more and the board's cover round it pushes the calf's drives down the shank, off the hubs their levers and rods are laid on - with eighteen they
-#: stood 1.75 mm under them, and no lever went on its ring. The cover's wall ends off that band by the round the shell steps down behind it (`clamped.STEP_M`).
+#: The socket's foot, a tube past it, its flanks' start up the thigh's, its back past the cover, m.
+FOOT_M, STUB_M, FLARE_M, PROUD_M = 0.016, 0.060, 0.020, 0.5 * LIP_X
+#: The least wall of the stator clamp's band, m: fifteen lines; more moves the calf's drives.
 STATOR_M = 0.0090
-#: The least wall of the multi-clamp's band round the pitch drive, m: where the cage's cone runs out on it the shank's sideways load draws it oval,
-#: and there, 6.6 mm as its grip asks, it was the clamp's weakest place. Twenty-two lines.
+#: The least wall of the multi-clamp's band round the pitch drive, m.
 PITCH_M = 0.0132
-#: The least wall of the multi-clamp's ring round the knee's output ring, m: its two screws draw it together where half of it goes round no drive, and with 12.6 mm that bent it, x0.77. Twenty-six lines.
+#: The least wall of the multi-clamp's ring round the knee's output ring, m: twenty-six lines.
 OUTPUT_M = 0.0156
-#: The collar's band's wall, m, ten lines: with eleven the roll's rod came by it 0.8 mm off, the toes down.
+#: The collar's band's wall, m: ten lines, for the roll's rod comes by it.
 COLLAR_WALL_M = 0.0060
-#: The collar's flange's thickness, m, the screws holding it to the cage's top, and how far within the middle of that one's wall they stand, m: on it their holes' mouths ran out over the flange's rim.
+#: The collar's flange, m; its screws, and how far within its wall's middle they stand, m.
 COLLAR_M, SCREWS, BOLTS_IN_M = 0.006, 6, 0.0004
 #: An insert's radius as a share of its screw's head's height.
 INSERT = 0.8
@@ -107,15 +103,7 @@ def _need(a, b):
 
 
 def laid() -> dict[str, Any]:
-    """The trial's layout, m: {'bone': the tubes' line along x, 'bed': (stator clamp's, multi-clamp's, collar's) bed
-    faces along x, 'stator', 'output', 'pitch_band', 'collar': profiles [(x, bore, outside)], 'cage': (x0, x1, bore,
-    outside), 'pitch'/'roll': ({part: (x0, x1, r)}, (y, z)) the ankle's drives back to back on one axis, let down the
-    shank just so far that the cage and the collar keep AIR_M off the knee's stator, 'drop': that move, 'walls':
-    each band's wall, 'cover': the knee's
-    board's cover's (face, seat, board's radius, band's outside, how far on over that) or None, 'rim': the cage's rim's (wall, its
-    screws' thread mm), the collar screwed into it (`sized.rim`), 'saddle': the stator clamp's saddle's (from, to)
-    along x - from the clamp's back to AIR_M short of the multi-clamp, the stator's band on round the gearbox's
-    still housing to its front: the clamp grows off that face, nothing hung}."""
+    """The trial's layout, m, by name: bed faces, profiles [(x, bore, outside)], cage, drives, seats."""
     (m0, m1, can), (g0, g1, ring), ankles, thigh, _shank = stack()
     (pitch, (py, pz)), (roll, (ry, rz)) = ankles['pitch'], ankles['roll']
     assert abs(py - ry) < 1e-9 and abs(pz - rz) < 1e-9, "the ankle's drives on one axis"
@@ -179,8 +167,7 @@ def fittings():
 
 
 def seats(ahead=0.0):
-    """(top, low), m: the stator clamp's saddle's top on its band, the socket's width `ahead` of the axis, and the
-    multi-clamp's foot's bottom under the cage - where the two tubes end, each in its socket from there on."""
+    """(top, low), m: the stator clamp's saddle's top on its band, the socket's width `ahead` of the axis."""
     (_m0, _m1, can), _gear, _ankles, thigh, _shank = stack()
     lay = laid()
     over = can + lay['walls']['stator'] - 0.001
@@ -226,9 +213,7 @@ def _drums(stack, y, z, turn=0.0):
 
 @functools.lru_cache(maxsize=None)
 def socketed_in(limb):
-    """(its wall, how far under the tube's axis its flat on the bed is, how far over it its top is cut flat), m, of the socket the `limb`'s tube
-    ('thigh', 'shank') stands in at the knee (`socketed`): the least wall that bears the knee's loads and closes over its bore's roof -
-    the clamps' beds ahead of the tubes' line, their backs behind it."""
+    """(its wall, its flat's depth under the axis, its top's height), m, of the `limb`'s tube's socket."""
     lay, (thigh, shank) = laid(), stack()[3:]
     back, tube = lay['bone'] - lay['saddle'][0], thigh if limb == 'thigh' else shank
     bed = (lay['saddle'][1] if limb == 'thigh' else lay['bed'][1]) - lay['bone']
@@ -244,9 +229,7 @@ def collar():
 
 
 def _still(ahead):
-    """({name: tris} of the thigh's side, leant to the hip, its tube's face's height): the knee's drive, its inverter under
-    its guard - its bus's terminals beside the hose's holder, its lid off -, the stator clamp - its band, and its saddle one with
-    the socket of the thigh's tube -, and that tube."""
+    """({name: tris} of the thigh's side, leant to the hip, its tube's face's height): the knee's drive."""
     from tools.render import knee_eared as ke
     (m0, m1, can), (g0, g1, ring), _ankles, thigh, _shank = stack()
     lay, board = laid(), knee_board()
@@ -290,7 +273,7 @@ def _screwed(lay, socket):
 
 
 def way_in():
-    """(where, which way (3,)), m, the knee's frame: the trunk's hose's end on the shank's socket's foremost bevel behind the cage, from there straight to the well over the tube's end."""
+    """(where, which way (3,)), m, the knee's frame: the trunk's hose's end on the shank's socket."""
     import numpy as np
     from tools.render import bored
     (wall, _bed, roof), low = socketed_in('shank'), seats()[1]
@@ -301,15 +284,14 @@ def way_in():
 
 
 def _linked(lay, low):
-    """[(tri, colour)]: the multi-clamp with the shank's tube's socket, that one's end at `low` (y), one solid (`knee_linked`)."""
+    """[(tri, colour)]: the multi-clamp with the shank's tube's socket, that one's end at `low` (y)."""
     from tools.render import knee_eared as ke
     from tools.render import knee_linked
     return [(tri, em.FRAME) for tri in knee_linked.drawn(ke.link_sizes(lay, low))]
 
 
 def _turning(low, socket):
-    """{name: tris} of the shank's side, the leg straight: the knee's output ring, the multi-clamp round it (`knee_linked`), the calf's two
-    drives in the cage and the collar with their leads, the shank's tube's socket at `low` (y) and that tube."""
+    """{name: tris} of the shank's side, the leg straight: the knee's output ring."""
     from tools.render import knee_eared as ke
     _motor, (g0, g1, ring), _ankles, _thigh, shank = stack()
     lay, spot = laid(), fittings()

@@ -7,11 +7,20 @@ and its printed frame (`machine/body/prints/`); written by
 
 | count | part |
 | ---: | --- |
+| 4 | GAKSR 8-PS, a rod end M8, an ankle's rod's low end |
+| 8 | GFM-1012-06, a flanged bushing 10x12 mm, a trunk's rod's forks |
+| 2 | GFM-2023-21, a flanged bushing 20x23 mm, the chest's yokes |
+| 2 | GSM-0810-10, a bushing 8x10 mm, a trunk's rod's swivel |
+| 2 | GSM-1618-15, a bushing 16x18 mm, a trunk's rod's lower cross |
+| 2 | GSM-2225-15, a bushing 22x25 mm, a trunk's rod's upper cross |
+| 2 | GTM-0815-015, a thrust washer 8x15 mm, a trunk's rod's swivel |
+| 4 | PCM 141615 E, a bushing 14x16 mm, the ankles' forks |
+| 8 | PCMF 081005.5 E, a flanged bushing 8x10 mm, an ankle's lever's eye |
 | 4 | bearing 18x14 mm, the hips' roll |
 | 16 | bond, epoxy: a print on its bone |
 | 6 | crank and horn, printed plates |
 | 4 | crank, printed |
-| 5.08 | filament paht_cf, kg |
+| 5.59 | filament paht_cf, kg |
 | 19 | gearbox B, 1:30 |
 | 4 | gearbox B45, 1:45 |
 | 21 | inverter 100 mm |
@@ -21,10 +30,10 @@ and its printed frame (`machine/body/prints/`); written by
 | 4 | pin 14 mm, the ankles' crosses |
 | 4 | pin 14 mm, the hips' trunnions |
 | 2 | pin 14 mm, the trunk's roll |
-| 123 | print, paht_cf |
+| 119 | print, paht_cf |
 | 3 | rod 12 mm |
 | 4 | rod 12 mm, bent |
-| 14 | rod end |
+| 6 | rod end |
 | 2 | spur pair 1:1.67 |
 | 12 | tube 12x1 mm |
 | 0.61 | tube 12x1 mm, m |
@@ -46,7 +55,7 @@ and its printed frame (`machine/body/prints/`); written by
 ## The frame, as it is put together
 
 - The limbs' bones are carbon tubes cut from stock, never prints.
-- Every printed piece is of `paht_cf`: 123 pieces, each with walls 1.80 mm
+- Every printed piece is of `paht_cf`: 119 pieces, each with walls 1.80 mm
   deep round a gyroid core filled to 15 %; what a bearing piece needs past
   that is not yet in this count.
 - A print that sits on a bone or on the foot's carbon plate is bonded there

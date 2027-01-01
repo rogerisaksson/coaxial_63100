@@ -101,7 +101,7 @@ def still():
     start = sl.coil(0.0, 9)[0]
     round_, at = float(np.hypot(*start[1:])) + tees.FITTING[1] + PAST_M, math.atan2(start[2], start[1])
     hub = arbor + HUB_M
-    # The hub bored for the arbor that goes on through it, and its edges chamfered: rounded, its round left the flange's sides along their own plane.
+    # The hub bored for the arbor that goes on through it, and its edges chamfered.
     block = (cl.turned([(side, arbor + play, hub), (side + SIDE_M, arbor + play, hub)], None)
              + _arc(hub - INTO_M, round_, side, side + SIDE_M, at - ARM, at + ARM, em.FRAME))
     wide = min(sl.HORN_M / far, 0.5 * (high - low))

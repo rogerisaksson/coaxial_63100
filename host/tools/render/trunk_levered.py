@@ -12,24 +12,20 @@ from typing import Any
 
 from tools.render import elbow_mount as em, knee_loads as kl, mounting as m, trunk_laid as tl, trunk_rods as tr
 
-#: Where a lever's slit stands, rad from up toward ahead: as far round from its arm as it goes, 3.6 mm off the hips' hose with the trunk bowed and
-#: leant (1.7 at 90 deg) - at 50 one ear ran out where the arm rises over the ring, and what the screw bends met what the rod does.
+#: Where a lever's slit stands, rad from up toward ahead: clear of the hips' hose.
 LEVER_SLIT = math.radians(75.0)
-#: What a lever's ring keeps off its rod's leaves, m, where they come down over it, the trunk leant and bowed back as far as it goes: 0.3 mm off a round one.
+#: What a lever's ring keeps off its rod's leaves, m, the trunk leant and bowed back to its end.
 LEAF_AIR_M = 0.0012
-#: The truss a lever's arm is, m: what is left round the drive's bore and round its eye's, along its two sides and of the ribs that cross.
+#: A lever's arm's truss, m: round the drive's bore, round its eye's, along its sides, its ribs.
 TRUSS_M = (0.0096, 0.0066, 0.0072, 0.006)
-#: The carbon sheet bonded on a lever's outer face, m, and how far within the print's edges it ends: the rod pulls its pin 20 mm out past that face, and with whatever wall the print alone was prised open at its eye's mouth, x0.55. The
-#: sheet holds the pin in its own plane, and hands that on along the whole arm.
+#: The carbon sheet bonded on a lever's outer face, and how far within its edges it ends, m.
 SHEET_M, WITHIN_M = 0.003, 0.0015
-#: How far round its pin a lever's arm is as deep as its eye, m: in over the ring's bore, that goes on through it: where it ended on the ring's face there was a corner across all the arm, x0.50, and
-#: opened out by a cone the arm was thinnest where it bends most, x0.79.
+#: How far round its pin a lever's arm is as deep as its eye, m: in over the ring's bore.
 ARM_DEEP_M = 0.057
 
 
 def _swept():
-    """((3,) mm a place, (3,) the way out) of the plane the left rod's leaves come down to over their lever, the trunk leant and bowed back as far as it goes, LEAF_AIR_M off them: their near edges all lie in it. The lever's
-    own frame, as it stands at rest."""
+    """((3,) mm a place, (3,) the way out) of the plane the left rod's leaves come down to."""
     import numpy as np
     (lean, _r), (bow, _p) = tl.travel()
     got, crank = tr.ends(lean, bow), tl.cranked(lean, bow)
@@ -43,8 +39,7 @@ def _swept():
 
 
 def levered():
-    """The `levered.Lever` of the left drive's lever, the chest's frame, mm: a clamp on its output ring, its wall round it, one screw through its ears up ahead, and out to its eye, from `inside`, the
-    bed it is printed on, to EYE_X: as deep as the pin's lean asks its eye to be, on in over the gearbox's still housing, STILL_AIR off that."""
+    """The `levered.Lever` of the left drive's lever, the chest's frame, mm: a clamp on its output ring."""
     from tools.render import levered as lv, pinched, ringed, trussed
     lay = tr.laid()
     mm: Any = lambda *row: tuple(round(1e3 * float(v), 6) for v in row)
@@ -62,7 +57,7 @@ def levered():
 
 
 def _sheeted():
-    """((y, z) the hub, (y, z) the pin, and round the one and the other the sheet's outside; round the hub where it begins, round the pin where it ends; from and to along x), mm: the sheet on a lever's outer face."""
+    """((y, z) the hub, (y, z) the pin, radii about each, from and to along x), mm: a lever's sheet."""
     from tools.render import ringed
     at, within = levered(), 1e3 * WITHIN_M
     opens = at.ears.bore + 2.0 * (ringed.RIM_MM + ringed.PAST_MM)                                      # the bore where it comes out on that face, its edge off
@@ -70,7 +65,7 @@ def _sheeted():
 
 
 def on_sheet(x, y, z):
-    """Which of the places (x, y, z) mm, arrays of the chest's frame, lie in the sheet on the left lever's face."""
+    """Which of the places (x, y, z) mm lie in the sheet on the left lever's outer face."""
     import numpy as np
     hub, pin, (wide, narrow), inner, outer, (x0, x1) = _sheeted()
     far = math.dist(hub, pin)
@@ -95,8 +90,7 @@ def sheet():
 
 
 def lever():
-    """{part: tris} of the left drive's lever at rest, the chest's frame: the drive's output ring, the lever - its
-    slit ring round that and its arm out to the eye, one solid (`levered`) -, the carbon sheet bonded on its outer face (`sheet`) and the carbon pin bonded through both."""
+    """{part: tris} of the left drive's lever at rest, the chest's frame: the drive's output ring."""
     from tools.render import levered as lv, pinched
     lay, at = tr.laid(), levered()
     g0, gable = lay['g0'], lay['gable']

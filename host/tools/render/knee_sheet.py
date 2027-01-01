@@ -27,8 +27,7 @@ APART_M = 0.05
 
 
 def pulled(still, turning):
-    """[(tri, colour)] of both sides drawn apart, each part pulled the way it goes on: known(form: how far, shares of
-    APART_M)."""
+    """[(tri, colour)] of both sides drawn apart, each part its own way. known(form: shares of APART_M)"""
     parts = still['knee drive'] + turning['output ring']
     parts += [t for k in kc.PIECES[0] + ('thigh tube',) for t in kc.moved(still[k], x=-APART_M)]   # off the motor
     parts += kc.moved(still.get('board cover', []), x=-2.0 * APART_M)                  # off the board behind it

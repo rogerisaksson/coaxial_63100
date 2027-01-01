@@ -81,12 +81,14 @@ CEILING = {
     # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives; 96: the
     # study takes none of the stance of the build under it - a back's lean, a knee and the legs' lean as a straight
     # back's (`[figure.stand]`): the same posture kept, stated where the build under the study now states another
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 96,
+    # 99: an ankle's two cranks as long as its larger drive's ring asks, both rods of the study
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 99,
     # 226: what lies down the coaxial build's back - two runs of plates and a shoulder blade a side: how large, how round and how
     # thick, what holds them and where, and how far a blade follows its arm (`[guards.lapped]`): construction, none of it the solver's;
     # 231: its shoulders' lift turned back to front, a four-bar of its own behind the chest's drives, and the two flat plates over those a
     # domed cup a side (`[guards.cup]`): how a drive stands and what covers it are construction
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 231,
+    # 235: no limb comes off at a collar, what a printed guard weighs, how thick its skin is
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 235,
     # 14: the robot's own build with a hand on each arm: the torque it closes with, and what its parts weigh and where they sit, the
     # thumb's its own - construction, held to the hand's own numbers (test_hands)
     'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 14,
@@ -129,7 +131,8 @@ CEILING = {
     # 118: a guard's filament, a hard urethane's seven figures off its maker's sheet; 129: a canopy's panes', a
     # polyetherimide's five, its marks', a PETG's
     # seven, and its hull's, an ASA's six
-    'machine/library/materials.toml': 136,
+    # 229: as bought, each off its maker's sheet: dry bushings, rod ends, low and sunk heads, short inserts, glue, brass
+    'machine/library/materials.toml': 229,
     # 82: three bought units' motors (G8115, G8108, G4310); 106: the 700's; 114: the heliquad's
     'machine/library/motors.toml': 114,
     # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each; 26.

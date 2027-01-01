@@ -10,11 +10,9 @@ from typing import Any
 
 from tools.render import calf_wired as cw, covered as cv, knee_clamped as kc, knee_loads as kl, pinched, socketed as so, thigh_linked
 
-#: Where round the knee the stator clamp is slit, rad from the thigh toward ahead: its ear's side and the socket's front run into each other just off the ring; with 125 degrees they did on it, a millimetre of
-#: that between them, the weakest place there was, and the kernel took no edge off.
+#: Where round the knee the stator clamp is slit, rad from the thigh toward ahead.
 STATOR_SLIT = math.radians(116.0)
-#: Where round the calf's axis the collar is slit, rad from the thigh toward ahead: over it behind, midway between two of its flange's screws. Ahead the hose's clips stood 3 mm off its driver's middle, and under it behind the
-#: roll's rod comes in with the toes down.
+#: Where round the calf's axis the collar is slit, rad: between two of its flange's screws.
 COLLAR_SLIT = math.radians(330.0)
 
 
@@ -30,8 +28,7 @@ def thigh_sizes(ahead):
 
 
 def stator_ears(lay):
-    """The stator clamp's ears (`pinched.Ears`): ahead of the knee under the saddle's flank, where the calf never comes, clear of the board's cover's lap; their screws driven from above, for under them the multi-clamp
-    stands right in a driver's way."""
+    """The stator clamp's ears (`pinched.Ears`): ahead of the knee under the saddle's flank."""
     (x0, bore, outside), (x1, _bore, _outside) = lay['stator'][0], lay['stator'][-1]
     lap = cv.span(*lay['cover'])[1] + 0.25 * kc.AIR_M if lay['cover'] else x0
     mm: Any = lambda *row: tuple(1e3 * float(v) for v in row)
@@ -40,7 +37,7 @@ def stator_ears(lay):
 
 
 def collar_ears(lay):
-    """The calf's collar's ears (`pinched.Ears`): over it behind, their screw driven from behind; within the flange they stand on: past its rim that was one edge, in part a hollow one, that no tool takes."""
+    """The calf's collar's ears (`pinched.Ears`): over it behind, their screw driven from behind."""
     (x0, bore, outside), (x1, _bore, _outside) = lay['collar'][:2]
     mm: Any = lambda *row: tuple(1e3 * float(v) for v in row)
     (inner, outer), out = mm(bore, outside), (0.0, math.cos(COLLAR_SLIT), math.sin(COLLAR_SLIT))

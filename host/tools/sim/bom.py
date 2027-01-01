@@ -23,7 +23,7 @@ sys.path.insert(0, HOST)
 PAGE = os.path.join(os.path.dirname(HOST), 'docs', 'BOM.md')
 #: The endings of the lines that are an amount - metres of tube, kilograms of filament - and no count.
 AMOUNTS = (', m', ', kg')
-#: The trunk's rods, one each side, and the chest's yokes, one before the cross and one behind it: as many.
+#: The trunk's rods, one each side, and the chest's yokes, one before the cross and one behind.
 TRUNK_RODS = ('left', 'right')
 #: How far a trunnion's pin lies inside its bearing's radius, m; a list's line on the page, characters.
 PIN_IN_M, LINE_COLS = 0.002, 78
@@ -76,8 +76,7 @@ def _linked(out, kinds):
 
 
 def _bearing(out, kinds):
-    """What the links of the driven `kinds` turn in counted into `out`, each by its catalogue number (`materials.toml`: `plain`): the ankles' rods' two ends and their crosses, the trunk's two rods' crosses, forks and
-    swivels, and the chest's two yokes."""
+    """What the links of the driven `kinds` turn in counted into `out`."""
     from machine.body import linkage, mechatronics
     plain = mechatronics.materials()['plain']
     told = lambda row, where: '%s, %s' % (plain[row][0], where)

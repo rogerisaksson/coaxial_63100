@@ -31,8 +31,7 @@ def cache_path(c, digest_fn):
 
 
 def near(mask, steps):
-    """The voxels of a grid with less than `steps` voxels' sides between them and the nearest of a `mask`'s, whichever way they lie from it; its own with nought. Told in steps along the grid's ways alone, one that lies
-    aslant was taken for further off than it is: a lever's margin was read at x0.75 off two voxels 1 mm from what holds it."""
+    """The voxels within `steps` voxels' sides of the nearest of a `mask`'s, whichever way they lie."""
     import numpy as np
     from scipy import ndimage
     if not steps:

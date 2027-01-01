@@ -9,7 +9,7 @@ import numpy as np
 
 from tools.render import gripped, knee_loads as kl
 
-#: What of a joint's six loads, a unit of each (`met_loads.units`), its drive's ring holds by friction: its force along x and its moment about it.
+#: What of a joint's six loads (`met_loads.units`) its ring holds by friction: along and about x.
 ALONG = {0: (0.0, 1.0), 3: (1.0, 0.0)}
 
 
@@ -52,7 +52,7 @@ def _collar():
 
 
 def _levered(name, at, torque, pushes, along):
-    """A lever's one clamp (`levered.Lever` `at`): that drive's output ring in it, which holds by friction what the lever's `pushes` [(N (3,), where (3,) mm)] turn it by and push it along."""
+    """A lever's one clamp (`levered.Lever` `at`): that drive's output ring in it."""
     way, rubs = np.array(at.ears.frame[0]), {}
     for k, (force, pin) in enumerate(pushes):
         rubs[k] = -float(np.cross(np.asarray(pin) - np.array(at.ears.frame[3]), force) @ way), -float(np.asarray(force) @ way)
@@ -73,8 +73,17 @@ def _trunk():
     return _levered('trunk lever', at, sized.torque('ankle'), trunk_shaped.pushes(), (at.stations[0][0], at.stations[1][0]))
 
 
+def _caged():
+    """The chest's two: its clamp's ring round the left drive's motor, its collar round the right one's."""
+    from tools.render import knee_clamped as kc, sized, trunk_caged as tg
+    lay, clamp = kc.laid(), tg.ears()
+    left, right = (lay[way][0]['motor'][:2] for way in ('pitch', 'roll'))
+    return [gripped.Clamp('trunk clamp ring', clamp, sized.torque('ankle'), 0.0, _over(left, (lay['cage'][1] + 1e-3 * tg.FREE_MM, 1e-3 * clamp.along[1]))),
+            gripped.Clamp('trunk collar', tg.collar_ears(), sized.torque('ankle_roll'), 0.0, _over(right, (lay['collar'][0][0], lay['collar'][-1][0])))]
+
+
 #: The prints that hold a drive in a ring of theirs, and what tells their clamps.
-PRINTS = {'stator clamp': _stator, 'multi-clamp': _link, 'collar': _collar, 'pitch lever': lambda: _ankle('ankle'), 'roll lever': lambda: _ankle('ankle_roll'),
+PRINTS = {'trunk clamp': lambda: _caged()[:1], 'trunk collar': lambda: _caged()[1:], 'stator clamp': _stator, 'multi-clamp': _link, 'collar': _collar, 'pitch lever': lambda: _ankle('ankle'), 'roll lever': lambda: _ankle('ankle_roll'),
           'trunk lever': _trunk}
 
 

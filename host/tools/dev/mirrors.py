@@ -27,7 +27,7 @@ WRITES = ('cores.defaults', 'cores.footprint', 'cores.libm', 'cores.manifest', '
 #: findings, the prints' stresses, the helicopter's solids, the heliquad's flat prints, its frame's modes and its few faces, the two quads' lines.
 APART = ('dev.ci', 'dev.cover', 'dev.misra', 'dev.misra_builds', 'dev.pinned', 'dev.stacked', 'dev.typed', 'dev.wire_map',
          'render.heli_leads', 'render.heli_page', 'render.heli_plate', 'render.heli_solids', 'render.heliquad_flexed', 'render.heliquad_shaped', 'render.heliquad_small', 'render.hosed', 'render.pelvis_held',
-         'render.weighed', 'sim.heliquad_lap', 'sim.heliquad_lines', 'sim.legload', 'sim.quad_lines')
+         'render.gripped', 'render.weighed', 'sim.heliquad_lap', 'sim.heliquad_lines', 'sim.legload', 'sim.legload_met', 'sim.quad_lines')
 #: Where a tool tells the one file it writes; one that writes more tells them by `outputs()`.
 TOLD = ('PATH', 'PAGE', 'HEADER', 'SOURCE', 'C_PATH', 'PY_PATH', 'LOCK', 'PREDEFINED', 'DRIVE_HEADER', 'MPPI_HEADER', 'SUITES')
 

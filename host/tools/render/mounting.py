@@ -104,8 +104,7 @@ def cylinder_x(r, x0, x1, colour, k=DRUM_N, at=(0.0, 0.0)):
 
 
 def band_x(inner, outer, x0, x1, colour, k=ROUND_N, gap=None):
-    """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad) where a window is - a
-    CAD solid (`rings.band`)."""
+    """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad)."""
     from tools.render import rings
     solid = rings.band(inner, outer, x0, x1, gap)
     return [(t, colour) for t in solid]

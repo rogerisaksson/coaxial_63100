@@ -9,8 +9,7 @@ from views_kit import Report
 
 
 def test_an_outline_goes_round_its_circles(report):
-    """`belts`: round two circles the belt's room and way are what two arcs and two lines have; with its rims off it is less a flat of 45 degrees all along both ends; cut by a plane that stands aslant nothing is past that
-    plane, and no edge there is left sharp."""
+    """`belts`: round two circles the belt's room and way are what two arcs and two lines have."""
     told: Any = told_by(
         'from tools.render import belts, blunted\n'
         'two = [(0.0, 0.0, 30.0), (60.0, 0.0, 10.0)]\n'
@@ -26,7 +25,7 @@ def test_an_outline_goes_round_its_circles(report):
     # known(two sectors and the two sides' trapezes)
     area = (wide + slim) * line + 0.5 * wide ** 2 * (math.pi + 2.0 * lean) + 0.5 * slim ** 2 * (math.pi - 2.0 * lean)
     way = 2.0 * line + wide * (math.pi + 2.0 * lean) + slim * (math.pi - 2.0 * lean)
-    # known(what a flat of 45 degrees takes off an end whose outline turns once round: its way by half its square, less a cone's tip)
+    # known(a flat of 45 degrees off an end takes its way by half its square, less a cone's tip)
     flats = 2.0 * (0.5 * way * rim ** 2 - math.pi * rim ** 3 / 3.0)
     report.check('the belt has its room: %.1f mm3' % (area * high), abs(told.get('plain', 0.0) / (area * high) - 1.0) < 1e-6, told)
     report.check('its rims go: %.1f mm3' % flats, abs((told.get('plain', 0.0) - told.get('edged', 0.0)) / flats - 1.0) < 1e-3, told)
@@ -35,8 +34,7 @@ def test_an_outline_goes_round_its_circles(report):
 
 
 def test_a_web_is_a_truss(report):
-    """`trussed`: between two rings two windows and more, a rib from each ring's wall to the other's across them whole, one body; a socket's panes let its tube be seen from five sides, and none of their roofs is flatter than
-    the printer lays."""
+    """`trussed`: between two rings two windows and more."""
     told: Any = told_by(
         'from tools.render import belts, trussed as tu\n'
         'rings = (0.0, 0.0, 40.0), (110.0, 0.0, 35.0)\n'
@@ -63,7 +61,7 @@ def test_a_web_is_a_truss(report):
 
 
 def test_an_ear_holds_nothing_in_its_holes(report):
-    """`pinched`, `ringed`: a ring with its ears is one body its slit opens once; where a screw, its head and its insert go there is no print from the one ear's side to the other's, and there is round them."""
+    """`pinched`, `ringed`: a ring with its ears is one body its slit opens once."""
     told: Any = told_by(
         'from tools.render import pinched, ringed\n'
         'ears = pinched.Ears((0.0, 0.0), 0.6, 30.0, 42.0, (0.0, 24.0), 1)\n'
@@ -81,13 +79,13 @@ def test_an_ear_holds_nothing_in_its_holes(report):
 
 
 def test_a_margin_is_read_off_what_holds(report):
-    """`topo_shape.near`: what lies less than so many voxels off a hold is as many whichever way it lies: by steps along the grid's ways alone two voxels aslant to a drive, a millimetre off it, told a lever's margin."""
+    """`topo_shape.near`: what lies less than so many voxels off a hold is as many whichever way it lies."""
     told: Any = told_by(
         'from tools.render import topo_shape as ts\n'
         'one = np.zeros((9, 9, 9), bool); one[4, 4, 4] = True\n'
         'two = ts.near(one, 2)\n'
         'print(json.dumps({"many": [int(ts.near(one, k).sum()) for k in range(4)], "aslant": bool(two[6, 5, 5]), "further": bool(two[6, 6, 4]), "on": bool(two[7, 4, 4])}))')
-    # known(the cells of a grid with at most so much between them and one: 27, and nine more on each of six sides; then what a ball of two sides' width reaches)
+    # known(the cells within so much of one: 1, 27, 81; then what a ball two sides wide reaches)
     report.check('one voxel, those that touch it, and so on: %s' % told.get('many'), told.get('many', [])[:3] == [1, 27, 81], told)
     report.check('one aslant with a voxel between is by it, one with more is not', (told.get('aslant'), told.get('further'), told.get('on')) == (True, False, False), told)
 
@@ -116,7 +114,7 @@ def test_a_clamp_is_drawn_onto_its_drive(report):
 
 
 def test_an_insert_is_brass_in_its_clamp(report):
-    """`pinched.let_in`: a clamp's inserts fill their holes, as stiff as brass, and the print is read off them as off a washer."""
+    """`pinched.let_in`: a clamp's inserts fill their holes, as stiff as brass."""
     told: Any = told_by(
         'from machine.body import mechatronics, structural\n'
         'from tools.render import bodied, case_read as cr, clamps, cut_cells, gripped as g, leg_shaped as ls\n'
@@ -127,13 +125,13 @@ def test_an_insert_is_brass_in_its_clamp(report):
         'bore, long = each["fasteners"][ears.size][1], each["pinch"][ears.size][3]\n'
         'print(json.dumps({"brass": float(got.let_in.sum()) * (c["h"] / cut_cells.FINE) ** 3 / (ears.screws * np.pi * bore ** 2 * long / 4.0),\n'
         '                  "stiff": float(np.average(got.fill[got.let_in])) * structural.PAHT_CF[0] / structural.BRASS[0], "read": int((got.seen & got.let_in.any(axis=1)).sum()), "seen": int(got.seen.sum())}))')
-    report.check('the brass is %.2f of what the inserts are, and %.2f as stiff' % (told.get('brass', 0.0), told.get('stiff', 0.0)),
-                 told.get('brass', 0.0) * told.get('stiff', 0.0) > 0.7 and told.get('brass', 9.0) < 1.5, told)
+    share = told.get('brass', 0.0) * told.get('stiff', 0.0)
+    report.check('each voxel by its share, the inserts are %.2f of their own brass' % share, 0.85 < share < 1.15, told)
     report.check('%s voxels are read, %s of them by brass' % (told.get('seen'), told.get('read')), told.get('read') == 0 and told.get('seen', 0) > 1000, told)
 
 
 def test_a_roof_a_printer_bridges_hangs_not(report):
-    """`solids.unbridged`: the roof of a tunnel 7 mm broad is laid across it, one of 12 mm is not, and a shelf that ends in the air is not, a broad one or one of 3 mm."""
+    """`solids.unbridged`: the roof of a tunnel 7 mm broad is laid across it, one of 12 mm is not."""
     told: Any = told_by(
         'from scipy import ndimage\n'
         'from tools.render import solids\n'
@@ -153,8 +151,7 @@ def test_a_roof_a_printer_bridges_hangs_not(report):
 
 
 def test_a_cables_way_out_of_a_print_is_open(report):
-    """The foot's cable's way down out of the ankle's fork (`ankle_forked`), the trunk's out of the thigh's clamp and into the calf's (`bored`): no print stands in it, from 10 mm off its mouth on to the well behind. Begun a
-    millimetre off a mouth in a round corner a bore left half a moon of print across the hole."""
+    """The foot's cable's way down out of the ankle's fork (`ankle_forked`)."""
     told: Any = told_by(
         'from tools.render import bodied, bored, insided, knee_clamped as kc, knee_hose, leg_clamped as lc, tees\n'
         'def held(name, at, way, on, off=0.010, fine=0.0005):\n'

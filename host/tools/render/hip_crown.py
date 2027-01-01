@@ -10,22 +10,20 @@ others not: where an outline's corners fell in one line the loft had faces of no
 import math
 from typing import Any, NamedTuple
 
-#: Where the cheeks' front stands, z m, how far into them what is ahead reaches, and where round the collar their fronts meet it, rad from across.
+#: The cheeks' front, z m, how far into them what is ahead reaches, where they meet the collar, rad.
 FRONT_Z, INTO_M, MEETS = -0.001, 0.008, 0.15 * math.pi
-#: How far ahead the collar's front leans for a length up: a thigh folded to its end passes 1.4 mm off it, and at 45 degrees was in it.
+#: How far ahead the collar's front leans for a length up: clear of the thigh folded to its end.
 LEANS = 0.5
-#: The collar's wall round the bore, the round of the cheeks' corners, the bore's mouth's chamfer, m, and how far a cut goes on past what it cuts, mm.
+#: The collar's wall, the cheeks' corners' round, the bore's mouth's chamfer, m; past a cut, mm.
 WALL_M, ROUND_M, MOUTH_M, PAST_MM = 0.004, 0.0018, 0.001, 1.0
-#: How far in along its floor and up its wall the bore's hollow corner is drawn soft, beside the ring that stands in it, m, and in how many flats:
-#: square, the crown bore x1.06 there.
+#: The bore's hollow corner: how far in along its floor and up its wall, m, in how many flats.
 FLOOR_M, FLOOR_N = (0.002, 0.005), 4
 #: How many corners a round is told by; how far past the hub's flange the collar's foot stands, m.
 ROUND_N, FOOT_PAST_M = 7, 0.0005
 
 
 class Sizes(NamedTuple):
-    """The crown's, mm: its bed, the hub's face and its top (y); its cheeks' back and the slot's end (z); its half width, its bore, the collar's foot and
-    its full round (radii); how far ahead the collar stands on the bed (z); its rise for a length out."""
+    """The crown's, mm: its bed, the hub's face and its top (y); its cheeks' back and the slot's end (z)."""
     floor: float
     low: float
     top: float
@@ -44,8 +42,7 @@ class Sizes(NamedTuple):
 
 
 def drawn(floor, low, top, back, slot):
-    """[(tri, colour)] of the crown from its bed at `floor` past the hub's face at `low` to its cheeks' `top` (y m), its cheeks back to `back`, the slot
-    between them ahead to `slot` (z m); with no bore, for ribs to stand on, where `top` is `low`."""
+    """[(tri, colour)] of the crown from its bed at `floor` to its cheeks' `top`, the slot between them."""
     from tools.render import elbow_mount as em, hip_frame as hf, hip_laid as hl, primitives
     mm = [round(1e3 * v, 6) for v in (floor, low, top, back, slot, hl.CHEEK[1], hl.bore(), hl.HUB_R + FOOT_PAST_M, hl.bore() + WALL_M, hl.CROWN_Z)]
     sizes = Sizes._make([*mm, hf.COLLAR_RISE])
@@ -59,7 +56,7 @@ def _source():
 
 
 def _solid(at) -> Any:
-    """The crown's one CadQuery solid, mm, of its `Sizes`: its cheeks, their fronts and the collar fused, the bore cut."""
+    """The crown's one CadQuery solid, mm, of its `Sizes`: its cheeks, their fronts and the collar fused."""
     import cadquery as cq
     from tools.render import hip_frame as hf, outlines, softened
     ends = 1e3 * (FRONT_Z - 0.5 * INTO_M)
@@ -78,8 +75,7 @@ def _solid(at) -> Any:
 
 
 def _fronts(at):
-    """The CadQuery solid, mm, that brings the cheeks' fronts in to the collar where that stands full, its under side leant out to there from behind the
-    collar's foot: a plane either side, for a face drawn from one line to another turned against it is none."""
+    """The CadQuery solid, mm, that brings the cheeks' fronts in to the collar where that stands full."""
     import cadquery as cq
     front, far = 1e3 * FRONT_Z, 2.0 * at.wide
     x, z, back, grown = at.full * math.cos(MEETS), at.full * math.sin(MEETS), front - 1e3 * INTO_M, at.grown()
@@ -97,8 +93,7 @@ def _fronts(at):
 
 
 def _collar(at):
-    """The CadQuery solid, mm, of the collar: a cone out from its foot to its full round about the yaw's axis and straight up from there, from in the cheeks
-    ahead as far as a plane that stands `ahead` of the axis on the bed and leans out LEANS of its rise."""
+    """The CadQuery solid, mm, of the collar."""
     import cadquery as cq
     behind, wide = 1e3 * (FRONT_Z - INTO_M), at.full + PAST_MM
     side = [(0.0, at.floor), (at.foot, at.floor), (at.full, at.grown()), (at.full, at.top), (0.0, at.top)]

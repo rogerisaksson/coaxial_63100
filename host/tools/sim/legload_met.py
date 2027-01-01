@@ -22,14 +22,13 @@ if __package__ in (None, ''):
 
 from tools.sim.legload_borne import MEAN_S, SETTLE_S  # noqa: E402
 
-#: {a set of rows: (the joint it is about, whether in the frame of the segment before it, else after)}: what the prints either side of a joint bear.
+#: {a set of rows: (its joint, whether in the frame of the segment before it)}.
 SETS = {'hip': ('hip', False), 'hip_roll': ('hip_roll', True), 'thigh_knee': ('knee', True), 'knee': ('knee', False), 'ankle': ('ankle', True),
         'spine': ('spine_roll', True)}
-#: The two of the ankle's six the calf's rods carry, its moments about x and z, told with the knee's rows (RODDED); the trunk's two angles, told with its.
+#: The two of the ankle's six the calf's rods carry, its moments about x and z; whose rows.
 RODS, RODDED = (3, 5), 'knee'
 POSED = ('spine_roll', 'spine')
-#: How many ways a set's reach is asked, how much short of all the instants' its rows' may fall, the most rows; how many times an instant's mean is
-#: told over its own span.
+#: How many ways a set's reach is asked, how much short it may fall, the most rows; decimals.
 WAYS, SHORT, MOST, TOLD = 4000, 0.02, 160, 4
 #: What the mirror makes of a side's six: a force's x and a moment's y and z turn.
 MIRRORED = (-1.0, 1.0, 1.0, 1.0, -1.0, -1.0)
@@ -43,7 +42,7 @@ class _Met:
         self.rows, self.times, self.posed, self.at = [], [], [], None
 
     def _found(self, m):
-        """[(the set, its joint, the body it turns, the body its frame is, the mirror's six)] of the robot's own joints, and the trunk's angles' places."""
+        """[(the set, its joint, the body it turns, its frame's, the mirror's six)], the trunk's angles."""
         import numpy as np
         names, out = {m.joint(k).name for k in range(m.njnt)}, []
         for key, (joint, before) in SETS.items():
@@ -75,8 +74,7 @@ class _Met:
 
 
 def met(name):
-    """({set: (n, 6) N and N m}, (n, 2) deg the trunk's roll and pitch) of one scenario: the loads the segment past each joint has from the one before it,
-    means over MEAN_S; ({}, None) of one the robot fell in or never began."""
+    """({set: (n, 6) N and N m}, (n, 2) deg the trunk's roll and pitch) of one scenario."""
     import numpy as np
     from tools.sim import scenarios
     run = _Met()
@@ -97,8 +95,7 @@ def met(name):
 
 
 def picked(loads):
-    """The numbers of the rows of `loads` (n, k) that reach within SHORT of all of them every way, of WAYS ways and along each of the k alone, either way,
-    each of the k counted by its own most: the farthest short first, MOST at the most."""
+    """The numbers of the rows of `loads` (n, k) that reach within SHORT of all of them every way."""
     import numpy as np
     from machine import blas
     each = np.abs(loads).max(axis=0)
@@ -118,7 +115,7 @@ def picked(loads):
 
 
 def gathered(runs):
-    """{set: [[six], the knee's [six, the ankle's pitch and roll], the trunk's [six, roll, pitch]]} of `runs` [(a scenario's `met`)], N, N m and deg, whole ones."""
+    """{set: the runs' rows [six], the knee's and the trunk's with their angles}, N, N m and deg."""
     import numpy as np
     from tools.render import trunk_laid
     out = {}
@@ -142,6 +139,12 @@ def path(robot):
     """Where a build's rows lie."""
     from machine.body import mechatronics
     return os.path.join(mechatronics.HERE, 'body', 'loads', 'met', robot + '.toml')
+
+
+def outputs():
+    """[path]: each build's rows' file there is."""
+    from machine.body import mechatronics
+    return [path(robot) for robot in mechatronics.robots() if os.path.exists(path(robot))]
 
 
 def text(rows, stood, ran):

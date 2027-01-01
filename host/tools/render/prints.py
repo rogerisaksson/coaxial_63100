@@ -56,7 +56,7 @@ _ALL_PIECES = (
     ('pitch lever', 'shank', ('lever ankle',), X, 1), ('roll lever', 'shank', ('lever ankle_roll',), IN, 1),
     ('pitch cover', 'shank', ('cover ankle',), IN, 1), ('roll cover', 'shank', ('cover ankle_roll',), X, 1),
     ('pitch leaf head', 'rods', ('head ankle',), IN, 1), ('roll leaf head', 'rods', ('head ankle_roll',), IN, 1),
-    # laid on its front, where its block is flush with its leaves: behind them that stands 4 mm out for its pins
+    # laid on its front, where its block is flush with its leaves
     ('pitch leaf', 'rods', ('leaf ankle',), X, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), X, 1),
     ('foot half', 'shank', ('foot half',), X, 2))
 #: The yaw's shell a carbon ring where the frame's shell is a tube: bought, sawn, no band printed.
@@ -105,9 +105,7 @@ def _back():
 
 @functools.lru_cache(maxsize=None)
 def drawn_parts():
-    """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides, the shank's (each lever and each
-    drive's cover apart, the foot's one half), each rod's two prints and its rod end in the rod's own frame, the hip's four
-    links."""
+    """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides."""
     from tools.render import foot, hip_clamped as hc
     from tools.render import ankle_covered, ankle_levered as al, knee_clamped as kc
     from tools.render import leaves
@@ -183,8 +181,7 @@ def piece(name):
 
 @functools.lru_cache(maxsize=None)
 def laid(name):
-    """(tris, (across, deep, tall) m): a piece on its bed - the plane y = 0, the piece grown up it -, its footprint
-    the least rectangle round it that a plate takes - a long one lies across it -, its sides along x and z, a corner at their zero."""
+    """(tris, (across, deep, tall) m): a piece on its bed - the plane y = 0."""
     import numpy as np
     tris, up = piece(name)
     points = np.concatenate([tri for tri, _c in tris])
@@ -200,7 +197,7 @@ def laid(name):
         if by < best[0]:
             best = (by, spin @ turn, size)
     _area, turn, size = best
-    if min(size[0], size[2]) > PLATE_M - 2.0 * AIR_M - min(CORNER_M):           # no room beside the corner kept free nor behind it: over that, a quarter turned till its own outline leaves it
+    if min(size[0], size[2]) > PLATE_M - 2.0 * AIR_M - min(CORNER_M):           # no room beside the corner kept free nor behind it: a quarter turned till its outline leaves it
         quarter = np.array(((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
         ways = [np.linalg.matrix_power(quarter, k) @ turn for k in range(4)]
         sides = [np.ptp(points @ way.T, axis=0) for way in ways]
@@ -210,13 +207,13 @@ def laid(name):
 
 
 def _cornered(points):
-    """Whether what has its corners at `points` (n, 3) m, up y, laid AIR_M off the plate's front and its left edge, comes over the corner CORNER_M: its outline drawn tight round them from above."""
+    """Whether what has its corners at `points` (n, 3) m comes over the plate's corner CORNER_M."""
     import numpy as np
     from scipy.spatial import ConvexHull
     flat = (points - points.min(axis=0))[:, (0, 2)] + AIR_M
     (across, deep), sides = CORNER_M, ConvexHull(flat).equations
     off = sides[:, :2] @ np.array(((0.0, across, across, 0.0), (0.0, 0.0, deep, deep))) + sides[:, 2:]
-    return not bool((off > 0.0).all(axis=1).any())       # known(two that bulge nowhere in are apart where a line along a side of one has the other beyond it)
+    return not bool((off > 0.0).all(axis=1).any())       # known(two that bulge nowhere in are apart where a line along a side of one has the other past it)
 
 
 def _corners(name):
@@ -226,7 +223,7 @@ def _corners(name):
 
 
 def _first(name, a, d):
-    """(x, z) m: where a plate's first piece lies: beside the corner kept free, behind it, or over it where its outline leaves that free."""
+    """(x, z) m: where a plate's first piece lies, clear of the corner kept free."""
     behind = CORNER_M[1] + AIR_M
     if CORNER_M[0] + a <= PLATE_M - 2.0 * AIR_M:
         return CORNER_M[0] + AIR_M, AIR_M

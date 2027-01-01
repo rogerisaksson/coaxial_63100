@@ -148,8 +148,7 @@ def roof(zs):
 
 @functools.lru_cache(maxsize=None)
 def printed(x0=-KEEL_X):
-    """[(tri, colour)]: the printed foot from `x0` across to its outer side - all of it, or from its middle on the half each print is: its keel
-    and the block the ankle's cross stands in, the knee's frame with the leg straight, the ankle SHANK under the knee."""
+    """[(tri, colour)]: the printed foot from `x0` across to its outer side - all of it."""
     import numpy as np
     from machine.body import drives, skeleton
     from machine.body.figure import BALL, HEEL, SHANK, TOE_M
@@ -171,8 +170,7 @@ def printed(x0=-KEEL_X):
 
 @functools.lru_cache(maxsize=None)
 def parts():
-    """{'foot', 'plate', 'soles': tris}: the printed foot (`printed`), the plate and the soles, the knee's frame with the leg
-    straight, the ankle SHANK under the knee."""
+    """{'foot', 'plate', 'soles': tris}: the printed foot (`printed`), the plate and the soles."""
     import numpy as np
     from machine.body.figure import ANKLE_H, BALL, HEEL, SHANK, SOLE_HALF, TOE_M
     y_a, tip, run = -SHANK, BALL + TOE_M, sole_run()

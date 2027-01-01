@@ -13,15 +13,14 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The rounds tried, mm, the largest first; how near a hollow edge the place stands that it is rounded for, mm; how many times the print is read.
+#: The rounds tried, the largest first, how near the hollow edge stands, mm; the most readings.
 ROUNDS, NEAR_MM, READINGS = (8.0, 6.0, 5.0, 4.0, 3.0, 2.0), 6.0, 8
-#: How much of what it bore before a print must bear for a round to stay, a share: the grid's own noise; how many of the places left are told.
+#: How much of what it bore a print must bear for a round to stay; how many places left are told.
 WORSE, TOLD = 0.98, 8
 
 
 def spots(got, share, aim):
-    """[((3,) mm, how many times over it bears)]: the places, the drawing's frame, where the case `got` (`case_read.opened`) bears more than one `aim`-th
-    of what it may (`share`), the most first, NEAR_MM apart."""
+    """[((3,) mm, how many times over it bears)]: the places, the drawing's frame."""
     import numpy as np
     turn, corner = got.c['stands']
     at = ((got.cells + 0.5) * got.c['h'] + corner) @ turn
@@ -34,8 +33,7 @@ def spots(got, share, aim):
 
 
 def _tried(solid, places, done, log):
-    """(`solid` with the hollow edge by each of `places` rounded, the rows of those rounds): an edge by no place, or one no round closes, is left; `done`
-    the places that have been tried."""
+    """(`solid` with the hollow edge by each of `places` rounded, the rows of those rounds)."""
     import numpy as np
     from tools.render import rooted
     rows = []

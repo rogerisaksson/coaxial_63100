@@ -15,7 +15,7 @@ from tools.render import knee_mount as km
 
 
 def culprits(still, turning, deg, h):
-    """(still part, turning part, m): the two nearest each other with the shank's side turned `deg`, of those this build draws anything of."""
+    """(still part, turning part, m): the two nearest each other with the shank's side turned `deg`."""
     best = ('', '', float('inf'))
     for s, tris in still.items():
         near = km.tree(km.points(tris)) if tris else None

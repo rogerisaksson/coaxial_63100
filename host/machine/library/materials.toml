@@ -152,6 +152,11 @@ M3 = [5.5, 2.4, 10, 3.0, 7.0, 0.5]
 M4 = [7.0, 3.1, 20, 4.0, 9.0, 0.8]
 M5 = [8.5, 3.65, 25, 5.8, 10.0, 1.0]
 
+# A countersunk screw of 90 degrees and its hexalobular socket's number (ISO 14581): its head's diameter and height, mm. Such a head
+# seats on a hole's 45 degree cone, which prints with nothing under it, where a flat seat would hang.
+[sunk]
+M3 = [5.5, 1.65, 10]
+
 # What a link turns in that nobody oils, off the shelf, by its catalogue number: its bore, its outside, its length, its flange's
 # diameter and thickness (nought with none), mm. `eye`: two of them, back to back, in an ankle lever's eye on the rod's pin;
 # `cross`: in the arms of the ankle's fork on its cross: steel lined with sintered bronze and PTFE (ISO 3547); `journal`: the

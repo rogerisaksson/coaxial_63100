@@ -35,7 +35,7 @@ AIR_M = kc.AIR_M
 #: The foot's box (across, up, along the foot) on its plate beside the keel at the forefoot, m: room for the soles'
 #: pressure sensors' board; the ankle's hose's radius, and a chain mark's offset beside the pipe it tells of, m.
 BOX_M, ANKLE_R, MARK_M = (0.016, 0.010, 0.026), 0.7 * tees.HOSE_R, 0.012
-#: How far ahead of the shank's tube's middle the foot's cable leaves the fork, and how much further than a pipe's leg its own stands out: clear of the arch's round corners, m.
+#: How far ahead the foot's cable leaves the fork, and how much further its leg stands out, m.
 AHEAD_M, LEG_M = 0.0095, 0.0040
 #: How densely the fork is sampled, and how far about its pin its arms are seen, m.
 STEP_M, ABOUT_M = 0.002, 0.010
@@ -64,14 +64,7 @@ def _drums(side, rows, at=(0.0, 0.0)):
 
 @functools.lru_cache(maxsize=None)
 def _fitted():
-    """(the knee's hose's span, its still pipes' tris, its turning pipes', the calf's clips): its outlets as
-    `knee_clamped.fittings` lays them, a T-cross each (`tees`), one arm leant off the knee's axis - the guard's other
-    arm a stiff bridge on into the thigh's saddle's outlet, the trunk in, that outlet's collar under the seat's
-    plate; the collar's by a swan's neck (`tees.swan`) past the roll's lever's sweep to the guard's fitting's plane, the trunk on from its other arm a hose laid still, a
-    helix round the cage and square into the shank's socket's bevel (`knee_clamped.way_in`), clipped to the collar and the cage (`tees.clipped`); the chain's
-    marks on the crosses' bodies (`tees.body`) - in toward the bridge and out toward the guard's fitting, in toward
-    the collar's fitting where the knee's hose comes and out toward its other arm. The knee's stator band and guard
-    still, its output band and the calf's drives, cage, pitch band and collar turning - each a cylinder."""
+    """(the knee's hose's span, its still pipes' tris, its turning pipes', the calf's clips)."""
     import numpy as np
     from machine.body import drives
     from tools.render import ankle_levered as al, pinched
@@ -82,7 +75,7 @@ def _fitted():
     aim = np.array(tees.leant(pad, tees.BOWED_DEG[1]))
     at, lead = (lay['cover'][0], float(pad[0]), float(pad[1])), kl.stated()
     lean, top = kc.tilt(lead), kc.seats(lead)[0] - kc.IN_M - tees.COLLAR_R       # under the seat's plate's 2 mm lap
-    # on the saddle's back, that stands out past the guard's face: told on that face the way out ended 2 mm under the print
+    # on the saddle's back, that stands out past the guard's face
     left = (lay['saddle'][0], top * math.cos(lean) + lead * math.sin(lean), lead * math.cos(lean) - top * math.sin(lean))
     pipes, fit_t = tees.pipe(at, aim, tees.STUB_M)
     up = (np.array(left[1:]) - pad) / np.linalg.norm(np.array(left[1:]) - pad)     # the trunk in, out of the thigh's
@@ -123,13 +116,12 @@ def _fitted():
 
 
 def outlets():
-    """(where the trunk leaves the thigh's saddle's back (3,), (where it enters the shank's seat (3,), which way (3,))), m, the knee's frame, the
-    leg straight: the two ends of the channels from the tubes (`bored`)."""
+    """(the thigh's outlet (3,), (the shank's inlet (3,), its way (3,))), m, the leg straight."""
     return _fitted()[4]
 
 
 def out(under):
-    """(3,) m: where the foot's cable leaves the fork's yoke's underside, `under` m up the knee's frame: out of the well under the shank's tube's end, straight ahead of its middle, where the arch is level."""
+    """(3,) m: where the foot's cable leaves the fork's yoke's underside, `under` m up the knee's frame."""
     import numpy as np
     return np.array([kc.laid()['bone'], under, kc.shank_line() + AHEAD_M])
 

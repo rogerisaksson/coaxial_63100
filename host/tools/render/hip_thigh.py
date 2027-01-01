@@ -20,14 +20,13 @@ from tools.render import mounting as m
 from tools.render import primitives, sockets
 from tools.render import tees
 
-#: How far up the thigh's arm's inner face the slope to the knuckle's pad begins and how far aside of the pad its flanks stand, m: 45 degrees steep, or
-#: square at its sides, it bore the hip's moments x1.06 to x1.20 at its foot, three times what the arm bore either side of it.
+#: How far up the arm the slope to the knuckle's pad begins, how far aside its flanks stand, m.
 RAMP_M, FLANK_M = 0.062, 0.012
-#: How far the tube's collar goes up into the knuckle and the pad into the arm, m, past the chamfer of that one's edge: no groove between the two.
+#: How far the tube's collar goes into the knuckle and the pad into the arm, m: no groove.
 COLLAR_IN_M = 0.003
-#: How round the arm's side is where it narrows from its head and widens to its foot, and its edges' chamfer, m.
+#: The arm's side's round at its head and its foot, and its edges' chamfer, m.
 NECK_R_M, SOFT_M = 0.030, 0.0012
-#: The chamfer of its outer face's edge, m: the hip rolled out its head passes under the yaw's crown.
+#: The arm's outer face's edge's chamfer, m: the head passes under the yaw's crown.
 OUTER_M = 0.0028
 
 
@@ -51,27 +50,20 @@ def _arc(centre, r, a0, a1, n):
 
 
 def _touch(p, r, turn):
-    """Where the tangent from `p` touches the circle `r` round the origin: the one `turn` (+1 or -1) round from it."""
+    """Where the tangent from `p` touches the circle `r` round the origin."""
     a = math.atan2(p[1], p[0]) + turn * math.acos(r / math.hypot(*p))
     return r * math.cos(a), r * math.sin(a)
 
 
 def _root(r, d, rho, n=8):
-    """[(u, v)]: the round `rho` in the corner where the line v = `d` leaves a circle `r` round the origin, the open
-    side past the line: the corner itself, then from where the round touches the line to where it touches the circle."""
+    """[(u, v)]: the round `rho` in the corner where the line v = `d` leaves a circle `r` round the origin."""
     c = (math.sqrt((r + rho) ** 2 - (d + rho) ** 2), d + rho)
     end = math.atan2(-c[1], -c[0])
     return [(math.sqrt(r * r - d * d), d)] + _arc(c, rho, -0.5 * math.pi, end - (2.0 * math.pi if end > 0.0 else 0.0), n)
 
 
 def thigh(stack, riser):
-    """{part: [(tri, colour)]} of the thigh on the pitch drive's (`stack`) output, upright, the hip's frame: 'neck'
-    - the head on the hub's face, the arm down the hip's outer side, its front's
-    root on the head rounded, the pad on its foot's inner face and the pad's ramp -, 'neck screws' - the hub's
-    eight, on a steel ring let into the head -, 'knuckle' (`hip_knuckled`), 'knuckle screws' - four through the arm's foot and its pad,
-    heads on the arm's outer face, into inserts let in from the knuckle's inner side -, 'thigh tube' and 'riser': the hose's fitting at
-    `riser` (x, its reach off the pitch's axis, its w) and its pipe down into the knuckle's channel. known(form: the arm's sole and
-    its front (reach, w), the pipe's fitting, m)"""
+    """{part: [(tri, colour)]} of the thigh on the pitch's output, upright. known(form: the arm's sole, m)"""
     import numpy as np
     from machine.body.figure import THIGH
     from tools.render import hip_knuckled as hk

@@ -13,15 +13,13 @@ from typing import Any
 
 from tools.render import outlines, primitives, rings
 
-#: The least height left between the roofs for a row of cells, m: a solid band under it; how far a cut reaches past what it cuts, m.
+#: The least height between the roofs for a row of cells, and how far a cut reaches past, m.
 ROW_M, PAST_M = 0.002, 0.001
-#: How many corners a net's disc, a pad and an open round are drawn with: a true circle's (`outlines.CIRCLE`).
+#: How many corners a net's disc, a pad and an open round have (`outlines.CIRCLE`).
 ROUND_N = 96
-#: How round a net's cells' corners are, m, and in how many steps; how far a cage's cells flare at the wall's two faces, a share of
-#: the strut between them: a strut is oval in its layer, no corner for the nozzle to turn at.
+#: A net's cells' corners' round, m, and its steps; how far a cage's cells flare, a share.
 CELL_ROUND_M, CELL_STEPS, FLARE = 0.0012, 3, 0.28
-#: A cell a rim, a pad or an opening cuts: rounded as much of a whole cell's round as its corners take, the most first; one
-#: smaller than this, mm2, is left shut.
+#: A cut cell's corners' rounds, shares of a whole one's, the most first; the least cell.
 CUT_ROUNDS, CUT_LEAST = (1.0, 0.7, 0.45, 0.25), 5.0
 
 
@@ -74,9 +72,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
 
 
 def slotted(inner, outer, x0, x1, slots=()):
-    """(n, 3, 3) m: a solid wall round the x axis between radii from `x0` to `x1`, cut by `slots` [(bearing rad from +y toward +z, from,
-    to, width at the bore m)]: a slot runs out where it reaches the wall's end, and closes in a 45-degree gable where it does
-    not."""
+    """(n, 3, 3) m: a solid wall round the x axis between radii from `x0` to `x1`."""
     import numpy as np
     lo, tall = min(x0, x1), round(abs(x1 - x0), 9)
     rows = tuple((round(float(b) % (2.0 * math.pi), 9), round(float(s0) - lo, 9), round(float(s1) - lo, 9), round(float(w), 9))
@@ -115,9 +111,7 @@ def cq_loft(rings):
 
 
 def _cut_cell(sides, whole, shut):
-    """[CadQuery faces, mm]: what is open of a net's cell `sides` (k, 2) m where it is not `whole` - the disc, a radius about the
-    axis, it is open in - or meets one of the `shut` discs [((y, z), radius)], each corner of it rounded (CUT_ROUNDS); none
-    where too little is left to print round (CUT_LEAST)."""
+    """[CadQuery faces, mm]: what is open of a net's cell `sides` (k, 2) m where it is not `whole`."""
     from tools.render import csg_flat
     face: Any = outlines.face(sides, 0.0, 0)
     left: Any = face.intersect(outlines.face(csg_flat.circle2d(whole, ROUND_N), 0.0, 0))
@@ -137,8 +131,7 @@ def _cut_cell(sides, whole, shut):
 
 
 def _cells(within, cell, strut, *, open_in, shut):
-    """[a solid's cut face, mm]: a net's cells `cell` across with `strut` between them, `within` of the axis, their corners rounded;
-    one that reaches past `open_in`, a radius, or into one of the `shut` discs as `_cut_cell` leaves it."""
+    """[a solid's cut face, mm]: a net's cells `cell` across with `strut` between them."""
     import numpy as np
     from tools.render import csg_flat
     rows = int(math.ceil(within / (0.5 * math.sqrt(3.0) * cell))) + 1
@@ -160,11 +153,7 @@ def _cells(within, cell, strut, *, open_in, shut):
 
 
 def netted(x0, x1, within, cell, strut, pads=(), void=None, *, rim=None):
-    """(n, 3, 3) m: a honeycomb disc across the x axis from `x0` to `x1` - `within` of the axis, open hexagonal
-    cells `cell` across with `strut` between them, open round `void` ((y, z), radius) - every cell and the void in
-    one cut, then each pad ((y, z), radius) laid on whole: a cell a pad reaches into stays open past the pad's edge. `rim`
-    (radius, width): the solid edge its caller lays round it begins that far out and is so wide round the void too: a
-    cell stops at it, its corners there as round as any (`_cells`)."""
+    """(n, 3, 3) m: a honeycomb disc across the x axis from `x0` to `x1` - `within` of the axis."""
     import numpy as np
     lo, tall = min(x0, x1), round(abs(x1 - x0), 9)
     open_in, wide = (within + 0.5 * strut, 0.0) if rim is None else rim

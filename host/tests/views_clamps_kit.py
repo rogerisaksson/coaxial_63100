@@ -6,7 +6,7 @@ from machine.body.mechatronics import COAX
 
 
 def told_by(code):
-    """What `code` prints last, as JSON, run in a process of its own on the coax build; {'failed': its fault} else."""
+    """What `code` prints last, as JSON, run in a process of its own on the coax build."""
     import json
     import subprocess
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

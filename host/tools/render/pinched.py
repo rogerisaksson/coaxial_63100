@@ -20,31 +20,26 @@ from typing import Any, NamedTuple
 from tools.render import elbow_mount as em, knee_loads as kl, outlines
 from tools.render import socketed as so
 
-#: The least that stands round a recess, and over it at the ears' tops, how much print stands between the slit and a head's seat or an insert's shoulder - it bends over the slit with what is left between two recesses for its
-#: ribs, and 5.4 mm of it bore x0.83 there -, how deep an insert stands under its
-#: face, how far a recess stands off the ring's own round, and how deep it is where it is least so, mm: with nought there its mouth had no edge to take off.
+#: Round a recess, over it, by the slit, an insert under its face, off the ring, its depth, mm.
 WALL_MM, OVER_MM, BITE_MM, LET_MM, OFF_MM, DEEP_MM = kl.THIN, 4.2, 7.4, 0.4, 0.5, 1.0
-#: How far within the ring's round an ear's sides touch, mm: on it the kernel had two surfaces all but one; the round of its top's corner, mm, in so many corners.
+#: How far within the ring's round an ear's sides touch; its top's corner's round, mm, its corners.
 WITHIN_MM, TOP_MM, ROUND_N = 0.4, 5.0, 6
-#: What is off the edges of a slit's two walls all the way round, mm, and off a screw's hole's mouths and its recesses', the widest first.
+#: What is off the slit's walls' edges, and off a screw's hole's mouths, the widest first, mm.
 MOUTH_MM, LEADS_MM = 1.5, (0.6, 0.4)
-#: How deep the ears are sunk in the ring, the play round what is let in, and how far what is cut goes on past, mm; how far out from its seat a recess goes on
-#: through what stands in the way of a driver or of the iron that lets an insert in, mm.
+#: How deep the ears are sunk in the ring, the play, past a cut, and a recess's reach out, mm.
 SUNK_MM, PLAY_MM, PAST_MM, REACH_MM = 4.0, 0.15, 1.0, 40.0
-#: A screw's torque for its pull and its size: dry steel in brass, a share; and how much of its thread in an insert stretches with it, a share.
+#: A screw's torque for its pull and its size; how much of its thread in an insert stretches.
 NUT, HELD = 0.2, 0.5
-#: How much of an edge's length goes along a recess for the edge to be one of its roof's own, a share.
+#: How much more print stands between two recesses than by an end, whose rib bears less, mm.
+BETWEEN_MM = 0.9
+#: How much of an edge goes along a recess for it to be one of its roof's own, a share.
 LEVEL = 0.999
-#: The frame a ring stands in where none is told, its drawing's own: the ways of its x, y and z, and where its nought is, mm.
+#: The frame a ring stands in where none is told: the ways of its x, y and z, its nought, mm.
 DRAWN = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
 
 
 class Ears(NamedTuple):
-    """A ring's ears, mm, in a frame of its own whose x is its axis, down onto the bed it is printed on: its `middle` (y, z), the slit's bearing `turn`, rad from +y toward +z, its `bore` and `outside` radii, from where to where along x it
-    goes, how many screws of what size draw it, and how far off the axis they stand at the least, for a straight driver and a straight iron to reach them; and
-    the radius of what the ring goes over into where they begin, on which they run out by a slope of 45 degrees, nought where nothing stands there; what else of
-    the print the slit goes through `beside` them, or it held the ring open - the rest of the ring, a flange, a cage's wall -: (from, to along x, how far out) each; how much print
-    stands over a recess at their tops; and that `frame` in the print's drawing (`DRAWN`)."""
+    """A ring's ears, mm, in a frame of its own whose x is its axis, down onto the bed it is printed on."""
     middle: tuple[float, float]
     turn: float
     bore: float
@@ -60,7 +55,7 @@ class Ears(NamedTuple):
 
 
 class _Metal(NamedTuple):
-    """A size's screw, washer and insert, mm: the clearance hole, the insert's hole and its length, the head's radius and height, the washer's."""
+    """A size's screw, washer and insert, mm: the clearance hole, the insert's hole and its length."""
     hole: float
     bore: float
     long: float
@@ -71,7 +66,7 @@ class _Metal(NamedTuple):
 
 
 def _bought(ears):
-    """The ears' `_Metal`, as the library has it (`materials.toml`), the screw's hole as wide as one that lies is printed."""
+    """The ears' `_Metal`, as the library has it (`materials.toml`)."""
     from machine.body import mechatronics
     told = mechatronics.materials()
     (hole, bore, _long), (head, tall, _socket, long, washer, thick) = told['fasteners'][ears.size], told['pinch'][ears.size]
@@ -85,7 +80,7 @@ def grip():
 
 
 def slid():
-    """What is left of a ring's pull at its slit, a share, on the mean round it: drawn on, it slides on its drive toward the slit and is held back all the way."""
+    """What is left of a ring's pull at its slit, a share, on the mean round the drive it slides on."""
     return (1.0 - math.exp(-math.pi * grip())) / (math.pi * grip())          # known(a band's pull on a drum dies off so, here from the slit to the far side)
 
 
@@ -95,8 +90,7 @@ def most(ears):
 
 
 def drawn(torque, thrust, wide, ears):
-    """{'hoop': N in the ring of `ears` that holds a drive's `torque`, N mm, and `thrust`, N, by friction on `wide` mm of its housing, were the ring free to close; 'pull': N each
-    of its screws; 'turn': N m that one is tightened with; 'drive', 'seat': MPa on the housing and under a washer}."""
+    """{'hoop' N, 'pull' N a screw, 'turn' N m, 'drive', 'seat' MPa}: how `ears` hold by friction."""
     got, size = _bought(ears), float(ears.size[1:])
     hoop = math.hypot(torque / ears.bore, thrust) / (2.0 * math.pi * grip() * slid())
     pull = hoop / ears.screws
@@ -110,7 +104,7 @@ def seat(slit=1e3 * em.SLIT_M):
 
 
 def line(ears):
-    """How far off the ring's axis its screws run, mm: a recess OFF_MM clear of the ring's own round, or as far as is told."""
+    """How far off the ring's axis its screws run, mm: a recess OFF_MM clear of the ring's own round."""
     return max(math.sqrt(ears.outside ** 2 - seat() ** 2) + OFF_MM + _recess(ears), ears.least)
 
 
@@ -120,22 +114,21 @@ def _recess(ears):
 
 
 def half(ears):
-    """How far across the slit an ear's side stands at the top of its recess, mm: the head sunk in it, or the insert, whichever goes deeper, and DEEP_MM on."""
+    """How far across the slit an ear's side stands at the top of its recess, mm: the head sunk in it."""
     got = _bought(ears)
     return seat() + max(got.thick + got.tall, got.long) + LET_MM + DEEP_MM
 
 
 def places(ears):
-    """[x], mm: where along the ring its screws stand, from its bed on: as much print round each one's recess, its roof counted, as between two."""
+    """[x], mm: where along the ring its screws stand, from its bed on."""
     (x0, x1), r = ears.along, _recess(ears)
     high = r + 1e3 * so.crest(1e-3 * r)
-    wall = (x1 - x0 - ears.screws * high) / (ears.screws + 1)
-    return [x1 - wall - r - k * (high + wall) for k in range(ears.screws)]
+    wall = (x1 - x0 - ears.screws * high - (ears.screws - 1) * BETWEEN_MM) / (ears.screws + 1)
+    return [x1 - wall - r - k * (high + wall + BETWEEN_MM) for k in range(ears.screws)]
 
 
 def facing(along, out, at_, heads=1.0) -> Any:
-    """A ring's frame in its print's drawing: its axis' way `along` down onto its bed, the way `out` through its slit, and a place `at_` on its axis, mm; its screws' heads on the side
-    along x out, or with `heads` -1 on the other. The ears' `middle` and `turn` are nought there."""
+    """A ring's frame in its print's drawing: its axis' way `along` down onto its bed."""
     import numpy as np
     along, out = (np.array(v, float) / np.linalg.norm(v) for v in (along, out))
     return tuple(tuple(float(v) for v in row) for row in (along, out, heads * np.cross(along, out), np.asarray(at_, float)))
@@ -148,7 +141,7 @@ def turned_over(ears):
 
 
 def ways(ears):
-    """(the way along the ring's axis, out through its slit, across that), (3,) each, in the print's drawing."""
+    """(the way along the ring's axis, out through its slit, across that), (3,) each."""
     import numpy as np
     along, up, fore = (np.array(way) for way in ears.frame[:3])
     c, s = math.cos(ears.turn), math.sin(ears.turn)
@@ -156,7 +149,7 @@ def ways(ears):
 
 
 def at(ears, x, out, across):
-    """(3,) mm in the print's drawing: the place `out` off the ring's axis through its slit and `across` that, at `x` along it."""
+    """(3,) mm in the print's drawing: `out` off the ring's axis, `across` the slit, at `x` along it."""
     import numpy as np
     (along, u, v), (_x, up, fore, nought) = ways(ears), ears.frame
     return np.array(nought) + x * along + ears.middle[0] * np.array(up) + ears.middle[1] * np.array(fore) + out * u + across * v
@@ -171,15 +164,14 @@ def _block(ears, corners, x0, x1) -> Any:
 
 
 def _hole(ears, x, span, r) -> Any:
-    """The CadQuery solid of a hole `r` mm round along the screws at `x`, across the slit over `span` (from, to), roofed up the layers, -x, where it is too wide
-    to bridge (`socketed.holed`)."""
+    """The CadQuery solid of a hole `r` mm round along the screws at `x`."""
     import cadquery as cq
     (along, out, across), (a, b) = ways(ears), span
     return cq.Solid.extrudeLinear(so.holed(1e-3 * r, 1e-3 * at(ears, x, line(ears), a), -along, out), cq.Vector(*across) * (b - a))
 
 
 def _past(ears, x0, top, slope) -> Any:
-    """What of the ears stands over the plane that falls at 45 degrees from their `top` at `x0` back along x, mm."""
+    """What of the ears stands over the plane that falls at 45 degrees back from their `top` at `x0`."""
     import cadquery as cq
     corners, far = [(x0, top), (x0, top + PAST_MM), (x0 - slope - PAST_MM, top + PAST_MM), (x0 - slope - PAST_MM, top - slope - PAST_MM)], ears.outside
     wire = cq.Wire.makePolygon([cq.Vector(*at(ears, x, out, -far)) for x, out in corners], close=True)
@@ -187,21 +179,21 @@ def _past(ears, x0, top, slope) -> Any:
 
 
 def _side(ears):
-    """[(out, across)] mm: an ear's outline from where its side touches the ring up that, over the round that touches it and the ear's top."""
+    """[(out, across)] mm: an ear's outline from where its side touches the ring up that."""
     run, r, wide = line(ears), _recess(ears), half(ears)
     peak, rim, within = run + r + ears.over, run + r, ears.outside - WITHIN_MM
     turn = math.atan2(wide, rim) + math.acos(within / math.hypot(rim, wide))                   # known(a line from a point on to a circle)
     foot = within * math.cos(turn)
     lean = (within * math.sin(turn) - wide) / (rim - foot)
     low, slant = wide + lean * (rim - foot), math.atan(lean)
-    # known(a round that touches a level line and one that leans by so much: its middle TOP_MM under the one and off the other)
+    # known(a round that touches a level line and one that leans by so much)
     middle = (peak - TOP_MM, wide - lean * (peak - TOP_MM - rim) - TOP_MM / math.cos(slant))
     turns = [slant + (0.5 * math.pi - slant) * k / ROUND_N for k in range(ROUND_N + 1)]
     return [(foot - SUNK_MM, low), (foot, low), *((middle[0] + TOP_MM * math.sin(t), middle[1] + TOP_MM * math.cos(t)) for t in turns)]
 
 
 def rounds(ears):
-    """[(y, z, r)] mm: the rounds at the ears' tops, for a ring about x whose outline goes round them too (`belts`): in the order that turns y toward z."""
+    """[(y, z, r)] mm: the rounds at the ears' tops."""
     peak = reach(ears)
     (foot, low), (up, aside) = _side(ears)[1:3]
     slant = math.atan2(low - aside, up - foot)
@@ -218,14 +210,13 @@ def reach(ears):
 
 
 def parted(ears):
-    """((from, to) along x, how far off the axis it goes), mm: all that the slit goes through, from within the ring's bore out: its ears and what else stands beside them."""
+    """((from, to) along x, how far off the axis it goes), mm: all that the slit goes through."""
     rows = (*ears.along, reach(ears)), *ears.beside
     return (min(row[0] for row in rows), max(row[1] for row in rows)), max(row[2] for row in rows)
 
 
-def slitted(ears, shape, slit=1e3 * em.SLIT_M) -> Any:
-    """The CadQuery solid `shape`, bored and its outline's edges off, with the slit of its ears through it, `slit` mm wide, and MOUTH_MM off the edges of either of that one's walls all the way round: along the bore,
-    out through each end, up over every step of the outside. Refused where the slit parts it in two, or does not part its ring."""
+def slitted(ears, shape, slit=1e3 * em.SLIT_M, mouth=MOUTH_MM) -> Any:
+    """The CadQuery solid `shape`, bored and its outline's edges off, with the slit of its ears through it."""
     from machine.errors import MachineError
     from tools.render import rims, softened
     (low, high), far = parted(ears)
@@ -234,11 +225,11 @@ def slitted(ears, shape, slit=1e3 * em.SLIT_M) -> Any:
     if len(cut.Solids()) != 1:
         raise MachineError('refused: a slit parts its print in %d' % len(cut.Solids()))
     middle = float(at(ears, 0.0, 0.0, 0.0) @ across)
-    return rims.off(cut.Solids()[0], across, (middle - wide, middle + wide), MOUTH_MM)
+    return rims.off(cut.Solids()[0], across, (middle - wide, middle + wide), mouth)
 
 
 def ridge(ears) -> Any:
-    """The CadQuery solid of the ears by themselves, mm, uncut, for a print whose outline is not drawn round them (`rounds`): from the ring out, over what they begin on by a slope of 45 degrees."""
+    """The CadQuery solid of the ears by themselves, mm, uncut."""
     (x0, x1), side, peak = ears.along, _side(ears), reach(ears)
     outline = side + [(out, -across) for out, across in side[::-1]]
     if not ears.onto:
@@ -248,8 +239,7 @@ def ridge(ears) -> Any:
 
 
 def drilled(ears, shape, more=(), slit=1e3 * em.SLIT_M) -> Any:
-    """The CadQuery solid `shape` with each screw's hole in it, its head's recess and its insert's, and what `more` is told, mm: last of all, so that nothing is laid in them after. The edges of a hole are off where it comes
-    out in the slit, and those of a recess where it comes out on the ear's side, which leans by its axis, by the widest of LEADS_MM the kernel takes there (`blunted`), or by none."""
+    """The CadQuery solid `shape` with each screw's hole in it, its head's recess and its insert's."""
     import cadquery as cq
     from tools.render import blunted
     got, low, far, tools, open_ = _bought(ears), seat(slit), half(ears) + REACH_MM, [*more], []
@@ -266,7 +256,7 @@ def drilled(ears, shape, more=(), slit=1e3 * em.SLIT_M) -> Any:
 
 
 def _mouth(ears, edge, x, r, start):
-    """Whether a CadQuery `edge` is of where the recess `r` round of the screw at `x` comes out, that goes from `start` across the slit away from it."""
+    """Whether a CadQuery `edge` is of where the recess `r` round of the screw at `x` comes out."""
     import numpy as np
     (along, out, across), middle, way = ways(ears), at(ears, x, line(ears), 0.0), math.copysign(1.0, start)
     spots = [np.array(edge.positionAt(t).toTuple()) - middle for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
@@ -275,8 +265,7 @@ def _mouth(ears, edge, x, r, start):
 
 
 class Tie(NamedTuple):
-    """A screw in a case of `topo`: the voxels under its washer and those over its insert's shoulder, the way from the one to the other in the bed's frame, where the two
-    stand there, mm, how stiff it is, N a mm, and what it pulls, N."""
+    """A screw in a case of `topo`: the voxels under its washer and those over its insert's shoulder."""
     seat: Any
     shoulder: Any
     way: Any
@@ -291,8 +280,7 @@ class Tie(NamedTuple):
 
 
 def tied(ears, pull, turn, corner, spots):
-    """[`Tie`]: the ears' screws, each pulling `pull` N, in a case of `topo` whose voxels' middles are `spots` (x, y, z) mm and whose bed stands `turn`ed with its low `corner`
-    there: no steel in its voxels, for a screw is as stiff as its thread along itself and touches the print at its two ends alone."""
+    """[`Tie`]: the ears' screws, each pulling `pull` N, in a case of `topo`: no steel in its voxels."""
     import numpy as np
     from machine.body import structural
     got, run, low, across = _bought(ears), line(ears), seat(), ways(ears)[2]

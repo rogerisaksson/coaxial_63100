@@ -14,20 +14,18 @@ from tools.render import knee_loads as kl
 from tools.render import socketed as so
 from tools.render import tees
 
-#: How deep a pipe's root is bonded in, its play round it, and how much narrower than the pipe the channel behind it is, m.
+#: How deep a pipe's root is bonded in, its play, and how much narrower its channel is, m.
 ROOT_M, PLAY_M, THROUGH_M = 0.008, 0.0001, 0.001
-#: How deep a well in a clamp is, m; how far a tool reaches past what it cuts, m, and a well's down into the tube's bore: begun 1 mm down there its end lay just where the cable's channel touched it, and the kernel
-#: parted the clamp in three.
+#: How deep a well is, how far a tool reaches past, and a well's down into the tube's bore, m.
 WELL_M, PAST_M, INTO_M = 0.007, 0.001, 0.002
 #: A thread-forming screw's hole in the print, a share of its thread, and how deep it goes, threads.
 FORMED, DEEP_D = 0.82, 5.0
-#: How wide the edge is off the mouth of a screw's hole, and of a cable's way out, and how much deeper an insert's hole is than that one is long, for its screw's end, m.
+#: What is off a screw's hole's mouth and a cable's way's, and an insert's hole past its length, m.
 SUNK_M, WORN_M, END_M = 0.0006, 0.0015, 0.0015
 
 
 def _hole(at, way, r, long, up) -> Any:
-    """The CadQuery solid of a hole `r` m round from `at` (3,) m on along `way`, `long` m, in a print grown along `up`: with its roof where it
-    lies across that."""
+    """The CadQuery solid of a hole `r` m round from `at` (3,) m on along `way`, `long` m."""
     import cadquery as cq
     import numpy as np
     at, way, up = (np.asarray(v, float) for v in (at, way, up))
@@ -41,7 +39,7 @@ def _hole(at, way, r, long, up) -> Any:
 
 
 def _sunk(at, way, r, wide):
-    """The CadQuery solid that takes the edge off a hole's mouth: a cone from `wide` m past its radius `r` in to it, at the face at `at` on along `way`."""
+    """The CadQuery solid that takes the edge off a hole's mouth."""
     import cadquery as cq
     import numpy as np
     at, way = np.asarray(at, float), np.asarray(way, float) / np.linalg.norm(way)
@@ -50,7 +48,7 @@ def _sunk(at, way, r, wide):
 
 
 def _stator():
-    """The knee's stator clamp's: the well under the thigh's tube, leant with it, the trunk's channel out of its socket's back."""
+    """The knee's stator clamp's: the well under the thigh's tube, leant with it."""
     import numpy as np
     from tools.render import knee_clamped as kc, knee_hose, leg_clamped as lc
     ahead, thigh, bone = lc.stated(), kc.stack()[3], kc.laid()['bone']
@@ -63,14 +61,14 @@ def _stator():
 
 
 def _way_out(at, way, long, up):
-    """An outlet's two bores from its face at `at` on along `way`: its pipe's root, and the channel `long` m from the face."""
+    """An outlet's two bores from its face at `at` on along `way`: its pipe's root."""
     import numpy as np
     at, way, r = np.asarray(at, float), np.asarray(way, float), tees.PIPE[1]
     return [_hole(at - PAST_M * way, way, r + PLAY_M, ROOT_M + PAST_M, up), _hole(at, way, r - THROUGH_M, long, up)]
 
 
 def _inserts(kind, up):
-    """The holes the inserts go in that an ankle drive's cover is screwed to (`ankle_covered.stands`), in the clamp it stands on: as wide as that one's maker asks, and deeper than it is long by a screw's end, their mouths' edges off."""
+    """The holes the inserts go in that an ankle drive's cover is screwed to (`ankle_covered.stands`)."""
     import numpy as np
     from machine.body import mechatronics
     from tools.render import ankle_covered as ac
@@ -80,8 +78,7 @@ def _inserts(kind, up):
 
 
 def _shank():
-    """The multi-clamp's: the well over the shank's tube's end, the trunk's channel into it from the foot's face, and the holes the collar's
-    screws form their threads in, in the cage's rim."""
+    """The multi-clamp's: the well over the shank's tube's end."""
     import numpy as np
     from tools.render import knee_clamped as kc, knee_hose
     lay, shank, up = kc.laid(), kc.stack()[4], (-1.0, 0.0, 0.0)
@@ -114,5 +111,5 @@ CUT = {'stator clamp': _stator, 'multi-clamp': _shank, 'collar': _collar}
 
 
 def tools(name):
-    """[CadQuery solids]: what the print `name` is cut by, mm, its drawing's frame; none where none is told of it."""
+    """[CadQuery solids]: what the print `name` is cut by, mm, its drawing's frame."""
     return CUT[name]() if name in CUT else []

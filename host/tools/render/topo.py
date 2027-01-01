@@ -28,8 +28,7 @@ from tools.render.topo_outline import outlined  # noqa: E402
 #: printing filter's power, its least's rounding and the density its most is exact at; the levels a solid is cut at.
 PENALTY, MOVE, ROUNDS, VOID = 3.0, 0.2, 60, 1e-3
 SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
-#: How stiff what is in a drive's housing is taken to be, GPa: a stack of steel plates wound with copper, a guess on the low side - more makes no odds to a
-#: print of 4.5.
+#: How stiff what is in a drive's housing is taken to be, GPa: a low guess for its steel and copper.
 CORE_GPA = 20.0
 #: How far off a load's patch or a hold the stress is read, mm: next to one the FE's stress grows with every refinement
 #: (the knuckle's room 0.98 -> 0.74 from 3 to 2 mm voxels; a stator clamp's band 142 -> 247 MPa from 3 to 1.5), 3 to 6
@@ -42,15 +41,7 @@ PLACES = tuple(itertools.product((0.0, 0.5), repeat=3))
 
 
 def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=None, thin=False, reach=None):
-    """A piece to shape: its `room`, the voxels `kept` whatever the loads and those `held` still - bool arrays
-    [across, up, deep] off the bed, `h` mm a voxel -, its `loads`, a case each: [(a patch of voxels, force N (3,),
-    moment N mm (3,), the point mm the force acts at and the moment is about)], summed -, the `share` of what is
-    its to shape that it may keep, and, `extruded`, the shape a prism up its bed: each column of voxels one
-    density, a slab with its pockets through (`outlined`); `thin`, a plate a voxel through (`topo_solve.moved`); `reach` voxels a
-    density is spread over, `knee_topo.REACH` where none is told: the wider, the broader its least rib. `mounted` [across, up, deep] MPa is what is mounted in the
-    piece and moves with it (`housed`): its modulus where it lies, nought elsewhere - it carries with the piece,
-    as the piece put together does, and is never the piece's to shape, to weigh or to read, though the two may be held by it. Of both only
-    what hangs together with what holds them, face to face, is there: a part cut off carries nothing."""
+    """A piece to shape: its `room`, the voxels `kept` whatever the loads and those `held` still."""
     import numpy as np
     from scipy import ndimage
     stiff = np.zeros(room.shape) if mounted is None else np.where(room, 0.0, np.asarray(mounted, float))
@@ -65,13 +56,7 @@ def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=Non
 
 
 def housed(off, radius, along, room, h):
-    """[across, up, deep] MPa, a case's `mounted`: a drive's housing in a band's bore - the voxels `off` mm its axis
-    within one voxel under the bore's `radius`, where `along` holds (bool: the drive's length), that are not the
-    `room`'s: a ring a voxel deep at the most, its wall's stretch (`knee_loads.housing`: its modulus over its wall,
-    the build's `[frame]`) spread over the voxel's `h` mm - never more wall than stated, less where the band's own
-    voxels reach in -, and what is in it, CORE_GPA stiff: a drive is no tube, its stator's stack of plates is pressed in its
-    housing and two shields close it, so that it turns and leans whole and no load makes it oval. The band's pinch holds it
-    without slip, and shut under the joint's tilt (`sized.band`, `sized.leant`): within the loads the piece is sized for it moves as one with the band."""
+    """[across, up, deep] MPa, a case's `mounted`: a drive's housing in a band's bore."""
     import numpy as np
     from tools.render import knee_loads as kl
     gpa, wall = kl.housing()
@@ -87,10 +72,7 @@ def own_voxels(c, cells):
 
 
 def filled(drawing, way, h, fine=3, place=PLACES[0], around=()):
-    """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] - closed faces, each turned outward - filled to
-    `h`-mm voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
-    the least of its corners, `place` voxels lower (`PLACES`) -, and the voxels' middles in the drawing's frame, mm: a voxel solid where half
-    the cells `fine` to its side stand inside (`insided.within`). The room takes in the drawings `around` it too, and holds none of them."""
+    """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)]."""
     import numpy as np
     from tools.render import roomed
     up = np.asarray(way, float)
@@ -105,7 +87,7 @@ def filled(drawing, way, h, fine=3, place=PLACES[0], around=()):
 
 
 def standing(drawing, turn, corner, h, shape, fine=3):
-    """[`shape`] bool: which `h`-mm voxels of a room (its `turn`, its low `corner` mm: `filled`'s) a `drawing`'s closed faces hold."""
+    """[`shape`] bool: which `h`-mm voxels of a room a `drawing`'s closed faces hold."""
     import numpy as np
     from tools.render import insided
     a, b, c = shape
@@ -245,7 +227,7 @@ def meshed(c):
 
 
 def laid_on(parts, mesh, basis, cells):
-    """(freedoms,) N: a load of a case, [(a patch of voxels, force, moment, about)], on the corners of its patches (`wrench`)."""
+    """(freedoms,) N: a load of a case, [(a patch of voxels, force, moment, about)]."""
     import numpy as np
     f = np.zeros(basis.N)
     for patch, force, moment, about in parts:
@@ -368,7 +350,7 @@ def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
 
 
 def whole(c):
-    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep; one laid by its solid's own cells (`cut_cells.laid`) read so."""
+    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep."""
     import numpy as np
     if 'part' in c:
         from tools.render import case_read

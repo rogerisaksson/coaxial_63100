@@ -53,9 +53,7 @@ def pinch(torque_nmm, r_mm):
 
 
 def band(torque_nmm, r_mm, grip_mm):
-    """The least wall of a slit band gripping `torque_nmm` on a drum `r_mm` round over `grip_mm` of it, mm: its hoop's
-    at the printed polymer's strength, and no thinner than hides its pinch screws' heads or than what bears is printed
-    (`knee_loads.BEARING`)."""
+    """The least wall of a slit band gripping `torque_nmm` on a drum `r_mm` round over `grip_mm` of it, mm."""
     from machine.body import structural
     hoop = hoop_pull(torque_nmm, r_mm) / (grip_mm * structural.PAHT_CF[2])
     return lined(max(kl.BEARING, hoop, 2.0 * (pinch(torque_nmm, r_mm) + SKIN)))
@@ -82,9 +80,7 @@ def held(torque_nmm, r_mm):
 
 
 def rim(torque_nmm, r_mm, count):
-    """(The least wall of a printed rim, mm, the thread of its screws, mm): `count` screws `r_mm` round carrying
-    `torque_nmm` across it, the smallest of THREADS whose bearing in its hole - two threads deep - holds at the printed
-    polymer's strength, its hole hid in the wall (SKIN either side); no thinner than the least wall that bears."""
+    """(The least wall of a printed rim, mm, the thread of its screws, mm)."""
     from machine.body import structural
     load = torque_nmm / (count * r_mm)
     thread = next((d for d in THREADS if 2.0 * d * d * structural.PAHT_CF[2] >= load), THREADS[-1])

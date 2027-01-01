@@ -38,9 +38,7 @@ def _capped(np, m):
 
 
 def plate(tall, wide, around, taper=0.0):
-    """A plate's mesh as it is printed, closed bodies one on the other: its skin, a rim round it and a honeycomb on it;
-    `tall` and `wide`, bent `around`, m, its head `taper` wider than its middle. The middle of its head is the origin, its face behind, the
-    way -z."""
+    """A plate's mesh as it is printed, closed bodies one on the other: its skin."""
     from coaxial.model.blocks import numpy as np
     thick = lapped.LAPPED['thick_m']
     slab, skin = Arc(tall, wide, around, (lapped.LAPPED['power'], taper)), lapped.LAPPED['skin_m']

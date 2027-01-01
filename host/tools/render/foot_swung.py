@@ -30,7 +30,7 @@ FOOT, CROSS = ('foot', 'plate', 'soles', 'heel bar'), ('cross',)
 ROLLS, STEP_DEG, HELD_DEG, STEP_M, NEAR_M = (-1.0, 0.0, 1.0), 5.0, 15.0, 0.0015, 0.012
 #: What touches by design, left out: the cross in the fork's bosses and the foot's cheeks.
 MATED = ('cross',)
-#: How far past the round of the eye it rides a leaf is told from its lever, and how near its cheeks' inner faces, their edges round, lie to that one's two, which they slide along, m; how far off a drive's axis what of a lever lies on its ring, past that one's radius, m.
+#: Past its eye a leaf is told from its lever, its cheeks' edges' nearness, past the ring, m.
 OFF_M, SLID_M, ON_RING_M = 0.0005, 0.0006, 0.0025
 
 
@@ -60,9 +60,7 @@ def _carried(parts, pitch, roll, moved):
 
 
 def posed(pitch=0.0, roll=0.0):
-    """{name: tris} of what the ankle turns, the knee's frame, the ankle at `pitch` and `roll`, deg: the foot, its
-    plate, soles and heel bar turned with it, the cross with its pitch, each lever and its leaf where the foot's
-    balls then hold them ('levers', 'leaf KIND')."""
+    """{name: tris} of what the ankle turns, the knee's frame, the ankle at `pitch` and `roll`, deg."""
     out = _carried(_rest()[0], pitch, roll, lambda tris, at, turn: [((tri - at) @ turn.T + at, c) for tri, c in tris])
     return dict(out, **al.linked(pitch, roll))
 
@@ -93,9 +91,7 @@ def _gap(tree, box, pts):
 
 
 def _own(moving, pitch, roll):
-    """[(air m, the foot's part, a leaf)]: each leaf off the foot's own parts, the other leaf and the levers - the
-    pitch and the roll its lever's pin stands at - but where it rides them: round that pin told OFF_M past the eye, and the
-    faces of its fork's cheeks that slide along that lever's two."""
+    """[(air m, the foot's part, a leaf)]: each leaf off the foot's own parts."""
     import numpy as np
     from scipy.spatial import KDTree
     out = []
@@ -114,7 +110,7 @@ def _own(moving, pitch, roll):
 
 
 def _off_its_ring(pts):
-    """What of the levers' points lies nowhere on the drive's ring each is clamped on, or by it within ON_RING_M."""
+    """What of the levers' points lies nowhere on the drive's ring each is clamped on."""
     import numpy as np
     on = np.zeros(len(pts), bool)
     for kind in leaves.KINDS:
@@ -125,10 +121,7 @@ def _off_its_ring(pts):
 
 
 def met(pitch, roll, top=6, own=False):
-    """[(air m, still part, turned part)], the `top` least and under NEAR_M: what of the foot's side (`posed`) stands
-    nearest what holds still on the shank, the ankle at `pitch` and `roll`; with `own`, a leaf nearest the foot's
-    own, the other leaf and the levers - not where it rides them: its eye on the heel's shaft, its fork round
-    its lever's eye -, nor a lever and the ring it is clamped on."""
+    """[(air m, still part, turned part)]."""
     moving = _carried(_rest()[1], pitch, roll, lambda pts, at, turn: (pts - at) @ turn.T + at)
     moving.update({k: km.points(v, STEP_M) for k, v in al.linked(pitch, roll, leaves.stops()['push'][0]).items()})
     moving = {k: _off_its_ring(v) if k == 'levers' else v for k, v in moving.items() if k not in MATED}

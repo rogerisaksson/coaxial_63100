@@ -19,23 +19,19 @@ CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 1e-3 * kl.THIN, 0.003
 STEP_SHARE, WALL_SHARE = 0.45, 0.4
 #: How many corners a drum and an oval are drawn with.
 ROUND_N, OVAL_N = 48, 96
-#: How thick a shell a saddle is round the cover, and how deep it is sunk in the band it is one with, past that one's edges' chamfer; the round it leaves its socket's sides by, m, and that round's
-#: steps; how many corners it hugs its circle by.
+#: A saddle's shell, how deep in its band, its round off the socket, m; that one's corners, arc's.
 SHELL_M, IN_BAND_M, SOFT_M, SOFT_N, HUG_N = 0.012, 0.002, 0.012, 8, 37
-#: The round a saddle's shell steps down behind its band by, and that its flanks stand on the band by, m, that one no more than a share of how far they
-#: stand off it; how far short of its front those rounds end and how deep they are sunk in what they join, m, and how many rings they are drawn by.
+#: A saddle's foot's rounds, m: behind, on its band, their share, short of the front, sunk; rings.
 STEP_M, FOOT_M, FOOT_SHARE, FOOT_IN_M, SUNK_M, FOOT_N = 0.004, 0.008, 0.8, 0.003, 0.0008, 6
-#: What is off the edge of such a foot where it begins, m, and over how much of its length, times that.
+#: What is off such a foot's edge where it begins, m, and over how much of its length, times that.
 FOOT_OUT_M, FOOT_RISE = 0.0012, 1.3
-#: How far round its circle from the socket's way a saddle's flank goes on at the most, rad: what went further bore only at its own tip, the clamp's
-#: weakest place.
+#: How far round its circle a saddle's flank goes on at the most, rad.
 ENDS = math.radians(85.0)
-#: How far on round its circle a saddle's shell goes past where its flank meets it, rad, and that arc's corners.
+#: How far a saddle's shell goes on round past its flank, rad, and that arc's corners.
 PAST_RAD, PAST_N = 0.5, 9
-#: How little past it the shell goes on at its own back, behind the band, rad: from there its end runs aslant to the band's. Square off behind the band, all it bore there came in at that
-#: one corner, x0.48.
+#: How little past its flank the shell goes on behind the band, rad.
 PAST_BACK_RAD = 0.02
-#: The least round a web leaves its circles by where they stand too near for the one asked, m, and what it shrinks by at a time.
+#: The least round a web leaves its circles by, m, and what it shrinks by at a time.
 SOFT_LEAST_M, SOFT_LESS = 0.002, 0.9
 
 
@@ -92,17 +88,13 @@ def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
 
 
 def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME):
-    """A solid cage wall round x between `inner` and `outer` from `x0` to `x1`, cut by `slots` [(bearing rad, a, b,
-    width m)]: each slot open where `a` reaches `x0` or `b` reaches `x1`, and closed with a 45-degree gable at its
-    inner end so nothing bridges along x either way: a CAD solid (`honeycombs.slotted`)."""
+    """A solid cage wall round x between `inner` and `outer` from `x0` to `x1`."""
     from tools.render import honeycombs
     return [(t, colour) for t in honeycombs.slotted(inner, outer, x0, x1, slots)]
 
 
 def _hugging(r, y, zs, thick, past=None):
-    """([(y, z)] m, its two flanks' bearings on the circle, rad): a saddle's outline from a socket's two sides `zs` at the height `y` down round a
-    circle `r`: off either side by a round SOFT_M, straight on to the tangent of a shell `thick` round the circle and `past` that, rad, PAST_RAD where none is
-    told, in to the circle there and back along it between the two."""
+    """([(y, z)] m, its two flanks' bearings on the circle, rad)."""
     import numpy as np
     shell, halves, ends = r + thick, [], []
     for z, way in ((zs[1], 1.0), (zs[0], -1.0)):
@@ -125,8 +117,7 @@ def _hugging(r, y, zs, thick, past=None):
 
 
 def _footed(xs, out, ends, band):
-    """[[(k, 3)], [(k, 3)]] m: the lofts of the hollow rounds a shell's two flanks stand on a band `band` round by, over `xs` (from, to) along x: the shell
-    `out`(x) round there, its flanks at the bearings `ends`(x), rad. A flank square on its band is a notch: the shell bore x0.64 there."""
+    """[[(k, 3)], [(k, 3)]] m: the lofts of the hollow rounds a shell's flanks stand on a band by."""
     import numpy as np
     from tools.render import csg_flat
     lofts, turns = [], np.linspace(0.0, 0.5 * math.pi, SOFT_N + 1)
@@ -143,12 +134,7 @@ def _footed(xs, out, ends, band):
 
 
 def saddled(xs, over, y, zs, on, wide):
-    """([[(k, 3)], ...], what is turned out of the first round its band's axis [(x, r)], its two flanks' bearings where that ends, rad): a saddle along x
-    over `xs` (from, to), m, as lofts through rings: from a tube's socket's sides `zs` at the height `y` down round a band `over` round (`_hugging`), a
-    shell SHELL_M thick over a cover `wide` round as far as the band's back `on` that comes in straight to the band's own round at its front, chamfered at
-    its ends; and the rounds its flanks stand on the band by (`_footed`). The shell steps down behind the band by a round STEP_M: where it stood on what a
-    cover's edge left of the band, over a gap to that edge, it bore x0.65. Behind the band its two ends run aslant to where they stand on it.
-    known(form: its rings' places and its ends' chamfer, m)"""
+    """(a saddle's lofts, its turned band, its flanks' bearings). known(form: its rings' places, m)"""
     import numpy as np
     from tools.render import csg_flat
     band = over + IN_BAND_M
@@ -188,8 +174,7 @@ def cupped(centre, r, y, zs, below=True):
 
 
 def cradled(centre, runs, low, zs, colour=em.FRAME):
-    """[(tri, colour)]: a block from the level `low` (y) straight up over z in `zs` to what it holds from under, as far as that one's middle
-    `centre` (y, z) at the most: a drum a run of `runs` [(r, x0, x1)] along x, cut out of the one block, the edges of the block's ends chamfered EDGE_M."""
+    """[(tri, colour)]: a block from the level `low` straight up to the drums it cradles (`runs`)."""
     from tools.render import primitives
     first, last = min(x0 for _r, x0, _x1 in runs), max(x1 for _r, _x0, x1 in runs)
 
@@ -217,8 +202,7 @@ def necked(centre, r, y, zs, depth):
 
 
 def bridged(a, ra, b, rb, depth, soft):
-    """The outline in (y, z) of a web `depth` across between two circles - round `a` (y, z) of radius `ra` and round `b` of radius `rb` -, hugging
-    each where it meets it: its two sides straight, off either circle by a round `soft`, as wide a one as the two leave room for."""
+    """The outline in (y, z) of a web `depth` across between two circles."""
     import numpy as np
     a, b, half = np.asarray(a, float), np.asarray(b, float), 0.5 * depth
     far = float(np.linalg.norm(b - a))
@@ -263,8 +247,7 @@ def tilted(tris, angle, centre):
 
 
 def _asked(corner, before, after, r, straight):
-    """How far down either of its sides, m, a `corner` (u, v) between `before` and `after` is rounded off by a round `r`: half a side at the most, a
-    corner straighter than `straight` degrees not at all."""
+    """How far down either of its sides a `corner` (u, v) is rounded off by a round `r`, m."""
     (u, v), (au, av), (bu, bv) = corner, before, after
     behind, ahead = math.hypot(au - u, av - v), math.hypot(bu - u, bv - v)
     angle = math.acos(max(-1.0, min(1.0, ((au - u) * (bu - u) + (av - v) * (bv - v)) / (behind * ahead))))
@@ -282,15 +265,13 @@ def _before(ring):
 
 
 def _bare(side, one, other):
-    """How much shorter than LEAST_M, m, what two rounds that take `one` and `other` of a `side` leave of it is; none where they leave that or nothing,
-    or no round takes any."""
+    """What two rounds leave of a side short of LEAST_M, m; nought where they leave that or nothing."""
     left = side - one - other
     return LEAST_M - left if NONE_M < left < min(LEAST_M, side) - NONE_M else 0.0
 
 
 def _rounded_off(pts, r, straight):
-    """[m]: how far down either of its sides each corner of the closed `pts` [(u, v)] is rounded off (`_asked`). What two rounds leave of the side
-    between them is nothing or LEAST_M: a side of a few hundredths there, and the solid's face had three corners on one line."""
+    """[m]: how far down its sides each corner of the closed `pts` is rounded off, no sliver left."""
     sides = list(map(math.dist, pts, _next(pts)))        # each corner's: the one ahead of it
     off = [_asked(corner, before, after, r, straight) for corner, before, after in zip(pts, _before(pts), _next(pts))]
     for _pass in pts:
@@ -302,8 +283,7 @@ def _rounded_off(pts, r, straight):
 
 
 def filleted(outline, r=FILLET_M, n=6, straight=165.0):
-    """`outline` (2-d, in order round) with each corner sharper than `straight` degrees rounded `r` round, tangent to
-    both its edges, a round taking at most half of each edge (`_rounded_off`): an upright edge in print, so as printable rounded."""
+    """`outline` (2-d, in order round) with each corner sharper than `straight` degrees rounded `r` round."""
     import numpy as np
     told = np.asarray(outline, float)
     pts = [p for i, p in enumerate(told) if math.dist(p, told[i - 1]) > NONE_M]

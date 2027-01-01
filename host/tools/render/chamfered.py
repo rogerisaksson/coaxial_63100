@@ -15,17 +15,15 @@ from typing import Any
 
 from machine.errors import MachineError
 
-#: How wide a chamfer is, mm along either face, the widest first; how far one face turns from the other at an edge that wants one, rad.
+#: How wide a chamfer is, mm, the widest first; the least turn at an edge that wants one, rad.
 EASED, TURN = (0.8, 0.5, 0.3), math.radians(50.0)
-#: How far a wedge reaches past the edge's two faces and its ends, mm; how far apart its sections stand along a curve that is no circle, and how
-#: near one a curve's points lie to be taken for it, mm.
+#: How far a wedge reaches past faces and ends, its sections' step on a curve, what is the same, mm.
 PAST_MM, END_MM, SAMPLE_MM, SAME_MM = 0.12, 0.02, 2.5, 2e-3
-#: From how many holes on a face is a honeycomb's, and how far round one of its cells is at the most, mm: a cell's own edge is left, there are
-#: thousands of them and no hand meets one.
+#: From how many holes on a face it is a honeycomb's, and how far round a cell is at the most, mm.
 NET, CELL_MM = 24, 45.0
-#: The least edge worth one, mm; how near a face's normal is to the way up for the face to lie in a layer, 1 less the cosine; how flat an edge lies.
+#: The least edge worth one, mm; how level a face lies, 1 less the cosine; how level an edge.
 LEAST_MM, LAID, LEVEL = 0.4, 1e-4, 0.02
-#: How far past a chamfer's own width either face must still be the piece's skin, in widths; how near its skin that is asked, mm.
+#: How far past its width a chamfer's faces must be skin, in widths; how near that is asked, mm.
 BESIDE, ASKED_MM = 1.15, 1e-3
 
 
@@ -41,8 +39,7 @@ def _wound(face, edge):
 
 
 def _sides(edge, faces, up, t):
-    """(the edge's place at `t`, the way along it, the ways from it into the face that lies in a layer and down the other), units, (3,) each: each
-    way goes in over its own face, wherever the piece lies."""
+    """(the edge's place at `t`, the way along it, the ways into its level face and down the other)."""
     import numpy as np
     at = edge.positionAt(t)
     way, spot = np.array(edge.tangentAt(t).toTuple()), np.array(at.toTuple())
@@ -53,7 +50,7 @@ def _sides(edge, faces, up, t):
 
 
 def netted(shape, up):
-    """The edges (their hashes) round the cells of a honeycomb: a face in a layer with more than NET holes in it, the holes less than CELL_MM round."""
+    """The edges (their hashes) round the cells of a honeycomb."""
     import numpy as np
     out = set()
     for face in shape.Faces():
@@ -64,8 +61,7 @@ def netted(shape, up):
 
 
 def _wanted(shape, up):
-    """[(edge, its two faces)] of `shape`: those that lie in a layer across `up`, stand out, one face in the layer and the other turned from it; none
-    round a honeycomb's cells (`netted`)."""
+    """[(edge, its two faces)] of `shape`: those that lie in a layer across `up` and stand out."""
     import numpy as np
     from tools.render import softened
     out, net = [], netted(shape, up)
@@ -101,7 +97,7 @@ def _fits(edge, faces, up, *, wide):
 
 
 def _round(edge):
-    """(its middle, its axis) of the circle `edge` runs along, whatever the kernel calls the curve; None where it runs along none."""
+    """(its middle, its axis) of the circle `edge` runs along, whatever the kernel calls the curve."""
     import numpy as np
     pts = np.array([edge.positionAt(float(t)).toTuple() for t in np.linspace(0.0, 1.0, 9)])
     a, b, c = pts[0], pts[3], pts[6]
@@ -125,8 +121,7 @@ def _ring(edge, faces, up, *, wide, t, past):
 
 
 def _wedge(edge, faces, up, *, wide):
-    """The CadQuery solid that takes `edge` off `wide` mm along either face - turned about its axis where the edge is a circle's, else a loft of its
-    sections -; None where it makes no sound one."""
+    """The CadQuery solid that takes `edge` off `wide` mm along either face."""
     import cadquery as cq
     import numpy as np
     wire = lambda ring: cq.Wire.makePolygon([cq.Vector(*q) for q in ring], close=True)
@@ -156,8 +151,7 @@ def flat(shape, up):
 
 @functools.lru_cache(maxsize=None)
 def finished(name) -> Any:
-    """(the print `name` as it goes to the printer: its corners rounded (`softened.soft`), then its edges that lie in a layer chamfered (`flat`), how many
-    corners are left sharp, how many mm of edge)."""
+    """(the print `name` as it goes to the printer, how many corners are left sharp, mm of edge)."""
     from tools.render import softened
     shape, left = softened.soft(name)
     shape, square = flat(shape, softened.upright(name)[2])
@@ -165,9 +159,7 @@ def finished(name) -> Any:
 
 
 def written(name, folder):
-    """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, its edges chamfered
-    (`finished`), on its bed, up z, mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is
-    refused (`softened.meshed`)."""
+    """(the files, how many corners are left sharp): the print `name` as it goes to the printer."""
     import cadquery as cq
     import numpy as np
     from tools.render import cad, softened

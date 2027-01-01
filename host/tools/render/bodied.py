@@ -17,8 +17,7 @@ import inspect
 
 
 def faces(name):
-    """(n, 3, 3) m: the print `name`'s solid's faces, its drawing's frame, closed, or refused by name; kept a build by what it is drawn of, what is cut
-    from that - a hole goes with the hose that comes to it, and was found again where it had stood - and what fuses it."""
+    """(n, 3, 3) m: the print `name`'s solid's faces, its drawing's frame, closed, or refused by name."""
     import numpy as np
     from tools.render import bored, cad, mesh_checked, primitives, prints, roomed, softened
     primitives.remember()                                # before anything is drawn: each shell's solid is found by what it was told of
@@ -32,8 +31,7 @@ def faces(name):
 
 
 def loose(names):
-    """[(print, why)] of `names`: those whose solid is not one closed body as the kernel tells it. No element is laid on any print while one of those
-    asked for is among them: they are put right first, all of them, and then read."""
+    """[(print, why)] of `names`: those whose solid is not one closed body as the kernel tells it."""
     from machine.errors import MachineError
     out = []
     for name in names:

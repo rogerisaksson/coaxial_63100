@@ -103,9 +103,7 @@ def sound(solid, most_mm, what='a solid'):
 
 
 def _triangles(face, loc):
-    """The kernel's triangles of a meshed solid's `face`, `loc` filled with where it stands; None of one that is no wider than a line. Any other
-    it tells none of was passed over in silence once, and left its solid open there: an outline that crosses itself, whose prism's two ends
-    were missing. Refused, by where it is."""
+    """The kernel's triangles of a meshed solid's `face`, `loc` filled with where it stands."""
     from cadquery.occ_impl import shapes
     occ: Any = shapes
     poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
@@ -117,7 +115,7 @@ def _triangles(face, loc):
 
 
 def _poles(face):
-    """[(3,) mm]: where `face` narrows to a point - a ball's pole, a cone's tip -: the kernel keeps an edge of no length there."""
+    """[(3,) mm]: where `face` narrows to a point - a ball's pole."""
     tool, explored, kinds = kernel('BRep').BRep_Tool, kernel('TopExp'), kernel('TopAbs').TopAbs_ShapeEnum
     over, out = explored.TopExp_Explorer(face.wrapped, kinds.TopAbs_EDGE), []
     while over.More():
@@ -130,8 +128,7 @@ def _poles(face):
 
 
 def _off_poles(tris, poles):
-    """A face's `tris` (n, 3, 3) m without those that have one corner twice at one of its `poles` (`_poles`): a point the kernel writes as a
-    triangle. One with a corner twice anywhere else is a fault of the form and stays, to be refused (`mesh_checked.surface`)."""
+    """A face's `tris` (n, 3, 3) m without those the kernel wrote for one of its `poles`."""
     import numpy as np
     twice = (tris == np.roll(tris, 1, axis=1)).all(axis=2)
     at = np.where(twice[:, :, None], tris, np.nan)[:, :, None, :] - 1e-3 * np.asarray(poles, float)
@@ -139,8 +136,7 @@ def _off_poles(tris, poles):
 
 
 def told(solid):
-    """(n, 3, 3) m: the faces of `solid` (a CadQuery Workplane or Shape, mm) as triangles, each face's own
-    outward, within FINE mm and ANGLE rad of it, sorted by their corners: the kernel's own, but for what it lays at a pole (`_off_poles`)."""
+    """(n, 3, 3) m: the faces of `solid` (a CadQuery Workplane or Shape, mm) as triangles."""
     import cadquery as cq
     import numpy as np
     from cadquery.occ_impl import shapes

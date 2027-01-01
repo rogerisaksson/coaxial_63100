@@ -8,10 +8,9 @@
 A drawing tells a round by corners on it. A regular polygon of enough of them is a true circle here, a run of chords of one its arc, a closed
 curve told by points a spline through them, and a side a line: no facets where a round was meant. An outline that crosses itself is refused.
 """
-#: The least corners a regular polygon has to be taken for the circle it stands in for; and a run of an outline's to be taken for an
-#: arc, each turning by less than ARC_STEP, rad, and lying within ARC_FLAT_M of it.
+#: Corners from which a polygon stands for a circle, a run for an arc; its step, rad; how flat, m.
 CIRCLE, ARC, ARC_STEP, ARC_FLAT_M = 12, 4, 0.55, 2e-8
-#: The least points a closed curve is told by, and how far it may bulge off a chord between two of them, m.
+#: The least points a closed curve is told by, and how far it may bulge off a chord, m.
 CURVE, BULGE_M = 32, 1.5e-4
 #: Kept under a length that may be none, m.
 NOTHING = 1e-30
@@ -52,9 +51,7 @@ def _circle(a, b, c):
 
 
 def arcs_of(flat):
-    """[(from, to)]: the runs of a closed outline's corners `flat` (k, 2) m, ARC of them or more in turn, that lie on one circle: an
-    arc drawn as its chords, each turning less than ARC_STEP. Each goes from corner `from` on to `to`, past the outline's end
-    where it does; two that meet share that corner."""
+    """[(from, to)]: the runs of a closed outline's corners `flat` (k, 2) m, ARC of them or more in turn."""
     import numpy as np
     k = len(flat)
     if k < ARC:
@@ -85,8 +82,7 @@ def arcs_of(flat):
 
 
 def _curved(flat):
-    """Whether the closed outline `flat` (k, 2) is one smooth curve told by points on it - a flange's oval, no polygon: CURVE of them or more, each
-    turning the same way, and no side so long for the turn at its ends that a curve through them bulged past BULGE_M off it."""
+    """Whether the closed outline `flat` (k, 2) is one smooth curve told by points on it - a flange's oval."""
     import numpy as np
     if len(flat) < CURVE:
         return False
@@ -97,8 +93,7 @@ def _curved(flat):
 
 
 def _closed(flat, lay):
-    """The closed CadQuery wire of the outline `flat` (k, 2) m, each corner laid by `lay` in mm: one curve through them all where they tell one
-    (`_curved`), else a true arc for each run of chords of one (`arcs_of`), a line for each side else."""
+    """The closed CadQuery wire of the outline `flat` (k, 2) m, each corner laid by `lay` in mm."""
     import cadquery as cq
     pts = [cq.Vector(*p) for p in lay(flat)]
     if _curved(flat):
@@ -111,8 +106,7 @@ def _closed(flat, lay):
 
 
 def face(outline, h, axis):
-    """A CadQuery face of `outline` (k, 2) m laid at `h` m across `axis`, in mm: a circle's where it is one, an arc's where a run of
-    its corners is one's; refused where it crosses itself (`csg_flat.crossing`)."""
+    """A CadQuery face of `outline` (k, 2) m laid at `h` m across `axis`, in mm."""
     import cadquery as cq
     import numpy as np
     from machine.errors import MachineError
@@ -136,15 +130,14 @@ def face(outline, h, axis):
 
 
 def across(outline, at, up, side):
-    """A CadQuery face, mm, of `outline` [(u, v)] m, lines and arcs, no whole circle: laid at `at` (3,) m, u along `up` and v along `side`, (3,) each."""
+    """A CadQuery face, mm, of `outline` [(u, v)] m, lines and arcs, no whole circle: laid at `at` (3,) m."""
     import cadquery as cq
     import numpy as np
     return cq.Face.makeFromWires(_closed(np.asarray(outline, float), lambda q: 1e3 * (np.asarray(at) + q[:, :1] * up + q[:, 1:] * side)))
 
 
 def wire(points):
-    """A closed CadQuery wire through the corners `points` (k, 3) m, in mm: a circle's where they are a regular
-    polygon of CIRCLE corners or more in a plane."""
+    """A closed CadQuery wire through the corners `points` (k, 3) m, in mm."""
     import cadquery as cq
     import numpy as np
     pts = np.asarray(points, float)

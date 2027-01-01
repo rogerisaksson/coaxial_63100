@@ -182,8 +182,7 @@ def load_table(name: str = ROBOT) -> dict[str, Any]:
 
 
 def met_table(name: str = ROBOT) -> dict[str, Any]:
-    """The whole loads the build's joints bore at once at the instants that reach the furthest (`machine/body/loads/met/<name>.toml`, written by
-    `tools/sim/legload_met.py --write`), its own alone, `{}` if they are not measured."""
+    """The whole loads each joint bore at once at the furthest instants (`tools/sim/legload_met.py`)."""
     path = os.path.join(HERE, 'body', 'loads', 'met', name + '.toml')
     return _table(path) if os.path.exists(path) else {}
 

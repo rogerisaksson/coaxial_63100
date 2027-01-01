@@ -49,17 +49,7 @@ _OWN = mechatronics.robot().get('trunk', {})
 #: the drives keep 89 mm or more off the hips' links as each scenario holds them. A build whose yaw drives stand
 #: higher has its joint as much higher (`raised`).
 OVER_M = float(_OWN.get('over_m', 0.09154))
-#: A drive's hub on the chest (x: its crank's pin's middle, outboard of its gable and its crank's plate; y; z), a
-#: crank's radius, m, and its bearing at rest, deg from straight back toward up; the pelvis's pin's middle (x, y,
-#: z), m. A search over these eight (differential evolution, 27 poses of the travel, the calf's 77 N m a drive)
-#: for the most of the least share of the build's 108 N m of pitch and 144 of roll, laid with the drives under the
-#: joint and the rods up - this layout is its mirror, the cross turned with it: the same pitch, roll, lever, pull
-#: and lean at every pose, to the last bit. Free, 0.69; each rod's line kept its leaves' half width and 2 mm out
-#: from its own drive's drum and crank where it passed beside them - leant 35 deg and bowed back 30 it swung in over
-#: them -, the hubs 87 mm over the joint - the cage then keeps off the pelvis's eyes leant -, 0.625, four seeds
-#: alike, on the edge of the least lever. A pair
-#: whose rods' far end rides the body the roll's axis does not stand with reaches no such travel: the bow takes
-#: How far apart the poses stand the linkage is worked out at for what the trunk was measured to bear, deg (`carried`).
+#: How far apart the poses stand the linkage is worked out at, deg (`carried`).
 STEP_DEG = 2.0
 #: the roll's lever. A build with other drives on its chest, or other things beside them, states its own.
 HUB, CRANK, BALL = (tuple(float(v) for v in _OWN.get(k, own)) for k, own in (
@@ -192,8 +182,7 @@ def pulled(roll, pitch, moment):
 
 
 def _linked(cell):
-    """(each rod's way, each's (pitch, roll) a newton, the axis the pitch is turned about and rolled about, the cross's own y) at a `cell` (roll, pitch)
-    of STEP_DEG, the nearest pose of the travel to it; None where a rod does not reach."""
+    """(each rod's way, its gain, the two axes, the cross's y) at a `cell` of STEP_DEG; None past reach."""
     import numpy as np
     pose = tuple(float(np.clip(STEP_DEG * v, *span)) for v, span in zip(cell, travel()))
     got, cross = _statics(*pose), turn(*pose)[0]
@@ -202,9 +191,7 @@ def _linked(cell):
 
 
 def carried(posed, loads):
-    """(n, 12) N and N m, the joint's frame: what the chest's `loads` (n, 6) on the pelvis - force and moment about the joint's middle - at the trunk's
-    `posed` (n, 2) roll and pitch, deg, lay on the pelvis's yoke: the left rod's pull on its pin, the right's, the cross's push on the two eyes and the
-    twist it passes about its own third axis; nought where a rod does not reach."""
+    """(n, 12) N and N m, the joint's frame: what the chest's `loads` (n, 6) on the pelvis."""
     import numpy as np
     loads = np.asarray(loads, float)
     cells, which = np.unique(np.round(np.asarray(posed, float) / STEP_DEG).astype(int), axis=0, return_inverse=True)

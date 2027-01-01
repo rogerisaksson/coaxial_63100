@@ -47,7 +47,7 @@ GAP_M, IN_M, EDGE_M, NIB_M, NIBS = 0.0004, 0.0006, 1e-3 * kl.THIN, (0.0012, 0.00
 #: How far the socket's cone begins ahead of the motor's back and the wall's honeycomb under the face's ring: two pieces
 #: of one print lapped, m.
 CONE_LAP_M, RING_LAP_M = 0.0005, 0.0015
-#: The least arc of what laps the band that stands between two openings, m along it: less goes with them.
+#: The least arc that stands between two openings in what laps the band, m.
 LEAST_ARC_M = 0.010
 
 
@@ -63,8 +63,7 @@ def span(face, seat, board_r, band_r, on=ON_M):
 
 
 def edge(board_r, band_r):
-    """How far off the axis a pad's middle sits hard by the guard's edge, m: the pad PAD_IN_M within the guard's outside - on it the two
-    rounds touched along one line, and the solid of the two was broken there."""
+    """How far off the axis a pad's middle sits hard by the guard's edge, m."""
     return max(room(board_r), band_r + FIT_M) + WALL_M - PAD_IN_M - PAD_M
 
 
@@ -107,10 +106,7 @@ def _arc(inner, outer, x0, x1, at, toward, half, *, k=180):
 
 
 def _face(x0, x1, within, pads, void=None, ink=BLACK, *, rim=None):
-    """The honeycomb from x0 to x1: an open net of struts - the cage's cells (`clamped.CELL_M` across,
-    `clamped.STRUT_M` struts) -, each strut's middle `within` of the axis and off `void` ((y, z), radius), and a solid
-    pad `pads` [((y, z), radius)], its cells stopped at the solid edge `rim` (from, wide); in `ink` - a CAD solid
-    (`honeycombs.netted`)."""
+    """The honeycomb from x0 to x1: an open net of struts."""
     from tools.render import honeycombs
     solid = honeycombs.netted(x0, x1, within, cl.CELL_M, cl.STRUT_M, pads, void, rim=rim)
     return [(t, ink) for t in solid]
@@ -158,7 +154,7 @@ def lid(face, board_r, band_r, chain=(), outlet=(0.0, 0.0), turn=None):
 
 
 def _lapped(stations, open_):
-    """[(tri, colour)]: the ring a guard laps its band with, turned to `stations`, open over each of `open_` [(mid, half)] rad."""
+    """[(tri, colour)]: the ring a guard laps its band with, turned to `stations`."""
     turn = 2.0 * math.pi
     shut = []
     for a, b in sorted(((mid - half) % turn, (mid - half) % turn + 2.0 * half) for mid, half in open_):
@@ -170,12 +166,7 @@ def _lapped(stations, open_):
 
 
 def cover(face, seat, board_r, band_r, on=ON_M, *, outlet=None, window=None, lidded=False, stood=None):
-    """[(tri, colour)]: the guard from its face at `face` (x) to the motor's back at `seat`, `on` m on over the band round the
-    motor `band_r` round outside, over a board `board_r` round, about the x axis: its face an open honeycomb, or -
-    where a pipe leaves it at `outlet` (y, z) m - its ring alone, the hose's holder's pad on it and the nibs its lid
-    (`lid`) snaps under; its wall under that ring open over `window` (mid, half) rad, where leads come in at its
-    side; what laps the band open over `stood` (mid, half) rad, where something else stands on it. `lidded` with no outlet: the ring and its lid's
-    nibs alone, the bus through its wall."""
+    """[(tri, colour)]: the guard from its face at `face` (x) to the motor's back at `seat`."""
     import numpy as np
     bore = max(room(board_r), band_r + FIT_M)
     outside = bore + WALL_M

@@ -7,14 +7,14 @@ from machine.body.mechatronics import COAX
 from tools.dev.focus import chosen
 from views_kit import Report
 
-#: The build whose prints are read: each check a process of its own on it, `test_views_ribbed`'s way.
+#: The build whose prints are read: each check is a process of its own on it.
 BUILD = COAX
-#: Two prints of many solids, drawn quickly: the hip's cradle, a band slit across and a block cupped on it, and the spine's seat.
+#: Two prints of many solids, drawn quickly: the hip's cradle and the spine's seat.
 PRINTS = ('cradle', 'trunk seat')
 
 
 def _told(code):
-    """What `code` prints last, as JSON, run in a process of its own on the build; {'failed': its fault} else."""
+    """What `code` prints last, as JSON, run in a process of its own on the build."""
     import json
     import subprocess
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,8 +26,7 @@ def _told(code):
 
 
 def test_an_arc_drawn_as_chords_is_an_arc(report):
-    """`primitives`: a rectangle's four rounded corners, and a round whose chords are laid even along it and not round it, are true
-    arcs in the solid; a square's four corners, that lie on one circle too, stay corners."""
+    """`primitives`: an arc told as chords is a true arc in the solid, a square's corners stay corners."""
     told: Any = _told(
         'import math, numpy as np; from tools.render import clamped as cl, outlines as p\n'
         'square = np.array([(0.0, 0.0), (0.04, 0.0), (0.04, 0.03), (0.0, 0.03)])\n'
@@ -44,9 +43,7 @@ def test_an_arc_drawn_as_chords_is_an_arc(report):
 
 
 def test_a_print_is_one_solid_and_turns_softly(report):
-    """`softened` on PRINTS: every triangle found again in a CAD solid, all fused to one, sound; no edge up through its layers left where
-    their outline turns at once, though there were some; what the rounds take and leave under a hundredth of it; written on
-    its bed, its lowest point at nought, as a solid and as a mesh."""
+    """`softened` on PRINTS: every triangle found again in a CAD solid, all fused to one, sound."""
     for name in PRINTS:
         told: Any = _told(
             'import os, tempfile, numpy as np; from tools.render import chamfered, primitives, prints, softened as so\n'
@@ -66,8 +63,7 @@ def test_a_print_is_one_solid_and_turns_softly(report):
 
 
 def test_a_honeycomb_has_no_sharp_cell(report):
-    """`honeycombs`: a net round a pad and a rim, a cage's wall and a slotted one are each one sound solid; the net's cells turn by
-    arcs, the least of them a quarter of a whole cell's round."""
+    """`honeycombs`: a net round a pad and a rim, a cage's wall and a slotted one are each one sound solid."""
     told: Any = _told(
         'import math; from tools.render import clamped as cl, honeycombs as h, primitives as p\n'
         'p.remember()\n'
@@ -87,8 +83,7 @@ def test_a_honeycomb_has_no_sharp_cell(report):
 
 
 def test_a_print_is_filled_as_its_loads_ask(report):
-    """`case_read.depths`: a block of 24 mm within four lines of a face is lines alone to 2.4 mm; `filled`: the fewest lines that hold are taken, and all
-    solid where none do; what another machine read is laid as if read here; a print weighs by its own row."""
+    """`case_read.depths`: a block of 24 mm within four lines of a face is lines alone to 2.4 mm."""
     told: Any = _told(
         'import numpy as np; from tools.render import filled as f, weighed as w\n'
         'from tools.render import case_read as cr, cut_cells as cc\n'
@@ -110,9 +105,7 @@ def test_a_print_is_filled_as_its_loads_ask(report):
 
 
 def test_a_broken_drawing_is_refused_where_it_arises(report):
-    """An outline that crosses itself, a solid with a face gone and a print with a triangle no solid was told of are each refused in words; a
-    profile with a corner on a straight line is turned to the solid it is without it; an oval told by points is one curve, a wedge with
-    long sides none. Passed on, each of the first three was read by the elements as a crust or as loose bodies."""
+    """An outline that crosses itself, a solid with a face gone, a stray triangle: each refused in words."""
     told: Any = _told(
         'import numpy as np; from tools.render import cad, elbow_mount as em, mesh_checked, outlines as o, primitives as p, rings, softened as so\n'
         'from machine.errors import MachineError\n'
@@ -139,9 +132,7 @@ def test_a_broken_drawing_is_refused_where_it_arises(report):
 
 
 def test_a_solids_faces_are_told_as_they_are_or_refused(report):
-    """No triangle of a solid is mended: a ball and a cone close though each narrows to a point; two boxes in one, the one three thousandths of a
-    millimetre wider, have a face of no width and are refused, not turned to one that passes; a fuse that lost a part is refused; two rounds
-    leave no sliver of a side between them; and no strength is read while one of the prints asked for is not tight."""
+    """No triangle of a solid is mended: a ball and a cone close though each narrows to a point."""
     told: Any = _told(
         'import io, contextlib, numpy as np, cadquery as cq; from machine.errors import MachineError\n'
         'from tools.render import bodied, cad, clamped as cl, filled, mesh_checked as mc, softened as so\n'
@@ -174,9 +165,7 @@ def test_a_solids_faces_are_told_as_they_are_or_refused(report):
 
 
 def test_a_solid_is_filled_by_what_stands_inside(report):
-    """`insided.within`: a ball's cells take its room within a hundredth, where marked and flooded they took an eighth more; two boxes laid in each
-    other hold what both do once; one with its lid gone is refused. A print's one solid (`bodied.faces`) is as large as the kernel says, and its
-    voxels, each by what of its small cells is print, as the elements take them, within three hundredths."""
+    """`insided.within`: a ball's cells take its room within a hundredth."""
     told: Any = _told(
         'import numpy as np; from machine.errors import MachineError; from tools.render import bodied, filled as f, insided, primitives as p, softened as so\n'
         'room = lambda t: float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6.0\n'
@@ -199,8 +188,7 @@ def test_a_solid_is_filled_by_what_stands_inside(report):
 
 
 def test_a_print_is_read_with_its_drive_clamped_in(report):
-    """A print's strength means nothing unless the drives sit clamped in it: the collar round the roll drive is laid for the elements with that
-    drive's housing in its bore though the drive is what loads it, and with the housing gone it is refused, not read."""
+    """A print's strength means nothing unless the drives sit clamped in it."""
     told: Any = _told(
         'import numpy as np; from machine.errors import MachineError; from tools.render import fe_prints as fp, fe_rooms as fr\n'
         'c = fp.case("collar"); real = fr.housings\n'

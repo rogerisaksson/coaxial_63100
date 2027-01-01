@@ -16,39 +16,34 @@ from typing import Any, NamedTuple
 from tools.render import outlines, primitives, slabbed
 from tools.render.belts import np_
 
-#: How far what is cut with reaches past what it cuts, mm; the flat in the cage's floor's corner, up and in, mm; the round hole a slit ends in, its radius, mm.
-PAST_MM, FLOOR_MM, ENDS_MM = 1.0, 2.7, 6.0
-#: How near a slot reaches the cage's end to be open there; how far within the cage's slope that of its foot beside the ears lies, mm: on it, or a tenth out, it was a lip of no thickness.
+#: Past a cut, the wedge in the cage's floor's corner in and up, the round a slit ends in, mm.
+PAST_MM, FLOOR_MM, ENDS_MM = 1.0, (2.7, 9.0), 6.0
+#: How near the cage's end a slot is open there, and its foot within the cage's slope, mm.
 WITHIN_MM = 0.4
-#: How far the link is set in beside the socket, and at its mouth, mm: where both had one side the link's rim was a groove between them.
+#: How far the link is set in beside the socket, and at its mouth, mm.
 SET_MM, SLIM_MM = 2.0, 6.2
-#: The round a side of the socket goes off by to its flank, how far past the tube's end that begins behind and ahead, mm - nearer the drive behind, where the pitch's rod comes in with the toes down -; the edges off the clamp's rims,
-#: and off its mouth inside, mm.
+#: The socket's side's round, where it begins behind and ahead, the rims' edges, the mouth's, mm.
 SOFT_MM, RISE_MM, RIM_MM, LEAD_MM = 16.0, (6.0, 14.0), 1.5, 0.8
-#: The round in the corner between the cage's end and the socket behind it, how wide the flat is a corner of that ends in where it clears the collar, the foot its sides stand on that end by, and the cage's
-#: on the link, mm: as high as the air between the knee's two clamps.
+#: What is off the edge on the bed, mm: the thin rib beside a screw's recess ends in it.
+BED_MM = 1.0
+#: The round behind the cage, its flat by the collar, the socket's foot and the cage's, mm.
 STEP_MM, TIP_MM, FOOT_MM, LOW_MM = 4.0, 5.0, 3.0, 2.0
-#: The last of the foot by the ears, mm: how far off the cage's wall it leaves its flat of 45 degrees, and how much higher it runs out on that.
+#: The last of the foot by the ears, mm: how far off the wall, and how much higher it runs out.
 EASED_MM = (1.5, 4.0)
-#: Where round the ring and round the band their slits stand, rad from the thigh's way toward ahead, and what screws draw each and how many. The band's stands where a driver comes straight up to its screws by the socket and
-#: an iron straight down to their inserts by the link, 7 mm round either and 14 further out: at 95 degrees the driver had 5.8 and 10, and behind the pitch's rod stands in its way.
+#: Where the ring's and the band's slits stand, rad toward ahead, clear for driver and iron; screws.
 SLITS, SCREWS = (0.0, math.radians(92.0)), (('M4', 2), ('M4', 2))
 #: How far past its floor the band's slit goes on into the cage's wall, mm.
 IN_MM = 21.0
-#: Where the pitch's rod comes in by the band behind with the toes down and the foot rolled: the middle of the round it is cleared by, (y, z) off the band's, that round, mm - a corner there was where the wall is thinnest -, how far
-#: up from the bed, mm, and the way the cut goes off from there round the band, rad: 1.1 mm off the rod and 5.9 of wall left.
+#: The pitch's rod by the band: a round's middle (y, z), its radius and height, mm; its way, rad.
 ROD_AT, ROD_SOFT, ROD_UP, ROD_OFF = (-44.3, -34.0), 14.0, 10.0, math.radians(314.0)
-#: How far one face turns off the other at an edge that is broken where that cut comes out, rad, and by how much, mm - more, and the kernel takes none -; how near a level an edge lies in it, mm.
+#: The least turn at an edge that is broken, rad, by how much, and how near a level it lies, mm.
 EASY, BROKEN_MM, NEAR_MM = math.radians(20.0), 0.6, 0.1
-#: Where the thigh's tube comes nearest the cage, the knee folded to its travel's end, rad from the thigh's way toward ahead, and how deep a flat the cage has there, mm: it passed 0.7 off its round.
+#: Where the folded thigh's tube comes nearest the cage, rad toward ahead, and its flat there, mm.
 FOLDED_AT, FLAT_MM = math.radians(-71.5), 0.6
 
 
 class Sizes(NamedTuple):
-    """The clamp's, mm: `ring` (bore, outside) and `band` (bore, outside) from `near` to `bed` along x, what the ring grips from `still` on; the band's middle (y, z); the `cage`'s (from, to, bore,
-    outside); the tube's axis (x, z), its radius, its socket's wall, how far that reaches over the axis to its back, the levels up y its tube ends at and its mouth stands at, how far down
-    from the tube's end it stands on the bed; and the `clear` radius it keeps off the collar behind the cage; the phases' slots through the cage's wall, each its bearing, rad, its
-    (from, to) along x and its width."""
+    """The clamp's, mm: `ring` (bore, outside) and `band` (bore, outside) from `near` to `bed` along x."""
     ring: tuple[float, float]
     still: float
     band: tuple[float, float]
@@ -75,8 +70,7 @@ def _sides(at):
 
 
 def _outlines(at):
-    """([(y, z, r)] mm the link's outline goes round (`belts`), the cage's): from the socket's mouth's corners up its sides, off those by hollow rounds and round the band; the link's round that one's ears and on round the
-    knee's ring and its."""
+    """([(y, z, r)] mm the link's outline goes round (`belts`), the cage's)."""
     from tools.render import pinched
     (behind, ahead), _half = _sides(at)
     (aft, fore), (ring, band), slim, knee = (at.sole - rise for rise in RISE_MM), ears(at), (*at.middle, at.band[1]), (0.0, 0.0, at.ring[1])
@@ -88,7 +82,7 @@ def _outlines(at):
 
 
 def _under(at):
-    """(the CadQuery solid cut away under the socket, mm: from the bed `foot` under the tube's end up to its mouth, so steep that nothing hangs; the way (3,) off that flat, and how far that way it lies)."""
+    """(the solid cut away under the socket, mm, the way (3,) off that flat, how far that way it lies)."""
     import cadquery as cq
     import numpy as np
     from tools.render import socketed as so
@@ -99,8 +93,7 @@ def _under(at):
 
 
 def _passed(at) -> list[Any]:
-    """[CadQuery solids] cut away where the pitch's rod comes in by the band, mm: down the shank behind a flat, off that by a round of ROD_SOFT and on round the band by another flat; so from the bed ROD_UP up, on from there out
-    by 45 degrees, the round less by as much, till they are out through its side."""
+    """[CadQuery solids] cut away where the pitch's rod comes in by the band, mm."""
     import cadquery as cq
     (y, z), (c, s), far = (o + v for o, v in zip(at.middle, ROD_AT)), (math.cos(ROD_OFF), math.sin(ROD_OFF)), at.ring[1] + at.band[1]
     line, arc = cq.Edge.makeLine, cq.Edge.makeThreePointArc
@@ -109,7 +102,7 @@ def _passed(at) -> list[Any]:
     lean = 1.0 / math.cos(half - aside)                                          # known(how far the corner of two lines goes as both are set off by one)
 
     def section(x, less):
-        """What is cut at `x`, both flats `less` mm further in: the round as much less, or as small as it gets, its middle further off."""
+        """What is cut at `x`, both flats `less` mm further in: the round as much less, or as small as it gets."""
         r = max(ROD_SOFT - less, LEAD_MM)
         on = (ROD_SOFT - less - r) * lean
         oy, oz = y + on * math.cos(half), z + on * math.sin(half)
@@ -123,19 +116,18 @@ def _passed(at) -> list[Any]:
 
 
 def _link(at) -> Any:
-    """The link's solid, mm, from the bed to its back, cut away where a rod passes it, its rims off, cut up from its foot to the mouth. The web between its two rings stays whole: it is
-    bent across its own plane by what the calf hands the knee sideways, and as a truss bore x0.91 there and gave a quarter more, for 25 g."""
+    """The link's solid, mm, from the bed to its back, cut away where a rod passes it, its rims off."""
     from tools.render import belts, rims
     tool, way, level = _under(at)
     body = belts.stood(_outlines(at)[0], at.near, at.bed).cut(*_passed(at)).Solids()[0]
-    body = rims.off(body, (1.0, 0.0, 0.0), (at.near, at.bed), RIM_MM)
+    body = rims.off(rims.off(body, (1.0, 0.0, 0.0), (at.near,), RIM_MM), (1.0, 0.0, 0.0), (at.bed,), BED_MM)
     return rims.off(body.cut(tool).Solids()[0], way, (level,), RIM_MM)
 
 
 def _eased(at, whole) -> Any:
-    """`whole` with the edges off that what is cut for the rod comes out by on its side, between the bed's rim and the cage's slope."""
+    """`whole` with the edges off that what is cut for the rod comes out by on its side."""
     from tools.render import blunted
-    middle, near, bed = [o + v for o, v in zip(at.middle, ROD_AT)], at.near + RIM_MM + PAST_MM, at.bed - RIM_MM - NEAR_MM
+    middle, near, bed = [o + v for o, v in zip(at.middle, ROD_AT)], at.near + RIM_MM + PAST_MM, at.bed - BED_MM - NEAR_MM
     by = lambda edge: near < edge.Center().x < bed and math.dist((edge.Center().y, edge.Center().z), middle) < 3.0 * ROD_SOFT
     return blunted.worked(whole, 'out', np_((0.0, 1.0, 0.0)), by, (BROKEN_MM,), past=EASY)            # told across the print's way: chamfered, all of them
 
@@ -149,7 +141,7 @@ def _flat(at) -> Any:
 
 
 def _cage(at) -> Any:
-    """The cage's solid, mm, from its end down into the link, by 45 degrees from where it stands out past that but at the mouth, its rim off."""
+    """The cage's solid, mm, from its end down into the link."""
     from tools.render import belts, rims
     (c0, c1, _bore, _wide), slope = at.cage, at.bed - ROD_UP - at.cage[1] + belts.INTO_MM                  # in under where the link is cut away
     body = belts.stood(_outlines(at)[1], c0, c1 + slope)
@@ -159,8 +151,7 @@ def _cage(at) -> Any:
 
 
 def _feet(at) -> list[Any]:
-    """The feet the cage stands on the link's back by, mm: a low one of 45 degrees all round; and by the band's ears one as wide as they stand out past it, that eases into its wall by a second flat (EASED_MM), and beside
-    them runs out on it by lines that touch it: with their own sides, that touch the band, it ended on the wall at a step."""
+    """The feet the cage stands on the link's back by, mm: a low one of 45 degrees all round."""
     from tools.render import belts, pinched, softened
     (link, cage), band = _outlines(at), ears(at)[1]
     tops, slim = pinched.rounds(band), (*at.middle, at.band[1])
@@ -168,15 +159,14 @@ def _feet(at) -> list[Any]:
     bare = [circle for before, circle in zip([bare[-1], *bare], bare) if circle != before]
     out, (thin, tall) = pinched.reach(band) - at.cage[3] + belts.LAND_MM, EASED_MM
     soft = ((out, 0.0), (thin, out - thin), (0.0, out - thin + tall))
-    # what fills the ears' own rim, and what is wider beside them, that comes up from as deep as its slope wants to stand on the link: one before they are laid on the rest, for the kernel loses some of it else
+    # the ears' own rim and what is wider beside them are one before they are laid on the rest
     deep = pinched.TOP_MM - 2.0 * WITHIN_MM
     by = belts.footed(cage, [slim, *tops], at.near, -1.0, RIM_MM, soft) + belts.footed(cage, [cage[3], *tops], at.near, -1.0, deep - belts.INTO_MM, soft, eased=deep + WITHIN_MM)
     return [*belts.footed(cage, bare, at.near, -1.0, RIM_MM, ((LOW_MM, 0.0), (0.0, LOW_MM))), softened.fused(by)]
 
 
 def _seat(at) -> Any:
-    """The socket's solid behind the cage, mm, and through that one's rim: its back edges off to its wall round the bore, up to where it clears the collar, there on a round to the cage's end; its foremost corner cut flat,
-    its edges there off."""
+    """The socket's solid behind the cage, mm, and through that one's rim."""
     import cadquery as cq
     import numpy as np
     from tools.render import belts, blunted, softened
@@ -193,12 +183,12 @@ def _seat(at) -> Any:
     level = at.middle[0] - math.sqrt(clear ** 2 - (max(abs(ahead), abs(behind)) - TIP_MM) ** 2)
     over = cq.Solid.makeBox(c0 - back + PAST_MM, top - level + PAST_MM, 4.0 * half, cq.Vector(back - PAST_MM, level, behind - half))
     body = body.cut(collar.translate(cq.Vector(0.0, *at.middle)), over).Solids()[0]
-    # what of it stands free, by the collar: its mouth and what lies in the cage's end are the whole clamp's
+    # what of it stands free, by the collar: the rest is the whole clamp's
     return blunted.blunt(body, np.array((-1.0, 0.0, 0.0)), lambda edge: edge.Center().x < c0 - PAST_MM and edge.Center().y > at.mouth + PAST_MM)
 
 
 def ears(at):
-    """(the ring's ears, the band's): `pinched.Ears`, the band's screws' heads toward the foot, and off the slope their ears grow out of the cage's wall by."""
+    """(the ring's ears, the band's): `pinched.Ears`, the band's screws' heads toward the foot."""
     from tools.render import pinched
     (big, two), (small, more), (along, up, fore, nought) = *SCREWS, pinched.DRAWN
     span = (at.near, at.bed)
@@ -209,7 +199,7 @@ def ears(at):
 
 
 def _cuts(at) -> list[Any]:
-    """What is cut out: the ring's bore, wider by the still housing; the band's and the cage's as one turned; each mouth's edge off with it, for a drive to be led in by; the phases' slots."""
+    """What is cut out: the ring's bore, wider by the still housing."""
     import cadquery as cq
     (c0, c1, wide, _out), (y, z), far, r, slim, more = at.cage, at.middle, at.bed + PAST_MM, at.ring[0], at.band[0], RIM_MM + PAST_MM
     start = at.near - PAST_MM
@@ -217,13 +207,13 @@ def _cuts(at) -> list[Any]:
     def turned(side):
         return cq.Solid.revolve(outlines.face([(1e-3 * x, 1e-3 * r) for x, r in side], 0.0, 2).outerWire(), [], 360.0, cq.Vector(0.0, 0.0, 0.0), cq.Vector(1.0, 0.0, 0.0))
     knee = turned([(start, 0.0), (start, r + at.still - start), (at.still, r), (at.bed - RIM_MM, r), (far, r + more), (far, 0.0)])
-    calf = turned([(c0 - PAST_MM, 0.0), (c0 - PAST_MM, wide + more), (c0 + RIM_MM, wide), (c1 - FLOOR_MM, wide), (c1, wide - FLOOR_MM), (c1, slim + RIM_MM), (c1 + RIM_MM, slim), (at.bed - RIM_MM, slim),
+    calf = turned([(c0 - PAST_MM, 0.0), (c0 - PAST_MM, wide + more), (c0 + RIM_MM, wide), (c1 - FLOOR_MM[1], wide), (c1, wide - FLOOR_MM[0]), (c1, slim + RIM_MM), (c1 + RIM_MM, slim), (at.bed - RIM_MM, slim),
                    (far, slim + more), (far, 0.0)])
     return [knee, calf.translate(cq.Vector(0.0, y, z))] + [_slot(at, *row) for row in at.slots]
 
 
 def _ended(at) -> list[Any]:
-    """What the round hole is cut by the band's slit ends in, in the cage's wall, mm, and what takes its two mouths' edges off: last, the slit's walls' edges run out in it."""
+    """What the round hole is cut by the band's slit ends in, in the cage's wall, mm."""
     import cadquery as cq
     (_c0, c1, inside, outside), way = at.cage, cq.Vector(0.0, math.cos(SLITS[1]), math.sin(SLITS[1]))
     spot = lambda far: cq.Vector(c1 - IN_MM - PAST_MM, *at.middle) + way * far
@@ -233,7 +223,7 @@ def _ended(at) -> list[Any]:
 
 
 def _slot(at, turn, x0, x1, wide) -> Any:
-    """What a phase's slot is cut by, mm: open where it reaches the cage's end, its edges off there, closed by half a round where it does not."""
+    """What a phase's slot is cut by, mm: open where it reaches the cage's end, its edges off there."""
     import cadquery as cq
     (c0, c1, inside, outside), half = at.cage, 0.5 * wide
     out, aside = cq.Vector(0.0, math.cos(turn), math.sin(turn)), cq.Vector(0.0, -math.sin(turn), math.cos(turn))
@@ -251,7 +241,7 @@ def _slot(at, turn, x0, x1, wide) -> Any:
 
 
 def _socketed(at, body) -> Any:
-    """`body` with the tube's bore in it, open at its mouth, that one's edges off outside and in, and the panes through its walls."""
+    """`body` with the tube's bore in it, open at its mouth, that one's edges off outside and in."""
     import cadquery as cq
     from tools.render import rims, socketed as so, trussed
     (x, z), down = at.axis, (0.0, -1.0, 0.0)
@@ -262,7 +252,7 @@ def _socketed(at, body) -> Any:
 
 
 def _solid(at) -> Any:
-    """The clamp's one CadQuery solid, mm, of its `Sizes`: its pieces, their rims off, made one, the tube's bore in it and the drives', its slits, and its screws' holes last (`ringed.solid`)."""
+    """The clamp's one CadQuery solid, mm, of its `Sizes`: its pieces, their rims off, made one."""
     from tools.render import pinched, softened
     whole = _socketed(at, _eased(at, softened.fused([_link(at), _cage(at), _seat(at), *_feet(at)]))).cut(*_cuts(at)).Solids()[0]
     for pair in ears(at):
@@ -274,11 +264,14 @@ def _solid(at) -> Any:
 
 
 def drawn(sizes):
-    """(n, 3, 3) m: the clamp of its `Sizes`, its tube's end's well, its cables' way and its collar's screws' holes not cut (`bored`)."""
+    """(n, 3, 3) m: the clamp of its `Sizes`, its tube's end's well."""
     import inspect
+    from machine.errors import MachineError
     from tools.render import belts, blunted, pinched, rims, socketed as so, softened, trussed
     even = lambda v: tuple(map(even, v)) if isinstance(v, tuple) else round(float(v), 6)
     at = Sizes._make(map(even, sizes))
+    if at.band[1] > at.cage[3]:
+        raise MachineError('refused: the band is %.1f mm out on its drive and the cage beside it %.1f: no clamp is drawn of the two' % (at.band[1], at.cage[3]))
     source = ''.join(inspect.getsource(part) for part in (_sides, _outlines, _under, _passed, _link, _eased, _flat, _cage, _feet, _seat, _cuts, _ended, _slot, _socketed, ears, _solid, belts, slabbed, blunted, rims, softened.fused, pinched))
-    return primitives.kept('knee link', lambda: _solid(at), repr(at), source, repr((PAST_MM, FLOOR_MM, ENDS_MM, WITHIN_MM, SET_MM, SLIM_MM, SOFT_MM, RISE_MM, RIM_MM, LEAD_MM, STEP_MM,
+    return primitives.kept('knee link', lambda: _solid(at), repr(at), source, repr((PAST_MM, FLOOR_MM, ENDS_MM, WITHIN_MM, SET_MM, SLIM_MM, SOFT_MM, RISE_MM, RIM_MM, BED_MM, LEAD_MM, STEP_MM,
                                                                                     TIP_MM, FOOT_MM, LOW_MM, EASED_MM, SLITS, SCREWS, IN_MM, ROD_AT, ROD_SOFT, ROD_UP, ROD_OFF, EASY, BROKEN_MM, trussed.PANED_MM, FOLDED_AT, FLAT_MM, so.drawn_by())), trussed.drawn_by())

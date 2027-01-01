@@ -15,7 +15,7 @@ from tools.render import primitives
 LEAST_MM, CONTACT = 0.8, 1.0
 #: How many cells a voxel's side is parted in to tell how much of it is the piece's.
 FINE = 3
-#: How many times over the voxels are doubled till a print hangs together on them, and the share of them that may lie loose: a face's own noise.
+#: How many times the voxels are doubled till a print hangs together; the share that may lie loose.
 FINER, WHOLE = 4, 2e-3
 
 
@@ -29,9 +29,7 @@ def bed(way):
 
 
 def axis_of(tris):
-    """(middle (3,), axis (3,)) of a drive drawn as a can: its box's middle, the way its spread stands apart - wrong for
-    a part that is no plain can (an ankle drive drawn with its board and leads read y, laid along x): the readings it
-    serves are ENVELOPE or a peak's, never a change's ground."""
+    """(middle (3,), axis (3,)) of a drive drawn as a can: its box's middle."""
     import numpy as np
     pts = tris.reshape(-1, 3)
     middle = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
@@ -41,11 +39,7 @@ def axis_of(tris):
 
 
 def housings(others, parts, middles, room, h, knee_frame):
-    """{drive part: [across, up, deep] MPa}: each drive the piece grips, its housing mounted in the band's bore
-    (`topo.housed`: its wall's stretch) - a clamped housing carries across the piece's bore as the piece put together
-    does. A housing's axis lies along the knee's frame's x where the sketch's loads are laid in that frame
-    (`knee_frame`: its drives all coaxial with x, measured), else along its spread's (`axis_of`); its radius and its
-    length are its drawing's."""
+    """{drive part: [across, up, deep] MPa}: each drive the piece grips."""
     import numpy as np
     from tools.render import topo
     out = {}
@@ -65,10 +59,7 @@ def housings(others, parts, middles, room, h, knee_frame):
 
 
 def filled(tris, turn, cells):
-    """(a voxel's side m, the box's (low, high) corner, the room [across, up, deep], its voxels' middles, which of it are
-    its skin) of a piece's closed faces `tris` on its bed (`turn`), `cells` voxels to its box at the most: a voxel the piece's where half
-    its cells are, FINE to its side, inside those faces (`insided.within`). A honeycomb's struts, thinner than a voxel, fall apart that
-    were one in the solid: read again on twice the voxels, FINER times at the most, till all but WHOLE of them hang together."""
+    """(a voxel's side, m, the box's corners, the room, its voxels' middles, its skin) of a piece."""
     import numpy as np
     from scipy import ndimage
     from machine.errors import MachineError
@@ -93,8 +84,7 @@ def filled(tris, turn, cells):
 
 
 def bearing(others, turn, h, corners, middles, skin):
-    """{part: [across, up, deep]}: the skin's voxels each of `others` {part: tris} bears on, CONTACT off at the most: only
-    what stands within reach of the piece's box (its `corners`) can."""
+    """{part: [across, up, deep]}: the skin's voxels each of `others` {part: tris} bears on."""
     import numpy as np
     from scipy.spatial import KDTree
     from tools.render import knee_mount as km

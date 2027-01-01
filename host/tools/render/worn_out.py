@@ -12,10 +12,9 @@ from typing import Any
 
 from tools.render import knee_topo as kt, topo
 
-#: How much of what is free goes in a round, a share; the most rounds; the least share of its own margin a print is worn to that never bore what is
-#: asked; how far round a spot that bore too much nothing more goes, and how far round it what went last comes back, mm.
+#: What goes in a round, a share; the most; the worn margin's share; held, given back round it, mm.
 WORN, ROUNDS, WEAKER, HELD_MM, ROUND_MM = 0.05, 60, 0.96, 6.0, 16.0
-#: How far a column's stress is spread over those beside it, mm; how near each load is solved, a share of it: the reading is made on the solid.
+#: How far a column's stress is spread over those beside it, mm; how near each load is solved.
 SPREAD_MM, NEAR = 3.0, 1e-3
 
 
@@ -28,7 +27,7 @@ def _spread(score, room, h):
 
 
 def _left(score, mine, volume, most):
-    """What of the plane's columns `mine` goes for `most` of their `volume` to stand: those of the least `score`."""
+    """What of the plane's columns `mine` goes for `most` of their `volume` to stand."""
     import numpy as np
     order = np.argsort(-score[mine], kind='stable')
     stands = np.cumsum(volume[mine][order]) <= most
@@ -39,7 +38,7 @@ def _left(score, mine, volume, most):
 
 
 def reader(c):
-    """What reads the case `c` with some of its columns gone (across, deep): (its margin, the column where it is least, each column's worst)."""
+    """What reads the case `c` with columns gone: (its margin, its worst column, each column's worst)."""
     import numpy as np
     from tools.render import case_read
     got, h = case_read.opened(c), c['h']
@@ -67,8 +66,7 @@ def near(spot, reach, shape, h):
 
 
 def _back(new, score, spot, h):
-    """What of a round's `new` columns stays after all where it left the column `spot` bearing too much: those by it, or where it bears more from
-    afar the half that bore the most."""
+    """What of a round's `new` columns stays after all where it left the column `spot` bearing too much."""
     import numpy as np
     beside = new & near(spot, ROUND_MM, new.shape, h)
     return beside if beside.any() else new & (score >= np.median(score[new]))

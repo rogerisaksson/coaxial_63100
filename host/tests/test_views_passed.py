@@ -8,8 +8,7 @@ from views_kit import Report
 
 
 def test_the_robots_levers_and_rods_pass_each_other(report):
-    """The calf's drives stand where their levers and rods are laid (`knee_clamped.laid`: 'drop'), or no lever goes on its ring; a rod end's ball tilts no further than it does between slim shoulders (`materials.toml`:
-    `rod_end`, 31 degrees); and with the trunk leant and bowed back as far as it goes its lever keeps off its rod's leaves."""
+    """The calf's drives stand where their levers and rods are laid (`knee_clamped.laid`: 'drop')."""
     told: Any = told_by(
         'from machine.body import drives\n'
         'from tools.render import foot_swung as fs, knee_clamped as kc, knee_mount as km, leaves, levered, trunk_laid as tl, trunk_levered as tv, trunk_rods as tr\n'
@@ -33,8 +32,18 @@ def test_the_robots_levers_and_rods_pass_each_other(report):
     report.check('no part of the trunk\'s lever\'s ring comes within %.1f mm of its rod' % told.get('air', 0.0), told.get('past', 1.0) < 0.05 and told.get('air', 0.0) >= 1.0, told)
 
 
+def test_the_chests_yokes_pass_the_pelviss(report):
+    """`trunk_clamped`: the chest's yokes keep a millimetre off the pelvis's as it bows and leans."""
+    told: Any = told_by(
+        'from tools.render import knee_mount as km, trunk_clamped as tc, trunk_laid as tl, trunk_yokes as ty\n'
+        'tree, yokes, (roll, pitch) = km.tree(km.points(tc._stood()["yoke"], 0.001)), ty.drawn(), tl.travel()\n'
+        'moving = km.points([row for name in yokes if "yoke" in name for row in yokes[name]], 0.0014)\n'
+        'print(json.dumps({"%.0f %.0f" % (r, p): 1e3 * float(tree.query(moving @ tl.turn(r, p)[1].T)[0].min()) for r in (*roll, 0.0) for p in (*pitch, 0.9 * pitch[1])}))')
+    report.check('at so many deg of lean and bow so many mm: %s' % told, len(told) > 1 and min(told.values()) >= 1.0, told)
+
+
 def test_a_rods_head_is_sturdy_round_its_holes(report):
-    """`necked`: both the head's lower cheeks have 4 mm of print all round each of the joint's pins, and both its fork's as much round their pin's bushes: with 2.4 it bore its loads and broke in the hand."""
+    """`necked`: both the head's lower cheeks have 4 mm of print all round each of the joint's pins."""
     told: Any = told_by(
         'from tools.render import insided, leaves, necked\n'
         'head, fine = 1e3 * necked.drawn(), 0.5\n'
@@ -56,9 +65,7 @@ def test_a_rods_head_is_sturdy_round_its_holes(report):
 
 
 def test_a_lever_turns_free_in_its_rods_head(report):
-    """An ankle's rod's head (`necked`) turns on its lever's pin and on nothing else - where the foot carries the ball aside the leaves give -, so one angle between the two tells them apart: no place of the lever is in the head at
-    any of them the foot's travel asks, and none but its two faces within a millimetre, its bushings' flanges aside, which run on the cheeks, two cells of the head's grid to spare. Laid by how near their faces came its arm stood a cubic centimetre in the neck
-    and was told as 0.2 mm off it."""
+    """An ankle's rod's head (`necked`) turns on its lever's pin and on nothing else."""
     told: Any = told_by(
         'from machine.body import drives, skeleton\n'
         'from scipy import ndimage\n'
@@ -93,7 +100,7 @@ def test_a_lever_turns_free_in_its_rods_head(report):
 
 
 def test_the_thighs_knuckle_holds_its_tube_inside_and_out(report):
-    """`hip_knuckled`: a tube's pocket with air on both faces, print by every hole, a foot as broad as it is made."""
+    """`hip_knuckled`: a tube's pocket with air on both faces, print by every hole."""
     told: Any = told_by(
         'from tools.render import bodied, hip_knuckled as hk, hip_laid as hl, hip_thigh as ht, knee_loads as kl, prints\n'
         'at, (r, wall) = ht.knuckled(0.0), kl.tube("knee")\n'
@@ -117,7 +124,7 @@ def test_the_thighs_knuckle_holds_its_tube_inside_and_out(report):
 
 
 def test_the_calfs_pipes_pass_its_roll_lever(report):
-    """`knee_hose`: the knee's hose's pipes on the calf, a millimetre off the roll drive's lever wherever that turns."""
+    """`knee_hose`: the knee's hose's pipes pass the roll drive's lever by a millimetre as it turns."""
     told: Any = told_by(
         'from machine.body import drives, skeleton\n'
         'from tools.render import ankle_levered as al, knee_hose as kh, knee_mount as km, leaves\n'
@@ -133,7 +140,7 @@ def test_the_calfs_pipes_pass_its_roll_lever(report):
 
 
 def test_a_covers_screws_stand_in_whole_print(report):
-    """`ankle_covered`: 3 mm of its clamp's print all round each insert of a cover, and a millimetre off all that swings under it."""
+    """`ankle_covered`: 3 mm of its clamp's print all round each insert of a cover."""
     told: Any = told_by(
         'from machine.body import drives, mechatronics, skeleton\n'
         'from tools.render import ankle_covered as ac, ankle_levered as al, bodied, insided, knee_mount as km, leaves\n'
@@ -161,10 +168,32 @@ def test_a_covers_screws_stand_in_whole_print(report):
     report.check('they keep %s mm off their levers and rods' % told.get('air'), min(told.get('air') or [0.0]) >= 1.0, told)
 
 
-ROSTER = (test_the_robots_levers_and_rods_pass_each_other,
+def test_a_clamps_screws_bear_on_whole_print(report):
+    """`pinched`: no air under a clamp's washer, and 3 mm of print all round its insert."""
+    told: Any = told_by(
+        'from tools.render import bodied, clamps, insided, pinched\n'
+        'fine, ways = 0.25, np.arange(48) * np.pi / 24.0\n'
+        'def air(name):\n'
+        '    tris, out = 1e3 * bodied.faces(name), []\n'
+        '    for ears in [clamp.ears for clamp in clamps.of(name)]:\n'
+        '        got, run, low, (along, up, _across) = pinched._bought(ears), pinched.line(ears), pinched.seat(), pinched.ways(ears)\n'
+        '        rings = [(low - 0.5, r) for r in np.linspace(0.5 * got.hole + 0.6, got.washer - 0.2, 4)] + [(0.5 - low, 0.5 * got.bore - 0.1)]\n'
+        '        rings += [(-low - deep, 0.5 * got.bore + 3.0) for deep in np.linspace(0.6, got.long - 0.6, 5)]\n'
+        '        for x in pinched.places(ears):\n'
+        '            spots = np.concatenate([pinched.at(ears, x, run, a) + r * (np.outer(np.cos(ways), along) + np.outer(np.sin(ways), up)) for a, r in rings])\n'
+        '            corner = spots.min(axis=0) - 1.0\n'
+        '            cells = insided.within(tris - corner, fine, tuple(int(n) for n in np.ceil((np.ptp(spots, axis=0) + 2.0) / fine)))\n'
+        '            out.append(int((~cells[tuple(((spots - corner) / fine).astype(int).T)]).sum()))\n'
+        '    return out\n'
+        'print(json.dumps({name: air(name) for name in clamps.PRINTS}))')
+    report.check('of 480 places round each screw so many are air: %s' % told, len(told) > 1 and not any(sum(row) for row in told.values()), told)
+
+
+ROSTER = (test_the_robots_levers_and_rods_pass_each_other, test_the_chests_yokes_pass_the_pelviss,
           test_a_rods_head_is_sturdy_round_its_holes, test_a_lever_turns_free_in_its_rods_head,
           test_the_thighs_knuckle_holds_its_tube_inside_and_out,
-          test_the_calfs_pipes_pass_its_roll_lever, test_a_covers_screws_stand_in_whole_print)
+          test_the_calfs_pipes_pass_its_roll_lever, test_a_covers_screws_stand_in_whole_print,
+          test_a_clamps_screws_bear_on_whole_print)
 
 def main(argv=None):
     """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""

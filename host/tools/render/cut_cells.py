@@ -19,17 +19,16 @@ from typing import Any
 
 from tools.render import knee_topo as kt
 
-#: How many small cells a voxel's side is parted in - of 2.4 mm, a line of the nozzle each -; the least share of a voxel that is print for it to be one;
-#: how far off in the skin the voxels lie whose stress is taken with a voxel's own, voxels: those that share a side or an edge with it.
+#: A voxel's side in small cells; the least share of print to be one; how far its skin's mean goes.
 FINE, LEAST, BESIDE = 4, 0.1, 1.5
-#: What a stress is taken to spread about its mean at the least, MPa: less is none, and nothing is divided by it.
+#: The least a stress is taken to spread about its mean, MPa.
 LEAST_MPA = 1e-9
 #: A tensor's six by their two ways each; the three among them that lie along one.
 SIX, ALONG = ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)), 3
 
 
 def parted(tris, h, shape):
-    """[shape, FINE ** 3] bool: which of each `h`-mm voxel's small cells the closed faces `tris` (n, 3, 3), from the room's low corner, mm, hold."""
+    """[shape, FINE ** 3] bool: which of each `h`-mm voxel's small cells the closed faces `tris` (n, 3, 3)."""
     from tools.render import insided
     a, b, c = shape
     fine = insided.within(tris, h / FINE, (FINE * a, FINE * b, FINE * c)).reshape(a, FINE, b, FINE, c, FINE)
@@ -46,7 +45,7 @@ def filling(inside, spots, turn, h):
 
 
 def whole(part):
-    """[across, up, deep, small] of a voxel's cells as one grid of small cells [FINE across, FINE up, FINE deep]."""
+    """[across, up, deep, small] of a voxel's cells as one grid of small cells."""
     a, b, c = part.shape[:3]
     return part.reshape(a, b, c, FINE, FINE, FINE).transpose(0, 3, 1, 4, 2, 5).reshape(FINE * a, FINE * b, FINE * c)
 
@@ -58,11 +57,7 @@ def halved(fine, shape):
 
 
 def laid(c, tris, beside=None):
-    """The `topo` case `c` with the solid of the closed faces `tris` (n, 3, 3) m, its drawing's frame, stood in it (its `stands`) by its small cells: its
-    'part'; its room every voxel that is LEAST print; what is kept, held or loaded on out into those the half-filled room had not; and the print it is
-    screwed to, `beside`, its faces likewise, as its own small cells - a voxel's gap between the two but where they are `joined` (a mask of the case's):
-    glued all over, the edges they meet in were corners that bore without end -; and the screws that draw it, its `ties` (`pinched.Tie`), and the push of its drives
-    on it, `pushed`. Of all that only what hangs face to face with a hold is there."""
+    """The `topo` case `c` with the solid of the closed faces `tris` (n, 3, 3) m, its drawing's frame."""
     import numpy as np
     from scipy import ndimage
     (turn, corner), h, shape = c['stands'], c['h'], c['room'].shape
@@ -98,21 +93,21 @@ def laid(c, tris, beside=None):
 
 
 def sides_of(mesh):
-    """(3, 8): the side, -1 or +1, each of a voxel's eight corners lies on along each way: the same for every voxel of a grid."""
+    """(3, 8): the side, -1 or +1, each of a voxel's eight corners lies on along each way."""
     import numpy as np
     corner = mesh.p[:, mesh.t[:, 0]]
     return np.sign(corner - corner.mean(axis=1, keepdims=True))
 
 
 def _slopes(signs, at, h):
-    """(places, 8, 3): how each corner's share of a voxel's move changes along each way, a mm, at the places `at` (places, 3), -1 to 1 across it."""
+    """(places, 8, 3): how each corner's share of a voxel's move changes along each way, a mm."""
     import numpy as np
     near = 1.0 + signs.T[None] * at[:, None, :]          # known(a voxel's corner's share: an eighth of the product of these three)
     return np.stack([signs[k][None] * near[..., (k + 1) % 3] * near[..., (k + 2) % 3] for k in range(3)], axis=2) / (4.0 * h)
 
 
 def _middles():
-    """(FINE ** 3, 3): the small cells' middles, -1 to 1 across the voxel, the last way the fastest as `parted` lays them."""
+    """(FINE ** 3, 3): the small cells' middles, -1 to 1 across the voxel."""
     import numpy as np
     line = (2.0 * np.arange(FINE) + 1.0) / FINE - 1.0
     return np.stack(np.meshgrid(line, line, line, indexing='ij'), axis=-1).reshape(-1, 3)
@@ -120,8 +115,7 @@ def _middles():
 
 @functools.lru_cache(maxsize=4)
 def _shares(h, signs, slippery=False):
-    """(FINE ** 3, 24, 24): what each small cell adds to a voxel's stiffness of unit modulus, corner by corner, x, y, z of each, summed at eight points; of one that is
-    `slippery`, that hands on what presses it and nothing that slides on it."""
+    """(FINE ** 3, 24, 24): what each small cell adds to a voxel's stiffness of unit modulus."""
     import numpy as np
     way, nu = np.array(signs, float).reshape(3, 8), kt.NU
     lam, mu = (1.0, 0.0) if slippery else (nu / ((1.0 + nu) * (1.0 - 2.0 * nu)), 0.5 / (1.0 + nu))             # known(Lame's two)
@@ -142,8 +136,7 @@ def _order(basis):
 
 
 def stiff(basis, weights, h, e0, slippery=None):
-    """(each voxel's modulus, MPa, the mean of its small cells' `weights` (voxels, FINE ** 3) of `e0`; (which are not alike all through, the stiffness of
-    each, (those, 24, 24), MPa mm)): what `topo_solve.moved` takes as `young` and `cut`. The small cells that are `slippery` (voxels, FINE ** 3) bool stand so besides."""
+    """(each voxel's modulus, MPa, (which are not alike all through, each one's stiffness))."""
     import numpy as np
     slides = np.zeros(len(weights), bool) if slippery is None else slippery.any(axis=1)
     which = np.flatnonzero((weights.min(axis=1) < weights.max(axis=1)) | slides)
@@ -155,7 +148,7 @@ def stiff(basis, weights, h, e0, slippery=None):
 
 
 def _corners():
-    """((FINE + 1) ** 3, 3) the small cells' corners, -1 to 1 across the voxel, and which of them each small cell has (corners, FINE ** 3)."""
+    """((FINE + 1) ** 3, 3) the small cells' corners, -1 to 1 across the voxel."""
     import numpy as np
     line = 2.0 * np.arange(FINE + 1) / FINE - 1.0
     at = np.stack(np.meshgrid(line, line, line, indexing='ij'), axis=-1).reshape(-1, 3)
@@ -163,7 +156,7 @@ def _corners():
 
 
 def _far(there):
-    """(voxels, 8) the farthest corner of the small cells `there` (voxels, FINE ** 3) toward each of a voxel's eight, by its number (`_corners`)."""
+    """(voxels, 8): the farthest of the small cells `there` toward each of a voxel's corners."""
     import numpy as np
     at, has = _corners()
     ways = np.array(list(itertools.product((-1.0, 1.0), repeat=3)))
@@ -184,7 +177,7 @@ def _bared(there, cells):
 
 
 def _stressed(moves, slope, e0):
-    """(voxels, places, 6) MPa: the stress (SIX) at places whose `slope` (`_slopes`) is told, of the corners' `moves` (3, 8, voxels)."""
+    """(voxels, places, 6) MPa: the stress (SIX) at places whose `slope` (`_slopes`) is told."""
     import numpy as np
     nu = kt.NU
     lam, mu = e0 * nu / ((1.0 + nu) * (1.0 - 2.0 * nu)), 0.5 * e0 / (1.0 + nu)            # known(Lame's two)
@@ -195,7 +188,7 @@ def _stressed(moves, slope, e0):
 
 
 def _worst(six):
-    """(voxels, 2) MPa of the stresses `six` (voxels, places, 6): the most principal, either way, and up the layers, the most over the places."""
+    """(voxels, 2) MPa of the stresses `six` (voxels, places, 6): the most principal, either way."""
     import numpy as np
     xx, yy, zz, xy, xz, yz = np.moveaxis(six, -1, 0)
     # known(a symmetric tensor's principals by the cosine of a third of an angle)
@@ -209,8 +202,7 @@ def _worst(six):
 
 
 def _beside(cells, share, kinds, corners):
-    """(voxels, voxels) sparse: what each of the skin's `cells` takes of its own and of those beside it (BESIDE) of the same `kinds`, each by how much of it is
-    print, one in all. Two are beside each other that share two of the mesh's `corners` (8, voxels): no two with a slit between them (`cells_apart`)."""
+    """(voxels, voxels) sparse: what each of the skin's `cells` takes of its own and others' stress."""
     import numpy as np
     from scipy.sparse import coo_matrix, diags
     from scipy.spatial import KDTree
@@ -224,10 +216,7 @@ def _beside(cells, share, kinds, corners):
 
 
 def read(mesh, cells, there, moves, stiff_, kinds=None, rows=None) -> Any:
-    """(voxels, 2) MPa: the worst the print of each of `cells`, `mesh`'s voxels - its small cells `there` (voxels, FINE ** 3), `stiff_` (their side, mm, their modulus, MPa) - meets, either way: any way at all, and
-    up its layers, of the loads that move its corners by `moves` [(3, 8, voxels)] mm, or of each of `rows` (n, loads), so much of each load at once. In the middle of a voxel inside; at the skin at
-    the farthest corners of its print, the mean of it and those beside it of the same `kinds` (voxels,): what stands by a hold, where the elements' stress
-    has no end, is no part of what stands off it."""
+    """(voxels, 2) MPa: the worst the print of each of `cells`, `mesh`'s voxels."""
     import numpy as np
     (h, e0), signs, share = stiff_, sides_of(mesh), there.mean(axis=1)
     out, bare = np.zeros((len(cells), 2)), _bared(there, cells) & (share > 0.0)

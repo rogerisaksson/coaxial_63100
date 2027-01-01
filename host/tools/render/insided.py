@@ -13,12 +13,12 @@ from typing import Any
 
 from machine.errors import MachineError
 
-#: How many steps of the corners' lattice a cell's side is; the most pairs of a triangle and a column looked at at once.
+#: A cell's side in the corners' lattice's steps; the most triangle and column pairs at once.
 LATTICE, PAIRS = 2 ** 20, 4_000_000
 
 
 def _columns(low, high, shape):
-    """(a triangle's number, its column's two) of every column within each triangle's box `low` to `high` (n, 2), PAIRS of them at a time."""
+    """(a triangle's number, its column's two) of every column in each triangle's box, PAIRS at a time."""
     import numpy as np
     first = np.maximum(np.ceil(low / LATTICE - 0.5).astype(np.int64), 0)
     span = np.maximum(np.minimum(np.floor(high / LATTICE - 0.5).astype(np.int64), np.asarray(shape[:2]) - 1) - first + 1, 0)
@@ -33,7 +33,7 @@ def _columns(low, high, shape):
 
 
 def within(tris, h, shape):
-    """[shape] bool: the cells `h` a side from the origin whose middles the closed faces `tris` (n, 3, 3), each turned outward, hold."""
+    """[shape] bool: the cells `h` a side from the origin whose middles the closed faces `tris` (n, 3, 3)."""
     import numpy as np
     from tools.dev import background
     from tools.render import roomed

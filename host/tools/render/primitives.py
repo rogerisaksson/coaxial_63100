@@ -29,18 +29,17 @@ from tools.render import outlines
 SEEN, SURVEY = 512, 'COAXIAL_CAD_SURVEY'
 _SEEN: OrderedDict = OrderedDict()
 _SOURCE: list = []
-#: Once `remember` is asked, one table in it: {digest: (its triangles, what makes its solid)} of every primitive told since.
+#: Once `remember` is asked: {digest: (its triangles, what makes its solid)} of each one told since.
 _MADE: list[dict[str, Any]] = []
 #: The modules of the drawing's primitives: who asked for a refused one is the first caller outside them.
 OWN = ('primitives.py', 'rings.py', 'honeycombs.py', 'topo_outline.py')
 #: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
 SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
-#: How near the room of a solid whose ends' edges the kernel took off is to what its outlines tell, a share.
+#: How near a solid with its ends' edges off is to what its outlines tell, a share.
 BEVELLED = 5e-3
-#: The most a worn edge may take of a solid (`worn`): this share of the round's square, along it - a chamfer takes half of it -; how near two
-#: volumes are one, a share.
+#: The most a worn edge may take, a share of its round's square along it; how near is the same, m.
 WORN, NEAR = 0.6, 1e-4
-#: How far a solid's room may stand from its told faces', a share: those lie within `cad.FINE` of it, a thin round's a hundredth.
+#: How far a solid's room may stand from its told faces', a share.
 ROOM = 0.015
 #: The cosine from which a way counts as along an axis: another is crossed with it. Kept under a quotient that may have
 #: nothing below it: far under any number met in a drawing.
@@ -48,7 +47,7 @@ ALONG, TINY = 0.9, 1e-30
 
 
 def remember():
-    """Keep what every primitive told from now on was told of (`remembered`): a drawing's solids can be found again by its triangles."""
+    """Keep what every primitive told from now on was told of (`remembered`)."""
     if not _MADE:
         _MADE.append({})
 
@@ -59,10 +58,7 @@ def remembered():
 
 
 def kept(name, make, *key):
-    """(n, 3, 3) m: `make()`'s solid told (`cad.told`), its faces closing one body (`mesh_checked.surface`), kept a build by the digest of
-    `name` and `key`; where the kernel or the check refuses it a MachineError names the primitive, who asked for it and the fault - or, a survey
-    asked (SURVEY names a file), that is written there and nothing laid in its place, to list every refusal of a
-    whole drawing at once: never a mesh in a solid's stead."""
+    """(n, 3, 3) m: `make()`'s solid told (`cad.told`)."""
     import inspect
     import os
     from tools.render import cad, roomed
@@ -98,8 +94,7 @@ def kept(name, make, *key):
 
 
 def _shut(name, solid):
-    """(n, 3, 3) m: `solid`'s faces (`cad.told`), once they close one body (`mesh_checked.surface`) as large as the kernel says the solid is,
-    within ROOM of it: where a round's corners do not meet, the two part."""
+    """(n, 3, 3) m: `solid`'s faces (`cad.told`)."""
     import numpy as np
     from machine.errors import MachineError
     from tools.render import cad, mesh_checked
@@ -153,9 +148,7 @@ def prism(outline, a, b, axis=1):
 
 
 def worn(body, r, *tries):
-    """`body` with the first of `tries` [('fillet' or 'chamfer', edges)] done `r` mm that comes out sound, else as it was: one the kernel makes,
-    calls valid, and that lacks no more of `body` than WORN of r squared along those edges. A round that ran past a thin wedge's other
-    face, or round the end of a cone, came out called valid and a third short."""
+    """`body` with the first of `tries` [('fillet' or 'chamfer', edges)] done `r` mm that comes out sound."""
     room = body.Volume()
     for how, edges in tries:
         got: Any = None
@@ -190,7 +183,7 @@ def rounded(outline, a, b, axis=1, r=SOFT_M):
 
 
 def _through(runs):
-    """The CadQuery solid, mm, through the first of `runs` of rings [(k, 3)] m, each ring joined to the next by ruled faces, less that through each other."""
+    """The CadQuery solid, mm, through the first of `runs` of rings [(k, 3)] m."""
     import cadquery as cq
     body, *holes = [cq.Solid.makeLoft([outlines.wire(ring) for ring in run], True) for run in runs]
     for hole in holes:
@@ -208,9 +201,7 @@ def lofted(rings, holes=()):
 
 
 def _bevelled(rims, stops, axis, volume):
-    """The CadQuery solid, mm, of the outline `rims`[0] less the others stood from the first of `stops` [(z, how far in)] m to the last along `axis`, the edges
-    round either end taken off as far in as is told there and up to the next stop, its rounds true arcs with cones on them; None where the kernel makes
-    no sound one, of `volume` mm3 within BEVELLED of it."""
+    """The CadQuery solid, mm, of the outline `rims` along `axis`, its ends' edges off as `stops` tell."""
     import cadquery as cq
     from tools.render import cad
     (lo, c_lo), (hi, c_hi) = stops[0], stops[-1]
@@ -234,7 +225,7 @@ def _bevelled(rims, stops, axis, volume):
 
 
 def _stops(lo, hi, c_lo, c_hi, slope):
-    """[(how far along, how far in)] m: where an extrusion from `lo` to `hi` turns, its ends' chamfers `c_lo` and `c_hi` in over `slope` times as much of its length, the two no more than ENDS_SHARE of it."""
+    """[(how far along, how far in)] m: where an extrusion from `lo` to `hi` turns."""
     whole = slope * (c_lo + c_hi)
     fit = min(1.0, ENDS_SHARE * max(hi - lo, 1e-6) / whole) if whole > 1e-9 else 1.0
     c_lo, c_hi = fit * c_lo, fit * c_hi
@@ -245,10 +236,7 @@ def _stops(lo, hi, c_lo, c_hi, slope):
 
 
 def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, *, slope=1.30):
-    """(n, 3, 3) m: the solid `csg.extrude` stands in for - `outer` less `holes` from `a` to `b` along `axis`, each
-    end's chamfer `chamfer_lo`/`chamfer_hi` in from its outline over `slope` times as much of its length, the two
-    no more than seven tenths of it -: where it is chamfered and has a round, stood with that round a true arc and its ends' edges taken off
-    (`_bevelled`), for a loft draws a round as so many flats; else lofted through those rings."""
+    """(n, 3, 3) m: the solid `csg.extrude` stands in for."""
     import inspect
     import numpy as np
     from tools.render import csg_flat
@@ -257,7 +245,7 @@ def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0
     flats = [[csg_flat.inset2d(rim, c, not k) for _z, c in stops] for k, rim in enumerate(rims)]
     runs = [[np.round(csg_flat.lay2d(flat, z, axis), 9) for flat, (z, _c) in zip(run, stops)] for run in flats]
     rounds = len(stops) > 2 and any(len(outlines.arcs_of(rim)) for rim in rims)
-    # known(a prismatoid's room between two stops by its ends' areas, a hole's turned the other way its own sign)
+    # known(a prismatoid's room between two stops by its ends' areas)
     area = [1e6 * sum(csg_flat.signed_area(run[k]) for run in flats) for k in range(len(stops))]
     volume = 1e3 * sum(0.5 * (one + other) * (z1 - z0) for one, other, (z0, _), (z1, _c) in zip(area, area[1:], stops, stops[1:]))
 

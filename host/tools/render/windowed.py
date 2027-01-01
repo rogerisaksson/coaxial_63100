@@ -14,7 +14,7 @@ import os
 
 from tools.render import outlines, primitives
 
-#: Where the build's windows are kept, a build a file; how far a window's tool reaches past the print either way, m.
+#: Where the build's windows are kept; how far a window's tool reaches past the print, m.
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'machine', 'body', 'windows')
 PAST_M = 0.004
 #: How little an arc stands off its chord to be told as a line, m.
@@ -41,7 +41,7 @@ def build(robot):
 
 
 def keep(name, row, robot, told):
-    """The print `name`'s `row` laid in the build `robot`'s file as `told` tells it, or taken out of it where there is none."""
+    """The print `name`'s `row` laid in the build `robot`'s file as `told` tells it."""
     rows = {**build(robot), name: row}
     os.makedirs(FOLDER, exist_ok=True)
     with open(os.path.join(FOLDER, robot + '.toml'), 'w', encoding='utf-8', newline='\n') as f:
@@ -50,8 +50,7 @@ def keep(name, row, robot, told):
 
 
 def stated(name):
-    """(the rim the print `name` of the build laid is kept within, (k, 2) m, None where it keeps its own outline; [(k, 2) m] its windows, each a
-    closed curve told by points; the axis they go along; [[x, y, z, r]] mm its hollow corners' rounds, `rooted`); None where the build tells of none."""
+    """(the print `name`'s rim (k, 2) m or None, [its windows], their axis, [its rounds]), or None."""
     from machine.body import mechatronics
     row = build(mechatronics.ROBOT).get(name)
     if row is None or (name in SHUT and not row.get('roots')):
@@ -60,15 +59,14 @@ def stated(name):
 
 
 def laid(row):
-    """A print's `row` of the build's file as it is cut: (its rim or None, its windows, (k, 2) m each, the axis they go along)."""
+    """A print's `row` of the build's file as it is cut."""
     import numpy as np
     told = lambda ring: 1e-3 * np.asarray(ring, float)
     return told(row['rim']) if row['rim'] else None, [told(ring) for ring in row['rings']], int(row['axis'])
 
 
 def arcs(ring):
-    """[(from, by, to)] (2,) each, in the ring's units: the closed smooth curve through the points `ring` (k, 2) as true arcs, two between one
-    point and the next, each going on the way the one before it came."""
+    """[(from, by, to)] (2,) each, in the ring's units."""
     import numpy as np
     ring = np.asarray(ring, float)
     ahead, behind = np.roll(ring, -1, axis=0) - ring, ring - np.roll(ring, 1, axis=0)
@@ -92,7 +90,7 @@ def arcs(ring):
 
 
 def tool(ring, a, b, axis):
-    """The CadQuery solid of a window `ring` (k, 2) m, one closed curve through its points (`arcs`), from `a` to `b` m along `axis`, mm."""
+    """The CadQuery solid of a window `ring` (k, 2) m, one closed curve through its points (`arcs`)."""
     import cadquery as cq
     import numpy as np
     way = [0.0, 0.0, 0.0]
@@ -106,7 +104,7 @@ def tool(ring, a, b, axis):
 
 
 def _one(shape, name):
-    """The one solid of what the windows leave: a shaving of the rim they cut loose, CRUMB of it or less, goes; more than that is no shaving."""
+    """The one solid of what the windows leave: a shaving of the rim they cut loose, CRUMB of it or less."""
     from machine.errors import MachineError
     bodies = sorted(shape.Solids(), key=lambda body: body.Volume())
     if sum(body.Volume() for body in bodies[:-1]) > CRUMB * bodies[-1].Volume():
@@ -115,7 +113,7 @@ def _one(shape, name):
 
 
 def through(shape, rim, rings, axis, name):
-    """The one solid the CadQuery `shape`, mm, is kept within its `rim` (None: its own) and with its windows `rings` cut, along `axis`."""
+    """The CadQuery solid `shape`, mm, kept within its `rim`, its windows `rings` cut along `axis`."""
     box = shape.BoundingBox()
     a, b = (1e-3 * getattr(box, 'xyz'[axis] + end) + way * PAST_M for end, way in (('min', -1.0), ('max', 1.0)))
     kept = shape if rim is None else shape.intersect(tool(rim, a, b, axis))
@@ -133,8 +131,7 @@ def _whole(tris, name):
 
 
 def opened(name, part):
-    """The drawn `part` [(tri, colour)] of the print `name` with what is printed of it (`prints.PRINTED`) rounded in its hollow corners, kept within its rim,
-    its windows cut from it, one solid, in its first colour, and what is not - its steel - as it came; all as it came where the build tells of none."""
+    """The drawn `part` of `name` rounded, rimmed and windowed as one solid, its steel as it came."""
     import numpy as np
     from tools.render import prints, rooted
     row = stated(name)
@@ -151,8 +148,7 @@ def opened(name, part):
 
 
 def joined(name, parts, names):
-    """The sketch's `parts` {part: tris} with those of the print `name` (`names`) as the one solid it is, its windows cut, told under the first of
-    them; as they came where the build tells of no window in it."""
+    """The sketch's `parts` {part: tris} with those of the print `name` (`names`) as the one solid it is."""
     if stated(name) is None:
         return parts
     one = opened(name, [t for part in names for t in parts[part]])

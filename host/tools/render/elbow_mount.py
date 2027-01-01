@@ -53,7 +53,7 @@ SHIM_IN_M = 0.002
 OUTPUT_SHARE = 0.25
 #: The clamps' slit, m, and where round the slits sit (the side the rotor's saddle never sweeps), rad.
 SLIT_M, SLIT = 0.0025, 0.5 * math.pi
-#: How far a shelf of a print runs on into the block it grows off, m: no two faces of the two in one plane.
+#: How far a shelf runs on into the block it grows off, m: no two faces in one plane.
 LAP_M = 0.001
 HEAD = (0.007 / 2.0, 0.004)
 #: A soft edge's round and a seat's, m; the most of a band's wall or width its round takes.
@@ -226,14 +226,11 @@ def laid():
 
 
 def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, reach, swing):
-    """(stator band, stator saddle): the motor's slit band with its pedestal, grown along -x off its face at `x1` - a block from the band up to
-    the saddle where nothing stands between them, on over the board's cover from its `end` back as a shelf on that -, and the bolted
-    saddle grown off its flat seat along -y: known(form: where the two meet and their corners' rounds, m)."""
+    """(stator band, stator saddle): a slit band, its pedestal. known(form: where the two meet, m)"""
     from tools.render import clamped as cl, covered as cv, sized
     seat, waist = (-narrow, narrow), 1e-3 * sized.neck(2e3 * reach, 'elbow')
     join, r_lo, r_hi = over + 0.004, band - 0.001, outside + cv.FIT_M
-    # The shelf narrows no less than the block it grows off: nothing of it hangs. A cone up from the band at 45 degrees never came down to it
-    # before the band's face: the two were 4.7 mm apart, the upper arm held by nothing.
+    # The shelf narrows no less than the block it grows off: nothing of it hangs.
     ped = [t for r, x_a, x_b in ((r_lo, end, x1), (r_hi, -reach, end + LAP_M))
            for t in rounded(cl.filleted(cl.necked((0.0, 0.0), r, join, seat, waist), 0.0015), x_a, x_b, FRAME, axis=0, r=0.5 * cl.EDGE_M, steps=1)]
     sad = (rounded(cl.filleted(cl.necked((0.0, 0.0), join, top, seat, waist)), -reach, x1 + 0.0005, FRAME, axis=0,

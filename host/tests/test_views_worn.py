@@ -9,7 +9,7 @@ from views_kit import Report
 
 
 def _told(code):
-    """What `code` prints last, as JSON, run in a process of its own on the coax build, on the processor; {'failed': its fault} else."""
+    """What `code` prints last, as JSON, run in a process of its own on the coax build, on the processor."""
     import json
     import subprocess
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,8 +21,7 @@ def _told(code):
 
 
 def test_a_long_pieces_steps_are_few_and_right(report):
-    """`topo_coarse`: a bar twelve times as long as it is wide, part of it all but nothing, held by its end: the steps' answer is the sparse
-    factor's, in a fifth of the steps each freedom's own stiffness alone takes."""
+    """`topo_coarse`: a bar twelve times as long as it is wide, part of it all but nothing."""
     told: Any = _told(
         'from scipy.sparse import diags\n'
         'from tools.render import knee_topo as kt, topo_solve as ts\n'
@@ -53,9 +52,7 @@ def test_a_long_pieces_steps_are_few_and_right(report):
 
 
 def test_a_move_only_rounding_stiffens_is_none(report):
-    """`topo_coarse`: a bar fifty times as long as it is wide, a soft layer here and there, some of its lumps rows of corners: a turn of one about itself is
-    met by nothing, but reads 1e-27 where the rest read 1e5 once its middle is off by the numbers' own rounding. Left out, the lumps push as they do
-    with no rounding; divided by, they pushed the other way, and five prints that are well held were refused as held by nothing."""
+    """`topo_coarse`: a bar fifty times as long as it is wide, a soft layer here and there."""
     told: Any = _told(
         'from tools.render import knee_topo as kt, topo_coarse as tc\n'
         'mesh, basis, cells = kt.grid((0.0, 0.0, 0.0), (4.0, 200.0, 4.0), 2.0, lambda x, y, z: x < 1e9)\n'
@@ -78,8 +75,7 @@ def test_a_move_only_rounding_stiffens_is_none(report):
 
 
 def test_a_print_is_read_as_its_stress_is_known(report):
-    """`case_read` of a solid stood in the voxels by its small cells: a wall bent, the same with a hole in it plugged as stiff, a bar twisted and a stepped shaft bent, their stress
-    known, wherever the grid lies. Read voxel by voxel, all of each or none, in its middle, they told a margin up to x2.5 of theirs."""
+    """`case_read` of a solid stood in the voxels by its small cells: a wall bent."""
     told: Any = _told(
         'from machine.body import structural\n'
         'from tools.render import cad, case_read as cr, cut_cells as cc, primitives as p, rings, topo\n'
@@ -105,8 +101,7 @@ def test_a_print_is_read_as_its_stress_is_known(report):
 
 
 def test_two_prints_are_joined_where_they_are_screwed(report):
-    """`cut_cells.laid`: a print on another holds it where the two are joined alone, a voxel's gap between them else: glued all over, the edges they met in
-    were corners that bore without end. What hangs on nothing is let go."""
+    """`cut_cells.laid`: a print on another holds it where the two are joined alone."""
     told: Any = _told(
         'from tools.render import cut_cells as cc, primitives as p\n'
         'box = lambda x0, x1, y0, y1: p.prism(np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 0.0, 0.012, 2)\n'
@@ -123,8 +118,7 @@ def test_two_prints_are_joined_where_they_are_screwed(report):
 
 
 def test_a_hollow_corner_is_rounded(report):
-    """`rooted`: the corner a block's step stands in gets its round and no other edge does; a round the kernel cannot close, or a place no hollow edge
-    passes any more, is refused."""
+    """`rooted`: the corner a block's step stands in gets its round and no other edge does."""
     told: Any = _told(
         'import cadquery as cq\n'
         'from machine.errors import MachineError\n'
@@ -142,8 +136,7 @@ def test_a_hollow_corner_is_rounded(report):
 
 
 def test_loads_are_borne_as_they_came(report):
-    """`met_loads`: each of a joint's six alone at its margin and all six as they were measured at once, that margin on them; a build with none measured
-    is held to all of them together. `trunk_laid.carried`: the rods' pulls and the cross's twist carry the chest's moment whole."""
+    """`met_loads`: each of a joint's six alone at its margin and all six as they were measured at once."""
     told: Any = _told(
         'from machine.body import mechatronics\n'
         'from tools.render import met_loads as ml, trunk_laid as tl\n'
@@ -165,8 +158,7 @@ def test_loads_are_borne_as_they_came(report):
 
 
 def test_a_piece_is_worn_where_it_bears_least(report):
-    """`worn_out.down`: a beam held by one end and pushed aside at the other, deep for its load: it comes out lighter, bears what is asked,
-    and keeps every voxel told to stay."""
+    """`worn_out.down`: a beam held by one end and pushed aside at the other, deep for its load."""
     told: Any = _told(
         'from tools.render import topo, worn_out as wo\n'
         'room = np.ones((30, 3, 14), bool)\n'
@@ -187,8 +179,7 @@ def test_a_piece_is_worn_where_it_bears_least(report):
 
 
 def test_a_window_is_a_smooth_curve_round_what_goes(report):
-    """`windows_found.drawn`: of a plate with a field let go in its middle one window, about as large, with a wall round what stays; a side let
-    go is a new rim; a field too small for its walls is left."""
+    """`windows_found.drawn`: of a plate with a field let go in its middle one window, about as large."""
     told: Any = _told(
         'from tools.render import csg_flat, windowed as wd, windows_found as wf\n'
         'room, h = np.ones((40, 30), bool), 2.0\n'
@@ -215,8 +206,7 @@ def test_a_window_is_a_smooth_curve_round_what_goes(report):
 
 
 def test_a_part_is_cut_as_the_solid_it_is(report):
-    """`windowed`: a block of two boxes laid into each other comes out one closed solid less the window's room, the steel drawn with it left as
-    it was - fused in once, it made the hip's block 17 cm3 larger -; a window that would cut it in two is refused; a print the build tells nothing of comes as it is."""
+    """`windowed`: a part is cut as the one solid it is; a window that would part it in two is refused."""
     told: Any = _told(
         'from machine.errors import MachineError\n'
         'from tools.render import mesh_checked, primitives as p, windowed as wd\n'
@@ -247,8 +237,7 @@ def test_a_part_is_cut_as_the_solid_it_is(report):
 
 
 def test_an_edge_in_a_layer_is_chamfered(report):
-    """`chamfered`: a plate with a round hole and a block on it: its edges on the bed, on top, round the hole and round the block go, 0.8 mm along either
-    face, and nothing else - not the root the block stands in, nor the corners that stand up through the layers; what is left is closed."""
+    """`chamfered`: a plate with a round hole and a block on it: its edges on the bed, on top."""
     told: Any = _told(
         'import cadquery as cq\n'
         'from tools.render import chamfered, softened as so\n'
@@ -257,7 +246,7 @@ def test_an_edge_in_a_layer_is_chamfered(report):
         'got, left = chamfered.flat(one, (0.0, 0.0, 1.0))\n'
         'print(json.dumps({"left": left, "went": so.meshed(one)[0] - so.meshed(got)[0], "closed": so.meshed(got)[1], "bodies": len(got.Solids())}))')
     wide, straight, hole = 0.8, 2.0 * 200.0 + 80.0, 8.0                                  # mm: the plate's two rims and the block's top's
-    # known(a triangle along each edge, two of them crossing in each of twelve corners by a third of its cube; round the hole by its middle's way)
+    # known(a triangle along each edge, less a third of its cube in each of twelve corners)
     went = 0.5 * wide ** 2 * (straight + 2.0 * 2.0 * 3.14159265 * (hole + wide / 3.0)) - 12.0 * wide ** 3 / 3.0
     report.check('what goes is the chamfers: %.1f mm3' % went, abs(told.get('went', 0.0) / went - 1.0) < 0.01, told)
     report.check('no edge in a layer is left sharp', told.get('left') == 0, told)

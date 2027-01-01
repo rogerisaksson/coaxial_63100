@@ -60,9 +60,7 @@ def _put(tris, at, turn=None):
 
 
 def crossbar_block(lay):
-    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x: a slit ring round the bar;
-    the neck's band's room bored out of it, and on past the band closing at 45 degrees; the ring cut down to what the neck's output ring
-    passes over; and the seat's saddle. The clamp's ears stand on the ring itself."""
+    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat."""
     (yc, zc, bar), (seat_y, spine_z, tube), (ny, nz) = lay['bar'], lay['seat'], lay['neck']
     (b0, b1, out_n), side, bored = lay['band'], lay['side'], bar + 1e-3 * kl.BOND
     cup, past, slim = out_n + CUP_M, b1 + CUP_PAST_M, lay['house'][1] - max(lay['bore'] - lay['under'], 0.0)

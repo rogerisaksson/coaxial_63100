@@ -10,7 +10,7 @@ has borne.
 
 
 def measured(kind):
-    """The build's instants of the set `kind` (`legload_met.SETS`) at the margin, (n, 6 or more) N, N mm and deg; none where they are not measured."""
+    """The build's instants of the set `kind` (`legload_met.SETS`) at the margin."""
     import numpy as np
     from machine.body import mechatronics, structural
     told = mechatronics.met_table().get(kind)
@@ -22,8 +22,7 @@ def measured(kind):
 
 
 def rows(kind, force, moment, lever=None):
-    """(n, 6): the forces `force`, N, and the moments `moment`, N mm, at the margin, each alone, and the build's instants of the set `kind` - or, where there
-    are none, all six together. A force alone acts at `lever` (3,) mm off the point the moments are about, where one is told: with no moment there."""
+    """(n, 6): the forces `force`, N, and the moments `moment`, N mm, at the margin, each alone."""
     import numpy as np
     force, moment = np.asarray(force, float), np.asarray(moment, float)
     alone = np.diag(np.concatenate([force, moment]))
@@ -35,8 +34,7 @@ def rows(kind, force, moment, lever=None):
 
 
 def units(patch, turn, about):
-    """Six `topo` loads on the voxels `patch`: a newton along each way of the drawing's frame, a newton millimetre about each, `turn` its turn to the
-    bed's and `about` the point they act at there, mm."""
+    """Six `topo` loads on the voxels `patch`: a newton along each way of the drawing's frame."""
     import numpy as np
     none = np.zeros(3)
     return [[(patch, turn @ way, none, about)] for way in np.eye(3)] + [[(patch, none, turn @ way, about)] for way in np.eye(3)]

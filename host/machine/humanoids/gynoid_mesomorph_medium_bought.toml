@@ -31,11 +31,12 @@ coaxial_63050 = ["neck", "head"]
 gears = { hip_roll = 2.0 }
 teeth = { hip_roll = [5.0, 15] }
 
-# The ankle's rods' balls farther from the foot's middle, 39 mm where the stock's are 26, on the same 56 mm cranks:
-# a drive turns the roll by 0.585 of itself where it turned it by 0.47 - its rods lean in from cranks 57 mm out -: one
-# drive, asked 199 N m of its 150 on a slope before, is asked 84 at the most.
+# The ankle's rods' balls 39 mm off the foot's middle where the stock's are 26: a turn of the roll turns
+# a drive 0.63 as far, 0.47 on the stock. Cranks of 62.5 mm where the stock's are 56: the unit's output
+# ring is 6.5 mm larger, and a rod's fork passes it.
 [linkage.rods]
-ankle = { ball_x = 0.039 }
+ankle = { crank_m = 0.0625, ball_m = 0.0625, ball_x = 0.039 }
+ankle_roll = false
 
 # The hips' yaw units stand 26 mm higher than the stock's drives: a unit's keeper stands still round its hub,
 # 57 mm out, where the stock's slim gearbox left the folded thigh its way - at its deepest fold the thigh's neck

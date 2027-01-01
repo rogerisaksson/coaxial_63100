@@ -58,16 +58,14 @@ def filled(name):
     return cells(prints.laid(name)[0])[:2]
 
 
-#: The ways a line of plastic is tried over what hangs, cells (across, deep): no bridge lies further than 13 degrees off one, 3 % longer along it than it is.
+#: The ways a line of plastic is tried over what hangs, cells (across, deep).
 WAYS = ((1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1))
-#: How many cells of a free edge hold by the line laid beside them: two of a nozzle's, as the steps near a round hole's top are.
+#: How many cells of a free edge hold by the line laid beside them.
 FREE = 2
 
 
 def unbridged(hung, borne):
-    """Which of the cells that hang, bool [across, up, deep], a printer does not bridge: those on no line of their layer, across it, along it or aslant, that goes over what hangs from one place that is `borne` to another
-    `overhung.BRIDGED` from it at the most. A bore's round roof over a line's breadth is laid across it; a shelf that ends in the air is not, past the FREE cells of it that hold by what is beside them: 5 mm of one under a rod's
-    head's cheeks went by where it was asked how far it was to what bears it."""
+    """Which of the cells that hang, bool [across, up, deep], a printer does not bridge."""
     import numpy as np
     spans = np.zeros_like(hung)
     for across, deep in WAYS:
@@ -87,7 +85,7 @@ def unbridged(hung, borne):
 
 
 def _beside(cells_, across, deep):
-    """`cells_` [across, up, deep] as each of them finds the one so many on, `across` and `deep`; none past the grid's edge."""
+    """`cells_` [across, up, deep] as each of them finds the one so many on, `across` and `deep`."""
     import numpy as np
     out, (many, _tall, long_) = np.zeros_like(cells_), cells_.shape
     own = lambda off, size: slice(min(max(-off, 0), size), max(size - max(off, 0), 0))
@@ -96,8 +94,7 @@ def _beside(cells_, across, deep):
 
 
 def told(name):
-    """{'cm3', 'g': the piece's volume and mass, 'shell': the share of its cells that are faces alone, 'over': cm2 of
-    its faces with nothing under them within 45 degrees, off the bed, that no printer bridges (`unbridged`)}."""
+    """{'cm3', 'g', 'shell': the share of its cells that are faces alone, 'over': cm2 that hang}."""
     import numpy as np
     from scipy import ndimage
     solid, faces = filled(name)

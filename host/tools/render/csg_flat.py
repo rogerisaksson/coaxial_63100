@@ -58,8 +58,7 @@ def circle2d(r, fn=ROUND_N, at=(0.0, 0.0)):
 
 
 def crossing(pts):
-    """(i, j): the first two sides of the closed outline `pts` (k, 2), from corner i and from corner j on, that cross each other; None
-    where none do. A face of such an outline is none: the kernel stands a solid on it and tells no triangles of its ends."""
+    """(i, j): the first two sides of the closed outline `pts` (k, 2), from corner i and from corner j on."""
     import numpy as np
     p = np.asarray(pts, float)
     q = np.roll(p, -1, axis=0)

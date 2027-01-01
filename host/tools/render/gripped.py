@@ -26,21 +26,20 @@ from machine.body import mechatronics  # noqa: E402
 from machine.errors import MachineError  # noqa: E402
 from tools.render import pinched  # noqa: E402
 
-#: The play of a printed bore on a turned housing, across it, mm: as a bore sized by a test print comes.
+#: The play of a printed bore on a turned housing, mm: as one sized by a test print comes.
 PLAY_MM = 0.1
 #: How many patches a bore is parted in, round it from its slit and along it.
 TURNS, SLICES = 16, 3
-#: How far from its bore's round a voxel's middle lies that is pressed there, voxels; how many patches are solved for at once.
+#: How near its bore's round a voxel is pressed there, voxels; how many patches are solved at once.
 SKIN_H, AT_ONCE = 0.9, 6
 #: Where the search for a screw's pull begins, a share of what it needs by hand.
 FROM = 0.3
-#: The steps in which the pull is halved in on, and what its patches' own stiffness is laid up by lest one has none, a share.
+#: The halvings of the pull's search, and what its patches' stiffness is laid up by, a share.
 HALVINGS, RIDGE = 24, 1e-9
 
 
 class Clamp(NamedTuple):
-    """A ring that holds a drive: its name in the build's grips, its ears, what the drive asks of it, N mm about the axis and N along it, where along its own x the housing stands in it, mm,
-    and what of its print's loads comes in by friction there: {a load's number: (N mm about its x, N along it)} of a unit of each."""
+    """A ring that holds a drive: its name in the build's grips, its ears, what the drive asks of it."""
     name: str
     ears: Any
     torque: float
@@ -51,7 +50,7 @@ class Clamp(NamedTuple):
 
 @functools.lru_cache(maxsize=None)
 def build(name=mechatronics.ROBOT):
-    """{clamp: {'pull_n', 'arrives', 'push_n': [[a row of SLICES] of TURNS]}} of the build `name`, {} where none is reckoned."""
+    """{clamp: {'pull_n', 'arrives', 'push_n': [[a row of SLICES] of TURNS]}} of the build `name`."""
     if not os.path.exists(_path(name)):
         return {}
     with open(_path(name), 'rb') as f:
@@ -62,20 +61,25 @@ def _path(name):
     return os.path.join(mechatronics.HERE, 'body', 'grips', name + '.toml')
 
 
+def outputs():
+    """[path]: each build's grips' file there is."""
+    return [_path(robot) for robot in mechatronics.robots() if os.path.exists(_path(robot))]
+
+
 def asked(clamp):
     """What has to press on the clamp's drive in all, N, for friction to hold it."""
     return math.hypot(clamp.torque / clamp.ears.bore, clamp.thrust) / pinched.grip()
 
 
 def ways():
-    """(TURNS * SLICES, 2): the way each patch of a bore is pushed, from its axis, across its slit's bearing and along it: (out through the slit, across it)."""
+    """(TURNS * SLICES, 2): the way each patch of a bore is pushed, from its axis."""
     import numpy as np
     turn = 2.0 * math.pi * (np.arange(TURNS) + 0.5) / TURNS
     return np.repeat(np.stack([np.cos(turn), np.sin(turn)], axis=1), SLICES, axis=0)
 
 
 def patches(clamp, spots, h):
-    """[(TURNS * SLICES) masks of voxels]: those that stand at the bore, by their bearing from its slit and their place along it; `spots` (x, y, z) their middles, mm."""
+    """[(TURNS * SLICES) masks of voxels]: those that stand at the bore."""
     import numpy as np
     ears, (x0, x1) = clamp.ears, clamp.along
     off = np.stack(spots, axis=-1) - pinched.at(ears, 0.0, 0.0, 0.0)
@@ -87,7 +91,7 @@ def patches(clamp, spots, h):
 
 
 def _pushed(clamp, spots, h, turn, corner, push):
-    """[(a patch, N, no moment, the axis beside it)]: the drive's `push`, N each, on its patches, as a case's loads."""
+    """[(a patch, N, no moment, the axis beside it)]: the drive's `push`, N each, on its patches."""
     import numpy as np
     (x0, x1), (_along, out, across) = clamp.along, pinched.ways(clamp.ears)
     middle = [turn @ pinched.at(clamp.ears, x0 + (b + 0.5) / SLICES * (x1 - x0), 0.0, 0.0) - corner for b in range(SLICES)]
@@ -96,7 +100,7 @@ def _pushed(clamp, spots, h, turn, corner, push):
 
 
 def _rubbed(clamp, spots, h, turn, corner, push):
-    """{a load: [(a patch, N, no moment, the axis beside it)]}: the torque and the thrust of each of the print's loads the clamp holds by friction, along its bore as it is pressed there."""
+    """{a load: [(a patch, N, no moment, its axis)]}: what of each load the clamp holds by friction."""
     import numpy as np
     (x0, x1), (along, out, across), of = clamp.along, pinched.ways(clamp.ears), push / push.sum()
     middle, stand, got = [turn @ pinched.at(clamp.ears, x0 + (b + 0.5) / SLICES * (x1 - x0), 0.0, 0.0) - corner for b in range(SLICES)], patches(clamp, spots, h), {}
@@ -107,8 +111,7 @@ def _rubbed(clamp, spots, h, turn, corner, push):
 
 
 def laid(c, clamps, spots, turn, corner):
-    """The case `c` with each of `clamps` drawn on its drive as the build's grips have it: its `ties`, what is `pushed`, and what of its loads is `slid` in by friction. One not reckoned
-    pulls as much as by hand and is pressed alike all round."""
+    """The case `c` with each of `clamps` drawn on its drive as the build's grips have it: its `ties`."""
     import numpy as np
     from machine.body import structural
     from tools.render import cut_cells
@@ -128,7 +131,7 @@ def laid(c, clamps, spots, turn, corner):
 
 
 def _met(stiff, closing, pull, play):
-    """The least push, N each, that keeps every patch out of the drive as its screws `pull`: `stiff` how the patches move out for a newton on each, `closing` for a newton of the pull."""
+    """The least push, N each, that keeps every patch out of the drive as its screws `pull`."""
     import numpy as np
     from scipy.optimize import nnls
     low = np.linalg.cholesky(stiff + RIDGE * np.trace(stiff) / len(stiff) * np.eye(len(stiff)))
@@ -137,8 +140,7 @@ def _met(stiff, closing, pull, play):
 
 
 def _loose(c, clamps, spots):
-    """The case `c` with nothing holding a ring it draws together: where what holds the print bears on the ring itself - a collar's flange, screwed down once its drive is clamped -, it is
-    held by its edge across from the slit alone."""
+    """The case `c` with nothing holding a ring it draws together."""
     import numpy as np
     off, h = np.stack(spots, axis=-1), c['h']
     for clamp in clamps:
@@ -151,7 +153,7 @@ def _loose(c, clamps, spots):
 
 
 def reckoned(c, faces, clamps, spots):
-    """{clamp: {'pull_n', 'arrives', 'push_n'}}: what each of the `clamps` of the case `c`, its print's `faces` m, has to be drawn with to hold its drive over the play of its bore."""
+    """{clamp: {'pull_n', 'arrives', 'push_n'}}: what each of the `clamps` of the case `c`."""
     import numpy as np
     from tools.render import case_read, cut_cells, topo
     turn, corner = c['stands']
@@ -179,7 +181,8 @@ def reckoned(c, faces, clamps, spots):
 def written(name, rows):
     """`rows` laid in the build `name`'s grips beside those that are there."""
     kept = {**build(name), **rows}
-    lines = ["# How each printed clamp of this build presses on its drive (`tools/render/gripped.py NAME --write`): what each of its screws pulls, N, what share of a free ring's push arrives over a",
+    lines = ["# written by tools/render/gripped.py NAME --write, not by hand",
+             "# How each printed clamp of this build presses on its drive: what each of its screws pulls, N, what share of a free ring's push arrives over a",
              "# play of %.1f mm, and the push on each patch of its bore, N: a row for each of its %d bearings from the slit round, along the axis from its low end." % (PLAY_MM, TURNS)]
     for key in sorted(kept):
         row = kept[key]

@@ -10,13 +10,12 @@ from typing import Any
 
 from tools.render import outlines, primitives
 
-#: What is off the rims, mm, and what fills the corner where the ring steps out toward its bed; how far what is cut reaches past what it cuts, how near two stations are one, mm.
+#: What is off the rims, the foot toward the bed, how far a cut reaches past, what is the same, mm.
 RIM_MM, FOOT_MM, PAST_MM, NEAR_MM = 1.5, 3.0, 1.0, 1e-6
 
 
-def body(ears, stations) -> Any:
-    """The CadQuery solid of the ring of `stations` with its ears, mm, its rims off, neither bored nor slit: from its bed on a belt round each of its outsides, and round the ears' tops where those stand, one stood on
-    the other (`belts.stacked`)."""
+def body(ears, stations, rim=RIM_MM) -> Any:
+    """The CadQuery solid of the ring of `stations` with its ears, mm, its rims off."""
     from tools.render import belts, pinched
     up, (y, z) = float(ears.frame[0][0]), (float(v) for v in pinched.at(ears, 0.0, 0.0, 0.0)[1:])
     slabs = []
@@ -24,7 +23,7 @@ def body(ears, stations) -> Any:
         if other[0] - one[0] > NEAR_MM:
             stands = ears.along[0] - NEAR_MM < one[0] and other[0] < ears.along[1] + NEAR_MM
             slabs.append((belts.ringed((y, z, one[2]), *([pinched.rounds(ears)] if stands else [])), up * other[0], up * one[0]))
-    return belts.stacked(slabs[::-1], RIM_MM, FOOT_MM)
+    return belts.stacked(slabs[::-1], rim, FOOT_MM)
 
 
 def turned(ears, side) -> Any:
@@ -38,7 +37,7 @@ def turned(ears, side) -> Any:
 
 
 def _mouth(end, r, way, level):
-    """[(x, r)] of a bore `r` at an `end` of its ring, `way` (+1 or -1) out along x, from outside in: its edge off by a cone; and where more stands before it out to `level`, straight on through that, that one's own edge off."""
+    """[(x, r)] of a bore `r` at an `end` of its ring, `way` (+1 or -1) out along x, from outside in."""
     past = r + RIM_MM + PAST_MM
     cone = [(end + way * PAST_MM, past), (end - way * RIM_MM, r)]
     if way * (level - end) < RIM_MM + 2.0 * PAST_MM:
@@ -47,7 +46,7 @@ def _mouth(end, r, way, level):
 
 
 def bore(ears, stations, levels=()) -> Any:
-    """The CadQuery solid the bore of `stations` is cut by, mm, its mouths' edges off with it, on through what else stands before them out to `levels`; where it narrows away from its bed it does so by a cone."""
+    """The CadQuery solid the bore of `stations` is cut by, mm, its mouths' edges off with it."""
     (x0, near, _out), (x1, wide, _outside) = stations[0], stations[-1]
     low, high = _mouth(x0, near, -1.0, min(x0, *levels, x1)), _mouth(x1, wide, 1.0, max(x0, *levels, x1))[::-1]
     inside = [row[:2] for row, before in zip(stations, ((), *stations)) if row[:2] != before[:2]]
@@ -58,8 +57,7 @@ def bore(ears, stations, levels=()) -> Any:
 
 
 def solid(ears, stations, levels=(), holes=(), laid=None) -> Any:
-    """The CadQuery solid, mm: the ring of `stations` with its ears (`body`), or that `laid` with what else grows out of it, its rims off; less its bore, its mouths open as far as `levels` along its axis;
-    less its slit, the edges of that one's walls off (`pinched.slitted`); less its screws' holes and `holes`, last. In that order: a rim is one line round all of the piece till a bore or a slit breaks it."""
+    """The CadQuery solid, mm: the ring of `stations` with its ears (`body`)."""
     from tools.render import pinched
     whole = (body(ears, stations) if laid is None else laid).cut(bore(ears, stations, levels)).Solids()[0]
     return pinched.drilled(ears, pinched.slitted(ears, whole), holes)

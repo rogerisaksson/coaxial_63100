@@ -22,17 +22,16 @@ from tools.render import elbow_mount as em
 from tools.render import foot
 from tools.render import knee_mount as km, primitives
 
-#: A rod end's head's radius round its ball and its ball's half width along the shaft (`materials.toml`: `plain`); an eye's boss's least radius, the shaft's and the pins', m.
+#: A rod end's ball (`materials.toml`: `plain`), an eye's boss, the shaft's and pins' radii, m.
 EYE_M, EYE_X, BALL_M, SHAFT_M = 0.012, 0.006, 0.007, 0.004
-#: From the ball up to the cartridge's lower block, a block's length; from where on the stem under it stands round the rod end's thread, over that one's lock nut, and its half width, m: as deep as the leaves.
+#: Up from the ball to the lower block, a block's length, where the stem begins, its half width, m.
 LOW_M, BLOCK_M, STEM_FROM_M, STEM_M = 0.032, 0.010, 0.022, 0.008
-#: How far up from its ball the rod end's thread goes, m: 5 mm of it sawn off, or it came up between the leaves - the lower the cartridge stands the more there is over it for a joint (`necked`).
+#: How far up from its ball the rod end's thread goes, m: 5 mm of it is sawn off.
 SHANK_M = 0.037
 #: The cartridge, as deep either side of the rod's line: its innermost leaves' roots off that line, the air between
 #: two leaves side by side, a root's round, the pad's thickness on the spine, m.
 ROOT_M, AIR_M, ROUND_M, PAD_M = 0.005, 0.0017, 0.003, 0.001
-#: The head (`necked`): its fork's outward cheek's thickness - of 3 mm it bore x0.5, of 6 x0.93: a rod leans 7 degrees off square to its pin, and what it pushes along that bends the cheeks across -, how far a face of the lever's lug stands
-#: off the pin with its play and that play, the cheeks' radius round the pin, the steel bushes' in them; and its width in from the fork's outer face - beside the band round the drive's motor, never behind it -, m.
+#: The head: its outward cheek, a gap off the pin, its play, round, bushes' and neck's width, m.
 CHEEK_M, GAP_X, PLAY_M, FORK_R, BUSH_R, NECK_W = 0.0078, 0.004, 0.0005, 0.011, 0.005, 0.0223
 #: The inks: the pins' and the balls' steel, the pads' soft polymer.
 STEEL, PAD = (200, 204, 212), foot.TPU
@@ -105,22 +104,19 @@ def stops():
 
 
 def heeled():
-    """((radius, how far off a rod's pull) m): the heel's shaft beside the ball it carries, its journal, and at the horn it stands out from."""
+    """((radius, how far off a rod's pull) m): the heel's shaft beside the ball it carries, its journal."""
     from machine.body import skeleton
     from tools.render import leg_clamped as lc
     return (SHAFT_M, EYE_X), (lc.SHOULDER_R[1], abs(float(skeleton.rod('left_', KINDS[0])[4][0])) - lc.HORN_X)
 
 
 def inward(inner, outer):
-    """The thickness of a head's fork's cheek toward the leg's middle, m: what its width leaves it past the outward one and a lever's lug between `inner` and `outer` (x) with its play."""
+    """The thickness of a head's fork's cheek toward the leg's middle, m."""
     return NECK_W - CHEEK_M - 2.0 * PLAY_M - abs(outer - inner)
 
 
 def held():
-    """{check: what a part may bear over what it bears}, the most a rod is asked on each (`worst`): the spine as a
-    post, pushed - squashed at its root, and buckling, its root held -; the head's neck, pulled off the rod's line
-    (`necked`); a pin in its fork's two cheeks, sheared and borne on their bushes, and in the dry bushings of its lever's eye, where it turns; the rod's lower end's ball (`materials.toml`: `plain`); the
-    stem round that one's insert, and the insert pulled out of it. The leaves' own is their stops' (`stops`)."""
+    """{check: what a part may bear over what it bears}, the most a rod is asked on each (`worst`)."""
     from machine.body import mechatronics, structural
     s, load, plain = sizes(), worst(), mechatronics.materials()['plain']
     _through, sunk, long_ = mechatronics.materials()['fasteners']['M8']
@@ -138,7 +134,7 @@ def held():
             # known(the two bushings' lengths but for their flanges, the pin across them)
             'eye bushing': plain['lined'][1] * plain['eye'][1] * 2.0 * (plain['eye'][3] - plain['eye'][5]) / load,
             'rod end': plain['rod_end'][8] / load,
-            # known(a round bar bent, 32 M / pi d^3): the heel's shaft, quenched and tempered as the hip's pin, at the ball's side and where it leaves the horn
+            # known(a round bar bent, 32 M / pi d^3): the heel's shaft at the ball's side and at the horn
             'heel shaft': 1e6 * hl.YIELD_MPA * math.pi / 32.0 / load * min((2.0 * r) ** 3 / off for r, off in heeled()),
             # known(what is left of a square round a round hole; a cylinder's shear at a yield's root of three)
             'stem': 1e-6 * s['allow'] * (1e6 * 2.0 * STEM_M * s['w'] - 0.25 * math.pi * sunk ** 2) / load,
@@ -176,9 +172,7 @@ def bump(u):
 
 
 def _cartridge(slab, long, half, mids, flank):
-    """[(tri, colour)]: a rod's cartridge printed flat, less its upper block, `slab` laying each outline (up the rod, out of its line): its lower
-    block `half` either side, its leaves round into both about `mids` [a leaf's bow up the way] and its spine on
-    their flanks (`flank`: (a share of the way up, its half width)) with its pad at its end."""
+    """[(tri, colour)]: a rod's cartridge printed flat, less its upper block."""
     import numpy as np
     base, t = LOW_M + BLOCK_M, sizes()['t']
     leaf = slab([(LOW_M, -half), (LOW_M, half), (base, half), (base, -half)])
@@ -202,7 +196,7 @@ def wide():
 
 
 def _head(at, axes, pin, *, lug):
-    """[(tri, colour)]: a rod's head, a print of its own (`necked`), the two pins that hold the cartridge's block in it, and in its fork's cheeks, either side of the lever's `lug`, their bushes and the pin through them."""
+    """[(tri, colour)]: a rod's head, a print of its own (`necked`)."""
     from tools.render import necked
     out = math.copysign(1.0, pin[0])
     inner, outer = lug or (pin[0] - out * (GAP_X - PLAY_M), pin[0] + out * (GAP_X - PLAY_M))

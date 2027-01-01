@@ -25,7 +25,7 @@ from tools.render import shoulder_kinematics as sk  # noqa: E402
 #: The plate's thickness and its air behind to the rods' pins; its round about a drive, that its arm to the clevis's pin takes on there, and
 #: that about the pin; the round in its corners, m.
 PLATE_M, BACK_AIR_M, ROUND_M, ARM_M, EAR_M, CORNER_M = 0.010, 0.0015, 0.0525, 0.040, 0.0145, 0.010
-#: How far in from the plate's round the foot behind a drive stands, m: on that very round the two cut slivers of no width out of each other.
+#: How far in from the plate's round the foot behind a drive stands, m.
 HEEL_IN_M = 0.0003
 #: A band: its play on the motor, its ring's round behind the plate - clear of the rod -, how far in from the motor's end that begins; how far
 #: either side of its slit its foot stands on behind the plate, as wide as the plate's round, deg; the film between two faces, m.
@@ -95,7 +95,7 @@ def plate():
     drives = [mm(s * ax, ay) for s in (1.0, -1.0)]
     low, high, behind, round_, ring, hole, soft, heel = mm(z0, z1, back, ROUND_M, RING_M, motor, CORNER_M, ROUND_M - HEEL_IN_M)
     slit, pinch = mm(em.SLIT_M)[0], mm(PINCH_DOWN_M, PINCH_R, PINCH_HEAD_R, PINCH_IN_M)
-    # one screw in the middle of the plate's own thickness, one in that of the foot behind it: their holes lie across the layers, small enough to bridge
+    # one screw in the plate's own thickness, one in the foot's behind it: small enough to bridge
     levels = mm(0.5 * (z0 + z1), 0.5 * (back + z0))
 
     def make():

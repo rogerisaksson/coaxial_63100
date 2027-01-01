@@ -26,7 +26,7 @@ OUT_MM, ROOT_MM, TALL_MM = 6.5, 8.0, 4.0
 PLAY_MM, LEAD_MM, LET_MM = 0.15, 1.0, 0.4
 #: A pane in the socket: half its size along the tube and round it, mm; where up it.
 PANE_MM, PANE_AT = (10.0, 8.0), 0.45
-#: Where round the socket its panes are, deg from the arm's way: none in its flat or across that one's edges.
+#: Where round the socket its panes are, deg from the arm's way: none across its flat's edges.
 PANES = (0.0, 60.0, 120.0, 246.0, 303.0)
 #: How steep that flat runs out at its top, rise for breadth.
 RUNS = 1.5

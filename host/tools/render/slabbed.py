@@ -18,7 +18,7 @@ def in_plane(solid, axis, place):
 
 
 def bevelled(solid, edges, size) -> Any:
-    """The CadQuery `solid` with a chamfer of 45 degrees, `size` mm, along `edges`; refused by the kernel where it can not."""
+    """The CadQuery `solid` with a chamfer of 45 degrees, `size` mm, along `edges`."""
     import cadquery as cq
     from tools.render import cad
     maker = cad.kernel('BRepFilletAPI').BRepFilletAPI_MakeChamfer(solid.wrapped)
@@ -28,8 +28,7 @@ def bevelled(solid, edges, size) -> Any:
 
 
 def stood(outline, x0, x1, low=0.0, high=0.0, spare=()) -> Any:
-    """The CadQuery solid of an `outline` [(y, z)] mm from `x0` to `x1`, its rounds true arcs, the edges of its two ends off by `low` and `high` mm at 45 degrees but for those that lie in
-    a plane at one of `spare` up y, mm."""
+    """The CadQuery solid of an `outline` [(y, z)] mm from `x0` to `x1`, its rounds true arcs."""
     body = primitives.prism_solid([(1e-3 * y, 1e-3 * z) for y, z in outline], 1e-3 * x0, 1e-3 * x1, 0)
     for place, size in ((x0, low), (x1, high)):
         kept = {e.hashCode() for level in spare for e in in_plane(body, 1, level)}

@@ -36,9 +36,7 @@ STL = 'trunk_%s.stl'
 
 
 def _room(name, h, place=topo.PLACES[0]):
-    """(room [across, up, deep], turn, corner, (x, y, z)): a print's one solid (`bodied.faces`) filled to `h`-mm voxels on its bed -
-    the frame's rows across, up the way it grows and deep, its low corner there, mm - and its voxels' middles in
-    the joint's frame, mm; as much room round it as what is bonded on it takes."""
+    """(room [across, up, deep], turn, corner, (x, y, z)): a print's solid as `h`-mm voxels on its bed."""
     if name == 'yoke' and tm.stated():                   # a frame: all its plates, printed flat on their faces
         plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
                   for tri, c in tris if tuple(c) == em.FRAME]
@@ -85,10 +83,7 @@ def _yoke(name, h, share, place=topo.PLACES[0]):
 
 
 def _yoked():
-    """(n, 12) N and N mm: how much at once of what bears on the pelvis's yoke - each rod's pull on its pin, the left's first, the cross's push on the
-    eyes, the twist it passes about its own third axis -: the chest's measured bow and lean held by the rods, each at its most, upright and bowed its
-    most, each rod at most its drive's own torque (`trunk_laid.pulled`); the spine's thrust and its twist alone; and the instants measured, the trunk in
-    the pose it was in (`trunk_laid.carried`). With none measured the bow and the lean are held at the travel's corners too, which no robot has borne."""
+    """(n, 12) N and N mm: how much at once of what bears on the pelvis's yoke."""
     import numpy as np
     from tools.render import met_loads
     spine, met, rows = kl.loads('spine'), met_loads.measured('spine'), []
@@ -107,7 +102,7 @@ def _yoked():
 
 
 def pushes():
-    """[(N (3,), where (3,) mm)]: the rod's most pull (`trunk_rods.worst`) on the lever's pin's middle out at the cross, along the arm and across it, the chest's frame."""
+    """[(N (3,), where (3,) mm)]: the rod's most pull on the lever's pin, along the arm and across it."""
     import numpy as np
     lay = tr.laid()
     at, pin = 1e3 * lay['at'], 1e3 * lay['pin']
@@ -123,15 +118,14 @@ def _lever(name, h, share, place=topo.PLACES[0]):
 
 
 def bare(name, place=topo.PLACES[0], voxel=None):
-    """(the case of the one print `name` before its solid is stood in it and its clamps are drawn, its voxels' middles (x, y, z), mm)."""
+    """(the case of the print `name` without its solid and clamps, its voxels' middles (x, y, z), mm)."""
     h, share = voxel or SHAPED[name][0], SHAPED[name][1]
     _room_, turn, corner, spots = _room(name, h, place)
     return dict({'yoke': _yoke, 'lever': _lever}[name](name, h, share, place), stands=(turn, corner)), spots
 
 
 def one(name, place=topo.PLACES[0], voxel=None):
-    """The case of the one print `name` for `topo`, its room's voxels laid at `place` (`topo.PLACES`) or `voxel` mm wide: the room, what must stay, what holds it and its loads, in its bed's frame, and where that stands in the
-    drawing (`stands`: its turn, its low corner mm). No other is drawn or filled for it."""
+    """The case of the print `name` for `topo`, its voxels `voxel` mm wide at `place`."""
     from tools.render import bodied, clamps, cut_cells, gripped
     (c, spots), held = bare(name, place, voxel), clamps.of('trunk ' + name)
     c = gripped.laid(c, held, spots, *c['stands']) if held else c

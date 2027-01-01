@@ -22,10 +22,9 @@ from tools.dev import background
 FE_GPU = 'COAXIAL_FE_GPU'
 #: The most steps a load case's conjugate gradients take.
 STEPS_MOST = 8000
-#: What may be left of a load, a share of it; how much nearer than that the card's steps go before what is left is told anew; how often they look, steps.
+#: What may be left of a load, how much nearer the card goes, shares; how often that is asked.
 GOAL, NEARER, LOOK = 1e-4, 0.9, 10
-#: The card's memory a run of loads may fill, GB, and of what others leave free on it, a share; how many arrays of a number a voxel's freedom it
-#: holds at once.
+#: The card's memory a run may fill, GB, and of what is free, a share; arrays a freedom needs.
 BATCH_GB, SPARED, WORK = 3.0, 0.5, 4.0
 #: What is told where they do not reach the answer.
 UNREACHED = 'refused: the finite elements reached no answer in %d steps: a part of the piece that nothing holds?'
@@ -67,7 +66,7 @@ def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False, goal=
 
 
 def _smooth(basis, mats, free, held) -> Any:
-    """What the processor's steps go by: each freedom's own stiffness, `held`, with the piece's large moves solved outright (`topo_coarse`)."""
+    """What the processor's steps go by: each freedom's own stiffness, `held`."""
     import numpy as np
     from scipy.sparse.linalg import LinearOperator
     from tools.render import topo_coarse
@@ -116,11 +115,7 @@ def _solvable(loose, loads):
 
 
 def _on_card(card, basis, k0, young, loads, free, starts, *, also, share, cut=None):
-    """`moved` on the card with no stiffness matrix laid: every voxel is the same cube, so K u is each element's
-    corners gathered, its 24 x 24 stiffness times its modulus applied, and scattered back - a few arrays the size
-    of the mesh, where the matrix took gigabytes. Conjugate gradients, Jacobi's diagonal with the piece's
-    large moves solved outright (`topo_coarse`), as many loads in the same steps as BATCH_GB holds. In numbers half as long a step took half
-    the time, and there were five times as many: their noise is what the large moves are made of."""
+    """`moved` on the card with no stiffness matrix laid: every voxel is the same cube."""
     import numpy as np
     cp, _csp, _spl = card
     import cupyx
@@ -173,8 +168,7 @@ def _on_card(card, basis, k0, young, loads, free, starts, *, also, share, cut=No
 
 
 def _stepped_on(cp, stiff, smooth, r, goal, most):
-    """(x, the steps it took): the conjugate gradients' answer to the loads `r` (freedoms, loads), each till what is left of it is under its
-    `goal`, looked at every LOOK steps, `most` of them at the most."""
+    """(x, the steps it took): the conjugate gradients' answer to the loads `r` (freedoms, loads)."""
     x, z = cp.zeros_like(r), smooth(r)
     p, rz, live, took = z.copy(), (r * z).sum(axis=0), cp.linalg.norm(r, axis=0) > goal, 0
     bent = cp.zeros_like(live)

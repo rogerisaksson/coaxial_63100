@@ -37,8 +37,7 @@ def checks():
     thick = 1e3 * hl.ARM_M
     out['arm'] = (hl.armed(hl.ARM_M), allow)
     reach = 1e3 * (pitch['gear'][1] + hl.arm_x() + 0.5 * hl.ARM_M) + LINE_MM        # the arm's middle to the tube's line
-    # The knuckle between the tube and the arm, its section whole: bent about both, twisted by the swing and pulled at
-    # once. The arm's foot at the knuckle's upper screws, its pad on: one section.
+    # The knuckle between the tube and the arm, its section whole: bent, twisted and pulled at once.
     out['knuckle'] = (ks.borne(hk.section(ht.knuckled(0.0)), (mz + fy * reach, my), mx, fx), allow)
     row, face, pad = 1e3 * hl.KNUCKLE_AT[0][0], reach - 0.5 * thick - LINE_MM, 1e3 * hl.PAD_M
     back = 1e3 * (hl.JOG_Z[0] + hl.JOG_CUT) - (row - 1e3 * hl.JOG[0])           # the knuckle's cut corner there

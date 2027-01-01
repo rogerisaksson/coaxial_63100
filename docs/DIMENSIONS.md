@@ -29,7 +29,7 @@ box.
 | spine roll | 1 | on the pelvis | a four-bar | 40.0 | 144 | 76 | 720 |
 | spine | 1 | on the spine roll, its inverter on the torso | - | 30.0 | 108 | 108 | 960 |
 | waist | 1 | on the torso | - | 30.0 | 108 | 76 | 960 |
-| hip yaw | 2 | on the pelvis | - | 30.0 | 108 | 55 | 960 |
+| hip yaw | 2 | on the pelvis | - | 30.0 | 108 | 56 | 960 |
 | hip | 2 | on the hip roll | - | 30.0 | 108 | 108 | 960 |
 | knee | 2 | on its axis | - | 30.0 | 108 | 108 | 960 |
 

@@ -42,10 +42,9 @@ from tools.render import socketed as so  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render.knee_loads import stated  # noqa: E402
 
-#: The fork on the ankle's cross: its arms' inner face off the leg's middle, the bosses round the cross's pins, the air its yoke keeps over the rods' eyes, and the least half depth of that yoke, m: as wide at an arm's root as its bending
-#: across the print's layers asks - with a yoke no deeper than the socket the arms bore x0.86.
+#: The fork's arms' inner face off the middle, its bosses, the air over the rods, half the yoke, m.
 ARM_X, BOSS_M, AIR, YOKE_M = 0.022, 0.012, 0.002, 0.030
-#: What this leg's links turn in, off the shelf (`materials.toml`); how long the bushing is each arm of the fork turns on the cross's pin in, and the arm there with it, and that one's wall, m.
+#: How long the bushing each arm of the fork turns in is, and the arm's wall with it, m.
 ARM_M = 1e-3 * kl.PLAIN['cross'][3]
 BUSH_M = 0.5e-3 * (kl.PLAIN['cross'][2] - kl.PLAIN['cross'][1])
 #: The heel's horn, a steel plate between the foot's two halves: its half thickness and its radius round the shaft,
@@ -55,7 +54,7 @@ HORN_X, HORN_M = 0.004, 0.009
 #: What folds up toward the hip.
 HEEL = ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll')
 STEEL = leaves.STEEL
-#: The heel's shaft's radius beside the balls it carries and where it leaves the horn, and how far past a ball it goes for its clip, m.
+#: The heel's shaft's radius beside the balls and at the horn, and how far past a ball it goes, m.
 SHOULDER_R, CLIP_M = (0.005, 0.0085), 0.003
 #: How many corners a tube is drawn with; how densely a surface is sampled, m.
 TUBE_N, STEP_M = em.TUBE_N, 0.002
@@ -109,8 +108,7 @@ def hip():
 
 @functools.lru_cache(maxsize=None)
 def foot_socket():
-    """(the wall of the socket the shank's tube's low end stands in on the fork, printed standing, half the yoke's depth under it) m: the least wall
-    that bears what the foot asks where the tube ends (`_foot_loads`); the yoke as deep as the socket, YOKE_M at the least."""
+    """(the wall of the fork's socket round the shank's tube, half the yoke's depth under it), m."""
     from machine.body.figure import SHANK
     r_s = kc.stack()[4]
     thick = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (so.bore_r(r_s) + 1e-3 * kl.WALL))    # known(a span and a width, both sides, m to mm)
@@ -173,7 +171,7 @@ def _shank_cached(robot):
                                                          for z in (-half, foot.PILLAR_M - half)])
     heel = em.rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
     heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
-    slim, root = SHOULDER_R                                 # a cone from the horn to each ball, and a clip past it: slim beside them, for the foot's roll is their tilt
+    slim, root = SHOULDER_R                                 # a cone from the horn to each ball, and a clip past it: slim, for the foot's roll is their tilt
     for b in balls:
         way, inner = math.copysign(1.0, b[0]), abs(b[0]) - leaves.EYE_X
         cone = [(0.0, way * HORN_X), (root, way * HORN_X), (slim, way * inner), (0.0, way * inner)]

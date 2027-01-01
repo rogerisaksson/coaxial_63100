@@ -67,16 +67,15 @@ PIECE_GB, ABOVE_GB = 8.0, 12.0
 #: The joints with no row of loads, read by their drive's peak alone (`drives.peak` of LEFT's joint): the ankle's.
 #: The load models a reading may rest on: DIRECTIONAL ones are design loads along a frame measured on the sketch (the
 #: knee's: x its axis, y up the shank); a drive's peak (LEFT) or the ENVELOPE - each joint's largest force and moment
-#: laid every way across its drive's axis, that axis guessed from the part's spread (`fe_rooms.axis_of`) - only bound a reading
+#: laid every way across its drive's axis, that axis guessed from the part's spread
+#: (`fe_rooms.axis_of`) - only bound a reading
 #: from above: no ground for a change to a piece.
 LEFT = {'ankle': 'left_ankle', 'ankle_roll': 'left_ankle_roll'}
 DIRECTIONAL = ('knee axes', 'cross')
 
 
 def _loads(joint):
-    """{'swing', 'across' N mm, 'axial' N}: a joint's loads at the margin, its moments across the drive the larger
-    of its lateral and its torsion; a joint with no row its drive's peak as its swing alone; a directional one's a unit of each along its frame's
-    'axes' and how much of each at once, 'rows' (`met_loads`)."""
+    """{'swing', 'across' N mm, 'axial' N}: a joint's loads at the margin."""
     import numpy as np
     from machine.body import drives, mechatronics, structural
     from tools.render import knee_loads as kl
@@ -95,8 +94,7 @@ def _loads(joint):
 
 
 def _pathed(name, bears, others, drives, joints):
-    """(what bears, all else drawn, the drives, their joints) of a piece whose load path PATHS names:
-    the loading parts as one drive, 'load', held by the parts it names alone where it does; any other as it is."""
+    """(what bears, all else drawn, the drives, their joints) of a piece whose load path PATHS names."""
     import numpy as np
     if name not in PATHS:
         return bears, others, drives, joints
@@ -123,9 +121,7 @@ def _wrenches(got, turn, axis):
 
 
 def _driven(name, drives, joints, others, bears, housings, at):
-    """[(held, loaded, loads, the housings mounted, how much of each load at once or None)]: a case a drive - held where all else bears, the drive's joint's loads
-    on its own patch about its middle (`at`: the bed's turn, its low corner), every drive's housing in its bore: the one that loads the
-    piece stands clamped in it as well, and a bore read empty round it went oval - the knee's large clamp x0.68, its ring in it x0.94."""
+    """[(held, loaded, loads, the housings mounted, how much of each load at once or None)]."""
     import numpy as np
     _clamped(name, housings)
     cases, (turn, lo) = [], at
@@ -143,7 +139,7 @@ def _driven(name, drives, joints, others, bears, housings, at):
 
 
 def _clamped(name, housings):
-    """Raises where a print bears on a drive whose housing is not mounted in it: its strength would mean nothing."""
+    """Raises where a print bears on a drive whose housing is not mounted in it."""
     from machine.errors import MachineError
     empty = [p for p, housing in housings.items() if not housing.any()]
     if empty:
@@ -151,8 +147,7 @@ def _clamped(name, housings):
 
 
 def _pressed(room, skin, bears, housings, middles, lo):
-    """[(held, loaded, loads, the housings mounted, None)]: a hand's press (HAND_N over HAND_MM) where the skin is free, farthest
-    from what holds the piece; none where it is held all over."""
+    """[(held, loaded, loads, the housings mounted, None)]."""
     import numpy as np
     from scipy.spatial import KDTree
     held = np.any(list(bears.values()), axis=0)
@@ -190,8 +185,7 @@ def _unread(out: dict[str, Any]) -> dict[str, Any]:
 
 
 def _told(name, out, cases, stood, clamps_) -> dict[str, Any]:
-    """`out`, a piece's, with its `cases` (`_driven`, `_pressed`) laid for `topo` where they are `stood` (its room, its turn, its voxels' low corner and middles, m, their side, m): as it is screwed where it has `clamps_`, its slits open, its screws
-    across them, and what they press it onto its drives with."""
+    """`out`, a piece's, with its `cases` laid for `topo` where they are `stood`, screwed by its clamps."""
     import numpy as np
     from tools.render import gripped as grips, topo
     room, turn, low, middles, h = stood
@@ -203,7 +197,7 @@ def _told(name, out, cases, stood, clamps_) -> dict[str, Any]:
 
 
 def case(name, cells=CELLS) -> dict[str, Any]:
-    """{'case': a `topo` case on the piece's voxels or None, 'solid': its faces, m (`cut_cells.laid`), 'kind', 'drives', 'h', 'held', 'loaded'}."""
+    """{'case': a `topo` case or None, 'solid': its faces, m, 'kind', 'drives', 'h', 'held', 'loaded'}."""
     from tools.render import clamps
     tris, way, others, joints = fe_scenes.scene(name)
     turn = fr.bed(way)
@@ -226,7 +220,7 @@ def case(name, cells=CELLS) -> dict[str, Any]:
 
 
 def bare(name, cells=CELLS):
-    """(the first case of the piece `name`, its solid not stood in it, its voxels' middles (x, y, z), mm, the drawing's frame): what its clamps' grip is reckoned on."""
+    """(the first case of the piece `name` without its solid, its voxels' middles (x, y, z), mm)."""
     got = case(name, cells)
     return got['case'][0], got['spots']
 

@@ -12,20 +12,20 @@ from typing import Any, NamedTuple
 
 from machine.errors import MachineError
 
-#: How far a wedge goes on past the layer and past the wall along its slope, and how far it stands outside the wall, mm; another where the kernel's boolean stumbles on the first.
+#: How far a wedge goes on past the layer and the wall, and outside the wall, mm; then others.
 PASTS_MM = ((0.3, 1.0), (0.45, 1.4), (0.2, 0.7))
-#: How near the end of one edge lies to the next one's, and an edge to its layer, mm; how far off an edge's middle it is asked which side the piece is on, mm.
+#: How near is the same, and how far off an edge it is asked which side the piece is on, mm.
 SAME_MM, ASKED_MM = 1e-3, 0.05
-#: How far a curve may lie off the straight or the arc it is told by, mm, and into how many halves of halves it is parted till it does; how little a line turns to go on as it came, rad.
+#: How far a curve may lie off its arcs, mm, halved how often for that; the least turn, rad.
 OFF_MM, DEEP, TOUCH = 2e-3, 7, 2e-3
-#: How nearly a rim's layers face along x for a way across them to be sought off another; at which shares of an edge it is asked what it lies in.
+#: How nearly layers face along x for another way across to be sought; where an edge is asked.
 FACING, ASKED_AT = 0.9, (0.0, 0.3, 0.6, 1.0)
-#: How much more or less than a flat of 45 degrees takes along a rim it may take, a share: its corners.
+#: How much more or less than a flat of 45 degrees a rim may take, a share: its corners.
 NEAR = 0.35
 
 
 class Bit(NamedTuple):
-    """A straight or an arc of a rim in its layer's plane, mm: from, a place midway, to; the ways off it on its left at each of the three; and its circle's middle, None where it is straight."""
+    """A straight or an arc of a rim in its layer's plane, mm: from, a place midway, to."""
     start: Any
     middle: Any
     end: Any
@@ -49,7 +49,7 @@ def bit(start, middle, end):
 
 
 def _chains(edges):
-    """[([(an edge, whether it is gone along as it runs)], whether they close)] of the CadQuery `edges`: each run from one to the next that begins where it ends."""
+    """[([(an edge, whether it is gone along as it runs)], whether they close)] of the CadQuery `edges`."""
     left, out = list(edges), []
     near = lambda p, q: (p - q).Length < SAME_MM
     ends = lambda edge: (edge.positionAt(0.0), edge.positionAt(1.0))            # as it is told by later: `startPoint` is another of an edge that is laid the other way
@@ -75,7 +75,7 @@ def _chains(edges):
 
 
 def _told(run, flat):
-    """[`Bit`]: a run of edges in the plane `flat` lays them in: a line or a part of a circle as it is, a whole circle in halves, any other curve in as many arcs as lie within OFF_MM of it."""
+    """[`Bit`]: a run of edges in the plane `flat` lays them in: a line or a part of a circle as it is."""
     import numpy as np
 
     def parts(edge, a, b, deep):
@@ -95,7 +95,7 @@ def _told(run, flat):
 
 
 def _runs_out(shape, run, *, up, level):
-    """(whether at its start, at its end) a rim that does not close comes to another outstanding edge of its layer, a flat's: its own goes on out through the corner there; into a wall or a slope it ends square."""
+    """(at its start, at its end): whether a rim comes to another outstanding edge of its layer."""
     import numpy as np
     from tools.render import softened
     (one, forward), (other, along) = run[0], run[-1]
@@ -112,8 +112,7 @@ def _runs_out(shape, run, *, up, level):
 
 
 def _mitre(before, after, inward):
-    """How much further two straights that meet each go on at their corner for each mm in, for their wedges to end in the plane half way between the two: more where the piece reaches round the corner, less where the
-    corner stands out; none where one goes on as the other came, or either is an arc, which ends square."""
+    """How much further two straights that meet each go on at their corner for each mm in."""
     if before.round_ is not None or after.round_ is not None:
         return 0.0
     left, on = before.left[2], after.left[0]
@@ -122,7 +121,7 @@ def _mitre(before, after, inward):
 
 
 def _mitred(section, way, leans) -> Any:
-    """The CadQuery solid between two polygons `section` [((3,) mm, how far in)] and the same `way` (3,) mm on, each end leant: `leans` (at the first, at the last) mm further out for each mm in."""
+    """The CadQuery solid between a polygon `section` and the same `way` mm on, each end leant."""
     import cadquery as cq
     import numpy as np
     unit = way / np.linalg.norm(way)
@@ -132,7 +131,7 @@ def _mitred(section, way, leans) -> Any:
 
 
 def _straight(section, along_, leans) -> Any:
-    """The CadQuery solid of a `section` [((3,) mm in its first plane, how far off its line)] on by `along_` (3,) mm, square at both ends or leant to a mitre by `leans`."""
+    """The CadQuery solid of a `section` on by `along_` (3,) mm, its ends square or leant to a mitre."""
     return _mitred(section, along_, leans) if any(leans) else _prism([at for at, _far in section], along_)
 
 
@@ -144,8 +143,7 @@ def _prism(places, along_) -> Any:
 
 
 def along(bits, corners, *, lay, inward, ends=(0.0, 0.0), closed=True) -> list[Any]:
-    """[CadQuery solids]: one section, `corners` [(how far `inward`, how high)] mm, along a line of `bits`: a prism along each straight, a turned body round each arc. `lay` tells a place of their plane and a height as
-    (3,) mm; `inward` is +1 where what is within lies on their left; where two straights meet both run to a mitre; the first and the last go on by `ends`."""
+    """[CadQuery solids]: one section, `corners` [(how far `inward`, how high)] mm, along a line of `bits`."""
     import cadquery as cq
     import numpy as np
     vector, nought, out = lambda way: cq.Vector(*map(float, way)), lay(np.zeros(2), 0.0), []
@@ -193,7 +191,7 @@ def _wedges(shape, run, closed, *, up, level, size, pasts) -> list[Any]:
 
 
 def _cut(shape, run, closed, **told) -> list[Any]:
-    """[CadQuery shapes]: `shape` less a rim's wedges (`_wedges`), its faces that are one made one and as the kernel left them; none where it makes no such wedge."""
+    """[CadQuery shapes]: `shape` less a rim's wedges (`_wedges`)."""
     from tools.render import softened
     try:
         cut = shape.cut(*_wedges(shape, run, closed, **told))
@@ -203,8 +201,7 @@ def _cut(shape, run, closed, **told) -> list[Any]:
 
 
 def off(shape, up, levels, size) -> Any:
-    """The one CadQuery solid `shape` with its rims off: those of its outstanding edges that lie in its layers at one of `levels` along `up`, mm, `size` mm along either face; refused where no wedges of PASTS_MM leave
-    one sound solid."""
+    """The one CadQuery solid `shape` with its rims off."""
     import numpy as np
     from tools.render import blunted, softened
     up = np.asarray(up, float) / np.linalg.norm(up)

@@ -41,10 +41,9 @@ SKIN_M, MARK_M, LET_M, INSIDE_M = m.SKIN_M, m.MARK_M, 0.002, 0.002
 #: A loft's edge on its bed: in by and up by; its top's, down by, and a fin's chamfer, m; an extruded frame's chamfer
 #: and its rise for a length in.
 EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 0.0013, 0.0009, 0.0012, 1.3
-#: The round of a fin's root on the yoke's cheek, m: at ROOT_M the root bore x0.62 where the fin beside it bore x3; past this it nears the yaw's band.
+#: The round of a fin's root on the yoke's cheek, m.
 FIN_ROOT_M = 0.014
-#: Where round the roll drive's band the block's ears come off it, rad from its side: the cleft between the two 120 degrees wide there, 76 at a fifth
-#: of half a turn, and by the screws it bore x1.01.
+#: Where round the roll drive's band the block's ears come off it, rad from its side.
 CLEFT = 0.29 * math.pi
 #: The rise of the yoke's collar and of the saddle's shoulders for a length out: just under 45 degrees off the bed.
 COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
@@ -118,9 +117,7 @@ def sunk(spots, face, way, axis, head, kind='torx'):
 
 
 def screwed(spots, face, way, axis, kind='torx', plate=None):
-    """A joint's screws' ends at `spots` on a face (`sunk`'s): their heads (`hip_laid.JOINT`'s) - or their nuts -
-    on steel let flush into the face: a strap `hip_laid.STRAP_M` wide from the first to the last, or a `plate` -
-    the face's own outline, drawn 2 mm inside its edge."""
+    """A joint's screws' ends at `spots` on a face (`sunk`'s): their heads (`hip_laid.JOINT`'s)."""
     import numpy as np
     (_preload, r, tall), a, b = kl.SCREWS[hl.JOINT], face - way * LET_M, face + way * SKIN_M
     if plate is None:
@@ -135,7 +132,7 @@ def screwed(spots, face, way, axis, kind='torx', plate=None):
 
 
 def _round_in(corner, r):
-    """[(y, z)]: the round `r` in a corner where a wall down to `corner` (y, z) meets a floor that goes on ahead (+z): from the wall to the floor."""
+    """[(y, z)]: the round `r` in a corner where a wall down to `corner` meets a floor that goes on ahead."""
     y, z = corner
     # known(form: a quarter turn's corners)
     return [(y + r * (1.0 - math.sin(a)), z + r * (1.0 - math.cos(a))) for a in (0.125 * math.pi * k for k in range(5))]
@@ -180,11 +177,7 @@ def fillet_at(pts, indices, r=CORNER_M, n=3):
 
 
 def yoke(low, back):
-    """{'yoke', 'hub screws'}: the crown under the yaw drive's hub's face at `low`, the hub's screws' heads sunk in
-    its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks up past the
-    hub - round a keeper a rib a cheek, outside it (`hip_laid.ribbed`), its front end rising at 45 degrees - and
-    back fins up to FIN[0]. One print, grown off the crown's under face (`hip_crown`).
-    known(form: the ribs' outlines (x, z), their corners and the heights they are lofted through, m and rad)"""
+    """{'yoke', 'hub screws'}: the crown under the hub's face at `low`. known(form: its ribs, m and rad)"""
     import numpy as np
     from tools.render import csg_flat, hip_crown
     floor, (_inner, outer_x, top_y), bore_r = low - hl.crown(), hl.CHEEK, hl.bore()
@@ -206,8 +199,7 @@ def yoke(low, back):
         for s in (1.0, -1.0):
             out += _lofted([xz_y(rib(y, s), y) for y in ys]
                            + [xz_y(csg_flat.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
-    # The fin's side: its root on the cheek round ahead, where the elements' stress ran on up into a sharp corner, its foot down in the cheek; a fin that
-    # stands no higher over the cheek than its own corner has no wall for a round, and goes straight down in it.
+    # The fin's side: its root rounded ahead, its foot down in the cheek; a low one goes straight down.
     root, foot_y = min(FIN_ROOT_M, hl.FIN[0] - CORNER_M - top_y), top_y - 2.0 * ROOT_M
     ahead = _round_in((top_y, hl.FIN[1]), root) + [(foot_y, hl.FIN[1] + root)] if root > cl.EDGE_M else [(foot_y, hl.FIN[1])]
     fin = [(foot_y, back), (hl.FIN[0] - CORNER_M, back), (hl.FIN[0], back + CORNER_M), (hl.FIN[0], hl.FIN[1] - CORNER_M),
@@ -219,8 +211,7 @@ def yoke(low, back):
 
 
 def _saddle(ring, zs, outer_x, hole):
-    """[(tri, colour)]: the block's rear saddle, a CAD solid: its outline `ring` (x, y) stood along z from the first of `zs` to the last, off its outer side
-    what stands behind a plane that comes out to `outer_x` at the second, a little under 45 degrees off the bed, and the pin's bearings' `hole` through it."""
+    """[(tri, colour)]: the block's rear saddle, a CAD solid."""
     from tools.render import outlines, primitives
     bed, full, top = zs
 
@@ -236,11 +227,7 @@ def _saddle(ring, zs, outer_x, hole):
 
 
 def block(stack, wall, low):
-    """{'block', 'block screws'}: the roll drive's (`stack`, its band's `wall`) slit band round its motor and its
-    gearbox's housing, the pin's two needle bearings' housing under it - its cap behind the pin's end apart, the
-    bus's way in -, an A-frame to both ears and a 45-degree rear saddle to `b0`; the drive's bore - its can's, a cone
-    down to its gearbox's - and the bearings' through both. One print, grown off its front face. known(form: the A-frame's and the
-    rear saddle's outlines (x, y) and the heights the frame is lofted through, m and rad)"""
+    """{'block', 'block screws'}: the roll's band, its bearings, their frame. known(form: its outlines, m)"""
     import numpy as np
     from tools.render import csg_flat
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']

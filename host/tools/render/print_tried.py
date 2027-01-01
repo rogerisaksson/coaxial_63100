@@ -16,12 +16,12 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: How many of a load's worst voxels are told: the worst, and one some way down the list, which stands beside it or somewhere else.
+#: Which of a load's worst voxels are told: the worst, and one some way down the list.
 TOLD = (0, 20)
 
 
 def set_(tried):
-    """Each `module.NAME=VALUE` of `tried` set in its module of `tools.render`; [(NAME, what it was, what it is)]."""
+    """Each `module.NAME=VALUE` of `tried` set in its module of `tools.render`."""
     out = []
     for word in tried:
         where, value = word.split('=', 1)
@@ -33,7 +33,7 @@ def set_(tried):
 
 
 def tried(name, lines):
-    """[(which case, lines, [(a load's margin, [the places it tells most at, mm])])] of the print `name` with each of `lines` round its faces."""
+    """[(which case, lines, [(a load's margin, its worst places, mm)])] of the print `name`."""
     import numpy as np
     from tools.render import case_read, filled
     out = []

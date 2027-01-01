@@ -14,8 +14,7 @@ PAST_MM = 1.0
 
 
 def plate(tall, wide, around, taper=0.0):
-    """(n, 3, 3) m: a plate `tall` and `wide`, bent `around`, m, its head `taper` wider than its middle, as one closed solid: the middle of its
-    head the origin, its face behind, the way -z."""
+    """(n, 3, 3) m: a plate `tall` and `wide`, bent `around`, m, its head `taper` wider than its middle."""
     import numpy as np
     from coaxial.graphics.back_plates import RIM_M
     from coaxial.graphics.guard_slab import Arc

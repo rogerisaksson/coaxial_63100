@@ -10,15 +10,14 @@ lumps is solved outright, a small dense matrix's work; the steps are left what i
 """
 from typing import Any
 
-#: How many lumps a piece is parted in, about; how many voxels are laid in their stiffness at once; what is laid on the lumps' own
-#: stiffness lest one with too few corners to turn has none, a share of it; the least of the stiffest move's a move has to be one at all.
+#: About how many lumps, voxels laid at once; what the lumps' stiffness is laid up by, what is none.
 COARSE, AT_ONCE, RIDGE, DEAD = 220, 1500, 1e-7, 1e-12
 #: A lump's moves: three along, three round.
 MOVES = 6
 
 
 def _lumps(basis):
-    """(the lump of each node, how many, each node's place from its lump's middle, a lump's side the length 1): cubes of the grid."""
+    """(the lump of each node, how many, each node's place from its lump's middle): cubes of the grid."""
     import numpy as np
     places = basis.mesh.p.T
     side = float(np.ptp(places[basis.mesh.t[:, 0]], axis=0).max())
@@ -31,7 +30,7 @@ def _lumps(basis):
 
 
 def _moves(basis, lump, count, off):
-    """(which, how much, how many moves): the lumps' moves each freedom goes with (freedoms, 3) - along its own axis, and round the two across it."""
+    """(which, how much, how many moves): the lumps' moves each freedom goes with (freedoms, 3)."""
     import numpy as np
     which, much, dofs = np.zeros((basis.N, 3), np.int64), np.zeros((basis.N, 3)), np.asarray(basis.nodal_dofs)
     for k in range(3):
@@ -42,8 +41,7 @@ def _moves(basis, lump, count, off):
 
 
 def _stiffness(xp, add, basis, mats, lump, moves):
-    """(count, count): what the lumps' `moves` (which, how much, count) meet through the voxels of `mats` [(24 x 24, a modulus a voxel)]. A voxel
-    whose corners all go with one lump, and none of them held, bends nothing: only the others are laid."""
+    """(count, count): what the lumps' `moves` meet through the voxels of `mats` [(24 x 24, moduli)]."""
     import numpy as np
     which, much, count = moves
     ed, own = np.asarray(basis.element_dofs), lump[basis.mesh.t]
@@ -62,10 +60,7 @@ def _stiffness(xp, add, basis, mats, lump, moves):
 
 
 def laid(xp, add, basis, mats, keep, inverse):
-    """What the steps go by: `inverse` (freedoms, 1) of each freedom's own stiffness, and the lumps' answer on top. `mats` [(a voxel's
-    stiffness (24, 24), each voxel's modulus)], `keep` (freedoms, 1) the freedoms free to move. A move that nothing stiffens - a turn of a lump that
-    is one corner, or a row of them - reads as the numbers' own rounding, 1e-27 where the others read 1e5: it is left out (DEAD). Taken for a stiffness
-    it was divided by, the steps lost their way, and five prints that are well held were told as held by nothing."""
+    """What the steps go by: `inverse` (freedoms, 1) of each freedom's own stiffness."""
     lump, count, off = _lumps(basis)
     which, much, count = _moves(basis, lump, count, off)
     which, much = xp.asarray(which), xp.asarray(much) * keep

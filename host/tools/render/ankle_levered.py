@@ -13,16 +13,11 @@ from typing import Any
 
 from tools.render import clamped as cl, elbow_mount as em, knee_clamped as kc, knee_loads as kl, leaves, mounting as m
 
-#: An ankle's lever's ring's wall, m: thick for what its one screw bends it by beside its ears, and as thin as it bears that opposite them (6 mm bore x0.55) where its rod comes in over it with the toes down (`necked`); where its slit stands, rad from the thigh toward ahead: as it turns
-#: its ears pass between the cover's arms and the rod, and nothing stands in the way of its screw's driver from behind - ahead of the roll's the knee's pipes did, a millimetre off its middle -; how far it stands out past the drive's own
-#: ring, mm, for a wall round its screw's recess.
+#: A lever's ring's wall, that by the rod, m; its slit, rad; its ears past the drive, mm.
 LEVER_WALL_M, LOW_WALL_M, LEVER_SLIT, EARS_PAST_MM = {'ankle': 0.012, 'ankle_roll': 0.0120}, 0.0108, 0.0, 0.6
-#: Between the boss and the ring on that side the outline goes round a hollow of so much, mm, so far off either that a line of its own joins them: of 5 its
-#: corner bore x0.77 as its screw draws the ring, of 8 x0.90.
+#: Between boss and ring the outline goes round a hollow so round, so far off either, mm.
 HOLLOW_MM, APART_MM = 10.0, 0.5
-#: The lever: its band clear of the drive's still housing; what is glued in its eye round the rod's shaft, its wall, m - two dry bushings the shaft turns in, their flanges on the lever's two faces, in a carbon tube, for the shaft in the print
-#: itself pressed 62 MPa on it, x0.8 -; its boss past the ball's, m: the nearer the head's fork's floor comes to the pin the less its cheeks are bent at their root (`necked`);
-#: how far off the pin its ring keeps from the rod's fork past that one's round; and the play its bushings' two flanges have between that fork's cheeks, each, m.
+#: Off the still housing, the eye's sleeve's wall, its boss past the ball, off the fork, play, m.
 SPLIT_M, SLEEVE_M, BOSS_PAST_M, FORK_AIR_M, SLIDE_M = em.SPLIT_M, 0.002, 0.0055, 0.0040, 0.0001
 #: The ink of a dry bushing, its lining.
 LINED = (118, 112, 100)
@@ -34,8 +29,7 @@ def lap():
 
 
 def _flanked(kind, thick) -> Any:
-    """((y, z, r) the circle an ankle's lever's ring's outside is: its wall `thick` away from the rod, LOW_WALL_M where that comes in over it; ((y, z, r)) the hollow between it and the boss there), mm, the lever at rest. The
-    hollow stands APART_MM off both, for a line of its own to either: laid on the rod's own line instead its arm stood 5 mm out past that, in the rod's head's neck with the toes down."""
+    """(the circle of the ring's outside, the hollow between it and the boss), mm, the lever at rest."""
     import numpy as np
     from machine.body import drives, skeleton
     hub, low, near = np.array(skeleton.rod('left_', kind)[1][1:]), lap(), None
@@ -64,9 +58,7 @@ def _flanked(kind, thick) -> Any:
 
 
 def levered(kind):
-    """The `levered.Lever` of an ankle drive's, the knee's frame, mm: a clamp on its output ring - LEVER_WALL_M round it, one screw through its ears, where nothing of the calf stands in
-    their way as it turns (LEVER_SLIT) - and out to its rod's pin (`skeleton.rod`'s), a plate between the rod's fork's cheeks (`leaves`) as wide round the pin as the ball's boss, a sleeve
-    round the shaft in it (SLEEVE_M), from the ring's inner face, the bed it is printed on, to GAP_X past the pin."""
+    """The `levered.Lever` of an ankle drive's, the knee's frame, mm: a clamp on its output ring."""
     from machine.body import skeleton
     from tools.render import levered as lv, pinched
     drive = kc.laid()['pitch' if kind == 'ankle' else 'roll'][0]
@@ -87,8 +79,7 @@ def levered(kind):
 
 
 def lever(kind):
-    """([(tri, colour)], the two planes, x, from the bed's on, m, its rod's fork's cheeks keep PLAY_M off: what of it is furthest out between them, its bushing's flange on the one face): the clamp on an ankle drive's output ring, one solid with the arm out to its rod's pin (`levered`), and in its eye a carbon tube and the two dry
-    bushings in that, a flange on either side, the knee's frame."""
+    """([(tri, colour)], its two planes' x, m): the clamp on an ankle drive's ring and its arm, one solid."""
     from tools.render import levered as lv
     at = levered(kind)
     faces, (y, z) = [1e-3 * x for x in at.faces], at.pin
@@ -105,9 +96,7 @@ def lever(kind):
 
 
 def linked(pitch=0.0, roll=0.0, bow=None):
-    """{'levers', 'leaf KIND': tris}: each ankle drive's lever, turned to where its rod then holds
-    it, and the rod - its cartridge of leaves bowed `bow` (else as printed), its stem and eye, its head
-    (`leaves.laid`) - the ankle at `pitch` and `roll`, deg."""
+    """{'levers', 'leaf KIND': tris}: each ankle drive's lever, turned to where its rod then holds it."""
     from machine.body import skeleton
     out = {'levers': []}
     for kind in leaves.KINDS:
@@ -132,8 +121,6 @@ def _swept_cached(robot, turns):
 
 
 def swept(turns=7):
-    """[(tri, colour)]: each ankle drive's lever and its whole rod, its leaves bowed as far as their stop lets them
-    (`leaves.stops`), at `turns` pitches through the ankle's travel, each at its roll's ends and middle: what a
-    guard by them clears."""
+    """[(tri, colour)]: each ankle drive's lever and its whole rod."""
     from machine.body import mechatronics
     return list(_swept_cached(mechatronics.ROBOT, int(turns)))

@@ -14,18 +14,17 @@ went the right way. Nothing is mended: what the kernel does not take stays sharp
 import math
 from typing import Any
 
-#: How far one face may turn off the other at an edge that is not sharp, rad; along an edge, where that is asked, shares; the least edge asked, mm.
+#: The most a face turns where an edge is not sharp, rad; where that is asked; the least edge, mm.
 SHARP, ASKED, LEAST_MM = math.radians(60.5), (0.2, 0.5, 0.8), 0.05
-#: What is done with each kind, in turn: a round or a chamfer, mm, the widest first - a drive's own edge, chamfered as much, seats in a hollow corner -; how
-#: straight up the layers an edge goes to be upright, the cosine.
+#: What each kind gets, the widest first, mm; how straight up an edge is upright, the cosine.
 KINDS: dict[str, tuple[str, tuple[float, ...]]] = {'hollow': ('round', (1.0, 0.6)), 'upright': ('round', (1.5, 1.0, 0.6)), 'out': ('chamfer', (1.0, 0.6, 0.4))}
 UPRIGHT = 0.95
-#: How near a place along it an edge's middle lies to be the edge that was there before the last step, mm; the most of a solid's room a step may change.
+#: How near its old middle an edge is still the same, mm; the most of a solid a step may change.
 SAME_MM, MOST = 0.05, 0.05
 
 
 def _turned(edge, faces):
-    """How far one of `faces` turns off the other along `edge`, rad, at the middling one of ASKED; None where the kernel tells no normal there."""
+    """How far one of `faces` turns off the other along `edge`, rad."""
     import numpy as np
     out = []
     try:
@@ -48,7 +47,7 @@ def _kind(within, edge, faces, up):
 
 
 def sharp(shape, up, past=SHARP) -> dict[str, list[Any]]:
-    """{a kind of KINDS: [edges]} of the CadQuery `shape`, printed along `up`: those the piece's two faces turn off each other at by more than `past`, rad."""
+    """{a kind of KINDS: [edges]} of the CadQuery `shape`, printed along `up`."""
     from tools.render import chamfered, softened
     net, within, out = chamfered.netted(shape, up), softened.asker(shape), {kind: [] for kind in KINDS}
     for edge, faces in softened.faces_at(shape):
@@ -64,7 +63,7 @@ def left(shape, up):
 
 
 def _taken(shape, edges, kind, size):
-    """The solid the kernel makes of `shape` with `edges` rounded or chamfered `size` mm; None where it makes none, or no sound one."""
+    """The solid the kernel makes of `shape` with `edges` rounded or chamfered `size` mm."""
     import cadquery as cq
     from tools.render import cad, mesh_checked
     kernel = cad.kernel('BRepFilletAPI')
@@ -83,7 +82,7 @@ def _taken(shape, edges, kind, size):
 
 
 def _found(shape, places):
-    """The edges of `shape` whose middles lie at `places` [(x, y, z)] mm: a step leaves those it does not touch where they were, under new names."""
+    """The edges of `shape` whose middles lie at `places` [(x, y, z)] mm."""
     import numpy as np
     edges = shape.Edges()
     middles, out = np.array([edge.Center().toTuple() for edge in edges]), []
@@ -95,7 +94,7 @@ def _found(shape, places):
 
 
 def worked(shape, kind, up, only=None, sizes=None, *, past=SHARP):
-    """`shape` with its edges of a `kind` taken off that are sharper than `past`, those of them that `only` holds: all at once, else by halves, each by the widest of its `sizes` the kernel takes."""
+    """`shape` with its edges of a `kind` taken off that are sharper than `past`."""
     places = [edge.Center().toTuple() for edge in sharp(shape, up, past)[kind] if only is None or only(edge)]
     for size in sizes or KINDS[kind][1]:
         runs, places = [places] if places else [], []
@@ -113,8 +112,7 @@ def worked(shape, kind, up, only=None, sizes=None, *, past=SHARP):
 
 
 def blunt(shape, up, only=None):
-    """The one CadQuery solid `shape`, printed along `up`, with its hollow corners and its upright edges rounded and its others chamfered as far as the kernel
-    does it: all of them, or those `only` holds, a part of a print before it is joined to the rest."""
+    """The one CadQuery solid `shape`, printed along `up`."""
     for kind in KINDS:
         shape = worked(shape, kind, up, only)
     return shape

@@ -28,9 +28,7 @@ JOINTS = {'pelvis': {'yaw': 'hip_yaw'}, 'yaw': {'yaw': 'hip_yaw', 'roll': 'hip_r
 
 
 def scene(name):
-    """(the faces (n, 3, 3) m of the piece's one solid (`bodied.faces`), the way it grows off its bed (3,), {part: tris} of all else drawn
-    round it, {a drive part: the joint whose loads it brings}): a leg's piece in its sketch's frame (`prints`), a piece above
-    the legs amid its region's sketch (`_scene_above`)."""
+    """(the piece's faces, m, its way off its bed, {part: tris} round it, {a drive part: its joint})."""
     import numpy as np
     from tools.render import bodied, prints
     row = next((p for p in prints.PIECES if p[0] == name), None)
@@ -123,7 +121,7 @@ def region_of(name):
 
 
 def _stood(region, short, name, tris):
-    """(R, t): the turn and the shift that lay the drawing `tris` (n, 3, 3) of the print `name` where its region stands it, by its corners."""
+    """(R, t): the turn and shift that lay the drawing `tris` of `name` where its region stands it."""
     import numpy as np
     from tools.render import prints, trunk_clamped as tc, weighed
     inks = prints.INKS.get(name, prints.PRINTED)

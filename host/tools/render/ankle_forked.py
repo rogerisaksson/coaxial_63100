@@ -16,25 +16,24 @@ from typing import Any, NamedTuple
 
 from tools.render import primitives
 
-#: The pin's boss's wall round its bush; the lead in to the socket's mouth; how far what is cut goes on past, and how far is past any fork, mm.
+#: The pin's boss's wall, the lead in to the socket's mouth, how far a cut goes past, past all, mm.
 BOSS_MM, LEAD_MM, PAST_MM, FAR_MM = 7.2, 1.0, 1.0, 90.0
-#: The round in the arch's two upper corners, where the arms run into the yoke and bear most, nearly half what they stand apart, mm.
+#: The round in the arch's two upper corners, where the arms bear most, mm.
 ARCH_MM = 21.5
-#: An arm: how thick it is above its boss, and over how much of its height it goes from the one to the other, mm.
+#: An arm: how thick it is above its boss, and over how much of its height it goes to that, mm.
 SLIM_MM, EASE_MM = 13.8, 8.0
-#: The cone from the socket out to the arms: how much it rises for its breadth, steeper than 45 degrees; how far over the arch's top its line meets the socket's, and the hollow round between those two, mm.
+#: The cone from socket to arms: its rise for its breadth, where it leaves, its hollow round, mm.
 STEEP, LEAVES_MM, HOLLOW_MM = 1.1, 24.0, 36.0
-#: How far the outline from the side stands off the socket, mm: a plane that touched its round would leave the kernel two faces in one.
+#: How far the outline from the side stands off the socket, mm: touching, they were one face.
 CLEAR_MM = 0.5
-#: A pane in the socket's wall: half its size along the tube and round it, mm, how many of them go round, and how far up from the tube's end its middle is, a share of how deep it stands.
+#: A pane in the socket: half its size along and round the tube, mm, how many, where up it, a share.
 PANE_MM, PANES, PANE_AT = (12.0, 9.4), 6, 0.55
-#: The rounds of the edges that stand up and the chamfers of the others; those of a window's mouths, mm.
+#: The rounds of the upright edges, the chamfers of the others, and of a window's mouths, mm.
 SOFT_MM, EDGE_MM, MOUTHS_MM = (5.0, 3.0, 1.5), (1.2, 0.8, 0.5), (0.9, 0.6, 0.4)
 
 
 class Sizes(NamedTuple):
-    """The fork's, mm: the pin's axis's height (y), its bush's bore's radius in the arms, the arms' (from, to) off the leg's middle, the arch's top (y), the point (y) of the cone that closes the tube's bore, under the tube's end; the
-    tube's axis (x, z), its bore's radius, the wall round it and how deep the tube stands in; the cable's way out of the well, down through the yoke at (x, z): its pipe's root's radius and how deep that goes, and the radius on up."""
+    """The fork's, mm: the pin's axis's height (y), its bush's bore's radius in the arms."""
     axis: float
     bush: float
     arms: tuple[float, float]
@@ -60,7 +59,7 @@ def _low(at):
 
 
 def _ahead(at) -> Any:
-    """The CadQuery solid of the fork's outline from ahead, mm: its two arms and the arch between them, its corners round."""
+    """The CadQuery solid of the fork's outline from ahead, mm: its two arms and the arch between them."""
     import cadquery as cq
     (inner, outer), low = at.arms, _low(at)
     slim, knee, high = inner + SLIM_MM, at.axis + at.bush + BOSS_MM, _end(at)[1] + PAST_MM
@@ -72,12 +71,12 @@ def _ahead(at) -> Any:
 
 
 def _rounds(at):
-    """[(y, z, r)] mm: the two circles the arms' outline from the side goes round (`belts`): the pin's boss and, where the cone leaves it, the socket."""
+    """[(y, z, r)] mm: the two circles the arms' outline from the side goes round (`belts`)."""
     return [(at.axis, 0.0, at.bush + BOSS_MM), (at.under + LEAVES_MM, at.tube[1], at.bore + at.wall + CLEAR_MM)]
 
 
 def _turned(at) -> Any:
-    """The CadQuery solid of what the fork is of about its tube's axis, mm: the socket's outside, the hollow round under it and the cone on down."""
+    """The CadQuery solid of what the fork is of about its tube's axis, mm: the socket's outside."""
     import cadquery as cq
     (x, z), r, leaves, low, high = at.tube, at.bore + at.wall, at.under + LEAVES_MM, _low(at), _end(at)[1]
     lean = math.atan(1.0 / STEEP)
@@ -88,7 +87,7 @@ def _turned(at) -> Any:
 
 
 def _bored(at) -> Any:
-    """The CadQuery solid of the tube's bore, mm, a cone under its end: laid down on its mouth a flat floor would hang."""
+    """The CadQuery solid of the tube's bore, mm, a cone under its end."""
     import cadquery as cq
     (x, z), (end, mouth), r = at.tube, _end(at), at.bore
     side = [(0.0, at.point), (r, end), (r, mouth - LEAD_MM), (r + LEAD_MM + PAST_MM, mouth + PAST_MM), (0.0, mouth + PAST_MM)]
@@ -110,15 +109,14 @@ def _panes(at) -> list[Any]:
 
 
 def _way(at) -> list[Any]:
-    """[CadQuery solids]: the cable's way, mm: its pipe's root in the yoke, and on up into the well. Begun under all of the arch's round corner: from the arch's level on it left a half moon of that across the hole."""
+    """[CadQuery solids]: the cable's way, mm: its pipe's root in the yoke, and on up into the well."""
     import cadquery as cq
     (x, z, root, deep, r), up = at.cable, cq.Vector(0.0, 1.0, 0.0)
     return [cq.Solid.makeCylinder(root, deep + ARCH_MM, cq.Vector(x, at.under - ARCH_MM, z), up), cq.Solid.makeCylinder(r, _end(at)[0] - at.under, cq.Vector(x, at.under, z), up)]
 
 
 def _solid(at) -> Any:
-    """The fork's one CadQuery solid, mm, of its `Sizes`: what is in both its outlines and about its tube, its upright edges round and its others off, bored, its panes and its cable's way cut, and the pin's two bores last, their roofs as the printer
-    lays them."""
+    """The fork's one CadQuery solid, mm, of its `Sizes`: what is in both its outlines and about its tube."""
     import cadquery as cq
     import numpy as np
     from tools.render import belts, blunted, socketed as so

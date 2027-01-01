@@ -31,7 +31,8 @@ GAP_M, LEG, BACK_M = 0.014, 0.55, 0.11
 BOARD_M = 0.02
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 #: What goes with another bundle than its sketch's: the thigh's tube on the knee's clamp, the knee's
-#: output's on the calf's side, the shank's tube under the cage, the levers and covers on the drives.
+#: output's on the calf's side, the shank's tube under the cage, the levers and covers on the
+#: drives.
 THIGH, KNEE, SHANK, CALF = ('thigh tube',), ('output ring', 'link'), (
     'shank tube',), ('levers', 'crank covers')
 

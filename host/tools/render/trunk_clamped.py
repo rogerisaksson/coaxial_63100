@@ -36,7 +36,7 @@ from tools.render import knee_clamped as kc  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
-from tools.render import sized as ks, sockets  # noqa: E402
+from tools.render import sockets  # noqa: E402
 from tools.render import trunk_bused as tb  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_levered as tv, trunk_rods as tr  # noqa: E402
@@ -74,28 +74,27 @@ SADDLE_M, FLOOR_M = 0.008, (1e-3 * kl.THIN, 0.002)
 TONGUE_IN_M = 0.004
 #: The base's foot over the yaw drives' bands, the joint's frame, m: the web stands under it.
 FOOT_Y = -0.0455
-#: A band's ends in from its motor's, each and both, a rod's pin's end past its cross's collar, the bar's corners' round,
+#: A band's ends in from its motor's, a rod's pin's end past its cross's collar, the bar's corners' round,
 #: the drawn stub's end over the seat, m.
-IN_M, BOTH_M, PIN_PAST_M, BAR_SOFT_M, STUB_M = 0.002, 0.004, 0.003, 0.002, 0.120
-#: How deep the gussets under the bar's ends are sunk in the bar and in the plates, m: past the bar's edges' chamfer. Square on the plates, the corner
-#: the bar's ends made with them was where the yoke bore least.
+IN_M, PIN_PAST_M, BAR_SOFT_M, STUB_M = 0.002, 0.003, 0.002, 0.120
+#: How deep the gussets under the bar's ends are sunk in the bar and in the plates, m.
 GUSSET_IN_M = 0.002
 #: The bar's end round each rod's pin, its half depth and how far it stands over the pin, m; the pin's seat in it
 #: and its face are the rods' (`trunk_rods`).
 PIN_EYE = 0.014
-#: The web's z between the yaw drives' bands - ahead of what the hips' yokes sweep, as deep as the base's toe - and its reach into a band's wall, m.
+#: The web's z between the yaw drives' bands, and its reach into a band's wall, m.
 WEB_Z, WEB_IN = (0.0, 0.026), 0.0025
-#: How far ahead of the eye's middle a plate's front goes straight down from the eye to the base, m: what the chest sweeps passes 3 mm off it. Cut in
-#: under the eye there was a hollow that bore x0.89.
+#: How far ahead of the eye's middle a plate's front goes straight down to the base, m.
 FRONT_M = 0.0085
-#: Where the two slopes from the plates' front down to the toe's end begin, (y, z) m: stepped out by two 45 degree corners there the yoke bore least.
-SLOPES = ((-0.012, FRONT_M), (-0.034, 0.0130))
-#: The base's toe, by which it stands as deep on the web as that is: (x, y, z) of its corners on the left, m, down 45 degrees off the base's face and
-#: under the legs' buses' outlets at its sides; its foot is the base's. On the 12 mm of the web the base alone covers it bore x0.81.
+#: Where the two slopes from the plates' front down to the toe's end begin, (y, z) m.
+SLOPES = ((-0.012, FRONT_M), (-0.034, 0.0115))
+#: How far in from the plates' inner faces their front edges stand: the chest's yoke passes leant, m.
+SLOPE_IN_M = 0.008
+#: The base's toe on the web: (x, y, z) of its corners on the left, m, clear of the buses' outlets.
 TOE = ((0.031, -0.053, 0.011), (0.031, -0.068, 0.026), (0.037, -0.070, 0.011), (0.037, -0.085, 0.026))
 #: The printed parts, each a print: (its link, the way it grows off its bed in the joint's frame).
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
-          'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
+          'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (-1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
           'tube shim': ('chest', (0.0, 1.0, 0.0)), 'tube foot': ('chest', (0.0, 1.0, 0.0)),
           'lever': ('left crank', (1.0, 0.0, 0.0))}
 #: How many of a print a robot has where it is not one, nor one a side drawn on the left.
@@ -135,7 +134,7 @@ def seat_top():
 
 
 def seat():
-    """How far over the build's torso's anchor the spine's tube's low end stands, on its foot's flange on the seat, m."""
+    """How far over the build's torso's anchor the spine's tube's low end stands."""
     return tl.raised() + _seat_y() + nl.SEAT_M + em.FLANGE_M
 
 
@@ -144,11 +143,6 @@ def _pair():
     the build lays them (`knee_clamped.laid`), their axis the hubs'."""
     lay = kc.laid()
     return {'left': lay['pitch'][0], 'right': lay['roll'][0]}, tl.HUB[1:]
-
-
-def _moved(tris, at):
-    """`tris` drawn about the x axis, moved to the axis through `at` (y, z)."""
-    return [(tri + (0.0, at[0], at[1]), colour) for tri, colour in tris]
 
 
 def _mirrored(tris):
@@ -163,7 +157,7 @@ def _hulled(points, colour):
 
 
 def _plated(top, low, ends, notch):
-    """[(y, z)] m: a yoke's plate's outline, its top at `top`: `low` its foot and its low end; `ends` the bar's back and where the eye's round leaves its tangent (y + z); the `notch` in it, how deep and its middle."""
+    """[(y, z)] m: a yoke's plate's outline, its top at `top`: `low` its foot and its low end."""
     import numpy as np
     (roof_y, low_y), (back, tip), (dip, mid) = low, ends, notch
     start = min(math.asin(min(top / EYE_R, 1.0)), 0.25 * math.pi)      # the eye's round where it falls past 45 deg
@@ -174,7 +168,7 @@ def _plated(top, low, ends, notch):
 
 
 def _fallen(cut, edge, tip):
-    """[(x, y, z)] m: the chamfer along a plate's top ahead of its eye, as the plate's front falls: from `cut` and the `edge` it is off by at the most, the eye's tangent (y + z) at `tip`."""
+    """[(x, y, z)] m: the chamfer along a plate's top ahead of its eye, as the plate's front falls."""
     import numpy as np
     out = []
     for z in np.linspace(0.0, math.sqrt(EYE_R ** 2 - cut ** 2), 9):
@@ -213,9 +207,10 @@ def _stood():
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
     toe = _hulled([(way * x, y, z) for way in (1.0, -1.0) for x, y, z in TOE + tuple((TOE[-1][0], roof_y, z) for z in (TOE[0][2], TOE[-1][2]))], em.FRAME)
     (x_t, y_t, z_t), (x_o, y_o, z_o) = TOE[1:3]                       # two soft slopes from the plates' front down to the toe's end, no step between
-    (y_s, z_s), (y_m, z_m), rim = SLOPES[0], SLOPES[1], (ARM_X, ARM_X + ARM_M)
-    slope = _hulled([(x, *at) for x in rim for at in ((y_s, z_s), (y_m, z_m), (y_s, 0.0), (y_m - z_m, 0.0))], em.FRAME) + _hulled(
-        [(x, *at) for x in rim for at in ((y_m, z_m), (y_m, 0.0))] + [
+    (y_s, z_s), (y_m, z_m), (x_0, x_1), x_in = SLOPES[0], SLOPES[1], (ARM_X, ARM_X + ARM_M), ARM_X + SLOPE_IN_M
+    high, deep = [(x_in, y_s, z_s), (x_1, y_s, z_s)], [(x_in, y_m, z_m), (x_1, y_m, z_m)]
+    slope = _hulled([*high, *deep, (x_0, y_s, 0.0), (x_1, y_s, 0.0), (x_0, y_m - z_m, 0.0), (x_1, y_m - z_m, 0.0)], em.FRAME) + _hulled(
+        [*deep, (x_0, y_m, 0.0), (x_1, y_m, 0.0)] + [
             (ARM_X, y_t, z_t), (x_t, y_t, z_t), (x_o, y_o, z_o), (x_o, y_o, 0.0), (ARM_X, y_o, 0.0), (ARM_X, y_o, z_t), (x_t, y_o, z_t),
             (BASE_X, BASE_Y - BASE_X + ARM_X + ARM_M, BASE_Z[1])], em.FRAME)
     inside, over, low_ = BASE_X - GUSSET_IN_M, BAR_Y + GUSSET_IN_M, BAR_Y - boss[1] + BASE_X          # under the bar's ends, 45 degrees down on the plates
@@ -237,8 +232,7 @@ def _chest():
     """{part: tris} of what the chest carries, upright: the pair, the clamp and the collar, the two yokes, the seat,
     the tube's foot and a stub of the tube."""
     stacks, at = _pair()
-    c0, c1, bore, outside = kc.laid()['cage']
-    still, bands = [], {}
+    outside, still = kc.laid()['cage'][3], []
     for side, stack in stacks.items():
         (b0, b1, r_b), (m0, m1, can), (g0, g1, ring) = stack['board'], stack['motor'], stack['gear']
         gable, inner = (g1, g0) if side == 'left' else (g0, g1)
@@ -246,16 +240,9 @@ def _chest():
 
         still += (em.drum(r_b, b0, b1, em.BOARD, at) + em.drum(can, m0, m1, em.SERVO, at)
                   + em.drum(ring, min(inner, split), max(inner, split), em.GEAR, at))
-        over = can + 1e-3 * ks.band(ks.torque('left_ankle'), 1e3 * can, 1e3 * (m1 - m0 - BOTH_M))
-        rim, end = (c1, m1 - IN_M) if side == 'left' else (c0, m0 + IN_M)
-        cone = rim + math.copysign(outside - over, end)
-        bands[side] = _moved(cl.turned(sorted([(rim, can, outside), (cone, can, over), (end, can, over)]), em.SLIT), at)
-    floor = tl.HUB[1] - stacks['left']['board'][2] - sum(FLOOR_M)            # the floor's under face, its height
-    half = math.acos((tl.HUB[1] - floor) / outside)                          # the bearing its edges stand at
-    chord = outside * math.sin(half)
-    cage = cl.honeycomb(bore, outside, c0, c1, gap=(math.pi - half, math.pi + half))
-    flat = hf.prism(hf.box((c0, c1), (at[1] - chord, at[1] + chord)), floor, floor + FLOOR_M[0], em.FRAME, 1)
-    out = {'pair still': still, 'clamp': _moved(cage, at) + flat + bands['left'], 'collar': bands['right']}
+    from tools.render import pinched, trunk_caged as tg
+    out = {'pair still': still, 'clamp': [(tri, em.FRAME) for tri in tg.drawn()], 'collar': [(tri, em.FRAME) for tri in tg.collar()],
+           'clamp screws': pinched.metal(tg.ears()) + pinched.metal(tg.collar_ears())}
     out.update(ty.drawn())
     _seat, spine_z, tube = nl.laid()['seat']
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]   # the spine's foot's flange, as wide as its collar asks

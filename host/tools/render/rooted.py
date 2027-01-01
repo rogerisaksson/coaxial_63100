@@ -10,16 +10,16 @@ of them bear, and how large a round each has room for, `roots_found` reads off t
 """
 import math
 
-#: How far a face may turn on past an edge for the edge to be hollow at all, rad: less is a round told by its chords.
+#: How far a face turns on past an edge for it to be hollow, rad: less is a round told by chords.
 HOLLOW = math.radians(25.0)
-#: How far from an edge a place stands that names it, mm; how far off it its faces are tried, mm; how many places along an edge it is told by.
+#: How far off an edge the place that names it stands, its faces are tried, mm; places along it.
 AT_MM, OFF_MM, PLACES = 1.0, 0.05, 15
 #: How near its two ends an edge's first and last place stand, a share of it.
 ENDS = 0.02
 
 
 def _inward(edge, one, other):
-    """Whether the faces `one` and `other` meet inward along `edge`: going from it into the one goes out over the other."""
+    """Whether the faces `one` and `other` meet inward along `edge`."""
     import cadquery as cq
     middle, way = edge.positionAt(0.5), edge.tangentAt(0.5)
     try:
@@ -48,7 +48,7 @@ def hollow(solid):
 
 
 def round_at(solid, edge, r):
-    """The one solid the kernel makes of `solid` with its `edge` rounded `r` mm, valid and its faces closed as it tells them; None where it is none."""
+    """The one solid the kernel makes of `solid` with its `edge` rounded `r` mm."""
     from tools.render import cad, mesh_checked
     try:
         got = solid.fillet(r, [edge])
@@ -70,8 +70,7 @@ def nearest(solid, at):
 
 
 def rounded(solid, roots, name):
-    """The CadQuery `solid` with each of `roots` [[x, y, z, r], ...] mm rounded in turn: the hollow edge at each place. Refused where a place names no
-    such edge, or the kernel closes no such round: the sketch has moved, and the roots are to be found anew."""
+    """The CadQuery `solid` with each of `roots` [[x, y, z, r], ...] mm rounded in turn."""
     from machine.errors import MachineError
     for x, y, z, r in roots:
         edge, off = nearest(solid, (x, y, z))

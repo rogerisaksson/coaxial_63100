@@ -43,35 +43,38 @@ from tools.render import trunk_laid as tl  # noqa: E402
 #: the bar's end, the leaves' width's edge a line beside the rod: 21 mm in they came within 1 mm - and how deep the
 #: pin is bonded into the bar's end; m.
 PIN_R, LEAN_M, SEAT_LEAST = (0.008, 0.011), 0.026, 0.030
-#: What a rod's crosses, forks and swivel turn in, off the shelf (`materials.toml`: `plain`): on each end's pin, on a stub, on the stem and under it.
+#: What a rod's crosses, forks and swivel turn in (`materials.toml`: `plain`).
 ON_PINS, ON_STUB, ON_STEM, UNDER = (kl.PLAIN['pelvis_pin'], kl.PLAIN['crank_pin']), kl.PLAIN['stub'], kl.PLAIN['swivel'], kl.PLAIN['thrust']
-#: A cross: its collar's radius round each end's pin - its bushing and 4 and 3.5 mm of steel -, its half length
+#: A cross: its collar's radius round each end's pin - its bushing and 4 and 3.5 mm of steel -, its
+#: half length
 #: along the pin, the bushing's, its stubs' radius; m.
 COLLAR_R, COLLAR_X, STUB_R = (0.013, 0.016), 0.5 * 1e-3 * ON_PINS[0][3], 0.5 * 1e-3 * ON_STUB[1]
-#: A fork: its cheeks' thickness, as deep as their bushings go in, and how far off the collar they stand, those ones' flanges between with a tenth's play; their round about the stubs and the bushings' in
-#: them, its base's thickness and how far up the rod from its cross's middle the base stands - at the pelvis, at the
-#: crank: leant 36 and 25 deg the collars' corners reach 15.0 and 17.7 mm up toward it -; m.
+#: A fork: its cheeks' thickness, off its collar, its round about the stubs and the bushings', m.
 CHEEK_LEAST, PLAY_M, FORK_LEAST, BUSH_R = 1e-3 * (ON_STUB[3] - ON_STUB[5]), 1e-3 * ON_STUB[5] + 0.0001, 0.013, 0.5 * 1e-3 * ON_STUB[2]
 BASE_M, BASE_UP = 0.008, (0.018, 0.020)
-#: The swivel: its stem's radius and its thread's pitch - a steel M8 -, its thrust washer's radius and
+#: The swivel: its stem's radius and its thread's pitch - a steel M8 -, its thrust washer's radius
+#: and
 #: thickness, the pocket for the stem's nut in the lower block; m.
 STEM_R, STEM_P, WASHER_R, WASHER_M, NUT_M = 0.5 * 1e-3 * ON_STEM[1], 0.00125, 0.5 * 1e-3 * UNDER[2], 1e-3 * UNDER[3], 0.006
 #: A lever: the eye's outer face out from the joint's
 #: middle, m - leant 25 deg the upper fork's cheeks come to 75.7 mm -, how far in from the gable the band's outer
 #: face stands, still on the output ring - leant 35 deg and bowed back near dead centre the leaves' inner edge sweeps
-#: the gable's plane 0.7 mm off, 35 to 38 mm round -, how far off the gearbox's still housing what grips begins, and how far off its round what of
+#: the gable's plane 0.7 mm off, 35 to 38 mm round -, how far off the gearbox's still housing what
+#: grips begins, and how far off its round what of
 #: the band stands beside it, m.
 EYE_X, BAND_IN, HOUSE_AIR, STILL_AIR = 0.073, 0.0009, 0.0014, 0.0015
 #: The eye's wall as a build prints it (`[trunk] eye_m`) - thinner where what rides the chest stands before the
-#: crank's swing -, else the stock's: of 11 mm it went 0.5 mm into a plate of the back with the waist turned as far as it goes; `held` tells what it bears across the bore.
+#: crank's swing -, else the stock's: of 11 mm it went 0.5 mm into a plate of the back with the
+#: waist turned as far as it goes; `held` tells what it bears across the bore.
 EYE_M = float(mechatronics.robot().get('trunk', {}).get('eye_m', 0.0080))
 #: The cartridge's width - the calf's leaves narrowed: there a 15 mm cartridge passes the drive's output ring's
 #: face 1.5 mm off -, m, and a leaf's bow as a share of its length.
 WIDE_M, BOW = 0.0135, 0.095
-#: What a polymer plain bushing's surface bears at rest at room temperature, MPa, the bushings' and the thrust washer's ink.
+#: What a polymer bushing's surface bears at rest, MPa, and its ink.
 BUSHING_MPA, POLYMER = float(kl.PLAIN['polymer']), (226, 222, 206)
 #: A pin's end past its cross's collar, a stub's past its fork's cheek and its root
-#: in the collar, a bushing's end past its cheek's, the cartridge's blocks' half past the outermost leaf, m.
+#: in the collar, a bushing's end past its cheek's, the cartridge's blocks' half past the outermost
+#: leaf, m.
 PIN_PAST_M, STUB_PAST_M, STUB_IN_M, SKIN_M, BLOCK_PAST_M = 0.003, 0.0015, 0.002, 0.0003, 0.003
 #: The least of a lever's ring's wall, m, for what its one screw bends it by beside its ears.
 LEVER_WALL_M = 0.0126
@@ -99,10 +102,7 @@ def ends(roll=0.0, pitch=0.0):
 
 @functools.lru_cache(maxsize=None)
 def laid() -> dict[str, Any]:
-    """{'at': the hub's (y, z), 'x0': where what of the band grips begins, 'x1': its outer face, BAND_IN in from
-    the gable, 'grip': how long its bore grips the ring, 'gable', 'g0': the gearbox's inner end, 'ring': the output
-    ring's radius, 'wall': the band's, 'pin': the crank's pin's (y, z) at rest, 'rim': the band's outside} of the left
-    drive's lever, the chest's frame, m: the band on the ring the gearbox's still housing leaves (`knee_clamped`)."""
+    """The trunk's drive's lever's layout, m, by name: its hub, band, grip, ring, wall and pin."""
     import numpy as np
     from tools.render import knee_clamped as kc
     from tools.render import sized as ks
@@ -126,8 +126,7 @@ def _put(tris, at, ways):
 
 
 def _cross(at, axis, stubs, end):
-    """A cross on its pin, the pelvis's or with `end` 1 the crank's: the collar round `axis` about `at` and the bushing in it, its two stubs out along `stubs` through the
-    cheeks."""
+    """A cross on its pin, the pelvis's or with `end` 1 the crank's."""
     import numpy as np
     a, c, r, lined = np.asarray(axis, float), np.asarray(stubs, float), COLLAR_R[end], 0.5 * 1e-3 * ON_PINS[end][2]
     reach = r + PLAY_M + CHEEK_M + STUB_PAST_M
@@ -138,8 +137,7 @@ def _cross(at, axis, stubs, end):
 
 
 def _fork(at, along, stubs, base, r):
-    """A fork on a cross at `at`, its collar `r` round: its two cheeks on the stubs (`stubs` their way) over their
-    bushings, those ones' flanges against the collar, narrowing to its base `base` m `along` the rod, as wide as the leaves."""
+    """A fork on a cross at `at`, its collar `r` round."""
     import numpy as np
     h, c = np.asarray(along, float), np.asarray(stubs, float)
     inner, wide = r + PLAY_M, 0.5 * WIDE_M
@@ -205,9 +203,7 @@ def worst():
 
 
 def _arm(load):
-    """The most stress in a lever's arm where it leaves the band, Pa, the rod's pull `load` N on the pin at any way
-    across it: bent in the arm's plane and out of it - the pull reaches out along the pin past the arm's middle -,
-    pulled along it and twisted (a solid rectangle's twist, as `sized.neck`'s), von Mises; as deep as the band and as wide there as the lines that touch it and the eye's boss."""
+    """The most stress in a lever's arm where it leaves the band, Pa."""
     import numpy as np
     lay = laid()
     lean = math.asin((lay['rim'] - PIN_R[1] - EYE_M) / tl.CRANK[0])
@@ -225,17 +221,12 @@ def _arm(load):
 
 
 def _seated(load, out, r, deep):
-    """A bonded pin's most pressure on its bore, Pa: its pull `load` N acts `out` m from the mouth of a bore `r` m round and `deep` m long. The pin leans about the bore's middle, half that one's depth further off: told about the
-    mouth the eye bore x1.29, the elements x0.65."""
+    """A bonded pin's most pressure on its bore, Pa."""
     return 6.0 * load * (out + 0.5 * deep) / (2.0 * r * deep * deep) + load / (2.0 * r * deep)
 
 
 def _grown():
-    """(SEAT_M, CHEEK_M, FORK_R, EYE_IN) as a build's own pull asks: the least - the stock's -, each grown
-    by its step until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a
-    time, the forks' cheeks half a one where they bear on their bushings, the forks' round half a one where the
-    cheeks are pulled across beside them, a lever's eye's bore a millimetre
-    in past where its band grips, toward the chest's middle."""
+    """(SEAT_M, CHEEK_M, FORK_R, EYE_IN) as a build's own pull asks: the least."""
     from machine.body import structural
     load, solid = worst(), 1e6 * structural.PAHT_CF[2]
     seat, cheek, fork, eye = SEAT_LEAST, CHEEK_LEAST, FORK_LEAST, 0.0

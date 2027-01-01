@@ -12,9 +12,7 @@ from tools.render import knee_loads as kl, leg_shaped as ls, topo
 
 
 def _kneed(patch, turn, corner):
-    """(the knee's loads on `patch`, a unit of each about the knee's middle, in the bed's frame, the leg straight; how much of each at once): its swing
-    about the knee's axis x, its twist about the thigh's line y, its lateral bending about z (`knee_loads.loads`) and its forces at the margin, each
-    alone, and the instants measured as the thigh has them."""
+    """(the knee's loads on `patch`, a unit of each, in the bed's frame; how much of each at once)."""
     import numpy as np
     from machine.body import mechatronics, structural
     from tools.render import met_loads
@@ -24,15 +22,13 @@ def _kneed(patch, turn, corner):
 
 
 def _gripped(units):
-    """A joint's six loads less what its drive's ring holds by friction (`clamps.ALONG`), which comes in along its bore (`gripped.laid`)."""
+    """A joint's six loads less what its drive's ring holds by friction (`clamps.ALONG`)."""
     from tools.render import clamps
     return [[] if k in clamps.ALONG else parts for k, parts in enumerate(units)]
 
 
 def _stator(name, h, share, place=topo.PLACES[0]):
-    """The knee's stator clamp's case: held by the thigh's tube bonded in its socket, its band round the knee's motor and
-    on round the gearbox's housing kept, the motor's housing mounted in it (`topo.housed`), the knee's loads on that
-    housing - its stator's, the drive's torque and what the shank hands up through the drive's bearings."""
+    """The knee's stator clamp's case: held by the thigh's tube bonded in its socket."""
     import numpy as np
     from tools.render import knee_clamped as kc, leg_clamped as lc, socketed as so
     room, turn, corner, (x, y, z), _up = ls.room_of(name, h, place)
@@ -50,8 +46,7 @@ def _stator(name, h, share, place=topo.PLACES[0]):
 
 
 def rodded(lay):
-    """([(the unit way of an ankle rod's push on its lever's pin, the pin, mm)] of the pitch drive's and the roll's, [[N a N mm of the ankle's pitch, of its
-    roll] of each]): how the calf's two rods carry the ankle's moments: both push for the pitch, one against the other for the roll."""
+    """([(a rod's push's unit way, its lever's pin, mm)], [[N a N mm of pitch, of roll] of each])."""
     import numpy as np
     from machine.body import skeleton
     out, share = [], []
@@ -59,15 +54,13 @@ def rodded(lay):
         _seg, hub, pin, _bend, ball = skeleton.rod('left_', kind)
         way, foot = np.subtract(pin, ball), 1e3 * np.subtract(ball, skeleton.rod('left_', kind)[0][3])      # the ball about the ankle, mm
         out.append((way / np.linalg.norm(way), 1e3 * (np.array((0.0, *lay['pitch'][1])) + np.subtract(pin, hub))))
-        # known(half of either moment to each rod, by its arm about the ankle: what pushes the foot down pushes the pin up)
+        # known(half of either moment to each rod, by its arm about the ankle)
         share.append((0.5 / foot[2], -0.5 / foot[0]))
     return out, np.array(share)
 
 
 def _link(name, h, share, place=topo.PLACES[0]):
-    """The shank's clamp's case: held by the shank's tube bonded in its socket; the knee's loads as the shank has them on the knee's output ring, mounted in
-    its ring (`topo.housed`), and the push of the calf's two rods, the pitch drive's on its motor's housing in its band, the roll's where the collar that
-    holds that drive is screwed on the cage's rim. Each alone at its most and all as they came at one instant."""
+    """The shank's clamp's case: held by the shank's tube bonded in its socket."""
     import numpy as np
     from machine.body import mechatronics, structural
     from tools.render import knee_clamped as kc, met_loads, sized, socketed as so
@@ -82,7 +75,7 @@ def _link(name, h, share, place=topo.PLACES[0]):
     rods, arm = rodded(lay)
     (push, pin), (roll, far) = rods
     middle, side = 1e3 * np.array((0.5 * (m0 + m1), cy, cz)), np.array((0.0, 1.0, 1.0))
-    # the pitch drive's rod pushes its housing aside in its band; what it turns that by and pushes it along by, friction holds (`clamps`)
+    # the pitch drive's rod pushes its housing aside in its band: friction holds that (`clamps`)
     loads = _gripped(met_loads.units(output > 0.0, turn, -corner)) + [
         [(motor > 0.0, turn @ (side * push), turn @ (side * np.cross(pin - middle, push)), turn @ middle - corner)], [(rim, turn @ roll, np.zeros(3), turn @ far - corner)]]
     ld, row = kl.loads('knee'), mechatronics.load_table().get('knee', {'force': (0.0, kl.loads('knee')['axial'] / structural.MARGIN, 0.0)})
@@ -97,7 +90,7 @@ def _link(name, h, share, place=topo.PLACES[0]):
 
 
 def rod_push(kind):
-    """(the unit way an ankle rod of the `kind` pushes its lever's pin, the pin (3,) mm, the most it pushes at the margin, N): its drive's most by its own arm, or what it was measured at."""
+    """(the unit way an ankle rod pushes its lever's pin, the pin (3,) mm, its most at the margin, N)."""
     import numpy as np
     from machine.body import skeleton, structural
     from tools.render import knee_clamped as kc, met_loads, sized
@@ -112,9 +105,7 @@ def rod_push(kind):
 
 
 def levered(name, laid, at, pushes, h, share, sheet=None):
-    """A drive's lever's case (`levered.Lever` `at`), its room `laid` (room, turn, corner, the voxels' middles): held by that drive, its output ring in its bore, which hands it its torque by
-    friction (`clamps`); its rod's `pushes` [(3,) N, where (3,) mm] on the carbon pin glued in its eye, each alone, either way; and the carbon `sheet` bonded on its face where it has one (which of some places
-    (x, y, z) mm lie in it, how far out along x it goes, mm), the pin on through it."""
+    """A drive's lever's case (`levered.Lever` `at`)."""
     import numpy as np
     from machine.body import structural
     from tools.render import cut_cells
@@ -141,8 +132,7 @@ def _levered(name, h, share, place=topo.PLACES[0]):
 
 
 def _forked(name, h, share, place=topo.PLACES[0]):
-    """The ankle's fork's case: held by the shank's tube bonded in its socket; the leg's push and the calf's two rods' on the cross's pin, along x and z on all
-    of the two bores, down the leg on their upper halves: what the fork stands on it presses, the rods with it, and never hangs from."""
+    """The ankle's fork's case: held by the shank's tube bonded in its socket."""
     import numpy as np
     from machine.body import mechatronics, skeleton, structural
     from machine.body.figure import SHANK
@@ -163,8 +153,7 @@ def _forked(name, h, share, place=topo.PLACES[0]):
 
 
 def _headed(name, h, share, place=topo.PLACES[0]):
-    """An ankle's rod's head's case, its frame the rod's own (`necked`): the two steel pins through its lower cheeks as they are, held where they stand in the cartridge's block, the rod's most push and pull (`leaves.worst`) on
-    the lever's pin between its fork's cheeks, that and its bushes steel too."""
+    """An ankle's rod's head's case, its frame the rod's own (`necked`)."""
     import numpy as np
     from machine.body import structural
     from tools.render import cut_cells, leaves, necked

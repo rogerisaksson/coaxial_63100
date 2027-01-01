@@ -15,24 +15,22 @@ from typing import Any, NamedTuple
 from tools.render import outlines, primitives, slabbed, softened
 from tools.render.belts import np_
 
-#: How far what is cut with reaches past what it cuts, mm; how far short of the back's arc the round beside it ends, mm: a line joins the two; how near the ring's back an edge lies in it, mm.
+#: How far a cut reaches past, a round ends short of the back's arc, an edge lies in the back, mm.
 PAST_MM, WITHIN_MM, NEAR_MM = 1.0, 0.4, 0.01
-#: The round in the corner between the ring's back and what stands over the cover; the chamfers of the clamp's rims, and of the socket's mouth inside; the foot the ring stands on its ears' back by, mm.
+#: The round behind the ring, the rims' chamfers, the socket's mouth's, the ring's foot, mm.
 STEP_MM, RIM_MM, LEAD_MM, FOOT_MM = 4.0, 1.5, 0.8, 3.0
-#: Between which bearings, upright, from its middle, what stands over the cover comes down on it, rad: ahead of where the back's arc clears that by a wall, and on past the cables' way out.
+#: Between which bearings, upright, what stands over the cover comes down on it, rad.
 BACK, FRONT = math.radians(1.0), math.radians(62.0)
-#: How far off the ring the back's arc comes nearest it, and how far off the ring's middle the round is it runs out by, mm.
+#: How near the ring the back's arc comes, and the round it runs out by, mm.
 MORE_MM, ASIDE_MM = 3.0, 10.0
-#: How far under the tube's end the front leaves the socket's side, mm - that one's wall is whole to there, and round the well under it -, and by how wide a round.
+#: How far under the tube's end the front leaves the socket's side, and by how wide a round, mm.
 UNDER_MM, AHEAD_MM = 7.0, 40.0
-#: Which of `_rounds` is the ring; how far its outside stands off its bore's middle, away from its slit, mm, where the screws bend it most - with as much wall all round it bore x0.96 there -, and how much of that it is wider by.
+#: Which of `_rounds` is the ring; how far its outside stands off its bore's middle, mm; its share.
 RING, OFF_MM, OFF_SHARE = 3, 1.1, 0.4
 
 
 class Sizes(NamedTuple):
-    """The clamp's, mm: its `ring` (bore, outside) from `near` to `bed` along x; its tube's axis, x and z, its radius and its socket's wall (`socketed.section`'s), how far that reaches under the
-    axis to the bed and over it to its back, `mouth` (from, to) where the tube's end stands and where the socket ends, up; how far off the knee's axis it keeps behind the ring, `clear`;
-    the round of the arc down its back, `fold`; how far the tube leans, rad; and its ring's ears (`pinched.Ears`)."""
+    """The clamp's, mm: its `ring` (bore, outside) from `near` to `bed` along x."""
     ring: tuple[float, float]
     near: float
     bed: float
@@ -55,8 +53,7 @@ def _half(at):
 
 
 def _rounds(at):
-    """[(y, z, r)] mm, upright: the circles the clamp's outline goes round (`belts`): the socket's mouth's two corners; the round its front leaves the socket's side by; the ring; one a little off the ring's middle, MORE_MM
-    out past it where the back's arc is nearest it; and that arc, hollow, `fold` round beside the socket's side."""
+    """[(y, z, r)] mm, upright: the circles the clamp's outline goes round (`belts`)."""
     from tools.render import pinched
     half, (floor, mouth), z, ring = _half(at), at.mouth, at.axis[1], at.ring[1]
     (_x, out, up), (c, s) = pinched.ways(at.ears)[1], (math.cos(at.lean), math.sin(at.lean))                # out through the slit, as the clamp stands
@@ -75,25 +72,25 @@ def _leant(at, circles):
 
 
 def mouthed(sizes):
-    """The `Sizes` with the socket's mouth as far past where the back's arc leaves its side as the rims there ask: a stump of 1.2 mm between them left faces of no area."""
+    """The `Sizes` with the socket's mouth as far past the back's arc's end as the rims there ask."""
     floor, mouth = sizes.mouth
     return sizes._replace(mouth=(floor, max(mouth, _rounds(sizes)[-1][0] + 2.0 * RIM_MM)))
 
 
 def reach(outside):
-    """How far off the knee's axis the clamp of a ring `outside` round reaches where the calf passes it, mm."""
+    """How far off the knee's axis the clamp of a ring `outside` round reaches where the calf passes it."""
     return outside + MORE_MM
 
 
 def flanks(sizes):
-    """(from, to) rad about the knee's axis, y toward z, the clamp leant as it stands: where its outline runs out on the ring."""
+    """(from, to) rad about the knee's axis, y toward z, the clamp leant as it stands."""
     from tools.render import belts
     front, back = belts.reached(_rounds(sizes), RING)
     return back + sizes.lean, front + sizes.lean
 
 
 def _slab(at) -> Any:
-    """The outline as deep behind as the socket and into the ring, its back edges off at 45 degrees to `wall` round the bore, but for the mouth's."""
+    """The outline as deep behind as the socket and into the ring, its back edges off at 45 degrees."""
     from tools.render import belts
     deep, back = at.over - _half(at) * (math.sqrt(2.0) - 1.0), at.axis[0] - at.over            # known(a flat at 45 degrees round a circle, from where it leaves its side)
     body = belts.stood(_rounds(at), back, at.near + RIM_MM + belts.INTO_MM)
@@ -102,8 +99,7 @@ def _slab(at) -> Any:
 
 
 def _behind(at) -> list[Any]:
-    """What is cut away behind the ring: a turned solid that keeps off the cover, its corner by the ring a round of STEP_MM; and past BACK and FRONT all, to a slope of 45 degrees, and in the ring what would fill that
-    one's rim."""
+    """What is cut away behind the ring: a turned solid that keeps off the cover."""
     import cadquery as cq
     from tools.render import belts
     start, low = at.axis[0] - at.over - PAST_MM, at.near + RIM_MM + belts.INTO_MM + PAST_MM
@@ -119,15 +115,14 @@ def _behind(at) -> list[Any]:
 
 
 def _over(at) -> Any:
-    """What of the socket reaches back over the cover, its edges by that one off while it stands alone: they lie aslant, no wedge of `rims` fits them."""
+    """What of the socket reaches back over the cover, its edges by that one off while it stands alone."""
     from tools.render import blunted
     piece = _slab(at).cut(*_behind(at)).Solids()[0]
     return slabbed.bevelled(piece, [edge for edge in blunted.sharp(piece, np_((1.0, 0.0, 0.0)))['out'] if edge.geomType() != 'LINE' and edge.Center().x < at.near - NEAR_MM], RIM_MM)
 
 
 def _solid(at) -> Any:
-    """The clamp's one CadQuery solid, mm, of its `Sizes`: from its bed on a belt round all of it and its ears, stood on that the same without them, their rims off (`belts.stacked`), and what of the socket reaches back
-    over the cover on those (`_over`); its bores cut, its slit, its screws' holes last (`ringed.solid`)."""
+    """The clamp's one CadQuery solid, mm, of its `Sizes`."""
     import cadquery as cq
     from tools.render import belts, pinched, rims, ringed, socketed as so, trussed
     middle, ahead, up, (x, z), (floor, mouth) = cq.Vector(0.0, 0.0, 0.0), cq.Vector(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), at.axis, at.mouth

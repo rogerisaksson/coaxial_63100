@@ -17,17 +17,15 @@ if __package__ in (None, ''):
 
 from tools.render import knee_loads as kl  # noqa: E402
 
-#: The least radius a window turns at, and the rim where it goes in, mm; the least rib between two and rim round one, mm; the least window worth
-#: its walls, mm2; how deep into a print the rim goes at the least where it goes in at all, mm.
+#: A window's least radius, the rim's, the least rib, mm; the least window, mm2; its bite, mm.
 WINDOW_MM, RIM_MM, RIB_MM, LEAST_MM2, BITE_MM = 5.0, 14.0, kl.BEARING, 60.0, 6.0
 #: How much finer than the voxels an outline is laid; its smoothing, mm.
 FINE, SMOOTH_MM = 4, 3.0
-#: How far apart a curve's points stand, mm, how many it has at the least, and to how many decimals of a mm they are told.
+#: How far apart a curve's points stand, mm, how many at the least, to how many decimals.
 STEP_MM, LEAST, TOLD = 13.0, 8, 2
-#: How far out of the print's own outline the rim's curve goes where nothing is taken, mm: it cuts nothing there but the sharpest corners.
+#: How far out of the print's own outline the rim's curve goes where nothing is taken, mm.
 PAST_MM = 1.5
-#: How many times what is drawn is read and drawn again; an edge shorter than this, mm, is one a window grazed, and how much less its curves are drawn
-#: then, mm.
+#: How often a drawing is read and drawn again; an edge a window grazed, and how much less then, mm.
 TRIES, GRAZED_MM, NUDGE_MM = 12, 0.05, 0.3
 #: How much of a print is left at the most for its windows to be worth their curves, a share.
 WORTH = 0.98
@@ -48,8 +46,7 @@ def _open(mask, r):
 
 
 def cleared(gone, stays, room, cell):
-    """What is taken of the layers' plane, bool, and the free air beside it with it: `gone` where a window fits, `stays` and the ribs left whole.
-    All (across, deep) of cells `cell` mm a side."""
+    """What is taken of the layers' plane, bool, and the free air beside it with it."""
     import numpy as np
     from scipy import ndimage
     window, rib = WINDOW_MM / cell, 0.5 * RIB_MM / cell
@@ -68,8 +65,7 @@ def cleared(gone, stays, room, cell):
 
 
 def drawn(gone, stays, room, h, inset=0.0) -> dict[str, Any]:
-    """{'rim': (k, 2) mm (across, deep), the outline the print is kept within, or None where it keeps its own; 'rings': [(k, 2)], the windows in
-    it}: of a mask, cells `h` mm a side, closed smooth curves, each worth LEAST_MM2 or more of the print, drawn `inset` mm less than what went."""
+    """{'rim': (k, 2) mm or None, 'rings': [(k, 2)]}: smooth curves round a mask's rim and windows."""
     import numpy as np
     from scipy import ndimage
     pad, cell = int(np.ceil(AIR * RIM_MM / h)), h / FINE
@@ -90,8 +86,7 @@ def drawn(gone, stays, room, h, inset=0.0) -> dict[str, Any]:
 
 
 def _curve(mask, at, cell, inset):
-    """The longest outline of `mask`, its cells' middles `at`, `inset` mm inside it, as a smooth closed curve's points (`_even`); None where it is
-    too slight for one."""
+    """The longest outline of `mask`, its cells' middles `at`, `inset` mm inside it."""
     import contourpy
     import numpy as np
     from scipy import ndimage
@@ -113,8 +108,7 @@ def _even(line):
 
 
 def case(name):
-    """The print `name`'s case for `topo`, a prism up its bed: its first, what grips a drive kept a wall round it, and a wall round every way bored
-    through it (`bored`): a window that grazed the shank's cable's left an edge of 0.03 mm there, and the solid's faces one of no area."""
+    """The print `name`'s case for `topo`, a prism up its bed: its first."""
     import numpy as np
     from scipy import ndimage
     from tools.render import bored, cad, fe_prints, filled, topo
@@ -146,8 +140,7 @@ def worn(c, aim, log=None) -> dict[str, Any]:
 
 
 def found(c, gone, inset=0.0) -> dict[str, Any]:
-    """{'axis', 'rim', 'rings'}: the rim and the windows of the case `c` where its columns are `gone` (`worn`), mm, in its drawing's frame
-    (`windowed`), drawn `inset` mm less than that."""
+    """{'axis', 'rim', 'rings'}: the rim and windows of the case `c` where its columns are `gone`, mm."""
     import numpy as np
     turn, corner = c['stands']
     axis = int(np.argmax(np.abs(turn[1])))
@@ -157,9 +150,7 @@ def found(c, gone, inset=0.0) -> dict[str, Any]:
 
 
 def _cut(whole, row, name) -> tuple[Any, Any, str]:
-    """(the solid, its faces (n, 3, 3) m, '') of the CadQuery solid `whole` with the windows of `row` cut, or (None, None, why not): a window that
-    grazes what stands there - a hole's side, a rib's - leaves an edge of a few thousandths, and the solid's faces do not close or have no area.
-    Such a solid is not mended: the window is another's to draw."""
+    """(the solid, its faces (n, 3, 3) m, '') of the CadQuery solid `whole` with the windows of `row` cut."""
     from machine.errors import MachineError
     from tools.render import cad, mesh_checked, windowed
     slight = lambda solid: sum(edge.Length() < GRAZED_MM for edge in solid.Edges())
@@ -172,10 +163,7 @@ def _cut(whole, row, name) -> tuple[Any, Any, str]:
 
 
 def drawn_back(name, c, got, goal, log=None) -> tuple[dict[str, Any] | None, float, float, float]:
-    """(the row, its margin, g, and what the solid weighed whole): the windows the wear `got` (`worn`) of the print `name`'s case `c` leaves as they are cut from its solid, that solid
-    read again on the same voxels: a curve is no staircase, and takes a little more here and less there. Where it bears less than `goal`, what
-    went within ROUND_MM of its weakest place stays; where the solid is not tight by itself (`_cut`), its curves are drawn NUDGE_MM less; and
-    again, TRIES times at the most; (None, ...) where none of it holds, or what is left of it is not worth its walls."""
+    """(the row, its margin, g, and what the solid weighed whole)."""
     import numpy as np
     from scipy import ndimage
     from tools.render import cut_cells, knee_topo as kt, softened, worn_out

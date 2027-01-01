@@ -14,10 +14,9 @@ from typing import Any
 from machine.errors import MachineError
 from tools.render import rims
 
-#: The hollow round two lines run into each other by where they cross short of the circle both touch, mm; how little a belt turns on a circle for that to be a point, rad; how far past the rim of what it stands on a
-#: slab goes down into that, and the least of its side between its foot and its own rim, mm: with none the foot's top lay where the rim began, and the kernel lost the wall between them.
+#: The round two lines cross by, mm; the least turn, rad; how deep a slab goes, its least side, mm.
 SOFT_MM, POINT, INTO_MM, LAND_MM = 12.0, 1e-7, 1.0, 0.6
-#: The least of a foot there is beside its wall along a line of it, mm3; how far what is cut by a plane reaches, mm: past any print.
+#: The least of a foot beside its wall, mm3; how far a cut by a plane reaches, mm.
 BESIDE_MM3, FAR_MM = 0.05, 400.0
 
 
@@ -28,12 +27,12 @@ def np_(row):
 
 
 def _touching(one, other):
-    """(the way, rad, of the line that goes from the circle `one` to `other`, how long it is, mm): each on its left by its radius, on its right where that is below nought."""
+    """(the way, rad, of the line that goes from the circle `one` to `other`, how long it is, mm)."""
     (y0, z0, r0), (y1, z1, r1) = one, other
     far, more = math.hypot(y1 - y0, z1 - z0), r1 - r0
     if far < abs(more):
         raise MachineError('a belt has no line between circles of %.2f and %.2f mm %.2f apart' % (r0, r1, far))
-    long_ = math.sqrt(far ** 2 - more ** 2)              # known(a line that touches two circles, by the triangle of their middles and the difference of their radii)
+    long_ = math.sqrt(far ** 2 - more ** 2)              # known(a line that touches two circles, by the triangle of their middles and radii)
     return math.atan2(z1 - z0, y1 - y0) - math.atan2(more, long_), long_
 
 
@@ -44,10 +43,10 @@ def _off(circle, way):
 
 
 def _run(before, circle, after, soft):
-    """`circle`, or the hollow round of `soft` mm the lines from `before` to it and from it to `after` run into each other by where they cross before they touch it."""
+    """`circle`, or the hollow round of `soft` mm its two lines meet by where they cross before it."""
     (into, there), (out, on) = _touching(before, circle), _touching(circle, after)
     turn = math.remainder(out - into, 2.0 * math.pi)
-    # known(two lines that touch a circle cross as far from where the one does as from where the other does): past the ends of either they do not, and the belt goes nearly all the way round it
+    # known(two lines that touch a circle cross as far from where the one does as the other)
     if circle[2] <= 0.0 or turn >= 0.0 or circle[2] * math.tan(-0.5 * turn) >= min(there, on):
         return circle
     # known(the middle of a round that touches two lines: where the two set off by it cross)
@@ -57,7 +56,7 @@ def _run(before, circle, after, soft):
 
 
 def bits(circles, soft=SOFT_MM):
-    """[`rims.Bit`]: the arcs and lines of the belt round the `circles` [(y, z, r)] mm, one after another round it with the piece on its left."""
+    """[`rims.Bit`]: the arcs and lines of the belt round the `circles` [(y, z, r)] mm."""
     many = len(circles)
     rounds = [_run(circles[k - 1], circle, circles[(k + 1) % many], soft) for k, circle in enumerate(circles)]
     ways, out = [_touching(one, rounds[(k + 1) % many])[0] for k, one in enumerate(rounds)], []
@@ -74,7 +73,7 @@ def bits(circles, soft=SOFT_MM):
 
 
 def outermost(circles, many=3600):
-    """[(y, z, r)]: those of `circles` [(y, z, r)] mm a line drawn tight round all of them touches, in the order gone round with the piece on its left: for each of `many` ways round, the one that reaches the farthest."""
+    """[(y, z, r)]: those of `circles` [(y, z, r)] mm a line drawn tight round all of them touches."""
     import numpy as np
     at, ways = np.array(circles, float), np.arange(many) * 2.0 * math.pi / many
     first = np.argmax(np.cos(ways)[:, None] * at[:, 0] + np.sin(ways)[:, None] * at[:, 1] + at[:, 2], axis=1)
@@ -83,20 +82,20 @@ def outermost(circles, many=3600):
 
 
 def ringed(ring, *spurs):
-    """[(y, z, r)] mm: the circles a belt goes round of a `ring` (y, z, r) and what grows out of it, each of `spurs` a row of circles in the order gone round: one after another by their bearings about it."""
+    """[(y, z, r)] mm: the circles a belt goes round of a `ring` (y, z, r) and what grows out of it."""
     bearing = lambda spur: math.atan2(sum(row[1] for row in spur) - len(spur) * ring[1], sum(row[0] for row in spur) - len(spur) * ring[0])
     return [circle for spur in sorted(spurs, key=bearing) for circle in (ring, *spur)] or [ring]
 
 
 def reached(circles, which):
-    """rad: the bearings about its own middle between which the belt lies on the circle numbered `which`, from where the line comes to it to where it leaves."""
+    """rad: the bearings about its own middle between which the belt lies on the circle numbered `which`."""
     circle = circles[which]
     ways = _touching(circles[which - 1], circle)[0], _touching(circle, circles[(which + 1) % len(circles)])[0]
     return tuple(math.atan2(at[1] - circle[1], at[0] - circle[0]) for at in (_off(circle, way) for way in ways))
 
 
 def stood(circles, x0, x1, soft=SOFT_MM) -> Any:
-    """The CadQuery solid of the belt round the `circles`, in the plane across x, between `x0` and `x1`, mm."""
+    """The CadQuery solid of the belt round the `circles`, in the plane across x, between `x0` and `x1`."""
     import cadquery as cq
     x0, x1 = sorted((float(x0), float(x1)))
     if len(circles) == 1:
@@ -108,8 +107,7 @@ def stood(circles, x0, x1, soft=SOFT_MM) -> Any:
 
 
 def slanted(circles, bed, place, way, rim, soft=SOFT_MM) -> Any:
-    """The CadQuery solid of the belt round the `circles` from `bed` mm along x to the plane through `place` (3,) square to `way` (3,), that stands aslant to x: `rim` off its edge there by a ruled face from where the belt meets
-    a plane as far under that one to where one as far within it meets that one. The kernel chamfered no such edge where it runs out on the rim of what is cut."""
+    """The CadQuery solid of the belt round `circles` from `bed` to a plane aslant to x, its edge off."""
     import cadquery as cq
     way = np_(way) / math.hypot(*np_(way))
     past = lambda down: cq.Solid.makeCylinder(FAR_MM, FAR_MM, cq.Vector(*(np_(place) - down * way)), cq.Vector(*way))
@@ -124,10 +122,7 @@ def slanted(circles, bed, place, way, rim, soft=SOFT_MM) -> Any:
 
 
 def footed(circles, under, level, up, rim, profile, *, eased=0.0, soft=SOFT_MM) -> list[Any]:
-    """[CadQuery solids]: the foot what is drawn round `circles` stands by on what is drawn round `under`, whose end at `level` mm it goes on from `up` (+1 or -1) along x: its `profile` [(how far out, how high)] mm, from its
-    edge at that level in to the wall, its first flat one of 45 degrees. Begun as deep as the `rim` off that end's own edge and INTO_MM on, no wider than what it stands on, and none along a side that has nothing beside it:
-    what is left of it there lay in that side's own plane. As far in as it goes down: under a wall that goes in by 45 degrees itself there was a crevice else. Where `under` stands out past what is there below it, it hangs
-    over that by the `eased` mm off its edge."""
+    """[CadQuery solids]: the foot what is drawn round `circles` stands by on what is drawn round `under`."""
     deep = rim + INTO_MM
     low, high, wide = level - up * deep, profile[-1][1], profile[0][0] + deep
     within, lines = stood(under, low, level + up * high, soft), bits(circles, soft)
@@ -139,9 +134,7 @@ def footed(circles, under, level, up, rim, profile, *, eased=0.0, soft=SOFT_MM) 
 
 
 def stacked(slabs, rim, foot, soft=SOFT_MM) -> Any:
-    """The CadQuery solid of `slabs` [(circles, x0, x1)] mm, each stood on the one before, from the bed's at x0 on to x1, either way along x: `rim` off the edges of each one's end and of the bed, and where the next stands
-    on it a foot of 45 degrees, `foot` high and as wide where its side leaves room for it, no wider than what it stands on. Each has its own edges off first, while they are one line, and the next goes down through them: where both outlines are one its
-    wall fills them, where they part the foot runs out on that edge. Edged and footed once both stood, the two cut into each other wherever less than both was left between them."""
+    """The CadQuery solid of `slabs` [(circles, x0, x1)] mm, each stood on the one before."""
     from tools.render import softened
     circles, bed, end = slabs[0]
     up = math.copysign(1.0, end - bed)

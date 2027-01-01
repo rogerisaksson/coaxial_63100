@@ -36,7 +36,7 @@ LEG = {'pelvis': 'pelvis', 'yaw': 'left_hip_yaw', 'roll': 'left_hip_roll', 'thig
        'still': 'left_thigh', 'turning': 'left_shank', 'shank': 'left_shank', 'rods': 'left_shank'}
 #: The foot's halves: the piece `prints` lays a half of, the part both are drawn as, the link they ride.
 FOOT = ('foot half', 'foot', 'left_foot')
-#: The upper body's pieces (`upper_printed.PIECES`): (the frame its sketch draws it in, the link it rides).
+#: The upper body's pieces (`upper_printed.PIECES`): (its sketch's frame, the link it rides).
 UPPER = {
     'elbow stator band': ('elbow', 'left_upper_arm'), 'elbow stator saddle': ('elbow', 'left_upper_arm'),
     'elbow cover': ('elbow', 'left_upper_arm'), 'elbow lid': ('elbow', 'left_upper_arm'),
@@ -219,9 +219,7 @@ def bonded(rows=None):
 
 
 def filling(name):
-    """(how thick the print `name`'s walls are, m, the share of the room within them its gyroid core fills): its own row's
-    (`filled.stated`), all solid where the build prints it so (its `[frame] solid`: a piece that bears) or states no core, else
-    the build's."""
+    """(the print `name`'s walls, m, the share of the room within them its gyroid core fills)."""
     from machine.body import mechatronics
     from tools.render import filled
     frame, own = mechatronics.robot().get('frame', {}), filled.stated().get(name)
@@ -233,9 +231,7 @@ def filling(name):
 
 
 def weighed(tris, walls=(0.0, 1.0)):
-    """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing (n, 3, 3) filled as it is printed, its own frame: each
-    cell a cube of the print's material (`materials.toml`: its density), a face's counted half, and a cell deeper under
-    every face than its `walls` (`filling`) the share its gyroid core fills."""
+    """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing filled as it is printed."""
     import numpy as np
     from scipy import ndimage
     from machine.body import mechatronics
@@ -256,9 +252,7 @@ def weighed(tris, walls=(0.0, 1.0)):
 
 
 def _row(row):
-    """A piece of `stood` weighed in the frame of the link it rides, filled as it is printed (`filling`), and a shell round a graded
-    lattice the share of all solid the build states it fills (its `[frame] lattice`, evenly through the piece): a worker's
-    share."""
+    """A piece of `stood` weighed in the frame of the link it rides, filled as it is printed (`filling`)."""
     from machine.body import mechatronics
     name, rides, sides, tris = row
     turn, at = frames()[rides]

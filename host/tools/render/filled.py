@@ -27,16 +27,14 @@ if __package__ in (None, ''):
 
 from tools.render import knee_loads as kl, knee_topo as kt  # noqa: E402
 
-#: A line's width as the nozzle lays it, mm; the lines round every face tried, the fewest first, and all solid; the core's fill inside them,
-#: and what it is counted as, a share of the solid's modulus.
+#: A line's width, mm; the lines that mean all solid; a core's fill, and what it bears, shares.
 LINE_MM, SOLID, CORE, NOTHING = kl.LINE, 0, 0.15, 4e-3
 LINES = (3, 5, 6, 8, 10, 12, 14, 17, SOLID)
-#: How many times over `structural.MARGIN` a filling carries its loads to be chosen: a tenth over, for the robot weighs more as its
-#: prints are filled and its loads go with its weight.
+#: How many times over `structural.MARGIN` a filling carries its loads to be chosen.
 ENOUGH = 1.1
-#: How much of what a print bears all solid its lines must bear where that is less than ENOUGH: what more of them would bear is not there to be had.
+#: How much of what a print bears all solid its lines must bear where that is less than ENOUGH.
 NEARLY = 0.97
-#: The voxels a print is read on, mm, or how many at the most: four lines of the nozzle a side, a line a small cell (`cut_cells`).
+#: The voxels a print is read on, mm, or how many at the most: four lines of the nozzle a side.
 VOXEL_MM, CELLS = 2.4, 200000
 #: Where the build's rows are kept, a build a file.
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'machine', 'body', 'fills')
@@ -56,9 +54,7 @@ def held(c, lines=LINES):
 
 
 def breaks(margin):
-    """How many times the worst load measured a print of this `margin` breaks at: its stress against what the filament's bars part at,
-    conditioned (`materials.toml` [filament]), along the layers or across them, whichever is nearer - `margin` 1 is what the build allows,
-    a share of that under loads `structural.MARGIN` times those measured."""
+    """How many times the worst load measured a print of this `margin` breaks at."""
     from machine.body import mechatronics, structural
     along, across, *_rest, lost = mechatronics.materials()['filament']['paht_cf']
     allow = structural.PAHT_CF[2]
@@ -66,8 +62,7 @@ def breaks(margin):
 
 
 def cases(name, voxel=None, cells=None):
-    """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it, a trunk's yoke by its own sketch; on voxels of
-    `voxel` mm where its sketch lays them, on `cells` of them at the most where its region does, else as either tells."""
+    """(what its loads rest on, its `topo` cases): the print `name` as `fe_prints` reads it."""
     import importlib
     from tools.render import cut_cells, fe_prints
     if name in fe_prints.CASES:
@@ -81,15 +76,14 @@ def cases(name, voxel=None, cells=None):
 
 
 def read(name, lines=LINES):
-    """(what its loads rest on, {lines: (their margin, g)}): the least over the print's cases; {} where no load is laid on it."""
+    """(what its loads rest on, {lines: (their margin, g)}): the least over the print's cases."""
     rests, some = cases(name, VOXEL_MM, CELLS)
     each = [held(c, lines) for c in some]
     return rests, {n: (min(e[n][0] for e in each), each[0][n][1]) for n in lines} if each else {}
 
 
 def chosen(got, enough=ENOUGH):
-    """{'lines', 'fill', 'margin', 'solid'}: of a print's walls (`read`'s) the fewest lines that carry its loads `enough` times over, or NEARLY
-    what it carries solid where that is less, else all solid; what it carries so, at how many times the worst load measured it breaks, and what it carries solid."""
+    """{'lines', 'fill', 'margin', 'solid'}: the fewest lines of a print's walls that carry its loads."""
     enough = min(enough, NEARLY * got[SOLID][0])
     lines = min((n for n in got if n != SOLID and got[n][0] >= enough), default=SOLID)
     return {'lines': lines, 'fill': 1.0 if lines == SOLID else CORE, 'margin': round(got[lines][0], 2), 'breaks': round(breaks(got[lines][0]), 1),
@@ -98,7 +92,7 @@ def chosen(got, enough=ENOUGH):
 
 @functools.lru_cache(maxsize=None)
 def stated(robot=None):
-    """{print: its row (`chosen`'s and what its loads rest on)} of the build `robot`, the one laid else; {} where it has none."""
+    """{print: its row (`chosen`'s and what its loads rest on)} of the build `robot`, the one laid else."""
     import tomllib
     from machine.body import mechatronics
     path = os.path.join(FOLDER, (robot or mechatronics.ROBOT) + '.toml')
@@ -119,7 +113,7 @@ def told(rows):
 
 
 def _reads(names, told_by):
-    """(print, what its loads rest on, its walls' readings) of each of `names`: from the lines `told_by` another machine told, else read here."""
+    """(print, what its loads rest on, its walls' readings) of each of `names`."""
     if told_by:
         with open(told_by, encoding='utf-8') as f:
             rows = [json.loads(line) for line in f if line.startswith('{')]

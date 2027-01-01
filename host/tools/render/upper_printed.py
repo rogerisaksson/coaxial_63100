@@ -14,8 +14,10 @@ from tools.render import elbow_mount as em
 from tools.render import knee_loads as kl
 
 X, Y, Z, IN, DOWN = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)
-#: (name, way, count) of each printed piece of the arms, the shoulders, the neck and the torso's bay: a tube's foot or head, and the shim
-#: its flange stands on, each a print. The shoulders' boards' bay's where the build bays them (`drives.board`), none where they ride
+#: (name, way, count) of each printed piece of the arms, the shoulders, the neck and the torso's
+#: bay: a tube's foot or head, and the shim
+#: its flange stands on, each a print. The shoulders' boards' bay's where the build bays them
+#: (`drives.board`), none where they ride
 #: their own motors.
 _ALL = (
     ('elbow stator band', IN, 2), ('elbow stator saddle', DOWN, 2), ('elbow rotor clamp', IN, 2),
@@ -35,7 +37,7 @@ PIECES = tuple(row for row in _ALL if not (
 
 
 def rows():
-    """[(name, sketch, its parts there, the way it grows off its bed, how many)]: PIECES as `prints.PIECES` tells a leg's."""
+    """[(name, sketch, its parts there, the way it grows off its bed, how many)]."""
     return tuple(('upper ' + name, 'upper', (name,), way, count) for name, way, count in PIECES)
 
 

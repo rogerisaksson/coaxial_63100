@@ -31,7 +31,7 @@ DEEP_MM, OVER_MM, SHORT_MM = 9.4, 4.9, 1.0
 AIR_MM, GUSSET_MM, FAR_MM = 1.2, 12.0, 200.0
 #: What stands round a pane in the side, and half the least one worth it, mm.
 ROUND_MM, LEAST_MM = 4.0, 6.0
-#: The screw (`materials.toml`: `pinch`), what its head stands on at a column's foot, its play, mm.
+#: The screw, countersunk (`materials.toml`: `sunk`), how far up its column it sits, its play, mm.
 SCREW, LEDGE_MM, PLAY_MM = 'M3', 4.5, 0.6
 #: The lid's triangles: a side, a rib, a corner's round, the edge, mm; the least, mm2; rows of ribs.
 SIDE_MM, RIB_MM, CORNER_MM, EDGE_MM, LEAST_MM2, ROWS = 26.0, 3.6, 2.4, 6.0, 40.0, 7
@@ -177,7 +177,7 @@ def _solid(at) -> Any:
     posts = [cq.Solid.makeCylinder(COLUMN_MM, abs(at.foot - at.lid[1]) - 0.5 * LID_MM, cq.Vector(_level(at, 0.5 * LID_MM), *spot), cq.Vector(way, 0.0, 0.0)) for spot in at.columns]
     body = blunted.worked(softened.fused([*_shell(at), *posts]), 'hollow', up, None, SOFT_MM)
     rod = lambda spot, r, x0, x1: cq.Solid.makeCylinder(r, abs(x1 - x0), cq.Vector(x0, *spot), cq.Vector(math.copysign(1.0, x1 - x0), 0.0, 0.0))
-    head = 0.5 * (mechatronics.materials()['pinch'][SCREW][0] + PLAY_MM)
+    head = 0.5 * (mechatronics.materials()['sunk'][SCREW][0] + PLAY_MM)
     hole, ledge = 0.5 * (mechatronics.materials()['fasteners'][SCREW][0] + kl.SAG), at.foot - way * LEDGE_MM
     cuts = [tool for spot in at.columns for tool in (
         rod(spot, head, at.lid[1] - way, ledge), rod(spot, hole, ledge - way, at.foot + way),

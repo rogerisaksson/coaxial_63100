@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from tools.render import cells_apart, cut_cells, knee_loads as kl, knee_topo as kt, topo, topo_shape, topo_solve
 
 
-#: How stiff a slippery drive's skin is against what slides on it, a share of the print: next to none, and the steps still find their way.
+#: How stiff a slippery drive's skin is against what slides on it, a share of the print.
 SLIDES = 0.02
 
 
@@ -38,7 +38,7 @@ class Opened(NamedTuple):
     ties: list[Any] = []                                 # noqa: RUF012  [(what a newton of a screw's pull lays on it, how stiff the screw is, N a mm)]
     alone: Any = None                                    # `Alone`, where screws draw it
     let_in: Any = False                                  # (voxels, small cells) bool: the brass melted into the print
-    slid: Any = None                                     # (a load for each of the case's, what of it comes in by friction, None with none; the drives' skins, (voxels, small cells) bool; starts)
+    slid: Any = None                                     # (each load's share by friction or None; the drives' skins, (voxels, small cells) bool; starts)
 
 
 class Alone(NamedTuple):
@@ -64,7 +64,7 @@ def _held(held, apart, cells):
 
 
 def _by_itself(c, let_in, *, cells, which, part, fill, apart):
-    """(`Alone`: the print without its drives, its inserts melted in, as its screws draw it; the voxels too near to be read)."""
+    """(`Alone`: the print as its screws draw it, its drives gone; the voxels too near to be read)."""
     import numpy as np
     ties, still, at = c['ties'], c.get('still', c['held']), tuple(cells.T)           # held elsewhere, by what bears nothing of its screws' pull
     print_ = apart(part | (let_in[at][:, None] & (fill > 0.0)), still)
@@ -78,7 +78,7 @@ def _by_itself(c, let_in, *, cells, which, part, fill, apart):
 
 
 def opened(c) -> Opened:
-    """The case `c` meshed. What is mounted in it fills what of its voxels is no print; the print it is screwed to is as stiff as itself."""
+    """The case `c` meshed. What is mounted in it fills what of its voxels is no print."""
     import numpy as np
     from scipy import ndimage
     mesh, _basis, cells, _fixed, _loads = topo.meshed(dict(c, loads=[]))
@@ -110,8 +110,7 @@ def opened(c) -> Opened:
 
 
 def moved(got, fill=None, goal=topo_solve.GOAL):
-    """[(3, 8, voxels)] mm: how the case's loads, each alone, move its voxels' corners with its small cells as stiff as `fill` tells, as it stands else: its screws
-    springs that hold its slits; and, the last where it has any, what they draw it onto its drives with, on the print alone."""
+    """[(3, 8, voxels)] mm: how each load alone moves the voxels' corners, the screws' pull last."""
     import numpy as np
     fill = got.fill if fill is None else fill
     told, at = _tied(got, fill, got.loads, got.starts, goal), got.basis.nodal_dofs[:, got.basis.mesh.t]
@@ -127,7 +126,7 @@ def moved(got, fill=None, goal=topo_solve.GOAL):
 
 
 def _tied(got, fill, loads, starts, goal, slippery=None):
-    """(loads, freedoms) mm: how `loads`, nought for one that is None or none, move the case, its screws springs across its slits."""
+    """(loads, freedoms) mm: how `loads`, nought for one that is None or none, move the case."""
     import numpy as np
     some, pulls = [k for k, load in enumerate(loads) if load is not None and np.any(load)], [pull for pull, _stiff in got.ties]
     out = np.zeros((len(loads), got.basis.N))
@@ -143,22 +142,21 @@ def _tied(got, fill, loads, starts, goal, slippery=None):
 
 
 def _solved(got, mesh, weights, loads, starts, goal, slippery=None):
-    """[(freedoms,)] mm: how `loads` move a `mesh` (its basis, what of it is free) of the case whose small cells are as stiff as `weights` tells, those that are `slippery` so besides."""
+    """[(freedoms,)] mm: how `loads` move a `mesh` of the case, its small cells stiff as `weights` tells."""
     basis, free = mesh
     young, cut = cut_cells.stiff(basis, weights, got.c['h'], _modulus(), slippery)
     return topo_solve.moved(basis, kt.unit(got.c['h']), young, loads, free, starts, goal=goal, cut=cut)
 
 
 def alone(got, loads, fill=None, starts=None, goal=topo_solve.GOAL):
-    """[(freedoms,)] mm: how `loads` move the print by itself (`Alone`), its small cells as stiff as `fill` tells."""
+    """[(freedoms,)] mm: how `loads` move the print by itself (`Alone`)."""
     import numpy as np
     print_, weights = got.alone, np.where(got.part | got.let_in, got.fill if fill is None else fill, 0.0)
     return _solved(got, (print_.basis, print_.free), weights[print_.of], loads, [None] * len(loads) if starts is None else starts, goal)
 
 
 def shared(got, moves, there=None, rows=None):
-    """(voxels,): the most the print of each voxel bears, either way, a share of what it may, along its layers or across them, of the loads that made the
-    `moves` (`moved`) - of the case's `rows` of them, or those told -, read where `there`: all of it else; nought where there is none."""
+    """(voxels,): the most the print of each voxel bears, either way, a share of what it may."""
     import numpy as np
     from machine.body import structural
     count = len(got.loads)
@@ -179,18 +177,18 @@ def borne(got, fill=None, there=None, goal=topo_solve.GOAL):
 
 
 def margin(got, share):
-    """How many times over the case carries its loads where it bears most (`borne`'s `share`), read off its holds and its loads."""
+    """How many times over the case carries its loads where it bears most (`borne`'s `share`)."""
     return float(1.0 / share[got.seen].max())
 
 
 def kept(got, there, left):
-    """How stiff each small cell is (`Opened.fill`) with the print whole where `there`, and `left` of it elsewhere: its core, or what is gone."""
+    """How stiff each small cell is (`Opened.fill`) with the print whole where `there`."""
     import numpy as np
     return np.where(got.part & ~there, left, got.fill).astype(np.float32)
 
 
 def depths(got):
-    """(voxels, small cells): how far under the print's nearest face each small cell's middle lies, mm; nought outside."""
+    """(voxels, small cells): how far under the print's nearest face each small cell's middle lies, mm."""
     import numpy as np
     from scipy import ndimage
     small, step = cut_cells.FINE ** 3, got.c['h'] / cut_cells.FINE

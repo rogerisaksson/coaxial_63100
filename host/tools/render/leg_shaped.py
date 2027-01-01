@@ -65,9 +65,7 @@ JOINED = {'yoke': 'block', 'block': 'yoke'}
 
 @functools.lru_cache(maxsize=None)
 def room_of(name, h, place=topo.PLACES[0]):
-    """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright): a print's one
-    solid (`bodied.faces`) filled to `h`-mm voxels on its bed, and its voxels' middles - upright as well: a thigh's print with the
-    thigh's lean turned back about the hub, the rest as they stand."""
+    """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright)."""
     from tools.render import knee_clamped as kc
     from tools.render import bodied, prints
     around = [[(t, None) for t in bodied.faces(JOINED[name])]] if name in JOINED else [_stub()] if name == 'thigh knuckle' else []
@@ -78,17 +76,14 @@ def room_of(name, h, place=topo.PLACES[0]):
 
 
 def _hipped(patch, turn, corner, lever=None):
-    """(the hip's loads on `patch`, a unit of each about the hip's middle, in the bed's frame; how much of each at once: `met_loads.rows`, each of the hip's
-    six at the margin alone and the instants measured, all of it as the thigh has it) - for a piece held and loaded down the thigh, `lever` mm off
-    the hip's middle, a force alone with no moment there: the thigh's falls from the hip toward the foot."""
+    """(the hip's loads on `patch`, a unit of each, in the bed's frame; how much of each at once)."""
     from tools.render import met_loads
     ld = hl.loads()
     return met_loads.units(patch, turn, -corner), met_loads.rows('hip', ld['force'], ld['moment'], lever)
 
 
 def _flange(r):
-    """The voxels under a hub's screws' heads: within BOSS_MM of their circle, `r` mm off its axis. What stands inside them, and out to the
-    wall round the output ring, bears nothing by itself: it is the optimiser's."""
+    """The voxels under a hub's screws' heads: within BOSS_MM of their circle, `r` mm off its axis."""
     import numpy as np
     return np.abs(r - kl.HUB[1]) <= BOSS_MM
 
@@ -103,8 +98,7 @@ def _screws(x, yu, zu, x0, x1):
 
 
 def _arm(name, h, share, place=topo.PLACES[0]):
-    """The thigh's arm's case: held by its head's face under the hub's screws, what they clamp and the knuckle's
-    screws' bosses kept, the hip's loads on those bosses."""
+    """The thigh's arm's case: held by its head's face under the hub's screws."""
     import numpy as np
     room, turn, corner, (x, y, z), (yu, zu) = room_of(name, h, place)
     (_q0, q1, _r_q), r = hl.stacks()['pitch']['gear'], np.hypot(y, z)
@@ -156,12 +150,7 @@ def _block_screws(x, y, z, z0, z1):
 
 
 def _crossed(name, h, share, place=topo.PLACES[0]):
-    """The hip's yoke's case or its block's (JOINED): the two as they stand screwed together by the block's ears, the one read, the other on it
-    as stiff as it is printed, the roll drive's housing - its motor's, its gearbox's - mounted in the block's band (`topo.housed`). Held by
-    the crown's face under the yaw drive's hub's screws. The hip's forces and its moments across the pin act on the pin's bore, about the hip's
-    middle - the pin turns in it about the roll's axis -, and the roll's moment comes through the sector into the pinion: its tooth's push
-    on the bore, and back on the drive's housing where the pinion meets the sector. Read alone, held where the other is screwed on, the
-    yoke was a fork with nothing across its ends."""
+    """The hip's yoke's case or its block's (JOINED)."""
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
@@ -199,13 +188,13 @@ def _crossed(name, h, share, place=topo.PLACES[0]):
 
 
 def _made(name):
-    """What makes the case of the print `name`: the hip's here, the knee's and the ankle's in a module of their own."""
+    """What makes the case of the print `name`: the hip's here."""
     from tools.render import knee_shaped
     return {'thigh arm': _arm, 'thigh knuckle': _knuckle, 'yoke': _crossed, 'block': _crossed, **knee_shaped.MADE}[name]
 
 
 def bare(name, place=topo.PLACES[0], voxel=None):
-    """(the case of the print `name` before its solid is stood in it and its clamps are drawn, its voxels' middles (x, y, z), mm)."""
+    """(the case of the print `name` without its solid and clamps, its voxels' middles (x, y, z), mm)."""
     h, share = SHAPED[name]
     h = voxel or h
     _room_, turn, corner, spots, _up = room_of(name, h, place)
@@ -214,8 +203,7 @@ def bare(name, place=topo.PLACES[0], voxel=None):
 
 @functools.lru_cache(maxsize=None)
 def one(name, place=topo.PLACES[0], voxel=None):
-    """The case of the one print `name` for `topo`, its room's voxels laid at `place` (`topo.PLACES`) or `voxel` mm wide: the room, what must stay, what holds it and its loads, in its bed's frame, and where that stands in the
-    drawing (`stands`: its turn, its low corner mm). No other is drawn or filled for it."""
+    """The case of the print `name` for `topo`, its voxels `voxel` mm wide at `place`."""
     from tools.render import bodied, clamps, cut_cells, gripped
     c, spots = bare(name, place, voxel)
     held = clamps.of(name)
