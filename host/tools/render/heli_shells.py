@@ -248,7 +248,8 @@ def _breathed(name):
     (near, far), room, half = SCOOP_HOLE, SCOOPED + 1.0, 0.5 * (right - left) - SCOOPED - 1.0
     ends = [mouth + share * (end - mouth) for share in (near, far)]
     middle = 0.5 * (left + right)
-    line = [(middle - half, ends[0]), (middle + half, ends[0]), (middle + half, ends[1] + half), (middle, ends[1]), (middle - half, ends[1] + half)]
+    point = middle + half * float(ahead @ across) / ahead[2]                                 # right over the middle, however the side runs
+    line = [(middle - half, ends[0]), (middle + half, ends[0]), (middle + half, ends[1] + half), (point, ends[1]), (middle - half, ends[1] + half)]
     wire = cq.Wire.makePolygon([cq.Vector(*(at + (z - at[2]) / ahead[2] * ahead + u * across + room * out)) for u, z in line], close=True)
     return cq.Workplane('XY').add(cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(*(-(room + 3.0 * hs.mm(form.EDGE)) * out))))
 

@@ -248,7 +248,7 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   builds the front page's crafts took 248 s where no other suite had made them,
   of a suite's 300, and about 20 s where one had. They are carried beside the
   robot's meshes now, each by the digest of what it is made of.
-- A Mac takes more than 300 s for the 700's solids, where Linux takes 87 to 151:
+- A Mac takes 737 s for the 700's solids made anew, 64 with them kept, Linux 87 to 151:
   the seed laid that suite on a Mac for the first time, held to a row written
   where its solids were made already.
 

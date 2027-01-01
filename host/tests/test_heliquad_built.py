@@ -46,6 +46,13 @@ def test_it_holds_still(report):
         report.check('%s: nothing found wrong' % name, wrong == [], '; '.join(wrong)[:300])
 
 
+def test_no_steel_is_taken_for_a_print(report):
+    from tools.render import heliquad_prints, heliquad_weighed
+    steel = [name for name, metal in heliquad_weighed.MADE_OF.items() if metal == 'steel']
+    taken = [one for one in heliquad_prints.stood() if any(one.rstrip('0123456789 ') == name for name in steel)]
+    report.check('no steel is taken for a print', taken == [], str(taken))
+
+
 def test_no_part_is_lost_as_its_pieces_are_joined(report):
     """The housings' unions and cuts by their volumes (`tools.render.summed`), made anew."""
     from tools.render import heliquad_housing as housing, summed
@@ -101,7 +108,7 @@ def test_its_page_draws_it(report):
     report.check("the front page's few faces stand where its solids do (tools/render/heliquad_small.py --write)", max(off) < 1e-3 * heliquad_small.CELL_MM, '%.1f mm at the most' % (1e3 * max(off)))
 
 
-ROSTER = (test_its_parts_are_built_once_and_kept, test_what_is_built_weighs_what_is_flown, test_it_holds_still, test_no_part_is_lost_as_its_pieces_are_joined,
+ROSTER = (test_its_parts_are_built_once_and_kept, test_what_is_built_weighs_what_is_flown, test_it_holds_still, test_no_steel_is_taken_for_a_print, test_no_part_is_lost_as_its_pieces_are_joined,
           test_no_finite_element_is_run_before_every_part_is_a_closed_solid,
           test_its_page_draws_it)
 

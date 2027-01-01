@@ -256,6 +256,13 @@ that skims it learns nothing now, and is 2 % off at the most.
   most. Told by how broad the patch is, as first, ten had passed: a hood's gills
   at 48 degrees, a hole's flat end 33 mm long in a 2 mm skin, a yoke's rim begun
   in the air, a tray's walls a millimetre off the bed. A window ends in a point.
+- A face bears what hangs beside it where the solid goes on under their edge, or the
+  bed does: an angle between two faces. Read off the third corner of the triangle
+  beside it, one wall with a window was a bridge of 40, 20, 4 or 2 mm as its faces were
+  cut, and a Mac, that cuts one the other way, was the first to say 12 of the bubble.
+  Seven prints of two crafts had passed so on every system: a scoop's hole, its point
+  under the canopy's slanting middle and not over its own, 48 degrees on one side; a
+  yoke's rim and its strip, 18 mm broader in 15; the roots of the heliquad's pins' eyes.
 - `heli_checked.py` asks the kernel wherever two parts' faces cross. Tried without
   the shells, as it was first, it passed a hood with no holes for its wings'
   screws and one stud's head under a plate.

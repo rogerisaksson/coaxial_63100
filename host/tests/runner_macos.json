@@ -155,6 +155,7 @@
  "test_gynoid.py::the_robots_skeleton_collides": 0.0,
  "test_gynoid.py::the_robots_tiers_by_the_machine": 2.6,
  "test_gynoid.py::the_robots_views_draw": 3.4,
+ "test_heli700.py": 1917.2,
  "test_helicopter.py": 234.3,
  "test_hotswap.py": 371.4,
  "test_hotswap.py::compile_and_hotswap_c_python_and_lisp_units": 10.7,

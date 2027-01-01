@@ -19,8 +19,8 @@ if __package__ in (None, ''):
 from machine.aircraft import heliquad_form as form  # noqa: E402
 from tools.render import craft_inks as inks, craft_prints, heliquad_scoops, scooped  # noqa: E402
 
-#: What each filament is sold as, by its ink's name.
-FILAMENTS = {name: sold for name, (_ink, sold) in inks.FILAMENT.items()}
+#: What each filament is sold as, by its ink's name; the inks they are drawn in.
+FILAMENTS, PLASTIC = {name: sold for name, (_ink, sold) in inks.FILAMENT.items()}, [ink for ink, _sold in inks.FILAMENT.values()]
 #: Which way is up as a print stands on its bed, by how the craft has it.
 AHEAD, AFT, UP, RIGHT, LEFT = (0.0, 0.0, 1.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
 #: ... a scoop on its raked mouth.
@@ -51,6 +51,14 @@ def _rotors():
     return {**out, **{name: ('printed', way) for name, way in heliquad_scoops.grilles_up().items()}}
 
 
+def _plastic(held):
+    """{a body's name: its solid} of the pieces `held`, {a piece's name: its bodies}, that are drawn in a filament's ink."""
+    import cadquery as cq
+    from tools.render import heliquad_solid
+    drawn = heliquad_solid.drawn_in()
+    return {('%s %d' % (name, k) if len(bodies) > 1 else name): cq.Workplane(obj=body) for name, bodies in held.items() if drawn[name] in PLASTIC for k, body in enumerate(bodies)}
+
+
 def _solids():
     """{name: (its solid, its filament, which way it stands)} of all the craft's prints as they are laid."""
     import cadquery as cq
@@ -58,9 +66,8 @@ def _solids():
     held = {name: [body.solid() for body in bodies] for name, bodies in heliquad_solid.bodies().items()}
     hulled = ('tub nose', 'tub tail', 'canopy nose', 'canopy tail')
     solids, rotors = heliquad_shells.prints(*(cq.Workplane(obj=held[name][0]) for name in hulled)), _rotors()
-    for name, bodies in held.items():
-        named = {('%s %d' % (name, k) if len(bodies) > 1 else name): cq.Workplane(obj=body) for k, body in enumerate(bodies)}
-        solids.update({one: solid for one, solid in named.items() if (_standing(one) or one in rotors) and name not in hulled})
+    plastic = _plastic({name: bodies for name, bodies in held.items() if name not in hulled})
+    solids.update({one: solid for one, solid in plastic.items() if _standing(one) or one in rotors})
     told: dict = {name: (solid, *(rotors.get(name) or _standing(name))) for name, solid in solids.items()}
     for k, (points, way) in enumerate(heliquad_glass.drawn('nose')):
         pane = heliquad_glass.pane(points, way)

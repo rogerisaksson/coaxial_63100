@@ -312,6 +312,11 @@ def bodies():
     return {name: [crossings.Body(1e3 * corners[triangles], solid(held)) for corners, _normals, triangles, held in rows] for name, _group, _ink, rows in _bodied()}
 
 
+def drawn_in():
+    """{a piece's name: its ink} of the whole craft but its blades."""
+    return {name: ink for name, _group, ink, _rows in _bodied()}
+
+
 def told():
     """[(name, group, ink, corners m, normals, triangles)] of the craft."""
     import numpy as np

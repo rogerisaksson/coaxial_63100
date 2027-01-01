@@ -12,7 +12,7 @@ from tools.render import cad_shapes as hs, fasteners, heli_canopy, heli_frame, h
 #: A yoke's web across; its foot on the side: its thickness, from and to up and along, mm; the screws of the sides' that hold it.
 WEB, WEB_TOP, FLARE, FOOT, FOOT_UP, FOOT_LONG, FOOT_SCREWS = 2.0, 189.0, 1.5, 3.5, (109.0, 141.0), (18.0, 52.0), ('gear',)
 #: The post's rim under the skins; [(up, how far aft of where the canopy parts, how far ahead)]; the web's window.
-RIM, RIM_ROWS, WINDOW = 2.5, ((123.0, 2.0, 2.0), (138.0, 16.0, 20.0), (174.0, 16.0, 20.0), (189.0, 4.0, 6.0)), (160.0, 9.0)
+RIM, RIM_ROWS, WINDOW = 2.5, ((123.0, 2.0, 5.0), (138.0, 16.0, 20.0), (174.0, 16.0, 20.0), (189.0, 4.0, 6.0)), (160.0, 9.0)
 DIAMOND = 0.62
 #: The soft strip on the rim, as thick as the rim's room to the skins, and how much it is pressed, mm.
 STRIP, PRESSED = 1.2, 0.1
@@ -112,7 +112,8 @@ def _web(side):
     centre = out + 0.5 * (_edge(skin, middle, PART) - out)
     web = web.cut(stood([(centre, middle + half), (centre + DIAMOND * half, middle), (centre, middle - half), (centre - DIAMOND * half, middle)], 4.0 * WEB))
     root = [(out, low), (out + FOOT + FLARE, low), (out + FOOT + FLARE, FOOT_UP[1] - FLARE), (out, FOOT_UP[1] - FLARE)]
-    rims = [(_edge(skin, y, PART) - RIM - FLARE * way, y) for way, ys in ((1.0, ups), (-0.5, ups[::-1])) for y in ys]
+    under = [first - RIM, *ups]                                                              # from where the web meets the rim's inside: that bears its end
+    rims = [(_edge(skin, y, PART) - RIM - FLARE * way, y) for way, ys in ((1.0, under), (-0.5, under[::-1])) for y in ys]
     return web.union(stood(root, WEB + FLARE)).union(stood(rims, WEB + FLARE)).intersect(_inside(skin / hs.MM)).cut(hs.block((0.0, side * out), (0.0, hs.ALL), (-hs.ALL, hs.ALL)))
 
 

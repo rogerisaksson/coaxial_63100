@@ -31,13 +31,13 @@ def _edge():
 
 def seats(way):
     """What the barrel ahead (`way` 1) or aft has for the hatch.
-    known(shape: how far that root goes, how thin it begins, mm)"""
+    known(shape: how thin its root begins, mm)"""
     x, y = PIN
-    high = barrel.FALLS[0]
+    high, root_long = barrel.FALLS[0], x + EYE - barrel.HUMP[0] + 0.4                        # as far along as out: 45 degrees
     out = []
     for z in (z for z in PINNED if z * way > 0.0):
         out.append(facing(z + way * 0.5 * LONG).polyline([(LIP + 1.0, y - EYE), (x + EYE, y - EYE), (x + EYE, high), (LIP + 1.0, high)]).close().extrude(way * HELD))
-        root = facing(z + way * (0.5 * LONG + HELD)).polyline([(barrel.HUMP[0] - 1.0, y - EYE), (x + EYE, y - EYE), (x + EYE, high), (barrel.HUMP[0] - 1.0, high)]).close().workplane(offset=way * 5.0).polyline(
+        root = facing(z + way * (0.5 * LONG + HELD)).polyline([(barrel.HUMP[0] - 1.0, y - EYE), (x + EYE, y - EYE), (x + EYE, high), (barrel.HUMP[0] - 1.0, high)]).close().workplane(offset=way * root_long).polyline(
             [(barrel.HUMP[0] - 1.2, y - EYE), (barrel.HUMP[0] - 0.4, y - EYE), (barrel.HUMP[0] - 0.4, high), (barrel.HUMP[0] - 1.2, high)]).close().loft(ruled=True)
         out.append(root)
     return out

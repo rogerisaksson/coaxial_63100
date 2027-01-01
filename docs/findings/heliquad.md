@@ -97,6 +97,8 @@ beside it: [quad](quad.md). The helicopter's findings: [aircraft](aircraft.md).
 - What a printer bridges is a window's breadth, not its wall's: judged by how
   broad a hanging face is, thirty straight heads went by, a wall 2 mm thick over
   40 mm of nothing. A round chamfer's facets lean a hair past its 45 deg.
+- A print is what is drawn in a filament's ink: by how a name begins, the hatch's
+  two steel pins with their rings and the mouth's four screws were judged as prints.
 
 ## Air and heat
 

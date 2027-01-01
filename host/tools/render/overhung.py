@@ -10,6 +10,8 @@ import math
 LEAN, BRIDGED = 45.5, 7.0
 #: The narrowest patch that hangs, mm: what a line of plastic laid beside the last one covers.
 LINE = 0.6
+#: The sine of the least a face turns down off the one that hangs beside it and bears it.
+TURNED = 1e-3
 #: How near the bed a face is on it, mm; how near two corners are one, mm; the least face told, mm2.
 ON_BED, SAME, LEAST = 0.05, 1e-3, 1e-9
 #: How many points to a rim's sides are laid out at once, pairs: 64 bytes each.
@@ -27,8 +29,8 @@ def stood(faces, up):
     return turned - turned.reshape(-1, 3).min(axis=0)
 
 
-def _borne(corner, height, hang):
-    """Which sides of the triangles `corner` (n, 3) bear what hangs beside them, (n, 3)."""
+def _borne(faces, corner, hang):
+    """Which sides of the triangles bear what hangs beside them, (n, 3): the solid or the bed goes on under."""
     import numpy as np
     n = len(corner)
     ends = np.sort(np.stack([corner, np.roll(corner, -1, axis=1)], 2).reshape(-1, 2), axis=1)
@@ -36,10 +38,13 @@ def _borne(corner, height, hang):
     same = (ends[order[1:]] == ends[order[:-1]]).all(axis=1)
     pair = np.stack([order[:-1][same], order[1:][same]], 1)
     pair = np.concatenate([pair, pair[:, ::-1]])                                             # a side and the same one of the triangle beside it
-    third = np.roll(corner, -2, axis=1).reshape(-1)
-    under = height[third[pair[:, 1]]] < height[ends[pair[:, 1]]].max(axis=1) - SAME
+    own, of, k = pair[:, 0] // 3, pair[:, 1] // 3, pair[:, 1] % 3
+    down = np.cross(faces[own, 1] - faces[own, 0], faces[own, 2] - faces[own, 0])
+    a, b, off = faces[of, k], faces[of, (k + 1) % 3], faces[of, (k + 2) % 3] - faces[of, k]
+    off -= ((off * (b - a)).sum(axis=1) / np.maximum(((b - a) ** 2).sum(axis=1), LEAST))[:, None] * (b - a)
+    under = (off * down).sum(axis=1) > TURNED * np.linalg.norm(off, axis=1) * np.linalg.norm(down, axis=1)
     out = np.zeros(3 * n, bool)
-    out[pair[hang[pair[:, 0] // 3] & ~hang[pair[:, 1] // 3] & under, 0]] = True
+    out[pair[hang[own] & ~hang[of] & (under | (np.maximum(a[:, 2], b[:, 2]) < ON_BED)), 0]] = True
     return out.reshape(n, 3)
 
 
@@ -53,9 +58,9 @@ def patches(faces):
     hang = (size > LEAST) & (-n[:, 2] > size * math.sin(math.radians(LEAN))) & (faces[..., 2].max(axis=1) > ON_BED)
     if not hang.any():
         return []
-    spots, corner = np.unique(np.round(faces.reshape(-1, 3) / SAME).astype(np.int64), axis=0, return_inverse=True)
+    _spots, corner = np.unique(np.round(faces.reshape(-1, 3) / SAME).astype(np.int64), axis=0, return_inverse=True)
     corner = corner.reshape(-1, 3)
-    borne = _borne(corner, SAME * spots[:, 2], hang)[hang]
+    borne = _borne(faces, corner, hang)[hang]
     own, mine = np.unique(corner[hang], return_inverse=True)
     mine, count = mine.reshape(-1, 3), int(hang.sum())
     pairs = coo_matrix((np.ones(3 * count), (np.repeat(np.arange(count), 3), mine.ravel())), shape=(count, len(own))).tocsr()

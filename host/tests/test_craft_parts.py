@@ -100,6 +100,27 @@ def test_parts_in_one_another_are_told_and_how_much(report):
     report.check('two processes tell the same', crossings.found(_parts, jobs=2) == crossings.found(_parts()))
 
 
+def _finer(faces, share):
+    """Each of the triangles `faces` cut in three from the point `share` of its corners tell."""
+    import numpy as np
+    at = np.einsum('k,nkd->nd', np.array(share), faces)
+    return np.concatenate([np.stack([faces[:, k], faces[:, (k + 1) % 3], at], 1) for k in range(3)])
+
+
+def test_what_bears_a_print_is_no_matter_of_its_triangles(report):
+    """A window's head that leans 48 degrees, and a slab that leans 50 off the bed."""
+    import cadquery as cq
+    from tools.render import cad, overhung
+    window = cq.Workplane('XZ').polyline([(20.0, -10.0), (20.0, 0.0), (0.0, 18.0), (-20.0, 0.0), (-20.0, -10.0)]).close().extrude(20.0, both=True)
+    faces = overhung.stood(1e3 * cad.told(cq.Workplane('XY').box(80.0, 2.0, 60.0).cut(window)), (0.0, 0.0, 1.0))
+    ways = [overhung.bridged(faces), *(overhung.bridged(_finer(faces, share)) for share in ((0.4, 0.3, 0.3), (0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8)))]
+    report.check('a head 40 mm long that leans 48 degrees is a bridge of 40, however its wall is cut in triangles', all(abs(mm - 40.0) < 0.05 for mm in ways), [round(mm, 2) for mm in ways])
+    out = 2.0 * math.tan(math.radians(50.0))
+    leant = cq.Workplane('XZ').polyline([(0.0, 0.0), (10.0, 0.0), (10.0 + out, 2.0), (out, 2.0)]).close().extrude(10.0)
+    mm = overhung.bridged(overhung.stood(1e3 * cad.told(leant), (0.0, 0.0, 1.0)))
+    report.check('what leans out off the bed is borne by the bed', abs(mm - 2.0 * out) < 0.05, '%.2f mm, %.2f out' % (mm, out))
+
+
 def test_a_print_is_told_to_hang_where_it_does(report):
     """A cone that leans 44 degrees off upright and a bore's roof: none."""
     import cadquery as cq
@@ -246,7 +267,7 @@ def test_a_broken_solid_is_refused(report):
 
 
 ROSTER = (test_a_hull_is_laid_of_planes_its_edges_round_where_asked, test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support, test_parts_in_one_another_are_told_and_how_much,
-          test_a_print_is_told_to_hang_where_it_does, test_a_prints_corners_are_broken, test_the_eyes_turn_on_their_two_servos_and_touch_nothing, test_a_bezel_flows_from_a_hull_into_its_dome,
+          test_a_print_is_told_to_hang_where_it_does, test_what_bears_a_print_is_no_matter_of_its_triangles, test_a_prints_corners_are_broken, test_the_eyes_turn_on_their_two_servos_and_touch_nothing, test_a_bezel_flows_from_a_hull_into_its_dome,
           test_what_is_kept_is_known_by_all_it_is_laid_by,
           test_a_broken_solid_is_refused)
 
