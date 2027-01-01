@@ -20,7 +20,7 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   ROTOR_INERTIA, ROTOR_R, SKID_M, SKID_X, STREAMS, STRUT_Z,
                                                   ROTOR_DRAGS, ROTOR_TURNS, STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M,
                                                   TAIL_R, W_TOP, lifted, rotor_thrust, drive_loads, mjcf,
-                                                  row_from_payload)
+                                                  row_from_payload, RUN_UP, spun)
 from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
 from machine.aircraft.helicopter.law import Core
 from machine.aircraft.helicopter.scraped import FROM_M as _FROM_M, RUNS as _RUNS
@@ -45,5 +45,5 @@ __all__ = [
     'ROTOR', 'ROTOR_INERTIA', 'ROTOR_R', 'SKID_M', 'SKID_X', 'STREAMS', 'STRUT_Z',
     'ROTOR_DRAGS', 'ROTOR_TURNS', 'STUNTS', 'TAIL_DEG', 'TAIL_INERTIA', 'TAIL_M', 'TAIL_R',
     'W_TOP', 'lifted', 'rotor_thrust', 'drive_loads', 'mjcf', 'row_from_payload', 'Core', 'Sky',
-    'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
+    'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP', 'RUN_UP', 'spun',
 ]

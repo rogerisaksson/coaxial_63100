@@ -162,9 +162,11 @@ def _all(have):
 
 
 def _softly(craft, up):
-    """How fast a craft's drives are run up at the most, rad/s^2, its middle `up` m over the floor."""
-    softly = getattr(craft, 'RUNS_UP_RAD_S2', math.inf)
-    return softly if softly < math.inf and up < craft.SKID_M + craft.FOOT_M + OFF_M else math.inf
+    """The most a craft's drive is run up by, rad/s^2 at a speed of it, its middle `up` m over the floor."""
+    head, steady = getattr(craft, 'RUN_UP', None), getattr(craft, 'RUNS_UP_RAD_S2', math.inf)
+    if (head is None and steady == math.inf) or up >= craft.SKID_M + craft.FOOT_M + OFF_M:
+        return _unbound
+    return head.quick if head else lambda _w: steady
 
 
 def _unspun(_left):
@@ -191,6 +193,9 @@ class Apart:
 
     def let_go(self):
         """Nothing holds them."""
+
+    def eased(self, softly):
+        """Each drive's own limit has what they are run up by at the most."""
 
     def limits(self, limits):
         """The drives' own `limits`, rad/s, as the law is told them."""
@@ -236,10 +241,11 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     softly = _softly(craft, sky.state(False)['h'])
     periods, shaft = int(round(TICK_S * inverter.FSW)), flight.get('shaft', APART)
     shaft.caught(rotors)
+    shaft.eased(softly)
     for _ in range(count):
         step_drives(rotors, periods, _shafts(rotors, drive_rotors, sky.loads(), volts))
         limits = [max(craft.IDLE_RAD_S,
-                      min(top, r['ask'] + min(softly, pull.slew(clamp, r['w_hat'], rm),
+                      min(top, r['ask'] + min(softly(r['ask']), pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, borne, tops, holds)]
         sky.turning(rotors[d]['w'] for d in sky._turns)

@@ -13,6 +13,8 @@ FLOWN_S, OVER, UNDER_DB, STARTS = 9.0, 1.3, 30.0, (0.02, 0.04)
 #: Whose drives are run up softly.
 SOFT = ('ornithopter', 'aerobat')
 WINDOW = 10
+#: The governed heads, how long each is flown at the most, s, and how much of the drive's clamp one may take till it lifts.
+HEADS, LIFTS_BY_S, TAKES = ('helicopter', 'heliquad', 'heli700'), 12.0, 0.6
 
 
 def _still(load):
@@ -36,6 +38,40 @@ def test_a_craft_is_run_up_softly(report):
         report.check('%s: run up no faster than it is told while the floor bears it' % kind, bool(up) and max(up) < OVER * craft.RUNS_UP_RAD_S2,
                      '%.0f rad/s2 at the most, told %.0f' % (max(up, default=math.nan), craft.RUNS_UP_RAD_S2))
         report.check('%s: and it is off it by then, nothing struck' % kind, rows[-1][2] > 2.0 * stands and f.flight['wreck'] is None, '%.2f m up' % rows[-1][2])
+
+
+def test_a_head_is_run_up_on_a_curve(report):
+    """Each governed head from its pad: soft off its idle, soft onto its speed, and off the pad at that."""
+    from machine.aircraft import pull, runup
+    from terminal.views.quad import flying
+    for kind in HEADS:
+        craft, page = (importlib.import_module(name % kind) for name in ('machine.aircraft.%s', 'terminal.views.%s.flight'))
+        f, rows = flying.Flight(craft, page, len(page.ROTORS)), []
+        try:
+            while f.t < LIFTS_BY_S and f.sky.state(False)['h'] < craft.SKID_M + craft.FOOT_M:
+                f.step()
+                rows.append((f.t, f.rotors[0]['w'], max(r['amps'] for r in f.rotors)))
+        finally:
+            f.close()
+        up, head = [(a, b) for a, b in zip(rows, rows[WINDOW:]) if a[1] > 1.05 * craft.RUN_UP.idle and b[1] < runup.SPUN * craft.RUN_UP.top], craft.RUN_UP
+        over = max((b[1] - a[1]) / (b[0] - a[0]) / max(head.quick(w) for w in (a[1], 0.5 * (a[1] + b[1]), b[1])) for a, b in up)
+        report.check('%s: its head is run up by its curve' % kind, over < OVER, '%.2f of that at the most' % over)
+        report.check('... and lifts at its speed', rows[-1][0] < LIFTS_BY_S and rows[-1][1] > runup.SPUN * head.top, '%.2f of it after %.1f s' % (rows[-1][1] / head.top, rows[-1][0]))
+        report.check('... on no more of its drive than it flies on', max(amps for _t, _w, amps in rows) < TAKES * pull.I_WEP, '%.0f A of %.0f' % (max(amps for _t, _w, amps in rows), pull.I_WEP))
+
+
+def test_a_run_up_takes_as_long_as_it_is_given(report):
+    """`runup.within` alone."""
+    from machine.aircraft import runup
+    for idle, top, seconds in ((87.0, 631.0, 3.5), (87.0, 2660.0, 5.0)):
+        head, w, t, was = runup.within(idle, top, seconds), idle, 0.0, 0.0
+        steepest = 0.0
+        while w < head.lifts(math.inf) and t < 2.0 * seconds:
+            now = head.quick(w)
+            steepest, was = max(steepest, abs(now - was) if t else 0.0), now
+            w, t = w + now * 1e-3, t + 1e-3
+        report.check('%g to %g rad/s in %g s' % (idle, top, seconds), abs(t - seconds) < 0.02 * seconds, '%.2f s' % t)
+        report.check('... with no jerk on the way', steepest < 0.02 * head.most, '%.3f of the most in a millisecond' % (steepest / head.most))
 
 
 def test_a_motor_is_heard_from_its_first_turn(report):

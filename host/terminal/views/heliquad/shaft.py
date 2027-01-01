@@ -27,6 +27,11 @@ def off(a, b):
     return math.remainder(a - b, math.tau)
 
 
+def _unbound(_w):
+    """No bound on how quick a rotor is sped up but its shaft's."""
+    return math.inf
+
+
 def dead(rotor):
     """Whether a `rotor`'s drive gives nothing: its board let it go, or dropped it."""
     return rotor['run'] != drives.DRIVEN or rotor['fault'] is not None
@@ -73,12 +78,12 @@ class Side:
             self.angle = (first + sum(off(place, first) for place in places) / n) % math.tau
             self.w, self.held = sum(r['w'] for r in rotors) / n, True
 
-    def asked(self, rotors, places, speed, dt):
-        """The rotors' speeds for a tick of `dt` s on the way to `speed`, rad/s."""
+    def asked(self, rotors, places, speed, dt, softly=_unbound):
+        """The rotors' speeds for a tick of `dt` s on the way to `speed`, rad/s, no quicker than `softly` has it."""
         self.caught(rotors, places)
         lags = [off(self.angle, place) for place in places]
         pace = min(speed, min(r['w'] for r in rotors) + AHEAD) - PACE * max(0.0, *lags)
-        self.w += max(-SLEW * dt, min(SLEW * dt, pace - self.w))
+        self.w += max(-SLEW * dt, min(SLEW * dt, softly(self.w) * dt, pace - self.w))
         self.angle = (self.angle + self.w * dt) % math.tau
         return [self.w + max(-TRIM * self.w, min(TRIM * self.w, HOLD * lag)) for lag in lags]
 
@@ -90,6 +95,7 @@ class Shaft:
     def __init__(self):
         self.sides = [(Side(), [k for k, (_name, on, _end, _ahead) in enumerate(form.ROTORS) if on == side]) for side in (-1.0, 1.0)]
         self.learnt, self.on, self.placed, self.places = None, True, [Placed() for _ in form.ROTORS], [0.0] * len(form.ROTORS)
+        self.softly = _unbound
 
     def _looked(self, rotors):
         """Where each rotor's motor stands now, rad, as its board tells it (`Placed`)."""
@@ -110,6 +116,10 @@ class Shaft:
         for placed in self.placed:
             placed.stopped()
 
+    def eased(self, softly):
+        """What its rotors are run up by at the most from now on, rad/s^2 at a speed (`helicopter.flight`)."""
+        self.softly = softly
+
     def limits(self, _limits):
         """None: what a rotor lags by, its shaft waits for (`Side.asked`)."""
 
@@ -120,7 +130,7 @@ class Shaft:
             if not self.on or apart.intersection(own):     # switched off; or a rotor lost, and the law itself leads the one beside it
                 side.held = False
                 continue
-            for k, ask in zip(own, side.asked([rotors[k] for k in own], [places[k] for k in own], answer.speeds[own[0]], dt)):
+            for k, ask in zip(own, side.asked([rotors[k] for k in own], [places[k] for k in own], answer.speeds[own[0]], dt, self.softly)):
                 out[k] = ask
         return [ask + more for ask, more in zip(out, self.fed(answer.loads, dt))]
 

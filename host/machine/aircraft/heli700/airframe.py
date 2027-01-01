@@ -2,7 +2,7 @@
 import math
 
 from machine import libm
-from machine.aircraft import aerokin, aerolisp, compile as aircraft_compile, design, disc, flightpack, pull, quad, servoed, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, design, disc, flightpack, pull, quad, runup, servoed, solved, text
 from machine.aircraft.heli_form import form
 from machine.solver import aero as solver_aero
 
@@ -61,9 +61,9 @@ LIGHT_ROTORS = (laden(ROTOR, LOAD_BASE),)
 #: The pack it carries, of its own: eight cells and seven in series.
 PACK = flightpack.carried('heli700')
 W_TOP = pull.ceiling(flightpack.open_volts(1.0, PACK), pull.I_WEP, LIGHT_ROTORS[0])
-#: The share of its governed speed its head must turn at to leave the pad, and the seconds it has there: its speed asked, and come to from its idle on its drive's loop.
-SPUN, ASKED_S = 0.97, 1.0
-SPOOL_S = ASKED_S + aerokin.spooled(IDLE_RAD_S, GOV_RAD_S, IDLE_RAD_S, ROTOR)[0]
+#: How long its head's speed is asked in on the pad, s, and how long it is run up in then.
+ASKED_S, WINDS_S = 1.0, 5.0
+SPOOL_S, RUN_UP = ASKED_S + WINDS_S, runup.within(IDLE_RAD_S, GOV_RAD_S, WINDS_S)
 #: The one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
 DRIVES, DRIVE_ROTORS = (('MAIN', ROTOR),), (ROTOR,)
 #: Which drive turns each rotor (main, tail), and each rotor's drag a unit of that drive's model's.
@@ -217,7 +217,7 @@ def governed(left):
 
 def spun(left):
     """How fast its motor turns before it leaves its pad, rad/s."""
-    return SPUN * min(GOV_RAD_S, governed(left))
+    return RUN_UP.lifts(governed(left))
 
 
 def holds(amps, left):

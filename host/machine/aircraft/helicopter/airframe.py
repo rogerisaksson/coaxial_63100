@@ -2,7 +2,7 @@
 import functools
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, disc, pull, quad, servoed, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, disc, pull, quad, runup, servoed, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('helicopter')
@@ -45,6 +45,8 @@ LOAD_BASE, LOAD_COLL, LOAD_CYC, LOAD_CEIL = (
     _DL['main_base'], _DL['main_collective'], _DL['main_cyclic'], _DL['main_ceiling'])
 #: The 63100's can turning the geared main rotor and, by its belt, the tail rotor: both reflected to its shaft.
 ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'] + _TR['rotor_inertia'], K_DRAG)
+#: How its head is run up on the pad.
+RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S)
 #: The pull, m/s^2, its drive holds that turns its whole load at a speed.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 #: The helicopter's one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
@@ -119,3 +121,8 @@ def rotor_drag(coll, cyc_p, cyc_r, w):
 #: The disc by those numbers: its climb of no thrust, its edgewise lift, its thrust.
 DISC = disc.Disc(INFLOW_J0, PITCH_PER_RAD, INFLOW_FLOOR, TIP_R, WAKE_FLOOR_M_S, K_THRUST)
 inflow_v0, rotor_edge, rotor_thrust = DISC.v0, DISC.edge, DISC.thrust
+
+
+def spun(left):
+    """How fast its motors turn before it leaves its pad on a pack with `left` of its charge, rad/s."""
+    return RUN_UP.lifts(pull.between(pull.whole(pull.I_MAX, ROTOR, len(DRIVES), None), left * (pull.CHARGES - 1.0)))

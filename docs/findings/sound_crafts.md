@@ -123,6 +123,12 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   did so from the first turn: in the vector's hold, 15 A, its rotor swings at 20 Hz, four
   times as fast as the wings pull at it, and stays even to a tenth of a per cent. From its
   idle on, where a loop of 3 Hz has it, it sways.
+- A head came from its idle to its speed at one acceleration, a 550 in 0.5 s and a
+  heliquad on 90 A a motor: heard as a game's sound chip bending a note, a corner at
+  either end of a ruled line. A head is run up as what has a mass is (`runup.py`): soft
+  off its idle, then by power, soft onto its speed, a 700 in 5 s and the others in 3.5. The
+  most a motor takes till it lifts is 51 A for 62, 15 for 53 and 21 for 90, and a head
+  leaves its pad at 97 % of its speed, not by the clock.
 
 ## What is loose
 

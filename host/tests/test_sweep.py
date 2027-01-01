@@ -7,7 +7,7 @@ import sys
 
 from scraped_kit import (test_a_blades_tip_gives_so_far, test_a_tip_on_the_ground_drags, test_the_helicopter_scrapes_its_blades_down_the_runway,
                          test_the_tail_holds_its_pirouettes)
-from starts_kit import test_a_craft_is_run_up_softly
+from starts_kit import test_a_craft_is_run_up_softly, test_a_head_is_run_up_on_a_curve, test_a_run_up_takes_as_long_as_it_is_given
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -253,7 +253,8 @@ def test_helicopter_home_stays_upright(report):
                  peak_tilt < 90.0, 'peak %.1f deg' % peak_tilt)
 
 
-ROSTER = (test_the_helicopter_and_the_ornithopter_sweep, test_a_craft_is_run_up_softly,
+ROSTER = (test_the_helicopter_and_the_ornithopter_sweep, test_a_craft_is_run_up_softly, test_a_head_is_run_up_on_a_curve,
+          test_a_run_up_takes_as_long_as_it_is_given,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
           test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading, test_a_stand_is_held_where_its_row_asks_it,

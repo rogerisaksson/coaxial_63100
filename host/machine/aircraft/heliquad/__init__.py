@@ -9,7 +9,7 @@ from machine.aircraft.heliquad.airframe import (BLADE_PITCH, BODY_CDA, COLL_DEG,
                                                 K_THRUST, LISP_PATH, MANIFEST, MASS_KG, PACK, PULL_MAX, RHO, ROTOR, ROTOR_AT,
                                                 ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, ROTORS, SKID_M, SKID_X, SPINS, STREAMS, STRUT_Z,
                                                 STUNTS, TILT_DEG, TURN_DEG, W_TOP, drive_loads, lifted, mjcf, pitches,
-                                                rotor_thrust, row_from_payload)
+                                                rotor_thrust, row_from_payload, RUN_UP, spun)
 from machine.aircraft.heliquad.laps import COURSE_CARD
 from machine.aircraft.heliquad.law import Core
 from machine.aircraft.heliquad.line import CARD
@@ -20,5 +20,5 @@ __all__ = [
     'GEAR', 'GRAVITY', 'HALF_M', 'IDLE_RAD_S', 'INERTIA', 'INFLOW_J0', 'K_DRAG', 'K_THRUST', 'LISP_PATH', 'MANIFEST', 'MASS_KG', 'PACK',
     'PULL_MAX', 'RHO', 'ROTOR', 'ROTOR_AT', 'ROTOR_DRAGS', 'ROTOR_R', 'ROTOR_TURNS', 'ROTORS', 'SKID_M', 'SKID_X', 'SPINS',
     'STREAMS', 'STRUT_Z', 'STUNTS', 'TILT_DEG', 'TURN_DEG', 'W_TOP', 'drive_loads', 'lifted', 'mjcf', 'pitches', 'rotor_thrust',
-    'row_from_payload',    'Core', 'Sky',
+    'row_from_payload', 'Core', 'Sky', 'RUN_UP', 'spun',
 ]

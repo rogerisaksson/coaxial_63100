@@ -3,7 +3,7 @@ import functools
 import math
 
 from machine import libm
-from machine.aircraft import (aerolisp, compile as aircraft_compile, flightpack, heliquad_form as form, pitched, pull, quad, servoed,
+from machine.aircraft import (aerolisp, compile as aircraft_compile, flightpack, heliquad_form as form, pitched, pull, quad, runup, servoed,
                               solved, text)
 from machine.aircraft.aerobatics import HOVER
 
@@ -57,7 +57,7 @@ PUSHED_M = PUSH * INERTIA[0]
 K_YAW_DRAG = 2.0 * ROTORS * INDUCED_DRAG * K_DRAG * GEAR * TURN * _C
 #: The craft's motor under its rotor, the can's and the blades' inertia at its shaft; its top on a full pack on war emergency power, its blades flat.
 ROTOR = pull.drive(_CR['rotor_inertia'], K_DRAG, aircraft_compile.motor_of('heliquad'))[0]
-W_TOP = pull.ceiling(pull.FULL_VOLTS, pull.I_WEP, pull.laden(ROTOR, PROFILE_DRAG))
+W_TOP, RUN_UP = pull.ceiling(pull.FULL_VOLTS, pull.I_WEP, pull.laden(ROTOR, PROFILE_DRAG)), runup.within(IDLE_RAD_S, GOV_RAD_S)
 #: What a rotor's load is reckoned by, let slow to HEAD_LEAST of its governed speed by a pull past what its drive holds (`pitched`); no air met.
 HEAD_LEAST = 0.9
 HEAD = pitched.head(ROTOR, K_EACH, ROTOR_R, RHO, (PROFILE_DRAG, INDUCED_DRAG), HEAD_LEAST * GOV_RAD_S)
@@ -184,3 +184,8 @@ def mjcf(things=()):
         k, side * mm * form.ARM[0], mm * form.BOOM_Y, mm * form.hub_z(end, ahead), side * mm * form.HUB_X, mm * form.BOOM_Y, mm * form.hub_z(end, ahead),
         mm * form.BOOM_R) for k, (_name, side, end, ahead) in enumerate(form.ROTORS))
     return quad.mjcf(things, m + quad.skids(SKID_X, SKID_M, STRUT_Z, FOOT_M), (0.0, SKID_M + FOOT_M, 0.0), MASS_KG, INERTIA)
+
+
+def spun(left):
+    """How fast its motors turn before it leaves its pad on a pack with `left` of its charge, rad/s."""
+    return RUN_UP.lifts(pull.between(pull.whole(pull.I_MAX, ROTOR, len(DRIVES), PACK), left * (pull.CHARGES - 1.0)))
