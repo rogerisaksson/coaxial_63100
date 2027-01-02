@@ -19,3 +19,10 @@ the host: [host](host.md).
   its code now (`tools.cores.ccode`), kept while its room lasts, taken by one
   tree from another (`tools.cores.shelf`), and a relay ends by what it
   compiled.
+- A page said 1 PARTS IN PYTHON for 30 s of each visit though all was built: a part called
+  once while its kept library loads runs in Python that once, and was counted till its next
+  call, which for the heliquad's watch of its rotors is as it lifts. What counts asks now
+  whether that library is here, and each that lands has it counted anew.
+- Each return to the front page greyed every machine, LOOKING WHAT IS BUILT, for the seconds
+  it took to ask of all again. One found whole stands open while it is asked for; only one
+  that is found behind is shut, and compiled.

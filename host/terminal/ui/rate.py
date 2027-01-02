@@ -1,4 +1,4 @@
-"""The frame rate, a frame's cost and its sparkline, the physics pace, the CRT's effects tuned to them."""
+"""The frame rate and its graph, a frame's cost, the physics pace, the CRT's effects tuned to them."""
 import collections
 import time
 import weakref
@@ -13,8 +13,8 @@ from terminal import compiling
 #: The newest frame's weight in the drawing's rate: about five frames
 #: smoothed, so the figure reads rather than flickers.
 RATE_WEIGHT = 0.2
-#: Sparkline history samples (2 per Braille cell -> 4 cells), full-scale ceiling (ms), and warning floor (ms).
-SPARK_SAMPLES, SPARK_CAP_MS, WARN_MS = 8, 33.3, 28.0
+#: The frames whose cost is kept; those of the graph, two a Braille cell; how much later than its even ones a frame is a dot higher, a share; the work a frame warns from, ms.
+COSTS, SPARK_SAMPLES, SPARK_LATE, WARN_MS = 8, 40, 0.5, 28.0
 #: The CRT's optional work by level, the cheapest last - what `chrome.Crt.lines` leaves out at each: its phosphor's
 #: trail; its field still - snow, sweep, burn-in, jolts -, which dirtied every row a frame: the robot's page at
 #: 260x70 sent 30k characters a frame with it, 2.6k still; its grading, 2.5 ms of a frame there, no characters.
@@ -29,9 +29,6 @@ _SPARK_L = (0x40, 0x44, 0x46, 0x47)
 _SPARK_R = (0x80, 0xA0, 0xB0, 0xB8)
 #: The slowest a page redraws, frames a second.
 LEAST_HZ = 0.2
-#: What takes a frame's share of the cap to one of a column's four heights, the cap itself to the last.
-SPARK_LEVELS = 3.99
-
 _RATES = weakref.WeakKeyDictionary()
 
 
@@ -69,7 +66,7 @@ class Rate:
 
     def __init__(self):
         self.began = self.fps = self.ms = None
-        self.hist = collections.deque(maxlen=SPARK_SAMPLES)
+        self.hist, self.periods = collections.deque(maxlen=COSTS), collections.deque(maxlen=SPARK_SAMPLES)
         #: The CRT's level (EFFECTS) at this window's size; that size; its work since the level was set, eased, and
         #: its frames; the frames before the richer level is tried; whether this level is that trial; each size's.
         self.level, self.size, self.cost, self.held, self.wait, self.trying = 0, None, None, 0, HOLD_FRAMES, False
@@ -81,6 +78,7 @@ class Rate:
         self.ms = _eased(self.ms, sample_ms)
         self.hist.append(sample_ms)
         if self.began is not None and mark > self.began:
+            self.periods.append(1000.0 * (mark - self.began))
             self.fps = _eased(self.fps, 1.0 / (mark - self.began))
         self.began = mark
         if size is not None:
@@ -107,18 +105,13 @@ class Rate:
         return self.level
 
     def sparkline(self):
-        """Compact 1..4-cell Braille bargraph of recent frame times scaled against `SPARK_CAP_MS`."""
-        vals = list(self.hist)
+        """The last frames' periods, a Braille column each: a flat line where they come evenly, a late one as high as it is late by the tenth quickest."""
+        vals = list(self.periods)
         if len(vals) < 2:
             return ''
-        if len(vals) % 2:
-            vals = [vals[0]] + vals
-        out = []
-        for i in range(0, len(vals), 2):
-            a = min(3, max(0, int(vals[i] / SPARK_CAP_MS * SPARK_LEVELS)))
-            b = min(3, max(0, int(vals[i + 1] / SPARK_CAP_MS * SPARK_LEVELS)))
-            out.append(chr(0x2800 | _SPARK_L[a] | _SPARK_R[b]))
-        return ''.join(out)
+        even = sorted(vals)[len(vals) // 10]
+        high = [min(3, max(0, round((v / even - 1.0) / SPARK_LATE))) for v in vals[len(vals) % 2:]]
+        return ''.join(chr(0x2800 | _SPARK_L[a] | _SPARK_R[b]) for a, b in zip(high[::2], high[1::2]))
 
     def style_name(self):
         """Theme style for the corner readout: warm amber near 30 FPS ceiling and while C is compiled, dim teal otherwise."""

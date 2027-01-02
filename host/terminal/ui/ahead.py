@@ -175,6 +175,8 @@ class Ahead:
         # drawing.
         self.waits, self.behind, self.grace_s = waits, 0, float(grace_s)
         self._calls, self._at, self._of, self._shown = 0, 0, 0, None
+        # when the one being drawn was asked for, and how long the last one took, s
+        self._asked_at, self._took = 0.0, 0.0
 
     def alive(self):
         """Whether its worker runs."""
@@ -242,7 +244,8 @@ class Ahead:
 
     def _received(self):
         """The drawing asked for taken in where it is done; (what is shown instead,) while it is not, or its drawer gone."""
-        wait_s = self.grace_s if (self.grace_s > 0.0 and self._shown is not None) else 0.0
+        due_s = self._asked_at + self._took - time.perf_counter()               # one that takes as long as the last
+        wait_s = self.grace_s if self._shown is not None and abs(due_s) < self.grace_s else 0.0
         try:
             ready = self._drawn.poll(wait_s) if wait_s > 0.0 else self._drawn.poll()
             said = self._drawn.recv() if ready else None
@@ -250,7 +253,7 @@ class Ahead:
             return (self._take(),)
         if not ready:
             return (self._told(),)
-        self._shown, self._of = _word(said), self._at
+        self._shown, self._of, self._took = _word(said), self._at, time.perf_counter() - self._asked_at
         return None
 
     def drawn(self, *args, **kwargs):
@@ -268,7 +271,7 @@ class Ahead:
         if instead is not None:
             return instead[0]
         self._ask((args, kwargs))
-        self._at = self._calls
+        self._at, self._asked_at = self._calls, time.perf_counter()
         return self._told()
 
     def _told(self):
