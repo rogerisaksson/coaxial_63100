@@ -15,11 +15,11 @@ import os
 from typing import NamedTuple
 
 from tools import REPO
-from tools.cores import build, found, sound_loose, sound_radio, sound_worn
+from tools.cores import build, found, sound_loose, sound_radio, sound_rolled, sound_worn
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
     'sound.c', 'sound_unrest.c', 'sound_fork.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_worn.c', 'sound_struck.c', 'sound_room.c', 'sound_field.c',
-    'sound_grit.c', 'sound_loose.c', 'sound_scrub.c', 'sound_radio.c', 'sound_hall.c',
+    'sound_grit.c', 'sound_loose.c', 'sound_scrub.c', 'sound_rolled.c', 'sound_radio.c', 'sound_hall.c',
     'sound_ear.c', 'sound_last.c', 'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h, sound_places.h and sound_score.h lie beside their sources, in the library's digest (`ccode.included`).
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
@@ -172,7 +172,7 @@ class Hub(NamedTuple):
     eighth of its Lock number, how much of its load that swing's speed is; how often it twists to and fro, Hz, and by
     how much of its load that does; a wing's `film`: how much later than its root its tip turns over, rad, how much of
     what that meets there tears, a share, and what it gives the air as it snaps over, of its load; what is `loose` at
-    it; what its kind of drive lays round its turns (`train`)."""
+    it; what its kind of drive lays round its turns (`train`); the landing `gear` its craft rolls on, its first hub's."""
 
     blades: int
     at: tuple
@@ -199,6 +199,7 @@ class Hub(NamedTuple):
     loose: sound_loose.Loose = sound_loose.Loose()
     led: float = 0.0
     train: sound_worn.Train | None = None
+    gear: sound_rolled.Gear | None = None
 
 
 class Load(NamedTuple):
@@ -323,6 +324,7 @@ def library(size=CRAFT):
     lib.sl_let.argtypes, lib.sl_let.restype = [vp, vp, ctypes.c_size_t], None
     sound_radio.typed(lib)
     sound_worn.typed(lib)
+    sound_rolled.typed(lib)
     return lib
 
 
@@ -362,6 +364,8 @@ class Engine:
         lib.sd_begin(self.at, len(hubs), _doubles([v for hub in hubs for v in laid(hub)]), _doubles([v for colour in body for v in colour]),
                      _doubles(air), seed)
         sound_worn.laid(lib, self.at, [hub.train for hub in hubs], (size.trains, size.hubs), _doubles)
+        if hubs[0].gear is not None:
+            sound_rolled.geared(lib, self.at, hubs[0].gear, _doubles)
         self._state, self._ears = (ctypes.c_double * size.state)(), (ctypes.c_double * (2 * EAR))()
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()

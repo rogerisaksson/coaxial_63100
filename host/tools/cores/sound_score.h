@@ -185,7 +185,8 @@ typedef struct
   double        rows[SD_SCENES][SD_STATES][SD_STATE]; /* ... and its states, the newest last */
   float         bears[SD_SCENES][SD_PASSES][SD_LIMBS]; /* what its limbs bear at each pass, N, and the first pass told and the last */
   double        passed[SD_SCENES][2];
-  double        borne; /* the flight's time that is heard to */
+  double        borne; /* the flight's time that is heard to, and that what befell it is told to */
+  double        befell;
   double        rate;
   double        base;
   double        now;

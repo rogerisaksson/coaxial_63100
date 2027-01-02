@@ -2,7 +2,7 @@
 import functools
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, servoed, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, runup, servoed, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('ornithopter')
@@ -59,9 +59,9 @@ GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
 PULL_MAX, YAW_ACC = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG, solved.yaw_acc(AERO, DYNAMICS)
 F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['ornithopter'])
 PITCH_PER_RAD = BLADE_PITCH / math.tau
-#: The wings are run up softly while the skids bear the craft, rad/s^2 of their motors.
-RUNS_UP_S = 1.8
-RUNS_UP_RAD_S2 = GOV_RAD_S / RUNS_UP_S
+#: How long its wings are run up on its claws, s, and how: by a 700's curve, at their own motors' share of its speed.
+WINDS_S = 4.5
+RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S, WINDS_S, GOV_RAD_S / runup.FAST)
 TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 
 
@@ -70,6 +70,11 @@ _SO3 = aircraft_compile.part('so3')
 
 #: The pull, m/s^2, its drives hold that turn their whole load at a speed.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
+
+
+def spun(left):
+    """How fast its motors turn before it leaves its claws on a pack with `left` of its charge, rad/s."""
+    return RUN_UP.lifts(pull.between(pull.whole(pull.I_MAX, ROTOR, len(DRIVES), None), left * (pull.CHARGES - 1.0)))
 
 
 def drive_loads(controls, _share=1.0):

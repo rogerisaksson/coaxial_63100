@@ -11,7 +11,7 @@ import importlib
 import math
 from typing import NamedTuple
 
-from coaxial.audio import acoustics, forked, laws, loose, trains
+from coaxial.audio import acoustics, forked, laws, loose, rolling, trains
 from coaxial.audio.loads import ACROSS, AHEAD, BODY, Made, Motor, Part, UP, Voice, Wash
 from machine.aircraft import compile as aircraft_compile, heliquad_form, pull
 from machine.aircraft.heli_form import form as heli_form
@@ -268,10 +268,10 @@ def _aerobat():
     plane = importlib.import_module('machine.aircraft.aerobat.airframe')
     motor = Motor(aircraft_compile.motor_of('aerobat'))
     blade, part = propeller(2.0 * plane.PROP_R, plane.BLADE_PITCH)
-    drive = _drive(motor, PLANE_TURNS * math.tau, plane.MASS_KG)
+    drive = _drive(motor, PLANE_TURNS * math.tau, plane.MASS_KG, held='nose')
     hub = sound.Hub(2, (0.0, plane.PROP_Z, 0.0), (ACROSS, AHEAD, UP), plane.PROP_R, *blade, orders=(motor.order,),
                     colour=acoustics.PROPELLER_COLOUR, uneven=PROP_UNEVEN, forks=forked.stiff(plane.PROP_R, part.chord_m, PLANE_TURNS),
-                    train=trains.of(drive))
+                    train=trains.of(drive), gear=rolling.geared(plane.GEAR, plane.MASS_KG * plane.GRAVITY))
 
     def works(seen):
         (w, amps), (throttle, elev, ail, _rudder) = seen.drives[0], seen.controls

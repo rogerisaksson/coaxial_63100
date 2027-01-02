@@ -68,13 +68,13 @@ class Wing:
     """The wing, the stabiliser and the fin of a plane of `mass` kg: the air's `rho`, the wing's
     `area` m^2, `cl_alpha` a radian, its `span`; the stabiliser's and the fin's areas at
     `tail_arm` behind the middle; `side_area`, what the fuselage and the fin show the air
-    across the span."""
+    across the span; `stance`, how far from the middle its wheels bear it, m."""
 
-    def __init__(self, mass, gravity, rho, area, cl_alpha, span, stab_area, *, fin_area, tail_arm, side_area):
+    def __init__(self, mass, gravity, rho, area, cl_alpha, span, stab_area, *, fin_area, tail_arm, side_area, stance=0.0):
         self.mass, self.gravity, self.q = mass, gravity, 0.5 * rho * cl_alpha
         self.rho, self.cl_alpha = rho, cl_alpha
         self.area, self.span, self.stab, self.fin, self.arm = area, span, stab_area, fin_area, tail_arm
-        self.side = side_area
+        self.side, self.stance = side_area, stance
         #: The speed the wing bears the weight at ALPHA_RAD, m/s.
         self.rotate = math.sqrt(2.0 * mass * gravity / (rho * area * cl_alpha * ALPHA_RAD))
 
@@ -142,13 +142,13 @@ class Wing:
 
 
 #: The plane on its wheels, WHEELS_M of its rest, rolls along them and grips across them: GRIP of its
-#: load at the most, its slip across taken back over GRIP_S.
-GRIP, GRIP_S, WHEELS_M = WB['grip'], WB['grip_s'], WB['wheels_m']
+#: load at the most, its slip across taken back over GRIP_S; ROLLS of that holds it back as it rolls.
+GRIP, GRIP_S, WHEELS_M, ROLLS = WB['grip'], WB['grip_s'], WB['wheels_m'], aircraft_compile.part('mujoco')['wheel_mu']
 
 
 def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     """One STEP_S MuJoCo substep on `sky` with `sky.wing`'s lift, side force and moments, and
-    its wheels' grip across them."""
+    its wheels' grip across them and what holds them back along."""
     from machine.aircraft.quad import substep
     np, xm, qv, sp, w = sky._np, sky._xmat, sky._vel, sky._spin, sky.wing
     vx, vy, vz = qv[0] - wx, qv[1] - wy, qv[2] - wz
@@ -173,12 +173,17 @@ def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     flat = np.sqrt(xm[0] * xm[0] + xm[6] * xm[6]) + 1e-9
     load = np.where(sky._at[1] - sky.rest < WHEELS_M, np.maximum(0.0, w.mass * w.gravity - ly), 0.0)
     grip = -np.minimum(GRIP * load, np.maximum(-GRIP * load, w.mass * (qv[0] * xm[0] + qv[2] * xm[6]) / (flat * GRIP_S)))
-    lx, lz = lx + grip * xm[0] / flat, lz + grip * xm[6] / flat
+    nose = np.sqrt(n0 * n0 + n2 * n2) + 1e-9
+    roll = -np.minimum(ROLLS * load, np.maximum(-ROLLS * load, w.mass * (qv[0] * n0 + qv[2] * n2) / (nose * GRIP_S)))
+    rx, rz = roll * n0 / nose, roll * n2 / nose
+    held, spun = ROLLS * load * w.stance, xm[3] * sp[0] + xm[4] * sp[1] + xm[5] * sp[2]
+    ry = -np.minimum(held, np.maximum(-held, w.mass * w.stance * w.stance * spun / GRIP_S))
+    lx, lz = lx + grip * xm[0] / flat + rx, lz + grip * xm[6] / flat + rz
     q, qd = w.q * uy0, w.q * np.abs(uy0)
     a0 = w.arm * w.stab * (q * uz - qd * w.arm * sp[0])
     a1 = -qd * w.area * (0.25 * w.span) ** 2 * sp[1]
     a2 = -w.arm * w.fin * (q * ux + qd * w.arm * sp[2])
-    substep(sky, (0.0, lift, wx, wy, wz, dk, ab0 + a0, ab1 + a1, ab2 + a2, lx, ly, lz, 0.0, 0.0, 0.0))
+    substep(sky, (0.0, lift, wx, wy, wz, dk, ab0 + a0, ab1 + a1, ab2 + a2, lx, ly, lz, -sky.rest * rz, ry, sky.rest * rx))
 
 
 def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
@@ -216,10 +221,9 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.
     a_min = -WB['flare_neg_rad'] * ease((h - WB['flare_neg_h']) / WB['flare_neg_h_span'])
     a_fl = min(HARRIER_RAD, max(a_min, m * (g - WB['flare_sink_kp'] * (sink + v)) / q_fl
                                 + math.atan2(v, max(1.0, v_fwd))))
-    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - WB['flare_tail_up']) / RUN_EASE)
-    on_gnd = landed * ease((v + WB['flare_gnd_v']) / WB['flare_gnd_v'])
-    air = ((1.0 - on_gnd) * ease((h - WB['flare_air_h']) / WB['flare_air_h_span'])
-           * ease((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span']))
+    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+    on_gnd = ease(landed)
+    air = (1.0 - on_gnd) * ease((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span'])
     bmax = WB['flare_bank_max']
     bank_ff = (wing.rho * wing.side * max(0.0, v_fwd) / (m * g)) * w_ac
     bank = ((1.0 - on_gnd) * max(-bmax, min(bmax, bank_ff + WB['flare_bank_kp'] * lat_err))

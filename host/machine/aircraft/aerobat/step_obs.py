@@ -221,7 +221,7 @@ def flare_step_np(inp, turn, vel, at, h, v, wind, *, c, s, yaw, rate, landed):
     lat_err = way_fl * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way_fl * (RW_C * wind[0] - RW_S * wind[2])
     r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
-                                lat_err=lat_err, w_ac=w_ac, landed=np.where(landed, 1.0, 0.0))
+                                lat_err=lat_err, w_ac=w_ac, landed=landed)
     fl_grd = (h <= AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= AB_CFG['ground_row_m'])
     return r_fl, w_fl, f_fl, fl_grd
 
@@ -309,7 +309,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     w_p_cur, q_s = ov[P.O_WCUR], ov[P.O_QS]
     raw_u = (ov[26], ov[27], ov[28], ov[29])
     _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur,), dt, law_u=raw_u)
-    if core.landed:
+    if core.landed > 0.0:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))

@@ -65,6 +65,13 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
 - A propeller's blade is the fork a clamped carbon beam is: 67 Hz and a twist at
   520 on the quad's, 71 and 420 on the aerobat's, each yielding a third of what
   the 700's does and less. One blade of the two bears 2 % more.
+- A quad whistled at 523 Hz all the while it ran up, 13 to 16 dB over the rest: blades
+  that carry 0.7 of a stall on the pad fluttered in their twist, fed as hard at 87 rad/s
+  as at 600. What the air feeds a flutter goes by its speed's square, and at an idle the
+  blade's own damping takes that.
+- A motor with no wheels has lines a fifth as wide as a belt's or a gear's: a quad's and
+  the aerobat's were given a 700's, filmed, and hissed where an outrunner whines. The
+  aerobat's is bolted to the firewall of a hollow nose, as loud as on plates and lower.
 - The heliquad is four of the helicopter's heads, each at a speed of its own: what
   their blades and their belts' wheels sound lies in fours that beat. Beside the 700's
   it is 8 dB softer at 63 Hz, 2 to 8 from 250 Hz to 2 kHz, as loud over that. The hull
@@ -113,9 +120,15 @@ wings that beat, air that is never even, what is loose, what stands about. Held 
   area and its teeth, falling past the Hz a wave is no longer than the can round. The
   700's start is 33 to 42 dB(A) now, 21 under its flight.
 - The ornithopter's and the aerobat's motors went from their idle to their flight in
-  0.2 s: the sound slammed as they did. They are run up softly while the floor bears
-  them (`RUNS_UP_RAD_S2`), over 1.6 and 1.5 s, and the sound with them: the aerobat's
-  comes up by 43 dB in 1.4 s. Over 2.4 s it was at a told figure 30 s after the word.
+  0.2 s, and then in a ruled line over 1.6 and 1.5 s: 9, 41 and 57 dB(A) in the
+  aerobat's first three seconds. The ornithopter's go up by a head's curve now, over
+  4.5 s. The aerobat is held on its wheels for 3 s first while its propeller is run up
+  to where that pulls 0.4 of its weight, as one is before it is let go, and its throttle
+  is opened over 2.6 s: 19, 22, 29, 33, 41 and 59. Let go, its motor fell from 200 to
+  120 rad/s before it rose: no slower than it was now, till its wheels are off.
+- The aerobat's propeller is a fixed one, and its law let its pull in by a share, as if
+  its pitch were turned: none till its motor ran up, then all of it at once, a knock; a
+  gap of a tenth of a second as its wheels were let go. That pulls from its first turn.
 
 - A start sounded swung and broken up: the tone fell and rose by a third as the board's
   loop took the rotor over (docs/findings/drive.md). Each craft's goes up in one line
@@ -241,6 +254,53 @@ propeller. None of it was heard, nor any craft's skids.
   aeroplane's wheels dragged down the runway: a wheel rolls, at a quarter of a skid's
   pitch, 0.4 kHz for 1.6, and rubs with a hundredth of its hold; the thin edges of a tail
   scrape at 2.2 kHz, four tenths as strong. Assumed, both.
+- The aerobat's wheels were noise, however its octaves and its swells were laid: a
+  crash, a carrier wave, wind. Three landings filmed tell why: an Extra 330's on asphalt
+  (youtu.be/lJwqfUc8ZGE, 8.3 s), another's (youtu.be/cH67iN2SFiY, 52 s) and an Extra
+  300's on grass (youtu.be/Xhr3-Ya72eM, 5.1 s). By a cochlea's bands (McDermott and
+  Simoncelli 2011) the first's go together by 0.43 from one to the next and 0.26 ten
+  off, noise by 0.11 and none. A stone that rang one beat of four was noise; one that
+  strikes the whole body at once is not.
+  - That body is hollow: 210, 370, 590 and 885 Hz stand over their round in the films,
+    Q 5 to 20. On those and two broad beats over them ours is within 5 dB of the first's
+    octaves from 250 Hz to 8 kHz, 2 dB on the whole.
+  - Each wheel is heard by itself, off its own measures (`coaxial.audio.rolling`): how large
+    it is, how wide, what it is shod with, what it goes over and what it bears. Twice as
+    large it is 1.8 dB softer, twice as wide 2.2, hard rubber 1.3 dB louder than foam, a
+    road of 16 mm stones 8.6, a smooth floor 23 softer. Pressed in by its load a foam wheel
+    of 54 mm lies on 6.3 mm of the ground: what that lets through is what an ear had laid by
+    the films before it was reckoned. At a quarter of its speed it has 5 dB less treble.
+  - An asphalt's stones are 8 to 16 mm and packed: at 11 mm 900 a second go by at 10 m/s
+    and 450 at half of that. Strewn by chance, each by the square of it, a few stood out
+    and were heard as a worn bearing; nearly as far apart each and as high, under a soft
+    tyre that rolls over one in its own patch's length, two knocks a landing stand 9 dB
+    over what is about them, the films' two to six.
+  - All of it sways as the wheels turn, 47 times a second in that film, by 0.09 to 0.13
+    of its mean in the three; 0.23 was heard as too much, none as wind. The main wheels go
+    round 5.9 times a metre, the tail's 8.0, no two quite alike.
+  - The craft swings on its legs, 4.6 Hz, over the runway's bumps: the film's bands swell
+    together at 4.4 and 8.5. The legs are springs in the simulator as well (`aerobat.md`),
+    so a hard landing is heard to bounce because it does.
+  - A landing's blow has the colour of the roll after it in the films: 5 ms of it stand 15,
+    11, 14 and 6 dB over that roll up to 300 Hz, 800 Hz, 3 kHz and 12 kHz. Three low beats
+    rung alone, three times as loud, were bent by the ear's last step by 36 % of their peak
+    and heard as distortion; through the wheels and the whole body it is 11, 8, 9 and 6 at
+    0.87 m/s, bent by 6 %.
+  - That blow's treble is the wheels' scrub till they go round, 7 ms. All of it in a third of a
+    millisecond was a click, 31 dB over what was about it; spread it is 17, a film's own
+    knocks are up to 18. A wheel that turns already, at a second bounce, scrubs no more.
+  - A recogniser's word on a clip (LAION's CLAP, by words) goes as an ear's did: the first
+    film's landing is a model aeroplane that lands and rolls, 0.95 sure; the roll that was
+    noise a crash, a radio's interference and frying, 0.32 something that rolls. Of twelve
+    clips, from one laid down to 1.5 m/s, ours is that by 0.87, the three films by 0.87,
+    0.95 and 0.55. One that bounces is a toy bouncing on the ground, 0.71.
+- What befalls a craft was heard as a rattle: between two states of its flight, 20 ms
+  apart, its sound is told one each 10 ms, a share of either, and a fall told in one came
+  as three, half, whole and half, 10 ms from each other. A fall and a knock in the hull are
+  told whole and once (`sound_score.c`'s `sd_befell`), of whatever craft, none skipped as it
+  comes nearer. Which wheels roll, a code, is no mean of two either.
+- On its creep at an idle each stone knocked as hard as at speed, only sparser, and the
+  aerobat crackled as it stood. A wheel's loudness goes by its speed.
 - The ornithopter's skids drum on its pad as it runs up. What a pair of wings holds its
   end of the craft by swings with the beat, three times its lift's mean, assumed; where
   that is more than the ground bears there, that end hops and falls, 32 times a second,
