@@ -11,6 +11,7 @@ from structure_kit import Report
 import budget_kit
 import scraped_kit
 from crash_kit import test_a_helicopter_that_strikes_clatters
+from heli700_tail_kit import test_a_whole_tail_is_not_taken_for_dead, test_it_comes_down_with_no_tail, test_its_show_loses_a_tail
 
 #: The airs the show is flown in, their seeds, a process of the relay each.
 SHOWS, LAPS, ROUGH = (('gusty', 4), ('turbulent', 2)), (('gusty', 1), ('turbulent', 1)), (('gusty', 3), ('turbulent', 1))
@@ -180,7 +181,8 @@ def test_throttled_it_flies_on(r):
 
 ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_long_tic_toc_in_rough_airs,
           test_the_laps_on_the_pages_board, test_its_rounds_are_begun_on_fresh_packs, test_throttled_it_flies_on, test_a_helicopter_that_strikes_clatters,
-          test_its_head_goes_as_its_blades_do, test_its_figures_turn_no_faster_than_its_cyclic_gives, test_its_figures_are_weighed_against_what_it_has]
+          test_its_head_goes_as_its_blades_do, test_its_figures_turn_no_faster_than_its_cyclic_gives, test_its_figures_are_weighed_against_what_it_has,
+          test_it_comes_down_with_no_tail, test_its_show_loses_a_tail, test_a_whole_tail_is_not_taken_for_dead]
 
 
 def main(argv=None):

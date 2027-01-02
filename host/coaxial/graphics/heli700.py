@@ -85,12 +85,12 @@ def looking():
     return [Mesh(held[joint]) for joint in eyes_moved.LOOKS]
 
 
-def _spun(rotors, clock):
-    """((how far, rad, how fast, rad/s) of the head, of the tail rotor) as their drive."""
+def _spun(pose, rotors, clock):
+    """((how far, rad, how fast, rad/s) of the head, of the tail rotor) as their drive; a tail lost stands."""
     angle, w, *_heat = rotors[0]
     w_head = w / heli_phys.MAIN_GEAR
     head = math.tau * STROBE_HZ * clock if abs(w_head) >= BLADES_RAD_S else angle / heli_phys.MAIN_GEAR
-    return (head, w_head), (head * form.TAIL_BELT, w_head * form.TAIL_BELT)
+    return (head, w_head), (0.0, 0.0) if pose.get('lost') else (head * form.TAIL_BELT, w_head * form.TAIL_BELT)
 
 
 def _posed(pose, rotors, dense, see='shell', clock=0.0):
@@ -98,7 +98,7 @@ def _posed(pose, rotors, dense, see='shell', clock=0.0):
     if see == GLASS[0]:
         return pose_meshes(pose, rotors, dense, heli_mesh('frame', see), [])
     eyes = zip(*eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
-    (head, w_head), (tail, w_tail) = _spun(rotors, clock)
+    (head, w_head), (tail, w_tail) = _spun(pose, rotors, clock)
     hidden = [name for name in linkage.BLADES if abs(w_tail if name.startswith('tail') else w_head) >= BLADES_RAD_S and see != 'bare']
     moving = [(heli_mesh(name), turn, (x, y - GROUND, z))
               for name, (turn, (x, y, z)) in linked.moved(pose.get('controls') or LEVEL, head, tail).items() if name not in hidden and name not in WITH]
@@ -116,7 +116,7 @@ def _swept():
 
 def _discs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when turning faster than BLADES_RAD_S."""
-    return swept_rings(pose, zip(_swept(), _spun(rotors, 0.0)), m, cam, centre)
+    return swept_rings(pose, zip(_swept(), _spun(pose, rotors, 0.0)), m, cam, centre)
 
 
 #: The collective's arrow from the mast's hub along it, m a newton, the tail's from its hub across.
