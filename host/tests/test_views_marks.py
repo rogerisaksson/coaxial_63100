@@ -183,13 +183,13 @@ def test_ux_pages_and_cache_poison_guard(report):
     from machine.aircraft import compile as aircraft_compile
     from machine.body import mechatronics
 
-    names = ('aerobat', 'helicopter', 'ornithopter', 'quad', 'humanoid')
+    names = ('aerobat', 'helicopter', 'heliquad', 'ornithopter', 'humanoid')
     loaded = []
     for name in names:
         importlib.import_module('terminal.pages.' + name)
         importlib.import_module('terminal.views.show_' + name)
         loaded.append(name)
-    importlib.import_module('terminal.views.show_heliquad')
+    importlib.import_module('terminal.views.show_quad')
     mj = aircraft_compile.part('mujoco')
     report.check('every 3D UX page and view imports cleanly with required compiled mujoco entries',
                  loaded == list(names) and 'helicopter' in mj and 'ornithopter' in mj,
