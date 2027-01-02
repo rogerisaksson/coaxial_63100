@@ -129,7 +129,7 @@ static int steepest(const double *restrict w, const int *restrict state, int m, 
 
     first = won ? own_at : first;
   }
-  return (int)first;
+  return (first < INT64_MAX) ? (int)first : -1;
 }
 
 /** The push of the `m` that joins the set this round (`pushes`), -1 none: of those out of it (`state`) whose
@@ -261,7 +261,8 @@ static int pushes_inner(wbc_gmo_t *restrict o, const double *restrict g, int *re
     for (int x = 0; x < n; x++)
     {
       const double was = f[at[x]];
-      const double ratio = (z[x] <= 0.0) ? (was / (was - z[x])) : 1.0;
+      const double den = was - z[x];
+      const double ratio = (z[x] <= 0.0) ? ((den > 0.0) ? (was / den) : 0.0) : 1.0;
 
       out = (ratio < step) ? x : out;
       step = (ratio < step) ? ratio : step;

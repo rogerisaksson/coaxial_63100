@@ -233,7 +233,10 @@ void emu_plant_step(int i, float d0, float d1, float d2, int driven, float ts, f
 /** A load's motion set from outside, a board's plant not stepping it: a test, a script. */
 void emu_world_motor(int i, float shaft, float speed)
 {
-  world_motor(&s.world, (uint8_t)i, shaft, speed);
+  if ((i >= 0) && (i < (int)WORLD_MOTORS))
+  {
+    world_motor(&s.world, (uint8_t)i, shaft, speed);
+  }
 }
 
 /** The body brought to `t`, s. */
@@ -245,12 +248,20 @@ void emu_world_advance(double t)
 /** Board `i`'s shaft: [angle rad electrical, speed rad/s mechanical, load's output]. */
 void emu_plant_state(int i, float *out)
 {
-  const int idx = ((i >= 0) && (i < (int)WORLD_MOTORS)) ? i : 0;
-  const world_plant_t *p = &s.plant[idx];
+  if ((i >= 0) && (i < (int)WORLD_MOTORS))
+  {
+    const world_plant_t *p = &s.plant[i];
 
-  out[0] = p->motor.theta;
-  out[1] = (p->motor.p.pole_pairs > 0.0f) ? (p->motor.omega / p->motor.p.pole_pairs) : 0.0f;
-  out[2] = world_output(&s.world, (uint8_t)idx);
+    out[0] = p->motor.theta;
+    out[1] = (p->motor.p.pole_pairs > 0.0f) ? (p->motor.omega / p->motor.p.pole_pairs) : 0.0f;
+    out[2] = world_output(&s.world, (uint8_t)i);
+  }
+  else
+  {
+    out[0] = 0.0f;
+    out[1] = 0.0f;
+    out[2] = 0.0f;
+  }
 }
 
 /** The body: [height m, climb m/s, velocity m/s, distance m, time s]. */

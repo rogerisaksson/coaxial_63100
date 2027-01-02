@@ -29,7 +29,8 @@ void world_servo_step(world_servo_t *s, float dt, const float *cmd, const float 
     s->held[i] = due ? cmd[i] : s->held[i];
     s->since[i] = due ? (since - s->frame[i]) : since;
     const float e = s->held[i] - s->pos[i];
-    const float speed = s->rate[i] * fmaxf(0.0f, 1.0f - (fabsf(load[i]) / s->stall[i]));
+    const float share = (s->stall[i] > 0.0f) ? (1.0f - (fabsf(load[i]) / s->stall[i])) : 0.0f;
+    const float speed = s->rate[i] * fmaxf(0.0f, share);
     const float reach = speed * dt;
     const float step = fminf(fmaxf(e, -reach), reach);
     s->pos[i] = s->pos[i] + ((fabsf(e) > (0.5f * s->band[i])) ? step : 0.0f);

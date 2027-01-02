@@ -28,9 +28,6 @@ native_state_t       native_n;
 native_world_state_t native_w;
 world_afe_t          native_afe_state;
 
-/* Where main()'s loop is held to, cycles: time and the interrupts run, no pass (native_stall). */
-static uint64_t native_stalled_to;
-
 /* The code `adc` converts on `channel`: AFE_ON off, the reference unpowered, mid-scale. */
 uint32_t native_afe_code(uint8_t adc, uint32_t channel)
 {
@@ -385,7 +382,7 @@ static void native_millisecond(void)
 {
   native_n.tick_at += native_cycles_per_ms();
   bno085_tick();
-  if (native_n.cycles < native_stalled_to)
+  if (native_n.cycles < native_n.stalled_to)
   {
     native_sto_to();
   }
@@ -494,8 +491,9 @@ uint32_t Board_Cycles(void)
 void native_wfi(void)
 {
   uint64_t at = native_n.tick_at;
-  const bool timer = (((TIM1->DIER & TIM_DIER_UIE) != 0U) && native_irq_enabled(TIM1_UP_IRQn))
-                     || native_adc_armed();
+  const bool timer = ((TIM1->CR1 & TIM_CR1_CEN) != 0U)
+                     && ((((TIM1->DIER & TIM_DIER_UIE) != 0U) && native_irq_enabled(TIM1_UP_IRQn))
+                         || native_adc_armed());
 
   if (timer && (native_n.edge_at < at))
   {
@@ -578,7 +576,7 @@ void fake_advance(uint32_t us)
     const uint64_t pass = native_n.cycles + (uint64_t)NATIVE_LOOP_US * native_cycles_per_us();
 
     native_until((pass < end) ? pass : end);
-    if (native_n.cycles >= native_stalled_to)
+    if (native_n.cycles >= native_n.stalled_to)
     {
       native_loop();
     }
@@ -587,5 +585,5 @@ void fake_advance(uint32_t us)
 
 void native_stall(uint32_t us)
 {
-  native_stalled_to = native_n.cycles + ((uint64_t)us * native_cycles_per_us());
+  native_n.stalled_to = native_n.cycles + ((uint64_t)us * native_cycles_per_us());
 }

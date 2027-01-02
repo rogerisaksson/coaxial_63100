@@ -67,6 +67,7 @@ typedef struct
   uint64_t irqs;                  /* the NVIC's enables, a bit an IRQn */
   uint64_t tick_at;               /* the next millisecond: SysTick's, the BNO085's */
   uint64_t end;                   /* where the host's step ends: WFI sleeps no further */
+  uint64_t stalled_to;            /* where main()'s loop is held to, cycles (native_stall) */
   uint32_t sr;                    /* TIM1's SR, its flags rc_w0 */
   uint32_t rep;                   /* the repetition counter */
   uint32_t active[BOARD_PWM_PHASES];  /* the compares' shadows */

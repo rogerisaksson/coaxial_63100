@@ -237,8 +237,9 @@ void thermal_ident_advance(thermal_ident_t *id, const thermal_cfg_t *base,
 {
   if ((dt_s > 0.0f) && (isfinite(dt_s) != 0))
   {
-    /* Sliced till none of the step is left, or till a slice takes nothing off what is. */
-    double left = (double)dt_s;
+    /* Sliced till none of the step is left, capped at one horizon to bound loop iterations. */
+    const double cap = (double)THERMAL_IDENT_MAX_HORIZON_S;
+    double left = ((double)dt_s > cap) ? cap : (double)dt_s;
     bool more = true;
 
     while (more)

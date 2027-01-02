@@ -101,13 +101,14 @@ int wbc_rcu_tap(void *block, int ring, const double *sample, int n)
 
 int64_t wbc_rcu_taken(void *block, double *table, int64_t *rows)
 {
-  const int64_t seq = got(block, WBC_RCU_SEQ);
-  const int64_t cols = got(block, WBC_RCU_COLS);
-  const int64_t capacity = got(block, WBC_RCU_CAPACITY);
+  const bool    given = (block != NULL) && (table != NULL) && (rows != NULL);
+  const int64_t seq = given ? got(block, WBC_RCU_SEQ) : 0;
+  const int64_t cols = given ? got(block, WBC_RCU_COLS) : -1;
+  const int64_t capacity = given ? got(block, WBC_RCU_CAPACITY) : -1;
   int64_t       taken = 0;
 
   /* each word is read once what was read before it stands */
-  bool      stands = seq != got(block, WBC_RCU_TOOK);
+  bool      stands = given && (seq != got(block, WBC_RCU_TOOK));
   const int b = stands ? (int)got(block, WBC_RCU_BANK) : -1;
 
   stands = (b >= 0) && (b < 2) && (cols >= 0) && (capacity >= 0);

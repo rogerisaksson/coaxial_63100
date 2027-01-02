@@ -261,8 +261,12 @@ set_source_files_properties(
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
     wbc/src/wbc_solve_dual.c
     wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
-    wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
+    wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c
     PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno;-Wextra;-Wshadow;-Wconversion")
+# Bit-exact elementary functions: no multiply fused into an add.
+set_source_files_properties(
+    wbc/src/wbc_libm.c
+    PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno;-ffp-contract=off;-Wextra;-Wshadow;-Wconversion")
 # The frame's core as its host twin computes it, to the bit: no multiply fused into an add.
 set_source_files_properties(
     aero/src/aero.c aero/src/aero_turn.c aero/src/aero_learn.c aero/src/aero_share.c

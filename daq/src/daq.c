@@ -368,7 +368,7 @@ static bool shaped_ready(daq_t *d)
   {
     int32_t shaped = 0;
 
-    if (filtered(d, f, d->acc[f], d->task.accumulate, &shaped))
+    if (filtered(d, f, d->acc[f], d->acc_n, &shaped))
     {
       d->acc[f] = shaped;
       ready = true;
@@ -409,7 +409,7 @@ static void window_fed(daq_t *d, const int32_t *values, uint32_t at, uint32_t di
 {
   const bool begun = (d->acc_n == 0U);
 
-  d->skip = (uint16_t)(d->task.decimate - 1U);
+  d->skip = (d->task.decimate > 0U) ? (uint16_t)(d->task.decimate - 1U) : 0U;
   d->triggers++;
   d->first_at = begun ? at : d->first_at;
   d->first_digital = begun ? digital : d->first_digital;
@@ -523,10 +523,10 @@ void daq_sweep_close(daq_t *d, uint32_t now)
 void daq_begin(daq_t *d, const daq_task_t *task)
 {
   d->task = *task;
-  if (d->task.fields > DAQ_MAX_CHANNELS)
-  {
-    d->task.fields = DAQ_MAX_CHANNELS;
-  }
+  d->task.fields = (d->task.fields > DAQ_MAX_CHANNELS) ? DAQ_MAX_CHANNELS : d->task.fields;
+  d->task.pins = (d->task.pins > DAQ_MAX_PINS) ? DAQ_MAX_PINS : d->task.pins;
+  d->task.accumulate = (d->task.accumulate > DAQ_MAX_ADDITIONS) ? DAQ_MAX_ADDITIONS : d->task.accumulate;
+  d->task.decimate = (d->task.decimate == 0U) ? 1U : d->task.decimate;
   d->stride = (uint16_t)DAQ_RECORD_BYTES(d->task.fields, d->task.pins,
                                          sensor_count(d->task.sensors));
   d->head = 0U;

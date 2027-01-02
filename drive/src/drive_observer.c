@@ -5,6 +5,9 @@
 #include <math.h>
 #include <stddef.h>
 
+/* Minimum electrical speed for leak phase division, rad/s. */
+#define DRIVE_OBS_SPEED_FLOOR 1.0e-3f
+
 /** Wrap to [-pi, pi]. */
 static float wrap(float a)
 {
@@ -15,11 +18,9 @@ static float wrap(float a)
 
 void drive_observer_init(drive_obs_t *o, const drive_params_t *p, float ts)
 {
-  float lam = p->lambda;
-
-  if (o != NULL)
+  if ((o != NULL) && (p != NULL))
   {
-    lam = (lam > 0.0f) ? lam : DRIVE_LAM_FLOOR_VS;
+    const float lam = (p->lambda > 0.0f) ? p->lambda : DRIVE_LAM_FLOOR_VS;
 
     o->wc = DRIVE_OBS_WC;
     o->cross = DRIVE_OBS_CROSS;
@@ -121,7 +122,7 @@ static void step_flux(drive_obs_t *o, const drive_params_t *p,
      (1 + j wc / speed) undoes both the leak's attenuation and its phase lag
      without a square root, an arctangent or a sine. */
   const float speed = (o->valid && (fabsf(o->flux_omega) > fabsf(o->pll_omega))) ? o->flux_omega : o->pll_omega;
-  const float k = (speed != 0.0f) ? (o->wc / speed) : 0.0f;
+  const float k = (fabsf(speed) >= DRIVE_OBS_SPEED_FLOOR) ? (o->wc / speed) : 0.0f;
   const float psi_a = o->leak_a - (k * o->leak_b);
   const float psi_b = o->leak_b + (k * o->leak_a);
   const float rotor_a = psi_a - (p->ld * ia);
@@ -189,7 +190,8 @@ void drive_observer_step(drive_obs_t *o, const drive_params_t *p,
     g = fminf(fmaxf(g, 0.0f), 1.0f);
     o->blend = g;
     o->theta = blended(o, g);
-    o->omega = ((1.0f - g) * o->pll_omega) + (g * o->flux_omega);
+    o->omega = (g <= 0.0f) ? o->pll_omega
+               : ((g >= 1.0f) ? o->flux_omega : (((1.0f - g) * o->pll_omega) + (g * o->flux_omega)));
     /* Below the leak's own corner neither model has a back-EMF to work with,
        whatever either of them is reporting. */
     o->valid = (w > o->wc);

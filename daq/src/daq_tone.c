@@ -44,6 +44,10 @@ const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
   {
     why = "a generator needs a sample rate to be anything at all";
   }
+  else if (ask->rate_hz > cycles_per_second)
+  {
+    why = "sample rate is past the board clock rate";
+  }
   else if (ask->kind > DAQ_TONE_RAMP)
   {
     why = "kind is 0 for a sine or 1 for a ramp";
@@ -61,7 +65,7 @@ const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
   {
     t->kind = ask->kind;
     tone_shaped(t, ask);
-    t->offset = (float)ask->offset;
+    t->offset = ask->offset;
     t->cycles = cycles_per_second / ask->rate_hz;
     t->at = now;
     t->owed = 0U;
@@ -108,7 +112,7 @@ static int32_t sine_next(daq_tone_t *t)
   {
     tone_renormalise(t, x, y);
   }
-  return daq_sum_of(t->offset + (t->amp * t->y));
+  return daq_sum_of((float)t->offset + (t->amp * t->y));
 }
 
 /** One of the generator's samples. */

@@ -503,7 +503,7 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
                         const thermal_sense_t *seen, float dt_s)
 {
   const bool given = (id != NULL) && (th != NULL) && (base != NULL) && (p != NULL)
-                     && (seen != NULL) && (dt_s > 0.0f);
+                     && (seen != NULL) && (dt_s > 0.0f) && (isfinite(dt_s) != 0);
   const float speed = (given && (load != NULL)) ? thermal_air_rpm(base, load) : 0.0f;
   bool moved = false;
 

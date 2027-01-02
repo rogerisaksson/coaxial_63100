@@ -121,7 +121,7 @@ static void current_loop(drive_t *d, float id, float iq, float vmax,
   const float vq_u = (d->p.kp * eq) + d->xq + (w_e * d->p.ld * id)
                      + (w_e * d->p.lambda);
   const float vd_c = clampf(vd_u, -vmax, vmax);
-  const float room = sqrtf((vmax * vmax) - (vd_c * vd_c));
+  const float room = sqrtf(fmaxf(0.0f, (vmax * vmax) - (vd_c * vd_c)));
   const float vq_c = clampf(vq_u, -room, room);
   const bool d_cut = (vd_u > vmax) || (vd_u < -vmax);
   const bool q_cut = (vq_u > room) || (vq_u < -room);

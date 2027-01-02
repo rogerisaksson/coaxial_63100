@@ -317,7 +317,7 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
 
     const float millis = 1000.0f * left;
 
-    out->millis_to_limit = !(left > 0.0f) ? -1
+    out->millis_to_limit = !(left >= 0.0f) ? -1
                            : ((millis > THERMAL_MILLIS_CAP_F) ? THERMAL_MILLIS_CAP : (int32_t)millis);
   }
 }

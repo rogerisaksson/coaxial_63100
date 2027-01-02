@@ -16,6 +16,7 @@
 /** A held rotor is let go where its end is pulled the wrong way by more than this, of the
     wrench asked. */
 #define NEAR           1e-12
+#define PIVOT_FLOOR    1e-15
 #define SIGN_SHIFT_F64 63
 #define ABS_MASK_F64   0x7FFFFFFFFFFFFFFFULL
 #define EXP_LAST_F64   0x7FEFFFFFFFFFFFFFULL
@@ -119,7 +120,7 @@ static void solve(double h[N][N], const uint64_t open[N], const double r[N], dou
     {
       pivot -= l[j][k] * l[j][k] * d[k];
     }
-    d[j] = most(pivot, DBL_MIN);
+    d[j] = most(pivot, PIVOT_FLOOR);
     for (int i = 0; i < N; i++)
     {
       double below = m[i][j];

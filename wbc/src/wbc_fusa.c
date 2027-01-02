@@ -68,6 +68,13 @@ static uint64_t fusa_finite_d(double x)
   return ~(0ULL - ((FUSA_EXP_LAST_F64 - mag) >> FUSA_SIGN_SHIFT_F64));
 }
 
+static double fusa_nonneg_d(double x)
+{
+  const double clean = fusa_pick_d(fusa_finite_d(x), FUSA_ZERO_D, x);
+
+  return fusa_pick_d(fusa_lt_d(FUSA_ZERO_D, clean), FUSA_ZERO_D, clean);
+}
+
 static double fusa_clamp_d(double x, double lo, double hi)
 {
   const double low_clamped = fusa_pick_d(fusa_lt_d(x, lo), x, lo);
@@ -189,7 +196,7 @@ void wbc_fusa_init(wbc_fusa_t *f, uint32_t n_nodes, double watchdog_s, uint32_t 
     count = (count > WBC_FUSA_NODES) ? WBC_FUSA_NODES : count;
     (void)memset(f, 0, sizeof(*f));
     f->n_nodes = count;
-    f->watchdog_s = fusa_pick_d(fusa_lt_d(FUSA_ZERO_D, watchdog_s), FUSA_ZERO_D, watchdog_s);
+    f->watchdog_s = fusa_nonneg_d(watchdog_s);
     f->max_stale = max_stale;
     for (uint32_t i = 0U; i < WBC_FUSA_NODES; i++)
     {
@@ -234,17 +241,43 @@ void wbc_fusa_heartbeat(wbc_fusa_t *f)
   }
 }
 
+static void fusa_node_step(wbc_fusa_t *f, uint32_t i, double dt_c, uint64_t run_mask)
+{
+  const double safe = fusa_pick_d(fusa_finite_d(f->safe_pos[i]), FUSA_ZERO_D, f->safe_pos[i]);
+  const double prev = fusa_pick_d(fusa_finite_d(f->out_pos[i]), safe, f->out_pos[i]);
+  const double pos_lo = fusa_pick_d(fusa_finite_d(f->pos_lo[i]), -FUSA_PI_D, f->pos_lo[i]);
+  const double pos_hi = fusa_pick_d(fusa_finite_d(f->pos_hi[i]), FUSA_PI_D, f->pos_hi[i]);
+  const double pos_raw = fusa_pick_d(fusa_finite_d(f->cmd_pos[i]), safe, f->cmd_pos[i]);
+  const double pos_bnd = fusa_clamp_d(pos_raw, pos_lo, pos_hi);
+  const double step_lim = fusa_nonneg_d(f->slew_max[i]) * dt_c;
+  const double pos_next = fusa_clamp_d(pos_bnd, prev - step_lim, prev + step_lim);
+  const double kp_raw = fusa_pick_d(fusa_finite_d(f->cmd_kp[i]), FUSA_ZERO_D, f->cmd_kp[i]);
+  const double kp_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(kp_raw, FUSA_ZERO_D, fusa_nonneg_d(f->kp_max[i])));
+  const double lim_raw = fusa_pick_d(fusa_finite_d(f->cmd_lim[i]), FUSA_ZERO_D, f->cmd_lim[i]);
+  const double lim_max = fusa_nonneg_d(f->lim_max[i]);
+  const double lim_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(lim_raw, FUSA_ZERO_D, lim_max));
+  const double feed_raw = fusa_pick_d(fusa_finite_d(f->cmd_feed[i]), FUSA_ZERO_D, f->cmd_feed[i]);
+  const double feed_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(feed_raw, -lim_max, lim_max));
+
+  f->out_pos[i] = fusa_pick_d(run_mask, prev, pos_next);
+  f->out_kp[i] = kp_next;
+  f->out_lim[i] = lim_next;
+  f->out_feed[i] = feed_next;
+  f->rtu_pos[i] = fusa_quant_i32(f->out_pos[i], WBC_FUSA_RTU_POS_SCALE);
+  f->rtu_kp[i] = fusa_quant_i32(kp_next, WBC_FUSA_RTU_TAU_SCALE);
+  f->rtu_feed[i] = fusa_quant_i32(feed_next, WBC_FUSA_RTU_TAU_SCALE);
+  f->rtu_lim[i] = fusa_quant_i32(lim_next, WBC_FUSA_RTU_TAU_SCALE);
+}
+
 uint32_t wbc_fusa_step(wbc_fusa_t *f, double dt, uint32_t bus_stale, uint32_t estop)
 {
   uint32_t sto = 1U;
 
   if (f != NULL)
   {
-    const double   dt_c = fusa_pick_d(fusa_lt_d(FUSA_MIN_DT_D, fusa_pick_d(fusa_finite_d(dt), FUSA_ZERO_D, dt)),
-                                      FUSA_ZERO_D,
-                                      fusa_pick_d(fusa_finite_d(dt), FUSA_ZERO_D, dt));
+    const double   dt_c = fusa_nonneg_d(dt);
     const double   age = f->link_age_s + dt_c;
-    const uint32_t wd_trip = (uint32_t)(fusa_lt_d(f->watchdog_s, age) & 1ULL);
+    const uint32_t wd_trip = (uint32_t)(fusa_lt_d(fusa_nonneg_d(f->watchdog_s), age) & 1ULL);
     const uint32_t stale_trip = (bus_stale > f->max_stale) ? 1U : 0U;
     const uint32_t estop_trip = (estop != 0U) ? 1U : 0U;
     const uint32_t n = (f->n_nodes <= WBC_FUSA_NODES) ? f->n_nodes : WBC_FUSA_NODES;
@@ -261,28 +294,7 @@ uint32_t wbc_fusa_step(wbc_fusa_t *f, double dt, uint32_t bus_stale, uint32_t es
 
     for (uint32_t i = 0U; i < n; i++)
     {
-      const double safe = f->safe_pos[i];
-      const double prev = f->out_pos[i];
-      const double pos_raw = fusa_pick_d(fusa_finite_d(f->cmd_pos[i]), safe, f->cmd_pos[i]);
-      const double pos_bnd = fusa_clamp_d(pos_raw, f->pos_lo[i], f->pos_hi[i]);
-      const double step_lim = f->slew_max[i] * dt_c;
-      const double pos_next = fusa_clamp_d(pos_bnd, prev - step_lim, prev + step_lim);
-      const double kp_raw = fusa_pick_d(fusa_finite_d(f->cmd_kp[i]), FUSA_ZERO_D, f->cmd_kp[i]);
-      const double kp_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(kp_raw, FUSA_ZERO_D, f->kp_max[i]));
-      const double lim_raw = fusa_pick_d(fusa_finite_d(f->cmd_lim[i]), FUSA_ZERO_D, f->cmd_lim[i]);
-      const double lim_max = f->lim_max[i];
-      const double lim_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(lim_raw, FUSA_ZERO_D, lim_max));
-      const double feed_raw = fusa_pick_d(fusa_finite_d(f->cmd_feed[i]), FUSA_ZERO_D, f->cmd_feed[i]);
-      const double feed_next = fusa_pick_d(run_mask, FUSA_ZERO_D, fusa_clamp_d(feed_raw, -lim_max, lim_max));
-
-      f->out_pos[i] = fusa_pick_d(run_mask, prev, pos_next);
-      f->out_kp[i] = kp_next;
-      f->out_lim[i] = lim_next;
-      f->out_feed[i] = feed_next;
-      f->rtu_pos[i] = fusa_quant_i32(f->out_pos[i], WBC_FUSA_RTU_POS_SCALE);
-      f->rtu_kp[i] = fusa_quant_i32(kp_next, WBC_FUSA_RTU_TAU_SCALE);
-      f->rtu_feed[i] = fusa_quant_i32(feed_next, WBC_FUSA_RTU_TAU_SCALE);
-      f->rtu_lim[i] = fusa_quant_i32(lim_next, WBC_FUSA_RTU_TAU_SCALE);
+      fusa_node_step(f, i, dt_c, run_mask);
     }
   }
   return sto;

@@ -35,7 +35,7 @@ void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg)
   const float x = (l->measured == CTRL_LOOP_OMEGA) ? d->omega_hat
                   : ((l->measured == CTRL_LOOP_IQ) ? d->iq : angle_deg);
 
-  const bool sees = isnan(x) == 0;
+  const bool sees = isfinite(x) != 0;
   const bool amps = l->command == CTRL_LOOP_IQ_REF;
   /* A current asked is carried as far as the drive's clamp, its derate in it, and its
      link's volts. */
@@ -70,7 +70,7 @@ void ctrl_loop_state(const ctrl_loop_t *l, ctrl_loop_state_t *out)
   out->playing = l->running && l->r.playing;
   out->measured = l->measured;
   out->command = l->command;
-  out->hz = (l->dt > 0.0f) ? (uint16_t)lrintf(1.0f / l->dt) : 0U;
+  out->hz = (l->dt > 0.0f) ? (uint16_t)lrintf(fminf(1.0f / l->dt, DIVIDER_MAX)) : 0U;
   out->free = ctrl_rows_free(&l->r);
   out->rows = (uint16_t)(CTRL_ROWS - 1U - out->free);
   out->queued_s = ctrl_rows_seconds(&l->r);

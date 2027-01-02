@@ -187,7 +187,7 @@ static void sto_window(world_sto_t *s, const world_sto_in_t *in, float dt,
   }
 }
 
-void world_sto_step(world_sto_t *s, const world_sto_in_t *in, float dt, world_sto_out_t *out)
+static void sto_step_positive(world_sto_t *s, const world_sto_in_t *in, float dt)
 {
   const world_sto_regime_t now =
   {
@@ -221,6 +221,14 @@ void world_sto_step(world_sto_t *s, const world_sto_in_t *in, float dt, world_st
   else
   {
     sto_window(s, in, dt, &now, kept);
+  }
+}
+
+void world_sto_step(world_sto_t *s, const world_sto_in_t *in, float dt, world_sto_out_t *out)
+{
+  if ((isfinite(dt) != 0) && (dt > 0.0f))
+  {
+    sto_step_positive(s, in, dt);
   }
   /* Held, the windows' means: the state stands at one instant of the ripple. */
   out->cinj = (float)(s->held ? s->means[MEAN_CINJ] : s->cinj);

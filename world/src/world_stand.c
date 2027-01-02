@@ -236,8 +236,8 @@ void world_stand_cycle(int i, float amps, float on_s, float off_s)
 }
 
 /** Whether the load cycle is on now, and which cycle it is: idle off, and through a cycle the
-    budget tripped in - which it marks. */
-static bool cycle_on(world_stand_t *b, int32_t *index)
+    budget tripped in - which it marks when `latch` is true. */
+static bool cycle_on(world_stand_t *b, int32_t *index, bool latch)
 {
   const float since = ((float)b->clock_ms / 1000.0f) - b->cycle[3];
   const float whole = b->cycle[1] + b->cycle[2];
@@ -250,7 +250,7 @@ static bool cycle_on(world_stand_t *b, int32_t *index)
   const bool due = cycled && ((since - ((float)*index * whole)) < b->cycle[1]) && (*index != b->cycle_trip);
   const bool tripped = due && b->run.budget.tripped;
 
-  b->cycle_trip = tripped ? *index : b->cycle_trip;
+  b->cycle_trip = (latch && tripped) ? *index : b->cycle_trip;
   return due && !tripped;
 }
 
@@ -270,7 +270,7 @@ static void load_of(world_stand_t *b, const float *in, float dt, bool stage, the
   if (b->cycle[0] > 0.0f)
   {
     int32_t index = 0;
-    const bool on = cycle_on(b, &index);
+    const bool on = cycle_on(b, &index, true);
 
     /* Three legs' rms at half duty are no link's current: summed as a held vector's, 45 A
        went through the hot swap, 7.3 W of it. */
@@ -537,7 +537,7 @@ static int view_network(const world_stand_t *b, float *out)
 static int view_truth(world_stand_t *b, float *out)
 {
   int32_t index = 0;
-  const bool on = (b->cycle[0] > 0.0f) && cycle_on(b, &index);
+  const bool on = (b->cycle[0] > 0.0f) && cycle_on(b, &index, false);
   int n = 0;
 
   for (int k = 0; k < (int)THERMAL_NODES; k++)

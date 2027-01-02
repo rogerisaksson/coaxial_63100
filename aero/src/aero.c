@@ -192,7 +192,7 @@ static float observe_given(const aero_params_t *p, const aero_in_t *in, float *r
 static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
   static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
-  const float dt = in->dt;
+  const float dt = most(clean(in->dt), 0.0f);
   const float wt = s->p.wo_turn;
   const float wp = s->p.wo_pull;
   const float *n = s->p.inertia;

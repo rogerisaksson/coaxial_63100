@@ -468,9 +468,12 @@ static void step_write_out(wbc_step_t *p, const wbc_step_ws_t *ws, const double 
 
       p->cop_n++;
       wbc_matmul(&p->blas, VIEW(p->R[k], 1, 3), VIEW(wk, 1, 0), ml, 1, 0, 3, 3, 1);
-      p->cop_none[at_] = (wk[4] > 1e-6) ? 0 : 1;
-      p->cop[at_][0] = ml[2] / wk[4];
-      p->cop[at_][1] = (-ml[0]) / wk[4];
+      const bool   bears = wk[4] > 1e-6;
+      const double fy = bears ? wk[4] : 1.0;
+
+      p->cop_none[at_] = bears ? 0 : 1;
+      p->cop[at_][0] = bears ? (ml[2] / fy) : 0.0;
+      p->cop[at_][1] = bears ? ((-ml[0]) / fy) : 0.0;
     }
   }
   wbc_step_paired_limit(nd, p->npairs, p->pairs, p->kt, p->clamp, pclamp);

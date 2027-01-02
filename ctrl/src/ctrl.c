@@ -3,6 +3,7 @@
 #include "board_units.h"
 
 #include <math.h>
+#include <stdatomic.h>
 #include <string.h>
 
 /** A row with this little of its time left is over, s: the float's dust of the steps taken off it. */
@@ -114,9 +115,10 @@ static float speed_kalman(ctrl_part_t *part, float dt, float measured, float com
 
   if (part->primed)
   {
-    const float led = (dt * ((p[SPEED_KT] * command) - (p[SPEED_B] * part->y))) / p[SPEED_J];
+    const float led = (fabsf(p[SPEED_J]) > 0.0f)
+                      ? ((dt * ((p[SPEED_KT] * command) - (p[SPEED_B] * part->y))) / p[SPEED_J]) : 0.0f;
 
-    part->y = (fabsf(p[SPEED_J]) > 0.0f) ? (part->y + led) : part->y;
+    part->y += led;
     part->was += p[SPEED_Q] * dt;
     const float den = part->was + p[SPEED_R];
     const float gain_k = (den > 0.0f) ? (part->was / den) : 0.0f;
@@ -226,22 +228,25 @@ static float speed_pi(ctrl_part_t *part, float dt, float setpoint, float measure
   }
   part->was = set;
   part->primed = true;
+  const bool valid_kt = fabsf(p[2]) > 0.0f;
+  const float kt = valid_kt ? p[2] : 1.0f;
+
   w0 = TWO_PI_F * p[0];
   err = set - meas;
   damp = p[4] + (2.0f * p[5] * fabsf(set));
   /* The sum and the current that turns the rotor as asked, within what the sink carries:
      wound past a drive's clamp - 61 A asked of one holding 45 - a rotor's ask fell 39 rad/s
      in 0.18 s before its current did. */
-  rest = ((p[4] * set) + (p[5] * set * fabsf(set))) / p[2];
+  rest = ((p[4] * set) + (p[5] * set * fabsf(set))) / kt;
   part->x = fminf(fmaxf(part->x, -room - rest), room - rest);
-  ff = ((p[3] * acc) + (p[4] * set) + (p[5] * set * fabsf(set))) / p[2];
-  raw = (((w0 * p[3]) / p[2]) * err) + part->x + ff;
+  ff = ((p[3] * acc) + (p[4] * set) + (p[5] * set * fabsf(set))) / kt;
+  raw = (((w0 * p[3]) / kt) * err) + part->x + ff;
   u = clamp(raw, p[1]);
-  if ((u == raw) && !held)
+  if (valid_kt && (u == raw) && !held)
   {
-    part->x += ((w0 * damp) / p[2]) * err * dt;
+    part->x += ((w0 * damp) / kt) * err * dt;
   }
-  return u;
+  return valid_kt ? u : 0.0f;
 }
 
 /* ---- the tables: a slot's step by kind, NULL where the kind passes its input through ------ */
@@ -325,6 +330,7 @@ bool ctrl_rows_push(ctrl_runner_t *r, uint16_t ms, float setpoint)
   {
     r->row_ms[head] = ms;
     r->row_setpoint[head] = setpoint;
+    atomic_thread_fence(memory_order_release);
     r->head = (uint16_t)((head + 1U) % CTRL_ROWS);   /* the row first, then the index */
     room = true;
   }
@@ -352,16 +358,20 @@ void ctrl_rows_clear(ctrl_runner_t *r)
 /** A row played out: the next one's setpoint and time, what the last ran over taken off it; none, and the last stands. */
 static void runner_next(ctrl_runner_t *r)
 {
-  const bool  more = r->tail != r->head;
-  const float over = (r->left_s < -ROW_END_S) ? r->left_s : 0.0f;
+  const uint16_t tail = r->tail;
+  const uint16_t head = r->head;
+  const bool     more = tail != head;
+  const float    over = (r->left_s < -ROW_END_S) ? r->left_s : 0.0f;
 
+  atomic_thread_fence(memory_order_acquire);
   r->played += r->playing ? 1U : 0U;
   r->playing = more;
-  r->left_s = more ? (over + ((float)r->row_ms[r->tail] * 0.001f)) : 0.0f;
+  r->left_s = more ? (over + ((float)r->row_ms[tail] * 0.001f)) : 0.0f;
   if (more)
   {
-    r->setpoint = r->row_setpoint[r->tail];
-    r->tail = (uint16_t)((r->tail + 1U) % CTRL_ROWS);
+    r->setpoint = r->row_setpoint[tail];
+    atomic_thread_fence(memory_order_release);
+    r->tail = (uint16_t)((tail + 1U) % CTRL_ROWS);
   }
 }
 

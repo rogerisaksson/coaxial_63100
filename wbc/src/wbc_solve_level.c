@@ -206,7 +206,7 @@ static int cut_span(wbc_stack_t *restrict s, int level, int rows, int m)
       all++;
     }
   }
-  for (int i = 0; i < all; i++)
+  for (int i = 0; (i < all) && (kept < m); i++)
   {
     double nrm;
 

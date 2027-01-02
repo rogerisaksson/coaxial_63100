@@ -249,8 +249,9 @@ static void speed_asked(world_drive_t *b, float speed)
     const float sp[2] = { was + (0.5f * (speed - was)), speed };
     const uint16_t ms[2] = { 1U, 1U };
 
-    (void)ctrl_loop_rows(&b->loop, ms, sp, 2U);
-    b->speed_ask = speed;
+    const bool queued = ctrl_loop_rows(&b->loop, ms, sp, 2U) == NULL;
+
+    b->speed_ask = queued ? speed : b->speed_ask;
   }
 }
 
@@ -273,7 +274,7 @@ uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, floa
     out[4] = (double)b->law.fault;
     out[5] = b->shaft;
     out[6] = (double)shaft_deg(b) * (TAU_D / TURN_DEG);
-    out[7] = ((TAU_D * (double)b->law.turns) + (double)b->law.theta_hat) / (double)b->law.model.p.pole_pairs;
+    out[7] = ((TAU_D * (double)(int32_t)b->law.turns) + (double)b->law.theta_hat) / (double)b->law.model.p.pole_pairs;
   }
   return tripped;
 }
@@ -303,13 +304,14 @@ typedef struct
 } drive_worker_t;
 
 static drive_worker_t workers[WORLD_DRIVE_WORKERS];
+static int            drive_pool_busy;
 
 static worker_end_t WORKER_CALL drive_worker_loop(void *arg)
 {
   /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
   drive_worker_t *w = (drive_worker_t *)arg;
 
-  while (w->worker.started != WORKER_UNTRIED)
+  while (__atomic_load_n(&w->worker.started, __ATOMIC_ACQUIRE) != WORKER_UNTRIED)
   {
     if (!worker_woken(&w->worker, DRIVE_SPIN_AWAKE))
     {
@@ -426,14 +428,18 @@ static bool drive_worker_begun(drive_worker_t *w, int idx)
 static bool drive_worker_ready(int idx)
 {
   drive_worker_t *w = &workers[idx];
+  const int       state = __atomic_load_n(&w->worker.started, __ATOMIC_ACQUIRE);
 
-  w->worker.loop = drive_worker_loop;
-  w->worker.arg = w;
-  if ((w->worker.started == WORKER_UNTRIED) && !drive_worker_begun(w, idx))
+  if (state == WORKER_UNTRIED)
   {
-    w->worker.started = WORKER_REFUSED;
+    w->worker.loop = drive_worker_loop;
+    w->worker.arg = w;
   }
-  return w->worker.started == WORKER_RUNS;
+  if ((state == WORKER_UNTRIED) && !drive_worker_begun(w, idx))
+  {
+    __atomic_store_n(&w->worker.started, WORKER_REFUSED, __ATOMIC_RELEASE);
+  }
+  return __atomic_load_n(&w->worker.started, __ATOMIC_ACQUIRE) == WORKER_RUNS;
 }
 
 static void wake_drive_worker(drive_worker_t *w, int slot, uint32_t periods, bool moe,
@@ -510,11 +516,13 @@ static void shafts_laid(const world_drives_t *drives, int count)
 void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
 {
   /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
-  const int apart = slots_apart(drives->slots, count) ? (count - 1) : 0;
-  int       launched = 0;
+  const int  apart = slots_apart(drives->slots, count) ? (count - 1) : 0;
+  const bool owns = (apart > 0) && (__atomic_exchange_n(&drive_pool_busy, 1, __ATOMIC_ACQUIRE) == 0);
+  const int  use = owns ? apart : 0;
+  int        launched = 0;
 
   shafts_laid(drives, count);
-  while ((launched < apart) && drive_worker_ready(launched))
+  while ((launched < use) && drive_worker_ready(launched))
   {
     const int r = launched + 1;
 
@@ -534,5 +542,9 @@ void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods
   {
     worker_join(&workers[idx].worker, DRIVE_SPIN_JOIN);
     trips_told(drives, idx + 1, workers[idx].tripped);
+  }
+  if (owns)
+  {
+    __atomic_store_n(&drive_pool_busy, 0, __ATOMIC_RELEASE);
   }
 }

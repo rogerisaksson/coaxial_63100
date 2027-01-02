@@ -133,7 +133,7 @@ void aero_learn(aero_t *s, const aero_in_t *in, const float *arms, const float *
 {
   const float hover = s->p.mass * s->p.gravity / (float)AERO_ROTORS;
   const float rate = live * (1.0f - most(s->held[0], most(s->held[1], s->held[2]))) * dt
-                     * (s->p.wo_wind * s->p.wo_wind / s->p.wo_turn) * s->p.adapt;
+                     * (s->p.wo_wind * s->p.wo_wind / most(s->p.wo_turn, TINY)) * s->p.adapt;
   const float span[AERO_AXES] = {most(hover * arms[0] / s->p.inertia[0], TINY),
                                  most(hover * arms[1] / s->p.inertia[1], TINY),
                                  most(hover * arms[2] / s->p.inertia[2], TINY)};
@@ -153,10 +153,12 @@ void aero_learn(aero_t *s, const aero_in_t *in, const float *arms, const float *
 
     for (int a = 0; a < (int)AERO_AXES; a++)
     {
+      const float share_mass = most(s->gives[i] * s->p.mass, TINY);
+
       s->turn_hat[a] -= span[a] * row[a][i] * took;
       s->lain[a] -= span[a] * s->whole[a][i] * took;
-      s->push_hat[a] -= axis[a] * in->given[i] * took / (s->gives[i] * s->p.mass);
-      s->air[a] -= axis[a] * in->given[i] * took / (s->gives[i] * s->p.mass);
+      s->push_hat[a] -= axis[a] * in->given[i] * took / share_mass;
+      s->air[a] -= axis[a] * in->given[i] * took / share_mass;
     }
     s->gives[i] = held;
   }

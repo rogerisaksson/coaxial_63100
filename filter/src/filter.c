@@ -14,7 +14,7 @@ void filter_reset(filter_channel_t *ch)
 void filter_prime(const filter_design_t *design, filter_channel_t *ch,
                   float value)
 {
-  if ((design != NULL) && (ch != NULL))
+  if (filter_valid(design) && (ch != NULL))
   {
     ch->box_sum = 0;
     ch->box_n = 0U;

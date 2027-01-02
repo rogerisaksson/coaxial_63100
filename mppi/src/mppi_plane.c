@@ -120,14 +120,15 @@ static MPPI_FN void plane_air(const mppi_air_t *ka, const double *MPPI_RESTRICT 
 /* The attitude `R` turned by the spin `w` over `dt`, by the exponential map: `R` times Rodrigues' increment. */
 static MPPI_FN void turned(double *R, const double *w, double dt)
 {
-    const double tt = sqrt((w[0] * w[0]) + (w[1] * w[1]) + (w[2] * w[2])) * dt;
+    const double wnorm = sqrt((w[0] * w[0]) + (w[1] * w[1]) + (w[2] * w[2]));
+    const double tt = wnorm * dt;
     const double s1 = sin(tt);
     const double c1 = 1.0 - cos(tt);
     double e[3];
     double kx[9];
     double inc[9];
     double Rn[9];
-    for (int i = 0; i < 3; i++) { e[i] = w[i] * dt / fmax(tt, MPPI_SP_EPS); }
+    for (int i = 0; i < 3; i++) { e[i] = w[i] / fmax(wnorm, MPPI_SP_EPS); }
     kx[0] = 0.0; kx[1] = -e[2]; kx[2] = e[1]; kx[3] = e[2]; kx[4] = 0.0; kx[5] = -e[0];
     kx[6] = -e[1]; kx[7] = e[0]; kx[8] = 0.0;
     for (int i = 0; i < 3; i++) {

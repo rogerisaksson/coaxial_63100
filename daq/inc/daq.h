@@ -115,7 +115,7 @@ typedef struct
   float    x;           /**< the rotating unit vector */
   float    y;
   float    amp;
-  float    offset;
+  int32_t  offset;
   uint32_t cycles;      /**< cycles per tone sample */
   uint32_t at;          /**< when the last sample was made */
   uint32_t owed;        /**< fractional cycles carried over */
