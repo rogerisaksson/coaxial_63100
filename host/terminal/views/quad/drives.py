@@ -57,6 +57,13 @@ def freed(rotor):
     rotor.update(ask=0.0, run=FREE)
 
 
+def pulled(rotor, nm):
+    """A `rotor` led by its torque alone, N m at its shaft: its speed's loop off, its current asked."""
+    board = rotor['rig'].board
+    board.ctrl.off()
+    board.drive.write(id_ref=0.0, iq_ref=nm / rotor.get('rotor', pull.ROTOR).kt)
+
+
 def _laid(rotor, volts, loaded=True, rubs=0.0):
     """The rotor's model laid for a pass."""
     rm, w = rotor.get('rotor', pull.ROTOR), rotor['w']

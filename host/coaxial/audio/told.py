@@ -9,8 +9,8 @@ from machine.aircraft import touched, weather
 
 #: The places: time, scene, place, speed, turn (nine), way through the air, controls, the air's unrest, m/s rms, each drive's rad/s and A, whether it flies its course, the wind at a man's height.
 T, SCENE, AT, VEL, TURN, AIR, CONTROLS, ROUGH, DRIVES, ABOUT = 0, 1, 2, 5, 8, 17, 20, 24, 25, 33
-#: ... and how many.
-RAW = 44
+#: ... and how many; in the last place of four drives, of a craft that has fewer: whether a part of it is lost.
+RAW, LOST = 44, ABOUT - 1
 #: How loud a knock in a craft's hull is, Pa a metre off a N s, and at the most, twice skin that splits (sound_grit.c's SD_SPLITS). Assumed, and laid by ear.
 KNOCKS_PA, MOST_PA = 250.0, 90.0
 #: How many flights there are to draw one's own noise of.
@@ -32,7 +32,7 @@ def raw(state, scene):
     drives = [float(v) for r in state['rotors'] for v in _turning(r)]
     return [state['t'], float(scene), *map(float, frame['at']), *map(float, frame['vel']), *map(float, frame['turn'].ravel()),
             *(float(v) - u for v, u in zip(frame['vel'], wind)), *map(float, frame.get('controls', (0.0,) * 4)[:4]), rough,
-            *drives, *([0.0] * (ABOUT - DRIVES - len(drives))), float(bool(state.get('lined'))), near[0], near[2], math.hypot(high[0], high[2]),
+            *drives, *([0.0] * (LOST - DRIVES - len(drives))), *[float(bool(frame.get('lost')))] * (len(drives) <= LOST - DRIVES), float(bool(state.get('lined'))), near[0], near[2], math.hypot(high[0], high[2]),
             max(float((state['flight'].get('wreck') or {}).get('whips') or 0.0), float(frame.get('torn', 0.0))), *map(float, frame.get('touched', touched.NOTHING)),
             min(MOST_PA, KNOCKS_PA * float(frame.get('knocked', 0.0)))]
 
