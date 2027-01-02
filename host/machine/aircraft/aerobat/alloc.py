@@ -14,7 +14,7 @@ from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
 
 def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt, reach, limits=None,
                  a_ff=(0.0, 0.0, 0.0)):
-    """Inner dynamic SE(3) control, slipstream surface allocation, and landed rollout prop-braking."""
+    """Inner dynamic SE(3) control and slipstream surface allocation; landed, its propeller turns with the air it meets."""
     f_des = max(0.0, min(MASS_KG * reach, f_des))
     er, core.flip_sense = sensed_error(so3_error(turn, r_des), core.flip_sense)
     tau_x, tau_y, tau_z = WING.trimmed(
@@ -26,32 +26,24 @@ def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt
     u_fwd = max(0.0, along_u)
     q_need = max(abs(tau_x) / K_PITCH_Q, abs(tau_y) / K_ROLL_Q, abs(tau_z) / K_YAW_Q) / _AB['authority']
     held = A_DISC * max(0.0, q_need - 0.5 * RHO * u_fwd * u_fwd) * float(state['h'] > WHEELS_M)
-    lnd = float(core.landed)
-    v_gnd = math.hypot(float(state['vel'][0]), float(state['vel'][2]))
-    brk = lnd * ease((v_gnd - 0.5 * _AB['landed_brake_v']) / _AB['landed_brake_v'])
-    brk_on = float(brk > 0.0)
-    f_brk = brk * _AB['landed_brake_g'] * MASS_KG * GRAVITY
-    w_p_brk = max(IDLE_RAD_S, min(w_top, prop_speed(f_brk, max(0.0, -along_u), across_u)))
+    lnd = float(core.landed > 0.0)
     held_lnd = min(_AB['landed_prop_g'] * MASS_KG * GRAVITY,
                    A_DISC * max(0.0, abs(tau_z) / K_YAW_Q - 0.5 * RHO * (u_fwd * u_fwd)))
-    w_p_idle = float(held_lnd > 0.0) * max(IDLE_RAD_S, min(w_top, prop_speed(held_lnd, u_fwd, across_u)))
-    w_p_lnd = brk_on * w_p_brk + (1.0 - brk_on) * w_p_idle
-    w_p_fly = max(IDLE_RAD_S, min(w_top, prop_speed(max(f_des, held), along_u, across_u)))
-    w_p_ask = lnd * w_p_lnd + (1.0 - lnd) * w_p_fly
+    asks = lnd * held_lnd + (1.0 - lnd) * max(f_des, held)
+    w_p_ask = max(IDLE_RAD_S, min(w_top, prop_speed(asks, along_u, across_u)))
     has_sp = float(sp[0] > 1.0)
     w_p_cur = max(IDLE_RAD_S, has_sp * float(sp[0]) + (1.0 - has_sp) * w_p_ask)
-    share = aero_inflow((1.0 - 2.0 * brk_on) * along_u, across_u, w_p_cur)
+    share = aero_inflow(along_u, across_u, w_p_cur)
     thrust = K_THRUST * w_p_cur * w_p_cur * share
     q_s = max(1.0, slipstream(along_u, thrust))
     gives = [1.0 + more for more in core.learnt[:3]]
     elev, rud = travel(tau_x / (K_PITCH_Q * q_s), gives[0]), travel(tau_z / (K_YAW_Q * q_s), gives[2])
     ail = travel((tau_y + prop_drag(share, elev, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     ail = travel((tau_y + prop_drag(share, elev, ail, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
-    th_want = lnd * (-brk) + (1.0 - lnd)
-    throt = slew_val(core.Controls[2], th_want, THROT_SLEW * dt)
+    throt = slew_val(core.Controls[2], 1.0, THROT_SLEW * dt)
     _pitch, elev, ail, rud = controls = se3mpc.blended(
         core, law, row, state, r_des, (w_p_cur,), dt, law_u=(throt, elev, ail, rud))
-    if core.landed:
+    if core.landed > 0.0:
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
         s_lim = SURF_SLEW * dt
         _pitch, elev, ail, rud = controls = (

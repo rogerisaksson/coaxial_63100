@@ -188,13 +188,12 @@ MPC_LAW = {
 }
 WING_LAW = {
     'fd_step': 0.1, 'run_min_g': 0.20, 'run_kp': 2.5,
-    'flare_sink_kp': 11.0, 'flare_air_h': 0.01, 'flare_air_h_span': 0.02,
-    'flare_air_v': 1.5, 'flare_air_v_span': 1.0, 'flare_gnd_v': 0.15,
+    'flare_sink_kp': 11.0, 'flare_air_v': 1.5, 'flare_air_v_span': 1.0, 'flare_down_s': 0.8,
     'flare_bank_max': 0.28, 'flare_bank_kp': 0.25,
-    'flare_bank_h': 0.03, 'flare_bank_h_span': 0.06,
+    'flare_bank_h': 0.045, 'flare_bank_h_span': 0.08,
     'flare_bank_v': 2.0, 'flare_bank_v_span': 1.5,
     'flare_neg_rad': 0.08, 'flare_neg_h': 0.12, 'flare_neg_h_span': 0.15,
-    'flare_tail_up': 0.25,
+    'flare_tail_up': 0.25, 'flare_tail_lets': 0.45, 'flare_tail_lets_span': 0.28,
     'flare_idle_v': 2.0, 'flare_idle_r11': 0.4, 'flare_idle_h': 0.04,
     'flare_idle_kp': 3.0, 'flare_idle_sink': 0.4,
     'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_roll_hz': ROLL_DEFAULT_HZ,
@@ -213,7 +212,7 @@ AERO_LAW = {
     'runway_behind_x': 0.5, 'runway_ahead_x': 2.5,
     'lined_h_m': 0.05, 'lined_h_span_m': 0.1,
     'verr_vh_m_s': 3.0, 'verr_wb_min': 0.2, 'verr_start_rad': 0.45, 'verr_span_rad': 0.25,
-    'landed_prop_g': 0.06, 'landed_brake_g': 0.22, 'landed_brake_v': 2.0,
+    'landed_prop_g': 0.06,
     'ground_h_m': 0.025, 'ground_v_m_s': 0.03, 'ground_row_m': -0.012,
     'reset_h_m': 0.03, 'reset_v_m_s': 0.05, 'stop_row_m': -0.1,
     # a row is the wing's by the square of its speed over a share of the rotate speed: a knife's of the air it meets, a roll's

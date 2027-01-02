@@ -66,6 +66,7 @@ void sd_cut(sd_engine_t *e)
 {
   e->said = 0U;
   e->begun = 0U;
+  e->field.fell_in = 0U;
   if (e->room.there)
   {
     sd_emptied_room(e);

@@ -98,10 +98,9 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=No
     a_min = -WB['flare_neg_rad'] * ease_np((h - WB['flare_neg_h']) / WB['flare_neg_h_span'])
     a_fl = np.clip(m * (g - WB['flare_sink_kp'] * (sink + v)) / q_fl
                    + libm.arctan2(v, np.maximum(1.0, v_fwd)), a_min, HARRIER_RAD)
-    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - WB['flare_tail_up']) / RUN_EASE)
-    on_gnd = lnd_v * ease_np((v + WB['flare_gnd_v']) / WB['flare_gnd_v'])
-    air = ((1.0 - on_gnd) * ease_np((h - WB['flare_air_h']) / WB['flare_air_h_span'])
-           * ease_np((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span']))
+    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+    on_gnd = ease_np(lnd_v)
+    air = (1.0 - on_gnd) * ease_np((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span'])
     bmax = WB['flare_bank_max']
     bank_ff = (wing.rho * wing.side * np.maximum(0.0, v_fwd) / (m * g)) * w_ac_v
     bank = ((1.0 - on_gnd) * np.clip(bank_ff + WB['flare_bank_kp'] * lat_err, -bmax, bmax)

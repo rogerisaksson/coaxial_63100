@@ -223,7 +223,26 @@ static void sd_flown(const sd_score_t *s, uint32_t of, double t, double *row)
     {
       row[k] = a[k] + ((b[k] - a[k]) * part);
     }
+    row[SD_ABOUT + SD_B_SKIN] = (b[SD_ABOUT + SD_B_SCRUBS] > 0.0) ? b[SD_ABOUT + SD_B_SKIN] : a[SD_ABOUT + SD_B_SKIN]; /* what rubs, no mean of two */
   }
+}
+
+/** What befell flight `of` since it was last told that to its time `t`, whole and once, into the state `row`. */
+static void sd_befell(sd_score_t *s, uint32_t of, double t, double *row)
+{
+  const uint32_t most = (s->said[of] < SD_STATES) ? s->said[of] : SD_STATES;
+  double         falls = 0.0;
+  double         loose = 0.0;
+  for (uint32_t back = 1U; back <= most; back++)
+  {
+    const double *one = s->rows[of][sd_back(s, of, back)];
+    const bool    since = (bool)((int)(one[0] > s->befell) & (int)(one[0] <= t));
+    falls = fmax(falls, since ? one[SD_ABOUT + SD_B_FALLS] : 0.0);
+    loose = fmax(loose, since ? one[SD_ABOUT + SD_B_LOOSE] : 0.0);
+  }
+  row[SD_ABOUT + SD_B_FALLS] = falls;
+  row[SD_ABOUT + SD_B_LOOSE] = loose;
+  s->befell = t;
 }
 
 /** A block of `seconds` on toward `place`, which goes at `speed`. */
@@ -280,6 +299,7 @@ static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, doubl
   (void)memcpy(s->ear.speed, view->speed, sizeof(s->ear.speed));
   (void)memcpy(s->right, view->right, sizeof(s->right));
   s->borne = view->t - ((s->rate * block) / (double)SD_STRETCHES);
+  s->befell = view->t; /* what befell it before is past */
   sd_cut(s->engine);
   sd_flown(s, of, view->t, row);
   for (uint32_t k = 0U; k < 3U; k++)
@@ -289,6 +309,7 @@ static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, doubl
   for (uint32_t back = (uint32_t)ceil((sqrt(far2) / s->engine->air[SD_A_C]) / block) + SD_BACK; back > 0U; back--)
   {
     sd_flown(s, of, view->t - ((s->rate * (double)back) * block), row);
+    sd_befell(s, of, view->t, row);
     sd_put(&s->craft, row, s->rate);
     sd_told(s, row, on - (((double)back - 1.0) * block));
   }
@@ -310,6 +331,7 @@ static void sd_goes_on(sd_score_t *s, const sd_view_t *view, uint32_t of)
   s->rate += (fmin(SD_RATE_MOST, fmax(0.0, want)) - s->rate) * SD_RATE_EASED;
   s->told[SD_TELLS_T] += s->rate * block;
   sd_flown(s, of, s->told[SD_TELLS_T], row);
+  sd_befell(s, of, s->told[SD_TELLS_T], row);
   for (uint32_t k = 0U; k < 3U; k++)
   {
     goes[k] = row[SD_VEL + k] * s->rate;

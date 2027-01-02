@@ -17,6 +17,9 @@
 /* How often a turn of the head the screw is shaken loose, and the turns a second it lies still till: there a head 0.8 mm out shakes it as hard as it weighs. */
 #define SD_SHAKEN 0.05
 #define SD_LIES   17.6
+/* How hard what a landing throws up bounces first, a share of its fall's Pa, and how much further apart than what a head shakes loose. */
+#define SD_THROWN 0.12f
+#define SD_JOLTED 3.0f
 /* A strand sinks out by what it is thrown at over so many times its swing's square: a string's. So little of its pull is always left. As far out as this over its room it strikes as hard as it can. */
 #define SD_STRING   32.0
 #define SD_SLACKEST 0.03
@@ -162,6 +165,19 @@ static void sd_shaken(sd_engine_t *e)
   l->hard[0] = loose ? (((float)(screw * sqrt(over)) * (size * size)) * l->luck) : l->hard[0];
   l->apart[0] = loose ? ((sd_screwed.first + (sd_screwed.further * wide)) * rate) : l->apart[0];
   l->till[0] = loose ? (wide * (float)SD_STRETCH) : l->till[0];
+}
+
+/** A craft that comes down hard, `falls` Pa a metre off: what lies loose in its hull is thrown up and bounces. */
+void sd_jolted(sd_engine_t *e, float falls)
+{
+  sd_loose_t *l = &e->field.loose;
+  const float rate = (float)e->air[SD_A_RATE];
+  const float wide = sd_shared_out(&e->field.dice);
+  const float hard = SD_THROWN * falls;
+  const bool  more = hard > l->hard[0];
+  l->hard[0] = more ? hard : l->hard[0];
+  l->apart[0] = more ? ((SD_JOLTED * (sd_screwed.first + (sd_screwed.further * wide))) * rate) : l->apart[0];
+  l->till[0] = more ? (l->apart[0] * wide) : l->till[0];
 }
 
 /** What bounces as `how` a stretch on, thing `k` into the beat `of` of what it strikes and the next. */
