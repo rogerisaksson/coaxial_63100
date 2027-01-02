@@ -218,6 +218,35 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   gusty touches five land 0.50-0.68 m downwind of the centreline: the line's
   crab eased out under 0.2 m, the aerobat's float drifting in the floor's 1 m/s
   crosswind.
+- The landing, softer: flared from 0.40 m with its sink the height over 0.8 s, its nose
+  let down over 0.8 s once its wheels are on, not by how near the floor it is: the last
+  centimetres let go of the lift at once. In twelve airs it touches at 0.15 m/s in the
+  mean and 0.20 at the most, 0.23 and 0.46 before; its bank 0.8 deg and 3.9, 4.3 and 11
+  before. The aerobat's weight comes onto its wheels over 0.8 s and they never bear more
+  than that, 2.9 of it before.
+- MuJoCo kicks what slides on it: a sphere with friction that goes at 10 m/s is given
+  200 N for a step of 2 ms some 14 times a second, its cone a pyramid or round. The
+  aerobat hopped 19 times over 1.4 s of each landing. The wheels have no friction there
+  now (`condim="1"`); what holds them back along, across and as they turn on the spot is
+  `wing_substep`'s own, by what they bear.
+- The aerobat's tail dropped 0.17 m at 1.4 m/s in every landing, however soft: let down under
+  4.4 m/s, where the elevator has 1.4 N m for the 1.8 its weight takes. Let down from 8
+  to 5 m/s, where that has 5.5 to 2.1, it comes to rest at 0.3.
+- A propeller of a fixed pitch does not brake: the law turned its pull about as it
+  rolled out, at 0.22 g, and it hissed 20 dB over the glide. The propeller turns with the
+  air it meets now, 300 rad/s to its idle in 2.5 s, no faster than 140 a second; the wheels
+  brake at 0.35 of what they bear, and the aim is 2.5 m nearer: it stands 3 to 4 s after,
+  27 m along at the most, the runway's end at 30.
+- Legs that give: its wheels' contacts were stiff, 0.03 s to rest, and a craft put down at
+  1.5 m/s stayed where it came down. Each wheel stands on a spring now, as stiff as it bears,
+  so that all sink as far: 11.7 mm as it stands (`leg_sag_m`), 4.6 swings a second as a
+  filmed one's, damped by 0.08 as a carbon leaf on foam is taken to be and by the air over
+  its wing by as much. MuJoCo gives a contact its own share of what it bears, its impedance:
+  at 0.9 a craft stood 1.2 mm into such a spring, at 0.05 as far as it weighs. In twelve
+  airs it lands as it did, 0.14 m/s in the mean and no hop; down at 1.9 m/s it is thrown
+  12 cm up for 0.3 s and comes down twice more, and over 2 its propeller meets the floor.
+  The legs hang longer in the air, so the aerobat levels its wings from 0.125 m and not
+  0.09: a low wheel met the ground at 12 deg of bank.
 - Out of a turn: off a 15 m turn in still air the aerobat rolls past level 2 deg
   at 12 m/s, 6 at 16, 12 at 19; straight in gusts the bank spreads 12-20 deg.
 - The wing stalls (`wingborne.STALL_RAD`): the airfoil's lift to 15 deg, a flat

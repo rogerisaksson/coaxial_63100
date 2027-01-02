@@ -293,7 +293,7 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     for k, value in enumerate(core.learnt):
         mv[M_AGIVE + k] = value
     mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2] = ps[0], ps[1], ps[2]
-    mv[M_LANDED], mv[M_LAST_ROLL] = (1.0 if core.landed else 0.0), core._last_roll
+    mv[M_LANDED], mv[M_LAST_ROLL] = float(core.landed), core._last_roll
     mv[M_AIRBORNE], mv[M_ROTATED] = (1.0 if core.airborne else 0.0), core.rotated
     mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR] = core.wingborne, core.wing_air, core.floor
     pw = getattr(core, '_prev_w', None)
@@ -350,7 +350,7 @@ def unpack_aero(core, law, mv, ov, answer_cls):
     core.stunt_u, core.roll_u, core.stunt_roll, core.head_rate = (
         mv[M_AST_U], mv[M_ARL_U], mv[M_AST_ROLL], mv[M_AHRATE])
     core.push_slow = [mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2]]
-    core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
+    core.landed, core._last_roll = float(mv[M_LANDED]), mv[M_LAST_ROLL]
     core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]
     core.wingborne, core.wing_air, core.floor = mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR]
     if mv[M_HAS_PW] > 0.5:

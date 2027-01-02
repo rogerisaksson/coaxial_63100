@@ -235,6 +235,26 @@ typedef struct
   float      chats;                                  /* how loud that is, a share of how far it is past that */
 } sd_worn_t;
 
+/** A craft's landing gear (sound_rolled.c): a wheel a lane, what it goes over, the body it strikes. */
+typedef struct
+{
+  float    turns[SD_WHEELS]; /* how often it goes round a metre, and its softness' poles, as often a metre */
+  float    soft[SD_WHEELS];
+  float    oddly[SD_WHEELS]; /* how much higher one stone is under it than the next, a share, and how loud it rolls */
+  float    rolls[SD_WHEELS];
+  double   turned[SD_WHEELS]; /* how far round it has gone, turns, how far it goes a stretch, and how loud it is by now, Pa */
+  float    spins[SD_WHEELS];
+  float    loud[SD_WHEELS];
+  float    stone[SD_WHEELS]; /* how far it has to its next stone, m, and the bump of the last, two poles */
+  float    bump[2][SD_WHEELS];
+  float    fine[SD_WHEELS]; /* what is finer beside that, one pole; a landing's blow */
+  float    blow[3];
+  float    road[SD_OF_ROAD];
+  double   rings[SD_BODIED][2]; /* a beat of its craft's body: its Hz, one over its Q, how loud */
+  float    bodied[SD_BODIED];
+  uint32_t dice;
+} sd_gear_t;
+
 /** The field a craft flies over (sound_field.c): as it is laid, `which` one. */
 typedef struct
 {
@@ -356,6 +376,7 @@ typedef struct
   sd_ground_t ground;
   sd_room_t   room;
   sd_field_t  field;
+  sd_gear_t   gear;
   sd_ear_t    ear;
   sd_worn_t   worn;
 } sd_engine_t;
@@ -395,9 +416,13 @@ void   sd_floored(const sd_engine_t *e, uint32_t end, uint32_t w, double *gives,
 void sd_loosened(sd_field_t *f);
 void sd_rattled(const sd_engine_t *e, double *many, double *loud);
 bool sd_shook(sd_engine_t *e);
+void sd_jolted(sd_engine_t *e, float falls);
 bool sd_scrubbed(sd_engine_t *e, uint32_t a);
 void sd_skinned(sd_engine_t *e);
 void sd_dragged(sd_engine_t *e, uint32_t a);
+/* sound_rolled.c */
+void sd_wheeled(sd_engine_t *e, const double *gear);
+bool sd_rolled(sd_engine_t *e, uint32_t down, float on, float loud, float falls);
 /* sound_unrest.c */
 void sd_unrested(sd_engine_t *e, uint32_t seed);
 void sd_stirred(sd_engine_t *e);

@@ -45,6 +45,8 @@ ROUGH = {TEETH: 2.5, RUNS: 8.0, PULLS: 0.7, COGS: 0.2}
 RUSHES_HZ, RUSHES_AT = (1200.0, 9880.0), 0.5
 #: How far a drive's turns stray, a turn of its motor as its craft turns at RUSHES_AT of its speed and past that, and by how many Hz: a filmed 700's lines are so wide.
 STRAYS, STRAYS_HZ = 0.014, 40.0
+#: How wide a line of a drive with no wheels is beside those, a share: no belt and no teeth sway it.
+BARE_WIDE = 0.2
 #: White noise's, one either way, mean square; what it is heard by, and to, as it is summed, Hz.
 WHITE, CELL_HZ, LAST_HZ = 1.0 / 3.0, 40.0, 48000.0
 #: What a motor's bell rings at, Hz, one over its Q, how loud: a 700's sixty cogs a turn come by it as its drive has locked, its ten poles as it flies.
@@ -63,7 +65,8 @@ KG, WATT, FAST = 6.75, 3780.0, 2662.0
 #: What a drive is held in: how much more goes of each of a frame's beats and of its bell's a turn than in that one's plates of carbon, how loud it is beside that, dB, and how much
 #: lower all of it is heard, a ratio. Assumed: printed composite is shaken as plates are and rings half as long, a thorax of film is hardly there, and a unit closed in its own housing and
 #: clamped in pockets gives those little, its hiss least: they are a third as stiff for their weight and lie under cloth.
-HELD = {'plates': (1.0, 0.0, 1.0), 'printed': (2.0, 0.0, 1.0), 'clamped': (2.5, -14.0, 0.4), 'film': (1.5, -10.0, 1.0)}
+HELD = {'plates': (1.0, 0.0, 1.0), 'printed': (2.0, 0.0, 1.0), 'clamped': (2.5, -14.0, 0.4), 'film': (1.5, -10.0, 1.0),
+        'nose': (1.5, 0.0, 0.4)}        # the firewall of a hollow shell, a sounding board: assumed
 #: How loud that drive runs at 1 m at its own speed, whatever it carries, dB(A), assumed; one with no wheels, its balls alone, is so much quieter.
 RUNS_DB, BARE_DB = 71.0, -12.0
 #: How far past its own run's rms a beat of a frame swings before what lies there chatters, and how loud that is of what it is past that: covers on a frame, a gimbal, a lead. Assumed.
@@ -258,5 +261,6 @@ def of(drive):
     lines, knocks, rough = laid.balanced()
     frame = framed(drive.kg, drive.held, math.sqrt(2.0) * acoustics.pa(level(drive)))
     rms = _rushed(BEATS, HELD[drive.held][2])[0]
-    rush = tuple(share / rms for share in rough), RUSHES_AT * drive.own, STRAYS / drive.motor, STRAYS_HZ
+    wide = (1.0, BARE_WIDE)[drive.smooth]
+    rush = tuple(share / rms for share in rough), RUSHES_AT * drive.own, wide * STRAYS / drive.motor, wide * STRAYS_HZ
     return Train(laid.turns, lines, knocks, rush, frame)

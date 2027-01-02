@@ -10,11 +10,11 @@ from tools.sim import soundbench as bench
 
 #: How long each start is flown, s; how much faster than told a drive may run up, a share; how far under its flight a start may be, dB; the speeds it is told at, a share of the governed.
 FLOWN_S, OVER, UNDER_DB, STARTS = 9.0, 1.3, 30.0, (0.02, 0.04)
-#: Whose drives are run up softly.
-SOFT = ('ornithopter', 'aerobat')
+#: Whose drive is run up on its wheels, held there and then let go.
+SOFT = ('aerobat',)
 WINDOW = 10
 #: The governed heads, how long each has till it lifts, s, and how much of the drive's clamp one may take till then.
-HEADS, TAKES = {'helicopter': 12.0, 'heliquad': 15.0, 'heli700': 17.0}, 0.6
+HEADS, TAKES = {'helicopter': 12.0, 'heliquad': 15.0, 'heli700': 17.0, 'ornithopter': 9.0}, 0.6
 #: A 700 filmed as it starts: its motor's turns a second by the seconds from where it did so many, till its drive had locked; how near ours comes, a share.
 FILMED, FILMED_FROM, NEAR = {0.5: 24.0, 1.0: 30.0, 1.4: 34.0, 1.7: 37.0, 2.0: 39.0, 2.3: 43.0}, 20.0, 0.1
 
@@ -39,6 +39,11 @@ def test_a_craft_is_run_up_softly(report):
         up = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(rows, rows[WINDOW:]) if b[2] < stands + 0.04 and a[1] > 1.2 * craft.IDLE_RAD_S]
         report.check('%s: run up no faster than it is told while the floor bears it' % kind, bool(up) and max(up) < OVER * craft.RUNS_UP_RAD_S2,
                      '%.0f rad/s2 at the most, told %.0f' % (max(up, default=math.nan), craft.RUNS_UP_RAD_S2))
+        held = [(t, w) for t, w, _h, stage in rows if stage == 'spool' and w > 1.05 * craft.IDLE_RAD_S]
+        quick = max((b[1] - a[1]) / (b[0] - a[0]) / max(craft.BRAKED.quick(a[1]), craft.BRAKED.quick(b[1])) for a, b in zip(held, held[WINDOW:]))
+        report.check('%s: held on its wheels first, by its own curve' % kind, quick < OVER and held[-1][1] > 0.95 * craft.BRAKED.lifts(math.inf), '%.2f of that at the most, to %.0f rad/s' % (quick, held[-1][1]))
+        opens = [w for _t, w, h, stage in rows if stage != 'spool' and w > 0.0 and h < 0.01]
+        report.check('%s: and no slower as it is let go' % kind, min(opens) > 0.95 * held[-1][1], '%.0f rad/s at the least' % min(opens))
         report.check('%s: and it is off it by then, nothing struck' % kind, rows[-1][2] > 2.0 * stands and f.flight['wreck'] is None, '%.2f m up' % rows[-1][2])
 
 
