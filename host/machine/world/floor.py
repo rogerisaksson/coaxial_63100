@@ -303,7 +303,7 @@ def place(world, kind, z, x=0.0, heading=0.0, top=None, *, rise=RISE_M, run=RUN_
     at = (x * c + z * s, -x * s + z * c)
     if kind in _SIMPLE_PROPS:
         body, dy, dz = _SIMPLE_PROPS[kind]
-        mocap(world, body, (at[0], dy, at[1] + dz), heading)
+        mocap(world, body, _on(at, heading, 0.0, dy, dz), heading)
         return
     if kind in ('slope', 'slope_down', 'cross_slope'):
         _place_slope(world, kind, at, heading, 2.0 * SLOPE_TOP_HALF[2] if top is None else top)

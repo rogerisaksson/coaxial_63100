@@ -180,6 +180,8 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
                              % (clock, ', '.join(CLOCKS)))
 
         # The software clock's period, from `sample_rate`.
+        if sample_rate is not None and float(sample_rate) <= 0.0:
+            raise ValueError('sample_rate must be positive, got %r' % (sample_rate,))
         if interval_us is None:
             interval_us = (0 if sample_rate is None
                            else int(1e6 / float(sample_rate)))

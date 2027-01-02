@@ -244,6 +244,7 @@ import os, sys
 from tools.dev import background, census, focus
 for _job, out, _code, _s in focus.relay([focus.Job('said', [sys.executable, '-c', sys.argv[1]])], 1, ledger=sys.argv[2], free=lambda: 1e3):
     print(out)
+background._free_gb = lambda: 1e3
 background.guarded(); background.guarded()
 """ + SAYS + """
 print('said', 0, *range(background.kept() * max(1, (os.cpu_count() or 1) // census.physical_cores())))

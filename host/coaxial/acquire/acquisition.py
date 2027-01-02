@@ -1,5 +1,4 @@
 """The acquisition surface, named in one place: a Stream of records."""
-import time
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -66,9 +65,11 @@ class Acquisition(Stream, ABC):
         clock = clock_of(self)
         began = clock.perf()
         self.start()
-        while clock.perf() - began < timeout and not self.state()['done']:
-            time.sleep(LOOK_S)
-        span = clock.perf() - began
-        state = self.state()
-        self.stop()
+        try:
+            while clock.perf() - began < timeout and not self.state()['done']:
+                clock.sleep(LOOK_S)
+            span = clock.perf() - began
+            state = self.state()
+        finally:
+            self.stop()
         return (state['produced'] + state['dropped']) / max(span, 1e-6)

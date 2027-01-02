@@ -50,10 +50,11 @@ def _made_by():
     """A fingerprint of what the parts are made by."""
     import cadquery
     from machine.body import mechatronics
-    from tools.render import roomed
-    here, laid = os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.abspath(form.__file__))
-    paths = [os.path.join(folder, name) for folder in (here, laid) for name in sorted(os.listdir(folder)) if name.endswith('.py') and name not in TOLD_OF]
-    return roomed.digest(cadquery.__version__, *(_text(path) for path in (*paths, *mechatronics.library_sources())))
+    from tools.render import laid_by, roomed
+    laid = os.path.dirname(os.path.abspath(form.__file__))
+    paths = [os.path.join(laid, name) for name in sorted(os.listdir(laid)) if name.endswith('.py') and name not in TOLD_OF]
+    return roomed.digest(cadquery.__version__, laid_by.texts('tools.render.heli_solids'),
+                         *(_text(path) for path in (*paths, *mechatronics.library_sources())))
 
 
 def _text(path):

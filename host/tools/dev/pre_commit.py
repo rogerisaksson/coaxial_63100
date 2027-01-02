@@ -38,7 +38,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import blobs, ci, commit_rules, crafts_held, depends, misra, pythons, readme, stacked, token_budget, typed
+from tools.dev import (
+    blobs, ci, commit_rules, commit_strict, crafts_held, depends, misra, pythons, readme, stacked, token_budget, typed,
+)
 
 
 def _git(*args):
@@ -174,11 +176,13 @@ def checked():
         runs = machines(scratch) if os.name == 'nt' and shutil.which('powershell') else []
         with ThreadPoolExecutor(len(runs) + 2) as pool:
             going, asking = [pool.submit(_setup, tree, r[2]) for r in runs], pool.submit(ci.asked)
-            needs, counted = depends.faults(tree, staged_texts())
+            py_texts = staged_texts()
+            needs, counted = depends.faults(tree, py_texts)
+            cycles = commit_strict.cycle_faults(py_texts)
             laid, unheld = readme.made(readme.Tree(tree, _git('ls-files').split('\n')))
             done, red = [g.result() for g in going], asking.result()
     return ([f for r, d in zip(runs, done) for f in faults(r[0], r[1], d)],
-            time.perf_counter() - t if runs else 0.0, needs, counted, laid, unheld, red)
+            time.perf_counter() - t if runs else 0.0, needs, counted, laid, unheld, red, cycles)
 
 
 def held(path, laid):
@@ -319,15 +323,21 @@ def _last_told(code):
 
 def main():
     items = list(staged())
+    staged_paths = _git('diff', '--cached', '--name-only', '--diff-filter=ACMR').splitlines()
     codes = [commit_rules.texts(items)]
-    with ThreadPoolExecutor(2 + len(commit_rules.TREES)) as pool:
+    with ThreadPoolExecutor(4 + len(commit_rules.TREES)) as pool:
         typing, trees = pool.submit(rows_of, typed), commit_rules.asked(pool)
-        crafts = pool.submit(crafts_held.asked, _git('diff', '--cached', '--name-only').splitlines())
+        crafts = pool.submit(crafts_held.asked, staged_paths)
+        c_strict = pool.submit(commit_strict.staged_c_faults, staged_paths)
+        docs_strict = pool.submit(commit_strict.staged_lint_faults, staged_paths)
         codes.append(rows_held(misra, 'MISRA C:2012', rows_of(misra)))
-        codes.append(stack_held(_git('diff', '--cached', '--name-only').splitlines()))
-        found, seconds, needs, counted, laid, unheld, red = checked()
+        codes.append(stack_held(staged_paths))
+        found, seconds, needs, counted, laid, unheld, red, cycles = checked()
         codes += [rows_held(typed, 'pyright strict', typing.result()), commit_rules.settled(trees),
-                  commit_rules.listed('a craft does not hold still: mend its form, or what holds it (tools/dev/crafts_held.py)', crafts.result())]
+                  commit_rules.listed('a craft does not hold still: mend its form, or what holds it (tools/dev/crafts_held.py)', crafts.result()),
+                  commit_rules.listed('staged C warnings or gcc -fanalyzer faults - fix every warning before committing (tools/dev/c_warned.py, leak_audit.py)', c_strict.result()),
+                  commit_rules.listed('staged Markdown or notebook lint faults - fix before committing (tools/dev/lint.py)', docs_strict.result()),
+                  commit_rules.listed('mutual top-level import cycle in host/ - break the cycle (tools/dev/commit_strict.py)', cycles)]
     codes += [_setup_told(found, seconds), _needs_told(needs, counted), _readme_told(laid, unheld), _red_told(red)]
     _last_told(max(codes))
     return max(codes)

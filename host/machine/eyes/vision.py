@@ -233,7 +233,7 @@ class Apart:
         """`Here.start` asked of its process - the look in flight before it dropped -; `g` None, its process spawned,
         its ready owed (`ready`)."""
         if self._aside.process is None:         # a process anew owes its ready, and no answer of the one before
-            self._owed = [aside.BOOTED]
+            self._owed, self._looks = [aside.BOOTED], []
         self._aside.start()
         if g is None:
             return

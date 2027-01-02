@@ -63,13 +63,21 @@ def inside(path):
         return False
 
 
-def _node():
+def node_path():
+    """Path to the local `node` executable (PATH or Fusion bundle), or None if unavailable."""
     found = shutil.which('node') or sorted(glob.glob(os.path.join(
         os.environ.get('LOCALAPPDATA', ''), 'Autodesk', 'webdeploy', 'production', '*', 'NODEJS',
         NODE)))
     if not found:
-        raise SystemExit('lint: no node on PATH and no Autodesk Fusion node')
+        return None
     return found if isinstance(found, str) else found[-1]
+
+
+def _node():
+    found = node_path()
+    if not found:
+        raise SystemExit('lint: no node on PATH and no Autodesk Fusion node')
+    return found
 
 
 def _ensure_mdlint():
@@ -98,13 +106,13 @@ def _ensure_pyright():
                    capture_output=True, check=True)
 
 
-def lint_md(paths):
+def lint_md(paths, root=REPO):
     if not paths:
         return []
     _ensure_mdlint()
     out, unran = '', []
-    for share in _shares([os.path.relpath(p, REPO).replace('\\', '/') for p in paths]):     # globs: \ escapes
-        done = subprocess.run([_node(), MDLINT] + share, cwd=REPO, capture_output=True, text=True,
+    for share in _shares([os.path.relpath(p, root).replace('\\', '/') for p in paths]):     # globs: \ escapes
+        done = subprocess.run([_node(), MDLINT] + share, cwd=root, capture_output=True, text=True,
                               encoding='utf-8', errors='replace')
         out += done.stdout + done.stderr
         if done.returncode not in MDLINT_DONE:
@@ -151,7 +159,7 @@ def _where(path, row, cells, root=REPO, paths=os.path):
     return '%s:%d' % (within.named(path, root, paths), row)
 
 
-def lint_py(paths):
+def lint_py(paths, root=REPO):
     """pyright over .py files and notebooks' code cells, with the tree's import roots."""
     if not paths:
         return []
@@ -189,7 +197,7 @@ def lint_py(paths):
                     and lines[i + 1][:1].isspace() and lines[i + 1].strip():
                 i += 1
                 msg += ' ' + lines[i].strip()
-            found.append('%s pyright %s' % (_where(path, row, cells), msg))
+            found.append('%s pyright %s' % (_where(path, row, cells, root=root), msg))
         return found
     finally:
         shutil.rmtree(work, ignore_errors=True)

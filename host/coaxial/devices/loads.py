@@ -66,7 +66,7 @@ def told(port, unit, answer, route, was, now):
     row = {'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'port': str(port), 'unit': unit, 'answer': answer,
            'route': route, 'was': named(was._asdict()), 'now': named(now._asdict())}
     try:
-        os.makedirs(os.path.dirname(where()), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(where())), exist_ok=True)
         with open(where(), 'a', encoding='utf-8', newline='\n') as handle:
             handle.write(json.dumps(row, sort_keys=True) + '\n')
     except OSError:

@@ -10,7 +10,7 @@ import ast
 import os
 
 from tools.dev import (
-    arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, machines, magic_static,
+    arity, commit_strict, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, machines, magic_static,
     measured, memory_static, module_names, named, once, schemes, signed, solver_first, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
@@ -182,10 +182,40 @@ def _walked(items):
                 '(docs/findings/states.md, tools/dev/machines.py)')
 
 
+def _syntax(items):
+    return listed('a staged Python file has a syntax error - fix the syntax before committing (tools/dev/commit_strict.py)',
+                  commit_strict.syntax_faults(items))
+
+
+def _markers(items):
+    return listed('merge conflict markers or leftover debugger calls found - remove them before committing '
+                  '(tools/dev/commit_strict.py)', commit_strict.marker_faults(items))
+
+
+def _target_briefs(items):
+    return listed('a target firmware file does not open on a one-line brief <= 100 chars - write `/** name - brief */` '
+                  '(tools/dev/target_map.py)', commit_strict.target_brief_faults(items))
+
+
+def _emulation(items):
+    return listed('a target firmware file queries a host or emulator macro - keep emulation transparent '
+                  '(tools/dev/commit_strict.py)', commit_strict.emulation_faults(items))
+
+
+def _weak(items):
+    return listed('an own C source defines a weak symbol - list one source per function in the build instead '
+                  '(tools/dev/commit_strict.py)', commit_strict.weak_faults(items))
+
+
+def _notebooks(items):
+    return listed('a staged notebook carries errors, stderr output, or widgets - re-run clean before committing '
+                  '(tools/dev/commit_strict.py)', commit_strict.notebook_faults(items))
+
+
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named, _persons, _signed)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _held, _solved, _sown, _stepped, _arity, _wire,
-         _walked)
+TEXTS = (*SAID, _syntax, _markers, _target_briefs, _emulation, _weak, _notebooks, _once, _suites, _schemes, _waits, _hot,
+         _leaks, _held, _solved, _sown, _stepped, _arity, _wire, _walked)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

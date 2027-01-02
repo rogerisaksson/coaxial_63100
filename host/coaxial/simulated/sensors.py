@@ -244,10 +244,11 @@ class SimulatedAngle(AngleSensor):
         if not 0 <= register <= 0x3F:
             raise ValueError('register %r is past the six address bits'
                              % (register,))
+        value = self._value(register)
         return {'register': register,
                 'register_name': angle.REGISTERS.get(register,
                                                      '0x%02X' % register),
-                'value': self._value(register), 'crc': angle.crc4(self._value(register))}
+                'value': value, 'crc': angle.crc4(value)}
 
     def poke(self, register, value):
         if not 0 <= register <= 0x3F:

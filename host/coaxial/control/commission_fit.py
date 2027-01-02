@@ -48,6 +48,9 @@ IF_START_RATIO, IF_ACCEL_MULT, IF_WAIT_S = 1.5, 2.0, 0.75
 
 def fit_deadtime(points):
     """(r, v_dt, i_knee, residual) from (amps, volts) pairs."""
+    if not points:
+        raise ValueError('fit_deadtime requires at least one (amps, volts) pair')
+
     def cost(v_dt, i_knee):
         def f(i):
             return v_dt * math.tanh(i / i_knee)
@@ -62,7 +65,7 @@ def fit_deadtime(points):
     for pass_ in range(2):
         span_v = (0.0, 2.0 * v_top + DT_SPAN_V_PAD) if pass_ == 0 else (
             max(0.0, best[1] * (1.0 - REFINE)), best[1] * (1.0 + REFINE) + DT_SPAN_V_REFINE_PAD)
-        span_k = (DT_KNEE_LO_A, i_top) if pass_ == 0 else (
+        span_k = (DT_KNEE_LO_A, max(DT_KNEE_LO_A, i_top)) if pass_ == 0 else (
             max(DT_KNEE_REFINE_LO_A, best[2] * (1.0 - REFINE)), best[2] * (1.0 + REFINE))
         for a in range(GRID_STEPS + 1):
             v_dt = span_v[0] + (span_v[1] - span_v[0]) * a / GRID_STEPS
@@ -80,6 +83,8 @@ def harmonics(values, angles):
     evenly spread set of injection angles.
     """
     n = len(values)
+    if not n:
+        raise ValueError('harmonics requires at least one sample')
     mean = sum(values) / n
     out = {'mean': mean}
     for order in (2, 4):

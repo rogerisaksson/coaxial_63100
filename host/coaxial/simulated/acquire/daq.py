@@ -71,6 +71,11 @@ class SimulatedDaq(Acquisition):
         self._done = False
         self._produced = 0
         self._at = 0
+        self._owed = 0.0
+        self._owed_records = 0.0
+        self._theta = 0.0
+        self._last_spin = (0.0, 0.0, 0.0, 0.0)
+        self._tone = (0, 0)
 
     _owed = 0.0
     #: The shortest sleep worth asking the system for, s; the noise drawn once and walked, a prime's length.
@@ -114,10 +119,11 @@ class SimulatedDaq(Acquisition):
              'TIM1_CH3/PWMWH': (2, True), 'TIM1_CH3N/PWMWL': (2, False)}
 
     QUATERNION_BIT = 0
-    VECTOR_BITS = {1: ('acceleration', imu.ACCELEROMETER),
-                   2: ('rotation rate', imu.GYROSCOPE),
-                   3: ('magnetic field', imu.MAGNETIC_FIELD)}
+    VECTOR_BITS = {1: ('accelerometer', imu.ACCELEROMETER),
+                   2: ('gyroscope', imu.GYROSCOPE),
+                   3: ('magnetometer', imu.MAGNETIC_FIELD)}
     SHAFT_BIT = 4
+    HIGH_ACCURACY = 3
     NO_WORDS = (0, 0, 0, 0)
 
     def _sensor_words(self, bit):
@@ -141,10 +147,16 @@ class SimulatedDaq(Acquisition):
             scale = 1 << imu.SCALE[imu.ROTATION_VECTOR][0]
             return tuple(int(q.get(k, 0.0) * scale) for k in imu.QUATERNION_AXES)
         name, report = self.VECTOR_BITS[bit]
-        v = state.get(name) or {}
+        row = state.get(name)
+        if not row:
+            return self.NO_WORDS
+        counts = row.get('counts')
+        if counts is not None:
+            return (int(counts['x']), int(counts['y']), int(counts['z']), self.HIGH_ACCURACY)
+        v = row.get('value') or {}
         scale = float(1 << imu.SCALE[report][0])
         return (int(v.get('x', 0.0) * scale), int(v.get('y', 0.0) * scale),
-                int(v.get('z', 0.0) * scale), 3)
+                int(v.get('z', 0.0) * scale), self.HIGH_ACCURACY)
 
     #: The stand-in's scatter and pace: a duty's deviation; a sample's period by its clock, us; a window's variance, codes
     #: squared a sample; the poll, s; a burst's samples, cycles and spread.
@@ -301,6 +313,8 @@ class SimulatedDaq(Acquisition):
             clock = {0: 'software', 1: 'tim1'}.get(clock, str(clock))
         self._refuse(order, clock, int(sensors))
         self._order = order
+        if sample_rate is not None and float(sample_rate) <= 0.0:
+            raise ValueError('sample_rate must be positive, got %r' % (sample_rate,))
         if interval_us is None:
             interval_us = (0 if sample_rate is None
                            else int(1e6 / float(sample_rate)))
@@ -460,7 +474,7 @@ class SimulatedDaq(Acquisition):
             return []
         lay = layout or self.layout()
         fields = lay['fields']
-        stride = 4 + 4 * len(fields)
+        stride = max(1, int(lay['stride']))
         room = max(1, REPLY_ROOM // stride)
         n = min(int(want) or room, room)
         cfg = self._configured()

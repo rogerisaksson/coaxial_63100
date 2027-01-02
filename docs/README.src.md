@@ -7,13 +7,13 @@ sequences boards into machines, and the emulation that runs the firmware with
 no board. *Coaxial* is the placement: no coax cable or connector exists.
 
 <p align="center">
-  <img src="docs/img/rotor_observer.png" width="760"
-       alt="The rotor observer page, the demo's rotor at 2 803 rpm">
+  <img src="docs/img/menu.png" width="760"
+       alt="The terminal front page with 3D PCB, topology, and readout">
 </p>
 
-*Figure 1. The rotor observer on the stand-in: the demo up at 2 803 rpm on
-the 50 A clamp, 0.64 kW into the motor, the estimate 0.01 deg off the
-model's rotor.*
+*Figure 1. The terminal front page on `native://`: the page chooser, the
+3D board turning in a corner, the node topology down to the BLDC motor, and
+the live identity readout.*
 
 **Where to read.** New here, no board on the desk: section 1, then a
 notebook. Writing Python against a board or a machine: sections 2 to 4.
@@ -219,11 +219,13 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 
 <!-- pages -->
 
-<details><summary>Figures 2-4: the front page, the heat, the robot</summary>
+<details><summary>Figures 2-4: the rotor observer, the heat, the robot</summary>
 
-<img src="docs/img/menu.png" width="760" alt="The front page">
+<img src="docs/img/rotor_observer.png" width="760"
+     alt="The rotor observer: stator, rotor, currents, and estimate">
 
-*Figure 2. The front page on `native://`, the board turning in a corner.*
+*Figure 2. The rotor observer on the stand-in: stator and rotor in braille,
+phase currents, and the sensorless observer estimate beside the model.*
 
 <img src="docs/img/thermal_observer.png" width="760"
      alt="The thermal observer: the board's heat map">

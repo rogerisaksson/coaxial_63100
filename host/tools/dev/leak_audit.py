@@ -246,8 +246,9 @@ def _la_run_cppcheck(jobs):
     return done.returncode, hits
 
 
-def _la_gcc_one(cc, tmp, idx, rel, py_inc, np_inc, mj_flags):
-    """Compile one C source with `gcc -c -O1 -fanalyzer` and return `(rel, warnings)`."""
+def _la_gcc_one(env, idx, rel):
+    """Compile one C source with `gcc -c -O1 -fanalyzer` and return `(rel, rc, warnings)`."""
+    cc, tmp, py_inc, np_inc, mj_flags, root = env
     extra = []
     cored = rel.startswith('host/tools/cores/')
     if cored:
@@ -259,10 +260,10 @@ def _la_gcc_one(cc, tmp, idx, rel, py_inc, np_inc, mj_flags):
     cmd = [cc, '-std=c11', '-O1', '-fanalyzer', '-Wall', '-Wextra', '-Wno-pointer-to-int-cast',
            '-c', '-o', os.path.join(tmp, 'u_%d.o' % idx)]
     for inc in C_INCLUDES:
-        if os.path.isdir(os.path.join(REPO, inc)):
+        if os.path.isdir(os.path.join(root, inc)):
             cmd += ['-I', inc]
     cmd += extra + [rel]
-    done = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, encoding='utf-8',
+    done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding='utf-8',
                           errors='replace', check=False)
     warns = [line.strip() for line in done.stderr.splitlines() if '-Wanalyzer-' in line]
     return rel, done.returncode, warns
@@ -277,14 +278,29 @@ def _la_numpy_include():
         return ''
 
 
-def _la_fanalyzed(cc, workers, mj_flags):
-    """({file: [warning]}, how many compiled) of every first-party C file under `cc -fanalyzer`, `workers` at once."""
-    py_inc, np_inc, files = sysconfig.get_path('include') or '', _la_numpy_include(), _la_c_files()
+def _la_fanalyzed(cc, workers, mj_flags, files=None, root=REPO):
+    """({file: [warning]}, how many compiled) of `files` (or all first-party C) under `cc -fanalyzer`."""
+    py_inc, np_inc = sysconfig.get_path('include') or '', _la_numpy_include()
+    targets = _la_c_files() if files is None else list(files)
+    if not targets:
+        return {}, 0
     with tempfile.TemporaryDirectory(prefix='coaxial_fanalyzer_') as tmp:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_la_gcc_one, cc, tmp, i, f, py_inc, np_inc, mj_flags) for i, f in enumerate(files)]
+        env = (cc, tmp, py_inc, np_inc, mj_flags, root)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(workers, len(targets)))) as pool:
+            futs = [pool.submit(_la_gcc_one, env, i, f) for i, f in enumerate(targets)]
             done = [fut.result() for fut in futs]
     return {rel: warns for rel, _rc, warns in done if warns}, sum(rc == 0 for _rel, rc, _warns in done)
+
+
+def fanalyze_files(files, root=REPO, jobs=None):
+    """Run `gcc -c -O1 -fanalyzer` on selected C files rooted at `root`; returns `{file: [warnings]}`."""
+    from tools.cores import build, mujoco_built
+    cc = build.find_cc()
+    if cc is None or not files:
+        return {}
+    workers = max(1, jobs or min(24, os.cpu_count() or 2))
+    hits, _compiled = _la_fanalyzed(cc, workers, mujoco_built.headers(), files=files, root=root)
+    return hits
 
 
 def check_c_static(jobs=None):

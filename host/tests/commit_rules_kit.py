@@ -27,6 +27,17 @@ SAMPLES = {
     '_walked': ('host/machine/rig/x.py', 'class Door:\n    def shut(self):\n        if not self.locked:\n            self.closed, self.locked = True, None\n'
                 '\n    def lock(self):\n        if self.closed:\n            self.locked, self.closed = True, False\n',
                 "class Door:\n    def lock(self):\n        if self.at == 'shut':\n            self.at = 'locked'\n"),
+    '_syntax': ('host/tools/dev/x.py', 'def broken(:\n    pass\n', 'def valid():\n    return 1\n'),
+    '_markers': ('host/tools/dev/x.py', 'def debug():\n    ' + 'break' + 'point()\n', 'def clean():\n    return 1\n'),
+    '_target_briefs': ('board/src/x.c', '/* missing dash */\nint f(void) { return 0; }\n',
+                       '/** x.c - brief header. */\nint f(void) { return 0; }\n'),
+    '_emulation': ('board/src/x.c', '/** x.c - brief. */\n#ifdef NATIVE\nint x;\n#endif\n',
+                   '/** x.c - brief. */\nint x;\n'),
+    '_weak': ('board/src/x.c', '/** x.c - brief. */\n__attribute__((we' + 'ak)) void f(void) {}\n',
+              '/** x.c - brief. */\nvoid f(void) {}\n'),
+    '_notebooks': ('notebook_examples/x.ipynb',
+                   '{"cells":[{"cell_type":"code","outputs":[{"output_type":"error","ename":"ValueError"}]}],"metadata":{}}',
+                   '{"cells":[{"cell_type":"code","outputs":[]}],"metadata":{}}'),
 }
 #: The rules that read what a commit adds to the tree or to the wire's kept maps, proven on trees of their own
 #: (tests/depends_hooks_kit.py, test_wire_map.py, test_libm.py, platform_stepped_kit.py).
@@ -58,8 +69,19 @@ def test_each_rule_of_the_commit_refuses_its_breach(report):
 
 
 def test_a_commits_message_says_no_maker(report):
-    """A trailer, an author's line and a copyright are found in a message, its subject and body none."""
-    from tools.dev import signed
+    """A trailer, an author's line, a copyright, non-English text, and Rule 8 violations are rejected in messages."""
+    from tools.dev import commit_strict, signed
     said = 'Turn the robot on the spot\n\nThe author of the page is told.\n\nCo-Authored-By: Someone <s@x>\nSigned-off-by: One\n'
     got = [line for line, _said in signed.lines(said)]
     report.check('a message that says who made it is told, line by line', got == [5, 6], got)
+    good = commit_strict.message_faults('Harden DAQ sensor snapshot parity\n\nThe simulated DAQ now mirrors firmware counts.\n# comment\n')
+    bad_trailer = commit_strict.message_faults('Fix bug\n\nCo-Authored-By: Someone <s@x>\n')
+    bad_person = commit_strict.message_faults('Fix robot balance when ' + 's' + 'he turns\n')
+    bad_open = commit_strict.message_faults('Fix robot balance\n\n' + 'I' + 't holds the cone.\n')
+    cyc = commit_strict.cycle_faults([('host/coaxial/a.py', 'from coaxial import b\n'),
+                                      ('host/coaxial/b.py', 'from coaxial import a\n')])
+    acyc = commit_strict.cycle_faults([('host/coaxial/a.py', 'from coaxial import b\n'),
+                                       ('host/coaxial/b.py', 'X = 1\n')])
+    report.check('commit_strict enforces message rules and top-level import cycles cleanly',
+                 not good and bool(bad_trailer) and bool(bad_person) and bool(bad_open) and cyc == ['coaxial.a <-> coaxial.b'] and not acyc,
+                 (good, bad_trailer, bad_person, bad_open, cyc, acyc))

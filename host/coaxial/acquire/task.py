@@ -227,7 +227,7 @@ class Task:
     def history(self, scaled=False, **kw):
         """Everything `frames()` still holds - the buffer behind the window."""
         kw.setdefault('index', 'since')
-        return self.frame(self._history, scaled=scaled, **kw)
+        return self.frame(getattr(self, '_history', []), scaled=scaled, **kw)
 
     def columns(self, records):
         """Records as columns: {name: values}, plus `time` and `dt`."""
@@ -455,6 +455,8 @@ class Task:
                    else 'Nothing is holding it off'))
 
         period = state['period'] - 1
+        if period <= 0:
+            raise RigError('gate drivers report invalid PWM period %r' % (state['period'],))
         held = state['duty']
         ticks = tuple(
             int(max(0.0, min(1.0, analog[name])) * period)

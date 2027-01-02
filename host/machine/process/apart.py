@@ -335,6 +335,9 @@ class Apart:
             if proc.is_alive():
                 proc.terminate()
                 proc.join(timeout=min(TERM_JOIN_S, wait))
+            if proc.is_alive():
+                proc.kill()
+                proc.join(timeout=TERM_JOIN_S)
             for each in (self._commands, self._states) + self._kept:
                 try:
                     each.close()
