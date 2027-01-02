@@ -392,7 +392,8 @@ def _prop_blades(radius):
 
 def aero_mesh(which, see='shell', stands=None):
     """The cached `Mesh` for `'frame'`, `'prop'`, `'ail_l'`, `'ail_r'`, `'elev'`, `'rud'`, the frame's wing on the side it `stands` on alone."""
-    got = AERO_MESH.get((which, see, stands))
+    key = (which, see) if stands is None else (which, see, stands)
+    got = AERO_MESH.get(key)
     if got is None:
         builders = {
             'frame': lambda: _aero_parts(see, stands),
@@ -404,7 +405,7 @@ def aero_mesh(which, see='shell', stands=None):
             'elev': _elevator_mesh,
             'rud': _rudder_mesh,
         }
-        got = AERO_MESH[(which, see, stands)] = Mesh(builders[which]())
+        got = AERO_MESH[key] = Mesh(builders[which]())
     return got
 
 
