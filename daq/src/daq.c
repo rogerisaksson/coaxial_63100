@@ -584,6 +584,8 @@ void daq_stop(daq_t *d)
 
 void daq_lose_power(daq_t *d)
 {
+  const uint32_t masked = held(d);
+
   d->running = false;
   d->head = 0U;
   d->tail = 0U;
@@ -592,6 +594,7 @@ void daq_lose_power(daq_t *d)
   (void)memset(d->acc, 0, sizeof(d->acc));
   d->live_any = 0U;
   (void)memset(d->live, 0, sizeof(d->live));
+  released(d, masked);
 }
 
 /* ---- the chain, the ladder and the generator, as the host sets them ----- */

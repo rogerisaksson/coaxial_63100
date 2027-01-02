@@ -82,7 +82,9 @@ def wrap(s: NDArray, u: NDArray) -> NDArray:
 
 def low_pass(s: NDArray, u: NDArray) -> NDArray:
     """u: dt, x. First order, `tau` s."""
-    s['y'] += u[0] / (s['tau'] + u[0]) * (u[1] - s['y'])
+    den = s['tau'] + u[0]
+    step = np.divide(u[0], den, out=np.zeros_like(den), where=den > 0.0)
+    s['y'] += step * (u[1] - s['y'])
     return s['y']
 
 
@@ -90,12 +92,15 @@ def speed_kalman(s: NDArray, u: NDArray) -> NDArray:
     """u: dt, measured, command. Predicts on w' = (kt iq - b w) / j, corrects on the measurement;
     the first seen is taken whole."""
     dt, measured, command = u[0], u[1], u[2]
-    w = s['w'] + dt * (s['kt'] * command - s['b'] * s['w']) / s['j']
-    p = s['p'] + s['q'] * dt
-    k = p / (p + s['r'])
+    accel = np.divide(s['kt'] * command - s['b'] * s['w'], s['j'],
+                      out=np.zeros_like(s['w']), where=s['j'] > 0.0)
+    w = s['w'] + dt * accel
+    p = np.maximum(0.0, s['p'] + s['q'] * dt)
+    den = p + s['r']
+    k = np.divide(p, den, out=np.zeros_like(p), where=den > 0.0)
     first = s['primed'] == 0.0
     s['w'] = np.where(first, measured, w + k * (measured - w))
-    s['p'] = np.where(first, s['p'], p * (1.0 - k))
+    s['p'] = np.where(first, s['p'], np.maximum(0.0, p * (1.0 - k)))
     s['primed'] = 1.0
     return s['w']
 

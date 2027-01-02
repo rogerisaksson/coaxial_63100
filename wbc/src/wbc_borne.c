@@ -439,9 +439,18 @@ static void seat_axes(const wbc_borne_t *b, double ahead[3], double across[3])
   ahead[2] = P[8] * 1.0;
   const double norm = sqrt(wbc_dot(b->blas, ahead, 1, ahead, 1, 3));
 
-  for (int i = 0; i < 3; i++)
+  if (norm > 1e-9)
   {
-    ahead[i] = ahead[i] / norm;
+    for (int i = 0; i < 3; i++)
+    {
+      ahead[i] = ahead[i] / norm;
+    }
+  }
+  else
+  {
+    ahead[0] = 0.0;
+    ahead[1] = 0.0;
+    ahead[2] = 1.0;
   }
   across[0] = (1.0 * ahead[2]) - (0.0 * ahead[1]);
   across[1] = (0.0 * ahead[0]) - (0.0 * ahead[2]);

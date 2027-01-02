@@ -193,16 +193,6 @@ void wbc_dual_warm(wbc_stack_t *restrict s, int level, int ineq, int m, const do
     }
     if ((k > 0) && (schur_solve(s, k, sfac_n, nv, r) != 0))
     {
-      for (int c = 0; c < m; c++)
-      {
-        double val = y0[c];
-
-        for (int j = 0; j < k; j++)
-        {
-          val -= r[j] * s->vw[j][c];
-        }
-        y[c] = val;
-      }
       double least = -TOL;
 
       leaves = -1;
@@ -218,6 +208,18 @@ void wbc_dual_warm(wbc_stack_t *restrict s, int level, int ineq, int m, const do
     {
       set_drop(s, level, leaves, sfac_n);
     }
+  }
+  const int k = settled ? s->wn[level] : 0;
+
+  for (int c = 0; (k > 0) && (c < m); c++)
+  {
+    double val = y0[c];
+
+    for (int j = 0; j < k; j++)
+    {
+      val -= r[j] * s->vw[j][c];
+    }
+    y[c] = val;
   }
 }
 

@@ -401,10 +401,12 @@ bool dev_uart_set_rs485_baud(uint32_t baud)
   /* Re-init both RS485 ports at the asked rate. */
   UART_HandleTypeDef *pair[2] = { &huart2, &huart5 };
   bool ok = (baud >= LINK_RS485_BAUD_LEAST) && (baud <= LINK_RS485_BAUD_MOST);
+  uint8_t reinit = 0U;
 
   for (uint8_t i = 0U; ok && (i < 2U); i++)
   {
     pair[i]->Init.BaudRate = baud;
+    reinit++;
     ok = (HAL_RS485Ex_Init(pair[i], UART_DE_POLARITY_HIGH, 0U, 0U) == HAL_OK)
          && (HAL_UARTEx_SetTxFifoThreshold(pair[i], UART_TXFIFO_THRESHOLD_1_8) == HAL_OK)
          && (HAL_UARTEx_SetRxFifoThreshold(pair[i], UART_RXFIFO_THRESHOLD_1_8) == HAL_OK)
@@ -412,7 +414,7 @@ bool dev_uart_set_rs485_baud(uint32_t baud)
   }
 
   s_rs485_baud = ok ? baud : s_rs485_baud;
-  for (uint8_t i = 1U; ok && s_built && (i < DEV_UART_COUNT); i++)
+  for (uint8_t i = 1U; s_built && (i <= reinit) && (i < DEV_UART_COUNT); i++)
   {
     if (s_ports[i].interrupt)
     {

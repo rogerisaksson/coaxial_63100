@@ -114,7 +114,12 @@ static uint32_t digital_now(void)
 
 uint32_t Board_DaqAvailable(void)
 {
-  return daq_available(engine());
+  daq_t         *d = engine();
+  const uint32_t masked = Board_IrqHold();
+  const uint32_t available = daq_available(d);
+
+  Board_IrqRelease(masked);
+  return available;
 }
 
 uint8_t *Board_DaqLend(uint32_t bytes)

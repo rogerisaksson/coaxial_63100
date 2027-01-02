@@ -204,17 +204,20 @@ static void total_of(wbc_stack_t *s)
   wbc_loads(s->torque, s->load_now);
 }
 
+static double drive_ceiling(int j, double nominal, double load, int wep)
+{
+  const double peak = ((wep != 0) && (nominal > 1e-9) && (load > wbc_loop[WBC_LOOP_NEAR]))
+                      ? wbc_peak[wbc_driven[j]] : nominal;
+
+  return (peak < nominal) ? nominal : peak;
+}
+
 static void stack_ceilings(wbc_stack_t *s, const wbc_ask_t *ask)
 {
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
     s->nominal[j] = wbc_clamp[wbc_driven[j]] * ask->derate[j];
-    s->ceiling[j] = ((ask->wep != 0) && (s->load[j] > wbc_loop[WBC_LOOP_NEAR]))
-                    ? wbc_peak[wbc_driven[j]] : s->nominal[j];
-    if (s->ceiling[j] < s->nominal[j])
-    {
-      s->ceiling[j] = s->nominal[j];
-    }
+    s->ceiling[j] = drive_ceiling(j, s->nominal[j], s->load[j], ask->wep);
   }
 }
 
@@ -307,7 +310,7 @@ static void stack_clamp_load(wbc_stack_t *s, const double before[WBC_DRIVEN], wb
     wbc_chol_solve(WBC_N, WBC_N, &s->chol[0][0], e, col);
     out->tau[j] = s->torque[j];
     out->over[j] = (fabs(before[j]) > (s->nominal[j] * (1.0 + 1e-6))) ? 1 : 0;
-    out->load[j] = fabs(load[j]) / s->nominal[j];
+    out->load[j] = (s->nominal[j] > 1e-9) ? (fabs(load[j]) / s->nominal[j]) : 0.0;
     s->load[j] = out->load[j];
     out->jeff[j] = (col[d] > 1e-9) ? (1.0 / col[d]) : 0.0;
   }

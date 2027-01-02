@@ -90,6 +90,21 @@ bool testrig_pin_read(char port, uint8_t pin, bool *level)
   return read;
 }
 
+static bool afe_rail_set(bool level)
+{
+  bool ok = true;
+
+  if (level)
+  {
+    ok = Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
+  }
+  else
+  {
+    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+  }
+  return ok;
+}
+
 bool testrig_pin_write(char port, uint8_t pin, bool level)
 {
   bool done = false;
@@ -101,8 +116,7 @@ bool testrig_pin_write(char port, uint8_t pin, bool level)
   else if ((port == AFE_RAIL_PORT) && (pin == AFE_RAIL_PIN))
   {
     /* PB2 is not a signal, it is a rail. */
-    done = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
-                 : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    done = afe_rail_set(level);
   }
   else
   {
@@ -146,14 +160,8 @@ bool testrig_port_write(char port, uint16_t mask, uint16_t value)
   const uint16_t ours = drives ? pins_ours(port, mask) : 0U;
   const bool rail = (port == AFE_RAIL_PORT) && ((ours & AFE_RAIL_BIT) != 0U);
   const bool level = (value & AFE_RAIL_BIT) != 0U;
-  bool ok = drives;
-
   /* PB2 is the AFE rail, reference-counted by board_power.c, not a raw pin. */
-  if (rail)
-  {
-    ok = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
-               : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-  }
+  const bool ok = rail ? afe_rail_set(level) : drives;
 
   if (ok)
   {

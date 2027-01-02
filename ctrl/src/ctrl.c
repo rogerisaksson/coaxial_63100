@@ -115,15 +115,15 @@ static float speed_kalman(ctrl_part_t *part, float dt, float measured, float com
 
   if (part->primed)
   {
-    const float led = (fabsf(p[SPEED_J]) > 0.0f)
+    const float led = (p[SPEED_J] > 0.0f)
                       ? ((dt * ((p[SPEED_KT] * command) - (p[SPEED_B] * part->y))) / p[SPEED_J]) : 0.0f;
 
     part->y += led;
-    part->was += p[SPEED_Q] * dt;
+    part->was = fmaxf(0.0f, part->was + (p[SPEED_Q] * dt));
     const float den = part->was + p[SPEED_R];
     const float gain_k = (den > 0.0f) ? (part->was / den) : 0.0f;
     part->y += gain_k * (measured - part->y);
-    part->was *= 1.0f - gain_k;
+    part->was = fmaxf(0.0f, part->was * (1.0f - gain_k));
   }
   else
   {

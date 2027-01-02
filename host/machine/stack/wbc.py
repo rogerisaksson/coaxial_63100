@@ -349,8 +349,10 @@ def step(b, s, ask):
         load = f[4 * j:4 * j + 4, 1]
         bears[k] = float(load.sum())
         cop.append(_COP_PICK[bool(load.sum() > 1e-6)](b.corners, load))
-    b.load = np.abs(blas.mm(Th, x) + th) / nominal
-    past = b.load > 1.0 + 1e-6
+    load_abs = np.abs(blas.mm(Th, x) + th)
+    live = nominal > 1e-9
+    b.load = live * load_abs / (nominal + (1.0 - live))
+    past = load_abs > nominal * (1.0 + 1e-6)
     over = past.copy()
     for p, r in b.pairs:
         over[p] = over[r] = past[p] or past[r]
@@ -395,7 +397,7 @@ def _held(b, s, ask, stance):
     granted = np.broadcast_to(np.asarray(ask.get('wep', False), bool), b.clamp.shape)
     # WEP's ceiling only for those whose soft rows are laid (`_levels`): unlaid, the head was
     # asked 3.6 times its clamp from under NEAR in one step (80 N from behind).
-    b.near = np.flatnonzero(granted & (b.load > NEAR))
+    b.near = np.flatnonzero(granted & (nominal > 1e-9) & (b.load > NEAR))
     ceiling = nominal.copy()
     ceiling[b.near] = b.wep[b.near]
     Th, th = _currents(b, T, t0)

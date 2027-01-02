@@ -261,7 +261,7 @@ static float asked_turn(const aero_t *s, int a, float j, float swept, float miss
   const float   k = wa * s->now[AERO_STIFF][att];
   const float   kr = own * s->now[AERO_STIFF][rat];
   const float   slope = k / most(d, TINY);
-  const float   knee = j / (slope * slope * slope);
+  const float   knee = j / most(slope * slope * slope, TINY);
   const float   linear = j / most(d * d, TINY);
   const float   e = fabsf(miss);
   /* known(the cube-root approach at a jerk, tangent to its line: joined at 4/9 of the knee, from 4/27 of it on) */

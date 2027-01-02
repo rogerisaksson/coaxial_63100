@@ -20,6 +20,7 @@
 typedef struct
 {
   double min_d;
+  double lse_min;
   double lse_sum;
   int    lse_n;
 } lse_acc_t;
@@ -388,7 +389,7 @@ static void record_cap_box(wbc_schema_t *ws, const wbc_schema_in_t *in, const in
 {
   const int     ci = ids[0];
   const int     b = ids[1];
-  const double  old_min = acc->min_d;
+  const double  old_min = acc->lse_min;
   const double  new_min = (clr < old_min) ? clr : old_min;
   const double  shift = (acc->lse_n > 0) ? wbc_exp((-in->alpha) * (old_min - new_min)) : 0.0;
   const uint8_t mode = ws->box_mode[b];
@@ -403,7 +404,8 @@ static void record_cap_box(wbc_schema_t *ws, const wbc_schema_in_t *in, const in
   const int     yld_near = (((yld != 0U) ? 1 : 0) + yld_f) * near_y;
   const double  perm = (yld_near != 0) ? 0.0 : p_box;
 
-  acc->min_d = new_min;
+  acc->min_d = (clr < acc->min_d) ? clr : acc->min_d;
+  acc->lse_min = new_min;
   acc->lse_sum = (acc->lse_sum * shift) + wbc_exp((-in->alpha) * (clr - new_min));
   acc->lse_n++;
   if (perm > 0.0)
@@ -427,11 +429,7 @@ static void dispatch_cap_box(wbc_schema_t *ws, const wbc_schema_in_t *in, const 
   }
   else if (clr < acc->min_d)
   {
-    const double old_min = acc->min_d;
-    const double shift = (acc->lse_n > 0) ? wbc_exp((-in->alpha) * (old_min - clr)) : 0.0;
-
     acc->min_d = clr;
-    acc->lse_sum *= shift;
   }
   else
   {
@@ -571,7 +569,7 @@ int wbc_schema_room_step(const wbc_blas_t *blas, wbc_schema_t *ws, const wbc_sch
   const int    nb = (in->n_box < 0) ? 0 : ((in->n_box > WBC_SCHEMA_MAX_BOXES) ? WBC_SCHEMA_MAX_BOXES : in->n_box);
   const double thresh = in->floor_room + in->influence;
   wbc_frame_t  base;
-  lse_acc_t    acc = {DBL_MAX, 0.0, 0};
+  lse_acc_t    acc = {DBL_MAX, DBL_MAX, 0.0, 0};
   int          rc = 0;
 
   (void)memset(out, 0, sizeof(*out));
@@ -590,6 +588,6 @@ int wbc_schema_room_step(const wbc_blas_t *blas, wbc_schema_t *ws, const wbc_sch
     rc = solve_near_room(blas, ws, in, &acc, out);
   }
   out->min_d = acc.min_d;
-  out->lse_d = (acc.lse_n > 0) ? (acc.min_d - (wbc_log(npmaximum(acc.lse_sum, 1.0)) / in->alpha)) : acc.min_d;
+  out->lse_d = (acc.lse_n > 0) ? (acc.lse_min - (wbc_log(npmaximum(acc.lse_sum, 1.0)) / in->alpha)) : acc.min_d;
   return rc;
 }

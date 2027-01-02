@@ -269,10 +269,10 @@ def _twin_is_adj(parents, lp, lb, lb1):
 
 def _twin_payload_self(core, geom, state, minv, rows, extra):
     """Append payload-vs-body self-collision rows matching `wbc_schema.c::check_payload_body`."""
+    blo, bhi, act, v, qacc0, min_d = extra
     if not state.get('payloads'):
-        return
+        return min_d
     parents = _parents()
-    blo, bhi, act, v, qacc0 = extra
     thresh = float(state['floor_room']) + float(state['influence'])
     caps = {'p0': geom['p0'], 'p1': geom['p1'], 'r0': geom['r0'], 'r1': geom['r1']}
     for ci in range(capsules.NUM_BODY, capsules.TOTAL_CAPS):
@@ -284,10 +284,12 @@ def _twin_payload_self(core, geom, state, minv, rows, extra):
                 continue
             near = capsules.nearest(caps, np.array([[ci, j]]))
             clr = float(near['d'][0])
+            min_d = min(min_d, clr)
             if clr < thresh and len(rows) < sr.MAX_ROWS:
                 nw, sv, tv = near['n'][0], float(near['s'][0]), float(near['t'][0])
                 jrow = _twin_cap_jac(core, geom, ci, sv, nw) - _twin_cap_jac(core, geom, j, tv, nw)
                 _twin_try_row(rows, minv, jrow, state, (ci, -(j + 1), clr, 1.0, nw, blo, bhi, act, v, qacc0))
+    return min_d
 
 
 def _twin_collect(core, geom, state, minv):
@@ -319,7 +321,7 @@ def _twin_collect(core, geom, state, minv):
             if perm > 0.0 and len(rows) < sr.MAX_ROWS:
                 jrow = _twin_cap_jac(core, geom, ci, sv, nw)
                 _twin_try_row(rows, minv, jrow, state, (ci, b, clr, perm, nw, blo, bhi, act, v, qacc0))
-    _twin_payload_self(core, geom, state, minv, rows, (blo, bhi, act, v, qacc0))
+    min_d = _twin_payload_self(core, geom, state, minv, rows, (blo, bhi, act, v, qacc0, min_d))
     return rows, min_d, lse_vals
 
 

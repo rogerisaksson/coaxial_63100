@@ -320,6 +320,10 @@ def _seat_of(contacts, at):
             max([float(c.get('give', 0.0)) for c in own] + [0.0]))
 
 
+#: Forward unit axis fallback when the pelvis faces straight up or down.
+_Z_AXIS = np.array([0.0, 0.0, 1.0])
+
+
 def seated(g, s):
     """`s['contacts']` with the seat the robot's text tells bears it as the kernel's cone for it
     (`anatomical-manifold-registry`, the manifold `pan-wrench-homotopy` pans the robot onto): while it lies on
@@ -348,7 +352,8 @@ def seated(g, s):
         return s
     jp, jr = b.jacs
     ahead = b.d.xmat[b.pelvis].reshape(3, 3)[:, 2] * np.array([1.0, 0.0, 1.0])
-    ahead /= blas.norm(ahead)
+    norm = blas.norm(ahead)
+    ahead = ahead / norm if norm > 1e-9 else _Z_AXIS
     across = np.cross(np.array([0.0, 1.0, 0.0]), ahead)
     for r in rows:
         at = b.m.body(SEAT_SEG[r]).id
