@@ -153,6 +153,8 @@ def serve(teller, kind, words, states, frames):
         with collector.Held():
             while score is not None and not words[END]:
                 card = _outlasted(card, score, words, states, frames)
+        if card is not None:
+            card.close()
         words[STANDS] = NONE
 
 
@@ -205,6 +207,9 @@ class Heard:
         if self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=END_S)
+        if not self._process.is_alive():
+            with contextlib.suppress(ValueError):
+                self._process.close()
 
 
 class Deaf:

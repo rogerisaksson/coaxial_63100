@@ -130,11 +130,16 @@ def _on_card(card, basis, k0, young, loads, free, starts, *, also):
             if not left < np.inf:
                 raise MachineError('refused: the steps lost their numbers: a singular mesh, or a load without end')
             q = stiff(p)
-            step = rz / float(p @ q)
+            pq = float(p @ q)
+            if not pq > 0.0:
+                raise MachineError('refused: non-positive curvature in conjugate gradient: singular mesh')
+            step = rz / pq
             x += step * p
             r -= step * q
             z = inverse * r
             rz, last = float(r @ z), rz
+            if not last > 0.0:
+                break
             p = z + (rz / last) * p
         else:
             raise MachineError(UNREACHED % STEPS_MOST)

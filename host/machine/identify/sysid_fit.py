@@ -50,6 +50,9 @@ def base(lay, Y) -> dict[str, Any]:
         ind.append(k)
     ind.sort()
     dep = [k for k in range(P) if k not in ind]
+    if not ind:
+        return {'ind': np.array(ind, int), 'dep': np.array(dep, int), 'K': np.zeros((0, len(dep))),
+                'names': []}
     combo = blas.solve(gram[np.ix_(ind, ind)], gram[np.ix_(ind, dep)])
     combo = combo * scale[dep][None, :] / scale[ind][:, None]
     combo[np.abs(combo) < 1e-9] = 0.0
@@ -87,7 +90,8 @@ def identify(b, Y, tau, min_condition=1e-9) -> dict[str, Any]:
     singular, v = np.sqrt(np.maximum(eig[::-1], 0.0)), v[:, ::-1]
     left, seen = tau - blas.mm(Y[:, :, ind], theta), read(Y)
     spent = float((w * libm.sq(target - blas.mm(A, theta))).sum())
-    err = np.sqrt(spent / max(1, on.size - len(ind)) * (libm.sq(v / singular)).sum(axis=1)) / scale
+    safe_s = np.maximum(singular, 1e-12)
+    err = np.sqrt(spent / max(1, on.size - len(ind)) * (libm.sq(v / safe_s)).sum(axis=1)) / scale
     unc = err / np.maximum(np.abs(theta), 1e-12)
     return {'theta': theta, 'names': b['names'], 'uncertainty': unc, 'trusted': unc < TRUST,
             'condition': condition, 'residual': np.sqrt((left * left).sum(axis=0) / np.maximum(seen, 1)),
@@ -100,7 +104,11 @@ def motor(t, q, tau, gear=1.0, hz=None):
     and last second and rows beside a gap in `t` left out."""
     import numpy as np
     from machine.identify import campaign
+    if len(t) < 2:
+        raise ValueError('motor fit needs at least 2 samples')
     dt, hz = float(np.median(np.diff(t))), hz or campaign.SMOOTH_HZ
+    if not dt > 0.0:
+        raise ValueError('motor fit needs strictly increasing time samples')
     qs, taus = campaign.lowpass(q, dt, hz), campaign.lowpass(tau, dt, hz)
     w = np.gradient(qs, t)
     A = np.column_stack([np.gradient(w, t), w, np.sign(w), libm.sin(qs / gear), np.ones(len(t))])
@@ -108,6 +116,8 @@ def motor(t, q, tau, gear=1.0, hz=None):
     near = np.unique(np.clip(np.flatnonzero(np.diff(t) > 1.5 * dt)[:, None] + np.arange(-2, 4), 0, len(t) - 1))
     gaps = int(keep[near].sum())
     keep[near] = False
+    if not keep.any():
+        raise ValueError('no usable samples left after trimming margins and gaps')
     x, *_ = blas.lstsq(A[keep], taus[keep])
     left = taus[keep] - blas.mm(A[keep], x)
     return dict(zip(('J', 'b', 'f', 'gravity', 'offset'), map(float, x)),

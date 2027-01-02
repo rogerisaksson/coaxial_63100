@@ -261,8 +261,8 @@ class Rotor(_OnDrive):
         drive = self.node.rig.drive
         try:
             state = drive.state()
-            if state['mode'] == 'sensorless' and state['stage_enabled'] and not state['fault']:
-                rate = self.rpm_s * RAD_S_PER_RPM * self.poles
+            rate = self.rpm_s * RAD_S_PER_RPM * self.poles
+            if state['mode'] == 'sensorless' and state['stage_enabled'] and not state['fault'] and rate > 0.0:
                 drive.write(id_ref=self.amps, iq_ref=0.0, omega_target=0.0, accel=rate)
                 drive.hold()
                 self.rest(abs(state['omega_hat']) / rate + STOP_S)

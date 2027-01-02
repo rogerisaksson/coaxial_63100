@@ -47,6 +47,22 @@ def status():
     return 0
 
 
+#: Process command-line markers identifying a running broker instance.
+_BROKER_MARKERS = (os.path.basename(__file__).lower(), broker.__name__.rsplit('.', 1)[-1].lower())
+
+
+def _is_broker_pid(pid):
+    """Whether `pid` still refers to a running broker/session process."""
+    try:
+        import psutil
+        cmd = ' '.join(psutil.Process(pid).cmdline()).lower()
+        return any(marker in cmd for marker in _BROKER_MARKERS)
+    except ImportError:
+        return True
+    except Exception:
+        return False
+
+
 def force():
     """Stop a serving broker outright, sessions or not."""
     said = broker.serving()
@@ -60,11 +76,21 @@ def force():
         return 0
 
     pid = said.get('pid')
-    say('warn', 'session', 'stopping pid %s, and every session on it' % pid)
     try:
-        os.kill(int(pid), signal.SIGTERM)
-    except (OSError, TypeError, ValueError) as exc:
+        pid_int = int(pid)
+    except (TypeError, ValueError) as exc:
         say('fail', 'session', 'could not stop pid %s: %s' % (pid, exc))
+        return 1
+    if not _is_broker_pid(pid_int):
+        say('warn', 'session', 'stale address file for pid %s (not a broker); removing' % pid_int)
+        with suppress(OSError):
+            os.remove(broker.WHERE)
+        return 0
+    say('warn', 'session', 'stopping pid %s, and every session on it' % pid_int)
+    try:
+        os.kill(pid_int, signal.SIGTERM)
+    except OSError as exc:
+        say('fail', 'session', 'could not stop pid %s: %s' % (pid_int, exc))
         return 1
 
     with suppress(OSError):

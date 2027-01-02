@@ -142,6 +142,9 @@ def _twist(inside, smooth, pitch, window):
     psi = np.asarray(spsolve(stiff.tocsc(), np.concatenate([np.full(count, 2.0 * pitch ** 2), 2.0 * areas])))
     j = 2.0 * (pitch ** 2 * psi[:count].sum() + psi[count:] @ areas)
     where, slopes, facing, length = _edges(inside, smooth, psi, number, crossed, pitch)
+    if not len(where) or not j > 0.0:
+        from machine.errors import MachineError
+        raise MachineError('refused: degenerate section raster has no valid torsion rim')
     pairs = KDTree(where).query_pairs(window, output_type='ndarray')
     every = np.arange(len(where))
     i, k = np.concatenate([pairs[:, 0], pairs[:, 1], every]), np.concatenate([pairs[:, 1], pairs[:, 0], every])

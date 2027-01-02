@@ -93,7 +93,9 @@ class LowPass(Filter):
         self.reset()
 
     def step(self, dt, x=0.0):
-        self.y += dt / (self.tau + dt) * (x - self.y)
+        denom = self.tau + dt
+        if denom > 0.0:
+            self.y += dt / denom * (x - self.y)
         return {'y': self.y}
 
     def reset(self):
@@ -117,13 +119,15 @@ class SpeedKalman(Estimator):
     def step(self, dt, measured=0.0, command=0.0):
         if self.w is None:
             self.w = measured
-        else:
+            return {'estimate': self.w, 'sigma': math.sqrt(max(0.0, self.p))}
+        if self.j > 0.0:
             self.w += dt * (self.kt * command - self.b * self.w) / self.j
-            self.p += self.q * dt
-            gain = self.p / (self.p + self.r)
-            self.w += gain * (measured - self.w)
-            self.p *= 1.0 - gain
-        return {'estimate': self.w, 'sigma': math.sqrt(self.p)}
+        self.p = max(0.0, self.p + self.q * dt)
+        denom = self.p + self.r
+        gain = self.p / denom if denom > 0.0 else 0.0
+        self.w += gain * (measured - self.w)
+        self.p = max(0.0, self.p * (1.0 - gain))
+        return {'estimate': self.w, 'sigma': math.sqrt(max(0.0, self.p))}
 
     def reset(self):
         self.w, self.p = None, self.r
@@ -252,6 +256,8 @@ class SpeedPI(Regulator):
         else:
             accel *= self.scale
         self.was, self.primed = setpoint, True
+        if not self.kt:
+            return {'command': 0.0}
         w0 = math.tau * self.hz
         err = setpoint - measured
         damp = self.b + 2.0 * self.load_k * abs(setpoint)

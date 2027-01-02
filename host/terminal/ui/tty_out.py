@@ -42,25 +42,41 @@ WRITING = threading.Lock()
 NO_THREAD, FREE, STOP, WRITES = 'no thread', 'waits for a frame', 'told to end', 'tty writer'
 #: What `written` was asked to write while a frame was being written: written right after that frame.
 LATER: list = []
+_LATER_LOCK = threading.Lock()
+#: Bounded exit drain timeout (s) so closing against a stalled terminal cannot hang.
+CLOSE_DRAIN_S = 2.0
+
+
+def _pop_later():
+    with _LATER_LOCK:
+        items = list(LATER)
+        LATER.clear()
+    return items
 
 
 def written(text):
     """`text` written to the terminal now, or right after the frame being written (`Writer`) where one is - never
     waited for, never inside a frame's bytes: a terminal that stops reading holds the writer alone."""
-    if not WRITING.acquire(blocking=False):
+    with _LATER_LOCK:
         LATER.append(text)
+    if not WRITING.acquire(blocking=False):
         return
     try:
-        _later(text)
+        _later()
     finally:
         WRITING.release()
+    if LATER and WRITING.acquire(blocking=False):
+        try:
+            _later()
+        finally:
+            WRITING.release()
 
 
 def _later(text=''):
     """`text` and what waited for a frame written past any buffer, `WRITING` held."""
     out = sys.__stdout__ or sys.stdout
-    while LATER:
-        out.write(LATER.pop(0))
+    for item in _pop_later():
+        out.write(item)
     if text:
         out.write(text)
     out.flush()
@@ -355,7 +371,7 @@ class Writer:
 
     def close(self):
         """Every frame handed over written, and what waited for one; the thread let go."""
-        self.drain()
+        self.drain(timeout=CLOSE_DRAIN_S)
         with self._cond:
             with WRITING:
                 _later()

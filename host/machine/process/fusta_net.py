@@ -73,6 +73,8 @@ class FuStaServer:
         world_spec = dict(spec or {})
         port_arg = emu_port if emu_port is not None else world_spec.pop('emu_port', None)
         world_spec.pop('emu_port', None)
+        world: Any = None
+        opened_here: Any = None
         try:
             self._sock.bind((host, port))
             self._sock.listen(8)
@@ -81,12 +83,19 @@ class FuStaServer:
             self.udp_port = int(self._udp.getsockname()[1])
             self.fusa = (_fusa_bridge.for_buses(watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
                          if fusa_bridge is None else fusa_bridge)
-            self.world = (world_factory or _default_world)(world_spec)
-            opened = emu if emu is not None else (fusta_wire.open_emu(port_arg, emu_factory, emu_told) if port_arg else None)
+            world = self.world = (world_factory or _default_world)(world_spec)
+            opened_here = fusta_wire.open_emu(port_arg, emu_factory, emu_told) if emu is None and port_arg else None
+            opened = emu if emu is not None else opened_here
             self.emu_info = fusta_wire.emu_summary(opened)
             self._bound = Bound(opened) if opened is not None and (emu is not None or getattr(opened, 'rigs', None)) else None
             self._emu_lock = threading.Lock()
         except BaseException:
+            if opened_here is not None:
+                with suppress(Exception):
+                    opened_here.close()
+            if world is not None:
+                with suppress(Exception):
+                    world.close()
             self._udp.close()
             self._sock.close()
             raise
@@ -177,7 +186,7 @@ class FuStaServer:
                     msg = decode_frame(conn)
                 except socket.timeout:
                     continue
-                except (EOFError, OSError, ValueError):
+                except (EOFError, OSError, ValueError, TypeError):
                     return
                 if isinstance(msg, dict):
                     self._handle_tcp_msg(entry, msg)
@@ -218,6 +227,19 @@ class FuStaServer:
                 return
             self._handle_udp_pkt(raw, addr)
 
+    def _send_udp_entry(self, entry: dict[str, Any], seq: int, payload: bytes) -> bool:
+        udp_addr = entry.get('udp')
+        if udp_addr is None:
+            return False
+        try:
+            self.udp_tx += fusta_wire.send_udp_chunks(
+                self._udp, udp_addr, fusa.KIND_STATE, seq, entry['sid'], payload)
+            return True
+        except OSError:
+            with self._clients_lock:
+                entry['udp'] = None
+            return False
+
     def _broadcast(self, payload: bytes) -> None:
         with self._clients_lock:
             targets = list(self._clients)
@@ -225,14 +247,8 @@ class FuStaServer:
         self._udp_seq = (seq + 1) & 0xFFFFFFFF
         use_udp = len(payload) <= UDP_MAX_TOTAL
         for entry in targets:
-            udp_addr = entry.get('udp')
-            if use_udp and udp_addr is not None:
-                try:
-                    self.udp_tx += fusta_wire.send_udp_chunks(
-                        self._udp, udp_addr, fusa.KIND_STATE, seq, entry['sid'], payload)
-                    continue
-                except OSError:
-                    entry['udp'] = None
+            if use_udp and self._send_udp_entry(entry, seq, payload):
+                continue
             if not fusta_wire.send_frame(entry['sock'], entry['lock'], payload):
                 self._drop_client(entry)
 
@@ -252,10 +268,9 @@ class FuStaServer:
             sto_active = bool(fusa_snap.get('sto')) or bool(supervised.get('fusa_sto'))
         with self._emu_lock:
             bound = self._bound
-        if bound is None:
-            return dict(latest, **extra) if extra else latest
-        bound.stopped(sto_active)
-        bound.driver.sync(supervised)
+            if bound is not None:
+                bound.stopped(sto_active)
+                bound.driver.sync(supervised)
         return dict(latest, **extra) if extra else latest
 
     def _pumped(self, last_t, said, heard):
@@ -294,8 +309,8 @@ class FuStaServer:
         """An STO told the buses bound, where any are."""
         with self._emu_lock:
             bound = self._bound
-        if bound is not None:
-            bound.stopped(True)
+            if bound is not None:
+                bound.stopped(True)
 
     def _supervise_silence(self) -> None:
         """A pass the world said nothing on: the FuSa link watchdog stepped all the same, its targets held, and the
@@ -303,8 +318,7 @@ class FuStaServer:
         watchdog's 2 s never ran, and the emulated limbs' own 5 s stood the boards down."""
         if not self._met():
             self.fusa.heartbeat()
-        raw = self.fusa.sup.raw
-        if not self.fusa.step(self.fusa.wall_dt(), [float(raw.out_pos[i]) for i in range(self.fusa.n_nodes)]):
+        if not self.fusa.step_hold():
             return
         self._stopped()
 

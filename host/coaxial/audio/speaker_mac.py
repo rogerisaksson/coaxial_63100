@@ -79,7 +79,10 @@ class Card:
 
     def put(self, floats, frames):
         """`frames` of the stereo `floats`, FRAMES at the most, handed to the queue."""
-        buffer = self._free.get_nowait()
+        try:
+            buffer = self._free.get(timeout=0.05)
+        except queue.Empty:
+            return
         ctypes.memmove(buffer.contents.data, floats, 8 * frames)
         buffer.contents.bytes = 8 * frames
         self._held(self._lib.AudioQueueEnqueueBuffer(self._queue, buffer, 0, None))

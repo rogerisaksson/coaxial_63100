@@ -44,6 +44,8 @@ CLIENT_POLL_S = 0.1
 #: or a tool sends - a watch begun, a gate armed, a core swapped -, a client's one or two, so sixteen take eight
 #: clients' in the pass they come, as before the bound; a flood past it waits in its own socket.
 ASKED = 16
+#: Maximum buffered command line size, bytes.
+MAX_CMD_LINE = 1 << 20
 #: Where every recording goes - a page's R, a gate's windows: the repo's own folder.
 RECORDINGS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
                           'recordings')
@@ -251,7 +253,8 @@ class _Client(socketserver.StreamRequestHandler):
         finally:
             with srv.lock:
                 c['line'].stands(ENDED)
-                srv.clients.remove(c)
+                if c in srv.clients:
+                    srv.clients.remove(c)
             with contextlib.suppress(OSError):
                 self.connection.shutdown(socket.SHUT_RD)
             reader.join(timeout=CLIENT_POLL_S)
@@ -285,7 +288,10 @@ class _Client(socketserver.StreamRequestHandler):
                     got = self.connection.recv(io.DEFAULT_BUFFER_SIZE)
                 except TimeoutError:
                     continue
-                *lines, held = (held + got).split(b'\n')
+                held += got
+                if len(held) > MAX_CMD_LINE:
+                    break
+                *lines, held = held.split(b'\n')
                 for line in lines if got else filter(None, [held]):
                     msg = json.loads(line)
                     if isinstance(msg, dict):
@@ -422,7 +428,7 @@ def attach(s, port, host=links.LOOPBACK):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def hook(s):
-        if not server.clients and server.commands.empty():
+        if getattr(server, 'over', False) or (not server.clients and server.commands.empty()):
             return
         try:
             left = ASKED

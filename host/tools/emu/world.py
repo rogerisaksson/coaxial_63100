@@ -129,10 +129,23 @@ def names():
                   for p in glob.glob(os.path.join(WORLDS, '*.json')))
 
 
+def _contained(folder, name):
+    """Resolve `name + '.json'` inside `folder`, refusing path traversal."""
+    root = os.path.normcase(os.path.abspath(folder))
+    path = os.path.abspath(os.path.join(folder, str(name) + '.json'))
+    try:
+        inside = os.path.commonpath([root, os.path.normcase(path)]) == root
+    except ValueError:
+        inside = False
+    if not inside:
+        raise ValueError('name %r escapes %s' % (name, os.path.basename(folder)))
+    return path
+
+
 def load(name):
     """A world by name, or a refusal naming them; a craft's (its `craft`) that craft's as this process flies it
     (`crafted`)."""
-    path = os.path.join(WORLDS, name + '.json')
+    path = _contained(WORLDS, name)
     if not os.path.exists(path):
         raise ValueError('no world %r - there are %s' % (name, ', '.join(names())))
     with open(path, encoding='utf-8') as f:
@@ -185,11 +198,18 @@ def sweep():
 def _running_windows(pid):
     """Whether process `pid` runs, as Windows tells it."""
     import ctypes
+    from ctypes import wintypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
     handle = kernel.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return ctypes.get_last_error() == 5             # known(Windows: ERROR_ACCESS_DENIED): another's
-    code = ctypes.c_ulong()
+    code = wintypes.DWORD()
     known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
     kernel.CloseHandle(handle)
     return not known or code.value == STILL_ACTIVE
@@ -232,7 +252,7 @@ def values(given, table):
 
 def motor(name, link=None):
     """A motor's MOTOR values off its profile, on `link` V where the world names one."""
-    with open(os.path.join(PROFILES, name + '.json'), encoding='utf-8') as f:
+    with open(_contained(PROFILES, name), encoding='utf-8') as f:
         model = dict(json.load(f)['model'])
     if link is not None:
         model['vdc'] = link
@@ -261,7 +281,7 @@ def drive_params(world, unit):
     motor = _node_motor(world, unit)
     if motor is None:
         return {}
-    with open(os.path.join(PROFILES, motor + '.json'), encoding='utf-8') as f:
+    with open(_contained(PROFILES, motor), encoding='utf-8') as f:
         return dict(json.load(f)['drive'])
 
 
@@ -271,7 +291,7 @@ def model_params(world, unit):
     motor = _node_motor(world, unit)
     if motor is None:
         return {}
-    with open(os.path.join(PROFILES, motor + '.json'), encoding='utf-8') as f:
+    with open(_contained(PROFILES, motor), encoding='utf-8') as f:
         model = dict(json.load(f)['model'])
     for mech in ('j', 'b', 'load'):
         model.pop(mech, None)

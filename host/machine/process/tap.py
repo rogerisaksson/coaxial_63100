@@ -64,7 +64,7 @@ def margin(p, points):
         ab = (b[0] - a[0], b[1] - a[1])
         t = max(0.0, min(1.0, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / max(ab[0] * ab[0] + ab[1] * ab[1], 1e-300)))
         return -math.hypot(p[0] - a[0] - t * ab[0], p[1] - a[1] - t * ab[1])
-    return min(((p[1] - a[1]) * (b[0] - a[0]) - (p[0] - a[0]) * (b[1] - a[1])) / math.hypot(b[0] - a[0], b[1] - a[1])
+    return min(((p[1] - a[1]) * (b[0] - a[0]) - (p[0] - a[0]) * (b[1] - a[1])) / max(math.hypot(b[0] - a[0], b[1] - a[1]), 1e-300)
                for a, b in zip(hull, hull[1:] + hull[:1]))
 
 
@@ -150,10 +150,12 @@ def measured(samples, weight):
     load, borne = x[:, S['fy']] / weight, x[:, S['fy']] > 0.0
     way = float(np.sum(np.linalg.norm(np.diff(x[:, S['cx']:S['cz'] + 1], axis=0), axis=1)))
     pivot, gap = x[:, S['pivot']], x[:, S['gap']]
+    finite_gap = gap[np.isfinite(gap)]
     return {'pivot': pivot[np.isfinite(pivot)], 'load': float(load.min()), 'peak': float(load.max()),
             'cone': float(x[borne, S['cone']].mean()) if borne.any() else 0.0, 'slip': float(1e3 * np.sum(x[:, S['slip']] * dt)),
-            'gap': float(np.min(gap[np.isfinite(gap)])), 'bleed': float(np.sum(np.maximum(0.0, -np.diff(x[:, S['tank']])))),
-            'energy': float(np.sum(x[:, S['watts']] * dt)) / way}
+            'gap': float(np.min(finite_gap)) if finite_gap.size else math.nan,
+            'bleed': float(np.sum(np.maximum(0.0, -np.diff(x[:, S['tank']])))),
+            'energy': float(np.sum(x[:, S['watts']] * dt)) / way if way > 0.0 else math.nan}
 
 
 def due(g, at):

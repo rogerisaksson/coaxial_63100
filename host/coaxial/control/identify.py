@@ -15,6 +15,8 @@ import math
 from coaxial.acquire.task import SENSOR_FIELDS
 from coaxial.comm.hostclock import clock_of
 from coaxial.devices.scaling import from_calibration
+from coaxial.errors import RigError
+from machine.errors import each
 from machine.identify import sysid
 from machine.identify.campaign import TONES, tone
 from machine.rig.parts import Direct
@@ -48,16 +50,30 @@ def held(rig, amps=HOLD_A):
     board.afe.on()
     board.transport.sleep(ID_SETTLE_S)
     rig.gates.on()
-    theta0 = drive.state()['theta_hat']
-    drive.write(id_ref=amps / RAMP, iq_ref=0.0, theta=theta0, omega_target=0.0)
-    drive.hold()
-    for k in range(1, RAMP + 1):
-        drive.write(id_ref=amps * k / RAMP)
-        board.transport.sleep(ID_SETTLE_S)
-    polled, since = board.angle.state()['updates'], clock.perf()
-    board.transport.sleep(0.5)
-    angle = board.angle.state()
-    return theta0, angle['degrees'], (clock.perf() - since) / max(angle['updates'] - polled, 1)
+    try:
+        theta0 = drive.state()['theta_hat']
+        drive.write(id_ref=amps / RAMP, iq_ref=0.0, theta=theta0, omega_target=0.0)
+        drive.hold()
+        for k in range(1, RAMP + 1):
+            drive.write(id_ref=amps * k / RAMP)
+            board.transport.sleep(ID_SETTLE_S)
+        polled, since = board.angle.state()['updates'], clock.perf()
+        board.transport.sleep(0.5)
+        angle = board.angle.state()
+        return theta0, angle['degrees'], (clock.perf() - since) / max(angle['updates'] - polled, 1)
+    except BaseException:
+        each((drive.off, rig.gates.off))
+        raise
+
+
+def _feed_rows(ctrl, rows, sent, state):
+    """Push the next batch of rows or report whether playback finished or stalled."""
+    if sent < len(rows) and state['free'] >= BATCH_ROWS:
+        ctrl.rows(rows[sent:sent + BATCH_ROWS])
+        return sent + BATCH_ROWS, False
+    if sent < len(rows) and not state['playing']:
+        raise RigError('board controller stopped playing mid-identification campaign')
+    return sent, sent >= len(rows) and not state['playing'] and state['rows'] == 0
 
 
 def played(rig, thetas, rate=RATE_HZ):
@@ -82,11 +98,8 @@ def played(rig, thetas, rate=RATE_HZ):
             passes += 1
             if passes % 4 and sent < len(rows):
                 continue
-            state = ctrl.state()
-            if sent < len(rows) and state['free'] >= BATCH_ROWS:
-                ctrl.rows(rows[sent:sent + BATCH_ROWS])
-                sent += BATCH_ROWS
-            elif sent >= len(rows) and not state['playing'] and state['rows'] == 0:
+            sent, done = _feed_rows(ctrl, rows, sent, ctrl.state())
+            if done:
                 break
         for _ in range(FINISH_POLLS):
             got = daq.acquire(255, layout)
@@ -105,6 +118,8 @@ def arrays(rig, records, layout, degrees0, poles, poll=0.0):
     old -, ia and ib the window's mean currents, A (Clarke of two phases), grown back by the sine
     over the vector's turn through the window at `poles` times the shaft's speed."""
     import numpy as np
+    if len(records) < 2:
+        raise RigError('identification captured %d records (need at least 2)' % len(records))
     hz = float(rig.board.system.clock()['sysclk_hz'])
     phase = from_calibration(rig.board.calibration.read())['phase']
     names = [f['signal'] for f in layout['fields']]
@@ -118,7 +133,8 @@ def arrays(rig, records, layout, degrees0, poles, poll=0.0):
     window = float(np.median(np.diff(out['t'])))
     out['q'] = np.interp(out['t'] - 0.5 * window + 0.5 * poll, out['t'], q)
     shrunk = np.sinc(0.5 * poles * np.gradient(out['q'], out['t']) * window / math.pi)
-    out['ia'], out['ib'] = iu / shrunk, (2.0 * iv + iu) / math.sqrt(3.0) / shrunk
+    safe = np.where(np.abs(shrunk) > 1e-6, shrunk, np.copysign(1e-6, shrunk))
+    out['ia'], out['ib'] = iu / safe, (2.0 * iv + iu) / math.sqrt(3.0) / safe
     return out
 
 
@@ -143,8 +159,7 @@ def campaign(rig, seconds=16.0, amps=HOLD_A, swing=SWING_RAD, rate=RATE_HZ, seed
         phase = sown.uniform(np.random.default_rng(seed), 0.0, 2.0 * math.pi, len(TONES_HZ))
         records, layout = played(rig, theta0 + poles * tone(t, TONES_HZ, phase, swing), rate)
     finally:
-        rig.drive.off()
-        rig.gates.off()
+        each((rig.drive.off, rig.gates.off))
     rows = arrays(rig, records, layout, degrees0, poles, poll)
     return {'rows': rows, 'tau': torque(rows, kt, poles, theta0), 'kt': kt, 'poles': poles, 'theta0': theta0, 'poll': poll}
 

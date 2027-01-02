@@ -30,6 +30,7 @@ from typing import Any
 from coaxial.simulated import BROADCAST_REFUSAL
 from machine.rig import links
 from contextlib import suppress
+import threading
 
 #: Default RS-485 bus baud rate, broadcast settle delay (s), and scan unit address ceiling.
 DEFAULT_BAUD, BROADCAST_SETTLE_S, DEFAULT_UNIT_MAX = links.BAUD, 0.05, 16
@@ -207,30 +208,34 @@ def scan(units=range(1, DEFAULT_UNIT_MAX + 1), port=links.PORT, baud=DEFAULT_BAU
 #: its lock and its interframe gap.
 _URL_TRANSPORTS: dict[tuple[str, int], Transport] = {}
 _HOLDERS: dict[Transport, set[Board]] = {}
+_REGISTRY_LOCK = threading.RLock()
 
 
 def _drop_url_transport(transport):
-    for key, held in list(_URL_TRANSPORTS.items()):
-        if held is transport:
-            _URL_TRANSPORTS.pop(key, None)
+    with _REGISTRY_LOCK:
+        for key, held in list(_URL_TRANSPORTS.items()):
+            if held is transport:
+                _URL_TRANSPORTS.pop(key, None)
 
 
 def url_transport(port, baud):
     """The open shared Transport for a URL `(port, baud)`, or None if none is open."""
     if '://' not in str(port):
         return None
-    held = _URL_TRANSPORTS.get((str(port), int(baud)))
-    return held if held is not None and held.is_open else None
+    with _REGISTRY_LOCK:
+        held = _URL_TRANSPORTS.get((str(port), int(baud)))
+        return held if held is not None and held.is_open else None
 
 
 def _url_reached(port, baud):
     """The transport the URL `port` is reached through, one a URL and a rate, opened anew where it was closed."""
     key = (str(port), int(baud))
-    held = _URL_TRANSPORTS.get(key)
-    if held is None or not held.is_open:
-        held = Transport(port, baud)
-        _URL_TRANSPORTS[key] = held
-    return held
+    with _REGISTRY_LOCK:
+        held = _URL_TRANSPORTS.get(key)
+        if held is None or not held.is_open:
+            held = Transport(port, baud)
+            _URL_TRANSPORTS[key] = held
+        return held
 
 
 def _reach(port, baud, spawn_broker=True):
@@ -258,16 +263,17 @@ def _open_one(spec, transports, verify, spawn_broker=True):
     unit, unit_baud, unit_port = spec
     key = (unit_port, unit_baud)
     url_key = (str(unit_port), int(unit_baud))
-    fresh = key not in transports and (
-        '://' not in str(unit_port)
-        or url_key not in _URL_TRANSPORTS
-        or not _URL_TRANSPORTS[url_key].is_open)
-    if key not in transports:
-        transports[key] = _reach(unit_port, unit_baud, spawn_broker=spawn_broker)
-    transport = transports[key]
-    board = Board(transport, unit)
-    holders = _HOLDERS.setdefault(transport, set())
-    holders.add(board)
+    with _REGISTRY_LOCK:
+        fresh = key not in transports and (
+            '://' not in str(unit_port)
+            or url_key not in _URL_TRANSPORTS
+            or not _URL_TRANSPORTS[url_key].is_open)
+        if key not in transports:
+            transports[key] = _reach(unit_port, unit_baud, spawn_broker=spawn_broker)
+        transport = transports[key]
+        board = Board(transport, unit)
+        holders = _HOLDERS.setdefault(transport, set())
+        holders.add(board)
     try:
         # The console hands over; a bus - an emulated limb's says so - is binary already.
         console = getattr(getattr(transport, 'serial', None), 'console', True)
@@ -281,11 +287,13 @@ def _open_one(spec, transports, verify, spawn_broker=True):
             except RigError as exc:
                 raise ConnectError('unit %d on %s@%d did not answer: %s'
                                    % (unit, unit_port, unit_baud, exc)) from exc
-            holders.discard(board)
-            holders.add(built)
+            with _REGISTRY_LOCK:
+                holders.discard(board)
+                holders.add(built)
             board = built
     except BaseException:
-        holders.discard(board)
+        with _REGISTRY_LOCK:
+            holders.discard(board)
         raise
     return board
 
@@ -304,12 +312,16 @@ def connect(units, port=links.PORT, baud=DEFAULT_BAUD, verify=True, spawn_broker
         # No partial success: every board opened here is released, and any
         # transport with no holder left gets closed.
         disconnect(opened)
-        for transport in transports.values():
-            if not _HOLDERS.get(transport):
-                _HOLDERS.pop(transport, None)
-                _drop_url_transport(transport)
-                with suppress(RigError):
-                    transport.close()
+        orphans = []
+        with _REGISTRY_LOCK:
+            for transport in transports.values():
+                if not _HOLDERS.get(transport):
+                    _HOLDERS.pop(transport, None)
+                    _drop_url_transport(transport)
+                    orphans.append(transport)
+        for transport in orphans:
+            with suppress(RigError):
+                transport.close()
         raise
 
 
@@ -326,16 +338,20 @@ def _hand_back(board):
 
 def disconnect(boards):
     """Return every UART to its console and close the ports once no board holds them."""
-    for board in boards:
-        holders = _HOLDERS.get(board.transport)
-        if holders is not None:
-            holders.discard(board)
-    seen = set()
-    for board in boards:
-        transport = board.transport
-        if id(transport) in seen or _HOLDERS.get(transport):
-            continue
-        seen.add(id(transport))
-        _HOLDERS.pop(transport, None)
-        _drop_url_transport(transport)
+    closing = []
+    with _REGISTRY_LOCK:
+        for board in boards:
+            holders = _HOLDERS.get(board.transport)
+            if holders is not None:
+                holders.discard(board)
+        seen = set()
+        for board in boards:
+            transport = board.transport
+            if id(transport) in seen or _HOLDERS.get(transport):
+                continue
+            seen.add(id(transport))
+            _HOLDERS.pop(transport, None)
+            _drop_url_transport(transport)
+            closing.append(board)
+    for board in closing:
         _hand_back(board)

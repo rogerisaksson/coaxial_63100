@@ -55,7 +55,12 @@ MDLINT_DONE = (0, 1)
 
 def inside(path):
     """Whether `path` lies in the repository, where the linters read."""
-    return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(REPO))
+    repo = os.path.normcase(os.path.abspath(REPO))
+    target = os.path.normcase(os.path.abspath(path))
+    try:
+        return os.path.commonpath([repo, target]) == repo
+    except ValueError:
+        return False
 
 
 def _node():

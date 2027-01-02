@@ -76,6 +76,16 @@ def _gone(thing):
         _call(thing, RELEASE, ())
 
 
+def _ole32():
+    ole = ctypes.WinDLL('ole32')
+    ole.CoInitializeEx.argtypes, ole.CoInitializeEx.restype = (_P, wintypes.DWORD), ctypes.c_long
+    ole.CoUninitialize.argtypes, ole.CoUninitialize.restype = (), None
+    ole.CoCreateInstance.argtypes = (_P, _P, wintypes.DWORD, _P, _P)
+    ole.CoCreateInstance.restype = ctypes.c_long
+    ole.PropVariantClear.argtypes, ole.PropVariantClear.restype = (_P,), ctypes.c_long
+    return ole
+
+
 def _name(device):
     """The device's name as Windows' own settings show it."""
     store, value, key = _P(), _Value(), _Key(_guid(NAMED[0]), NAMED[1])
@@ -83,7 +93,7 @@ def _name(device):
     try:
         _call(store, GET_VALUE, (_P, _P), ctypes.byref(key), ctypes.byref(value))
         name = ctypes.wstring_at(value.at) if value.kind == TEXT and value.at else 'sound card'
-        ctypes.WinDLL('ole32').PropVariantClear(ctypes.byref(value))
+        _ole32().PropVariantClear(ctypes.byref(value))
         return name
     finally:
         _gone(store)
@@ -96,6 +106,7 @@ class Card:
     def __init__(self, rate, room_s):
         self.rate, self.name, self.least = rate, '', round(LEAST_S * rate)
         self._client, self._render, self._task, self._mixed_s = _P(), _P(), None, 0.0
+        self._com_init = False
         self._avrt = ctypes.WinDLL('avrt')
         self._avrt.AvSetMmThreadCharacteristicsW.restype = wintypes.HANDLE
         self._avrt.AvSetMmThreadCharacteristicsW.argtypes = [wintypes.LPCWSTR, _P]
@@ -109,8 +120,9 @@ class Card:
 
     def _opened(self, room_s):
         """The default device's stream laid and started."""
-        ole = ctypes.WinDLL('ole32')
-        ole.CoInitializeEx(None, 0)
+        ole = _ole32()
+        hr = ole.CoInitializeEx(None, 0)
+        self._com_init = hr in (0, 1)
         devices, device = _P(), _P()
         if ole.CoCreateInstance(_guid(ENUMERATOR), None, ANYWHERE, _guid(I_ENUMERATOR), ctypes.byref(devices)) < 0:
             raise OSError('no sound on this Windows')
@@ -155,8 +167,8 @@ class Card:
 
     def close(self):
         """The stream stopped and let go."""
-        client, render, task = self._client, self._render, self._task
-        self._client, self._render, self._task = _P(), _P(), None
+        client, render, task, com_init = self._client, self._render, self._task, self._com_init
+        self._client, self._render, self._task, self._com_init = _P(), _P(), None, False
         try:
             if client:
                 _call(client, STOP, ())
@@ -167,3 +179,5 @@ class Card:
             _gone(client)
             if task:
                 self._avrt.AvRevertMmThreadCharacteristics(task)
+            if com_init:
+                _ole32().CoUninitialize()

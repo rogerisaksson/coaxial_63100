@@ -112,7 +112,7 @@ class Shell:
         """Raise ValueError with the reason, or return the argv to run."""
         tokens = self.split(command)
         for token in tokens:
-            if token in _SHELLISM or token[0] in '<>' or token.startswith('$('):
+            if token in _SHELLISM or token[:1] in '<>' or token.startswith('$('):
                 raise ValueError(
                     'refused: %r uses %r. This runs as one process, not through '
                     'a shell, so pipes, redirection and chaining do nothing. '

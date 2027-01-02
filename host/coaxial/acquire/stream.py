@@ -101,6 +101,8 @@ class TaskStream:
         if self._reader is not None:
             self._reader.stop()
             self._reader = None
+        self._lost = 0
+        self._broker_streaming = False
         self.board.daq.start()
         self._stamps = Stamps()
         # A reply carries as many records as fit in the board's own reply room,
@@ -123,6 +125,7 @@ class TaskStream:
         # This session's unit, so a segment with several nodes fills the ring
         # from the one this rig configured.
         wire.stream(stride, self._buffer_records, self.unit)
+        self._broker_streaming = True
         self._cursor = wire.stream_state().get('head', 0)
 
         def take():
@@ -138,7 +141,14 @@ class TaskStream:
         if self._reader is not None:
             self._reader.stop()
             self._reader = None
-        self.board.daq.stop()
+        unstream = (getattr(self.board.transport, 'unstream', None)
+                    if getattr(self, '_broker_streaming', False) else None)
+        self._broker_streaming = False
+        try:
+            if unstream is not None:
+                unstream()
+        finally:
+            self.board.daq.stop()
         return self
 
     @property

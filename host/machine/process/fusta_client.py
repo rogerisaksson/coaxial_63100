@@ -58,6 +58,7 @@ class FuStaClient:
         self._crc_errors = 0
         self._reasm = fusta_wire.Reassembler()
         self._lock = threading.Lock()
+        self._udp_lock = threading.Lock()
         self._states: deque = deque(maxlen=MAX_STATES)
         self._heard: deque = deque(maxlen=MAX_STATES)
         self._last = None
@@ -103,18 +104,21 @@ class FuStaClient:
             self.close()
             raise
 
-    def _send_udp_bind(self) -> None:
-        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
+    def _send_udp(self, kind: int, body: bytes) -> bool:
+        with self._udp_lock:
+            if self._udp is None or self._udp_target is None or self._link.at == SHUT:
+                return False
             with suppress(OSError):
-                pkt = fusa.pack_chunk(fusa.KIND_BIND, self._next_udp_seq(), self._session_id, 0, 1, b'')
+                pkt = fusa.pack_chunk(kind, self._next_udp_seq(), self._session_id, 0, 1, body)
                 self._udp.sendto(pkt, self._udp_target)
+                return True
+        return False
+
+    def _send_udp_bind(self) -> None:
+        self._send_udp(fusa.KIND_BIND, b'')
 
     def _send_keepalive(self) -> None:
-        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
-            with suppress(OSError):
-                pkt = fusa.pack_chunk(fusa.KIND_PING, self._next_udp_seq(), self._session_id, 0, 1, b'')
-                self._udp.sendto(pkt, self._udp_target)
-        elif self._link.at == UP:
+        if not self._send_udp(fusa.KIND_PING, b'') and self._link.at == UP:
             self._post({'op': 'ping', 't': time.perf_counter()})
 
     def _next_udp_seq(self) -> int:
@@ -166,7 +170,7 @@ class FuStaClient:
                 msg = decode_frame(sock)
             except socket.timeout:
                 continue
-            except (EOFError, OSError, ValueError):
+            except (EOFError, OSError, ValueError, TypeError):
                 self._link.come(LOST)
                 return
             if not isinstance(msg, dict):
@@ -199,7 +203,7 @@ class FuStaClient:
             full = self._reasm.push(seq, idx, cnt, body)
             if full is None:
                 continue
-            with suppress(ValueError):
+            with suppress(ValueError, TypeError):
                 msg = decode_payload(full)
                 if isinstance(msg, dict) and msg.get('op') == 'state':
                     self._udp_rx += 1
@@ -232,13 +236,8 @@ class FuStaClient:
 
     def shown(self, t: float) -> None:
         """Notify the FuSta controller of UI playback time `t` over UDP when bound, else TCP."""
-        if self._udp is not None and self._udp_target is not None and self._link.at != SHUT:
-            with suppress(OSError):
-                pkt = fusa.pack_chunk(fusa.KIND_SHOWN, self._next_udp_seq(), self._session_id,
-                                      0, 1, struct.pack('>d', float(t)))
-                self._udp.sendto(pkt, self._udp_target)
-                return
-        self._post({'op': 'shown', 't': float(t)})
+        if not self._send_udp(fusa.KIND_SHOWN, struct.pack('>d', float(t))):
+            self._post({'op': 'shown', 't': float(t)})
 
     def link_stats(self) -> dict[str, int | bool]:
         """Return live TCP/UDP datagram, sequence-drop, and CRC-32 error counters."""

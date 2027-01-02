@@ -98,7 +98,7 @@ def limp_np(mem, inp, out):
     push = MASS_KG * ask + (0.5 * RHO * BODY_CDA * np.sqrt(np.sum(gone * gone))) * gone
     size = np.sqrt(np.sum(push * push))
     axis = _axis_np(spin[1], (blas.mm(by[1], across), blas.mm(by[3], across)))
-    off = _crossed(axis, blas.mm(turn.T, push) / size)
+    off = _crossed(axis, blas.mm(turn.T, push) / np.maximum(size, 1e-9))
     about = np.sum(spin * axis)
     moment = inertia * (TURNS_KP * off - TURNS_KD * (spin - about * axis)) + turns
     asked = np.stack([size / np.maximum(0.5, axis[1]), moment[0], moment[2], bears])
@@ -108,7 +108,7 @@ def limp_np(mem, inp, out):
     gives = np.where(beside * mills > 0.5, FOLLOWS_NM, GIVES_NM) + HEAD.j * (HEAD.least - speeds) / pitched.GIVE_S        # what turns lends nothing: it is to stay in step
     can = K_EACH * speeds * speeds * pitched.most_np(HEAD, gives, speeds, airs * np.copysign(1.0, thrusts), 1.0)
     thrusts = np.where(brakes > 0.5, -np.minimum(PRESSES_N, K_EACH * own * own), np.where(lost > 0.5, bears, np.clip(thrusts, -can, can)) * keeps)
-    pulls = thrusts / (K_EACH * speeds * speeds * np.where(mills > 0.5, edge, 1.0))
+    pulls = thrusts / np.maximum(K_EACH * speeds * speeds * np.where(mills > 0.5, edge, 1.0), 1e-9)
     pitch = pulls + airs / (INFLOW_J0 * np.maximum(1.0, PITCH_PER_RAD * speeds)) * keeps
     pitch = np.where(lost * (1.0 - mills) > 0.5, 0.0, np.clip(pitch, -LINKAGE, LINKAGE))
     side, end = np.array([row[0] for row in SIDES], dtype=float), np.array([row[1] for row in SIDES], dtype=float)

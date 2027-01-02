@@ -38,6 +38,8 @@ STEPS = (('left down', ESC + '[<0;40;10M'), ('right down', ESC + '[<2;40;10M'),
          ('left down again', ESC + '[<0;50;10M'), ('left dragged', ESC + '[<32;54;12M'),
          ('left up', ESC + '[<0;54;12m'), ('wheel up', ESC + '[<64;50;10M'))
 PAUSE_S = 0.4
+#: Child exit wait (ms) and drain-thread join timeout (s) on close.
+CLOSE_WAIT_MS, CLOSE_JOIN_S = 2000, 2.0
 #: The pseudoconsole's window, cells; the child's script and what the child tells, in a folder of their own.
 COLUMNS, ROWS = 120, 40
 SCRIPT, TOLD = 'child.py', 'keys.jsonl'
@@ -110,7 +112,32 @@ def kernel(conpty):
                                             ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p)
     k.CreateProcessW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL,
                                  wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p)
+    k.CreateProcessW.restype = wintypes.BOOL
+    k.CreatePipe.argtypes = (ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE),
+                             ctypes.c_void_p, wintypes.DWORD)
+    k.CreatePipe.restype = wintypes.BOOL
+    k.CloseHandle.argtypes, k.CloseHandle.restype = (wintypes.HANDLE,), wintypes.BOOL
+    k.ReadFile.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                           ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
+    k.ReadFile.restype = wintypes.BOOL
+    k.WriteFile.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                            ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
+    k.WriteFile.restype = wintypes.BOOL
+    k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    k.GetExitCodeProcess.restype = wintypes.BOOL
+    k.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k.TerminateProcess.restype = wintypes.BOOL
     return k, create, close, resize
+
+
+def _env_block(env):
+    """UTF-16LE NUL-terminated environment block for CreateProcessW, or None."""
+    if env is None:
+        return None
+    blob = '\x00'.join('%s=%s' % (k, v) for k, v in env.items()) + '\x00\x00'
+    return ctypes.create_string_buffer(blob.encode('utf-16le'))
 
 
 class Pseudo:
@@ -125,6 +152,7 @@ class Pseudo:
         self.console, self.started = ctypes.c_void_p(), ProcessInfo()
         self.attributes: Any = None
         self.drainer: threading.Thread | None = None
+        self._closed = False
 
     def __enter__(self):
         try:
@@ -177,7 +205,7 @@ class Pseudo:
             if b'\x1b[6n' in said:
                 self.write(ESC + '[1;1R')
 
-    def start(self, words, root):
+    def start(self, words, root, env=None):
         """The command `words` run in it from the folder `root`, its output read from now on."""
         info = StartupInfoEx()
         info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(self.attributes)
@@ -185,7 +213,9 @@ class Pseudo:
         # capture) a child takes those unless told to use none (STARTF_USESTDHANDLES, all null).
         info.StartupInfo.dwFlags = 0x00000100
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(words))
-        if not self.k.CreateProcessW(None, line, None, None, False, 0x00080000, None, root, ctypes.byref(info),
+        env_buf = _env_block(env)
+        flags = 0x00080000 | (0x00000400 if env_buf is not None else 0)
+        if not self.k.CreateProcessW(None, line, None, None, False, flags, env_buf, root, ctypes.byref(info),
                                      ctypes.byref(self.started)):
             raise OSError('CreateProcessW failed: %d' % ctypes.get_last_error())
         self.drainer = threading.Thread(target=self._drain, daemon=True)
@@ -197,21 +227,32 @@ class Pseudo:
 
     def code(self):
         """The process's exit code, None where it still runs."""
+        if not self.started.hProcess:
+            return None
         told = wintypes.DWORD()
         self.k.GetExitCodeProcess(self.started.hProcess, ctypes.byref(told))
         return None if told.value == STILL_ACTIVE else told.value
 
     def close(self):
         """Every handle, the console, what reads it and the attributes let go."""
-        for handle in (self.started.hProcess, self.started.hThread, self._from, self._to, self.writes):
-            if handle:
-                self.k.CloseHandle(handle)
+        if self._closed:
+            return
+        self._closed = True
+        if self.started.hProcess and self.code() is None:
+            self.k.TerminateProcess(self.started.hProcess, 1)
+            self.k.WaitForSingleObject(self.started.hProcess, CLOSE_WAIT_MS)
         if self.console.value:
             self._close(self.console)
+            self.console = ctypes.c_void_p()
         if self.drainer is not None:
-            self.drainer.join(timeout=2.0)
-        if self.reads:
-            self.k.CloseHandle(self.reads)
+            self.drainer.join(timeout=CLOSE_JOIN_S)
+        handles = (self.started.hProcess, self.started.hThread, self._from, self._to, self.writes, self.reads)
+        self.started = ProcessInfo()
+        self._from, self._to = wintypes.HANDLE(), wintypes.HANDLE()
+        self.writes, self.reads = wintypes.HANDLE(), wintypes.HANDLE()
+        for handle in handles:
+            if handle:
+                self.k.CloseHandle(handle)
         if self.attributes is not None:
             self.k.DeleteProcThreadAttributeList(self.attributes)
 

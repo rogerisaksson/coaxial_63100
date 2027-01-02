@@ -6,7 +6,7 @@ from coaxial.comm import protocol
 from coaxial.comm.protocol import CalOp
 from coaxial.comm.wire import Reader, label, pack, pages
 from coaxial.devices.afe import powered
-from coaxial.devices.subsystem import Device, forgetting, remembered
+from coaxial.devices.subsystem import Device, forget, forgetting, remembered
 from coaxial.errors import DeviceStateError, ModbusException, RigError
 from machine.rig.roles import Input, Output
 from typing import TYPE_CHECKING, Any
@@ -173,14 +173,21 @@ class Calibration(CalibrationOps, Device, device=protocol.DEVICE_CAL):
                    ', '.join(protocol.CAL_PARAMS)))
         return protocol.CAL_PARAMS.index(name)
 
+    def _forget_scaling(self):
+        analog = getattr(self._board, 'analog', None)
+        if analog is not None:
+            forget(analog, 'scaling')
+
     @forgetting('read')
     def _set_param(self, name, value):
+        self._forget_scaling()
         self._op(CalOp.SET_PARAM,
                  pack(('u8', self._ident(name)), ('u32', int(value))))
 
     @forgetting('read')
     def set_channel(self, index, offset_raw, gain_ppm):
         """Both corrections for one channel, together."""
+        self._forget_scaling()
         self._op(CalOp.SET_CHANNEL,
                  pack(('u8', index), ('i32', int(offset_raw)),
                       ('i32', int(gain_ppm))))
@@ -188,26 +195,31 @@ class Calibration(CalibrationOps, Device, device=protocol.DEVICE_CAL):
     @forgetting('read')
     def zero(self, index):
         """Measure the channel now and keep the reading as its offset."""
+        self._forget_scaling()
         return Reader(self._op(CalOp.ZERO, pack(('u8', index)))).i32()
 
     @forgetting('read')
     def span(self, index, reference):
         """Trim the gain so the channel reports `reference`."""
+        self._forget_scaling()
         return Reader(self._op(CalOp.SPAN, pack(('u8', index),
                                                 ('i32', int(reference))))).i32()
 
     @forgetting('read')
     def save(self):
         """Commit to flash. Erases and rewrites one sector, then reads back."""
+        self._forget_scaling()
         return bool(Reader(self._op(CalOp.SAVE,
                                     timeout=self.SAVE_TIMEOUT)).u8())
 
     @forgetting('read')
     def load(self):
         """Re-read flash, discarding uncommitted edits."""
+        self._forget_scaling()
         return bool(Reader(self._op(CalOp.LOAD)).u8())
 
     @forgetting('read')
     def defaults(self):
         """Back to the firmware's compiled-in numbers. RAM only until save."""
+        self._forget_scaling()
         return bool(Reader(self._op(CalOp.DEFAULTS)).u8())

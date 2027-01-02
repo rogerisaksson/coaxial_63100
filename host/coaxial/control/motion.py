@@ -1,4 +1,5 @@
 """Motion on top of the drive: stepper, servo, velocity - and the price."""
+import contextlib
 import math
 
 from coaxial.comm.hostclock import clock_of
@@ -50,7 +51,12 @@ class _Mode:
         raise NotImplementedError
 
     def __enter__(self):
-        self._start()
+        try:
+            self._start()
+        except BaseException:
+            with contextlib.suppress(Exception):
+                self.drive.off()
+            raise
         return self
     def __exit__(self, *exc):
         self.drive.off()
@@ -162,7 +168,9 @@ class Servo(_Mode):
 
     def _shaft(self):
         """The shaft, unwrapped, mech degrees from where the block began."""
-        now = self.device.angle.state()['degrees']
+        now = self.device.angle.state().get('degrees')
+        if now is None:
+            raise RigError('the shaft angle sensor has no valid reading')
         if self._last is not None:
             self._turns += _turned(now - self._last)
         self._last = now

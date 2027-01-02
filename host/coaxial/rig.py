@@ -417,18 +417,20 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     def close(self):
         """Everything this session started, undone."""
-        while self._on_close:
-            with suppress(Exception):
-                self._on_close.pop()()
-        if self._board is not None:
-            # One try per step.
-            for step in (self.stop, self._release_stage, self.disable):
-                with suppress(RigError):
-                    step()
-        if self.session is not None:
-            self.session.close()
-        self.session = None
-        vars(self).pop('gates', None)      # back to a Later, reopenable
+        try:
+            while self._on_close:
+                with suppress(Exception):
+                    self._on_close.pop()()
+            if self._board is not None:
+                # One try per step.
+                for step in (self.stop, self._release_stage, self.disable):
+                    with suppress(RigError, OSError):
+                        step()
+        finally:
+            if self.session is not None:
+                self.session.close()
+            self.session = None
+            vars(self).pop('gates', None)      # back to a Later, reopenable
 
     def _release_stage(self):
         """Disarm on the way out - the safety net for a run that was killed."""

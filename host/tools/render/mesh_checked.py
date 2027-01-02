@@ -66,6 +66,8 @@ def surface(faces, what='the surface'):
     faces = np.asarray(faces, float).reshape(-1, 3, 3)
     if not len(faces):
         _refused(what, 'it has no face')
+    if len(faces) > MOST:
+        _refused(what, '%d faces, %d at the most' % (len(faces), MOST))
     _numbers(what, corners=faces)
     span = float(np.ptp(faces.reshape(-1, 3), axis=0).max())
     if not span > 0.0:
@@ -112,6 +114,8 @@ def bricks(corners, elements, held, what='the mesh'):
     """Raises where a mesh of bricks - `corners` (n, 3), `elements` (m, 8), `held` (3 n,) which of the corners' moves are held - is no one sound body
     that is held."""
     corners, elements, held = np.asarray(corners, float), np.asarray(elements, np.int64), np.asarray(held, bool).reshape(-1, WAYS)
+    if len(held) != len(corners):
+        _refused(what, 'held mask length %d does not match %d corners' % (len(held), len(corners)))
     _numbers(what, corners=corners)
     _counted(what, elements, len(corners))
     place = corners[elements]
@@ -151,23 +155,42 @@ def _still(what, corners, held):
         _refused(what, 'it is free to move or to turn in %d ways' % int((stops <= HOLDS * stops[-1]).sum()))
 
 
-def frame(points, skins, rods, what='the frame'):
-    """Raises where a frame of `points` (n, 3), triangles `skins` [(m, 3)] and beams `rods` [(k, 2)] is not one: every node tied, none doubled, no triangle
-    of no area, no beam of no length."""
-    points = np.asarray(points, float)
-    _numbers(what, nodes=points)
-    span = max(float(np.ptp(points, axis=0).max()), np.finfo(float).tiny)
+def _check_skins(what, points, skins):
+    """Validate triangle skin groups for duplicates and zero-area elements."""
     for triangles in skins:
-        _named(what, triangles, len(points))
+        same = _named(what, triangles, len(points))
+        if len(np.unique(same, axis=0)) < len(same):
+            _refused(what, 'a triangle is laid twice')
         a, b, c = (points[triangles[:, k]] for k in range(3))
         long = np.max([np.linalg.norm(q - p, axis=1) for p, q in ((a, b), (b, c), (c, a))], axis=0)
         flat = int((np.linalg.norm(np.cross(b - a, c - a), axis=1) <= FLAT * long * long).sum())
         if flat:
             _refused(what, '%d of its triangles have no area' % flat)
+
+
+def _check_rods(what, points, rods, span):
+    """Validate beam rod groups for duplicates and zero-length elements."""
     for pairs in rods:
-        _named(what, pairs, len(points))
+        same = _named(what, pairs, len(points))
+        if len(np.unique(same, axis=0)) < len(same):
+            _refused(what, 'a beam is laid twice')
         if (np.linalg.norm(points[pairs[:, 1]] - points[pairs[:, 0]], axis=1) <= SAME * span).any():
             _refused(what, 'a beam has no length')
+
+
+def frame(points, skins, rods, what='the frame'):
+    """Raises where a frame of `points` (n, 3), triangles `skins` [(m, 3)] and beams `rods` [(k, 2)] is not one: every node tied, none doubled, no triangle
+    of no area, no beam of no length."""
+    points = np.asarray(points, float)
+    if not len(points):
+        _refused(what, 'it has no node')
+    total = sum(len(t) for t in skins) + sum(len(r) for r in rods)
+    if total > MOST:
+        _refused(what, '%d elements, %d at the most' % (total, MOST))
+    _numbers(what, nodes=points)
+    span = max(float(np.ptp(points, axis=0).max()), np.finfo(float).tiny)
+    _check_skins(what, points, skins)
+    _check_rods(what, points, rods, span)
     links = np.concatenate([*(t[:, [k, (k + 1) % 3]] for t in skins for k in range(3)), *rods, np.empty((0, 2), int)]).astype(np.int64)
     if not len(links):
         _refused(what, 'nothing ties its nodes')

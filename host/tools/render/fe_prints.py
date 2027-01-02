@@ -321,7 +321,11 @@ def read(name, cells=CELLS):
         return dict(out, margin=None, coarse=None, converged=None, grams=None, cells=0)
     told = [topo.whole(c) for c in got['case']]
     coarse = min(t['margin'] for t in told)              # read again on FINER the voxels: what holds is a reading,
-    fine = min(topo.whole(c)['margin'] for c in case(name, int(FINER * cells))['case'])   # a corner's peak runs on
+    finer = case(name, int(FINER * cells))['case']
+    if not finer:
+        return dict(out, margin=round(coarse, 2), coarse=round(coarse, 2), converged=False,
+                    grams=round(told[0]['grams'], 1), cells=int(got['case'][0]['room'].sum()))
+    fine = min(topo.whole(c)['margin'] for c in finer)   # a corner's peak runs on
     return dict(out, margin=round(fine, 2), coarse=round(coarse, 2), converged=abs(fine - coarse) <= SETTLED * coarse,
                 grams=round(told[0]['grams'], 1), cells=int(got['case'][0]['room'].sum()))
 

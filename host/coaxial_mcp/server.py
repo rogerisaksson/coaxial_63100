@@ -12,8 +12,8 @@ from mcp.server.stdio import stdio_server
 from . import detail as detailmod
 from . import render
 from coaxial.comm.session import open_session
-from coaxial_mcp.schema import TOOLS, moves
-from coaxial_mcp.tools import HANDLERS, hardware
+from coaxial_mcp.schema import TOOLS, coerce, moves
+from coaxial_mcp.tools import HANDLERS, close_programs, hardware
 from coaxial.errors import RigError
 from machine.errors import MachineError
 from machine.rig import links
@@ -58,8 +58,13 @@ def build(session, level=detailmod.FULL, handlers=None):
         if handler is None:
             return [types.TextContent(type='text',
                                       text='ERR unknown tool %r' % name)]
-        refused = (await person(server, name, arguments or {})
-                   if moves(name, arguments) and hardware(session) else '')
+        try:
+            args = coerce(name, arguments)
+        except ValueError as exc:
+            return [types.TextContent(type='text', text=render.error(exc))]
+        args.pop('detail', None)
+        refused = (await person(server, name, args)
+                   if moves(name, args) and hardware(session) else '')
         if refused:
             return [types.TextContent(type='text', text=refused)]
 
@@ -68,7 +73,7 @@ def build(session, level=detailmod.FULL, handlers=None):
             try:
                 # `detail` is this server's, not the caller's: it decides how
                 # much of a document `docs` hands back.
-                return handler(session, detail=level, **(arguments or {}))
+                return handler(session, detail=level, **args)
             except (MachineError, RigError, ValueError, KeyError) as exc:
                 # Expected and actionable, so answer compactly instead of
                 # letting the SDK wrap a traceback the model has to read.
@@ -93,7 +98,10 @@ async def serve(port=links.PORT, baud=links.BAUD, unit=1, level=detailmod.FULL,
                              server.create_initialization_options())
     finally:
         # Hand the UART back, or the board looks dead to anyone with a terminal.
-        session.close()
+        try:
+            close_programs(session)
+        finally:
+            session.close()
 
 
 def main(argv=None):

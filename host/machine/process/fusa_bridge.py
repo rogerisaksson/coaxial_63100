@@ -1,5 +1,6 @@
 """Hard-RT FuSa supervisor bridge connecting FuSta commands to Coaxial 63100 (STM32H753) buses."""
 import math
+import threading
 import time
 from contextlib import suppress
 from typing import Any
@@ -52,6 +53,7 @@ class FuSaBridge:
             tuple(str(j) for j in joint_names)[:self.n_nodes] if joint_names is not None else None)
         self.rtu_frames = 0
         now = time.perf_counter()
+        self._lock = threading.RLock()
         self._step_t: float = now
         self._hb_t: float = now
         self._hb_fresh: bool = True
@@ -68,73 +70,88 @@ class FuSaBridge:
 
     def heartbeat(self) -> None:
         """Reset link watchdog age upon receiving a verified FuSta frame or heartbeat."""
-        self._hb_t = time.perf_counter()
-        self._hb_fresh = True
-        self.sup.heartbeat()
+        with self._lock:
+            self._hb_t = time.perf_counter()
+            self._hb_fresh = True
+            self.sup.heartbeat()
 
     def wall_dt(self, now_t: float | None = None) -> float:
         """Elapsed wall-clock step `dt` (s), bounding post-heartbeat idle wait so fresh links never false-trip STO.
         Read by time.perf_counter, `now_t` a reading of it: time.monotonic steps 15.6 ms on Windows before Python
         3.13, and the pass after a wait of `left_s` read the link's age on its watchdog, not past it."""
-        now = time.perf_counter() if now_t is None else float(now_t)
-        raw_dt = max(MIN_STEP_DT_S, now - self._step_t)
-        had_hb = self._hb_fresh or (self._hb_t > self._step_t)
-        self._hb_fresh = False
-        self._step_t = now
-        if not had_hb:
-            return raw_dt
-        hb_age = max(MIN_STEP_DT_S, now - self._hb_t)
-        idle_cap = min(IDLE_SLEW_DT_S, IDLE_WD_SHARE * float(self.sup.raw.watchdog_s))
-        return min(raw_dt, max(idle_cap, hb_age))
+        with self._lock:
+            now = time.perf_counter() if now_t is None else float(now_t)
+            raw_dt = max(MIN_STEP_DT_S, now - self._step_t)
+            had_hb = self._hb_fresh or (self._hb_t > self._step_t)
+            self._hb_fresh = False
+            self._step_t = now
+            if not had_hb:
+                return raw_dt
+            hb_age = max(MIN_STEP_DT_S, now - self._hb_t)
+            idle_cap = min(IDLE_SLEW_DT_S, IDLE_WD_SHARE * float(self.sup.raw.watchdog_s))
+            return min(raw_dt, max(idle_cap, hb_age))
 
     def left_s(self) -> float:
         """Seconds the link watchdog has left from its age at the last pass: how long a supervising loop may wait
         for its next frame before it steps the watchdog without one, so silence trips STO on time."""
-        raw = self.sup.raw
-        return max(MIN_STEP_DT_S, float(raw.watchdog_s) - float(raw.link_age_s))
+        with self._lock:
+            raw = self.sup.raw
+            return max(MIN_STEP_DT_S, float(raw.watchdog_s) - float(raw.link_age_s))
 
     def why(self) -> str:
         """The STO's causes in words, off the last pass: the E-stop, the bus's writes lost past their bound, the
         link silent past its watchdog."""
-        raw = self.sup.raw
-        causes = (['E-stop'] * bool(raw.estop_flag)
-                  + ['%d writes lost in a row' % raw.bus_stale] * (raw.bus_stale > raw.max_stale)
-                  + ['link silent %.1f s past its %.1f s watchdog' % (raw.link_age_s, raw.watchdog_s)]
-                  * (raw.link_age_s > raw.watchdog_s))
-        return ', '.join(causes) or 'no cause on its last pass'
+        with self._lock:
+            raw = self.sup.raw
+            causes = (['E-stop'] * bool(raw.estop_flag)
+                      + ['%d writes lost in a row' % raw.bus_stale] * (raw.bus_stale > raw.max_stale)
+                      + ['link silent %.1f s past its %.1f s watchdog' % (raw.link_age_s, raw.watchdog_s)]
+                      * (raw.link_age_s > raw.watchdog_s))
+            return ', '.join(causes) or 'no cause on its last pass'
 
     def ingest_seq(self, seq: int) -> bool:
         """Validate modular uint32 sequence freshness; return True when accepted."""
-        return self.sup.ingest_seq(seq)
+        with self._lock:
+            return self.sup.ingest_seq(seq)
 
     def step(self, dt: float, pos: Any, *, feed: Any = None, kp: Any = None, lim: Any = None,
              bus_stale: int = 0, estop: int = 0) -> int:
         """Run one branchless C11 FuSa pass and return 1 if ISO 13849 STO is active."""
-        raw = self.sup.raw
-        for i in range(self.n_nodes):
-            raw.cmd_pos[i] = float(pos[i])
-            raw.cmd_feed[i] = float(feed[i]) if feed is not None else 0.0
-            raw.cmd_kp[i] = float(kp[i]) if kp is not None else 0.0
-            raw.cmd_lim[i] = float(lim[i]) if lim is not None else raw.lim_max[i]
-        sto = self.sup.step(dt, bus_stale=bus_stale, estop=estop)
-        self.rtu_frames += 1
-        return sto
+        with self._lock:
+            raw = self.sup.raw
+            for i in range(self.n_nodes):
+                raw.cmd_pos[i] = float(pos[i])
+                raw.cmd_feed[i] = float(feed[i]) if feed is not None else 0.0
+                raw.cmd_kp[i] = float(kp[i]) if kp is not None else 0.0
+                raw.cmd_lim[i] = float(lim[i]) if lim is not None else raw.lim_max[i]
+            sto = self.sup.step(dt, bus_stale=bus_stale, estop=estop)
+            self.rtu_frames += 1
+            return sto
+
+    def step_hold(self) -> int:
+        """Step the watchdog while holding current supervised outputs; return 1 if STO is active."""
+        with self._lock:
+            raw = self.sup.raw
+            return self.step(self.wall_dt(), [float(raw.out_pos[i]) for i in range(self.n_nodes)])
 
     def rtu_registers(self) -> tuple[list[int], list[int], list[int], list[int]]:
         """Return quantized `(pos_urad, kp_mnm_rad, feed_mnm, lim_mnm)` matching `wbc_sil.c`."""
-        r, n = self.sup.raw, self.n_nodes
-        return ([int(r.rtu_pos[i]) for i in range(n)], [int(r.rtu_kp[i]) for i in range(n)],
-                [int(r.rtu_feed[i]) for i in range(n)], [int(r.rtu_lim[i]) for i in range(n)])
+        with self._lock:
+            r, n = self.sup.raw, self.n_nodes
+            return ([int(r.rtu_pos[i]) for i in range(n)], [int(r.rtu_kp[i]) for i in range(n)],
+                    [int(r.rtu_feed[i]) for i in range(n)], [int(r.rtu_lim[i]) for i in range(n)])
 
     def apply_rigs(self, rigs: Any, sto_active: int) -> int:
         """Apply supervised targets to connected Coaxial 63100 rigs; disarm immediately on STO, the drive's off and
         the gates' each tried whatever the other raised. The calls refused, counted."""
+        with self._lock:
+            targets = [float(self.sup.raw.out_pos[i]) for i in range(self.n_nodes)]
         faults = 0
         for i, rig in enumerate(rigs):
             if i >= self.n_nodes:
                 break
             calls = ((rig.board.drive.off, rig.gates.off) if sto_active
-                     else (lambda r=rig, at=i: r.board.drive.write(theta=float(self.sup.raw.out_pos[at])),))
+                     else (lambda r=rig, theta=targets[i]: r.board.drive.write(theta=theta),))
             for call in calls:
                 try:
                     call()
@@ -152,9 +169,10 @@ class FuSaBridge:
 
     def snapshot(self) -> dict[str, object]:
         """Telemetry dictionary embedded in FuSta state updates."""
-        snap = self.sup.snapshot()
-        snap['rtu_frames'] = self.rtu_frames
-        return snap
+        with self._lock:
+            snap = self.sup.snapshot()
+            snap['rtu_frames'] = self.rtu_frames
+            return snap
 
     def _clamp_angles(self, angles: dict[str, Any]) -> dict[str, float]:
         """Return a copy of `angles` with supervised board slots replaced by FuSa `out_pos` (deg)."""
@@ -178,21 +196,22 @@ class FuSaBridge:
 
     def supervise_state(self, state: Any, dt: float) -> tuple[dict[str, object], dict[str, Any]]:
         """Step C11 FuSa supervision on `state` and return `(snapshot, supervised_state)` with clamped/STO targets."""
-        estop = int(bool(state.get('estop'))) if isinstance(state, dict) else 0
-        sto = self.step(dt, extract_targets(state, self.n_nodes, self.joint_names), estop=estop)
-        snap = self.snapshot()
-        if not isinstance(state, dict):
-            return snap, {'estop': bool(sto), 'fusa_sto': bool(sto)}
-        supervised: dict[str, Any] = dict(state)
-        angles = state.get('angles')
-        if isinstance(angles, dict) and angles:
-            supervised['angles'] = self._clamp_angles(angles)
-        rotors = state.get('rotors')
-        if isinstance(rotors, (list, tuple)) and rotors:
-            supervised['rotors'] = self._clamp_rotors(rotors, sto)
-        supervised['estop'] = bool(sto) or bool(state.get('estop'))
-        supervised['fusa_sto'] = bool(sto)
-        return snap, supervised
+        with self._lock:
+            estop = int(bool(state.get('estop'))) if isinstance(state, dict) else 0
+            sto = self.step(dt, extract_targets(state, self.n_nodes, self.joint_names), estop=estop)
+            snap = self.snapshot()
+            if not isinstance(state, dict):
+                return snap, {'estop': bool(sto), 'fusa_sto': bool(sto)}
+            supervised: dict[str, Any] = dict(state)
+            angles = state.get('angles')
+            if isinstance(angles, dict) and angles:
+                supervised['angles'] = self._clamp_angles(angles)
+            rotors = state.get('rotors')
+            if isinstance(rotors, (list, tuple)) and rotors:
+                supervised['rotors'] = self._clamp_rotors(rotors, sto)
+            supervised['estop'] = bool(sto) or bool(state.get('estop'))
+            supervised['fusa_sto'] = bool(sto)
+            return snap, supervised
 
     def step_state(self, state: Any, dt: float) -> dict[str, object]:
         """Extract joint/rotor targets from `state`, step C11 FuSa supervision, return snapshot."""

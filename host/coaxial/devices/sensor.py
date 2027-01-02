@@ -29,7 +29,7 @@ class PolledSensor(Input, ABC):
         deadline = time.perf_counter() + seconds
         while True:
             state = self.state()
-            if state['loop'] == 'running' and (not self.READING or self.READING in state):
+            if state['loop'] == 'running' and (not self.READING or state.get(self.READING) is not None):
                 return True
             if time.perf_counter() >= deadline:
                 return False
@@ -48,7 +48,7 @@ class PolledSensor(Input, ABC):
 
     def read(self, count=None, timeout=None):
         """The loop's newest reading; None before it has one."""
-        return self.state()[self.READING]
+        return self.state().get(self.READING)
 
     @abstractmethod
     def peek(self, *args, **kwargs) -> Any:

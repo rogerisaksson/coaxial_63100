@@ -84,6 +84,30 @@ def laid(where, turn=(1.0, 0.0, 0.0, 0.0)):
             'span': np.zeros(())}
 
 
+def _mat_to_quat(M):
+    """Unit quaternion `(w, x, y, z)` of a 3x3 rotation matrix `M` via Shepperd's method."""
+    m00, m01, m02 = float(M[0, 0]), float(M[0, 1]), float(M[0, 2])
+    m10, m11, m12 = float(M[1, 0]), float(M[1, 1]), float(M[1, 2])
+    m20, m21, m22 = float(M[2, 0]), float(M[2, 1]), float(M[2, 2])
+    tr = m00 + m11 + m22
+    if tr > 0.0:
+        s = 2.0 * math.sqrt(tr + 1.0)
+        q = (0.25 * s, (m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s)
+    elif m00 >= m11 and m00 >= m22:
+        s = 2.0 * math.sqrt(max(1.0 + m00 - m11 - m22, 1e-12))
+        q = ((m21 - m12) / s, 0.25 * s, (m01 + m10) / s, (m02 + m20) / s)
+    elif m11 >= m22:
+        s = 2.0 * math.sqrt(max(1.0 + m11 - m00 - m22, 1e-12))
+        q = ((m02 - m20) / s, (m01 + m10) / s, 0.25 * s, (m12 + m21) / s)
+    else:
+        s = 2.0 * math.sqrt(max(1.0 + m22 - m00 - m11, 1e-12))
+        q = ((m10 - m01) / s, (m02 + m20) / s, (m12 + m21) / s, 0.25 * s)
+    n = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+    if q[0] < 0.0:
+        n = -n
+    return np.array([q[0] / n, q[1] / n, q[2] / n, q[3] / n])
+
+
 def head(f, body):
     """The robot's head's pose {pos, quat} in the filter's frame: the filter's pelvis (R, p) and the robot's
     head on its law's `body` as its estimate poses it - the robot's eyes' pose
@@ -94,13 +118,7 @@ def head(f, body):
     Rh, ph = d.xmat[body.head].reshape(3, 3), d.xpos[body.head]
     T = blas.mm(R, Rp.T)
     M = blas.mm(T, Rh)
-    w = 0.5 * math.sqrt(max(0.0, 1.0 + float(M[0, 0]) + float(M[1, 1]) + float(M[2, 2])))
-    inv = 1.0 / max(4.0 * w, 1e-12)
-    qx, qy, qz = ((float(M[2, 1]) - float(M[1, 2])) * inv,
-                  (float(M[0, 2]) - float(M[2, 0])) * inv,
-                  (float(M[1, 0]) - float(M[0, 1])) * inv)
-    n = math.sqrt(w * w + qx * qx + qy * qy + qz * qz)
-    return {'pos': p + blas.mm(T, ph - pp), 'quat': np.array([w / n, qx / n, qy / n, qz / n])}
+    return {'pos': p + blas.mm(T, ph - pp), 'quat': _mat_to_quat(M)}
 
 
 def felt(f, y, dt):

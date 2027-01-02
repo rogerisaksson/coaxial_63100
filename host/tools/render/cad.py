@@ -157,8 +157,8 @@ def shaded(solid, fine=FINE, angle=ANGLE):
             normals.append((way.X(), way.Y(), way.Z()))
         for i in range(1, poly.NbTriangles() + 1):
             t = poly.Triangle(i)
-            index.append((t.Value(1), t.Value(3), t.Value(2)) if flip else (t.Value(1), t.Value(2), t.Value(3)))
-        index[-poly.NbTriangles():] = [tuple(base + k - 1 for k in row) for row in index[-poly.NbTriangles():]]
+            a, b, c = base + t.Value(1) - 1, base + t.Value(2) - 1, base + t.Value(3) - 1
+            index.append((a, c, b) if flip else (a, b, c))
         base += poly.NbNodes()
     ways = np.array(normals, float).reshape(-1, 3)
     size = np.linalg.norm(ways, axis=1, keepdims=True)

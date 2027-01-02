@@ -23,7 +23,7 @@ import json
 import threading
 import time
 
-from machine.errors import MachineError
+from machine.errors import MachineError, each
 from machine.rig.parts import PI
 from machine.rig.roles import Controller, Estimator, Filter, Input, Part, Regulator
 
@@ -98,7 +98,10 @@ class Loop(Controller):
         self.sources, self.sinks = dict(sources), dict(sinks)
         self.parts, self.feedbacks = dict(parts or {}), {}
         self.wires, self.outputs, self.setpoints = {}, {}, set()
-        self.pause = 1.0 / float(rate_hz)
+        hz = float(rate_hz)
+        if not hz > 0.0:
+            raise MachineError('rate_hz must be positive, got %r' % (rate_hz,))
+        self.pause = 1.0 / hz
         self._clock, self._sleep = clock, sleep
         self.bus = {'t': 0.0}
         self._laid = None
@@ -360,7 +363,9 @@ class Loop(Controller):
         for part in self.parts.values():
             if isinstance(part, Paced):
                 part.stop()
-        return {name: sink.off() for name, sink in self.sinks.items()}
+        out = {}
+        each([lambda n=name, s=sink: out.__setitem__(n, s.off()) for name, sink in self.sinks.items()])
+        return out
 
     # -- kept ---------------------------------------------------------------------------
 
@@ -438,7 +443,10 @@ class Paced:
     the loop reading its own measurement)."""
 
     def __init__(self, part, hz, feed=None, clock=time.perf_counter, sleep=time.sleep):
-        self.part, self.pause, self.feed = part, 1.0 / float(hz), feed
+        rate = float(hz)
+        if not rate > 0.0:
+            raise MachineError('hz must be positive, got %r' % (hz,))
+        self.part, self.pause, self.feed = part, 1.0 / rate, feed
         self._clock, self._sleep = clock, sleep
         self._lock, self._part_lock = threading.Lock(), threading.Lock()
         self._inputs, self.steps = {}, 0
@@ -463,11 +471,11 @@ class Paced:
     def step(self, dt, **inputs):
         with self._lock:
             self._inputs = inputs
-        if self._running is None:
-            run = _Run()
-            self._running = run, threading.Thread(target=self._run, args=(run,), daemon=True)
-            self._running[1].start()
-        run = self._running[0]
+            if self._running is None:
+                run = _Run()
+                self._running = run, threading.Thread(target=self._run, args=(run,), daemon=True)
+                self._running[1].start()
+            run = self._running[0]
         run.ready.wait()
         if run.fault is not None:
             raise MachineError('%s faulted on its own thread: %s' % (type(self.part).__name__, run.fault)) \
@@ -506,8 +514,10 @@ class Paced:
             self.part.reset()
 
     def stop(self):
-        if self._running is not None:
-            (run, thread), self._running = self._running, None
+        with self._lock:
+            running, self._running = self._running, None
+        if running is not None:
+            run, thread = running
             run.gone.set()
             thread.join(timeout=self.STOP_S)
 

@@ -34,12 +34,13 @@ class Typed:
 
     def _windows(self, words, root, size, env):
         from tools.dev import conpty_input
-        if env is not None:                             # the child takes this process's own environment
-            os.environ.clear()
-            os.environ.update(env)
         self._console = conpty_input.Pseudo(size, self._conpty, self._heard)
         self._console.__enter__()
-        self._console.start(words, root)
+        try:
+            self._console.start(words, root, env=env)
+        except BaseException:
+            self._console.close()
+            raise
 
     def _unix(self, words, root, size, env):
         if sys.platform == 'win32':
@@ -47,9 +48,12 @@ class Typed:
         import pty
         self._pid, self._fd = pty.fork()
         if self._pid == 0:                              # sized before the program can ask
-            _sized(0, *size)
-            os.chdir(root)
-            os.execvpe(words[0], words, os.environ if env is None else env)
+            try:
+                _sized(0, *size)
+                os.chdir(root)
+                os.execvpe(words[0], words, os.environ if env is None else env)
+            finally:
+                os._exit(127)
         threading.Thread(target=self._read, name='typed-at', daemon=True).start()
 
     def _read(self):
@@ -139,10 +143,12 @@ class Typed:
             return
         if sys.platform == 'win32':
             return
-        if self.ended(0) is None:
+        if self._pid and self.ended(0) is None:
             os.kill(self._pid, signal.SIGKILL)
             self.ended(1)
-        os.close(self._fd)
+        if self._fd >= 0:
+            fd, self._fd = self._fd, -1
+            os.close(fd)
 
 
 def _sized(fd, cols, rows):

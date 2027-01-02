@@ -5,6 +5,7 @@ from coaxial.comm.hostclock import clock_of
 from coaxial.control.commission import Commissioning
 from coaxial.devices.subsystem import Subsystem
 from coaxial.errors import RigError
+from machine.errors import each
 from motor.pmsm import Parameters
 
 #: How far the rotor is walked to count pole pairs, in electrical turns.
@@ -92,6 +93,8 @@ class Observer(Subsystem):
                 'the shaft sensor is not reporting an angle, so there is '
                 'nothing to count pole pairs against - the A1335 needs its '
                 'magnet in front of it and AFE_ON up before it reads')
+        if not (omega > 0.0 and turns > 0.0):
+            raise ValueError('pole_pairs requires positive turns and omega')
         seconds = turns * 2.0 * math.pi / omega
         drive.write(id_ref=amps if amps is not None
                     else drive.params()['drv_i_max'] * 0.5,
@@ -102,8 +105,7 @@ class Observer(Subsystem):
             walked, commanded = self._walk(angle, drive, omega, seconds,
                                            PULL_IN * seconds, clock=clock_of(self.board))
         finally:
-            drive.write(omega_target=0.0)
-            drive.off()
+            each((lambda: drive.write(omega_target=0.0), drive.off))
         if walked <= 0.0:
             raise RigError(
                 'the shaft did not move while the command walked %.0f '

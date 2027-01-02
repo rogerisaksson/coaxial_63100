@@ -125,6 +125,9 @@ class Aired:
         if self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=heard.END_S)
+        if not self._process.is_alive():
+            with contextlib.suppress(ValueError):
+                self._process.close()
 
 
 class Silent:

@@ -80,7 +80,14 @@ class Card:
 
     def put(self, floats, frames):
         """`frames` of the stereo `floats` handed to the card, started where it stands."""
-        self._again(self._lib.snd_pcm_writei(self._pcm, floats, frames))
+        addr = ctypes.cast(floats, _P).value or 0
+        left = int(frames)
+        while left > 0:
+            wrote = self._again(self._lib.snd_pcm_writei(self._pcm, addr, left))
+            if wrote <= 0:
+                break
+            addr += 8 * wrote
+            left -= wrote
         if self._lib.snd_pcm_state(self._pcm) == PREPARED:
             self._again(self._lib.snd_pcm_start(self._pcm))
 

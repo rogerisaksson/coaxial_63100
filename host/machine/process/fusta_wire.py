@@ -115,20 +115,61 @@ def encode_frame(msg: dict) -> bytes:
     return _HDR_U32.pack(len(hdr)) + hdr + b''.join(blobs)
 
 
+def _unpack_tuple(items: Any, blobs: list[bytes]) -> tuple[Any, ...]:
+    if not isinstance(items, list):
+        raise ValueError('malformed tuple spec')
+    return tuple(_unpack_val(v, blobs) for v in items)
+
+
+def _unpack_float(val: Any) -> float:
+    if isinstance(val, bool) or not isinstance(val, (str, int, float)):
+        raise ValueError('malformed float spec')
+    return float(val)
+
+
+def _unpack_nd(spec: Any, blobs: list[bytes]) -> Any:
+    import numpy as np
+    if not isinstance(spec, (list, tuple)) or len(spec) != 3:
+        raise ValueError('malformed ndarray spec')
+    dtype_s, shape, idx = spec
+    if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < len(blobs):
+        raise ValueError('ndarray blob index out of range')
+    dt = np.dtype(dtype_s)
+    if dt.hasobject:
+        raise ValueError('object ndarray dtype rejected')
+    return np.frombuffer(blobs[idx], dtype=dt).reshape(shape).copy()
+
+
 def _unpack_val(obj: Any, blobs: list[bytes]) -> Any:
     if isinstance(obj, list):
         return [_unpack_val(v, blobs) for v in obj]
     if not isinstance(obj, dict):
         return obj
     if '__t__' in obj and len(obj) == 1:
-        return tuple(_unpack_val(v, blobs) for v in obj['__t__'])
+        return _unpack_tuple(obj['__t__'], blobs)
     if '__f__' in obj and len(obj) == 1:
-        return float(obj['__f__'])
+        return _unpack_float(obj['__f__'])
     if '__nd__' in obj and len(obj) == 1:
-        import numpy as np
-        dtype_s, shape, idx = obj['__nd__']
-        return np.frombuffer(blobs[idx], dtype=np.dtype(dtype_s)).reshape(shape).copy()
+        return _unpack_nd(obj['__nd__'], blobs)
     return {k: _unpack_val(v, blobs) for k, v in obj.items()}
+
+
+def _blob_sizes(meta: Any, hdr_len: int) -> list[int]:
+    if not isinstance(meta, dict) or 'm' not in meta:
+        raise ValueError('malformed frame metadata')
+    raw_sizes = meta.get('b', ())
+    if not isinstance(raw_sizes, (list, tuple)):
+        raise ValueError('malformed blob size list')
+    sizes: list[int] = []
+    total = 4 + hdr_len
+    for n in raw_sizes:
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise ValueError('invalid blob size %r' % (n,))
+        if n < 0 or total + n > MAX_FRAME:
+            raise ValueError('frame blob size %d out of bounds' % n)
+        total += n
+        sizes.append(n)
+    return sizes
 
 
 def decode_payload(raw: bytes) -> Any:
@@ -139,9 +180,9 @@ def decode_payload(raw: bytes) -> Any:
     if hdr_len > MAX_FRAME or 4 + hdr_len > len(raw):
         raise ValueError('frame header %d out of bounds' % hdr_len)
     meta = json.loads(raw[4:4 + hdr_len].decode('utf-8'))
+    sizes = _blob_sizes(meta, hdr_len)
     off, blobs = 4 + hdr_len, []
-    for n in meta.get('b', ()):
-        size = int(n)
+    for size in sizes:
         if off + size > len(raw):
             raise ValueError('truncated ndarray blob')
         blobs.append(raw[off:off + size])
@@ -165,7 +206,8 @@ def decode_frame(sock: socket.socket) -> Any:
     if hdr_len > MAX_FRAME:
         raise ValueError('frame header %d exceeds MAX_FRAME' % hdr_len)
     meta = json.loads(_recv_exact(sock, hdr_len).decode('utf-8'))
-    blobs = [_recv_exact(sock, int(n)) for n in meta.get('b', ())]
+    sizes = _blob_sizes(meta, hdr_len)
+    blobs = [_recv_exact(sock, size) for size in sizes]
     return _unpack_val(meta['m'], blobs)
 
 
@@ -213,11 +255,15 @@ class Reassembler:
         self.last: int | None = None
         self.pending: tuple[int, int, dict[int, bytes]] | None = None
         self.drops = 0
+        self._bytes = 0
 
     def push(self, seq: int, idx: int, cnt: int, piece: bytes) -> bytes | None:
         """The chunk `idx` of `cnt` of the frame `seq`: the frame once its last chunk came. A chunk of a frame no newer
         than the one gathered, or than the last handed out, is dropped: taken, a datagram late by a frame cost that
         frame and the newer one it took the place of."""
+        if cnt <= 0 or not 0 <= idx < cnt or len(piece) > UDP_MAX_TOTAL:
+            self.drops += 1
+            return None
         held = self.pending
         fresh = held is None or seq != held[0]
         newest = (self.last if held is None else held[0]) if fresh else None
@@ -226,11 +272,19 @@ class Reassembler:
             return None
         if held is None or (seq, cnt) != held[:2]:
             held = self.pending = (seq, cnt, {})
+            self._bytes = 0
         parts = held[2]
+        prev = len(parts[idx]) if idx in parts else 0
+        new_bytes = self._bytes - prev + len(piece)
+        if new_bytes > UDP_MAX_TOTAL:
+            self.pending, self._bytes = None, 0
+            self.drops += 1
+            return None
         parts[idx] = piece
+        self._bytes = new_bytes
         if len(parts) < cnt:
             return None
-        self.last, self.pending = seq, None
+        self.last, self.pending, self._bytes = seq, None, 0
         return b''.join(parts[k] for k in range(cnt))
 
 

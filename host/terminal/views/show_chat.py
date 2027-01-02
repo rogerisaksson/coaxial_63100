@@ -273,10 +273,10 @@ class _Claude:
         # The tools let through unasked: none that moves the machine or drives a pin raw (`schema.unasked`) - -p
         # asks nobody, so those stay refused, the terminal's own.
         cmd = ([self.exe, '-p'] + (['--continue'] if self.turns else [])
-               + [line, '--allowedTools', ','.join('mcp__coaxial__' + name for name in unasked()),
+               + ['--allowedTools', ','.join('mcp__coaxial__' + name for name in unasked()),
                   '--mcp-config', self.config, '--strict-mcp-config',
                   '--append-system-prompt', PAGE,
-                  '--output-format', 'stream-json', '--verbose'])
+                  '--output-format', 'stream-json', '--verbose', '--', line])
         self.turns += 1
         proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True,

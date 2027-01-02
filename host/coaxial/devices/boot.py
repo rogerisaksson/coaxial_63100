@@ -327,9 +327,13 @@ def load(board, image, persist=True, session=0x10AD):
     board.boot.stay()
     board.transport.sleep(STAY_S)
     app_baud = to_bootloader(board.transport)
-    return from_bootloader(board.transport, image, was['unit'], was['position'],
-                           was.get('flags') or 0, persist=persist, session=session,
-                           app_baud=app_baud)
+    try:
+        return from_bootloader(board.transport, image, was['unit'], was['position'],
+                               was.get('flags') or 0, persist=persist, session=session,
+                               app_baud=app_baud)
+    finally:
+        if board.transport.baud != app_baud:
+            board.transport.set_baud(app_baud)
 
 
 def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
@@ -431,17 +435,21 @@ def restore(board, identity, session=0x10AD):
     board.transport.sleep(STAY_S)
     transport, unit = board.transport, was['unit']
     app_baud = to_bootloader(transport)
-    blank = Board(transport, unit=BLANK_UNIT).boot
-    blank.hold(session)
-    node = blank.who()
-    if node is None:
-        raise errors.NoReplyError('no bootloader answered at unit %d' % BLANK_UNIT)
-    blank.assign(node['uid'], unit, was['position'], terminate=bool((was.get('flags') or 0) & 1))
-    back = _held_run(transport, unit, node['type'], identity, session, app_baud)
-    if back is None:
-        raise errors.DeviceStateError('unit %d\'s store does not hold the image (%d B, crc %08x): nothing '
-                                      'to go back to, the node waits in its bootloader' % ((unit,) + tuple(identity)))
-    return back
+    try:
+        blank = Board(transport, unit=BLANK_UNIT).boot
+        blank.hold(session)
+        node = blank.who()
+        if node is None:
+            raise errors.NoReplyError('no bootloader answered at unit %d' % BLANK_UNIT)
+        blank.assign(node['uid'], unit, was['position'], terminate=bool((was.get('flags') or 0) & 1))
+        back = _held_run(transport, unit, node['type'], identity, session, app_baud)
+        if back is None:
+            raise errors.DeviceStateError('unit %d\'s store does not hold the image (%d B, crc %08x): nothing '
+                                          'to go back to, the node waits in its bootloader' % ((unit,) + tuple(identity)))
+        return back
+    finally:
+        if transport.baud != app_baud:
+            transport.set_baud(app_baud)
 
 
 def answering(transport, unit, want, app_baud=None):

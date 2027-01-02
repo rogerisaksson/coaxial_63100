@@ -54,17 +54,21 @@ def _virtual_lock(addr, size):
     k = ctypes.windll.kernel32
     k.GetCurrentProcess.restype = ctypes.c_void_p
     k.GetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+    k.GetProcessWorkingSetSize.restype = ctypes.c_int
     k.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+    k.SetProcessWorkingSetSize.restype = ctypes.c_int
     k.VirtualLock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    k.VirtualLock.restype = ctypes.c_int
     proc, lo, hi = k.GetCurrentProcess(), ctypes.c_size_t(), ctypes.c_size_t()
-    k.GetProcessWorkingSetSize(proc, ctypes.byref(lo), ctypes.byref(hi))
-    k.SetProcessWorkingSetSize(proc, lo.value + size, hi.value + size)
+    if k.GetProcessWorkingSetSize(proc, ctypes.byref(lo), ctypes.byref(hi)):
+        k.SetProcessWorkingSetSize(proc, lo.value + size, hi.value + size)
     return bool(k.VirtualLock(addr, size))
 
 
 def _virtual_unlock(addr, size):
     k = ctypes.windll.kernel32
     k.VirtualUnlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    k.VirtualUnlock.restype = ctypes.c_int
     with suppress(OSError):
         k.VirtualUnlock(addr, size)
 
@@ -72,12 +76,14 @@ def _virtual_unlock(addr, size):
 def _mlock(addr, size):
     libc = ctypes.CDLL(None)
     libc.mlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    libc.mlock.restype = ctypes.c_int
     return libc.mlock(addr, size) == 0
 
 
 def _munlock(addr, size):
     libc = ctypes.CDLL(None)
     libc.munlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    libc.munlock.restype = ctypes.c_int
     with suppress(OSError):
         libc.munlock(addr, size)
 
@@ -171,8 +177,11 @@ class Link:
         import numpy as np
         r, slots = self.r[ring], self.rings[ring].shape[0]
         head, tail = int(r[R['head']]), int(r[R['tail']])
-        got = self.rings[ring][(tail + np.arange(head - tail)) % slots, :int(r[R['width']])].copy()
-        r[R['tail']] = head
+        count = max(0, min(head - tail, slots))
+        start = head - count
+        got = self.rings[ring][(start + np.arange(count)) % slots, :int(r[R['width']])].copy()
+        if head > tail:
+            r[R['tail']] = head
         return got
 
     def published(self, table):

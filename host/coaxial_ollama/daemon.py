@@ -102,8 +102,11 @@ def persisted(name, value):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
     broadcast, settingchange, abortifhung = 0xFFFF, 0x001A, 0x0002   # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_
-    ctypes.windll.user32.SendMessageTimeoutW(broadcast, settingchange, 0, 'Environment', abortifhung, TOLD_MS,
-                                             ctypes.byref(ctypes.c_ulong()))
+    send = ctypes.windll.user32.SendMessageTimeoutW
+    send.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_wchar_p,
+                     ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.c_size_t))
+    send.restype = ctypes.c_ssize_t
+    send(broadcast, settingchange, 0, 'Environment', abortifhung, TOLD_MS, ctypes.byref(ctypes.c_size_t()))
     return True
 
 

@@ -100,10 +100,12 @@ class Live:
             try:
                 seq = self._parse(text)
             except (MachineError, ValueError) as exc:
-                self.errors.append(str(exc).splitlines()[-1])
-                if len(self.errors) > 256:
-                    del self.errors[:-50]
-                return 'refused: ' + self.errors[-1]
+                msg = str(exc).splitlines()[-1]
+                with self._lock:
+                    self.errors.append(msg)
+                    if len(self.errors) > 256:
+                        del self.errors[:-50]
+                return 'refused: ' + msg
             with self._cond:
                 if self.status in ENDED:            # it ended while the chunk was read
                     return self._ended()

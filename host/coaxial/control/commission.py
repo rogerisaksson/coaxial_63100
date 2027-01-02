@@ -5,6 +5,7 @@ from coaxial.comm.hostclock import clock_of
 from coaxial.control import commission_fit as _cf, commission_verify as _cv
 from coaxial.model import sensorless
 from coaxial.errors import RigError
+from machine.errors import each
 
 from coaxial.devices.drive import DT_ROWS
 from motor.pmsm import TWO_PI
@@ -73,9 +74,8 @@ class Commissioning:
 
     def rest(self):
         """Drive off, stage down, converters back to the meter."""
-        self.drive.off()
-        self.rig.gates.off()
-        self.rig.board.gate_drivers.configure(sync=False)
+        each((self.drive.off, self.rig.gates.off,
+              lambda: self.rig.board.gate_drivers.configure(sync=False)))
 
     def _window(self, settle, seconds):
         """A window over `seconds`, after `settle` seconds discarded."""
@@ -128,11 +128,12 @@ class Commissioning:
         if zero_vector:
             self._stage()
             half = (gd.state()['period'] - 1) // 2
-            gd.write((half, half, half))
-            self._clock.sleep(_cf.ZV_SETTLE_S)
-            zv = self._noise_rows(self.drive.moments.read(periods))
-            gd.write((0, 0, 0))
-            self.rig.gates.off()
+            try:
+                gd.write((half, half, half))
+                self._clock.sleep(_cf.ZV_SETTLE_S)
+                zv = self._noise_rows(self.drive.moments.read(periods))
+            finally:
+                each((lambda: gd.write((0, 0, 0)), self.rig.gates.off))
             out['zero_vector'] = zv
             out['pickup_amps'] = {
                 n: math.sqrt(max(0.0, zv[n]['sd_amps'] ** 2
@@ -170,16 +171,18 @@ class Commissioning:
         was = gd.state()['trigger']
         self._stage()
         half = (period - 1) // 2
-        gd.write((half, half, half))
-        self._clock.sleep(_cf.ZV_SETTLE_S)
         table = []
-        for t in ticks:
-            gd.configure(trigger=t)
-            m = self.drive.moments.read(periods)
-            var = sum(m['channels'][n]['sd'] ** 2 for n in PHASES)
-            table.append({'trigger': t, 'variance': var,
-                          'sd': {n: m['channels'][n]['sd'] for n in PHASES}})
-        gd.write((0, 0, 0))
+        try:
+            gd.write((half, half, half))
+            self._clock.sleep(_cf.ZV_SETTLE_S)
+            for t in ticks:
+                gd.configure(trigger=t)
+                m = self.drive.moments.read(periods)
+                var = sum(m['channels'][n]['sd'] ** 2 for n in PHASES)
+                table.append({'trigger': t, 'variance': var,
+                              'sd': {n: m['channels'][n]['sd'] for n in PHASES}})
+        finally:
+            gd.write((0, 0, 0))
         best = min(table, key=lambda row: row['variance'])
         gd.configure(trigger=best['trigger'])
         self.drive.configure(drv_trigger_ticks=best['trigger'])

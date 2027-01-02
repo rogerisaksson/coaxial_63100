@@ -175,7 +175,7 @@ class Angle(Device, AngleSensor, device=protocol.DEVICE_ANGLE):
                  pack(('u8', _address(register)), ('u8', value)))
 
     def _poll(self, register):
-        return Reader(self._op(AngleOp.POLLREG, pack(('u8', register)))).u8()
+        return Reader(self._op(AngleOp.POLLREG, pack(('u8', _address(register))))).u8()
 
     def clock(self):
         """SPI4's kernel clock and the bitrate derived from it, in hertz."""
