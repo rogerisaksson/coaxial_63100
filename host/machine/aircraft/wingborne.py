@@ -142,8 +142,8 @@ class Wing:
 
 
 #: The plane on its wheels, WHEELS_M of its rest, rolls along them and grips across them: GRIP of its
-#: load at the most, its slip across taken back over GRIP_S; ROLLS of that holds it back as it rolls.
-GRIP, GRIP_S, WHEELS_M, ROLLS = WB['grip'], WB['grip_s'], WB['wheels_m'], aircraft_compile.part('mujoco')['wheel_mu']
+#: load at the most, its slip across taken back over GRIP_S; ROLLS of that holds it back as it rolls, over ROLLS_S as it stands.
+GRIP, GRIP_S, WHEELS_M, ROLLS, ROLLS_S = WB['grip'], WB['grip_s'], WB['wheels_m'], aircraft_compile.part('mujoco')['wheel_mu'], WB['rolls_s']
 
 
 def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
@@ -174,7 +174,7 @@ def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     load = np.where(sky._at[1] - sky.rest < WHEELS_M, np.maximum(0.0, w.mass * w.gravity - ly), 0.0)
     grip = -np.minimum(GRIP * load, np.maximum(-GRIP * load, w.mass * (qv[0] * xm[0] + qv[2] * xm[6]) / (flat * GRIP_S)))
     nose = np.sqrt(n0 * n0 + n2 * n2) + 1e-9
-    roll = -np.minimum(ROLLS * load, np.maximum(-ROLLS * load, w.mass * (qv[0] * n0 + qv[2] * n2) / (nose * GRIP_S)))
+    roll = -np.minimum(ROLLS * load, np.maximum(-ROLLS * load, w.mass * (qv[0] * n0 + qv[2] * n2) / (nose * ROLLS_S)))
     rx, rz = roll * n0 / nose, roll * n2 / nose
     held, spun = ROLLS * load * w.stance, xm[3] * sp[0] + xm[4] * sp[1] + xm[5] * sp[2]
     ry = -np.minimum(held, np.maximum(-held, w.mass * w.stance * w.stance * spun / GRIP_S))
