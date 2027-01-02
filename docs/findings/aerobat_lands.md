@@ -2,8 +2,9 @@
 
 The aerobat's landings (`machine.aircraft.wingborne.flare`, `aerobat.observer`),
 what its wheels and its legs are in the simulator (`wing_substep`), and its way
-down with half its wing gone (`aerobat.lame`, `aerobat.torn`); held by
-`test_aerobat.py`. The wing, the propeller and the figures: [aerobat](aerobat.md).
+home with half its wing gone (`aerobat.lame`, `aerobat.homed`, `aerobat.torn`);
+held by `test_aerobat.py`. The wing, the propeller and the figures:
+[aerobat](aerobat.md).
 
 - The landing: the circuit and the final laid lines flown as the lap is
   (`airfield.CIRCUIT`, `APPROACH`), the course's off the last lap: up the
@@ -65,31 +66,46 @@ down with half its wing gone (`aerobat.lame`, `aerobat.torn`); held by
   rolls 0.6 m/s, and the stick comes back once that is: nothing struck in
   sixteen of sixteen, 0.15 m/s as it touches (`test_its_page_flies_the_laps`,
   `test_it_knows_its_wheels_bear_it`).
-- Half its wing torn off as it flies (`aerobat.torn`, `aerobat.lame`; B on the
-  aerobat's page): what is left weighs 1.87 kg of 2, its middle 21 mm out to
-  the half that stands, and turns about its nose by 0.028 kg m^2 of 0.044.
-  That half lifts 0.29 m out, and its aileron's push is no couple any more but
-  3 N a N m along the belly, so level flight is none of its ways: trimmed, the
-  half bears a quarter of what it lifts. Hung on its propeller, at 3.5 times
-  its weight, it has all it needs.
+- Half its wing torn off as it flies (`aerobat.torn`, `aerobat.lame`,
+  `aerobat.homed`; B on the aerobat's page): what is left weighs 1.87 kg of 2,
+  its middle 21 mm out to the half that stands, and turns about its nose by
+  0.028 kg m^2 of 0.044. That half lifts 0.29 m out, and its aileron's push is
+  no couple any more, so level flight is none of its ways. On its side the half
+  meets the air edge on and lifts nothing: the fuselage's side, 0.19 m^2, and
+  the propeller bear the weight, its nose 18 deg up at 16 m/s and 24 at 13,
+  with a third of the rudder.
 - The gyro alone tells of it: its roll beside what its ailerons, its propeller
   and both halves would give sums to 2.5 rad/s in 0.02 to 0.7 s, and to none
-  over a show in rough air. The law turns the nose up by the shortest way,
-  whatever the roll, lets the half trail while the air across is past 8 m/s,
-  flies home at 7 m/s and sinks. Of 328 moments of two whole flights the
-  aerobat stands again after 322, the other six with a gate a second ahead; on
-  its page in eight airs 18 of 18.
-- Laid down by its height: as low as its middle is its nose is down, its tail
-  wheel 2 cm off the runway, so that no clock is flown. A plane model of it
-  has 0.55 m/s at the wheels for 12 m/s along, 0.83 for 6: the pull stands up
-  less the flatter the nose. With its right half gone its wheels come down at
-  0.5 m/s, with its left at 1.6 and a bounce: the motor's torque takes 8 N of
-  its lone aileron's push at the full throttle, and with the left half gone
-  that is down.
+  over a show in rough air. Which half is gone is told by how the air on the
+  other rolls it as that is loaded, what has long been there left out: a wind
+  read 0.5 m/s wrong rolls it all the time and had it on the wrong side for
+  seconds. The wing's own damping and where the servos stand are reckoned with,
+  or they are taken for that.
+- The way home: to 60 m short of the runway's middle at 16 m/s, braked at
+  2.5 m/s^2, round on its propeller and in along the line, down 5 m/s and
+  flared. Of two nights' moments a wing was torn off at, 220 of 220 come down
+  on the runway in gusts and turbulence on the instruments, 211 to lie on the
+  side and nine blown over on the back; on the laps one in fifty strikes, a
+  gate less than a second ahead. Climbing at full tilt the half stands across
+  the air and holds the roll with the aileron at its stop: the nose goes into
+  the air first, past 5 m/s through the wing.
+- The motor is cut as the tail's tip is 10 cm off the runway, at 13.6 m/s. That
+  is down 0.18 s after at 0.56 m/s, the nose let down then at 75 deg a second,
+  and the propeller meets the asphalt 0.4 s later and stops: what turned in it,
+  0.8 N s at the blade's tip, throws the nose aside by 2 deg. The aerobat
+  slides on its low wheel, its cowl's side and its tail's tip at 0.4 of what
+  they bear, 4 s and 24 m, and lies with its wing up: those three hold it, 45 mm
+  inside, so that 5 m/s across the wing blows it over.
+- Rolled over on its wheels at the end it could not be at any speed it flies
+  at: the half lifts back by the speed's square, 3.9 N m at 11 m/s where its
+  aileron has 4.7 and the motor's torque takes 0.7 of that, with the left half
+  gone. Slowed to 5 m/s on its tip it can, hung on its propeller.
 - Blown for what its lone aileron was asked in a gust, its tail had it climb
   at 10 m/s to 230 m: its propeller is turned up for its elevator and its
   rudder alone. MuJoCo lays a body's middle once and for all where it is
   built: the shapes are moved about that instead, and their boxes not asked.
+  A wheel grips and rolls where its belly is down, and not as it lies on its
+  side with its middle as low.
 - Legs that give: its wheels' contacts were stiff, 0.03 s to rest, and a craft
   put down at 1.5 m/s stayed where it came down. Each wheel stands on a spring
   now, as stiff as it bears, so that all sink as far: 11.7 mm as it stands
