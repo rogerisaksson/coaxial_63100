@@ -424,7 +424,7 @@ def _fluttering(pose):
 def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the aerobat airframe at its true
     physical `pose['turn']`, its slow tractor propeller, and its surfaces turned about their
-    hinges; of its wing and its ailerons what it has left."""
+    hinges; of its wing and its ailerons what it has left, its propeller where the ground stopped it."""
     _throt, elev, ail, rud = pose.get('controls', (0.0, 0.0, 0.0, 0.0))
     stands = pose.get('stands')
     parts: list[Any] = [(kind, shapes.turn_about(AIL_AXIS[k], side * THROW_AIL * float(ail)), AIL_AT[k])
@@ -434,6 +434,7 @@ def posed(pose, rotors, dense, see='shell'):
     ]
     if rotors:
         angle, w = float(rotors[0][0]), float(rotors[0][1])
+        angle, w = (angle, w) if pose.get('jammed') is None else (pose['jammed'], 0.0)
     if rotors and (abs(w) < BLADES_RAD_S or see == 'bare'):
         parts.append(('prop', shapes.turn_about('y', math.degrees(angle)),
                       (0.0, PROP_Y, 0.0)))

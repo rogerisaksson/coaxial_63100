@@ -32,8 +32,8 @@ STANDS_M_S, SETTLES_M_S = 0.01, 0.04
 NONE = 1e-12
 NOTHING = (0.0, 0.0, 0.0, 0.0, DRAGS[1])
 
-#: A part that rubs the floor is told a place of it every RUB_S, s, and each place so long after, SPARKS_S: its sparks' life.
-RUB_S, SPARKS_S = 0.01, 0.4
+#: A part that rubs the floor is told a place of it every RUB_S, s, and each place so long after, SPARKS_S: its sparks' life; slower than the last it throws none, m/s.
+RUB_S, SPARKS_S, SPARKS_M_S = 0.01, 0.4, 3.0
 
 
 class Wheeled(NamedTuple):
@@ -50,8 +50,8 @@ class Wheeled(NamedTuple):
 
 
 def sparked(scrapes, now):
-    """((s ago, x, z, u, w), ...) of the floor rubbed in the last SPARKS_S to `now`, of the `scrapes` kept."""
-    return tuple((now - t, *rest) for t, *rest in scrapes if now - t < SPARKS_S) if scrapes else ()
+    """((s ago, x, z, u, w), ...) of the floor rubbed so fast that it sparks, in the last SPARKS_S to `now`, of the `scrapes` kept."""
+    return tuple((now - t, x, z, u, w) for t, x, z, u, w in scrapes if now - t < SPARKS_S and math.hypot(u, w) > SPARKS_M_S) if scrapes else ()
 
 
 def rubbing(model, shares, floor):

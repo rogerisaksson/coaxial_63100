@@ -82,7 +82,7 @@ def _breaking(parts, words):
 
 #: The pads of the crafts that may break: the 700, the aerobat, and the heliquad, whose rotors are held in step besides.
 TAILLESS = bindings.page((*ROWS, _breaking(TAIL, 'the tail rotor broken as the helicopter flies: the motor holds the nose, and the helicopter glides down on the head')), take=_keyed)
-WINGLESS = bindings.page((*ROWS, _breaking(WING, 'half the wing torn off as the aerobat flies: hung on the propeller, flown home and laid on the wheels')), take=_keyed)
+WINGLESS = bindings.page((*ROWS, _breaking(WING, 'half the wing torn off as the aerobat flies: home in knife-edge, the motor cut and scraped in on the side')), take=_keyed)
 BREAKS = bindings.page((
     *ROWS,
     _breaking(PARTS, 'a rotor broken as the craft flies, SHIFT+B what of one: a drive, blades or a rod, and the craft limps home; a belt, and blades meet blades; a position sensor, and the count takes over'),

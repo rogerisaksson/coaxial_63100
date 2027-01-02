@@ -9,12 +9,13 @@
 the aerobat's one 63100 drive (`PROP`, driving the single tractor propeller) and its thermal observer
 warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
 """
+import functools
 import math
 
-from machine.aircraft import aerobat, airfield, compile as aircraft_compile, opening, repertoire
+from machine.aircraft import aerobat, airfield, compile as aircraft_compile, opening, repertoire, senses
 from machine.aircraft.aerobat.torn import WING
 from terminal.views.helicopter import flight as hflight
-from terminal.views.quad import flight as qflight, lamed
+from terminal.views.quad import drives, flight as qflight, lamed
 from terminal.views.quad.flight import reset
 
 #: The aerobat's 63100 drives by name, as its airframe states them (`aerobat.DRIVES`).
@@ -40,6 +41,8 @@ ALONE = {word: repertoire.strung(aerobat.CARD, dict(_LOW, **dict(zip('xz', airfi
 NEEDS = (0.37, 0.28)
 #: What a key may break (`flying.Flight.apply`), and from how high, m: whichever way it points.
 BREAKS, OFF_M, ANY_WAY = (WING,), 2.0, -1.0
+#: What the ground holds a propeller by that has struck it, N m: it stops at once.
+JAMS_NM = 50.0
 
 
 def arm(rig, **kw):
@@ -78,10 +81,22 @@ def begun(law, flight):
 
 
 def flown(rotors, sky, core, law, row, flight, dt):
-    """Step the `PROP` 63100 drive, `aerobat.Core`, and `aerobat.Sky`."""
-    return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=aerobat)
+    """Step the `PROP` 63100 drive, `aerobat.Core`, and `aerobat.Sky`; its propeller stopped against the ground, the core and the sky alone."""
+    if not sky.jammed:
+        return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=aerobat)
+    out = core.step(law, row, senses.told(flight.get('eyes'), sky.state(False), dt), dt, flight['pull'])
+    qflight.ran(rotors, sky, flight, dt, aerobat.COOLING, functools.partial(drives.fallen, rubs=JAMS_NM))
+    sky.step((0.0, 0.0, *out.controls), dt, flight.get('air'), driven=True)
+    flight['controls'] = out.controls
+    return out
 
 
-#: What the page calls its way down on half a wing, and it down after that.
-WAY = lamed.Way('one wing', 'laid down', flown=flown, begun=begun)
+def _cut(rotors, lame):
+    """A motor that carries nothing any more, once it is cut."""
+    if lame.cut:
+        drives.pulled(rotors[0], 0.0)
+
+
+#: What the page calls its way home on half a wing, and it down after that.
+WAY = lamed.Way('one wing', 'scraped in', flown=flown, begun=begun, leads=_cut)
 AERO_REEXPORTS = (reset,)
