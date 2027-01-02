@@ -15,7 +15,9 @@ from machine.aircraft.aerobat.observer import gear_clear, tail_kinematics
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.helicopter.kit import Answer, plain
 from machine.aircraft.runway import placed
+from machine.aircraft.turns import dot
 from machine.aircraft.wingborne import PITCH_REST
+from machine.body.figure import cross
 
 #: A roll nothing of it accounts for, rad/s, at which its wing is gone; how quickly that is read, rad/s.
 ODD_RAD_S, ROLLED = 2.5, 60.0
@@ -64,14 +66,6 @@ TURNS = 0.25, 0.5
 AUTHORITY, BLOWS_PA = 0.7, 150.0
 #: So slow, m/s and rad/s, for so long, s, it stands.
 QUIET, STANDS_S = (0.15, 0.3), 0.5
-
-
-def _dot(a, b):
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross(a, b):
-    return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
 
 
 def _held(x, most=1.0):
@@ -160,7 +154,7 @@ class Lame:
         py = max(BORNE_G * GRAVITY, RISES * (want[1] - vel[1]) + GRAVITY - self.pushed[1])
         less = min(1.0, leans * py / max(math.hypot(px, pz), 1e-9))
         push = px * less, py, pz * less
-        size = math.sqrt(_dot(push, push))
+        size = math.sqrt(dot(push, push))
         return tuple(x / size for x in push), push
 
     def _laid(self, h, vel, nose):
@@ -180,22 +174,22 @@ class Lame:
     def _turns(self, axes, up, u, nods, spin):
         """How it is to be turned about its own axes, rad/s^2: its nose to `up`, going down by `nods` rad/s, and its span level."""
         span, nose, belly = axes
-        off = _cross(nose, up)
-        size = math.sqrt(_dot(off, off))
-        by = libm.arctan2(size, _dot(nose, up)) / size if size > 1e-6 else 0.0
+        off = cross(nose, up)
+        size = math.sqrt(dot(off, off))
+        by = libm.arctan2(size, dot(nose, up)) / size if size > 1e-6 else 0.0
         level = self.way[2], 0.0, -self.way[0]                                  # its span, hung with its belly its way or laid down
-        faces = libm.arctan2(_dot(_cross(span, level), nose), _dot(span, level))
-        trails = 1.0 - min(1.0, max(0.0, (math.hypot(_dot(u, span), _dot(u, belly)) - TRAILS[0]) / (TRAILS[1] - TRAILS[0])))
+        faces = libm.arctan2(dot(cross(span, level), nose), dot(span, level))
+        trails = 1.0 - min(1.0, max(0.0, (math.hypot(dot(u, span), dot(u, belly)) - TRAILS[0]) / (TRAILS[1] - TRAILS[0])))
         kp, kd = (ROLL_KP, ROLL_KD) if self.laid else (trails * TURNS[0] * ROLL_KP, TURNS[1] * ROLL_KD)
-        return (ATT_KP * by * _dot(off, span) + ATT_KD * (nods - spin[0]), kp * (faces if self.laid else _held(faces)) - kd * spin[1],
-                YAW_KP * by * _dot(off, belly) - YAW_KD * spin[2]), faces
+        return (ATT_KP * by * dot(off, span) + ATT_KD * (nods - spin[0]), kp * (faces if self.laid else _held(faces)) - kd * spin[1],
+                YAW_KP * by * dot(off, belly) - YAW_KD * spin[2]), faces
 
     def _asks(self, axes, h, vel, at, along, clear):
         """(where its nose is to point, how fast it is to go down, rad/s, the pull along it, N)."""
         nose, nods = axes[1], 0.0
         if not self.laid:
             up, push = self._hung(vel, *self._wants(h, vel, at, nose[1], clear))
-            return up, nods, LEFT.mass * max(0.0, _dot(push, nose))
+            return up, nods, LEFT.mass * max(0.0, dot(push, nose))
         if self.down:
             lean, pull = self._rolled_out(along), 0.0
         else:
