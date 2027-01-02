@@ -107,6 +107,9 @@ size_t mb_rtu_service(mb_rtu_t *rtu, uint32_t now_ticks, const uint8_t **out);
 /** True while a frame is being received or is awaiting its closing silence. */
 bool mb_rtu_busy(const mb_rtu_t *rtu);
 
+/** True once the installed oracle proves the frame in `rtu` whole with valid CRC. */
+bool mb_rtu_proven(const mb_rtu_t *rtu);
+
 #ifdef __cplusplus
 }
 #endif

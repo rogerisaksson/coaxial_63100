@@ -62,6 +62,8 @@ bool Board_SysClkOnCrystal(void)
              && ((RCC->PLLCKSELR & RCC_PLLCKSELR_PLLSRC) == RCC_PLLCKSELR_PLLSRC_HSE));
 }
 
+#define DWT_LOCK_KEY 0xC5ACCE55U   /* CoreSight LAR unlock key (ARMv7-M DWT) */
+
 /* Enables the Cortex-M7 cycle counter. */
 void Board_TimebaseInit(void)
 {
@@ -69,6 +71,7 @@ void Board_TimebaseInit(void)
      running through main()'s WFI (RM0433 DBGMCU_CR). */
   DBGMCU->CR |= DBGMCU_CR_DBG_SLEEPD1;
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->LAR = DWT_LOCK_KEY;
   DWT->CYCCNT = 0;
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }

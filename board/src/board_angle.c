@@ -480,6 +480,7 @@ bool Board_AngleInit(void)
     HAL_GPIO_Init(ANGLE_CS_PORT, &gpio);
     cs(false);
 
+    r.stale = ANGLE_STALE;
     s.ready = true;
     ready = true;
   }
@@ -630,6 +631,7 @@ static void power_lost(void)
   if (s.state.loop != BOARD_ANGLE_LOOP_OFF)
   {
     read_abort();
+    r.stale = ANGLE_STALE;
     {
       const uint32_t masked = Board_IrqHold();
 
@@ -782,11 +784,15 @@ bool Board_AnglePollReg(uint8_t reg)
 
   if (reg <= ANGLE_REG_MASK)       /* six address bits, Figure 31 */
   {
-    const uint32_t masked = Board_IrqHold();
+    read_abort();
+    r.stale = ANGLE_STALE;
+    {
+      const uint32_t masked = Board_IrqHold();
 
-    s.poll_reg = reg;
-    s.state.have = false;
-    Board_IrqRelease(masked);
+      s.poll_reg = reg;
+      s.state.have = false;
+      Board_IrqRelease(masked);
+    }
     set = true;
   }
   return set;

@@ -20,6 +20,9 @@ typedef struct
     vectors point into RAM either way, since that is where it runs. */
 bool boot_image_fits(const boot_media_t *m, uint32_t at);
 
+/** Whether an image at `at` passes `boot_image_fits` and declares `size` bytes. */
+bool boot_image_sized(const boot_media_t *m, uint32_t at, uint32_t size);
+
 /** CRC over `size` bytes of the image as it will stand in RAM: the first
     word as held back until seal in `first`, NULL where RAM has it, the rest where it landed. */
 uint32_t boot_image_crc(const boot_media_t *m, const uint8_t *first, uint32_t size);

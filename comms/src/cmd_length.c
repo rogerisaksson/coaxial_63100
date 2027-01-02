@@ -2,6 +2,7 @@
 #include "cmd_length.h"
 
 #include "board_joint.h"
+#include "boot.h"
 #include "cmd.h"
 #include "modbus_slave.h"
 
@@ -116,10 +117,15 @@ static uint16_t device_length(const uint8_t *pdu, uint16_t have)
     { DEVICE_DRIVE,        DRIVE_OP_CYCLES_RESET, DEVICE_HEAD,      DEVICE_HEAD },
     { DEVICE_DRIVE,        DRIVE_OP_MODEL,        DEVICE_HEAD,      DEVICE_HEAD },
     { DEVICE_DRIVE,        DRIVE_OP_MODEL_RESET,  DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_BOOT,         BOOT_OP_STATE,         DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_BOOT,         BOOT_OP_STAY,          DEVICE_HEAD,      DEVICE_HEAD },
     { DEVICE_CTRL,         CTRL_OP_STATE,         DEVICE_HEAD,      DEVICE_HEAD },
     { DEVICE_CTRL,         CTRL_OP_WIRE,          DEVICE_HEAD,      DEVICE_HEAD + 4U },
     { DEVICE_CTRL,         CTRL_OP_CLEAR,         DEVICE_HEAD,      DEVICE_HEAD },
     { DEVICE_CTRL,         CTRL_OP_RUN,           DEVICE_HEAD,      DEVICE_HEAD + 1U },
+    { DEVICE_WBC,          WBC_OP_TICK,           DEVICE_HEAD,      DEVICE_HEAD + 1U },
+    { DEVICE_WBC,          WBC_OP_STEP,           DEVICE_HEAD,      DEVICE_HEAD + 1U },
+    { DEVICE_WBC,          WBC_OP_SWUNG,          DEVICE_HEAD,      DEVICE_HEAD + 2U },
     { DEVICE_AERO,         AERO_OP_LAY,           DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_LAY_BYTES) },
     { DEVICE_AERO,         AERO_OP_STEP,          DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_STEP_BYTES) },
   };

@@ -146,6 +146,11 @@ bool mb_rtu_busy(const mb_rtu_t *rtu)
   return rtu->receiver != MB_RTU_IDLE;
 }
 
+bool mb_rtu_proven(const mb_rtu_t *rtu)
+{
+  return frame_proven(rtu);
+}
+
 /* The closed frame taken out of the receiver, which goes back to idle: its
    length, and whether a framing error or an overrun marked it. */
 static uint16_t take_frame(mb_rtu_t *rtu, bool *bad, bool *overrun)
@@ -184,7 +189,7 @@ static bool frame_ours(mb_rtu_t *rtu, uint16_t len, bool bad, bool overrun)
   {
     rtu->counters.bus_message++;
   }
-  if (came && overrun)
+  if (overrun)
   {
     rtu->counters.char_overrun++;
   }

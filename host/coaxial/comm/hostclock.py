@@ -37,26 +37,30 @@ class HostClock:
         """Whether this is an emulated board's time, not the PC's."""
         return self._virtual is not None
 
+    def _sync_locked(self):
+        now, wall = self._read_board(), time.perf_counter()
+        if wall - self._read_at > self.READ_S and now > self._read:
+            self._pace = (wall - self._read_at) / (now - self._read)
+        self._read, self._read_at = now, wall
+        self._last = max(self._last, now)
+        return self._last
+
     def _sync(self):
         """The board's time read, and its pace since the last read - wall s a board s, over a
         read period at least, under one the monitor's own latency."""
         with self._reading:
-            now, wall = self._read_board(), time.perf_counter()
-            if wall - self._read_at > self.READ_S and now > self._read:
-                self._pace = (wall - self._read_at) / (now - self._read)
-            self._read, self._read_at = now, wall
-            self._last = max(self._last, now)
-            return self._last
+            return self._sync_locked()
 
     def _board(self):
         """The board's seconds: read every READ_S, carried between at the scale, never back."""
         if self._virtual is None:
             return 0.0
-        gone = time.perf_counter() - self._read_at
-        if gone > self.READ_S:
-            return self._sync()
-        self._last = max(self._last, self._read + gone / max(1.0, self._scale(), self._pace))
-        return self._last
+        with self._reading:
+            gone = time.perf_counter() - self._read_at
+            if gone > self.READ_S:
+                return self._sync_locked()
+            self._last = max(self._last, self._read + gone / max(1.0, self._scale(), self._pace))
+            return self._last
 
     def now(self):
         return time.time() if self._virtual is None else self._wall_at + self._board()

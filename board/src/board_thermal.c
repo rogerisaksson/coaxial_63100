@@ -69,7 +69,9 @@ void Board_ThermalInit(void)
   board_thermal_s.holding = false;
   board_thermal_s.afe_was = Board_AfeOn();
   board_thermal_s.afe_up_ms = board_thermal_s.last_ms;
-  board_thermal_s.millis = 0U;
+  board_thermal_s.wep = false;
+  board_thermal_s.airspeed = 0.0f;
+  board_thermal_s.airspeed_active = false;
   board_thermal_s.steps = 0U;
   board_thermal_s.speed_rpm = 0.0f;
   board_thermal_s.ready = true;
@@ -241,7 +243,11 @@ static void run_slice(const thermal_load_t *load, const thermal_sense_t *seen, u
   /* The host's airspeed while it holds; the core folds it into the rotor's wash. */
   const uint32_t airspeed_left = board_thermal_s.airspeed_until - HAL_GetTick();
 
-  in.load.airspeed_m_s = ((int32_t)airspeed_left > 0) ? board_thermal_s.airspeed : 0.0f;
+  if (board_thermal_s.airspeed_active && ((int32_t)airspeed_left <= 0))
+  {
+    board_thermal_s.airspeed_active = false;
+  }
+  in.load.airspeed_m_s = board_thermal_s.airspeed_active ? board_thermal_s.airspeed : 0.0f;
   in.seen = *seen;
   in.slice_ms = slice;
   in.clock_ms = board_thermal_s.millis;
@@ -472,6 +478,7 @@ bool Board_ThermalAirspeed(uint32_t mm_s)
   {
     board_thermal_s.airspeed = (float)mm_s / MILLI_PER_UNIT;
     board_thermal_s.airspeed_until = HAL_GetTick() + THERMAL_AIRSPEED_HOLD_MS;
+    board_thermal_s.airspeed_active = (mm_s != 0U);
     set = true;
   }
   return set;

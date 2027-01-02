@@ -1,6 +1,7 @@
 /** dev_uart.c - The three serial ports; the only file touching a USART. */
 #include "comms_limits.h"
 #include "board.h"
+#include "board_irq.h"
 #include "dev_serial.h"
 
 #include "main.h"
@@ -170,6 +171,7 @@ static bool u_fault(dev_port_t *p)
 static void u_purge(dev_port_t *p)
 {
   USART_TypeDef *u = p->uart->Instance;
+  const uint32_t masked = Board_IrqHold();
 
   u->ICR = DEV_ERR_CLEAR;
 
@@ -182,6 +184,7 @@ static void u_purge(dev_port_t *p)
 
   p->tail    = p->head;
   p->faulted = false;
+  Board_IrqRelease(masked);
 }
 
 /* The status `flag` awaited for `limit` cycles at the most, the pump and the acquisition kept going: whether it came. */
@@ -207,6 +210,7 @@ static void u_put(dev_port_t *p, const uint8_t *data, uint16_t len)
   USART_TypeDef *u = p->uart->Instance;
   const uint32_t limit = (SystemCoreClock / DEV_TX_DIV) + 1U;
   bool sent = true;
+  bool put_any = false;
 
   /* Register level like the receive side, and for a second reason on top of
      that one: HAL_UART_Transmit blocks for the whole frame. */
@@ -216,18 +220,18 @@ static void u_put(dev_port_t *p, const uint8_t *data, uint16_t len)
     if (sent)
     {
       u->TDR = data[i];
+      put_any = true;
     }
   }
 
-  /* A byte the FIFO never took ends the reply: no wait for the last one out. */
-  if (sent)
+  if (put_any)
   {
     (void)u_awaited(u, USART_ISR_TC, limit);
   }
 
   /* Everything just sent came back in on the RS485 ports, through the
      interrupt and into the ring. */
-  if (sent && p->echoes)
+  if (put_any && p->echoes)
   {
     u_purge(p);
   }

@@ -169,9 +169,10 @@ static bool sector_erase(uint32_t address)
   {
     *b.cr = FLASH_CR_SER | FLASH_CR_PSIZE_1 | (sector << FLASH_CR_SNB_Pos);
     *b.cr |= FLASH_CR_START;
+    __DSB();
     ok = bank_done(&b);
-    *b.cr = FLASH_CR_LOCK;
   }
+  *b.cr = FLASH_CR_LOCK;
   return ok;
 }
 
@@ -245,8 +246,8 @@ static bool word_programmed(uint32_t address, const uint8_t *word)
     }
     __DSB();
     ok = bank_done(&b);
-    *b.cr = FLASH_CR_LOCK;
   }
+  *b.cr = FLASH_CR_LOCK;
   return ok;
 }
 

@@ -58,7 +58,9 @@ bool testrig_pin_mode(char port, uint8_t pin, uint8_t mode, uint8_t pull)
   static const uint32_t PULL[3] = { GPIO_NOPULL, GPIO_PULLUP, GPIO_PULLDOWN };
   bool done = false;
 
-  if (driving() && testrig_pin_allowed(port, pin)
+  const bool is_rail = (port == AFE_RAIL_PORT) && (pin == AFE_RAIL_PIN);
+
+  if (driving() && testrig_pin_allowed(port, pin) && !is_rail
       && (mode <= TESTRIG_MODE_ANALOG) && (pull <= TESTRIG_PULL_DOWN))
   {
     GPIO_InitTypeDef init = { 0 };

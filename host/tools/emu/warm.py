@@ -26,6 +26,7 @@ import typing
 from machine.process.forward import Forward
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
+from tools.emu.models import renode_path
 from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, let_go, lost, own_temp, swept, tied,
                               unclaimed_dead, untied)
 
@@ -145,7 +146,7 @@ def spawned(port, monitor, log, composed=None, ports=()):
     with open(config, 'w', encoding='utf-8') as f:
         f.write(_mon.settings(port))
     sink = open(log, 'w', encoding='utf-8')
-    script = ['-e', 'include @%s' % composed.replace(os.sep, '/')] if composed else []
+    script = ['-e', 'include %s' % renode_path(composed)] if composed else []
     try:
         process = subprocess.Popen(
             [renode, '--disable-gui', '--plain', '--config', config, '-P', str(monitor), *script],
@@ -223,7 +224,7 @@ class Spare:
             ahead = os.path.join(_mon.WORK, AHEAD_SCRIPT % self.port)
             with open(ahead, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(lines) + '\n')
-            _mon.send_command(self, 'include @%s' % ahead.replace(os.sep, '/'))
+            _mon.send_command(self, 'include %s' % renode_path(ahead))
             models.kept(self.port, lines)
             self.machine = len(lines) > len(head)
             self.lines, self.source = lines, models.source_of(lines)

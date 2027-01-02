@@ -1,6 +1,7 @@
 /** board_cal.c - The calibration record: scaling, corrections, its flash image. */
 #include "board.h"
 #include "board_irq.h"
+#include "boot.h"
 
 #include "modbus_crc.h"
 #include "board_units.h"
@@ -26,6 +27,7 @@
 /* How far a scale may stand from the schematic's own number, a factor either way: a part fitted for its neighbour - one
    of a phase's two shunts left out doubles it - is within, a slipped digit is not. */
 #define CAL_SCALE_BAND 4U
+#define CAL_GAIN_PPM_MIN (-1000000)
 
 /* The image written is padded to whole flash words; the record is a few hundred
    bytes against a 128 KB sector. */
@@ -164,6 +166,19 @@ static bool cal_valid(const board_cal_t *cal)
          (cal->crc == cal_crc(cal));
 }
 
+static bool earlier_matches(const uint8_t *bytes, size_t crc_at)
+{
+  uint16_t crc = 0U;
+  bool     matched = false;
+
+  if ((crc_at + sizeof(crc)) <= BOOT_RECORD_BYTES)
+  {
+    (void)memcpy((uint8_t *)&crc, &bytes[crc_at], sizeof(crc));
+    matched = (crc == modbus_crc16(bytes, crc_at));
+  }
+  return matched;
+}
+
 /** Of a record an earlier version wrote, the bytes kept; 0 for none. */
 static size_t cal_earlier(const board_cal_t *stored)
 {
@@ -184,12 +199,9 @@ static size_t cal_earlier(const board_cal_t *stored)
 
   for (size_t i = 0U; i < (sizeof(CAL_EARLIER) / sizeof(CAL_EARLIER[0])); i++)
   {
-    uint16_t crc;
-
-    (void)memcpy((uint8_t *)&crc, &bytes[CAL_EARLIER[i].crc_at], sizeof(crc));
     if ((stored->version == CAL_EARLIER[i].version) && (stored->magic == CAL_MAGIC) &&
         (stored->channels == BOARD_CAL_CHANNELS) &&
-        (crc == modbus_crc16(bytes, CAL_EARLIER[i].crc_at)))
+        earlier_matches(bytes, CAL_EARLIER[i].crc_at))
     {
       kept = CAL_EARLIER[i].kept;
       break;
@@ -282,6 +294,8 @@ static const uint32_t *cal_own(uint8_t id)
     [BOARD_CAL_DRV_I_MAX_MA] = &CAL_DEFAULTS.drv_i_max_ma,
     [BOARD_CAL_DRV_I_TRIP_MA] = &CAL_DEFAULTS.drv_i_trip_ma,
     [BOARD_CAL_LINK_RATE] = &CAL_DEFAULTS.link_baud,
+    [BOARD_CAL_WINDING_K_MILLI] = &CAL_DEFAULTS.winding_k_per_w_milli,
+    [BOARD_CAL_WINDING_J_MILLI] = &CAL_DEFAULTS.winding_j_per_k_milli,
   };
 
   return (id < BOARD_CAL_PARAM_COUNT) ? own_of[id] : NULL;
@@ -314,6 +328,10 @@ static bool cal_within(uint8_t id, uint32_t value)
   {
     within = (value >= CAL_BAUD_MIN) && (value <= CAL_BAUD_MAX);
   }
+  else if ((id == BOARD_CAL_WINDING_K_MILLI) || (id == BOARD_CAL_WINDING_J_MILLI))
+  {
+    within = (value != 0U);
+  }
   else
   {
     /* Judged where it is used. */
@@ -326,6 +344,25 @@ static bool cal_within(uint8_t id, uint32_t value)
 static bool limit_within(uint8_t node, int32_t limit_centi)
 {
   return (limit_centi > 0) && (limit_centi <= CAL_DEFAULTS.soa_limit_centi[node]);
+}
+
+static void judge_channels(void)
+{
+  for (uint8_t i = 0U; i < BOARD_CAL_CHANNELS; i++)
+  {
+    if (s_cal.chan[i].gain_ppm <= CAL_GAIN_PPM_MIN)
+    {
+      s_cal.chan[i].gain_ppm = 0;
+    }
+  }
+  if ((s_cal.soa_throttle_ppm == 0U) || (s_cal.soa_throttle_ppm >= PPM_WHOLE))
+  {
+    s_cal.soa_throttle_ppm = CAL_DEFAULTS.soa_throttle_ppm;
+  }
+  if ((s_cal.soa_margin_floor_ppm == 0U) || (s_cal.soa_margin_floor_ppm > PPM_WHOLE))
+  {
+    s_cal.soa_margin_floor_ppm = CAL_DEFAULTS.soa_margin_floor_ppm;
+  }
 }
 
 /** A record read back is judged as one written is: a number past its bound - an older firmware took any - gives way to
@@ -349,6 +386,7 @@ static void cal_judge(void)
       s_cal.soa_limit_centi[node] = CAL_DEFAULTS.soa_limit_centi[node];
     }
   }
+  judge_channels();
   s_cal.crc = cal_crc(&s_cal);
 }
 
@@ -419,7 +457,7 @@ bool Board_CalLoad(void)
 
 bool Board_CalSave(void)
 {
-  uint8_t image[CAL_IMAGE_BYTES];
+  _Alignas(BOARD_FLASH_WORD_BYTES) uint8_t image[CAL_IMAGE_BYTES];
 
   s_cal.crc = cal_crc(&s_cal);
 
@@ -571,7 +609,7 @@ bool Board_CalSetChannel(uint8_t index, int32_t offset_raw, int32_t gain_ppm)
 
   /* A gain trim of -1e6 ppm is a scale factor of zero, and everything below
      it changes the sign of the reading. */
-  if ((index < BOARD_CAL_CHANNELS) && (gain_ppm > -1000000))
+  if ((index < BOARD_CAL_CHANNELS) && (gain_ppm > CAL_GAIN_PPM_MIN))
   {
     s_cal.chan[index].offset_raw = offset_raw;
     s_cal.chan[index].gain_ppm = gain_ppm;

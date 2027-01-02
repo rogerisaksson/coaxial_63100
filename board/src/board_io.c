@@ -224,7 +224,7 @@ bool Board_PinReserved(char port, uint8_t pin)
 
 /* PB2 as last written, MX_GPIO_Init's low first: the polls ask three times
    a pass, and a register read is costly in the emulator. */
-static bool s_afe_on;
+static volatile bool s_afe_on;
 
 bool Board_AfeOn(void)
 {

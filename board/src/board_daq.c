@@ -119,8 +119,9 @@ uint32_t Board_DaqAvailable(void)
 
 uint8_t *Board_DaqLend(uint32_t bytes)
 {
-  daq_t   *d = engine();
-  uint8_t *lent = NULL;
+  daq_t         *d = engine();
+  const uint32_t masked = Board_IrqHold();
+  uint8_t       *lent = NULL;
 
   if (!d->running && (bytes <= DAQ_BYTES))
   {
@@ -128,6 +129,7 @@ uint8_t *Board_DaqLend(uint32_t bytes)
     d->tail = 0U;
     lent = s_buf;
   }
+  Board_IrqRelease(masked);
   return lent;
 }
 
@@ -346,8 +348,12 @@ uint32_t Board_DaqTriggersPerRecord(void)
 
 void Board_DaqSetInterval(uint32_t interval_us)
 {
+  daq_t         *d = engine();
+  const uint32_t masked = Board_IrqHold();
+
   s.cfg.interval_us = interval_us;
-  engine()->task.interval_cycles = interval_cycles(interval_us);
+  d->task.interval_cycles = interval_cycles(interval_us);
+  Board_IrqRelease(masked);
 }
 
 const char *Board_DaqStart(void)
@@ -406,7 +412,8 @@ void Board_DaqState(board_daq_state_t *out)
 {
   if (out != NULL)
   {
-    const daq_t *d = engine();
+    const daq_t   *d = engine();
+    const uint32_t masked = Board_IrqHold();
 
     out->running = d->running;
     out->done = d->done;
@@ -429,6 +436,7 @@ void Board_DaqState(board_daq_state_t *out)
     /* The accumulate is the rung's while a ladder runs: what the engine is
        summing, not what the wire first asked for. */
     out->config.accumulate = d->task.accumulate;
+    Board_IrqRelease(masked);
   }
 }
 

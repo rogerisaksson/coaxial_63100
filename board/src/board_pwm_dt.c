@@ -179,12 +179,9 @@ static const char *set_dead_counts(uint32_t ns, uint32_t ps)
      that rounded down is under what was asked for, and the direction that is
      wrong is the one that shortens it. */
   uint32_t counts = (uint32_t)((((uint64_t)ns * PS_PER_NS) + ps - 1ULL) / ps);
-  const uint8_t floor_counts = Board_PwmDeadTimeFloor();
+  const uint32_t least = (uint32_t)Board_PwmDeadTimeFloor() + (uint32_t)board_pwm_s.skew;
 
-  if (counts < floor_counts)
-  {
-    counts = floor_counts;
-  }
+  counts = (counts < least) ? least : counts;
 
   if ((counts + board_pwm_s.skew) > BOARD_PWM_DTG_MAX)
   {
@@ -196,7 +193,7 @@ static const char *set_dead_counts(uint32_t ns, uint32_t ps)
   {
     const uint32_t masked = Board_IrqHold();
     board_pwm_s.deadtime = (uint8_t)counts;
-    TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | counts;
+    TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | (counts & TIM_BDTR_DTG);
     Board_IrqRelease(masked);
   }
   return why;

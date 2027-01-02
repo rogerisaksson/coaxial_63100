@@ -297,7 +297,7 @@ DEVICE_REQUESTS = {
     (DEVICE_WBC, WbcOp.TICK): 4,                     # u8 ticks
     (DEVICE_WBC, WbcOp.STEP): 4,                     # u8 ticks
     (DEVICE_WBC, WbcOp.SWUNG): 5,                    # u8 ticks, u8 strides
-    (DEVICE_AERO, AeroOp.LAY): 107,                  # a frame's params
+    (DEVICE_AERO, AeroOp.LAY): 111,                  # a frame's params
     (DEVICE_AERO, AeroOp.STEP): 243,                 # a reading, a payload
     (DEVICE_TIME, TimeOp.LATCH): 3,
     (DEVICE_TIME, TimeOp.READ): 3,
@@ -346,6 +346,8 @@ STANDARD_FIXED = frozenset((0x01, 0x02, 0x03, 0x04, 0x05, 0x06))
 STANDARD_FIXED_LENGTH = 5
 STANDARD_COUNTED = frozenset((0x0F, 0x10))
 STANDARD_COUNT_AT = 5
+STANDARD_RW = 0x17
+STANDARD_RW_COUNT_AT = 9
 
 
 def request_length(pdu, have=None):
@@ -379,6 +381,8 @@ def _standard_length(pdu, have):
         return STANDARD_FIXED_LENGTH
     if pdu[0] in STANDARD_COUNTED and have > STANDARD_COUNT_AT:
         return STANDARD_COUNT_AT + 1 + pdu[STANDARD_COUNT_AT]
+    if pdu[0] == STANDARD_RW and have > STANDARD_RW_COUNT_AT:
+        return STANDARD_RW_COUNT_AT + 1 + pdu[STANDARD_RW_COUNT_AT]
     return 0
 
 

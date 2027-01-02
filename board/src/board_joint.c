@@ -135,6 +135,7 @@ static void set_target(int32_t urad)
 static void bank_word(uint8_t b, uint16_t off, uint16_t value)
 {
   const bool lands = (off & 1U) != 0U;
+  const uint32_t masked = Board_IrqHold();
 
   if (lands)
   {
@@ -148,6 +149,7 @@ static void bank_word(uint8_t b, uint16_t off, uint16_t value)
   {
     set_target(s.bank[JOINT_BANK_SETPOINT]);
   }
+  Board_IrqRelease(masked);
 }
 
 /* The joint asks no more: the current it asked goes with it. Stood, a joint whose gate was closed, or told anew what it
@@ -225,7 +227,10 @@ static uint8_t gate_to(uint8_t value)
   }
   if (ex == 0U)
   {
+    const uint32_t masked = Board_IrqHold();
+
     s.gate = value;
+    Board_IrqRelease(masked);
   }
   return ex;
 }
@@ -233,7 +238,6 @@ static uint8_t gate_to(uint8_t value)
 /* Word `at` of what the board drives, told: the joint seen afresh - its turns, its rate, its last setpoint none. */
 static void config_laid(uint16_t at, int32_t value)
 {
-  s.config[at] = value;
   if ((at == JOINT_IMU) && (value > 0))
   {
     /* The robot's attitude: the 9-axis rotation vector, its heading the magnetometer's, not the game one's. */
@@ -241,10 +245,18 @@ static void config_laid(uint16_t at, int32_t value)
     (void)Board_ImuSetFeature(JOINT_SH2_GYRO, (uint32_t)value);
     (void)Board_ImuSetFeature(JOINT_SH2_ACCEL, (uint32_t)value);
   }
-  ask_no_more();
+  const uint32_t masked = Board_IrqHold();
+
+  s.config[at] = value;
+  if (s.asks)
+  {
+    Board_DriveAsked()->sp.iq_ref = 0.0f;
+    s.asks = false;
+  }
   s.turns = 0;
   s.updates = 0U;
   s.setpoint = SETPOINT_NONE;
+  Board_IrqRelease(masked);
 }
 
 /* A word of the config, high first: the low one lands the pair. */
@@ -342,7 +354,13 @@ uint16_t Board_JointRead(uint16_t addr)
   int32_t        ntc_raw = 0;
   int32_t        cc = 0;
   const bool     have_budget = Board_ThermalBudget(&budget);
-  const int32_t  words[2] = {rounded(s.seen, 1.0e6), rounded(s.seen_d, 1.0e3)};   /* urad, mrad/s */
+  const uint32_t masked = Board_IrqHold();
+  const double   seen = s.seen;
+  const double   seen_d = s.seen_d;
+  const uint8_t  gate = s.gate;
+  const bool     have_sp = (s.setpoint != SETPOINT_NONE);
+  Board_IrqRelease(masked);
+  const int32_t  words[2] = {rounded(seen, 1.0e6), rounded(seen_d, 1.0e3)};   /* urad, mrad/s */
   uint16_t       out = 0U;
 
   if (in_span(addr, BOARD_JOINT_STATE, 4U))
@@ -366,7 +384,7 @@ uint16_t Board_JointRead(uint16_t addr)
   }
   else if (addr == (uint16_t)(BOARD_JOINT_STATE + 7U))
   {
-    out = (uint16_t)((uint16_t)s.gate | (uint16_t)(((s.setpoint != SETPOINT_NONE) ? 1U : 0U) << 2U));
+    out = (uint16_t)((uint16_t)gate | (uint16_t)((have_sp ? 1U : 0U) << 2U));
   }
   else if (in_span(addr, (uint16_t)(BOARD_JOINT_STATE + 8U), (uint16_t)(BOARD_JOINT_STATE_WORDS - 8U)))
   {
@@ -380,7 +398,7 @@ uint16_t Board_JointRead(uint16_t addr)
   }
   else
   {
-    out = (uint16_t)s.gate;
+    out = (uint16_t)gate;
   }
   return out;
 }
@@ -416,7 +434,8 @@ static bool seen_fresh(void)
    has it. */
 static void law_asked(double kt)
 {
-  const double limit = (double)s.bank[JOINT_BANK_LIMIT] * JOINT_MILLI;
+  const double raw_limit = (double)s.bank[JOINT_BANK_LIMIT] * JOINT_MILLI;
+  const double limit = (raw_limit > 0.0) ? raw_limit : 0.0;
   const double t = board_joint_law((double)s.bank[JOINT_BANK_KP] * JOINT_MILLI,
                                    (double)s.config[JOINT_KD] * JOINT_MICRO, s.target, s.seen,
                                    s.rate, s.seen_d, (double)s.bank[JOINT_BANK_FEED] * JOINT_MILLI);

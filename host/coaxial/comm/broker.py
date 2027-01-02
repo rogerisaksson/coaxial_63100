@@ -138,10 +138,12 @@ def _answers(served, message):
     `auto` to a real port, and whoever asks whether the board is there
     must not become the last one out.
     """
+    unit = int(message.get('unit', 1))
     try:
         with served.lock:
             served.transport.request(
-                message.get('unit', 1), protocol.VERSION, b'', None, 1.0)
+                unit, protocol.VERSION, b'', None, 1.0)
+            served.last_unit = unit
     except (errors.RigError, OSError):
         return {'answers': False}
     served.spoke()
@@ -162,9 +164,11 @@ def _stand_down(served, message):
 
 
 def _request(served, message):
+    unit = int(message['unit'])
     with served.lock:
+        served.last_unit = unit
         got = served.retrying(
-            message['unit'], message['function'],
+            unit, message['function'],
             bytes.fromhex(message['payload']),
             message['exact_payload'], message['timeout'],
             message.get('reply_shape'))
@@ -173,8 +177,9 @@ def _request(served, message):
 
 
 def _daq_stream(served, message):
-    served.stream(int(message['stride']), int(message['records']),
-                  int(message.get('unit') or 1))
+    unit = int(message.get('unit') or 1)
+    served.last_unit = unit
+    served.stream(int(message['stride']), int(message['records']), unit)
     return served.fanout.state()
 
 
@@ -250,6 +255,10 @@ class _Server(socketserver.ThreadingTCPServer):
     fanout = None
     #: Which unit the ring is being filled from.
     stream_unit = 1
+    #: Last unit addressed by a client, used by the keepalive probe.
+    last_unit = 1
+    #: Physical port kind ('debug probe', 'RS485', or None).
+    kind: str | None = None
     #: (the thread that drains it, what stops it) while the ring is filled, else None.
     _streamer = None
 
@@ -331,7 +340,7 @@ class _Server(socketserver.ThreadingTCPServer):
                 continue
             with suppress(RigError, OSError):
                 with self.lock:
-                    self.transport.request(1, protocol.VERSION, b'')
+                    self.transport.request(self.last_unit, protocol.VERSION, b'')
                 self.spoke()
 
     def retrying(self, unit, function, payload, exact_payload,
@@ -341,6 +350,8 @@ class _Server(socketserver.ThreadingTCPServer):
             return self.transport.request(unit, function, payload,
                                           exact_payload, timeout, reply_shape)
 
+        if self.kind == 'RS485' or not hasattr(self.transport, 'write_text'):
+            raise NoReplyError('unit %d, fc 0x%02X: no reply' % (unit, function))
         hand_to_binary(self.transport)
         return self.transport.request(unit, function, payload,
                                       exact_payload, timeout, reply_shape)
@@ -435,7 +446,7 @@ def attach(address=(HOST, PORT), timeout=10.0):
     try:
         return BrokerTransport(address, timeout, connect_s=CONNECT_S,
                                connect_fn=socket.create_connection)
-    except OSError:
+    except (OSError, errors.ConnectError, errors.NoReplyError):
         return None
 
 
@@ -508,6 +519,13 @@ def _stopped(proc):
         proc.wait()
 
 
+def _remove_own_addr(where):
+    """Remove address file `where` only when the record still belongs to this process."""
+    if (serving(where) or {}).get('pid') == os.getpid():
+        with suppress(OSError):
+            os.remove(where)
+
+
 def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
           until_idle=True, linger=45.0, where=None):
     """Own the port and answer for it until interrupted, saying so in the
@@ -515,6 +533,7 @@ def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
     """
     where = where or WHERE
     handed = transport is not None
+    kind = _kind(port)
     server, quiet, wrote = None, threading.Event(), False
     try:
         if not handed:
@@ -523,6 +542,7 @@ def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
         server = _Server(address, _Handler)
         server.transport = transport
         server.serial_port = port
+        server.kind = kind
         server.lock = threading.Lock()
         server.until_idle = until_idle
         server.linger = linger
@@ -533,8 +553,9 @@ def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
             threading.Thread(target=_stand_down_when_idle, args=(server, True), daemon=True).start()
 
         # The kind too: debug probe or RS485.
-        payload = json.dumps({'serial': port, 'pid': os.getpid(), 'kind': _kind(port),
-                              'host': address[0], 'tcp': address[1]})
+        bound_host, bound_port = server.server_address[:2]
+        payload = json.dumps({'serial': port, 'pid': os.getpid(), 'kind': kind,
+                              'host': bound_host, 'tcp': bound_port})
         tmp_where = '%s.tmp.%d' % (where, os.getpid())
         with open(tmp_where, 'w', encoding='utf-8') as handle:
             handle.write(payload)
@@ -551,5 +572,4 @@ def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
             with suppress(Exception):
                 transport.close()
         if wrote:
-            with suppress(OSError):
-                os.remove(where)
+            _remove_own_addr(where)

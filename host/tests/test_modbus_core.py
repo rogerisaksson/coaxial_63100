@@ -24,7 +24,7 @@ SOURCES = [os.path.join(CORE, 'test', 'harness.c'),
            os.path.join(REPO, 'comms', 'test', 'cmd_find_stub.c')]
 
 INCLUDES = [os.path.join(CORE, 'inc'), os.path.join(REPO, 'comms', 'inc'),
-            os.path.join(REPO, 'board', 'inc')]
+            os.path.join(REPO, 'board', 'inc'), os.path.join(REPO, 'boot', 'inc')]
 
 EX = {0: 'NONE', 1: 'ILLEGAL FUNCTION', 2: 'ILLEGAL DATA ADDRESS',
       3: 'ILLEGAL DATA VALUE', 4: 'SERVER DEVICE FAILURE'}

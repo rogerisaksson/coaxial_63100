@@ -3,11 +3,70 @@
 #include "board_hw.h"
 
 #include <stddef.h>
+#include <string.h>
+
+#define FLASH_WORD_U32  (BOARD_FLASH_WORD_BYTES / 4U)
+#define FLASH_PROBE_WORDS (((sizeof(board_cal_t) + (2U * BOARD_FLASH_WORD_BYTES) - 1U) / \
+                            BOARD_FLASH_WORD_BYTES))
+#define FLASH_PROBE_BYTES (FLASH_PROBE_WORDS * BOARD_FLASH_WORD_BYTES)
+#define FLASH_ECC_ERRORS  (FLASH_SR_DBECCERR | FLASH_SR_RDSERR | FLASH_SR_RDPERR)
+#define FLASH_CLR_ERRORS  (FLASH_SR_WRPERR | FLASH_SR_PGSERR | FLASH_SR_STRBERR \
+                           | FLASH_SR_INCERR | FLASH_SR_OPERR | FLASH_SR_RDPERR \
+                           | FLASH_SR_RDSERR | FLASH_SR_SNECCERR | FLASH_SR_DBECCERR)
+
+/* Probes one 256-bit bank-2 flash word ignoring data BusFaults on ECC errors (RM0433 4.3.9). */
+static bool probe_word(uint32_t addr, uint32_t *words)
+{
+  /* misra-deviation(11.4): fixed hardware address in flash bank 2 */
+  const volatile uint32_t *src = (const volatile uint32_t *)addr;
+  const uint32_t ccr = SCB->CCR;
+
+  FLASH->CCR2 = FLASH_CLR_ERRORS;
+  SCB->CCR = ccr | SCB_CCR_BFHFNMIGN_Msk;
+  __DSB();
+  __ISB();
+  __set_FAULTMASK(1);
+  for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
+  {
+    words[i] = src[i];
+  }
+  __DSB();
+  __ISB();
+  __set_FAULTMASK(0);
+  SCB->CCR = ccr;
+
+  const bool clean = ((FLASH->SR2 & FLASH_ECC_ERRORS) == 0U);
+
+  if (!clean)
+  {
+    FLASH->CCR2 = FLASH_CLR_ERRORS;
+    SCB->CFSR = SCB_CFSR_BUSFAULTSR_Msk;
+  }
+  return clean;
+}
 
 const board_cal_t *Board_FlashRecord(void)
 {
-  /* misra-deviation(11.4): a fixed hardware address, the record's sector in flash bank 2 */
-  return (const board_cal_t *)BOOT_RECORD_BASE;
+  static _Alignas(board_cal_t) uint8_t s_image[FLASH_PROBE_BYTES];
+  bool ok = true;
+
+  for (uint32_t w = 0U; ok && (w < FLASH_PROBE_WORDS); w++)
+  {
+    uint32_t words[FLASH_WORD_U32];
+    const uint32_t off = w * BOARD_FLASH_WORD_BYTES;
+
+    ok = probe_word(BOOT_RECORD_BASE + off, words);
+    if (ok)
+    {
+      (void)memcpy(&s_image[off], (const uint8_t *)words, sizeof(words));
+    }
+  }
+  if (!ok)
+  {
+    (void)memset(s_image, 0xFF, sizeof(s_image));
+  }
+  /* misra-deviation(11.3): aligned static staging buffer matching board_cal_t */
+  return (const board_cal_t *)s_image;
 }
 
 bool Board_FlashRecordWrite(const uint8_t *image, uint32_t bytes)

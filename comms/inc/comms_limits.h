@@ -15,9 +15,9 @@
 #define LINK_RS485_BAUD_LEAST 9600U
 #define LINK_RS485_BAUD_MOST  921600U
 
-/* One Modbus RTU frame is 256 bytes at most. */
+/* One Modbus RTU frame is 256 bytes at most; 512 keeps room past the sentinel slot. */
 
-#define DEV_RING 256U
+#define DEV_RING 512U
 
 /** Bytes a port gives the link in one main-loop pass: at 10 Mbit a byte a microsecond outruns
     one a pass; the bound keeps a pass short for the STO keepalive. */

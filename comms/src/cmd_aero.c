@@ -19,6 +19,7 @@
     height, each rotor's thrust as given, at its least and at its most. */
 #define AERO_FIELDS 28U
 
+_Static_assert(AERO_LAY_BYTES == ((26U * 4U) + 4U), "a lay request moved");
 _Static_assert((((4U * AERO_FIELDS) + 4U) + sizeof(aero_payload_t)) == AERO_STEP_BYTES,
                "a pass's request moved");
 _Static_assert(offsetof(aero_in_t, dt) == (4U * AERO_FIELDS), "the reading's fields moved");

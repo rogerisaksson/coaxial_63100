@@ -11,7 +11,7 @@ import serial
 
 from machine.rig.rtu import crc16
 from coaxial.comm.hostclock import HostClock
-from coaxial.comm.protocol import BROADCAST, MAX_PAYLOAD, request_length
+from coaxial.comm.protocol import BROADCAST, request_length
 from coaxial.comm.wire import printable
 from coaxial.errors import ConnectError, CrcError, FrameError, ModbusException, NoReplyError
 
@@ -107,10 +107,8 @@ class Transport:
 
     _time_scale = 1.0
 
-    MAX_FRAME = HEAD_BYTES + MAX_PAYLOAD + CRC_BYTES
-    """Unit id, function code, the largest payload and the CRC. Nothing longer
-    can be a frame, so a reader holding this many bytes need not wait for a gap
-    to know the frame ended."""
+    #: Maximum Modbus RTU ADU length (1 unit + 253 PDU + 2 CRC bytes).
+    MAX_FRAME = 256
 
     def __init__(self, port, baud):
         self.port = port
@@ -297,7 +295,7 @@ class Transport:
         """Wait up to `budget` for a reply to start, in QUIET_TIME slices - and as long as its
         board takes to run it."""
         clock, start = self.host_clock, time.perf_counter()
-        until = clock.perf() + budget / max(1.0, self._time_scale)
+        until = clock.perf() + budget / self._time_scale
         while True:
             byte = self.serial.read(1)
             gone = time.perf_counter() - start
@@ -310,14 +308,15 @@ class Transport:
         if not buffer:
             return buffer
         clock, start = self.host_clock, time.perf_counter()
-        until = clock.perf() + budget / max(1.0, self._time_scale)
+        until = clock.perf() + budget / self._time_scale
         while len(buffer) < want:
             chunk = self.serial.read(want - len(buffer))
             if chunk:
                 buffer += chunk
-                continue
+            if _is_exception_frame(buffer):
+                break
             gone = time.perf_counter() - start
-            if (gone >= budget and clock.perf() >= until) or gone >= self.STALL_X * budget:
+            if not chunk and ((gone >= budget and clock.perf() >= until) or gone >= self.STALL_X * budget):
                 break
         return buffer
 
@@ -373,9 +372,9 @@ class Transport:
             self.transmit(unit, function, payload)
             reply = self.receive(exact_payload, timeout, reply_shape)
             self._quiet_since = time.perf_counter()
-        payload = validate(reply, unit, function)
-        self._clean = True          # only past validate: a raise is not clean
-        return payload
+            payload = validate(reply, unit, function)
+            self._clean = True          # only past validate: a raise is not clean
+            return payload
 
     def broadcast(self, function, payload=b'', settle=0.05):
         """Acted on by every slave, answered by none. Nothing to return. `settle` counts from
@@ -393,6 +392,13 @@ class Transport:
 #: the read stops on the last byte instead of waiting out QUIET_TIME -
 #: 8 ms on the write class of transaction, which was most of its 15 ms.
 ACK = {'ack': True}
+
+
+def _is_exception_frame(buffer):
+    """True when `buffer` is a complete, CRC-valid 5-byte Modbus exception frame."""
+    return (len(buffer) == HEAD_BYTES + 1 + CRC_BYTES
+            and bool(buffer[1] & EXCEPTION)
+            and crc16(buffer[:-CRC_BYTES]) == struct.unpack('<H', buffer[-CRC_BYTES:])[0])
 
 
 def frame_length(shape, buffer):

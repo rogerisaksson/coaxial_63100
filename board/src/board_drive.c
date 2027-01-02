@@ -304,20 +304,15 @@ const char *Board_DriveSetpoint(uint8_t id, int32_t value)
   drive_setpoints_t *sp = &s.drive.sp;
   const float f = (float)value;
   const char *why = NULL;
+  const uint32_t masked = Board_IrqHold();
 
   switch (id)
   {
     case DRIVE_SP_ID_REF: sp->id_ref = f / MILLI_PER_UNIT; break;
     case DRIVE_SP_IQ_REF: sp->iq_ref = f / MILLI_PER_UNIT; break;
     case DRIVE_SP_THETA:
-    {
-      /* In a command frame the frame moves with it, against the ISR's own step. */
-      const uint32_t masked = Board_IrqHold();
-
       drive_set_theta_setpoint(&s.drive, f / MILLI_PER_UNIT);
-      Board_IrqRelease(masked);
       break;
-    }
     case DRIVE_SP_OMEGA: sp->omega_target = f / MILLI_PER_UNIT; break;
     case DRIVE_SP_ACCEL: sp->accel = f / MILLI_PER_UNIT; break;
     case DRIVE_SP_VD: sp->vd = f / MILLI_PER_UNIT; break;
@@ -349,23 +344,26 @@ const char *Board_DriveSetpoint(uint8_t id, int32_t value)
             "7 pol_volts mV, 8 pol_periods, 9 pol_gap";
       break;
   }
+  Board_IrqRelease(masked);
   return why;
 }
 
 void Board_DriveSetpointsGet(int32_t *out)
 {
-  const drive_setpoints_t *sp = &s.drive.sp;
+  const uint32_t masked = Board_IrqHold();
+  const drive_setpoints_t sp = s.drive.sp;
 
-  out[0] = sat_i32(sp->id_ref * MILLI_PER_UNIT);
-  out[1] = sat_i32(sp->iq_ref * MILLI_PER_UNIT);
-  out[2] = sat_i32(sp->theta * MILLI_PER_UNIT);
-  out[3] = sat_i32(sp->omega_target * MILLI_PER_UNIT);
-  out[4] = sat_i32(sp->accel * MILLI_PER_UNIT);
-  out[5] = sat_i32(sp->vd * MILLI_PER_UNIT);
-  out[6] = sat_i32(sp->vq * MILLI_PER_UNIT);
-  out[7] = sat_i32(sp->pol_volts * MILLI_PER_UNIT);
-  out[8] = (int32_t)sp->pol_periods;
-  out[9] = (int32_t)sp->pol_gap;
+  Board_IrqRelease(masked);
+  out[0] = sat_i32(sp.id_ref * MILLI_PER_UNIT);
+  out[1] = sat_i32(sp.iq_ref * MILLI_PER_UNIT);
+  out[2] = sat_i32(sp.theta * MILLI_PER_UNIT);
+  out[3] = sat_i32(sp.omega_target * MILLI_PER_UNIT);
+  out[4] = sat_i32(sp.accel * MILLI_PER_UNIT);
+  out[5] = sat_i32(sp.vd * MILLI_PER_UNIT);
+  out[6] = sat_i32(sp.vq * MILLI_PER_UNIT);
+  out[7] = sat_i32(sp.pol_volts * MILLI_PER_UNIT);
+  out[8] = (int32_t)sp.pol_periods;
+  out[9] = (int32_t)sp.pol_gap;
 }
 
 const char *Board_DriveSetSource(uint8_t source)
@@ -400,6 +398,7 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
   drive_model_params_t *p = &s.drive.model.p;
   const float f = (float)value;
   const char *why = NULL;
+  const uint32_t masked = Board_IrqHold();
 
   switch (id)
   {
@@ -453,6 +452,7 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
             "14 theta0 urad, 15 substeps";
       break;
   }
+  Board_IrqRelease(masked);
   return why;
 }
 
@@ -525,14 +525,20 @@ void Board_DriveMoments(drive_moments_t *out)
 
 void Board_DriveCycles(uint32_t *last, uint32_t *max)
 {
+  const uint32_t masked = Board_IrqHold();
+
   *last = s.cycles_last;
   *max = s.cycles_max;
+  Board_IrqRelease(masked);
 }
 
 void Board_DriveCyclesReset(void)
 {
+  const uint32_t masked = Board_IrqHold();
+
   s.cycles_max = 0U;
   s.exit_ticks_max = 0U;
+  Board_IrqRelease(masked);
 }
 
 uint16_t Board_DriveExitTicks(void)
@@ -549,7 +555,10 @@ static inline int32_t rounded(float x)
 
 void Board_DriveSetWep(float gamma_wep)
 {
+  const uint32_t masked = Board_IrqHold();
+
   drive_set_wep(&s.drive, gamma_wep);
+  Board_IrqRelease(masked);
 }
 
 float Board_DriveWep(void)
@@ -559,12 +568,18 @@ float Board_DriveWep(void)
 
 void Board_DriveSetPcbTemp(float t_ntc)
 {
+  const uint32_t masked = Board_IrqHold();
+
   drive_set_pcb_temp(&s.drive, t_ntc);
+  Board_IrqRelease(masked);
 }
 
 void Board_DriveSetLegPath(float k_per_w)
 {
+  const uint32_t masked = Board_IrqHold();
+
   drive_set_leg_path(&s.drive, k_per_w);
+  Board_IrqRelease(masked);
 }
 
 float Board_DriveCeiling(void)

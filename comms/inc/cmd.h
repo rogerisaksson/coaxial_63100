@@ -54,7 +54,7 @@ extern "C" {
 /* The frame's core, device 14 (MINOR 34): its requests' bytes past the head. */
 #define AERO_OP_LAY  0U
 #define AERO_OP_STEP 1U
-#define AERO_LAY_BYTES  104U
+#define AERO_LAY_BYTES  108U
 #define AERO_STEP_BYTES 240U
 
 /* The thermal observer, device 8. */

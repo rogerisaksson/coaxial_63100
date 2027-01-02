@@ -93,6 +93,14 @@ class BrokerTransport:
         except ValueError as exc:
             raise errors.ConnectError("the session broker's connection for %s is closed: %s"
                                       % (self.port, exc)) from exc
+        except TimeoutError as exc:
+            self.close()
+            raise errors.NoReplyError(
+                'the session broker timed out serving %s: %s' % (self.port, exc)) from exc
+        except OSError as exc:
+            self.close()
+            raise errors.ConnectError(
+                'the session broker connection for %s failed: %s' % (self.port, exc)) from exc
 
         if not raw:
             raise errors.NoReplyError(

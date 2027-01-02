@@ -199,7 +199,7 @@ static bool take(link_port_t *l, uint8_t index, bool *faulted)
     /* `at` is when the character arrived, which on the interrupt-driven
        ports is not when this loop reached it. */
     const bool past = came && mb_rtu_busy(&l->rtu)
-                      && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks);
+                      && ((uint32_t)(at - l->rtu.last_event_ticks) >= l->rtu.t35_ticks);
 
     if (past)
     {
@@ -211,6 +211,11 @@ static bool take(link_port_t *l, uint8_t index, bool *faulted)
     if (taking)
     {
       mb_rtu_on_byte(&l->rtu, byte, at);
+    }
+    if (taking && mb_rtu_proven(&l->rtu))
+    {
+      pump(l, index, at, false);
+      taking = l->open;
     }
   }
   return drained;
@@ -253,15 +258,19 @@ void link_poll(void)
 {
   /* The ports share one clock: read once a pass, not once a port - a register read is
      cheap on the part and costly in the emulator. */
-  bool faulted[LINK_COUNT] = { 0 };
-  bool drained[LINK_COUNT] = { 0 };
+  uint8_t faulted = 0U;
+  uint8_t drained = 0U;
 
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
-    if (s.links[i].open)
+    const uint8_t bit = (uint8_t)(1U << i);
+    bool          port_fault = false;
+
+    if (s.links[i].open && take(&s.links[i], i, &port_fault))
     {
-      drained[i] = take(&s.links[i], i, &faulted[i]);
+      drained |= bit;
     }
+    faulted |= port_fault ? bit : 0U;
   }
 
   const link_port_t *console = &s.links[LINK_CONSOLE];
@@ -269,9 +278,11 @@ void link_poll(void)
 
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
-    if (s.links[i].open && drained[i])
+    const uint8_t bit = (uint8_t)(1U << i);
+
+    if (s.links[i].open && ((drained & bit) != 0U))
     {
-      pump(&s.links[i], i, now, faulted[i]);
+      pump(&s.links[i], i, now, (faulted & bit) != 0U);
     }
   }
 }

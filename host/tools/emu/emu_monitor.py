@@ -13,7 +13,7 @@ from coaxial.devices.boot import BOOT_BAUD, HAND_AT, HAND_MAGIC
 from machine.rig import links
 from tools import REPO
 from tools.emu import world as worlds
-from tools.emu.models import WORK, one_source
+from tools.emu.models import WORK, one_source, renode_path
 from tools.emu.probes import ANSI, answers, boot_answers, find_renode, heard_quiet, heard_until
 
 SCRIPT = 'board/emu/coaxial_63100.resc'
@@ -109,7 +109,7 @@ def board_script(emu):
     (`Emulator.released`): the board's script, its models one source (`one_source`), after its port and image."""
     with open(os.path.join(REPO, SCRIPT), encoding='utf-8') as f:
         board = [line for line in f.read().splitlines() if not line.startswith(':')]
-    return (['$port=%d' % emu.port, '$elf=@%s' % emu.elf.replace(os.sep, '/')]
+    return (['$port=%d' % emu.port, '$elf=%s' % renode_path(emu.elf)]
             + (['$vtor=0x%08X' % BOOT_VTOR] if emu.boot else [])
             + one_source(board) + (KEPT_RESET if emu.boot else []) + emu.planted(0) + emu.guarded() + emu.paced()
             + ['emulation SetGlobalQuantum "%s"' % QUANTUM] + _clock(emu))
@@ -125,7 +125,7 @@ def _board():
 
 def limb_head(elf):
     """A limb's script before its first node: the image named, the models loaded."""
-    return ['$elf=@%s' % elf.replace(os.sep, '/')] + one_source(_board()[0])
+    return ['$elf=%s' % renode_path(elf)] + one_source(_board()[0])
 
 
 def node_board(node, port, vtor=IMAGE_VTOR):

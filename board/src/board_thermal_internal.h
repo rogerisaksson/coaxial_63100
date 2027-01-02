@@ -32,6 +32,7 @@ typedef struct
   bool wep;
   uint32_t wep_until;
   /* The host's airspeed across the board, m/s, held until this tick: op 16. */
+  bool airspeed_active;
   float airspeed;
   uint32_t airspeed_until;
   bool holding;                   /**< the thermal observer holds the AFE rail */

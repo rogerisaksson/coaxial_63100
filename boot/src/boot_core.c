@@ -373,23 +373,32 @@ static bool program_record(void)
 /* The image whole and to run, kept in the store too where `flags` ask for it: NULL, or the reason. */
 static const char *seal_laid(uint8_t flags)
 {
-  s.first_held = false;
-
+  const bool valid = boot_image_sized(&s.media, s.media.layout.app_base, s.size);
   /* a store that holds the image already is not written: its checksum is the gate */
-  bool kept = ((flags & BOOT_SEAL_PERSIST) == 0U) || boot_store_holds(&s.media, s.size, s.crc);
+  bool kept = valid && (((flags & BOOT_SEAL_PERSIST) == 0U) || boot_store_holds(&s.media, s.size, s.crc));
+  const char *why = NULL;
 
-  if (!kept)
+  s.first_held = false;
+  if (valid && !kept)
   {
     kept = boot_store_written(&s.media, s.size, s.crc);
   }
-  if (kept)
+  if (!valid)
+  {
+    why = "the image header is invalid - not sealed";
+  }
+  else if (kept)
   {
     s.run_bytes = s.size;
     s.run_crc = s.crc;
     enter(BOOT_SEALED);
   }
-  return kept ? NULL : "the store did not program - seal again, or without persist to run "
-                       "from RAM alone";
+  else
+  {
+    why = "the store did not program - seal again, or without persist to run "
+          "from RAM alone";
+  }
+  return why;
 }
 
 static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)

@@ -1,4 +1,5 @@
 """The board's models for a Renode: one source of them all, their assembly kept once compiled."""
+import ctypes
 import glob
 import hashlib
 import os
@@ -64,9 +65,32 @@ def assembly(source):
     return ASSEMBLY % (source[:-len('.cs')], hashlib.sha256(str(find_renode()).encode()).hexdigest()[:8])
 
 
+def _short_nt(path):
+    """Windows 8.3 short path for `path` when available, else `path`."""
+    windll = getattr(ctypes, 'windll', None)
+    if os.name != 'nt' or windll is None:
+        return path
+    buf = ctypes.create_unicode_buffer(32768)
+    return buf.value if windll.kernel32.GetShortPathNameW(path, buf, len(buf)) else path
+
+
+def renode_path(path):
+    """Renode `@path` token, relative to `REPO` (or 8.3 short path on Windows) when spaced."""
+    full = os.path.abspath(str(path))
+    clean = full.replace(os.sep, '/')
+    if not any(ch.isspace() for ch in clean):
+        return '@' + clean
+    try:
+        rel = os.path.relpath(full, REPO).replace(os.sep, '/')
+    except ValueError:
+        rel = clean
+    use_rel = not rel.startswith('..') and not any(ch.isspace() for ch in rel)
+    return '@' + (rel if use_rel else _short_nt(full).replace(os.sep, '/'))
+
+
 def _compiling(source):
     """The monitor's line that compiles the models' source `source`."""
-    return 'include @%s' % source.replace(os.sep, '/')
+    return 'include %s' % renode_path(source)
 
 
 def loading(source):
@@ -86,7 +110,7 @@ def loading(source):
 def source_of(lines):
     """The models' one source a script's `lines` load, None where they load none."""
     named = re.search(r'@(\S*models_[0-9a-f]{16}\.cs)', '\n'.join(lines))
-    return os.path.normpath(named.group(1)) if named else None
+    return os.path.normpath(os.path.join(REPO, named.group(1))) if named else None
 
 
 def unmodelled(lines):

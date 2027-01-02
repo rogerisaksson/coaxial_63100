@@ -45,9 +45,9 @@ static struct
   uint32_t squares;
 
   board_sync_sample_t latest;
-  uint32_t updates;
-  uint32_t overruns;
-  bool armed;
+  volatile uint32_t updates;
+  volatile uint32_t overruns;
+  volatile bool armed;
 } s;
 
 static void SYNC_ConfigTrigger(void)
@@ -274,12 +274,19 @@ static const char *groups_started(void)
   s.latest.phase[SYNC_V] = 0;
   s.latest.phase[SYNC_W] = 0;
   s.latest.at = 0U;
+  s.sq[0] = 0;
+  s.sq[1] = 0;
+  s.sq[2] = 0;
+  s.sum[0] = 0;
+  s.sum[1] = 0;
+  s.sum[2] = 0;
+  s.squares = 0U;
   s.updates = 0U;
   s.overruns = 0U;
 
-  const bool started = (HAL_ADCEx_InjectedStart_IT(&hadc3) == HAL_OK)
-                       && (HAL_ADCEx_InjectedStart(&hadc1) == HAL_OK)
-                       && (HAL_ADCEx_InjectedStart(&hadc2) == HAL_OK);
+  const bool started = (HAL_ADCEx_InjectedStart(&hadc1) == HAL_OK)
+                       && (HAL_ADCEx_InjectedStart(&hadc2) == HAL_OK)
+                       && (HAL_ADCEx_InjectedStart_IT(&hadc3) == HAL_OK);
 
   if (started)
   {
@@ -389,6 +396,7 @@ bool Board_SyncIrq(void)
   {
     SET_BIT(hadc3.State, HAL_ADC_STATE_INJ_EOC);
     Board_SyncOnInjected(&hadc3);
+    /* Clear after the step so an overrun at 100 MIPS sheds one tick instead of livelocking main(). */
     ADC3->ISR = ADC_FLAG_JEOC | ADC_FLAG_JEOS;
     ended = true;
   }

@@ -19,12 +19,12 @@ static uint32_t read_u32(const boot_media_t *m, uint32_t address)
          | ((uint32_t)p[3] << 24);
 }
 
-bool boot_image_fits(const boot_media_t *m, uint32_t at)
+bool boot_image_sized(const boot_media_t *m, uint32_t at, uint32_t size)
 {
   const uint32_t stack = read_u32(m, at);
   const uint32_t reset = read_u32(m, at + 4U);
   const uint32_t magic = read_u32(m, at + BOOT_HEADER_OFFSET);
-  const uint32_t size = read_u32(m, at + BOOT_HEADER_OFFSET + offsetof(boot_header_t, bytes));
+  const uint32_t hdr_size = read_u32(m, at + BOOT_HEADER_OFFSET + offsetof(boot_header_t, bytes));
   const uint32_t type = read_u32(m, at + BOOT_HEADER_OFFSET + offsetof(boot_header_t, type));
   const uint32_t end = m->layout.app_base + m->layout.app_bytes;
 
@@ -32,7 +32,13 @@ bool boot_image_fits(const boot_media_t *m, uint32_t at)
          && ((reset & THUMB_BIT) != 0U)
          && (reset > m->layout.app_base) && (reset < end)
          && (magic == BOOT_HEADER_MAGIC) && (type == m->layout.type)
-         && (size > BOOT_HEADER_OFFSET) && (size <= m->layout.app_bytes);
+         && (hdr_size > BOOT_HEADER_OFFSET) && (hdr_size <= m->layout.app_bytes)
+         && ((size == 0U) || (hdr_size == size));
+}
+
+bool boot_image_fits(const boot_media_t *m, uint32_t at)
+{
+  return boot_image_sized(m, at, 0U);
 }
 
 uint32_t boot_image_crc(const boot_media_t *m, const uint8_t *first, uint32_t size)
@@ -46,8 +52,7 @@ uint32_t boot_image_crc(const boot_media_t *m, const uint8_t *first, uint32_t si
 
 bool boot_image_held(const boot_media_t *m, const uint8_t *first, uint32_t size, uint32_t crc)
 {
-  return boot_image_fits(m, m->layout.app_base)
-         && (read_u32(m, m->layout.app_base + BOOT_HEADER_OFFSET + offsetof(boot_header_t, bytes)) == size)
+  return boot_image_sized(m, m->layout.app_base, size)
          && (boot_image_crc(m, first, size) == crc);
 }
 
@@ -88,7 +93,7 @@ bool boot_store_sealed(const boot_media_t *m, uint32_t *bytes, uint32_t *crc)
   const bool sealed = (read_u32(m, at + offsetof(boot_seal_t, magic)) == BOOT_SEAL_MAGIC)
                       && (read_u32(m, at + offsetof(boot_seal_t, type)) == m->layout.type)
                       && (size > BOOT_HEADER_OFFSET) && (size <= m->layout.app_bytes)
-                      && boot_image_fits(m, store_image(m))
+                      && boot_image_sized(m, store_image(m), size)
                       && (store_crc(m, size) == sum);
 
   if (sealed)

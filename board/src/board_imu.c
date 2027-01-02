@@ -293,6 +293,22 @@ static bool transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
   return ok;
 }
 
+/** Drain `extra` remaining cargo bytes off SPI2 in IMU_BUF chunks. */
+static bool drain_rest(uint16_t extra)
+{
+  uint16_t left = extra;
+  bool     ok = true;
+
+  while (ok && (left > 0U))
+  {
+    const uint16_t step = (left > (uint16_t)sizeof(s.rx)) ? (uint16_t)sizeof(s.rx) : left;
+
+    ok = imu_xfer(s_zeros, s.rx, step);
+    left = (uint16_t)(left - step);
+  }
+  return ok;
+}
+
 /** One packet in, its `cap` bytes of cargo at the most and their count: whether it came whole. */
 static bool packet_in(shtp_header_t *head, uint8_t *cargo, uint16_t cap, uint16_t *len)
 {
@@ -300,24 +316,26 @@ static bool packet_in(shtp_header_t *head, uint8_t *cargo, uint16_t cap, uint16_
   cs(true);
   settle();
 
-  const bool headed = HAL_SPI_TransmitReceive(&hspi2, s_zeros, s.rx,
-                                              SHTP_HEADER_LEN, IMU_SPI_TIMEOUT_MS) == HAL_OK;
-  const bool laden = headed && shtp_parse_header(s.rx, head) && (head->length > SHTP_HEADER_LEN);
+  const bool     headed = HAL_SPI_TransmitReceive(&hspi2, s_zeros, s.rx,
+                                                  SHTP_HEADER_LEN, IMU_SPI_TIMEOUT_MS) == HAL_OK;
+  const bool     valid = headed && shtp_parse_header(s.rx, head);
+  const bool     laden = valid && (head->length > SHTP_HEADER_LEN);
   const uint16_t rest = laden ? (uint16_t)(head->length - SHTP_HEADER_LEN) : 0U;
   /* Clocked out whole even when the caller cannot hold it: leaving bytes
      in the part desynchronises every later read. */
   const uint16_t take = (rest > (uint16_t)sizeof(s.rx)) ? (uint16_t)sizeof(s.rx) : rest;
-  const bool unladen = laden && imu_xfer(s_zeros, s.rx, take);
+  const bool     took = laden && imu_xfer(s_zeros, s.rx, take);
 
-  if (unladen)
+  if (took)
   {
     *len = (take > cap) ? cap : take;
     (void)memcpy(cargo, s.rx, *len);
   }
+  const bool unladen = took && ((rest <= take) || drain_rest((uint16_t)(rest - take)));
 
   settle();
   cs(false);
-  return unladen || (headed && !laden);
+  return unladen || (valid && !laden);
 }
 
 bool Board_ImuRead(uint8_t *channel, uint8_t *cargo, uint16_t cap,
@@ -418,7 +436,7 @@ uint16_t Board_ImuWakeTest(uint16_t ms)
   return answer;
 }
 
-uint8_t Board_ImuPinCheck(uint8_t pin)
+static uint8_t pin_check_valid(uint8_t pin)
 {
   GPIO_InitTypeDef gpio = {0};
   const uint16_t mask = (uint16_t)((uint32_t)1U << pin);
@@ -469,6 +487,14 @@ uint8_t Board_ImuPinCheck(uint8_t pin)
   /* The pin is left as an input. */
   s.ready = false;
   return bits;
+}
+
+uint8_t Board_ImuPinCheck(uint8_t pin)
+{
+  const bool valid = (pin >= BOARD_IMU_SPI_PIN_FIRST)
+                     && (pin < (BOARD_IMU_SPI_PIN_FIRST + BOARD_IMU_SPI_PIN_COUNT));
+
+  return valid ? pin_check_valid(pin) : 0U;
 }
 
 static void note(uint8_t err)
@@ -797,13 +823,9 @@ static bool transfer_frame(size_t n)
   if (ok && (n >= SHTP_HEADER_LEN) && shtp_parse_header(s.rx, &incoming) &&
       (incoming.length > (uint16_t)n))
   {
-    uint16_t rest = (uint16_t)(incoming.length - (uint16_t)n);
-
-    rest = (rest > (uint16_t)sizeof(s.rx)) ? (uint16_t)sizeof(s.rx) : rest;
-
     /* Discarded: this is the tail of something the part was already sending
        when the write went out, and the caller asked to write, not to read. */
-    ok = imu_xfer(s_zeros, s.rx, rest);
+    ok = drain_rest((uint16_t)(incoming.length - (uint16_t)n));
   }
 
   settle();

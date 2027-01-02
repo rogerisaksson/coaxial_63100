@@ -197,6 +197,28 @@ bool Board_PwmClearFault(void)
   return cleared;
 }
 
+static bool arm_stage(void)
+{
+  /* Armed at zero, always. A break clears MOE alone: what the stage it dropped was writing - a dither, an alternate,
+     a counted hold - goes before it is armed again, or the next update puts the old duty on the gates unasked. */
+  Board_PwmDisable();
+  const uint32_t masked = Board_IrqHold();
+
+  board_pwm_enter(STAGE_HELD);
+  follow_compares();
+  TIM1->BDTR |= TIM_BDTR_MOE;
+  const bool armed = (TIM1->BDTR & TIM_BDTR_MOE) != 0U;
+
+  if (!armed)
+  {
+    board_pwm_enter(STAGE_OFF);
+  }
+  Board_IrqRelease(masked);
+  /* Armed, a lease begins: the last one's lapse forgotten. */
+  board_pwm_s.lapsed = armed ? false : board_pwm_s.lapsed;
+  return armed;
+}
+
 bool Board_PwmEnable(void)
 {
   bool armed = Board_PwmIsEnabled();
@@ -204,18 +226,7 @@ bool Board_PwmEnable(void)
   /* A latched break outranks any request. One armed already keeps what it drives: asked twice it is asked once. */
   if (!armed && Board_PwmReady() && (((TIM1->SR & TIM_SR_BIF) == 0U) || Board_PwmBreakBypassed()))
   {
-    /* Armed at zero, always. A break clears MOE alone: what the stage it dropped was writing - a dither, an alternate,
-       a counted hold - goes before it is armed again, or the next update puts the old duty on the gates unasked. */
-    Board_PwmDisable();
-    const uint32_t masked = Board_IrqHold();
-
-    board_pwm_enter(STAGE_HELD);
-    follow_compares();
-    TIM1->BDTR |= TIM_BDTR_MOE;
-    Board_IrqRelease(masked);
-    /* Armed, a lease begins: the last one's lapse forgotten. */
-    board_pwm_s.lapsed = false;
-    armed = true;
+    armed = arm_stage();
   }
   if (armed)
   {
@@ -745,7 +756,7 @@ static void update_armed(void)
     const uint32_t dtg = more ? (uint32_t)(board_pwm_s.deadtime + board_pwm_s.skew)
                               : (uint32_t)(board_pwm_s.deadtime - board_pwm_s.skew);
 
-    TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | dtg;
+    TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | (dtg & TIM_BDTR_DTG);
   }
 }
 

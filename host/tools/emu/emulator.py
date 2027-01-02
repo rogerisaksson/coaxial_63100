@@ -192,7 +192,7 @@ class Emulator:
         self._renode, self.monitor_socket = spare.run, spare.monitor_socket
         if spare.machine and not whole:
             self.command('Clear')
-        told = self.command('include @%s' % composed.replace(os.sep, '/'))
+        told = self.command('include %s' % models.renode_path(composed))
         if 'error executing command' in told:
             raise RuntimeError('Renode ran no more of its script: %s' % told[:400])
         return spare.process
