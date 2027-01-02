@@ -12,8 +12,9 @@ warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
 import math
 
 from machine.aircraft import aerobat, airfield, compile as aircraft_compile, opening, repertoire
+from machine.aircraft.aerobat.torn import WING
 from terminal.views.helicopter import flight as hflight
-from terminal.views.quad import flight as qflight
+from terminal.views.quad import flight as qflight, lamed
 from terminal.views.quad.flight import reset
 
 #: The aerobat's 63100 drives by name, as its airframe states them (`aerobat.DRIVES`).
@@ -37,6 +38,8 @@ ALONE = {word: repertoire.strung(aerobat.CARD, dict(_LOW, **dict(zip('xz', airfi
              'inverted-harrier': (_NEAR, _UP, ('inverted-harrier', 'roll-out', 'wall'))}.items()}
 #: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.33 and 0.25, and a tenth over.
 NEEDS = (0.37, 0.28)
+#: What a key may break (`flying.Flight.apply`), and from how high, m: whichever way it points.
+BREAKS, OFF_M, ANY_WAY = (WING,), 2.0, -1.0
 
 
 def arm(rig, **kw):
@@ -49,22 +52,29 @@ def arm(rig, **kw):
 
 def fresh():
     """The aerobat flights' own before the first."""
-    return hflight.fresh(aerobat, NEEDS)
+    flight = hflight.fresh(aerobat, NEEDS)
+    flight.update(lamed.fresh())
+    return flight
 
 
 def passed(rotors, sky, route, law, flight, clock, dt):
     """Advance the aerobat flight by `dt` s from `clock` in steps of `STEP_S`."""
-    return hflight.passed(rotors, sky, route, law, flight, clock, dt, craft=aerobat)
+    return qflight.passed(rotors, sky, route, law, flight, clock, dt, step_fn=step)
 
 
 def step(rotors, sky, route, law, flight, clock, dt):
     """One `dt` s step of the aerobat flight."""
+    side = 1.0 - 2.0 * float(int(round(clock / qflight.STEP_S)) % 2)                # the one half or the other, as the clock has it
+    lamed.broken(sky, flight, lambda what: sky.lose(what, side), lost=sky.stands, off_m=OFF_M, stands=ANY_WAY)
+    if lamed.limps(sky, flight):
+        return WAY.on(rotors, sky, route, law, flight, clock, dt)
     return hflight.step(rotors, sky, route, law, flight, clock, dt, craft=aerobat)
 
 
 def begun(law, flight):
     """Reset `law` and the aerobat's 3D `Core` back to the runway."""
     hflight.begun(law, flight, aerobat)
+    flight['down'] = 0.0
 
 
 def flown(rotors, sky, core, law, row, flight, dt):
@@ -72,4 +82,6 @@ def flown(rotors, sky, core, law, row, flight, dt):
     return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=aerobat)
 
 
+#: What the page calls its way down on half a wing, and it down after that.
+WAY = lamed.Way('one wing', 'laid down', flown=flown, begun=begun)
 AERO_REEXPORTS = (reset,)

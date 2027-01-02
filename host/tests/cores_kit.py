@@ -116,7 +116,7 @@ def check_aircraft_substeps(report):
             ('quad', quad.Sky, quad.substep, '_step', 15),
             ('helicopter', helicopter.Sky, quad.substep, '_step', 15), ('heli700', heli700.Sky, quad.substep, '_step', 15),
             ('ornithopter', ornithopter.Sky, quad.substep, '_step', 15),
-            ('aerobat', aerobat.Sky, wingborne.wing_substep, '_wing_step', 8)):
+            ('aerobat', aerobat.Sky, wingborne.wing_substep, '_wing_step', 11)):
         sky = cls()
         twin = trace_mj.twin(sky)
         comp = getattr(sky, attr)

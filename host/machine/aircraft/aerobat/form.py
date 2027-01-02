@@ -11,4 +11,4 @@ FIN_LE, FIN_Y, TOP_Y, RUDDER_X, RUDDER_Y, FOOT, RAKE, FIN_T = (
     _f.FIN_LE, _f.FIN_Y, _f.TOP_Y, _f.RUDDER_X, _f.RUDDER_Y, _f.FOOT, _f.RAKE, _f.FIN_T)
 WHEEL_R, TAIL_WHEEL_R, SPAT, SPAT_AT, LEG = _f.WHEEL_R, _f.TAIL_WHEEL_R, _f.SPAT, _f.SPAT_AT, _f.LEG
 body, wing_edges, stab_edges, fin_edges = _f.body, _f.wing_edges, _f.stab_edges, _f.fin_edges
-side, wing_area, tail_arm, extents = _f.side, _f.wing_area, _f.tail_arm, _f.extents
+side, wing_area, half_middles, tail_arm, extents = _f.side, _f.wing_area, _f.half_middles, _f.tail_arm, _f.extents

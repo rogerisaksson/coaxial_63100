@@ -10,6 +10,7 @@ faster, the swept prop disc ring, while the ailerons, elevator and rudder deflec
 `controls` about their hinge lines.
 """
 import math
+from typing import Any
 
 from coaxial.graphics import craft_view, shapes
 from coaxial.graphics.helicopter import force_arrows
@@ -19,7 +20,8 @@ from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON,
                                          heatsink, pose_meshes, prop_blade, render_craft,
                                          swept_rings)
 from machine.aircraft import aerobat as aero_phys, airfield
-from machine.aircraft.aerobat import form
+from machine.aircraft.aerobat import form, torn
+from machine.aircraft.helicopter.kit import mat_mul
 
 #: The camera: the eye's distance in reaches framed, and the reach the monoplane fills, m -
 #: the wing tips 0.70 m out, the spinner's tip at +0.43 m, the rudder's foot at -0.88.
@@ -155,16 +157,27 @@ def _span(lo, hi, step):
     return [lo + (hi - lo) * k / max(1, round((hi - lo) / step)) for k in range(max(1, round((hi - lo) / step)) + 1)]
 
 
-def _wing():
-    """The wing ahead of the ailerons' hinge, through the fuselage tip to tip, lettered on top.
+def _wing(side=None, root=0.0):
+    """The wing ahead of the ailerons' hinge, through the fuselage tip to tip, lettered on top; or the half out along its `side` from `root`, m.
 
     known(form: the stations the wing is cut at, m apart)."""
-    side = sorted(set(_span(0.0, LETTER_X, 0.05) + _span(LETTER_X, LETTER_X + _WIDE * PX_W, PX_W)
+    cuts = sorted(set(_span(0.0, LETTER_X, 0.05) + _span(LETTER_X, LETTER_X + _WIDE * PX_W, PX_W)
                       + _span(LETTER_X + _WIDE * PX_W, AIL_OUT, 0.05) + [AIL_IN - 1e-4, AIL_IN + 1e-4]
                       + [AIL_OUT - 1e-4, AIL_OUT + 1e-4] + _span(AIL_OUT + 1e-4, HALF_SPAN, 0.02)))
-    stations = sorted(set([-s for s in side] + side))
+    stations = [s for s in sorted(set([-s for s in cuts] + cuts)) if side is None or s * side >= root]
     return shapes.surface(stations, _ROWS, _fixed_edges, _wing_half, _wing_place, paint(WHITE),
                     (_inked, paint(INK)))
+
+
+#: So far past its middle a wing torn off one side ends, in the fuselage, m, and so far from that the one torn off begins.
+ROOT_X = 0.05
+
+
+def _torn(side):
+    """The half of the wing out along its `side` and its aileron, about its own middle, as it lies once torn off."""
+    out = (-side * torn.OUT_M, 0.0, 0.0)
+    x, y, z = AIL_AT[side > 0]
+    return [('wing', mesh_at(_wing(side, ROOT_X), None, out)), ('ail', mesh_at(_aileron(side), None, (x + out[0], y, z)))]
 
 
 def _aileron(s):
@@ -340,26 +353,27 @@ def _frame_parts(out, aft, see):
     return out
 
 
-def _aero_parts(see='shell'):
-    """[(name, mesh)]: the aerobat airframe in its body axes; `see` a layer: the airframe its
-    longerons, firewall, spars and ribs, the pack under the canopy, bare the shafts, the spars
+def _aero_parts(see='shell', stands=None):
+    """[(name, mesh)]: the aerobat airframe in its body axes, its wing on the side it `stands` on alone; `see` a layer: the
+    airframe its longerons, firewall, spars and ribs, the pack under the canopy, bare the shafts, the spars
     and the keel's line. known(form: the shafts', spars', longerons', ribs' and pack's sizes and places, m)."""
     carbon, accent = paint(CARBON), paint(RED)
+    inner, outer = (-HALF_SPAN, HALF_SPAN) if stands is None else sorted((-stands * ROOT_X, stands * HALF_SPAN))
     shell, frame = see == 'shell', see != 'bare'
     stack, aft = _stack()
     stab_y = ELEV_AT[1] + 0.5 * (K * form.STAB_LE[0] - ELEV_AT[1])
     out = [('spinner', _spinner()),
            ('shaft0', mesh_at(shapes.drum(SHAFT_R, PROP_Y + 0.02 - aft, 'y', PLATE), None,
                           (0.0, 0.5 * (PROP_Y + 0.02 + aft), 0.0))),
-           ('spar', mesh_at(shapes.drum(0.007, 2.0 * HALF_SPAN, 'x', PLATE), None, (0.0, SPAR_Y, WING_Z))),
+           ('spar', mesh_at(shapes.drum(0.007, outer - inner, 'x', PLATE), None, (0.5 * (inner + outer), SPAR_Y, WING_Z))),
            ('stabspar', mesh_at(shapes.drum(0.005, 2.0 * K * form.STAB_Z, 'x', PLATE), None,
                             (0.0, stab_y, ELEV_AT[2]))),
            ('finpost', shapes.strut((0.0, TAIL_END, K * (form.THRUST_Y - form.TOP_Y)), (0.0, TAIL_END, 0.04), 0.005,
                               PLATE))]
     if shell:
-        out += [('fuselage', _fuselage()), ('wing', _wing()), ('hstab', _stab()), ('vfin', _fin())]
+        out += [('fuselage', _fuselage()), ('wing', _wing(stands, -ROOT_X)), ('hstab', _stab()), ('vfin', _fin())]
     elif frame:
-        out = _frame_parts(out, aft, see)
+        out = [part for part in _frame_parts(out, aft, see) if stands is None or not part[0].startswith('rib') or stands * float(part[1][0][:, 0].mean()) > -ROOT_X]
     else:
         out.append(('keel', mesh_at(shapes.drum(0.003, aft - TAIL_END, 'y', PLATE), None,
                                 (0.0, 0.5 * (aft + TAIL_END), 0.0))))
@@ -376,19 +390,21 @@ def _prop_blades(radius):
     return [('blade', prop_blade(radius, s)) for s in (-1.0, 1.0)]
 
 
-def aero_mesh(which, see='shell'):
-    """The cached `Mesh` for `'frame'`, `'prop'`, `'ail_l'`, `'ail_r'`, `'elev'`, `'rud'`."""
-    got = AERO_MESH.get((which, see))
+def aero_mesh(which, see='shell', stands=None):
+    """The cached `Mesh` for `'frame'`, `'prop'`, `'ail_l'`, `'ail_r'`, `'elev'`, `'rud'`, the frame's wing on the side it `stands` on alone."""
+    got = AERO_MESH.get((which, see, stands))
     if got is None:
         builders = {
-            'frame': lambda: _aero_parts(see),
+            'frame': lambda: _aero_parts(see, stands),
             'prop': lambda: _prop_blades(PROP_R),
+            'torn_l': lambda: _torn(-1.0),
+            'torn_r': lambda: _torn(1.0),
             'ail_l': lambda: [('ail', _aileron(-1.0))],
             'ail_r': lambda: [('ail', _aileron(1.0))],
             'elev': _elevator_mesh,
             'rud': _rudder_mesh,
         }
-        got = AERO_MESH[(which, see)] = Mesh(builders[which]())
+        got = AERO_MESH[(which, see, stands)] = Mesh(builders[which]())
     return got
 
 
@@ -396,14 +412,22 @@ def aero_mesh(which, see='shell'):
 THROW_AIL, THROW_TAIL = 32.0, 36.0
 
 
+def _fluttering(pose):
+    """The half torn off it where that is now, in the airframe's own axes: (its mesh's name, how it is turned, where)."""
+    (x, y, z), turn = pose['fallen']
+    (ox, oy, oz), own = pose['at'], tuple(zip(*pose['turn']))                     # the airframe's axes, in rows: the world's in them
+    dx, dy, dz = x - ox, y - oy, z - oz
+    return 'torn_l' if pose['stands'] > 0.0 else 'torn_r', mat_mul(own, turn), tuple(a * dx + b * dy + c * dz for a, b, c in own)
+
+
 def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the aerobat airframe at its true
     physical `pose['turn']`, its slow tractor propeller, and its surfaces turned about their
-    hinges."""
+    hinges; of its wing and its ailerons what it has left."""
     _throt, elev, ail, rud = pose.get('controls', (0.0, 0.0, 0.0, 0.0))
-    parts = [
-        ('ail_l', shapes.turn_about(AIL_AXIS[0], -THROW_AIL * float(ail)), AIL_AT[0]),
-        ('ail_r', shapes.turn_about(AIL_AXIS[1], THROW_AIL * float(ail)), AIL_AT[1]),
+    stands = pose.get('stands')
+    parts: list[Any] = [(kind, shapes.turn_about(AIL_AXIS[k], side * THROW_AIL * float(ail)), AIL_AT[k])
+             for k, (kind, side) in enumerate((('ail_l', -1.0), ('ail_r', 1.0))) if stands in (None, side)] + [
         ('elev', shapes.turn_about('x', THROW_TAIL * float(elev)), ELEV_AT),
         ('rud', shapes.turn_about('z', THROW_TAIL * float(rud)), RUDDER_AT),
     ]
@@ -412,8 +436,10 @@ def posed(pose, rotors, dense, see='shell'):
     if rotors and (abs(w) < BLADES_RAD_S or see == 'bare'):
         parts.append(('prop', shapes.turn_about('y', math.degrees(angle)),
                       (0.0, PROP_Y, 0.0)))
+    if pose.get('fallen'):
+        parts.append(_fluttering(pose))
     moving = [(aero_mesh(kind), rot_local, spot) for kind, rot_local, spot in parts]
-    return pose_meshes(pose, rotors, dense, aero_mesh('frame', see), moving)
+    return pose_meshes(pose, rotors, dense, aero_mesh('frame', see, stands), moving)
 
 
 #: The propeller's swept disc, laid once.

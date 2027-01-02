@@ -6,6 +6,7 @@ from tools.dev.focus import chosen
 from views_kit import Report
 from aerobat_kit import test_aerobat_keeps_its_deck
 from aerobat_rounds_kit import test_it_knows_its_wheels_bear_it, test_its_page_flies_the_laps
+from aerobat_wing_kit import TESTS as WINGS
 
 
 def _routine():
@@ -354,6 +355,7 @@ ROSTER = (
     test_every_craft_flies_as_built,
     test_aeroblocks_static_scaling,
     test_so3_observer_and_inverted_abort,
+    *WINGS,
 )
 
 

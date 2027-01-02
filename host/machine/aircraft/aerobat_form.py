@@ -111,6 +111,17 @@ def wing_area(k):
     return k * k * ((c0 + c1) * TIP_Z + (c1 + c2) * (HALF - TIP_Z))
 
 
+def half_middles(k):
+    """(how far out half the wing's area has its middle, and its aileron's has that) at `k` m a unit, m."""
+    def _out(a, b, share):
+        """(`share` of the area from `a` out to `b`, that times how far out its middle is)."""
+        (ahead, behind), (tip_ahead, tip_behind), long = wing_edges(a), wing_edges(b), b - a
+        ca, cb = ahead - behind, tip_ahead - tip_behind
+        return share * 0.5 * long * (ca + cb), share * long * (ca * (2.0 * a + b) + cb * (a + 2.0 * b)) / 6.0
+    (inner, far), (tip, farther), (moved, along) = _out(0.0, TIP_Z, 1.0), _out(TIP_Z, HALF, 1.0), _out(AIL_Z, TIP_Z, AILERON)
+    return k * (far + farther) / (inner + tip), k * along / moved
+
+
 def tail_arm(k):
     """The stabiliser's area-weighted quarter-chord arm behind the CG at `k` m a unit, m."""
     le0, te0 = stab_edges(0.0)

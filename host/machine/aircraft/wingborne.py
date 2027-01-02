@@ -146,9 +146,10 @@ class Wing:
 GRIP, GRIP_S, WHEELS_M, ROLLS, ROLLS_S = WB['grip'], WB['grip_s'], WB['wheels_m'], aircraft_compile.part('mujoco')['wheel_mu'], WB['rolls_s']
 
 
-def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
+def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2, share, aside, push):
     """One STEP_S MuJoCo substep on `sky` with `sky.wing`'s lift, side force and moments, and
-    its wheels' grip across them and what holds them back along."""
+    its wheels' grip across them and what holds them back along; of that wing it has a `share`,
+    whose middle is `aside` of its own, m, and an aileron's `push` along its belly, N."""
     from machine.aircraft.quad import substep
     np, xm, qv, sp, w = sky._np, sky._xmat, sky._vel, sky._spin, sky.wing
     vx, vy, vz = qv[0] - wx, qv[1] - wy, qv[2] - wz
@@ -162,14 +163,15 @@ def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     alpha = np.arctan2(uz, uy)
     flat = np.minimum(1.0, np.maximum(0.0, (np.abs(alpha) - STALL_RAD) / STALL_BLEND))
     sa, ca, c_lin = np.sin(alpha), np.cos(alpha), w.cl_alpha * alpha
-    q_w = np.where(on, 0.5 * w.rho * w.area * v2, 0.0)
+    q_w = np.where(on, 0.5 * w.rho * (w.area * share) * v2, 0.0)
     f_l = q_w * ((1.0 - flat) * c_lin + flat * 2.0 * sa * ca)
     f_d = q_w * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sa * sa)
     speed = np.where(on, np.sqrt(v2), 1.0)
     n0, n1, n2, b0, b1, b2 = xm[1], xm[4], xm[7], -xm[2], -xm[5], -xm[8]
-    lx = slip * xm[0] + np.where(on, f_l * ((uz * n0 + uy * b0) / speed) - f_d * ((uy * n0 - uz * b0) / speed), 0.0)
-    ly = slip * xm[3] + np.where(on, f_l * ((uz * n1 + uy * b1) / speed) - f_d * ((uy * n1 - uz * b1) / speed), 0.0)
-    lz = slip * xm[6] + np.where(on, f_l * ((uz * n2 + uy * b2) / speed) - f_d * ((uy * n2 - uz * b2) / speed), 0.0)
+    lx = slip * xm[0] + np.where(on, f_l * ((uz * n0 + uy * b0) / speed) - f_d * ((uy * n0 - uz * b0) / speed), 0.0) + push * xm[2]
+    ly = slip * xm[3] + np.where(on, f_l * ((uz * n1 + uy * b1) / speed) - f_d * ((uy * n1 - uz * b1) / speed), 0.0) + push * xm[5]
+    lz = slip * xm[6] + np.where(on, f_l * ((uz * n2 + uy * b2) / speed) - f_d * ((uy * n2 - uz * b2) / speed), 0.0) + push * xm[8]
+    rolls, yaws = aside * ((f_l * uy + f_d * uz) / speed), aside * ((f_l * uz - f_d * uy) / speed)
     flat = np.sqrt(xm[0] * xm[0] + xm[6] * xm[6]) + 1e-9
     load = np.where(sky._at[1] - sky.rest < WHEELS_M, np.maximum(0.0, w.mass * w.gravity - ly), 0.0)
     grip = -np.minimum(GRIP * load, np.maximum(-GRIP * load, w.mass * (qv[0] * xm[0] + qv[2] * xm[6]) / (flat * GRIP_S)))
@@ -181,8 +183,8 @@ def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     lx, lz = lx + grip * xm[0] / flat + rx, lz + grip * xm[6] / flat + rz
     q, qd = w.q * uy0, w.q * np.abs(uy0)
     a0 = w.arm * w.stab * (q * uz - qd * w.arm * sp[0])
-    a1 = -qd * w.area * (0.25 * w.span) ** 2 * sp[1]
-    a2 = -w.arm * w.fin * (q * ux + qd * w.arm * sp[2])
+    a1 = -qd * (w.area * share) * (0.25 * w.span) ** 2 * sp[1] + rolls
+    a2 = -w.arm * w.fin * (q * ux + qd * w.arm * sp[2]) + yaws
     substep(sky, (0.0, lift, wx, wy, wz, dk, ab0 + a0, ab1 + a1, ab2 + a2, lx, ly, lz, -sky.rest * rz, ry, sky.rest * rx))
 
 

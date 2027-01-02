@@ -79,6 +79,20 @@ def _orni_parts(cfg, of):
     return parts, (os_[0] * shx, os_[1] * of.sh, os_[2] * of.l_sk), 2
 
 
+def _aero_wing(cfg, of):
+    """The aerobat's wing from tip to tip: its spar and its skin."""
+    ws, wc = polars.aerobat_geometry(cfg)[:2]
+    return (solver_inertia.tube(of.r_skid, of.wall, ws, of.rho, 'x', (0.0, 0.0, _d.AERO_WING_Z_M)),
+            solver_inertia.box(_d.WING_SKIN_KG_M2 * ws * wc, _d.AERO_WING_SPAN_SHARE * ws, wc, _d.AERO_WING_THICK_M,
+                               (0.0, 0.0, _d.AERO_WING_Z_M)))
+
+
+def half_wing(cfg, mat):
+    """(mass, kg; (ixx, iyy, izz) about the craft's middle, kg m^2) of half the aerobat's wing."""
+    both = _aero_wing(cfg, _tubes(cfg, mat))
+    return 0.5 * sum(m for m, _at, _j in both), tuple(0.5 * sum(j[axis] for _m, _at, j in both) for axis in range(3))
+
+
 def _aero_parts(cfg, mat, mot, lb, of):
     """The aerobat's, as `_heli_parts`: the motor and its propeller, the wing's spar and skin, the fuselage, the tail and
     the two main wheels."""
@@ -93,9 +107,7 @@ def _aero_parts(cfg, mat, mot, lb, of):
     gw, gl = _d.AERO_GEAR_BOX_M
     parts = [
         solver_inertia.box(float(mot['kg']) + m_prop, d_can, h_can, d_can, (0.0, _d.AERO_MOTOR_Y_SHARE * pz, 0.0)),
-        solver_inertia.tube(of.r_skid, of.wall, ws, of.rho, 'x', (0.0, 0.0, _d.AERO_WING_Z_M)),
-        solver_inertia.box(_d.WING_SKIN_KG_M2 * ws * wc, _d.AERO_WING_SPAN_SHARE * ws, wc, _d.AERO_WING_THICK_M,
-                           (0.0, 0.0, _d.AERO_WING_Z_M)),
+        *_aero_wing(cfg, of),
         solver_inertia.tube(_d.FUSELAGE_TUBE_R_M, of.wall, abs(of.saft), of.rho, 'y', (0.0, 0.5 * of.saft, 0.0)),
         solver_inertia.box(_d.WING_SKIN_KG_M2 * (sa + fa), stab_b, _d.AERO_TAIL_CHORD_M, fin_h,
                            (0.0, -ta, -_d.AERO_TAIL_Z_SHARE * fin_h)),

@@ -268,7 +268,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     along = core.plan(law, row, senses.told(eyes, sky.state(False)), dt, flight['pull'])
     laden = getattr(craft, 'laden', _whole)
     borne = [laden(rm, sc) for rm, sc in zip(drive_rotors, sky.loads())]
-    softly, least = _softly(craft, sky.state(False)['h']), _least(flight, craft, sky.state(False)['h'])
+    softly, least = _unbound if flight.get('limps') else _softly(craft, sky.state(False)['h']), _least(flight, craft, sky.state(False)['h'])
     periods, shaft = int(round(TICK_S * inverter.FSW)), flight.get('shaft', APART)
     shaft.caught(rotors)
     shaft.eased(softly)

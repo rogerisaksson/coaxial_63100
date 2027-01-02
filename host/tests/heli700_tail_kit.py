@@ -69,13 +69,13 @@ def test_its_show_loses_a_tail(r):
             while f.sky.lost is None and f.t < off + at + WITHIN_S:
                 f.step()
             lost = f.t
-            while f.t < lost + WITHIN_S and f.flight['wreck'] is None and f.flight['stage'] != page.DOWN:
+            while f.t < lost + WITHIN_S and f.flight['wreck'] is None and f.flight['stage'] != page.WAY.down:
                 f.step()
-                told = told or (f.t - lost if f.flight['core'].tail.down else None)
-            stands = f.flight['stage'] == page.DOWN and f.flight['wreck'] is None
+                told = told or (f.t - lost if f.flight['core'].watch.down else None)
+            stands = f.flight['stage'] == page.WAY.down and f.flight['wreck'] is None
             while stands and f.sky.lost and f.t < lost + 2.0 * WITHIN_S:
                 f.step()
-            whole = f.sky.lost is None and f.flight['core'].tail.down is None
+            whole = f.sky.lost is None and f.flight['core'].watch.down is None
         finally:
             f.close()
         r.check('its tail lost %.1f s off its pad is told' % at, told is not None and told < 0.3, '%s s' % told)
@@ -90,9 +90,9 @@ def test_a_whole_tail_is_not_taken_for_dead(r):
     f, most = flying.Flight(heli700, page, len(page.ROTORS)), 0.0
     f.apply({'wind': True})
     try:
-        while f.t < WATCHED_S and f.flight['core'].tail.down is None:
+        while f.t < WATCHED_S and f.flight['core'].watch.down is None:
             f.step()
-            most = max(most, f.flight['core'].tail.behind)
+            most = max(most, f.flight['core'].watch.behind)
     finally:
         f.close()
-    r.check('a show with a whole tail is flown as it was', f.flight['core'].tail.down is None and f.flight['wreck'] is None and most < 0.5 * lame.BEHIND_RAD_S, 'its nose %.2f rad/s behind at the most, %.2f is told' % (most, lame.BEHIND_RAD_S))
+    r.check('a show with a whole tail is flown as it was', f.flight['core'].watch.down is None and f.flight['wreck'] is None and most < 0.5 * lame.BEHIND_RAD_S, 'its nose %.2f rad/s behind at the most, %.2f is told' % (most, lame.BEHIND_RAD_S))

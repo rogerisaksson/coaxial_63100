@@ -9,7 +9,7 @@ noise, the servos and the weather.
 import math
 
 from machine import libm
-from machine.aircraft import compile_heli700 as _big, design as _d, heliquad_blocks, heliquad_form, polars, servoed, solved
+from machine.aircraft import airframes, compile_heli700 as _big, design as _d, heliquad_blocks, heliquad_form, polars, servoed, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts
 
@@ -98,9 +98,9 @@ def _wingborne(ae, ar, g, *, mu_dry, grip_s, rolls_s, sag_m):
             'touch_m_s': round(float(ar['descent_m_s']) / _d.WING_TOUCH_DIV, 2), **_d.WING_LAW}
 
 
-def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
+def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold, half):
     """The aerobat's approach and landing: its dive, when it is lined up and how much gust it counts on in the weather `w`,
-    its wheels and its tail on the floor `mujoco` states, its place's `hold` on its prop."""
+    its wheels and its tail on the floor `mujoco` states, its place's `hold` on its prop, what `half` its wing weighs."""
     orb_v, step_s = float(ar['orbit_m_s']), mujoco['timestep']
     return {'dive_m_s': float(ar['climb_m_s']), 'roll_mu': mujoco['wheel_mu'],
             'tail_mu': mujoco['tail_mu'],
@@ -112,7 +112,7 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
             'gust_slow_s': float(w['kinds']['gusty'][4]),
             'gust_rms_s': round(float(w['eddy_m']) / (2.0 * float(w['kinds']['gusty'][0])), 1),
             'gust_floor': round(_d.AEROBAT_GUST_FLOOR_X * float(w['kinds']['constant'][5]), 2),
-            'path_pole': path_pole, **hold,
+            'path_pole': path_pole, **hold, 'half_kg': half[0], 'half_kg_m2': half[1],
             'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1), **_d.AERO_LAW}
 
 
@@ -215,7 +215,8 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
         'wingborne': _wingborne(ae, ar, g, mu_dry=mu_dry, sag_m=mpc['sag_m'],
                                 grip_s=contacts.solref_period(_d.GRIP_PEN_SHARE * skim_m, g, floor_solref), rolls_s=floor_solref),
         'aerobat': _aerobat(ar, w, mujoco, skim_m=skim_m, path_pole=float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR)),
-                            hold=solved.horizontal_lqr(quad_imp['stiffness']['attitude_pitch'], ctl, _d.AEROBAT_LQR)),
+                            hold=solved.horizontal_lqr(quad_imp['stiffness']['attitude_pitch'], ctl, _d.AEROBAT_LQR),
+                            half=airframes.half_wing(ae, mat)),
         'so3': dict(_d.SO3_LAW),
         'mpc': mpc,
         'mujoco': mujoco,

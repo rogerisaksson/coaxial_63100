@@ -21,6 +21,7 @@ from rich.text import Text
 from coaxial.graphics import aerobat as aero_gfx
 from machine.aircraft import aerobat
 from terminal.views.aerobat import flight as aero_flown
+from terminal.views.quad import keys
 from terminal.views.quad.craft_hud import compose_craft
 from terminal.views.quad.page import run_craft_view
 from terminal.views.show_quad import look as quad_look
@@ -64,7 +65,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0,
 
 def main(argv=None):
     return run_craft_view(
-        argv, __doc__, aerobat, aero_gfx, aero_flown, compose, thrusts, look_fn=look, base_yaw=YAW)
+        argv, __doc__, aerobat, aero_gfx, aero_flown, compose, thrusts, look_fn=look, base_yaw=YAW, pad=keys.WINGLESS)
 
 
 if __name__ == '__main__':
