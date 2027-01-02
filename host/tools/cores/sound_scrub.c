@@ -77,6 +77,23 @@ static void sd_clattered(sd_engine_t *e, float loud, bool slides)
   }
 }
 
+/** What fell on the ground and knocked in the hull in the states since the last heard, each once: none is skipped as the craft comes nearer. */
+static void sd_befallen(sd_engine_t *e, float *falls, float *loose)
+{
+  sd_field_t    *f = &e->field;
+  const uint32_t on = ((e->heard_row + SD_KEPT) - f->fell_in) % SD_KEPT;
+  const uint32_t rows = (on < (SD_KEPT / 2U)) ? on : 0U; /* on a way the air bends it may be a state back */
+  *falls = 0.0f;
+  *loose = 0.0f;
+  for (uint32_t k = 1U; k <= rows; k++)
+  {
+    const double *about = &e->states[(f->fell_in + k) % SD_KEPT][SD_ABOUT];
+    *falls = fmaxf(*falls, (float)about[SD_B_FALLS]);
+    *loose = fmaxf(*loose, (float)about[SD_B_LOOSE]);
+  }
+  f->fell_in = (f->fell_in + rows) % SD_KEPT;
+}
+
 /** What bears on the ground over the stretch from end `a`: a knock a top, on its skin's beats. */
 bool sd_scrubbed(sd_engine_t *e, uint32_t a)
 {
@@ -84,17 +101,23 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   const double *about = &e->states[e->heard_row][SD_ABOUT];
   const float   often = (float)(about[SD_B_SCRUBS] / e->air[SD_A_RATE]);
   const float   was = f->hiss[0];
-  const bool    hisses = sd_rides(f, often, (float)about[SD_B_SCRUBBED]);
+  const double  skin = about[SD_B_SKIN];
+  const bool    rolls = (skin < 0.0) && (often > 0.0f); /* told by its wheels' bits */
+  const float   slid = rolls ? 0.0f : (float)about[SD_B_SCRUBBED];
+  const bool    hisses = sd_rides(f, rolls ? 0.0f : often, slid);
   const float   goes = (f->hiss[0] - was) / (float)SD_STRETCH;
-  const bool    fresh = e->heard_row != f->fell_in;
-  const float   falls = fresh ? (float)about[SD_B_FALLS] : 0.0f;
-  const float   loose = fresh ? (float)about[SD_B_LOOSE] : 0.0f;
+  float         falls;
+  float         loose;
   bool          drums = false;
-  if (often > 0.0f)
+  sd_befallen(e, &falls, &loose);
+  const float lands = (skin < 0.0) ? falls : 0.0f;
+  if ((often + lands) > 0.0f)
   {
-    f->hiss[2] = (float)(about[SD_B_SKIN] * fmin(SD_SHRILL, SD_CREEPS + ((1.0 - SD_CREEPS) * (about[SD_B_SLIDES] / SD_STRIDE))));
+    const double high = skin * fmin(SD_SHRILL, SD_CREEPS + ((1.0 - SD_CREEPS) * (about[SD_B_SLIDES] / SD_STRIDE)));
+    f->hiss[2] = (skin < 0.0) ? -1.0f : (float)high;
     sd_skinned(e);
   }
+  const bool round = sd_rolled(e, rolls ? (uint32_t)(-skin) : 0U, (float)(about[SD_B_SLIDES] / e->air[SD_A_RATE]), (float)about[SD_B_SCRUBBED] * sqrtf(often), lands);
   if (hisses)
   {
     const float many = f->hiss[1];
@@ -119,14 +142,17 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
     f->beats[h] = beat;
     drums = (bool)((int)drums | (int)comes);
   }
-  f->thud[0] += falls;
+  f->thud[0] += falls - lands;
+  if (lands > 0.0f)
+  {
+    sd_jolted(e, lands);
+  }
   if (loose > 0.0f)
   {
     sd_clattered(e, loose, often > 0.0f);
   }
-  f->fell_in = e->heard_row;
-  f->rubs = hisses ? SD_UNDERWAY : (f->rubs - ((f->rubs > 0U) ? 1U : 0U));
-  return hisses || (falls > 0.0f) || (loose > 0.0f) || drums;
+  f->rubs = (hisses || round) ? SD_UNDERWAY : (f->rubs - ((f->rubs > 0U) ? 1U : 0U));
+  return hisses || round || (falls > 0.0f) || (loose > 0.0f) || drums;
 }
 
 /** What slides on the ground, into what comes straight this stretch from end `a`. */

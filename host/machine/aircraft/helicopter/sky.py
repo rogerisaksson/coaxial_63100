@@ -21,7 +21,7 @@ UNDRAGGED, UNPRESSED = (0.0,) * 6, (0.0, (0.0, 0.0, 0.0))
 
 def init_sky(sky, xml, rest, touch=None):
     quad.Sky.__init__(sky, xml=xml, rest=rest, touch=touch)
-    sky.speeds, sky.controls = (0.0,) * len(sky._turns), (0.0, 0.0, 0.0, 0.0)
+    sky.speeds, sky.controls = (0.0,) * len(sky._turns), sky._rests
     sky.rack = servoed.Rack(aircraft_compile.part('servos')[sky._kind])
 
 
@@ -36,6 +36,8 @@ class Sky(quad.Sky):
     #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`init_sky`).
     _kind = 'helicopter'
     rack: servoed.Rack
+    #: A craft's controls as it stands.
+    _rests = (0.0, 0.0, 0.0, 0.0)
     #: What the plant's cyclic and tail give of the torque their build states, about x, y and z: a worn head's.
     gives = (1.0, 1.0, 1.0)
     #: Which way its head goes round; its gear; its drive's drag, N m a (rad/s)^2; what its tips on the ground do to the frame, the head and its drive (`loads`).
@@ -60,7 +62,7 @@ class Sky(quad.Sky):
             self.bladed(True)
         super().reset(at)
         setattr(self, self._force_key, 0.0)
-        self.speeds, self.controls = (0.0,) * len(self._turns), (0.0, 0.0, 0.0, 0.0)
+        self.speeds, self.controls = (0.0,) * len(self._turns), self._rests
         self.dragged, self.brake, self.carries = UNDRAGGED, 0.0, 0.0
         self.rack.reset()
 

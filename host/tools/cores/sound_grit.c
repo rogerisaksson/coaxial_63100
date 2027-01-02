@@ -118,12 +118,14 @@ static void sd_rung(sd_engine_t *e)
   sd_skinned(e);
 }
 
-/** The skin's beats laid by its pitch now (`hiss`). */
+/** The skin's beats laid by its pitch now (`hiss`), under none its craft's body's on its wheels. */
 void sd_skinned(sd_engine_t *e)
 {
+  const double pitch = (double)e->field.hiss[2];
   for (uint32_t k = 0U; k < SD_SKINS; k++)
   {
-    sd_rung_at(e, SD_SKINNED + k, sd_skins[k] * (double)e->field.hiss[2], SD_SKIN_DAMP);
+    const double *own = e->gear.rings[(SD_BODIED - SD_SKINS) + k];
+    sd_rung_at(e, SD_SKINNED + k, (pitch < 0.0) ? own[0] : (sd_skins[k] * pitch), (pitch < 0.0) ? own[1] : SD_SKIN_DAMP);
   }
 }
 

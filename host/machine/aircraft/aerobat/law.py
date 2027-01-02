@@ -4,7 +4,7 @@ import math
 from machine import libm
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease, paced
-from machine.aircraft.aerobat.airframe import (FLOOR_M, GRAVITY, HOLD, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
+from machine.aircraft.aerobat.airframe import (AT_REST, FLOOR_M, GRAVITY, HOLD, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
                                                ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_SLEW, THROT_SLEW,
                                                WATERFALL_RAD, WING, WO_TURN, WO_WIND, YAW_ACC, AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
@@ -51,7 +51,7 @@ class Core:
         if getattr(self, 'mpc', None) is not None:
             self.mpc.nominal[:] = 0.0
         self.vel_hat, self.push_hat, self.wind = [0.0] * 3, [0.0] * 3, [0.0] * 3
-        self.wind_slow, self.gust2, self.push_slow, self.landed = [0.0] * 3, 0.0, [0.0] * 3, False
+        self.wind_slow, self.gust2, self.push_slow, self.landed = [0.0] * 3, 0.0, [0.0] * 3, 0.0
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.learnt, self.act, self.known, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False
         self.begun, self.flip_ang, self.roll_ang, self.was_stunt = False, 0.0, 0.0, False
@@ -61,7 +61,7 @@ class Core:
         self.osc_off, self.stunt_u, self.roll_u, self.stunt_roll, self.head_rate = (0.0,) * 7, 0.0, 0.0, 0.0, 0.0
         self._tr_marg = None
         self.rotated, self.wingborne, self.wing_air, self.floor = 0.0, 0.0, 0.0, FLOOR_M
-        self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
+        self.Controls = (IDLE_RAD_S, IDLE_RAD_S, *AT_REST)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
                           (1.0, 0.0), (0.0, 0.0, 0.0))
 
@@ -202,7 +202,8 @@ class Core:
         law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
         yaw = libm.arctan2(s, c)
         stop_h = _AB['stop_row_m']
-        self.landed = stop_h < row['height'] < 0.0 and (self.landed or (self.airborne and state['h'] <= TOUCH_M))
+        landed = stop_h < row['height'] < 0.0 and (self.landed > 0.0 or (self.airborne and state['h'] <= TOUCH_M))
+        self.landed = float(landed) * min(1.0, self.landed + dt / WB['flare_down_s'])       # how far its nose is let down since
         stopped = bool(row['height'] < 0.0 and (row['height'] <= stop_h or not self.airborne))
         if stopped:
             return None, None, 0.0, False, 0.0, float(row['height']), c, s, target_yaw, (0.0, 0.0, 0.0)
@@ -283,12 +284,12 @@ class Core:
         self.osc_off, self.stunt_u, self.roll_u, self.stunt_roll, self.head_rate = (0.0,) * 7, 0.0, 0.0, 0.0, 0.0
         self._tr_marg = None
         law['spot'], law['held'] = [at[0], at[2]], False
-        ready = float(row['height'] > _AB['stop_row_m'] and not self.landed)
+        ready = float(row['height'] > _AB['stop_row_m'] and self.landed <= 0.0)
         w_p_ask = ready * IDLE_RAD_S
         if limits:
             w_p_ask = min(limits[0], w_p_ask)
         c_prev = self.Controls[2:]
-        ctrl_out = (slew_val(c_prev[0], 0.0, THROT_SLEW * dt), slew_val(c_prev[1], 0.0, SURF_SLEW * dt),
+        ctrl_out = (slew_val(c_prev[0], 1.0, THROT_SLEW * dt), slew_val(c_prev[1], 0.0, SURF_SLEW * dt),
                     slew_val(c_prev[2], 0.0, SURF_SLEW * dt), slew_val(c_prev[3], 0.0, SURF_SLEW * dt))
         self.Controls = (w_p_ask, w_p_ask) + ctrl_out
         self.out = Answer((w_p_ask, w_p_ask), ctrl_out, (0.0, 0.0), (c, s), tuple(self.wind))

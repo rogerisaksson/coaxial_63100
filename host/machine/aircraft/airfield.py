@@ -278,7 +278,7 @@ _TURN_K = round(TURN_AT_M - START[0])
 #: The final down the runway's line from where the circuit leaves it: on a glide from CIRCUIT_H
 #: there to TOUCH_M along, flared where the glide is FLARE_H up. Flown on its heading for its
 #: seconds the aerobat touched 15-62 m short of the runway, 0.3-4.8 m off its line.
-TOUCH_M, FLARE_H = -13.5, 0.22
+TOUCH_M, FLARE_H = -16.0, 0.40
 GLIDE = CIRCUIT_H / (TOUCH_M - BASE_M)
 #: The aerobat's speed down to FINAL's where it flares, slowed SLOW_M_S2 a second - its idle drag's
 #: 1.7-2.9 at 11.5-15 m/s -, the one it came on with at the most. Asked FINAL's at once off the

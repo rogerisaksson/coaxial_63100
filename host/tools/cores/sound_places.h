@@ -169,6 +169,21 @@
 /* A hub's tones: its motor's at once, twice, three and six times its first's order, then its gear's at once and twice. */
 #define SD_MOTOR 4U
 
+/* A craft's gear as it is told (sound_rolled.c): its wheels, each one's turns a metre, softness, a metre, how odd its stones and how loud; the road, and how round they are; its body's beats,
+ * each one's Hz, one over its Q and how loud. */
+#define SD_WHEELS   3U
+#define SD_OF_WHEEL 4U
+#define SD_W_APART  0U
+#define SD_W_STREWN 1U
+#define SD_W_GRAIN  2U
+#define SD_W_FINER  3U
+#define SD_W_HUGS   4U
+#define SD_W_OUT    5U
+#define SD_W_TWICE  6U
+#define SD_OF_ROAD  7U
+#define SD_BODIED   6U
+#define SD_GEAR     (((SD_WHEELS * SD_OF_WHEEL) + SD_OF_ROAD) + (3U * SD_BODIED))
+
 /* The air and the head: the speed of sound, m/s, the density, kg/m3, the rate, the floor's share and its pole, Hz, the air's pole at 1 m, Hz, the head's radius, m, the level's numbers. */
 #define SD_A_C      0U
 #define SD_A_RHO    1U

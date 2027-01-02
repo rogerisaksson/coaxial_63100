@@ -30,9 +30,11 @@ reset = qflight.reset
 CARD = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD
 #: Each flight is begun on a fresh pack, changed on its pad after the last: what of its charge that has at the least, and over the reserve (`quad.flight.NEEDS`).
 FRESH = 0.98
-#: So far over where it stands a craft is off the floor, m.
-OFF_M = 0.05
+#: So far over where it stands a craft is off the floor, m; under so much it is on its wheels yet.
+OFF_M, STANDS_M = 0.05, 0.01
 NEEDS = (FRESH - flightpack.RESERVE,) * 2
+#: A craft's controls as it stands, where it has none of its own for that.
+LEVEL = (0.0, 0.0, 0.0, 0.0)
 
 
 def arm(rig, slot=0, **kw):
@@ -64,9 +66,9 @@ def fresh(craft=helicopter, needs=NEEDS, top=None):
     return {'stage': card[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
             'owed': 0.0, 'read': 0.0, 'core': craft.Core(), 'top': top, 'stands': budget.Stands(),
             'pull': aerokin.HEADROOM * min(craft.PULL_MAX, top), 'row': dict(aerobatics.DOWN),
-            'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells, 'needs': needs,
+            'controls': getattr(craft, 'AT_REST', LEVEL), 'stood': 0.0, 'cells': cells, 'needs': needs,
             'peak': {'watts': 0.0, 'low': cells['volts']}, 'hands': qflight.SWAPPED_S / qflight.SWAP_S,
-            'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0, 'lets': 1.0}
+            'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0, 'lets': 1.0, 'opens': False, 'lands': False}
 
 
 def shell(flight, rotors, craft=helicopter, need=0.0):
@@ -129,14 +131,14 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     was = route['card'][route['row']][0]
     name, row = aerobatics.fly(route, clock, holds, _spun(flight, rotors, craft), drives.standing(rotors))
     if name == repertoire.LIFT != was:
-        flight['lets'] = float(not hasattr(craft, 'LIFTS_S'))       # a head's pitch alone is let in
+        flight.update(lets=float(not hasattr(craft, 'LIFTS_S')), opens=hasattr(craft, 'BRAKED'))       # a head's pitch alone is let in, a throttle opened on wheels
     if aerobatics.ground(route) != was_on:
         sky.stand(lined(route))
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
-    flight.update(pull=have, share=share, row=budget.raised(row, flight['stands'].up))
+    flight.update(pull=have, share=share, row=budget.raised(row, flight['stands'].up), lands=name == repertoire.WAY_DOWN[-1])
     waits = aerobatics.waited(route)
-    if qflight.readied(rotors, sky, flight, waits, dt, craft):
+    if qflight.readied(rotors, sky, flight, waits, dt, craft) or _braked(rotors, sky, flight, waits, dt, craft):
         flight.get('shaft', APART).let_go()
     else:
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
@@ -155,13 +157,31 @@ def begun(law, flight, craft=helicopter):
     else:
         core = craft.Core()
     flight.update(core=core, row=dict(aerobatics.DOWN),
-                  controls=(0.0, 0.0, 0.0, 0.0),
+                  controls=getattr(craft, 'AT_REST', LEVEL),
                   eyes=senses.eyes() if flight.get('eyes') else None)
+
+
+def _braked(rotors, sky, flight, waits, dt, craft):
+    """A craft held on its wheels `dt` s on, its drive run up (`craft.BRAKED`) where its card `waits` for that."""
+    up = getattr(craft, 'BRAKED', None)
+    if up is None or 'turning' not in waits:
+        return False
+    qflight.ran(rotors, sky, flight, dt, craft.COOLING, functools.partial(drives.run_up, up=up))
+    sky.rests()
+    flight['controls'] = sky.controls = craft.AT_REST
+    return True
 
 
 def _all(have):
     """A line's on all there is."""
     return have
+
+
+def _least(flight, craft, up):
+    """The least a craft's drive is asked, rad/s, by what it was: no less as it opens up, `up` m off its wheels, or as it winds down to land."""
+    flight['opens'] = flight['opens'] and up < STANDS_M
+    down = TICK_S * (getattr(craft, 'WINDS_DOWN_RAD_S2', math.inf) if flight['lands'] else math.inf)
+    return _all if flight['opens'] else lambda was: max(craft.IDLE_RAD_S, was - down)
 
 
 def _softly(craft, up):
@@ -247,7 +267,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     along = core.plan(law, row, senses.told(eyes, sky.state(False)), dt, flight['pull'])
     laden = getattr(craft, 'laden', _whole)
     borne = [laden(rm, sc) for rm, sc in zip(drive_rotors, sky.loads())]
-    softly = _softly(craft, sky.state(False)['h'])
+    softly, least = _softly(craft, sky.state(False)['h']), _least(flight, craft, sky.state(False)['h'])
     periods, shaft = int(round(TICK_S * inverter.FSW)), flight.get('shaft', APART)
     shaft.caught(rotors)
     shaft.eased(softly)
@@ -263,7 +283,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
         told.update(shaft.tells(rotors, told))
         out = core.step(law, row, told, TICK_S, flight['pull'], shaft.limits([limits[d] for d in sky._turns]), along)
         for rotor, speed in zip(rotors, shaft.asked(rotors, out, TICK_S)):
-            rotor['ask'] = max(craft.IDLE_RAD_S, speed)
+            rotor['ask'] = max(least(rotor['ask']), speed)
         if air is not None:
             weather.blown(air, TICK_S)
         coll, *rest = out.controls
