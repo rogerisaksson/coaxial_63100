@@ -27,7 +27,11 @@ void sr_beep(sr_radio_t *r, const double *beep)
 {
   sr_beep_t *b = &r->beeps[r->beep_at];
   (void)memset(b, 0, sizeof *b);
-  (void)memcpy(b, beep, 5U * sizeof(double));
+  b->after = beep[0];
+  b->turns = beep[1];
+  b->slides = beep[2];
+  b->rings = beep[3];
+  b->loud = beep[4];
   b->left = 1.0;
   r->beep_at = (r->beep_at + 1U) % SR_BEEPS;
 }
@@ -57,42 +61,41 @@ void sr_goes(sr_radio_t *r, uint32_t which, double to, double blocks)
 /** A pad's block onto both sides and into the hall, none of a silent one. */
 static void sr_padded(sr_radio_t *r, sr_pad_t *p)
 {
-  if ((p->loud <= 0.0f) && (p->left <= 0.0f))
+  if ((p->loud > 0.0f) || (p->left > 0.0f))
   {
-    return;
-  }
-  const bool  goes = p->left > 0.0f;
-  const float was = p->loud;
-  const float dim = p->bright;
-  const float now = goes ? (was + p->louder) : was;
-  p->loud = (now > SR_SILENT) ? now : 0.0f;
-  p->bright += goes ? p->brighter : 0.0f;
-  p->left -= goes ? 1.0f : 0.0f;
-  const float in = 1.0f / (float)SR_MID;
-  const float send = (float)r->laid.sends[2];
-  for (uint32_t w = 0U; w < SR_SIDES; w++)
-  {
-    const double turns = p->turns * (1.0 + (((w == 0U) ? -1.0 : 1.0) * r->laid.apart));
-    const float  from = (float)p->turn[w];
-    float *restrict own = &r->side[w][SR_WIDER];
-    float *restrict other = &r->side[1U - w][SR_WIDER];
-    for (uint32_t n = 1U; n <= SR_OVERS; n++)
+    const bool  goes = p->left > 0.0f;
+    const float was = p->loud;
+    const float dim = p->bright;
+    const float now = goes ? (was + p->louder) : was;
+    p->loud = (now > SR_SILENT) ? now : 0.0f;
+    p->bright += goes ? p->brighter : 0.0f;
+    p->left -= goes ? 1.0f : 0.0f;
+    const float in = 1.0f / (float)SR_MID;
+    const float send = (float)r->laid.sends[2];
+    for (uint32_t w = 0U; w < SR_SIDES; w++)
     {
-      const float f = (float)n * (float)turns;
-      const float a = was / ((float)n * (1.0f + ((f / dim) * (f / dim))));
-      const float b = p->loud / ((float)n * (1.0f + ((f / p->bright) * (f / p->bright))));
-      const float on = (b - a) * in;
-      for (uint32_t i = 0U; i < SR_MID; i++)
+      const double turns = p->turns * (1.0 + (((w == 0U) ? -1.0 : 1.0) * r->laid.apart));
+      const float  from = (float)p->turn[w];
+      float *restrict own = &r->side[w][SR_WIDER];
+      float *restrict other = &r->side[1U - w][SR_WIDER];
+      for (uint32_t n = 1U; n <= SR_OVERS; n++)
       {
-        const float t = (float)i;
-        const float y = (a + (on * t)) * sd_sin_turn((float)n * (from + ((float)turns * t)));
-        own[i] += y;
-        other[i] += SR_CROSS * y;
-        r->sent[i] += send * y;
+        const float f = (float)n * (float)turns;
+        const float a = was / ((float)n * (1.0f + ((f / dim) * (f / dim))));
+        const float b = p->loud / ((float)n * (1.0f + ((f / p->bright) * (f / p->bright))));
+        const float on = (b - a) * in;
+        for (uint32_t i = 0U; i < SR_MID; i++)
+        {
+          const float t = (float)i;
+          const float y = (a + (on * t)) * sd_sin_turn((float)n * (from + ((float)turns * t)));
+          own[i] += y;
+          other[i] += SR_CROSS * y;
+          r->sent[i] += send * y;
+        }
       }
+      const double turn = p->turn[w] + (turns * (double)SR_MID);
+      p->turn[w] = turn - floor(turn);
     }
-    const double turn = p->turn[w] + (turns * (double)SR_MID);
-    p->turn[w] = turn - floor(turn);
   }
 }
 
@@ -274,7 +277,8 @@ void sr_block(sr_radio_t *r, double was, double gain, float *out)
   const float on = (float)((gain - was) / (double)SR_BLOCK);
   for (uint32_t i = 0U; i < SR_BLOCK; i++)
   {
-    const float much = from + (on * (float)(i + 1U));
+    const uint32_t step = i + 1U;
+    const float    much = from + (on * (float)step);
     out[SR_SIDES * i] *= much;
     out[(SR_SIDES * i) + 1U] *= much;
   }

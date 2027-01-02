@@ -384,7 +384,9 @@ uint16_t Board_JointRead(uint16_t addr)
   }
   else if (addr == (uint16_t)(BOARD_JOINT_STATE + 7U))
   {
-    out = (uint16_t)((uint16_t)gate | (uint16_t)((have_sp ? 1U : 0U) << 2U));
+    const uint32_t bits = (uint32_t)gate | (have_sp ? 4U : 0U);
+
+    out = (uint16_t)bits;
   }
   else if (in_span(addr, (uint16_t)(BOARD_JOINT_STATE + 8U), (uint16_t)(BOARD_JOINT_STATE_WORDS - 8U)))
   {

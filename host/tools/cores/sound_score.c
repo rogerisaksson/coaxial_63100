@@ -110,7 +110,8 @@ static void sd_bridged(sd_score_t *s, uint32_t of, double from, const double *be
   (void)memcpy(last, a, sizeof(last));
   for (uint32_t n = 1U; n <= gone; n++)
   {
-    const float part = (float)n / (float)(gone + 1U);
+    const uint32_t denom = gone + 1U;
+    const float    part = (float)n / (float)denom;
     float      *row = s->bears[of][((uint64_t)from - gone + n) % SD_PASSES];
     for (uint32_t k = 0U; k < SD_LIMBS; k++)
     {
@@ -168,7 +169,8 @@ static void sd_borne(sd_score_t *s, uint32_t of, double to)
     const double at = (from + ((to - from) * ((double)(i + 1U) / (double)SD_BLOCK))) * SD_PASS_HZ;
     const double pass = fmax(1.0, fmin(fmax(at, least), most));
     const double whole = floor(pass);
-    const float  x = (float)(pass - whole);
+    const double frac = pass - whole;
+    const float  x = (float)frac;
     const float  y = 1.0f - x;
     const float  part[4] = {((y * y) * y) / 6.0f, ((((3.0f * x) - 6.0f) * (x * x)) + 4.0f) / 6.0f,
                             ((((3.0f * y) - 6.0f) * (y * y)) + 4.0f) / 6.0f, ((x * x) * x) / 6.0f};

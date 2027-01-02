@@ -218,7 +218,8 @@ static double sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double 
   const double     *tree = f->trees[f->which][k];
   const double      come = fmin(1.0, f->comes / SD_COMES_S);
   float            *row = f->rows[end][SD_ECHOES + k];
-  const double      of = (double)(k / SD_LEAVES);
+  const uint32_t    group = k / SD_LEAVES;
+  const double      of = (double)group;
   double            n[3] = {ear[0] - tree[0], ear[1] - tree[1], ear[2] - tree[2]};
   double            head[SD_FRAMED];
   const double      far = fmax(sqrt(((n[0] * n[0]) + (n[1] * n[1])) + (n[2] * n[2])), SD_UNDER_M);
@@ -240,8 +241,8 @@ static double sd_rustled(sd_engine_t *e, uint32_t end, uint32_t k, const double 
 static void sd_wooded(sd_engine_t *e, uint32_t end, const double *ear, const double *state)
 {
   sd_field_t *f = &e->field;
-  double      loud[SD_LEAVES] = {0.0};
-  double      own[SD_LEAVES] = {0.0};
+  double      loud[SD_LEAVES] = {0};
+  double      own[SD_LEAVES] = {0};
   for (uint32_t k = 0U; k < SD_TREES; k++)
   {
     const double has = sd_carried(e, f->trees[f->which][k]);
@@ -335,7 +336,8 @@ static void sd_drawn(const sd_engine_t *e, const float *restrict ring, const flo
   {
     const float    lag = back + (back_on * into[i]);
     const int32_t  whole = (int32_t)lag;
-    const uint32_t j = (uint32_t)((at + (int32_t)i) - whole);
+    const int32_t  j_raw = (at + (int32_t)i) - whole;
+    const uint32_t j = (uint32_t)j_raw;
     const float    a = ring[j % SD_RING];
     const float    b = ring[(j - 1U) % SD_RING];
     out[i] += (loud + (loud_on * into[i])) * (a + ((b - a) * (lag - (float)whole)));
@@ -366,8 +368,10 @@ void sd_field_heard(sd_engine_t *e, uint32_t a)
   const double x = ((2.0 * 3.141592653589793 * SD_SOFT) * e->states[e->heard_row][SD_ABOUT + SD_B_HOWLS]) / e->air[SD_A_RATE];
   const float  soft = (float)(x / (1.0 + x));
   const double level = SD_GROUND_GAIN * e->air[SD_A_LEVEL];
-  const float  still = (float)(level / e->ear.opens[0]);
-  const float  still_on = (float)(level / e->ear.opens[1]) - still;
+  const double still0 = level / e->ear.opens[0];
+  const double still1 = level / e->ear.opens[1];
+  const float  still = (float)still0;
+  const float  still_on = (float)still1 - still;
   const float  goes = (float)sd_own_way(e, 0U);
   const float  goes_on = (float)sd_own_way(e, 1U) - goes;
   float        back[SD_STRETCH];

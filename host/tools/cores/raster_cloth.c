@@ -166,8 +166,8 @@ void rs_cloth_borne(int n, const int32_t *restrict segment, const double *restri
                     double *restrict way)
 {
   int32_t told = -1;
-  double  r[9] = {0.0};
-  double  s[9] = {0.0};
+  double  r[9] = {0};
+  double  s[9] = {0};
   for (int i = 0; i < n; i++)
   {
     const size_t p = (size_t)segment[i] * 3u;

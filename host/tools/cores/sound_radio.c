@@ -47,11 +47,34 @@ size_t sr_bytes(void)
   return sizeof(sr_radio_t);
 }
 
+/* Total packed doubles in sr_laid_t. */
+#define SR_LAID_DOUBLES 112U
+
+static void sr_copy_laid(sr_laid_t *dst, const double *src)
+{
+  _Static_assert(sizeof(sr_laid_t) == (SR_LAID_DOUBLES * sizeof(double)), "sr_laid_t flat double layout");
+  (void)memcpy(dst->rings, &src[0], sizeof dst->rings);
+  dst->fourth = src[4];
+  dst->tilt = src[5];
+  dst->lifts = src[6];
+  (void)memcpy(&dst->bands[0][0], &src[7], sizeof dst->bands);
+  (void)memcpy(&dst->taps[0][0], &src[27], sizeof dst->taps);
+  (void)memcpy(&dst->wider[0][0], &src[59], sizeof dst->wider);
+  (void)memcpy(&dst->lines[0][0], &src[91], sizeof dst->lines);
+  dst->dulls = src[99];
+  (void)memcpy(dst->sends, &src[100], sizeof dst->sends);
+  dst->apart = src[103];
+  dst->rumbles = src[104];
+  (void)memcpy(dst->rains, &src[105], sizeof dst->rains);
+  (void)memcpy(dst->drops, &src[107], sizeof dst->drops);
+  dst->rate = src[111];
+}
+
 /** A set laid by `laid`, an sr_laid_t's doubles, with nothing told yet. */
 void sr_begin(sr_radio_t *r, const double *laid, uint32_t seed)
 {
   (void)memset(r, 0, sizeof *r);
-  (void)memcpy(&r->laid, laid, sizeof r->laid);
+  sr_copy_laid(&r->laid, laid);
   r->dice = (seed ^ SR_SEED) | 1U;
   r->level = 1.0f;
   sl_begin(&r->ends, r->laid.rate * (double)(SR_FINER * SR_TWICE));
@@ -84,11 +107,16 @@ void sr_rows(sr_radio_t *r, const float *rows, uint32_t count)
   }
 }
 
+static bool sr_row_done(const sr_radio_t *r, float left)
+{
+  return (r->count > 0U) && ((r->gone + left) >= r->rows[r->first][SR_R_LONG]);
+}
+
 /** What is asked a step on, each place on its straight way from the row before to its own. */
 static void sr_asked(sr_radio_t *r, float *restrict ends)
 {
   float left = (float)SR_STEP;
-  while ((r->count > 0U) && ((r->gone + left) >= r->rows[r->first][SR_R_LONG]))
+  while (sr_row_done(r, left))
   {
     left -= r->rows[r->first][SR_R_LONG] - r->gone;
     (void)memcpy(r->was, r->rows[r->first], sizeof r->was);

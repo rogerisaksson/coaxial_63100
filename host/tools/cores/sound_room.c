@@ -29,13 +29,12 @@
 
 /* What eight's field is counted by, x^3 + x + 1: three doublings of one come round to it. */
 #define SD_FIELD 11U
-/* Which bits of a line's number turn its three ways besides. */
-static const uint32_t sd_crossed[3] = {17U, 59U, 21U};
 
 /** Which way line `k` takes a sound in or gives it to the left ear, once, or to the right, twice. */
 static float sd_which_way(uint32_t k, uint32_t turned)
 {
-  uint32_t low = k % 8U;
+  static const uint32_t sd_crossed[3] = {17U, 59U, 21U};
+  uint32_t              low = k % 8U;
   for (uint32_t n = 0U; n < turned; n++)
   {
     low = ((low << 1U) ^ ((low >> 2U) * SD_FIELD)) % 8U;
@@ -44,7 +43,8 @@ static float sd_which_way(uint32_t k, uint32_t turned)
   odd ^= odd >> 4U;
   odd ^= odd >> 2U;
   odd ^= odd >> 1U;
-  return 1.0f - (2.0f * (float)(odd & 1U));
+  const uint32_t bit = odd & 1U;
+  return 1.0f - (2.0f * (float)bit);
 }
 
 /** Two lines' stretches made their sum and their difference. */
@@ -131,8 +131,9 @@ void sd_emptied_room(sd_engine_t *e)
 /** How much of one sample is heard in the room in all at an ear, squared, none of it dulled. */
 static double sd_rung(sd_engine_t *e, uint32_t samples)
 {
-  float  click[SD_STRETCH] = {1.0f};
+  float  click[SD_STRETCH] = {0};
   double square = 0.0;
+  click[0] = 1.0f;
   sd_emptied_room(e);
   for (uint32_t n = 0U; n < samples; n += SD_STRETCH)
   {
@@ -171,8 +172,9 @@ void sd_roomed(sd_engine_t *e, const double *room)
       r->keeps[k] = (float)keeps;
       r->beside[k] = (float)(keeps * fmin(SD_DULLEST, (1.0 - keeps) / ((4.0 * wave) * wave)));
       r->takes[k] = sd_which_way(k, 0U);
-      r->gives[0][k] = sd_which_way(k, 1U) * (float)(across / way);
-      r->gives[1][k] = sd_which_way(k, 2U) * (float)(across / way);
+      const double ratio = across / way;
+      r->gives[0][k] = sd_which_way(k, 1U) * (float)ratio;
+      r->gives[1][k] = sd_which_way(k, 2U) * (float)ratio;
     }
     const double x = (SD_ALIKE * e->air[SD_A_C]) / (e->air[SD_A_HEAD] * rate);
     r->alike = (float)(x / (1.0 + x));
@@ -197,7 +199,8 @@ static void sd_at_ears(sd_room_t *r)
 /** What a click is heard as in the room, so many `stretches` of it at both ears, into `out`. */
 void sd_clicked(sd_engine_t *e, uint32_t stretches, float *out)
 {
-  float click[SD_STRETCH] = {1.0f};
+  float click[SD_STRETCH] = {0};
+  click[0] = 1.0f;
   sd_emptied_room(e);
   for (uint32_t n = 0U; n < stretches; n++)
   {

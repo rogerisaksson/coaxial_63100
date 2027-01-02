@@ -108,6 +108,8 @@ class SimulatedBoot(BootControl):
     UID_BITS = 96
 
     def who(self, bits=0, prefix=b''):
+        if not 0 <= bits <= self.UID_BITS:
+            return None
         mine = int.from_bytes(self.uid, 'big') >> (self.UID_BITS - bits) if bits else 0
         theirs = int.from_bytes(bytes(prefix).ljust(12, b'\0'), 'big') >> (self.UID_BITS - bits) if bits else 0
         if mine != theirs:
@@ -146,7 +148,7 @@ class SimulatedBoot(BootControl):
         self._enter(ERASED)
 
     def chunk(self, index, data):
-        if self._state not in (ERASED, VERIFIED) or index >= self.chunks or index in self.held:
+        if self._state not in (ERASED, VERIFIED) or not 0 <= index < self.chunks or index in self.held:
             return
         at = index * CHUNK
         if not data or not min(CHUNK, self.size - at) <= len(data) <= CHUNK:
@@ -177,8 +179,10 @@ class SimulatedBoot(BootControl):
     def record(self, offset, data):
         if self._state < ASSIGNED:
             _refused('a record goes to an assigned node - assign first')
-        if offset + len(data) > RECORD_MAX:
+        if offset < 0 or offset + len(data) > RECORD_MAX:
             _refused('the record is at most 2048 bytes')
+        if offset > len(self.record_bytes):
+            self.record_bytes.extend(b'\xff' * (offset - len(self.record_bytes)))
         self.record_bytes[offset:offset + len(data)] = data
         if self._state == SEALED:
             self._enter(VERIFIED)           # a record told after the seal is owed one more
@@ -198,7 +202,7 @@ class SimulatedBoot(BootControl):
         if self.first:
             self.ram[:WORD] = self.first
             self.first = b''
-        if persist and self.stored() != self.offered:
+        if persist and self.valid() and self.stored() != self.offered:
             self.store[:] = b'\xff' * len(self.store)
             self.store[WORD:WORD + self.size] = self.ram[:self.size]
             self.store[:16] = struct.pack('<IIII', SEAL_MAGIC, *self.offered, self.type)

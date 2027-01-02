@@ -12,8 +12,7 @@
 #define DEG_PER_COUNT (360.0f / 4096.0f)
 
 static ctrl_loop_t s;
-/* The A1335's readings counted as the loop last looked, and the loop's ticks since the count moved. */
-static uint32_t s_seen;
+/* The loop's ticks since the A1335's count last moved. */
 static uint32_t s_since;
 
 /* The shaft's angle, deg, for a tick: NAN without a reading of the angle register, or with none newer than
@@ -21,6 +20,7 @@ static uint32_t s_since;
    it closes on a shaft that is no longer there. */
 static float fresh_angle(void)
 {
+  static uint32_t     s_seen;
   board_angle_state_t a;
   float angle = NAN;
 

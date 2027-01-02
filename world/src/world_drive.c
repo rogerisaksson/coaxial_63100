@@ -304,7 +304,6 @@ typedef struct
 } drive_worker_t;
 
 static drive_worker_t workers[WORLD_DRIVE_WORKERS];
-static int            drive_pool_busy;
 
 static worker_end_t WORKER_CALL drive_worker_loop(void *arg)
 {
@@ -498,8 +497,9 @@ static void passed_here(const world_drives_t *drives, int r, uint32_t periods)
 static void shafts_laid(const world_drives_t *drives, int count)
 {
   const float *shaft = drives->shafts;
+  const int    n = (shaft != NULL) ? count : 0;
 
-  for (int r = 0; (shaft != NULL) && (r < count); r++)
+  for (int r = 0; r < n; r++)
   {
     world_drive_t *b = at(drives->slots[r]);
 
@@ -515,6 +515,7 @@ static void shafts_laid(const world_drives_t *drives, int count)
 
 void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
 {
+  static int drive_pool_busy;
   /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
   const int  apart = slots_apart(drives->slots, count) ? (count - 1) : 0;
   const bool owns = (apart > 0) && (__atomic_exchange_n(&drive_pool_busy, 1, __ATOMIC_ACQUIRE) == 0);

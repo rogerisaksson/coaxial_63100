@@ -96,7 +96,8 @@ static void sd_dulled(sd_engine_t *e, uint32_t a)
     const double x = (TWO_PI * hz) / e->air[SD_A_RATE];
     const float  pole = (float)(x / (1.0 + x));
     const float  given = (float)gives[0];
-    const float  given_on = (float)(gives[1] - gives[0]);
+    const double dgiven = gives[1] - gives[0];
+    const float  given_on = (float)dgiven;
     const float *in = &e->pressed[w][e->from];
     float       *out = &ear->ways[w][SD_EAR];
     float        y = ear->dull[w];
@@ -208,9 +209,11 @@ double sd_headphones(sd_engine_t *e, uint32_t a, double fade, float *out)
 {
   sd_ear_t    *ear = &e->ear;
   const float  from = (float)ear->opens[0];
-  const float  on = (float)(ear->opens[1] - ear->opens[0]);
+  const double dopen = ear->opens[1] - ear->opens[0];
+  const float  on = (float)dopen;
   const float  was = (float)ear->gain;
-  const float  fades = (float)(fade - ear->gain);
+  const double dfade = fade - ear->gain;
+  const float  fades = (float)dfade;
   float        come[SD_STRETCH][SD_HEARD];
   float        felt[SD_STRETCH][SD_EARS];
   sd_dulled(e, a);

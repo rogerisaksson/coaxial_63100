@@ -196,6 +196,18 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
   }
 }
 
+static double patch_lim_of(const wbc_step_t *p, int q, int let3, double hand, double let, double slip)
+{
+  const int    lfoot = ((let3 > 0) && (let > 0.0)) ? ((p->cpatch[q] / let3) - 1) : 0;
+  const double lcap = ((lfoot >= 0) && (lfoot < 2)) ? p->let_cap[lfoot] : p->fz_cap;
+
+  /* a let-go foot a patch of its own, its side's cap (machine.moves.emancipation) */
+  return (hand > 0.0) ? p->hand_cap
+         : (let > 0.0) ? lcap
+         : (slip > 0.0) ? fmin(p->fz_cap, p->slid_cap)
+                        : p->fz_cap;
+}
+
 void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const double *slips, double *caps, double *borne)
 {
   const int let3 = 3 * p->carpal;
@@ -222,13 +234,7 @@ void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const doubl
   const double both = npsum(hands, nc);
   for (int q = 0; q < nc; q++)
   {
-    const int    lfoot = ((let3 > 0) && (lets[q] > 0.0)) ? ((p->cpatch[q] / let3) - 1) : 0;
-    const double lcap = ((lfoot >= 0) && (lfoot < 2)) ? p->let_cap[lfoot] : p->fz_cap;
-    /* a let-go foot a patch of its own, its side's cap (machine.moves.emancipation) */
-    const double lim = (hands[q] > 0.0)  ? p->hand_cap
-                       : (lets[q] > 0.0) ? lcap
-                       : (slips[3 * q] > 0.0) ? fmin(p->fz_cap, p->slid_cap)
-                                            : p->fz_cap;
+    const double lim = patch_lim_of(p, q, let3, hands[q], lets[q], slips[3 * q]);
     const double share = (lets[q] + ((total > 0.0) ? (off_hands[q] / total) : (others[q] / npmax(rest, 1.0))))
                          + ((palm > 0.0) ? (on_hands[q] / palm) : (hands[q] / npmax(both, 1.0)));
 

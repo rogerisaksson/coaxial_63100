@@ -36,7 +36,6 @@
 /* A belt skips its small wheel under so little of its slack strand's pull, a share, at so many teeth a second (youtu.be/OldC8ceAzIU); what each beat has of such a crack. */
 #define SD_SKIPS_AT 0.1
 #define SD_SKIPS_HZ 17.0
-static const float sd_cracks[SD_KNOCKS] = {0.35f, 0.5f, 0.35f, 0.25f, 0.0f, 0.0f, 0.6f, 0.6f};
 
 /** How a thing bounces: how much of the one before a bounce is, as hard and as far apart. */
 typedef struct
@@ -185,7 +184,8 @@ static bool sd_ticked(sd_engine_t *e, uint32_t h, uint32_t of)
   sd_loose_t    *l = &e->field.loose;
   const uint32_t k = 1U + h;
   const double   turns = fabs(sd_hub_of(e, h)[SD_H_OMEGA]) / TWO_PI;
-  const float    many = fmaxf((float)((e->laid[h][SD_L_STRAND + SD_N_TEETH] * turns) / e->air[SD_A_RATE]), SD_A_WORD);
+  const double   teeth_rate = (e->laid[h][SD_L_STRAND + SD_N_TEETH] * turns) / e->air[SD_A_RATE];
+  const float    many = fmaxf((float)teeth_rate, SD_A_WORD);
   const float    loud = SD_TICKS * l->hard[k];
   const float    meets = fminf(fmaxf(l->meets[k], 0.0f), (float)SD_STRETCH);
   for (size_t i = 0U; i < (size_t)meets; i++)
@@ -202,7 +202,10 @@ static bool sd_ticked(sd_engine_t *e, uint32_t h, uint32_t of)
 /** A tooth of the belt at hub `h` skips its wheel this stretch, or none does. */
 static bool sd_skipped(sd_engine_t *e, uint32_t h)
 {
-  sd_field_t  *f = &e->field;
+  static const float sd_cracks[SD_KNOCKS] = {
+    0.35f, 0.5f, 0.35f, 0.25f, 0.0f, 0.0f, 0.6f, 0.6f, 0.0f, 0.0f, 0.0f, 0.0f
+  };
+  sd_field_t        *f = &e->field;
   const double left = sd_left_taut(e, h, (double)f->loose.taut[1U + h]);
   const double skips = SD_SKIPS_HZ * fmin(1.0, fmax(0.0, (SD_SKIPS_AT - left) / SD_SKIPS_AT));
   const double loud = e->laid[h][SD_L_STRAND + SD_N_SKIPS];

@@ -111,7 +111,7 @@ int32_t vs_relief_along(const float *restrict heights, const int32_t *restrict s
     ok = 1;
     for (int32_t b = 0; b < shape[4]; b++)
     {
-      float        held[VS_RELIEF_MOST] = {0.0F};
+      float        held[VS_RELIEF_MOST] = {0};
       const double s = (((double)shape[3] + (double)b) + 0.5) * told[6];
       int32_t      count = 0;
 

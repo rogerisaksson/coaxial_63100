@@ -215,7 +215,9 @@ void sd_worn(sd_engine_t *e, uint32_t hub, double omega, double whole)
   const sd_train_t *t = &w->trains[w->of[hub] % SD_TRAINS];
   const double      on = (double)hub / (double)SD_HUBS;
   const double      fast = fmin(1.0, omega / t->own);
-  const float       off[2] = {(float)(fast * w->strayed[hub][0]), (float)(fast * w->strayed[hub][1])};
+  const double      off0 = fast * w->strayed[hub][0];
+  const double      off1 = fast * w->strayed[hub][1];
+  const float       off[2] = {(float)off0, (float)off1};
   sd_read(w, t, SD_Y_TEETH, whole + (on * t->turns[0]), e->turn, e->into, off);
   sd_read(w, t, SD_Y_PULLS, whole + (on * t->turns[1]), e->turn, e->into, off);
 }
@@ -229,7 +231,8 @@ void sd_rushes(sd_engine_t *e, uint32_t way, uint32_t hub, double omega, float f
   const float *restrict into = e->into;
   float *restrict       out = e->worn.driven[SD_X_RUSH][way];
   const uint32_t        first = e->at + ((hub + (way * SD_HUBS)) * SD_RUSHES_ON);
-  const float           metre = (float)(e->air[SD_A_RATE] / e->air[SD_A_C]);
+  const double          per_m = e->air[SD_A_RATE] / e->air[SD_A_C];
+  const float           metre = (float)per_m;
   const float           on = to - from;
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {

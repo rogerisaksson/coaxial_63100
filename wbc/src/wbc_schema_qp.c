@@ -57,8 +57,9 @@ static int gather_synergy(const wbc_schema_t *ws, int syn[WBC_SCHEMA_MAX_SYN + 1
   }
   for (int j = 0; j < WBC_DRIVEN; j++)
   {
-    const int on = (int)((bits >> (unsigned int)j) & 1U);
-    const int room = (nsyn < WBC_SCHEMA_MAX_SYN) ? 1 : 0;
+    const uint32_t bit = (bits >> (unsigned int)j) & 1U;
+    const int      on = (int)bit;
+    const int      room = (nsyn < WBC_SCHEMA_MAX_SYN) ? 1 : 0;
 
     syn[nsyn] = j;
     nsyn += on * room;
@@ -156,7 +157,7 @@ static void build_qp_h(const wbc_blas_t *blas, wbc_schema_t *ws, const wbc_schem
 
   wbc_matmul(blas, vps, vz, phi_z, fz, 1, WBC_N, nsyn, fz);
   wbc_matmul(blas, vjr, vpz, ws->jz, fz, 1, kr, WBC_N, fz);
-  (void)memset(ws->h_qp, 0, (size_t)(nvar * nvar) * sizeof(double));
+  (void)memset(ws->h_qp, 0, ((size_t)nvar * (size_t)nvar) * sizeof(double));
   (void)memset(ws->g_qp, 0, (size_t)nvar * sizeof(double));
   for (int a = 0; a < fz; a++)
   {
@@ -188,7 +189,7 @@ static void build_qp_ab(wbc_schema_t *ws, const wbc_schema_in_t *in, const int s
   const int nvar = fz + kr;
   const int mcon = (2 * kr) + (2 * nsyn);
 
-  (void)memset(ws->a_qp, 0, (size_t)(mcon * nvar) * sizeof(double));
+  (void)memset(ws->a_qp, 0, ((size_t)mcon * (size_t)nvar) * sizeof(double));
   (void)memset(ws->b_qp, 0, (size_t)mcon * sizeof(double));
   for (int r = 0; r < kr; r++)
   {

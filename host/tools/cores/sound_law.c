@@ -306,7 +306,7 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     row[SD_FRAME + (2U * k)] = ((of[0] * wbc_power(goes, of[1])) * wbc_exp(laws[SD_G_STALL] * parts)) * sd_sung(goes, of[5]);
     row[SD_FRAME + (2U * k) + 1U] = (of[2] * wbc_power(fmax(goes, SD_CALM), of[3])) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * parts));
   }
-  (void)memcpy(&row[SD_LIMB], &raw[SD_D_LIMB], (size_t)(SD_LIMBS * SD_OF_LIMB) * sizeof(double));
+  (void)memcpy(&row[SD_LIMB], &raw[SD_D_LIMB], ((size_t)SD_LIMBS * (size_t)SD_OF_LIMB) * sizeof(double));
   sd_surrounds(s, raw, row);
   s->washed = raw[0];
 }

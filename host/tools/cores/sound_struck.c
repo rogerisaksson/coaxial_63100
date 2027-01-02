@@ -59,7 +59,8 @@ static void sd_under(sd_engine_t *e)
     const double along = limb[(k * SD_OF_LIMB) + 1U];
     for (uint32_t b = 0U; b < SD_BEATS; b++)
     {
-      const double times = (double)(b + 1U);
+      const uint32_t beat = b + 1U;
+      const double   times = (double)beat;
       g->under[b][k] = (float)((hard / times) * (double)sd_sin_turn((float)((0.5 * times) * along)));
     }
     g->hisses[k] = (float)hard * g->tread[k];

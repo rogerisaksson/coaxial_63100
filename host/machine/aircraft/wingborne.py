@@ -188,7 +188,7 @@ def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
     clear of the floor before."""
     v = v_fwd / wing.rotate
     core.rotated = max(core.rotated, ease((v - 1.0 + RUN_EASE) / RUN_EASE))
-    climb = min(CLIMB_RAD, math.asin(min(1.0, up / max(1.0, v_fwd))))
+    climb = min(CLIMB_RAD, math.asin(max(-1.0, min(1.0, up / max(1.0, v_fwd)))))
     pitch = (PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v - TAIL_UP) / RUN_EASE)
              - (climb + ALPHA_RAD) * core.rotated)
     r_des = mat_mul(rot_y(yaw), rot_x(pitch))

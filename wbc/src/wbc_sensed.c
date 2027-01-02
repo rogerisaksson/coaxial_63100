@@ -33,6 +33,23 @@ typedef struct
   double remaining;
 } ended_t;
 
+/** Upper end predicates (over 8..14) for `due_of`. */
+static bool due_hi(const wbc_sensed_t *b, int over, bool reached, bool still, const double *senses)
+{
+  const double soles = senses[WBC_SENSED_SOLES];
+  const double pitch = senses[WBC_SENSED_PITCH];
+  bool         hi[7];
+
+  hi[0] = (pitch <= b->tipped) || still;
+  hi[1] = reached || (soles >= b->bear);
+  hi[2] = reached || (senses[WBC_SENSED_POISE] <= b->poised);
+  hi[3] = reached || (senses[WBC_SENSED_CHEST] <= b->sided);
+  hi[4] = reached || (senses[WBC_SENSED_UP] <= b->flat);
+  hi[5] = reached || ((senses[WBC_SENSED_FOREFEET] >= b->fore) && (senses[WBC_SENSED_BALLS] >= b->ball));
+  hi[6] = reached || ((soles >= b->plant) && (senses[WBC_SENSED_HEELS] >= b->heel));
+  return hi[over - 8];
+}
+
 /** Whether phase `k` is due: the end its table names, of the ends this pass holds. */
 static bool due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *senses)
 {
@@ -43,24 +60,19 @@ static bool due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double 
   const bool   halted = e->halted != 0;
   const bool   still = (e->stopped != 0) && halted;
   const bool   lost = halted && (b->grips[k] > 0) && (e->bears <= CREEP);
-  bool         kinds[15];
+  bool         lo[8];
 
-  kinds[0] = reached;
-  kinds[1] = reached || (soles >= b->plant);
-  kinds[2] = ((senses[WBC_SENSED_HALF] - e->remaining) >= b->pull_in) || still;
-  kinds[3] = reached && (pitch <= b->lain);
-  kinds[4] = still;
-  kinds[5] = reached || (e->remaining <= b->brief) || lost;
-  kinds[6] = reached || (senses[WBC_SENSED_OVER] >= 0.0);
-  kinds[7] = (senses[WBC_SENSED_HANDS] >= b->hands) || (pitch <= b->leant);
-  kinds[8] = (pitch <= b->tipped) || still;
-  kinds[9] = reached || (soles >= b->bear);
-  kinds[10] = reached || (senses[WBC_SENSED_POISE] <= b->poised);
-  kinds[11] = reached || (senses[WBC_SENSED_CHEST] <= b->sided);
-  kinds[12] = reached || (senses[WBC_SENSED_UP] <= b->flat);
-  kinds[13] = reached || ((senses[WBC_SENSED_FOREFEET] >= b->fore) && (senses[WBC_SENSED_BALLS] >= b->ball));
-  kinds[14] = reached || ((soles >= b->plant) && (senses[WBC_SENSED_HEELS] >= b->heel));
-  return ((over >= 0) && (over < 15)) ? kinds[over] : false;
+  lo[0] = reached;
+  lo[1] = reached || (soles >= b->plant);
+  lo[2] = ((senses[WBC_SENSED_HALF] - e->remaining) >= b->pull_in) || still;
+  lo[3] = reached && (pitch <= b->lain);
+  lo[4] = still;
+  lo[5] = reached || (e->remaining <= b->brief) || lost;
+  lo[6] = reached || (senses[WBC_SENSED_OVER] >= 0.0);
+  lo[7] = (senses[WBC_SENSED_HANDS] >= b->hands) || (pitch <= b->leant);
+  return ((over >= 0) && (over < 8)) ? lo[over]
+         : ((over >= 8) && (over < 15)) ? due_hi(b, over, reached, still, senses)
+                                        : false;
 }
 
 /** A joint's command a pass on: its speed carried where the move has a ramp, else at its rate. */

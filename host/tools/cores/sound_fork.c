@@ -10,11 +10,6 @@
 #define TWO_PI 6.283185307179586
 /* A blade's swings are two bends off the disc, one in it, and its twist. */
 #define SD_TWIST 3U
-/* An even beam's second and third bends over its first, clamped at one end; how much its turning stiffens either, by its square (Southwell's). */
-static const double sd_bends[SD_FORKS] = {6.267, 17.55, 1.0, 1.0};
-static const double sd_stiffens[SD_FORKS] = {6.5, 17.6, 0.19, 1.0};
-/* How much of an even load along the blade each has: its shape's mean over its square's. */
-static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
 /* One over the Q of the swing in the plane, and of the twist; how much of that a stalled blade's lift gives back, till its load swings by this share. */
 #define SD_IN_PLANE 0.03
 /* No beat is laid over this share of the samples a second it is reckoned at. */
@@ -28,7 +23,10 @@ static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
 /** Blade `b` of hub `hub`'s swings. */
 static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, sd_fork_t *f)
 {
-  const double *laid = e->laid[hub];
+  static const double sd_bends[SD_FORKS] = {6.267, 17.55, 1.0, 1.0};
+  static const double sd_stiffens[SD_FORKS] = {6.5, 17.6, 0.19, 1.0};
+  static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
+  const double       *laid = e->laid[hub];
   const double  rate = 0.5 * e->air[SD_A_RATE];
   const double  turns = (double)e->rows[SD_T_OMEGA][SD_HALF / 2U] / TWO_PI;
   const double  stalled = (double)e->rows[SD_T_STALL][SD_HALF / 2U];
@@ -48,7 +46,8 @@ static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, s
     f->damp[n] = (float)damps[n];
     f->part[n] = (float)(1.0 / (1.0 + (turn * (turn + damps[n]))));
     f->takes[n] = (float)((n == SD_TWIST) ? laid[SD_L_YIELDS] : 1.0);
-    f->loads[n] = (float)(sd_shares[n] * loads[n]);
+    const double load_n = sd_shares[n] * loads[n];
+    f->loads[n] = (float)load_n;
   }
 }
 

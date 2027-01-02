@@ -51,7 +51,8 @@ void sd_unrested(sd_engine_t *e, uint32_t seed)
   double       square = 0.0;
   for (uint32_t k = 0U; k < SD_SCALES; k++)
   {
-    u->keeps[k] = sd_left_of(e, SD_SLOWEST_HZ * (double)(1U << k));
+    const uint32_t scale = 1U << k;
+    u->keeps[k] = sd_left_of(e, SD_SLOWEST_HZ * (double)scale);
     u->takes[k] = sqrtf(1.0f - (u->keeps[k] * u->keeps[k]));
   }
   for (uint32_t m = 0U; m < SD_EDDIES; m++)
@@ -98,7 +99,8 @@ static void sd_burst(sd_engine_t *e)
       swung += has * u->swings[s][k];
       square += has * has;
     }
-    u->burst[1][k] = (float)wbc_exp((double)((each * swung) - ((square * each) * each)));
+    const float arg = (each * swung) - ((square * each) * each);
+    u->burst[1][k] = (float)wbc_exp((double)arg);
   }
 }
 

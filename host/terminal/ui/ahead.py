@@ -51,8 +51,8 @@ MODULE = 'module'
 
 #: Bounded live-frame grace wait (s) when a non-blocking worker is milliseconds from completing.
 GRACE_S = 0.008
-#: How long a close waits on the worker between two looks at its queue, s, and on one it had to kill.
-JOIN_S, KILLED_S = 0.05, 0.2
+#: How long a close waits on the worker between two looks at its queue, s, on one it had to kill, and to reap exitcode after pipe EOF.
+JOIN_S, KILLED_S, EXIT_S = 0.05, 0.2, 2.0
 
 
 def _lit(held, found):
@@ -208,7 +208,7 @@ class Ahead:
         except (EOFError, OSError, ValueError):
             pass
         if self._process is not None:
-            self._process.join(timeout=JOIN_S)
+            self._process.join(timeout=EXIT_S)
         code = self._process.exitcode if self._process is not None else None
         raise RuntimeError('the drawing ended, exit %s, and said nothing' % code) from None
 

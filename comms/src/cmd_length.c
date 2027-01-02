@@ -83,6 +83,23 @@ uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
   return len;
 }
 
+static uint16_t dev_shape_lookup(const dev_shape_t *table, uint16_t count, const uint8_t *pdu, uint16_t have)
+{
+  const uint8_t device = pdu[1];
+  const uint8_t op     = pdu[2];
+  uint16_t len = 0U;
+
+  for (uint16_t i = 0U; i < count; i++)
+  {
+    if ((table[i].device == device) && (table[i].op == op))
+    {
+      len = (have >= table[i].min_have) ? (uint16_t)table[i].len : 0U;
+      break;
+    }
+  }
+  return len;
+}
+
 static uint16_t device_length(const uint8_t *pdu, uint16_t have)
 {
   /** The audited fixed shapes behind 0x6E: (device, op, min_have, total_len). */
@@ -129,21 +146,7 @@ static uint16_t device_length(const uint8_t *pdu, uint16_t have)
     { DEVICE_AERO,         AERO_OP_LAY,           DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_LAY_BYTES) },
     { DEVICE_AERO,         AERO_OP_STEP,          DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_STEP_BYTES) },
   };
-  const uint8_t device = pdu[1];
-  const uint8_t op     = pdu[2];
-  const uint16_t count = (uint16_t)(sizeof(k_dev_shapes) / sizeof(k_dev_shapes[0]));
-  uint16_t i;
-  uint16_t len = 0U;
-
-  for (i = 0U; i < count; i++)
-  {
-    if ((k_dev_shapes[i].device == device) && (k_dev_shapes[i].op == op))
-    {
-      len = (have >= k_dev_shapes[i].min_have) ? (uint16_t)k_dev_shapes[i].len : 0U;
-      break;
-    }
-  }
-  return len;
+  return dev_shape_lookup(k_dev_shapes, (uint16_t)(sizeof(k_dev_shapes) / sizeof(k_dev_shapes[0])), pdu, have);
 }
 
 uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have)

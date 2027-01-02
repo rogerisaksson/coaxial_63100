@@ -25,7 +25,6 @@
 #define SD_SHRILL 1.6
 /* What is loose in a craft knocks its hull once a state, a printed box. A belt that is whipped round in its housing, assumed. */
 #define SD_THUMPS 0.5f
-static const float sd_clatters[SD_SKINS] = {1.0f, 0.9f, 0.6f, 0.35f};
 /* So little of it is none, Pa. So many stretches after its last a slide may be on its way yet. */
 #define SD_NO_HISS 1e-5f
 #define SD_UNDERWAY 400U
@@ -59,7 +58,8 @@ static bool sd_rides(sd_field_t *f, float often, float loud)
 /** What is loose in the craft knocks its hull, `loud` Pa a metre off. */
 static void sd_clattered(sd_engine_t *e, float loud, bool slides)
 {
-  sd_field_t *f = &e->field;
+  static const float sd_clatters[SD_SKINS] = {1.0f, 0.9f, 0.6f, 0.35f};
+  sd_field_t        *f = &e->field;
   uint32_t    x = f->dice;
   x ^= x << 13U;
   x ^= x >> 17U;
@@ -89,7 +89,7 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   const bool    fresh = e->heard_row != f->fell_in;
   const float   falls = fresh ? (float)about[SD_B_FALLS] : 0.0f;
   const float   loose = fresh ? (float)about[SD_B_LOOSE] : 0.0f;
-  bool          drums = false;
+  uint32_t      drums = 0U;
   if (often > 0.0f)
   {
     f->hiss[2] = (float)(about[SD_B_SKIN] * fmin(SD_SHRILL, SD_CREEPS + ((1.0 - SD_CREEPS) * (about[SD_B_SLIDES] / SD_STRIDE))));
@@ -113,11 +113,13 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   }
   for (uint32_t h = 0U; h < e->hubs; h++)
   {
-    const double beat = floor(e->told[a][0][h][SD_T_TURN] / TWO_PI);
-    const bool   comes = (bool)((int)(beat != f->beats[h]) & (int)(about[SD_B_DRUMS] > 0.0));
-    f->thud[0] += comes ? (float)about[SD_B_DRUMS] : 0.0f;
+    const double   beat = floor(e->told[a][0][h][SD_T_TURN] / TWO_PI);
+    const uint32_t diff_b = (beat != f->beats[h]) ? 1U : 0U;
+    const uint32_t drum_b = (about[SD_B_DRUMS] > 0.0) ? 1U : 0U;
+    const uint32_t comes = diff_b & drum_b;
+    f->thud[0] += (comes != 0U) ? (float)about[SD_B_DRUMS] : 0.0f;
     f->beats[h] = beat;
-    drums = (bool)((int)drums | (int)comes);
+    drums |= comes;
   }
   f->thud[0] += falls;
   if (loose > 0.0f)
@@ -126,7 +128,7 @@ bool sd_scrubbed(sd_engine_t *e, uint32_t a)
   }
   f->fell_in = e->heard_row;
   f->rubs = hisses ? SD_UNDERWAY : (f->rubs - ((f->rubs > 0U) ? 1U : 0U));
-  return hisses || (falls > 0.0f) || (loose > 0.0f) || drums;
+  return hisses || (falls > 0.0f) || (loose > 0.0f) || (drums != 0U);
 }
 
 /** What slides on the ground, into what comes straight this stretch from end `a`. */

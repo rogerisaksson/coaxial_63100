@@ -9,6 +9,7 @@
 #define PY_ARRAY_UNIQUE_SYMBOL quick_ARRAY_API
 #include <numpy/arrayobject.h>
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "quick_abi.h"
@@ -141,10 +142,10 @@ PyObject     *quick_map_boxed(PyObject *self, PyObject *const *args, Py_ssize_t 
 static inline double quick_float(PyObject *o, int *ok)
 {
   const int    own = PyFloat_CheckExact(o);
-  const int    asked = (own == 0) && (*ok != 0);      /* none is, once a read before it failed */
-  const double r = (own != 0) ? PyFloat_AS_DOUBLE(o) : ((asked != 0) ? PyFloat_AsDouble(o) : 0.0);
+  const bool   asked = (own == 0) && (*ok != 0);      /* none is, once a read before it failed */
+  const double r = (own != 0) ? PyFloat_AS_DOUBLE(o) : (asked ? PyFloat_AsDouble(o) : 0.0);
 
-  if ((asked != 0) && (r == -1.0) && (PyErr_Occurred() != NULL))
+  if (asked && (r == -1.0) && (PyErr_Occurred() != NULL))
   {
     *ok = 0;
   }

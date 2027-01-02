@@ -6,18 +6,8 @@
 
 /* Ballpark, every figure, per application in thermal_app_t's order: a reason each, a measurement none. */
 
-static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
+static float app_laminate_edges(thermal_cfg_t *cfg, thermal_app_t app)
 {
-  /** The laminate's air path over the still air's: a sealed housing's air rides on the
-      housing, three times; oil's natural convection 100-150 W/m^2 K against air's 7 with
-      its radiation, a sixteenth and a twelfth. */
-  static const float APP_LAMINATE_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 3.0f, 1.0f, 1.0f,
-                                                        0.06f, 0.08f, 1.0f, 1.0f, 1.0f };
-  /** The laminate's forced gain per sqrt(krpm): behind the stator a third of the stator's;
-      in the wash 1.9 - a hover's 1 470 rpm at 2.5 K/W, the slipstream going as the rotor's
-      speed and h as its root; sealed none; the oil stirred. */
-  static const float APP_LAMINATE_FORCED[THERMAL_APPS] = { 0.3f, 1.9f, 0.0f, 0.3f, 0.3f,
-                                                           0.2f, 0.2f, 0.3f, 1.9f, 0.3f };
   /** A leg's switches into the laminate under them, K/W, 0 the still air's 12. */
   static const float APP_LEG_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 4.0f, 3.0f, 2.0f, 0.0f, 0.0f,
                                                     2.8f, 5.1f, 5.1f };
@@ -35,21 +25,6 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
   /** The other rim patches onto the body, K/W, 0 open: their standoffs. */
   static const float APP_RIM_MOUNT[THERMAL_APPS] = { 0.0f, 0.0f, 20.0f, 20.0f, 20.0f,
                                                      0.0f, 0.0f, 20.0f, 0.0f, 0.0f };
-  /** A rotor's wash over its speed, m/s per krpm, where the wash is the air: twice the induced
-      speed, 6.35 m/s at a hover's 1 470 rpm; 0 where the air is not a rotor's. */
-  static const float APP_WASH_M_S_PER_KRPM[THERMAL_APPS] = { 0.0f, 4.32f, 0.0f, 0.0f, 0.0f,
-                                                             0.0f, 0.0f, 0.0f, 4.32f, 0.0f };
-
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    if (cfg->area_share[i] > 0.0f)
-    {
-      cfg->to_ambient[i] *= APP_LAMINATE_AIR[app];
-      cfg->forced[i] = APP_LAMINATE_FORCED[app];
-    }
-  }
-  cfg->board_to_ambient *= APP_LAMINATE_AIR[app];
-  cfg->wash_m_s_per_krpm = APP_WASH_M_S_PER_KRPM[app];
   float leg_share = 0.0f;
 
   for (int leg = 0; leg < 3; leg++)
@@ -69,6 +44,36 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
     cfg->r_edge[THERMAL_EDGE_W_TO_RIGHT] = APP_RIGHT_INTO[app];
   }
   return leg_share;
+}
+
+static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
+{
+  /** The laminate's air path over the still air's: a sealed housing's air rides on the
+      housing, three times; oil's natural convection 100-150 W/m^2 K against air's 7 with
+      its radiation, a sixteenth and a twelfth. */
+  static const float APP_LAMINATE_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 3.0f, 1.0f, 1.0f,
+                                                        0.06f, 0.08f, 1.0f, 1.0f, 1.0f };
+  /** The laminate's forced gain per sqrt(krpm): behind the stator a third of the stator's;
+      in the wash 1.9 - a hover's 1 470 rpm at 2.5 K/W, the slipstream going as the rotor's
+      speed and h as its root; sealed none; the oil stirred. */
+  static const float APP_LAMINATE_FORCED[THERMAL_APPS] = { 0.3f, 1.9f, 0.0f, 0.3f, 0.3f,
+                                                           0.2f, 0.2f, 0.3f, 1.9f, 0.3f };
+  /** A rotor's wash over its speed, m/s per krpm, where the wash is the air: twice the induced
+      speed, 6.35 m/s at a hover's 1 470 rpm; 0 where the air is not a rotor's. */
+  static const float APP_WASH_M_S_PER_KRPM[THERMAL_APPS] = { 0.0f, 4.32f, 0.0f, 0.0f, 0.0f,
+                                                             0.0f, 0.0f, 0.0f, 4.32f, 0.0f };
+
+  for (int i = 0; i < (int)THERMAL_NODES; i++)
+  {
+    if (cfg->area_share[i] > 0.0f)
+    {
+      cfg->to_ambient[i] *= APP_LAMINATE_AIR[app];
+      cfg->forced[i] = APP_LAMINATE_FORCED[app];
+    }
+  }
+  cfg->board_to_ambient *= APP_LAMINATE_AIR[app];
+  cfg->wash_m_s_per_krpm = APP_WASH_M_S_PER_KRPM[app];
+  return app_laminate_edges(cfg, app);
 }
 
 static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_share)

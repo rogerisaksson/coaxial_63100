@@ -103,12 +103,13 @@ class Master:
         for unit, type_ in sorted(assigned.items()):
             node = self.segment.at(unit)
             image = self.images[type_]
+            chunks = chunks_of(image)
             for _round in range(MISSING_ROUNDS):
                 left = node.missing()
                 if not left:
                     break
                 for index in left:
-                    node.chunk(index, chunks_of(image)[index])
+                    node.chunk(index, chunks[index])
             ok, crc = node.verify()
             if not ok:
                 raise errors.DeviceStateError(

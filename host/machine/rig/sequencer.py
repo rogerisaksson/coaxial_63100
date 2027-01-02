@@ -49,6 +49,8 @@ BAND_SHARE, BAND_FLOOR = 0.01, 1e-3
 GROUPS = ('init', 'main', 'cleanup')
 #: The cycles of a program that repeats for ever (`cycles` inf): more than any run lasts.
 FOREVER = 1 << 30
+#: Maximum expanded routine rows per program.
+MAX_EXPAND = 10000
 STOP = 'stop'
 
 #: What a model is told, with the loop's card (`prompt`).
@@ -132,6 +134,17 @@ def _format(text, params):
     return _PARAM.sub(value, text)
 
 
+def _parse_times(raw, line_no):
+    """Parse and bound a routine repeat count."""
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise MachineError('line %d: times=%r is not a number' % (line_no, raw)) from None
+    if not math.isfinite(val) or val < 0.0 or val > MAX_EXPAND:
+        raise MachineError('line %d: times=%r outside 0..%d' % (line_no, raw, MAX_EXPAND))
+    return int(val)
+
+
 def _expand(lines, routines, depth=0):
     """Lines with every `run=` line replaced by its routine's lines, `times` over."""
     if depth > 8:
@@ -147,14 +160,17 @@ def _expand(lines, routines, depth=0):
             raise MachineError('line %d: no routine %s%s - there are %s' % (
                 n, name, _near(name, routines), ', '.join(routines) or 'none'))
         routine = routines[name]
-        times = int(float(cells.pop('times', 1)))
+        times = _parse_times(cells.pop('times', 1), n)
         unknown = sorted(set(cells) - set(routine.defaults))
         if unknown:
             raise MachineError('line %d: %s takes %s, not %s' % (
                 n, name, ', '.join(routine.defaults), ', '.join(unknown)))
         params = dict(routine.defaults, **{k: float(v) for k, v in cells.items()})
         body = [x for x in _format(routine.text, params).splitlines() if x.strip()]
-        out += _expand(body, routines, depth + 1) * times
+        expanded = _expand(body, routines, depth + 1)
+        if len(out) + len(expanded) * times > MAX_EXPAND:
+            raise MachineError('line %d: expanded program exceeds %d rows' % (n, MAX_EXPAND))
+        out += expanded * times
     return out
 
 

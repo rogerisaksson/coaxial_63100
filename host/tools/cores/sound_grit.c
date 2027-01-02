@@ -9,10 +9,6 @@
 #define ONE_PI 3.141592653589793
 /* How far over its edge what is paved goes on to be, m: a wave's own width there. */
 #define SD_KERB_M 0.3
-/* What a blade's shell rings at where a grain knocks it, Hz - each grain finds one -, and one over their Q; what is loose in the craft strikes has its hub's. No ring is laid lower than this, Hz. */
-static const double sd_rings[SD_GRAINED] = {3200.0, 4900.0, 7300.0, 10500.0};
-/* What a printed skin rings at where the tops of the ground go under it at 3 m/s, Hz, and one over their Q: by a helicopter that lands sliding on its skids, filmed (youtube.com/shorts/igguL-NB6Q0). */
-static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
 #define SD_SKIN_DAMP 0.35
 #define SD_BLADE_DAMP 0.25
 #define SD_RINGS_HZ   50.0
@@ -26,7 +22,6 @@ static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
 #define SD_GRINDS   0.08
 #define SD_MOWS     0.15
 #define SD_LIES_ON  0.55
-static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
 /* A tip's strike on the ground: Pa a metre off for a metre a second down, how soon it is up and gone, s, and its share under so many Hz (youtu.be/Fywa21L2xHA). */
 #define SD_STRIKES  0.9
 #define SD_UP_S     0.0005
@@ -104,6 +99,7 @@ static void sd_rung_at(sd_engine_t *e, uint32_t k, double hz, double damp)
 /** The beats laid, the blades', then each strung hub's two, then the skin's. */
 static void sd_rung(sd_engine_t *e)
 {
+  static const double sd_rings[SD_GRAINED] = {3200.0, 4900.0, 7300.0, 10500.0};
   (void)memset(&e->field.knock, 0, sizeof(e->field.knock));
   for (uint32_t k = 0U; k < SD_GRAINED; k++)
   {
@@ -121,6 +117,7 @@ static void sd_rung(sd_engine_t *e)
 /** The skin's beats laid by its pitch now (`hiss`). */
 void sd_skinned(sd_engine_t *e)
 {
+  static const double sd_skins[SD_SKINS] = {1100.0, 1800.0, 2700.0, 4000.0};
   for (uint32_t k = 0U; k < SD_SKINS; k++)
   {
     sd_rung_at(e, SD_SKINNED + k, sd_skins[k] * (double)e->field.hiss[2], SD_SKIN_DAMP);
@@ -130,7 +127,8 @@ void sd_skinned(sd_engine_t *e)
 /** A stretch's grains into the ring of what is struck, each by its size's fourth power. */
 static void sd_knocked(sd_engine_t *e, float from, float to, float loud, float scrapes)
 {
-  sd_knock_t *n = &e->field.knock;
+  static const float sd_scrapes[SD_GRAINED] = {1.0f, 1.3f, 1.7f, 0.8f};
+  sd_knock_t        *n = &e->field.knock;
   uint32_t    x = e->field.dice;
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
@@ -193,7 +191,8 @@ static bool sd_whipped(sd_engine_t *e)
     f->dice = x;
     f->thud[0] += loud;
     f->loose.blows[0][x % SD_GRAINED] += SD_CRACKS * loud;
-    const bool more = (f->unbroken > SD_SPENT) && (((double)((x >> 8U) & 0xFFFFU) / 65536.0) < SD_ANEW);
+    const uint32_t bits = (x >> 8U) & 0xFFFFU;
+    const bool     more = (f->unbroken > SD_SPENT) && (((double)bits / 65536.0) < SD_ANEW);
     f->breaks = more ? f->unbroken : f->breaks;
     f->unbroken -= more ? (SD_SPENT * f->unbroken) + (0.5 * SD_SPENT * SD_SPENT) : 0.0;
   }
@@ -319,7 +318,8 @@ void sd_gritted(sd_engine_t *e, uint32_t a)
   sd_shattered(e, &many, &hard);
   const double  all = state[SD_B_GRAINS] + many;
   const float   loud = (float)(((state[SD_B_GRAINS] * state[SD_B_GRIT]) + hard) / fmax(all, SD_NO_KNOCK));
-  const float   grains = (float)(all / e->air[SD_A_RATE]);
+  const double  grain_rate = all / e->air[SD_A_RATE];
+  const float   grains = (float)grain_rate;
   const bool    whips = sd_whipped(e);
   const bool    knocks = (grains > 0.0f) || shook || whips || scrubs;
   if (knocks && (f->rattles == 0U))

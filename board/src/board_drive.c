@@ -393,16 +393,12 @@ const char *Board_DriveSetSource(uint8_t source)
   return why;
 }
 
-const char *Board_DriveModelParam(uint8_t id, int32_t value)
+static const char *model_param_checked(drive_model_params_t *p, uint8_t id, int32_t value, float f)
 {
-  drive_model_params_t *p = &s.drive.model.p;
-  const float f = (float)value;
   const char *why = NULL;
-  const uint32_t masked = Board_IrqHold();
 
   switch (id)
   {
-    case DRIVE_MP_R: p->r = f / MICRO_PER_UNIT; break;
     case DRIVE_MP_LD:
       if (value <= 0) { why = "ld is nanohenry, above zero"; }
       else { p->ld = f / NANO_PER_UNIT; }
@@ -411,7 +407,6 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
       if (value <= 0) { why = "lq is nanohenry, above zero"; }
       else { p->lq = f / NANO_PER_UNIT; }
       break;
-    case DRIVE_MP_LAMBDA: p->lambda = f / MICRO_PER_UNIT; break;
     case DRIVE_MP_POLE_PAIRS:
       if (value <= 0) { why = "pole pairs is a count above zero"; }
       else { p->pole_pairs = f; }
@@ -428,9 +423,6 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
       if (value <= 0) { why = "J is nano kg m2, above zero"; }
       else { p->j = f / NANO_PER_UNIT; }
       break;
-    case DRIVE_MP_B: p->b = f / NANO_PER_UNIT; break;
-    case DRIVE_MP_LOAD: p->load = f / MICRO_PER_UNIT; break;
-    case DRIVE_MP_V_DT: p->v_dt = f / MILLI_PER_UNIT; break;
     case DRIVE_MP_I_KNEE:
       if (value <= 0) { why = "i_knee is milliamperes, above zero"; }
       else { p->i_knee = f / MILLI_PER_UNIT; }
@@ -439,8 +431,6 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
       if (value <= 0) { why = "vdc is millivolts, above zero"; }
       else { p->vdc = f / MILLI_PER_UNIT; }
       break;
-    case DRIVE_MP_NOISE: p->noise = f / MICRO_PER_UNIT; break;
-    case DRIVE_MP_THETA0: p->theta0 = f / MICRO_PER_UNIT; break;
     case DRIVE_MP_SUBSTEPS:
       if ((value < 1) || (value > 16)) { why = "substeps is 1..16"; }
       else { p->sub = (uint8_t)value; }
@@ -451,6 +441,27 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
             "9 load uNm, 10 v_dt mV, 11 i_knee mA, 12 vdc mV, 13 noise uA, "
             "14 theta0 urad, 15 substeps";
       break;
+  }
+  return why;
+}
+
+const char *Board_DriveModelParam(uint8_t id, int32_t value)
+{
+  drive_model_params_t *p = &s.drive.model.p;
+  const float f = (float)value;
+  const char *why = NULL;
+  const uint32_t masked = Board_IrqHold();
+
+  switch (id)
+  {
+    case DRIVE_MP_R: p->r = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_LAMBDA: p->lambda = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_B: p->b = f / NANO_PER_UNIT; break;
+    case DRIVE_MP_LOAD: p->load = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_V_DT: p->v_dt = f / MILLI_PER_UNIT; break;
+    case DRIVE_MP_NOISE: p->noise = f / MICRO_PER_UNIT; break;
+    case DRIVE_MP_THETA0: p->theta0 = f / MICRO_PER_UNIT; break;
+    default: why = model_param_checked(p, id, value, f); break;
   }
   Board_IrqRelease(masked);
   return why;

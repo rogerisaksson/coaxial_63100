@@ -198,7 +198,8 @@ static double sd_howls(const sd_engine_t *e, uint32_t k)
 {
   const sd_unrest_t *u = &e->unrest;
   const bool         wind = e->field.there && (k >= e->body);
-  const double       gust = (double)((u->swings[0][k] + u->swings[1][k]) + u->swings[2][k]) * e->air[SD_A_BURSTS];
+  const float        swing = (u->swings[0][k] + u->swings[1][k]) + u->swings[2][k];
+  const double       gust = (double)swing * e->air[SD_A_BURSTS];
   return wind ? wbc_exp((SD_GUSTS_BY * fmin(1.0, e->colour[SD_C_DAMP][k])) * gust) : 1.0;
 }
 
@@ -208,7 +209,7 @@ static void sd_filtered(sd_engine_t *e)
   const double   rate = e->air[SD_A_RATE];
   const double  *state = e->states[e->heard_row];
   const uint32_t trees = e->field.there ? SD_LEAVES : 0U;
-  double         humps[SD_LANES] = {0.0};
+  double         humps[SD_LANES] = {0};
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
     humps[k] = state[e->hump[k]] * sd_howls(e, k);

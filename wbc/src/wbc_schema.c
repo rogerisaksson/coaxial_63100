@@ -7,57 +7,6 @@
 #include <math.h>
 #include <string.h>
 
-/** Static `wbc_body_t` link indices for the 18 body capsules' p0 and p1 endpoints (CAP_LINKS, CAP_LINKS1). */
-static const int CAP_LINKS[WBC_SCHEMA_BODY] = {
-  25, 34, 21, 30, 20, 29, 0, 3, 3, 5, 9, 14, 10, 15, 11, 16, 21, 30
-};
-static const int CAP_LINKS1[WBC_SCHEMA_BODY] = {
-  25, 34, 21, 30, 20, 29, 0, 3, 3, 5, 9, 14, 10, 15, 12, 17, 21, 30
-};
-
-/** Crural capsule indices exported for foothold sensitivity (foot, shank, thigh, knee). */
-static const int CRURAL_IDX[WBC_SCHEMA_CRURAL] = {0, 1, 2, 3, 4, 5, 16, 17};
-
-/** Primary and secondary `edge.SKIN` indices per body capsule, plus secondary `wbc_body_t` link. */
-static const int CAP_SKIN0[WBC_SCHEMA_BODY] = {
-  10, 18, 9, 17, 8, 16, 0, 1, 1, 3, 4, 12, 5, 13, 6, 14, 9, 17
-};
-static const int CAP_SKIN1[WBC_SCHEMA_BODY] = {
-  11, 19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 15, -1, -1
-};
-static const int CAP_SLINK1[WBC_SCHEMA_BODY] = {
-  26, 35, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 12, 17, -1, -1
-};
-
-/** Room-envelope local endpoints p0 (m) of the 18 body capsules (capsules.ROOM_P0). */
-static const double BODY_P0[WBC_SCHEMA_BODY][3] = {
-  {0.0, -0.03, -0.01}, {0.0, -0.03, -0.01}, {0.0, -0.04, 0.0}, {0.0, -0.04, 0.0},
-  {0.012, -0.04, 0.022}, {-0.012, -0.04, 0.022}, {-0.07, -0.012, -0.02}, {-0.032, 0.0, 0.0},
-  {-0.052, 0.26, 0.0}, {0.0, 0.095, 0.012}, {0.0, -0.02, 0.0}, {0.0, -0.02, 0.0},
-  {0.0, -0.02, 0.0}, {0.0, -0.02, 0.0}, {0.0, -0.07, 0.01}, {0.0, -0.07, 0.01},
-  {0.0, -0.02, 0.02}, {0.0, -0.02, 0.02}
-};
-
-/** Room-envelope local endpoints p1 (m) of the 18 body capsules (hand-carpal p1 in left/right_gripper frame). */
-static const double BODY_P1[WBC_SCHEMA_BODY][3] = {
-  {0.0, -0.03, 0.072}, {0.0, -0.03, 0.072}, {0.0, -0.33, 0.0}, {0.0, -0.33, 0.0},
-  {0.0, -0.36, 0.0}, {0.0, -0.36, 0.0}, {0.07, -0.012, -0.02}, {0.032, 0.0, 0.0},
-  {0.052, 0.26, 0.0}, {0.0, 0.095, 0.012}, {0.0, -0.26, 0.0}, {0.0, -0.26, 0.0},
-  {0.0, -0.23, 0.0}, {0.0, -0.23, 0.0}, {0.0, -0.06, 0.0}, {0.0, -0.06, 0.0},
-  {0.0, 0.02, 0.02}, {0.0, 0.02, 0.02}
-};
-
-/** Room-envelope radii r0, r1 (m) of the 18 body capsules (capsules.ROOM_R0, ROOM_R1). */
-static const double BODY_R0[WBC_SCHEMA_BODY] = {
-  0.045, 0.045, 0.05, 0.05, 0.072, 0.072, 0.095, 0.07, 0.078,
-  0.085, 0.034, 0.034, 0.025, 0.025, 0.03, 0.03, 0.05, 0.05
-};
-
-static const double BODY_R1[WBC_SCHEMA_BODY] = {
-  0.045, 0.045, 0.036, 0.036, 0.058, 0.058, 0.095, 0.07, 0.078,
-  0.085, 0.034, 0.034, 0.025, 0.025, 0.014, 0.014, 0.05, 0.05
-};
-
 /** Braking reach floor (m/s^2) guarding division in `v^2 / (2 a)`. */
 #define SCHEMA_REACH_MIN 1e-9
 /** Contact-proximity yield gate multiple of `floor_room` (28 mm at 14 mm floor). */
@@ -77,6 +26,35 @@ typedef struct
 
 void wbc_schema_init(wbc_schema_t *ws)
 {
+  static const int CAP_LINKS[WBC_SCHEMA_BODY] = {
+    25, 34, 21, 30, 20, 29, 0, 3, 3, 5, 9, 14, 10, 15, 11, 16, 21, 30
+  };
+  static const int CAP_LINKS1[WBC_SCHEMA_BODY] = {
+    25, 34, 21, 30, 20, 29, 0, 3, 3, 5, 9, 14, 10, 15, 12, 17, 21, 30
+  };
+  static const double BODY_P0[WBC_SCHEMA_BODY][3] = {
+    {0.0, -0.03, -0.01}, {0.0, -0.03, -0.01}, {0.0, -0.04, 0.0}, {0.0, -0.04, 0.0},
+    {0.012, -0.04, 0.022}, {-0.012, -0.04, 0.022}, {-0.07, -0.012, -0.02}, {-0.032, 0.0, 0.0},
+    {-0.052, 0.26, 0.0}, {0.0, 0.095, 0.012}, {0.0, -0.02, 0.0}, {0.0, -0.02, 0.0},
+    {0.0, -0.02, 0.0}, {0.0, -0.02, 0.0}, {0.0, -0.07, 0.01}, {0.0, -0.07, 0.01},
+    {0.0, -0.02, 0.02}, {0.0, -0.02, 0.02}
+  };
+  static const double BODY_P1[WBC_SCHEMA_BODY][3] = {
+    {0.0, -0.03, 0.072}, {0.0, -0.03, 0.072}, {0.0, -0.33, 0.0}, {0.0, -0.33, 0.0},
+    {0.0, -0.36, 0.0}, {0.0, -0.36, 0.0}, {0.07, -0.012, -0.02}, {0.032, 0.0, 0.0},
+    {0.052, 0.26, 0.0}, {0.0, 0.095, 0.012}, {0.0, -0.26, 0.0}, {0.0, -0.26, 0.0},
+    {0.0, -0.23, 0.0}, {0.0, -0.23, 0.0}, {0.0, -0.06, 0.0}, {0.0, -0.06, 0.0},
+    {0.0, 0.02, 0.02}, {0.0, 0.02, 0.02}
+  };
+  static const double BODY_R0[WBC_SCHEMA_BODY] = {
+    0.045, 0.045, 0.05, 0.05, 0.072, 0.072, 0.095, 0.07, 0.078,
+    0.085, 0.034, 0.034, 0.025, 0.025, 0.03, 0.03, 0.05, 0.05
+  };
+  static const double BODY_R1[WBC_SCHEMA_BODY] = {
+    0.045, 0.045, 0.036, 0.036, 0.058, 0.058, 0.095, 0.07, 0.078,
+    0.085, 0.034, 0.034, 0.025, 0.025, 0.014, 0.014, 0.05, 0.05
+  };
+
   (void)memset(ws, 0, sizeof(*ws));
   for (int i = 0; i < WBC_SCHEMA_BODY; i++)
   {
@@ -351,6 +329,8 @@ static void scan_crural_box(const wbc_schema_t *ws, const wbc_schema_in_t *in, i
 static void scan_crural(const wbc_schema_t *ws, const wbc_schema_in_t *in, int nb, double thresh,
                         wbc_schema_out_t *out)
 {
+  static const int CRURAL_IDX[WBC_SCHEMA_CRURAL] = {0, 1, 2, 3, 4, 5, 16, 17};
+
   for (int c_i = 0; c_i < WBC_SCHEMA_CRURAL; c_i++)
   {
     const int ci = CRURAL_IDX[c_i];
@@ -370,6 +350,15 @@ static void scan_crural(const wbc_schema_t *ws, const wbc_schema_in_t *in, int n
 /** World-frame tactile force component on body capsule `ci` along box outward normal `ns` (N). */
 static double cap_normal_force(const wbc_schema_t *ws, const double *skin, int ci, const double ns[3])
 {
+  static const int CAP_SKIN0[WBC_SCHEMA_BODY] = {
+    10, 18, 9, 17, 8, 16, 0, 1, 1, 3, 4, 12, 5, 13, 6, 14, 9, 17
+  };
+  static const int CAP_SKIN1[WBC_SCHEMA_BODY] = {
+    11, 19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 7, 15, -1, -1
+  };
+  static const int CAP_SLINK1[WBC_SCHEMA_BODY] = {
+    26, 35, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 12, 17, -1, -1
+  };
   double fn = 0.0;
 
   if ((skin != NULL) && (ci >= 0) && (ci < WBC_SCHEMA_BODY))

@@ -65,17 +65,22 @@ def fetched(url, digest, into):
 def _taken(url, digest, into):
     """`fetched`'s file, by the authorities this python finds as it is asked."""
     path, read, here, told = os.path.join(into, url.rsplit('/', 1)[1]), hashlib.sha256(), 0, 0
-    with urllib.request.urlopen(url, timeout=PATIENCE_S, context=_trusting()) as source, open(path, 'wb') as kept:
-        whole = int(source.headers.get('Content-Length') or 0)
-        for chunk in iter(lambda: source.read(CHUNK), b''):
-            read.update(chunk)
-            kept.write(chunk)
-            here += len(chunk)
-            if whole and (here - told >= SAID_SHARE * whole or here == whole):
-                told = here
-                print(SAYS % (here / MB, whole / MB), flush=True)
-    if read.hexdigest() != digest:
-        raise OSError('%s: not the bytes its project gives (sha256 %s)' % (url, read.hexdigest()))
+    try:
+        with urllib.request.urlopen(url, timeout=PATIENCE_S, context=_trusting()) as source, open(path, 'wb') as kept:
+            whole = int(source.headers.get('Content-Length') or 0)
+            for chunk in iter(lambda: source.read(CHUNK), b''):
+                read.update(chunk)
+                kept.write(chunk)
+                here += len(chunk)
+                if whole and (here - told >= SAID_SHARE * whole or here == whole):
+                    told = here
+                    print(SAYS % (here / MB, whole / MB), flush=True)
+        if read.hexdigest() != digest:
+            raise OSError('%s: not the bytes its project gives (sha256 %s)' % (url, read.hexdigest()))
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        raise
     return path
 
 
@@ -92,11 +97,21 @@ def _mounted(image, into):
             subprocess.call(['hdiutil', 'detach', '-quiet', at])
 
 
+def _unzip(archive, into):
+    """Unpack zip `archive` into `into`, refusing entries that escape `into`."""
+    root = os.path.realpath(into)
+    with zipfile.ZipFile(archive) as packed:
+        for info in packed.infolist():
+            dest = os.path.realpath(os.path.join(root, info.filename))
+            if os.path.commonpath([root, dest]) != root:
+                raise OSError('%s: zip entry %r escapes destination' % (archive, info.filename))
+        packed.extractall(into)
+
+
 def unpacked(archive, into):
     """`archive` unpacked into the folder `into`."""
     if zipfile.is_zipfile(archive):
-        with zipfile.ZipFile(archive) as packed:
-            packed.extractall(into)
+        _unzip(archive, into)
     elif tarfile.is_tarfile(archive):
         with tarfile.open(archive) as packed:
             packed.extractall(into, filter='tar')

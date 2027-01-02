@@ -203,8 +203,9 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
 /** What comes to both ears by neither way this stretch from end `a`. */
 static void sd_surrounded(sd_engine_t *e, uint32_t a)
 {
-  const float far = (float)e->frame[a][0][SD_F_FAR];
-  const float on = (float)(e->frame[a + 1U][0][SD_F_FAR] - e->frame[a][0][SD_F_FAR]);
+  const float  far = (float)e->frame[a][0][SD_F_FAR];
+  const double dfar = e->frame[a + 1U][0][SD_F_FAR] - e->frame[a][0][SD_F_FAR];
+  const float  on = (float)dfar;
   (void)memset(e->around, 0, sizeof(e->around));
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
