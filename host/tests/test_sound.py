@@ -42,7 +42,7 @@ GRAINS, WHOLE_S = sound.STATE - sound.ABOUT + 6, 3.0
 #: The most they rub on the ground with, W, slide at, m/s, bear on it, N, and fall there at, m/s.
 RUBS = (25.0, 7.0, 12.0, 0.4)
 #: How high what rubs there sounds, in turn: a skid, a wheel, a tail's edge.
-SKINS = tuple(high for _share, high in (touched.DRAGS, touched.ROLLS, touched.SCRAPES))
+SKINS = (touched.DRAGS[1], -3.0, touched.SCRAPES[1])
 #: How loud what is broken and loose in it knocks at the most, Pa a metre off.
 KNOCK_PA = 30.0
 #: How fast a motor turns as it begins, a share of its craft's own speed.

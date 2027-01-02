@@ -5,7 +5,7 @@ from machine import libm
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease, paced
 from machine.aircraft.aerobat.airframe import (AT_REST, FLOOR_M, GRAVITY, HOLD, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
-                                               ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_SLEW, THROT_SLEW,
+                                               ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_REST, THROT_SLEW,
                                                WATERFALL_RAD, WING, WO_TURN, WO_WIND, YAW_ACC, AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import (flare_step, gear_clear, nose_held, observe, spin_along, spin_lift_eff, spin_margin,
@@ -289,8 +289,8 @@ class Core:
         if limits:
             w_p_ask = min(limits[0], w_p_ask)
         c_prev = self.Controls[2:]
-        ctrl_out = (slew_val(c_prev[0], 1.0, THROT_SLEW * dt), slew_val(c_prev[1], 0.0, SURF_SLEW * dt),
-                    slew_val(c_prev[2], 0.0, SURF_SLEW * dt), slew_val(c_prev[3], 0.0, SURF_SLEW * dt))
+        ctrl_out = (slew_val(c_prev[0], 1.0, THROT_SLEW * dt), slew_val(c_prev[1], 0.0, SURF_REST * dt),
+                    slew_val(c_prev[2], 0.0, SURF_REST * dt), slew_val(c_prev[3], 0.0, SURF_REST * dt))
         self.Controls = (w_p_ask, w_p_ask) + ctrl_out
         self.out = Answer((w_p_ask, w_p_ask), ctrl_out, (0.0, 0.0), (c, s), tuple(self.wind))
         return self.out

@@ -9,7 +9,7 @@ from machine import libm
 from machine.aircraft import aerokin, airfield, so3_pack as P
 from machine.aircraft.aerobat.airframe import (A_DISC, AT_REST, ATT_KD, ATT_KP, GRAVITY, HOLD, IDLE_RAD_S, INERTIA, JERK,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
-                                               ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, SURF_SLEW,
+                                               ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, SURF_REST, SURF_SLEW,
                                                THROT_SLEW, W_TOP, WING, YAW_KD, YAW_KP,
                                                WO_TURN, WO_WIND, AB_CFG)
 from machine.aircraft.aerobat.step_obs import (cda_np, flare_step_np, flies_np,
@@ -219,7 +219,7 @@ def _stopped_np(mem, inp, vel, h, stopped, landed, *, alloc, yawed, dt):
     ready = np.where((inp[P.I_HEIGHT] > AB_CFG['stop_row_m']) & (~landed), 1.0, 0.0)
     ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], ready * IDLE_RAD_S), ready * IDLE_RAD_S)
     sp_out = np.where(stopped, np.stack([ws0, ws0]), np.stack([w_p_ask, w_p_ask]))
-    lim_s = np.array([THROT_SLEW * dt, SURF_SLEW * dt, SURF_SLEW * dt, SURF_SLEW * dt])
+    lim_s = np.array([THROT_SLEW * dt, SURF_REST * dt, SURF_REST * dt, SURF_REST * dt])
     ctrl_stop = slew_val_np(mem[P.M_CTRL + 2:P.M_CTRL + 6], np.array(AT_REST), lim_s)
     ctrl_out = np.where(stopped, ctrl_stop, np.stack([throt, elev, ail, rud]))
     return (c_out, s_out), sp_out, ctrl_out, np.where(stopped, np.zeros(2), np.stack([thrust, K_YAW_Q * q_s * rud]))

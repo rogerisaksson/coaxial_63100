@@ -60,8 +60,8 @@ PULL_MAX, YAW_ACC = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG, solved.
 F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['ornithopter'])
 PITCH_PER_RAD = BLADE_PITCH / math.tau
 #: How long its wings are run up on its claws, s, and how: by a 700's curve, at their own motors' share of its speed.
-WINDS_S = 4.5
-RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S, WINDS_S, GOV_RAD_S / runup.FAST)
+BEATS_UP_S = 4.5
+RUN_UP = runup.within(IDLE_RAD_S, GOV_RAD_S, BEATS_UP_S, GOV_RAD_S / runup.FAST)
 TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 
 
