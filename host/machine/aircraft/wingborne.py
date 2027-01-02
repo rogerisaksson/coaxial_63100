@@ -239,7 +239,7 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.
 
 
 #: How high its nose stands as its tail wheel bears it, a share of the whole way up.
-NOSE_RESTS = math.cos(PITCH_REST)
+NOSE_RESTS = libm.cos(PITCH_REST)
 
 
 def stick_back(rotate, across, nose):

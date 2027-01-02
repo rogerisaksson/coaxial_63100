@@ -13,6 +13,8 @@ import math
 import operator
 from typing import NamedTuple
 
+from machine import libm
+
 #: A state is told each of these, s, and what bears on the floor over the last of them; the simulator's step.
 TOLD_S, STEP_S = 0.02, 0.002
 STEPS = round(TOLD_S / STEP_S)
@@ -102,7 +104,7 @@ class Legs:
     def bears(self, load, speed):
         """The share of its weight on its wheels a step on at `speed`, m/s, `load` of it there by the simulator, whose floor is even."""
         self.gone += speed * STEP_S
-        rough = BUMPS * speed / ROLLS_M_S * sum(math.sin(math.tau * (self.gone / long_ + k / math.e)) for k, long_ in enumerate(BUMPS_M)) / math.sqrt(0.5 * len(BUMPS_M))
+        rough = BUMPS * speed / ROLLS_M_S * sum(libm.sin(math.tau * (self.gone / long_ + k / math.e)) for k, long_ in enumerate(BUMPS_M)) / math.sqrt(0.5 * len(BUMPS_M))
         self.goes += STEP_S * (self.stiff * (rough - self.sways) - self.damps * self.goes)
         self.sways += STEP_S * self.goes
         return max(0.0, load + self.sways)
@@ -147,7 +149,7 @@ class Bore:
         borne = self.legs.bears(newton / self.weighs, speed)
         bits = functools.reduce(operator.or_, (int(-self.skins[part]) for part, *_rest in feet))
         heard = min(borne, math.sqrt(borne))                                   # under more than its weight hardly louder
-        return max(rub for _part, rub, *_rest in feet) * self.weighs * (heard * speed) ** 2 / ROLLS_M_S, bits, _through(fell)
+        return max(rub for _part, rub, *_rest in feet) * self.weighs * libm.sq(heard * speed) / ROLLS_M_S, bits, _through(fell)
 
     def told(self, now):
         """(W, m/s, N, m/s, a share) over the last TOLD_S to `now`."""

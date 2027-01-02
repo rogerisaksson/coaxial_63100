@@ -184,10 +184,6 @@ skid_h_m = 0.264
 skid_span_m = 0.147
 strut_aft_m = -0.819
 strut_fore_m = 0.093
-# How far it sinks on its gear's legs as it stands - one filmed sways 4.6 times a second as it lands (youtu.be/lJwqfUc8ZGE) - and how
-# a carbon leaf on a foam tyre damps that, a share, assumed: the air over its wing takes as much again at 10 m/s.
-leg_sag_m = 0.0117
-leg_damp = 0.08
 
 [heliquad.gimbal]
 # A stereo camera on two micro servos behind its nose's glass (`tools/render/gimbal_eyes.py`; where is its form's). They look along the way it goes and TILT over it:
