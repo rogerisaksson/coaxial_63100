@@ -166,7 +166,7 @@ def _box_wound(run, i, fit, j, play, zero, least):
     import numpy as np
     wound, at, (w_nm, r_nm) = run.wound[i], run.at, least
     inside = np.abs(wound - zero) < INSIDE * play
-    steady = (2.0 * (run.motor[i] - run.mean[i])) ** 2 < (pcfg.STEADY_SHARE * run.mean[i]) ** 2
+    steady = libm.sq(2.0 * (run.motor[i] - run.mean[i])) < libm.sq(pcfg.STEADY_SHARE * run.mean[i])
     rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], steady, run.mean[i], run.second[i], r_nm)
     if rotor is not None:
         j = rotor

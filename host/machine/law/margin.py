@@ -126,7 +126,7 @@ def doubted(sweeps):
     for rows in zip(*sweeps):
         each = loops(rows)
         mean = sum(each) / len(each)
-        off = SURE * math.sqrt(sum(abs(each_ - mean) ** 2 for each_ in each) / (len(each) * (len(each) - 1)))
+        off = SURE * math.sqrt(sum(libm.sq(x.real - mean.real) + libm.sq(x.imag - mean.imag) for x in each) / (len(each) * (len(each) - 1)))
         size, told = max(abs(mean), 1e-300), read({'taken': [(1.0 + 0.0j, -mean)]})[0]
         out.append({'gain_db': 20.0 * libm.log(max(size - off, 1e-300)) / LN10,
                     'margin_deg': told['margin_deg'] + math.degrees(libm.arcsin(min(1.0, off / size)))})
