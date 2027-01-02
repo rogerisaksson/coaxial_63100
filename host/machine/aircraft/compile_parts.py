@@ -105,7 +105,7 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
     return {'dive_m_s': float(ar['climb_m_s']), 'roll_mu': mujoco['wheel_mu'],
             'tail_mu': mujoco['tail_mu'],
             'tail_s': mujoco['tail_solref_s'],
-            'touch_m': skim_m, 'fast_m_s': (orb_v, round(_d.AEROBAT_FAST_STALL_SHARE * ar['v_stall'], 1)),
+            'touch_m': round(skim_m + mujoco['leg_sag_m'] + _d.AEROBAT_ADRIFT_M, 4), 'fast_m_s': (orb_v, round(_d.AEROBAT_FAST_STALL_SHARE * ar['v_stall'], 1)),
             'lined_m': (float(ar['top_m']), float(ar['orbit_r_m'])),
             'lined_rad_s': math.radians(ar['alpha_run_deg']), 'lined_m_s': float(ar['nose_m_s']),
             'authority': round(math.sqrt(0.5), 1),

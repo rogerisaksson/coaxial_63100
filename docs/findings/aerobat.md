@@ -218,35 +218,56 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   gusty touches five land 0.50-0.68 m downwind of the centreline: the line's
   crab eased out under 0.2 m, the aerobat's float drifting in the floor's 1 m/s
   crosswind.
-- The landing, softer: flared from 0.40 m with its sink the height over 0.8 s, its nose
-  let down over 0.8 s once its wheels are on, not by how near the floor it is: the last
-  centimetres let go of the lift at once. In twelve airs it touches at 0.15 m/s in the
-  mean and 0.20 at the most, 0.23 and 0.46 before; its bank 0.8 deg and 3.9, 4.3 and 11
-  before. The aerobat's weight comes onto its wheels over 0.8 s and they never bear more
-  than that, 2.9 of it before.
-- MuJoCo kicks what slides on it: a sphere with friction that goes at 10 m/s is given
-  200 N for a step of 2 ms some 14 times a second, its cone a pyramid or round. The
-  aerobat hopped 19 times over 1.4 s of each landing. The wheels have no friction there
-  now (`condim="1"`); what holds them back along, across and as they turn on the spot is
-  `wing_substep`'s own, by what they bear.
-- The aerobat's tail dropped 0.17 m at 1.4 m/s in every landing, however soft: let down under
-  4.4 m/s, where the elevator has 1.4 N m for the 1.8 its weight takes. Let down from 8
-  to 5 m/s, where that has 5.5 to 2.1, it comes to rest at 0.3.
-- A propeller of a fixed pitch does not brake: the law turned its pull about as it
-  rolled out, at 0.22 g, and it hissed 20 dB over the glide. The propeller turns with the
-  air it meets now, 300 rad/s to its idle in 2.5 s, no faster than 140 a second; the wheels
-  brake at 0.35 of what they bear, and the aim is 2.5 m nearer: it stands 3 to 4 s after,
-  27 m along at the most, the runway's end at 30.
-- Legs that give: its wheels' contacts were stiff, 0.03 s to rest, and a craft put down at
-  1.5 m/s stayed where it came down. Each wheel stands on a spring now, as stiff as it bears,
-  so that all sink as far: 11.7 mm as it stands (`leg_sag_m`), 4.6 swings a second as a
-  filmed one's, damped by 0.08 as a carbon leaf on foam is taken to be and by the air over
-  its wing by as much. MuJoCo gives a contact its own share of what it bears, its impedance:
-  at 0.9 a craft stood 1.2 mm into such a spring, at 0.05 as far as it weighs. In twelve
-  airs it lands as it did, 0.14 m/s in the mean and no hop; down at 1.9 m/s it is thrown
-  12 cm up for 0.3 s and comes down twice more, and over 2 its propeller meets the floor.
-  The legs hang longer in the air, so the aerobat levels its wings from 0.125 m and not
-  0.09: a low wheel met the ground at 12 deg of bank.
+- The landing, softer: flared from 0.40 m with its sink the height over 0.8 s,
+  its nose let down over 0.8 s once its wheels are on, not by how near the
+  floor it is: the last centimetres let go of the lift at once. In twelve airs
+  it touches at 0.15 m/s in the mean and 0.20 at the most, 0.23 and 0.46
+  before; its bank 0.8 deg and 3.9, 4.3 and 11 before. The aerobat's weight
+  comes onto its wheels over 0.8 s and they never bear more than that, 2.9 of
+  it before.
+- MuJoCo kicks what slides on it: a sphere with friction that goes at 10 m/s
+  is given 200 N for a step of 2 ms some 14 times a second, its cone a pyramid
+  or round. The aerobat hopped 19 times over 1.4 s of each landing. The wheels
+  have no friction there now (`condim="1"`); what holds them back along,
+  across and as they turn on the spot is `wing_substep`'s own, by what they
+  bear.
+- The aerobat's tail dropped 0.17 m at 1.4 m/s in every landing, however soft:
+  let down under 4.4 m/s, where the elevator has 1.4 N m for the 1.8 its
+  weight takes. Let down from 8 to 5 m/s, where that has 5.5 to 2.1, it comes
+  to rest at 0.3.
+- A propeller of a fixed pitch does not brake: the law turned its pull about
+  as it rolled out, at 0.22 g, and it hissed 20 dB over the glide. The
+  propeller turns with the air it meets now, 300 rad/s to its idle in 2.5 s,
+  no faster than 140 a second; the wheels brake at 0.35 of what they bear, and
+  the aim is 2.5 m nearer: it stands 3 to 4 s after, 27 m along at the most,
+  the runway's end at 30.
+- The aerobat's page flown whole, show, laps and both landings, in sixteen
+  airs, struck the limbo bar or the floor in most of them on those legs, where
+  the suites had flown 75 s of it and landings told true heights. Held on its
+  brakes for its run-up its law was not stepped: it began on a heading of none
+  and turned the aerobat 50 deg off the runway in 0.3 s, 15 m off the line at
+  its near end. And its height is told 1 to 3 cm too high with its satellites
+  lost a while: its wheels touched at 12 mm, it counted itself down at 10, and
+  floated on them 40 m at 8 m/s; then their drag was read as 5 to 11 m/s of
+  wind on its nose, its tail held up and its propeller turned for that till it
+  stood, and the stick, held back at once, dropped the tail at 2 m/s on its
+  own hull. Now the law stands on the brakes with it, a touch is counted 37 mm
+  up, a landed aerobat holds the wind it had, its tail is down by the time it
+  rolls 0.6 m/s, and the stick comes back once that is: nothing struck in
+  sixteen of sixteen, 0.15 m/s as it touches (`test_its_page_flies_the_laps`,
+  `test_it_knows_its_wheels_bear_it`).
+- Legs that give: its wheels' contacts were stiff, 0.03 s to rest, and a craft
+  put down at 1.5 m/s stayed where it came down. Each wheel stands on a spring
+  now, as stiff as it bears, so that all sink as far: 11.7 mm as it stands
+  (`leg_sag_m`), 4.6 swings a second as a filmed one's, damped by 0.08 as a
+  carbon leaf on foam is taken to be and by the air over its wing by as much.
+  MuJoCo gives a contact its own share of what it bears, its impedance: at 0.9
+  a craft stood 1.2 mm into such a spring, at 0.05 as far as it weighs. In
+  twelve airs it lands as it did, 0.14 m/s in the mean and no hop; down at 1.9
+  m/s it is thrown 12 cm up for 0.3 s and comes down twice more, and over 2
+  its propeller meets the floor. The legs hang longer in the air, so the
+  aerobat levels its wings from 0.125 m and not 0.09: a low wheel met the
+  ground at 12 deg of bank.
 - Out of a turn: off a 15 m turn in still air the aerobat rolls past level 2 deg
   at 12 m/s, 6 at 16, 12 at 19; straight in gusts the bank spreads 12-20 deg.
 - The wing stalls (`wingborne.STALL_RAD`): the airfoil's lift to 15 deg, a flat
@@ -311,12 +332,13 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   all 226/226 `spent_at` cuts across the 52.02 s card with zero strikes
   (`test_quad` 26/26, `test_aerobat` 11/11).
 - Turn-exit roll and gust bank rejection (`design.py`, `helicopter/kit.py`,
-  `so3_step.py`, `wingborne.py`, `wing_step.py`, `aerobat/{observer,step_obs,law,step}.py`,
-  `airfield.py`): predictor-corrector spin ESO, regularized fin crosswind
-  observation (`fin_k`), ground-track alignment (`align_rate`), critically
-  damped `wing_blend` with `a_ff`, and curvature feedforward cut 12-19 m/s
-  step-turn overshoot from 8.49 to 0.14-1.45 deg, 15 m turn overshoot from
-  16.28 to 0.12-0.22 deg, and gust bank from 24.8 to 3.56-4.18 deg
+  `so3_step.py`, `wingborne.py`, `wing_step.py`,
+  `aerobat/{observer,step_obs,law,step}.py`, `airfield.py`):
+  predictor-corrector spin ESO, regularized fin crosswind observation
+  (`fin_k`), ground-track alignment (`align_rate`), critically damped
+  `wing_blend` with `a_ff`, and curvature feedforward cut 12-19 m/s step-turn
+  overshoot from 8.49 to 0.14-1.45 deg, 15 m turn overshoot from 16.28 to
+  0.12-0.22 deg, and gust bank from 24.8 to 3.56-4.18 deg
   (`test_aerobat_speed_bank`).
 - Still, constant-wind and gusty landings (`wingborne.py`, `wing_step.py`,
   `airfield.py`, `aerobat/{law,step,step_obs}.py`): wing-low sideslip bank
@@ -325,31 +347,32 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   (`flare_lead_s = 0.40`) and `final_track_wn = 1.8` deliver 36/36 DOD landings
   (-0.235..-0.420 m/s touch, 0.035-0.348 m off centreline, stopped +1.7..+27.4 m
   in `RUNWAY_ALONG`, 0 strikes; `test_aerobat_gusty_landings`).
-- Live two-board page in wind (`design.py`, `aerobat/{observer,step_obs,law,step}.py`,
-  `wingborne.py`, `wing_step.py`, `airfield.py`,
-  `terminal/views/helicopter/flight.py`): updating `Core.plan` on the inner step
-  (`along=None`, eliminating 50 Hz rudder porpoising), shortest-angle roll unwrap
-  with damped `wing_roll_pole = 14.0`, dive-attenuated fin crosswind observation
-  (`dive_vh_share = 0.35`, `fin_wind_gain = 25.0`), scaled `kd_wing`
-  (`wing_kd_scale = 1.25`, `wing_neg_g = 0.5`) and damped tracking
-  (`track_wn = 1.2`, `track_zeta = 1.2`) cut page strikes from 16-21 to **0/22**
-  across `still`, `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7,
-  220-240 s) and six 400 s tours (seeds 1..6; `test_aerobat` 14/14 including
+- Live two-board page in wind (`design.py`,
+  `aerobat/{observer,step_obs,law,step}.py`, `wingborne.py`, `wing_step.py`,
+  `airfield.py`, `terminal/views/helicopter/flight.py`): updating `Core.plan`
+  on the inner step (`along=None`, eliminating 50 Hz rudder porpoising),
+  shortest-angle roll unwrap with damped `wing_roll_pole = 14.0`,
+  dive-attenuated fin crosswind observation (`dive_vh_share = 0.35`,
+  `fin_wind_gain = 25.0`), scaled `kd_wing` (`wing_kd_scale = 1.25`,
+  `wing_neg_g = 0.5`) and damped tracking (`track_wn = 1.2`, `track_zeta =
+  1.2`) cut page strikes from 16-21 to **0/22** across `still`,
+  `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7, 220-240 s)
+  and six 400 s tours (seeds 1..6; `test_aerobat` 14/14 including
   `test_aerobat_page_in_wind`, retiring `todo/flight.md` aerobat-in-wind).
 - Full-runway knife pass, stabilized rolling harrier, tail-pinned torque-roll
   and peak-envelope course (`design.py`, `wingborne.py`, `wing_step.py`,
   `airfield.py`, `aerobat/{airframe,observer,step_obs,law,step}.py`,
   `flights/aerobat.lisp`): symmetric 3-pass layout puts knife-edge (`PASS_M`
   114 m, `-33.9..+42.3 m`, top to spectator), 4-point roll-quadrature rolling
-  harrier (`11.4 m/s`, `0.90 Hz`, `roll_kd_share = 0.35`, `roll_track_wn = 1.05`,
-  `plane_roll_lat_share = 0.75`, `-17.6..+35.9 m`, pitch ripple cut from 44.1 to
-  3.6 deg still / 2.5 deg in 4 m/s wind, tail vertical bob 1.02 to 0.35 / 0.18 m,
-  cross-track 0.77 to 0.22 m) and full-runway torque-roll (`-20.6..+30.3 m`,
-  `lean = 15.0`, `2.2 m/s`, `2.8 s` ramps, `mid = 0.6 cm`, `full = 4.1 cm`,
-  `0.71 deg` still; `3.5 / 10.0 cm / 1.24 deg` in 4 m/s wind) back-and-forth
-  along all of `RUNWAY_ALONG = (-20.5, 30.0)`. Tightened 447 m course laps in
-  21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page wind/tour strikes
-  (`test_aerobat` 17/17).
+  harrier (`11.4 m/s`, `0.90 Hz`, `roll_kd_share = 0.35`, `roll_track_wn =
+  1.05`, `plane_roll_lat_share = 0.75`, `-17.6..+35.9 m`, pitch ripple cut
+  from 44.1 to 3.6 deg still / 2.5 deg in 4 m/s wind, tail vertical bob 1.02
+  to 0.35 / 0.18 m, cross-track 0.77 to 0.22 m) and full-runway torque-roll
+  (`-20.6..+30.3 m`, `lean = 15.0`, `2.2 m/s`, `2.8 s` ramps, `mid = 0.6 cm`,
+  `full = 4.1 cm`, `0.71 deg` still; `3.5 / 10.0 cm / 1.24 deg` in 4 m/s wind)
+  back-and-forth along all of `RUNWAY_ALONG = (-20.5, 30.0)`. Tightened 447 m
+  course laps in 21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page
+  wind/tour strikes (`test_aerobat` 17/17).
 - Continuum: `JERK` ramps `wing_blend` (`M_AAFF`, `M_AHAS_AFF`); `home` cuts
   `dash -> home` elevator 0.254 -> 0.093; smooth roll cuts `rolling harrier`
   0.658 -> 0.400, `inverted-harrier` 0.913 -> 0.400; `_osc_ang_np` clears

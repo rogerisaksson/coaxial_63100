@@ -10,7 +10,7 @@ from machine.aircraft import aerobatics, so3_pack as P
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, rot_y, so3_error, toward_np, unit3, wrap_pi
 from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD, CLIMB_V, FLARE_S,
-                                        HARRIER_RAD, PITCH_REST, RUN_EASE, RUN_G, STALL_BLEND, STALL_RAD,
+                                        HARRIER_RAD, NOSE_RESTS, PITCH_REST, RUN_EASE, RUN_G, STALL_BLEND, STALL_RAD,
                                         TAIL_UP, TOUCH_M_S, WHOLE, WB)
 
 _BISECT_ITERS = int(WB['plane_bisect_iters'])
@@ -87,7 +87,7 @@ def run_np(wing, rotated_in, v_fwd, yaw, rate, up):
     return r_des, np.stack([0.0, rate, 0.0]), f_run, rotated
 
 
-def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=None):
+def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=None, rolls=math.inf):
     """Landing flare and roll-out `(r_des, w_ff, f_des)` matching `wingborne.flare`."""
     import numpy as np
     g, m = wing.gravity, wing.mass
@@ -98,7 +98,8 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=No
     a_min = -WB['flare_neg_rad'] * ease_np((h - WB['flare_neg_h']) / WB['flare_neg_h_span'])
     a_fl = np.clip(m * (g - WB['flare_sink_kp'] * (sink + v)) / q_fl
                    + libm.arctan2(v, np.maximum(1.0, v_fwd)), a_min, HARRIER_RAD)
-    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * (ease_np((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+                                                     * ease_np((rolls - WB['flare_tail_last_v']) / WB['flare_tail_last_v_span']))
     on_gnd = ease_np(lnd_v)
     air = (1.0 - on_gnd) * ease_np((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span'])
     bmax = WB['flare_bank_max']
@@ -111,6 +112,12 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=No
     idle_on = (v_fwd <= WB['flare_idle_v']) & (r11 > WB['flare_idle_r11']) & (h > WB['flare_idle_h'])
     f_des = np.where(idle_on, m * np.maximum(0.0, g - WB['flare_idle_kp'] * (WB['flare_idle_sink'] + v)) * r11, 0.0)
     return r_des, np.stack([0.0, rate, 0.0]), f_des
+
+
+def stick_back_np(rotate, across, nose):
+    """How far its elevator is held up as it rolls out matching `wingborne.stick_back`."""
+    return (ease_np(((WB['flare_tail_up'] + RUN_EASE) * rotate - across) / (RUN_EASE * rotate))
+            * ease_np((nose / NOSE_RESTS - WB['flare_tail_rests']) / WB['flare_tail_rests_span']))
 
 
 def _attack_np(wing, k_w, k_plate, al_pos, need_w, k_r):

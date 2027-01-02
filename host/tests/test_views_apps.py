@@ -247,7 +247,7 @@ def test_the_dataflow_draws_one_system(report):
                  and all(ok_ for ok_, _n in seen.values()) and 'host/machine/aircraft/aerobat/sky.py' in sky
                  and 'host/machine/aircraft/helicopter/sky.py' not in sky, str(seen))
     bindings.act_on(show_atlas.PAD, ['m'], state)
-    back, held, quad = not state['mirror'], apps.clades(tree)['pages'], page_of(tree, 'quad')
+    back, held, quad = not state['mirror'], apps.clades(tree)['pages'], page_of(tree, 'heliquad')
     craft = next((b for b, ps in held.items() if quad in ps and len(ps) == len(FLYERS)), None)
     down_to(state, craft)
     bindings.act_on(show_atlas.PAD, ['d'], state)

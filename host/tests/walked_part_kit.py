@@ -81,7 +81,7 @@ class Parted(Replayed):
     def told(self):
         """The store and the clock the kit's own while a word is told, what the part says of itself not the walk's."""
         real = bodied.kept, bodied.time
-        store = types.SimpleNamespace(LOADING=kept.LOADING, warm=lambda _part: None, store=lambda *_a, **_k: None,
+        store = types.SimpleNamespace(LOADING=kept.LOADING, warm=lambda _part: None, store=lambda *_a, **_k: None, ready=lambda _part: False,
                                       taken=lambda _part, _args, _bound, waited=True: kept.LOADING if self.loading and not waited else None)
         setattr(bodied, 'kept', store)
         setattr(bodied, 'time', types.SimpleNamespace(perf_counter=lambda: self.now))
