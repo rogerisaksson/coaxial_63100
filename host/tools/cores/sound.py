@@ -29,7 +29,7 @@ BLOCK, RATE = 960, 96000.0
 STRIPS, TONES, NOISES, WAYS = 4, 6, 4, 2
 MOVES, OF_HUB, OF_LIMB, LAID, EAR, MOTOR, ORDERS, ABOUT = 19, 17, 2, 78, 9, 4, 2, 17
 #: ... and a field's: how many there are, each one's boxes, places paved and trees, and what each of those is told by.
-FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE = 2, 4, 2, 17, 6, 4
+FIELDS, BOXES, PAVES, TREES, OF_BOX, OF_TREE, FIELD_LANES = 2, 4, 2, 17, 6, 4, 4
 #: sound_score.h's; the passes a second a limb's force is told at; what is told of what is about a craft.
 TOLD, OF_DRIVE, LAW, LAWS, OF_SHED, SHOWN, PASS_HZ, FLOWN = 20, 5, 27, 54, 6, 9, 1000.0, 11
 #: How a score stands (`Score.stage`): nothing heard, or the craft.
@@ -354,7 +354,10 @@ class Engine:
     def __init__(self, lib, hubs, air, body, seed=1, size=CRAFT):
         if not 0 < len(hubs) <= size.hubs or len(body) != NOISES:
             raise ValueError('%d hubs and %d noises: the engine holds 1 to %d, and %d' % (len(hubs), len(body), size.hubs, NOISES))
-        self.lib, self.air, self.hubs, self.size = lib, air, len(hubs), size
+        lanes = sum(hub.blades for hub in hubs) + NOISES
+        if lanes > size.lanes:
+            raise ValueError('%d noise lanes exceed engine capacity %d' % (lanes, size.lanes))
+        self.lib, self.air, self.hubs, self.size, self._lanes = lib, air, len(hubs), size, lanes
         self._raw, self.at = _aligned(lib.sd_bytes())
         lib.sd_begin(self.at, len(hubs), _doubles([v for hub in hubs for v in laid(hub)]), _doubles([v for colour in body for v in colour]),
                      _doubles(air), seed)
@@ -369,6 +372,8 @@ class Engine:
             self.lib.sd_grounded(self.at, _doubles([*ground[:-1], *(v for sole in ground.soles for v in sole)]))
         if room is not None:
             self.lib.sd_roomed(self.at, _doubles(room))
+        if outdoors is not None and self._lanes + FIELD_LANES > self.size.lanes:
+            raise ValueError('outdoors requires %d noise lanes, engine holds %d' % (self._lanes + FIELD_LANES, self.size.lanes))
         if outdoors is not None:
             self.lib.sd_fielded(self.at, _doubles(outdoors.laid()))
         return self

@@ -93,6 +93,8 @@ void sd_score_state(sd_score_t *s, double scene, const double *raw)
     s->begun[of] = s->scenes;
     s->scene[of] = scene;
     s->said[of] = 0U;
+    s->passed[of][0] = 0.0;
+    s->passed[of][1] = 0.0;
   }
   sd_voiced(s, raw, s->rows[of][s->said[of] % SD_STATES]);
   s->said[of]++;
@@ -195,7 +197,7 @@ static void sd_flown(const sd_score_t *s, uint32_t of, double t, double *row)
   const uint32_t most = (s->said[of] < SD_STATES) ? s->said[of] : SD_STATES;
   const double  *last = s->rows[of][sd_back(s, of, 1U)];
   const double   on = t - last[0];
-  if (on >= 0.0)
+  if ((on >= 0.0) || (most <= 1U))
   {
     (void)memcpy(row, last, SD_STATE * sizeof(double));
     row[0] = t;
@@ -213,7 +215,8 @@ static void sd_flown(const sd_score_t *s, uint32_t of, double t, double *row)
     }
     const double *a = s->rows[of][sd_back(s, of, back)];
     const double *b = s->rows[of][sd_back(s, of, back - 1U)];
-    const double  part = fmax(0.0, (t - a[0]) / (b[0] - a[0]));
+    const double  span = b[0] - a[0];
+    const double  part = (span > 0.0) ? fmax(0.0, (t - a[0]) / span) : 0.0;
     for (uint32_t k = 0U; k < SD_STATE; k++)
     {
       row[k] = a[k] + ((b[k] - a[k]) * part);
@@ -366,7 +369,9 @@ double sd_score_block(sd_score_t *s, double wall, double on, double ahead, float
   }
   /* the stage: what is played goes on, but where the card ran dry - it is broken off already -; out of silence what is seen
      is taken up */
-  const bool goes_on = (s->told[SD_TELLS_STAGE] == SD_HEARS) && !(fabs(astray) > SD_BROKE_S);
+  const uint32_t playing = sd_flight(s, s->told[SD_TELLS_SCENE]);
+  const bool     goes_on = (s->told[SD_TELLS_STAGE] == SD_HEARS) && !(fabs(astray) > SD_BROKE_S)
+                           && (playing < SD_SCENES) && (s->said[playing] > 0U);
   const bool begins = !goes_on && seen;
   if (begins)
   {

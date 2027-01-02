@@ -36,24 +36,29 @@ void vs_relief_add(const double *restrict xyz, int64_t count, const double *rest
   int64_t       nowhere = 0;
   uint8_t       none = 0U;
 
-  /* a point no cell takes, or one past its cell's ring this look, is written to a place of its own: no branch */
-  for (int64_t n = 0; n < count; n++)
+  if ((shape[0] > 0) && (shape[1] > 0) && (kept > 0) && (kept <= 255))
   {
-    const int64_t cell = vs_relief_cell(&xyz[3 * n], eye, shape, told);
-    const int64_t at = (cell >= 0) ? cell : 0;
-    const int32_t room = ((cell >= 0) ? 1 : 0) * (((int64_t)taken[at] < kept) ? 1 : 0);
-    float        *slot = (room != 0) ? &heights[(at * kept) + ((to[at] + (int64_t)taken[at]) % kept)] : &sunk;
-    uint8_t      *seen = (room != 0) ? &taken[at] : &none;
-    *slot = (float)xyz[(3 * n) + 1];
-    *seen = (uint8_t)(*seen + 1U);
-  }
-  for (int64_t n = 0; n < count; n++)
-  {
-    const int64_t cell = vs_relief_cell(&xyz[3 * n], eye, shape, told);
-    int64_t      *next = (cell >= 0) ? &to[cell] : &nowhere;
-    uint8_t      *seen = (cell >= 0) ? &taken[cell] : &none;
-    *next = (*next + (int64_t)*seen) % kept;
-    *seen = 0U;
+    /* a point no cell takes, or one past its cell's ring this look, is written to a place of its own: no branch */
+    for (int64_t n = 0; n < count; n++)
+    {
+      const int64_t cell = vs_relief_cell(&xyz[3 * n], eye, shape, told);
+      const int64_t at = (cell >= 0) ? cell : 0;
+      const int32_t room = ((cell >= 0) ? 1 : 0) * (((int64_t)taken[at] < kept) ? 1 : 0);
+      const int64_t base = (to[at] >= 0) ? to[at] : 0;
+      float        *slot = (room != 0) ? &heights[(at * kept) + ((base + (int64_t)taken[at]) % kept)] : &sunk;
+      uint8_t      *seen = (room != 0) ? &taken[at] : &none;
+      *slot = (float)xyz[(3 * n) + 1];
+      *seen = (uint8_t)(*seen + 1U);
+    }
+    for (int64_t n = 0; n < count; n++)
+    {
+      const int64_t cell = vs_relief_cell(&xyz[3 * n], eye, shape, told);
+      int64_t      *next = (cell >= 0) ? &to[cell] : &nowhere;
+      uint8_t      *seen = (cell >= 0) ? &taken[cell] : &none;
+      const int64_t base = (*next >= 0) ? *next : 0;
+      *next = (base + (int64_t)*seen) % kept;
+      *seen = 0U;
+    }
   }
 }
 
@@ -99,13 +104,15 @@ int32_t vs_relief_along(const float *restrict heights, const int32_t *restrict s
   const int32_t half = shape[5];
   int32_t       ok = 0;
 
-  if ((((2 * half) + 1) * shape[2]) <= VS_RELIEF_MOST)
+  if ((shape[0] > 0) && (shape[1] > 0) && (shape[2] > 0) && (half >= 0) && (shape[4] >= 0) && (shape[6] > 0)
+      && (isfinite(told[7]) != 0) && (told[7] >= 0.0) && (told[7] <= 1.0)
+      && ((((2 * (int64_t)half) + 1) * (int64_t)shape[2]) <= VS_RELIEF_MOST))
   {
     ok = 1;
     for (int32_t b = 0; b < shape[4]; b++)
     {
-      float        held[VS_RELIEF_MOST];
-      const double s = ((double)(shape[3] + b) + 0.5) * told[6];
+      float        held[VS_RELIEF_MOST] = {0.0F};
+      const double s = (((double)shape[3] + (double)b) + 0.5) * told[6];
       int32_t      count = 0;
 
       for (int32_t j = -half; j <= half; j++)

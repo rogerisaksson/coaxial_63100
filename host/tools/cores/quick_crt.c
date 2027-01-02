@@ -11,10 +11,10 @@ static PyObject *single_name;
 int quick_crt_ready(void)
 {
   segs_name = PyUnicode_InternFromString("segs");
-  quick_crt_put_name = PyUnicode_InternFromString("put");
-  single_name = PyUnicode_InternFromString("single");
-  quick_crt_blank_name = PyUnicode_InternFromString("blank");
-  return ((segs_name == NULL) || (quick_crt_put_name == NULL) || (single_name == NULL) || (quick_crt_blank_name == NULL)) ? -1 : 0;
+  quick_crt_put_name = (segs_name != NULL) ? PyUnicode_InternFromString("put") : NULL;
+  single_name = (quick_crt_put_name != NULL) ? PyUnicode_InternFromString("single") : NULL;
+  quick_crt_blank_name = (single_name != NULL) ? PyUnicode_InternFromString("blank") : NULL;
+  return (quick_crt_blank_name == NULL) ? -1 : 0;
 }
 
 /* A hot segment's colours, its trail's and its halo's, and whether each is lit. */
@@ -294,10 +294,10 @@ static PyObject *crt_frame(PyObject *const *args)
   crt_scan_t s = {args[1], args[3], args[4], args[9], 0, 0, 0, 0, 0, args[4] != Py_None, PyObject_IsTrue(args[6])};
   PyObject  *placed = NULL;
 
-  s.stride = PyLong_AsSsize_t(args[2]);
-  s.max_trail = PyLong_AsSsize_t(args[5]);
-  s.width = PyLong_AsSsize_t(args[7]);
-  s.max_halo = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[9], CRT_MAX_HALO));
+  s.stride = (s.want_halo >= 0) ? PyLong_AsSsize_t(args[2]) : -1;
+  s.max_trail = (PyErr_Occurred() == NULL) ? PyLong_AsSsize_t(args[5]) : -1;
+  s.width = (PyErr_Occurred() == NULL) ? PyLong_AsSsize_t(args[7]) : -1;
+  s.max_halo = (PyErr_Occurred() == NULL) ? PyLong_AsSsize_t(PyTuple_GET_ITEM(args[9], CRT_MAX_HALO)) : -1;
   if ((PyErr_Occurred() == NULL) && (s.want_halo >= 0))
   {
     const Py_ssize_t height = PyList_GET_SIZE(args[0]);

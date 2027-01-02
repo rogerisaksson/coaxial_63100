@@ -65,20 +65,29 @@ void rs_under_sorted(int m, const double *restrict over, double *restrict box, i
 {
   double wide = 1e-6;
 
-  for (int axis = 0; axis < 3; axis++)
+  if (m > 0)
   {
-    double low = over[axis];
-    double high = over[axis];
-
-    for (int i = 1; i < m; i++)
+    for (int axis = 0; axis < 3; axis++)
     {
-      const double at = over[((size_t)i * 3u) + (size_t)axis];
+      double low = over[axis];
+      double high = over[axis];
 
-      low = (at < low) ? at : low;
-      high = (at > high) ? at : high;
+      for (int i = 1; i < m; i++)
+      {
+        const double at = over[((size_t)i * 3u) + (size_t)axis];
+
+        low = (at < low) ? at : low;
+        high = (at > high) ? at : high;
+      }
+      box[axis] = low;
+      wide = ((high - low) > wide) ? (high - low) : wide;
     }
-    box[axis] = low;
-    wide = ((high - low) > wide) ? (high - low) : wide;
+  }
+  else
+  {
+    box[0] = 0.0;
+    box[1] = 0.0;
+    box[2] = 0.0;
   }
   box[3] = (double)RU_SIDE / wide;
   for (int cell = 0; cell <= RU_CELLS; cell++)

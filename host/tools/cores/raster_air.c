@@ -149,38 +149,42 @@ int rs_air_gusts(const double *law, const double *air, const double *sown, int n
 void rs_air_stamp(int64_t kept, const double *scratch, const int32_t *kinds, int dash, int width,
                   int height, uint8_t *planes, int64_t *counts)
 {
-  const size_t wide = (size_t)width;
-  const size_t page = wide * (size_t)height;
-  for (int64_t s = 0; s < kept; s++)
+  if ((width > 0) && (height > 0))
   {
-    const double  *g = &scratch[(size_t)s * RS_AIR_STROKE];
-    const double   dx = g[3] - g[0];
-    const double   dy = g[4] - g[1];
-    const double   lo = g[6];
-    const double   span = g[7] - lo;
-    const int32_t  count = (int32_t)g[8];
-    const int32_t  kind = kinds[(size_t)g[9]];
-    const double   denom = (double)count - 1.0;
-    const int      dashed = ((kind & RS_AIR_DASHED) != 0) ? 1 : 0;
-    const int      dotted = ((kind & RS_AIR_DOTTED) != 0) ? 1 : 0;
-    const int      bold = ((kind & RS_AIR_BOLD) != 0) ? 1 : 0;
-    const int32_t  inked = kind & RS_AIR_PLANE;
-    const size_t   plane = (size_t)inked;
-    uint8_t *const dots = &planes[plane * page];
-    for (int32_t step = 0; step < count; step++)
+    const size_t wide = (size_t)width;
+    const size_t page = wide * (size_t)height;
+    const int    step_dash = (dash > 0) ? dash : 1;
+    for (int64_t s = 0; s < kept; s++)
     {
-      const double t = lo + ((span * (double)step) / denom);
-      const int    ix = (int)fmin(fmax(rint(g[0] + (dx * t)), 0.0), (double)width - 1.0);
-      const int    iy = (int)fmin(fmax(rint(g[1] + (dy * t)), 0.0), (double)height - 1.0);
-      const int    off = (dashed & ((ix + iy) / dash)) | (dotted & (ix + iy));
-      const int    on = 1 - (off & 1);
-      const int    heavy = on & bold;
-      const int    right = (ix + 1) - ((ix + 1) / width);
-      const int    below = (iy + 1) - ((iy + 1) / height);
-      dots[((size_t)iy * wide) + (size_t)ix] |= (uint8_t)on;
-      dots[((size_t)iy * wide) + (size_t)right] |= (uint8_t)heavy;
-      dots[((size_t)below * wide) + (size_t)ix] |= (uint8_t)heavy;
-      counts[plane] += (int64_t)on;
+      const double  *g = &scratch[(size_t)s * RS_AIR_STROKE];
+      const double   dx = g[3] - g[0];
+      const double   dy = g[4] - g[1];
+      const double   lo = g[6];
+      const double   span = g[7] - lo;
+      const int32_t  count = (int32_t)g[8];
+      const int32_t  kind = kinds[(size_t)g[9]];
+      const double   denom = (count > 1) ? ((double)count - 1.0) : 1.0;
+      const int      dashed = (((kind & RS_AIR_DASHED) != 0) && (dash > 0)) ? 1 : 0;
+      const int      dotted = ((kind & RS_AIR_DOTTED) != 0) ? 1 : 0;
+      const int      bold = ((kind & RS_AIR_BOLD) != 0) ? 1 : 0;
+      const int32_t  inked = kind & RS_AIR_PLANE;
+      const size_t   plane = (size_t)inked;
+      uint8_t *const dots = &planes[plane * page];
+      for (int32_t step = 0; step < count; step++)
+      {
+        const double t = lo + ((span * (double)step) / denom);
+        const int    ix = (int)fmin(fmax(rint(g[0] + (dx * t)), 0.0), (double)width - 1.0);
+        const int    iy = (int)fmin(fmax(rint(g[1] + (dy * t)), 0.0), (double)height - 1.0);
+        const int    off = (dashed & ((ix + iy) / step_dash)) | (dotted & (ix + iy));
+        const int    on = 1 - (off & 1);
+        const int    heavy = on & bold;
+        const int    right = (ix + 1) - ((ix + 1) / width);
+        const int    below = (iy + 1) - ((iy + 1) / height);
+        dots[((size_t)iy * wide) + (size_t)ix] |= (uint8_t)on;
+        dots[((size_t)iy * wide) + (size_t)right] |= (uint8_t)heavy;
+        dots[((size_t)below * wide) + (size_t)ix] |= (uint8_t)heavy;
+        counts[plane] += (int64_t)on;
+      }
     }
   }
 }

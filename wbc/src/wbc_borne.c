@@ -388,18 +388,21 @@ int wbc_borne_read(wbc_borne_t *b, const double *y, const double *v, double hand
 /** Contact `from` laid at `to`: its point, push, drift, Jacobian and the rest. */
 static void moved(wbc_borne_t *b, int from, int to)
 {
-  (void)memcpy(b->p[to], b->p[from], sizeof b->p[to]);
-  (void)memcpy(b->f[to], b->f[from], sizeof b->f[to]);
-  (void)memcpy(b->nrm[to], b->nrm[from], sizeof b->nrm[to]);
-  (void)memcpy(b->dJv[to], b->dJv[from], sizeof b->dJv[to]);
-  (void)memcpy(b->J[to], b->J[from], sizeof b->J[to]);
-  b->carpal_of[to] = b->carpal_of[from];
-  b->room[to]      = b->room[from];
-  b->give[to]      = b->give[from];
-  b->side[to]      = b->side[from];
-  b->patch[to]     = b->patch[from];
-  b->body[to]      = b->body[from];
-  b->corner[to]    = b->corner[from];
+  if (from != to)
+  {
+    (void)memmove(b->p[to], b->p[from], sizeof b->p[to]);
+    (void)memmove(b->f[to], b->f[from], sizeof b->f[to]);
+    (void)memmove(b->nrm[to], b->nrm[from], sizeof b->nrm[to]);
+    (void)memmove(b->dJv[to], b->dJv[from], sizeof b->dJv[to]);
+    (void)memmove(b->J[to], b->J[from], sizeof b->J[to]);
+    b->carpal_of[to] = b->carpal_of[from];
+    b->room[to]      = b->room[from];
+    b->give[to]      = b->give[from];
+    b->side[to]      = b->side[from];
+    b->patch[to]     = b->patch[from];
+    b->body[to]      = b->body[from];
+    b->corner[to]    = b->corner[from];
+  }
 }
 
 /** The seat's lowest end over the floor (its capsules' ends turned, less their radii, Python's min of them in their

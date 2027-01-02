@@ -239,13 +239,14 @@ static int32_t vs_noise_z(const vs_vox_t *g, const double *xyz, int32_t n_pts, c
                           const uint8_t *top, int32_t hits_min, const int32_t *count_buf, const double *sum_buf,
                           double *z_buf)
 {
-  int32_t m = 0;
+  const int32_t need = (hits_min > 2) ? hits_min : 2;
+  int32_t       m = 0;
 
   for (int32_t p = 0; p < n_pts; p++)
   {
     const double  *q = &xyz[(size_t)p * 3U];
     size_t         f = 0U;
-    const uint32_t keep = vs_noise_on(g, q, e[1], top, &f) & ((count_buf[f] >= hits_min) ? 1U : 0U);
+    const uint32_t keep = vs_noise_on(g, q, e[1], top, &f) & ((count_buf[f] >= need) ? 1U : 0U);
     const double   n = (keep != 0U) ? (double)count_buf[f] : 2.0;
     const double   d[3] = {q[0] - e[0], q[1] - e[1], q[2] - e[2]};
     const double   r = sqrt(((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2]));

@@ -377,15 +377,17 @@ static double cap_normal_force(const wbc_schema_t *ws, const double *skin, int c
     const int s0 = CAP_SKIN0[ci];
     double    fw[3];
 
-    wbc_schema_rot3((ws->body.t + ws->cap_link[ci])->r, &skin[3 * s0], 0, fw);
+    wbc_schema_rot3(ws->body.t[ws->cap_link[ci]].r, &skin[3 * s0], 0, fw);
     fn += ((fw[0] * ns[0]) + (fw[1] * ns[1])) + (fw[2] * ns[2]);
   }
-  if ((skin != NULL) && (ci >= 0) && (ci < WBC_SCHEMA_BODY) && (CAP_SKIN1[ci] >= 0))
-  {
-    const int s1 = CAP_SKIN1[ci];
-    double    f1[3];
+  const int s1 = ((skin != NULL) && (ci >= 0) && (ci < WBC_SCHEMA_BODY)) ? CAP_SKIN1[ci] : -1;
+  const int l1 = (s1 >= 0) ? CAP_SLINK1[ci] : -1;
 
-    wbc_schema_rot3((ws->body.t + CAP_SLINK1[ci])->r, &skin[3 * s1], 0, f1);
+  if (l1 >= 0)
+  {
+    double f1[3];
+
+    wbc_schema_rot3(ws->body.t[l1].r, &skin[3 * s1], 0, f1);
     fn += ((f1[0] * ns[0]) + (f1[1] * ns[1])) + (f1[2] * ns[2]);
   }
   return fn;

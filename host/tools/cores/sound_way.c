@@ -117,6 +117,9 @@ static void sd_posed(const sd_engine_t *e, double t, sd_pose_t *p)
   p->s += past / p->step;
 }
 
+/* Doppler approach ratio cap, dimensionless: bounds 1 / (1 - toward) below Mach 1. */
+#define SD_MACH_CAP 0.99
+
 /** The way from a place `spot` of the craft to `ear`, heard at `t`. */
 double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p, double *n)
 {
@@ -137,7 +140,7 @@ double sd_left(const sd_engine_t *e, double t, const double *ear, const double *
   }
   for (uint32_t k = 0U; k < 3U; k++)
   {
-    n[k] /= far;
+    n[k] = (far > 0.0) ? (n[k] / far) : 0.0;
   }
   return far;
 }
@@ -234,7 +237,7 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ea
       const double  still = sd_left(e, t, at, spot, lag, &pose, n);
       const double  strays = e->air[SD_A_STRAYS] * sqrt(still);
       const double  far = still + (strays * (double)e->unrest.strays[end][w]);
-      const double  toward = sd_dot(pose.vel, n) / e->air[SD_A_C];
+      const double  toward = fmin(sd_dot(pose.vel, n) / e->air[SD_A_C], SD_MACH_CAP);
       const double  heard = (1.0 - (sd_dot(goes, n) / e->air[SD_A_C])) / (1.0 - toward);
       e->heard[w][of] = heard;
       if (frame)

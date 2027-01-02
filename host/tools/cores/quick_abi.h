@@ -360,6 +360,12 @@ static inline PyObject *quick_new_f64_view(PyArray_Descr *descr, int nd, npy_int
   return PyArray_NewFromDescr(&PyArray_Type, descr, nd, dims, NULL, (void *)(uintptr_t)ptr, NPY_ARRAY_CARRAY, NULL);
 }
 
+static inline PyObject *quick_new_f64_view_ro(PyArray_Descr *descr, int nd, npy_intp *dims, const double *ptr)
+{
+  /* misra-deviation(11.4): misra-deviation(11.6): NumPy PyArray_NewFromDescr requires void* data pointer. */
+  return PyArray_NewFromDescr(&PyArray_Type, descr, nd, dims, NULL, (void *)(uintptr_t)ptr, NPY_ARRAY_CARRAY_RO, NULL);
+}
+
 static inline const int64_t *quick_long_ci64(PyObject *o)
 {
   /* misra-deviation(11.5): CPython PyLong_AsVoidPtr void* to const int64_t*. */

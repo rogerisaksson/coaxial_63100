@@ -56,8 +56,4 @@ APART = {
     'host/machine/rig/gate_writer.py': {'LEAK_QUEUE': 1},
     'host/tests/depends_audit_kit.py': {'LEAK_PROC': 1},
     'host/tests/depends_round7_py_kit.py': {'LEAK_TEMP': 2},
-    'host/tools/cores/quick_crt.c': {'LEAK_PYREF': 3},
-    'host/tools/cores/quick_loop.c': {'LEAK_PYREF': 4},
-    'host/tools/cores/quick_step.c': {'LEAK_PYREF': 9},
-    'host/tools/cores/quick_tty.c': {'LEAK_PYREF': 8},
 }

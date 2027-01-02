@@ -90,7 +90,8 @@ static PyObject *view_row_f64(PyObject *base, const double *ptr, npy_intp cols)
   PyObject *v;
 
   Py_INCREF(quick_f64);
-  v = quick_new_f64_view(quick_f64, 1, &cols, ptr);
+  v = PyArray_ISWRITEABLE(quick_as_arr(base)) ? quick_new_f64_view(quick_f64, 1, &cols, ptr)
+                                              : quick_new_f64_view_ro(quick_f64, 1, &cols, ptr);
   if ((v != NULL) && (PyArray_SetBaseObject(quick_as_arr(v), Py_NewRef(base)) < 0))
   {
     Py_CLEAR(v);

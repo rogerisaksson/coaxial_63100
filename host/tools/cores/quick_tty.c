@@ -40,14 +40,11 @@ typedef struct
 int quick_tty_ready(void)
 {
   segs_name = PyUnicode_InternFromString("segs");
-  put_name = PyUnicode_InternFromString("put");
-  single_name = PyUnicode_InternFromString("single");
-  bgcolor_name = PyUnicode_InternFromString("_bgcolor");
-  nothing = PyUnicode_FromString("");
-  return ((segs_name == NULL) || (put_name == NULL) || (single_name == NULL) || (bgcolor_name == NULL)
-          || (nothing == NULL))
-           ? -1
-           : 0;
+  put_name = (segs_name != NULL) ? PyUnicode_InternFromString("put") : NULL;
+  single_name = (put_name != NULL) ? PyUnicode_InternFromString("single") : NULL;
+  bgcolor_name = (single_name != NULL) ? PyUnicode_InternFromString("_bgcolor") : NULL;
+  nothing = (bgcolor_name != NULL) ? PyUnicode_FromString("") : NULL;
+  return (nothing == NULL) ? -1 : 0;
 }
 
 /* Whether `c` is drawn as box or Braille: one cell on any terminal. */
@@ -142,10 +139,13 @@ static PyObject *tty_pack(int backed, PyObject *bg, Py_ssize_t cells, PyObject *
 static PyObject *tty_packed(PyObject *segs, PyObject *texts, int backed, Py_ssize_t cells)
 {
   PyObject *joined = PyUnicode_Join(nothing, texts);
-  PyObject *bg = (backed != 0) ? PyByteArray_FromStringAndSize(NULL, cells) : PyBytes_FromStringAndSize(NULL, cells);
+  PyObject *bg = (joined == NULL)
+                     ? NULL
+                     : ((backed != 0) ? PyByteArray_FromStringAndSize(NULL, cells)
+                                      : PyBytes_FromStringAndSize(NULL, cells));
   PyObject *out = NULL;
 
-  if ((joined != NULL) && (bg != NULL))
+  if (bg != NULL)
   {
     out = tty_pack(backed, bg, cells, segs, joined);
   }
@@ -160,11 +160,11 @@ static PyObject *tty_read(PyObject *seq)
   const Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
   PyObject       **items = PySequence_Fast_ITEMS(seq);
   PyObject        *segs = PyList_New(0);
-  PyObject        *texts = PyList_New(0);
+  PyObject        *texts = (segs != NULL) ? PyList_New(0) : NULL;
   PyObject        *out = NULL;
   Py_ssize_t       cells = 0;
   int              backed = 0;
-  bool             ok = (segs != NULL) && (texts != NULL);
+  bool             ok = texts != NULL;
 
   for (Py_ssize_t i = 0; ok && (i < n); i++)
   {
@@ -212,7 +212,7 @@ PyObject *quick_tty_row(PyObject *self, PyObject *line)
 
   (void)self;
   Py_XDECREF(seq);
-  return unread ? Py_None : out;
+  return unread ? Py_NewRef(Py_None) : out;
 }
 
 /* An ndarray's data where it is C-contiguous, writeable, native, of `type_num` and `min_len` items at the least. */
@@ -260,19 +260,25 @@ static int32_t tty_sid(const tty_lay_t *p, PyObject *style)
 {
   const uint64_t key = quick_ptr_u64(style);
   uint64_t       at = (key * TTY_GOLDEN) >> p->shift;
+  uint64_t       steps = 0u;
   int32_t        sid;
 
-  while ((p->slots[at] != 0u) && (p->slots[at] != key))
+  while ((steps <= p->mask) && (p->slots[at] != 0u) && (p->slots[at] != key))
   {
     at = (at + 1u) & p->mask;
+    steps++;
   }
   if (p->slots[at] == key)
   {
     sid = p->sids[at];
   }
-  else
+  else if (p->slots[at] == 0u)
   {
     sid = tty_styled(p, style, at, key);
+  }
+  else
+  {
+    sid = TTY_FULL;
   }
   return sid;
 }
@@ -504,9 +510,9 @@ static int tty_cells(const tty_lay_t *p, PyObject *segs, PyObject *put, Py_ssize
 static int tty_row(const tty_lay_t *p, PyObject *row, Py_ssize_t r)
 {
   PyObject *single = PyObject_GetAttr(row, single_name);
-  PyObject *segs = PyObject_GetAttr(row, segs_name);
-  PyObject *put = PyObject_GetAttr(row, put_name);
-  int       laid = ((single == NULL) || (segs == NULL) || (put == NULL)) ? -1 : 0;
+  PyObject *segs = (single != NULL) ? PyObject_GetAttr(row, segs_name) : NULL;
+  PyObject *put = (segs != NULL) ? PyObject_GetAttr(row, put_name) : NULL;
+  int       laid = (put == NULL) ? -1 : 0;
 
   if ((laid == 0) && PyList_CheckExact(segs) && PyDict_CheckExact(put) && (PyObject_IsTrue(single) == 1))
   {
@@ -559,7 +565,8 @@ static Py_ssize_t tty_laid(PyObject *const *args)
   void            *ok;
   void            *mark;
 
-  const bool     given = (PyErr_Occurred() == NULL) && (h > 0) && (w > 0) && tty_buffer(args[4], NPY_UINT64, 2, &slots);
+  const bool     given = (PyErr_Occurred() == NULL) && (h > 0) && (w > 0) && (h <= (PY_SSIZE_T_MAX / 2))
+                     && (w <= (PY_SSIZE_T_MAX / h)) && tty_buffer(args[4], NPY_UINT64, 2, &slots);
   const npy_intp nslots = given ? PyArray_SIZE(quick_as_arr(args[4])) : 0;
 
   if (given && ((nslots & (nslots - 1)) == 0) && tty_buffer(args[2], NPY_UINT8, h * w, &bands)

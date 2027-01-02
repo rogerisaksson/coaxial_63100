@@ -7,10 +7,13 @@ The numpy twins are `machine.eyes.relief.add_twin` and `along_twin`; the library
 """
 import ctypes
 import functools
+import threading
 
 import numpy as np
 
 from tools.cores import vision
+
+_LOCAL = threading.local()
 
 
 @functools.lru_cache(maxsize=None)
@@ -25,10 +28,13 @@ def _typed():
     return lib
 
 
-@functools.lru_cache(maxsize=2)
 def _taken(cells: int):
-    """A byte a cell of a grid of `cells`, 0: how many heights a look has written in each, left 0 after it."""
-    return np.zeros(cells, dtype=np.uint8)
+    """Thread-local byte scratch per cell of a grid of `cells`, left 0 after each call."""
+    buf = getattr(_LOCAL, 'taken', None)
+    if buf is None or buf.size != cells:
+        buf = np.zeros(cells, dtype=np.uint8)
+        _LOCAL.taken = buf
+    return buf
 
 
 def add(xyz, eye, heights, to, told):

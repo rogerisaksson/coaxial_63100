@@ -356,12 +356,13 @@ static bool rf_resolved(size_t pix, int ns, const double *restrict rw, int nvert
                         uint8_t *restrict out_rgba)
 {
   const size_t base = pix * (size_t)ns;
-  rf_accum_t   acc = {0, -1, 0.0f, INFINITY, 0.0, 0.0, 0.0, 0.0, {0}};
+  rf_accum_t   acc = {0, -1, -INFINITY, INFINITY, 0.0, 0.0, 0.0, 0.0, {0}};
 
   rf_resolve_hits(base, ns, rw, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3, pal12, &acc);
   if (acc.any_hits > 0)
   {
-    const int rep_s = rf_rep_sample(tbuf, obuf, base, ns, acc.any_hits, acc.best_s, acc.best_o, acc.min_o);
+    const int best_s = (acc.best_s >= 0) ? acc.best_s : 0;
+    const int rep_s = rf_rep_sample(tbuf, obuf, base, ns, acc.any_hits, best_s, acc.best_o, acc.min_o);
     rf_put(pix, base, ns, acc.any_hits, rep_s, acc.h_arr, acc.sum_r, acc.sum_g, acc.sum_b, acc.sum_w, obuf,
            out_depth, out_rgba);
   }

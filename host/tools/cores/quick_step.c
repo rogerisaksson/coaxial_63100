@@ -256,12 +256,11 @@ static bool pointed_at(step_t *t, PyObject *last, PyObject *laid, PyObject *s)
  * objects. */
 static bool pointed(step_t *t, PyObject *kobj, PyObject *s)
 {
-  PyObject *sensed = PyObject_GetAttr(kobj, K[K_SENSED]);
-  PyObject *placed = PyObject_GetAttr(kobj, K[K_PLACED]);
-  PyObject *last = (sensed != NULL) ? PyObject_GetAttr(sensed, K[K_LAST]) : NULL;
-  PyObject *c = (sensed != NULL) ? PyObject_GetAttr(sensed, K[K_C]) : NULL;
-  const bool ok = (last != NULL) && (c != NULL) && (placed != NULL) && placed_at(last, c, placed)
-                  && pointed_at(t, last, PyTuple_GET_ITEM(placed, 1), s);
+  PyObject  *sensed = PyObject_GetAttr(kobj, K[K_SENSED]);
+  PyObject  *placed = (sensed != NULL) ? PyObject_GetAttr(kobj, K[K_PLACED]) : NULL;
+  PyObject  *last = (placed != NULL) ? PyObject_GetAttr(sensed, K[K_LAST]) : NULL;
+  PyObject  *c = (last != NULL) ? PyObject_GetAttr(sensed, K[K_C]) : NULL;
+  const bool ok = (c != NULL) && placed_at(last, c, placed) && pointed_at(t, last, PyTuple_GET_ITEM(placed, 1), s);
 
   PyErr_Clear();
   Py_XDECREF(sensed);
@@ -350,11 +349,10 @@ static bool arrays(step_t *t, PyObject *b, PyObject *ask, PyObject *held_refs[2]
 {
   bool      bad = false;
   PyObject *clamp = PyObject_GetAttr(b, K[K_CLAMP]);
-  PyObject *wep = PyObject_GetAttr(b, K[K_WEP]);
-  PyObject *mass = PyObject_GetAttr(b, K[K_MASS]);
-  bool      ok = (clamp != NULL) && (wep != NULL) && (mass != NULL) && put(t, F_CLAMP, f64(clamp, t->nd))
-            && put(t, F_WEP_NM, f64(wep, t->nd)) && real(mass, fd(t, F_MASS))
-            && put(t, F_POSTURE, f64(got(ask, K_POSTURE, &bad), t->nd));
+  PyObject *wep = (clamp != NULL) ? PyObject_GetAttr(b, K[K_WEP]) : NULL;
+  PyObject *mass = (wep != NULL) ? PyObject_GetAttr(b, K[K_MASS]) : NULL;
+  bool      ok = (mass != NULL) && put(t, F_CLAMP, f64(clamp, t->nd)) && put(t, F_WEP_NM, f64(wep, t->nd))
+            && real(mass, fd(t, F_MASS)) && put(t, F_POSTURE, f64(got(ask, K_POSTURE, &bad), t->nd));
 
   ok = ok && spreads(t, ask, K_DERATE, F_DERATE, t->spread, 1.0, &bad)
        && spreads(t, ask, K_LO, F_LO, &t->spread[t->nd], -INFINITY, &bad)
@@ -420,40 +418,56 @@ static void overs_told(int nd, PyObject *over, step_t *t)
   }
 }
 
+/* Store owned `val` into `*out[K[key]]`, clearing `*out` on error and releasing `val`. */
+static void told_put(PyObject **out, int key, PyObject *val)
+{
+  if (PyErr_Occurred() != NULL)
+  {
+    Py_CLEAR(*out);
+  }
+  else if ((*out != NULL) && ((val == NULL) || (PyDict_SetItem(*out, K[key], val) < 0)))
+  {
+    Py_CLEAR(*out);
+  }
+  else
+  {
+    /* value stored or dict already cleared */
+  }
+  Py_XDECREF(val);
+}
+
 /* The step's answer laid in a dict, `load` told and let go here: NULL with an error. */
 static PyObject *told(PyObject *load, int nd, int copn, step_t *t, int nn, int nc)
 {
   Py_DECREF(load);
   npy_intp  n_over = nd;
-  PyObject *cop = PyList_New(copn);
-  PyObject *over = PyArray_SimpleNew(1, &n_over, NPY_BOOL);
-  PyObject *bears = Py_BuildValue("[dd]", fd(t, F_BEARS)[0], fd(t, F_BEARS)[1]);
-  cops_told(copn, t, &cop);
+  PyObject *out = PyDict_New();
+
+  told_put(&out, K_TAU, (out != NULL) ? copied(fd(t, F_TAU), 1, nd, 0) : NULL);
+  told_put(&out, K_QACC, (out != NULL) ? copied(fd(t, F_QACC), 1, nn, 0) : NULL);
+  told_put(&out, K_BEARS, (out != NULL) ? Py_BuildValue("[dd]", fd(t, F_BEARS)[0], fd(t, F_BEARS)[1]) : NULL);
+  PyObject *cop = (out != NULL) ? PyList_New(copn) : NULL;
+
+  if (cop != NULL)
+  {
+    cops_told(copn, t, &cop);
+  }
+  told_put(&out, K_COP, cop);
+  PyObject *over = (out != NULL) ? PyArray_SimpleNew(1, &n_over, NPY_BOOL) : NULL;
+
   if (over != NULL)
   {
     overs_told(nd, over, t);
   }
-  PyObject *values[] = {copied(fd(t, F_TAU), 1, nd, 0), copied(fd(t, F_QACC), 1, nn, 0), bears, cop, over,
-                        PyList_New(0), PyTuple_New(0), copied(fd(t, F_FORCES), 2, nc, 3),
-                        PyFloat_FromDouble(*fd(t, F_SCALE)), PyFloat_FromDouble(*fd(t, F_RESIDUAL)),
-                        copied(fd(t, F_SOLES_FREE), 2, 2, 6), copied(fd(t, F_SOLES), 2, 2, 6),
-                        copied(fd(t, F_ROWS_FREE), 1, groups_n(t), 0)};
-  static const int keys[] = {K_TAU,   K_QACC,     K_BEARS, K_COP,   K_OVER,       K_SLACK, K_HELD,
-                             K_BORNE, K_SCALE,    K_RESIDUAL, K_SOLES_FREE, K_SOLES, K_ROWS_FREE};
-  PyObject *out = PyDict_New();
-
-  for (size_t i = 0; i < (sizeof(keys) / sizeof(keys[0])); i++)
-  {
-    if ((out != NULL) && ((values[i] == NULL) || (PyDict_SetItem(out, K[keys[i]], values[i]) < 0)))
-    {
-      Py_CLEAR(out);
-    }
-    Py_XDECREF(values[i]);
-  }
-  if ((out != NULL) && (PyErr_Occurred() != NULL))
-  {
-    Py_CLEAR(out);
-  }
+  told_put(&out, K_OVER, over);
+  told_put(&out, K_SLACK, (out != NULL) ? PyList_New(0) : NULL);
+  told_put(&out, K_HELD, (out != NULL) ? PyTuple_New(0) : NULL);
+  told_put(&out, K_BORNE, (out != NULL) ? copied(fd(t, F_FORCES), 2, nc, 3) : NULL);
+  told_put(&out, K_SCALE, (out != NULL) ? PyFloat_FromDouble(*fd(t, F_SCALE)) : NULL);
+  told_put(&out, K_RESIDUAL, (out != NULL) ? PyFloat_FromDouble(*fd(t, F_RESIDUAL)) : NULL);
+  told_put(&out, K_SOLES_FREE, (out != NULL) ? copied(fd(t, F_SOLES_FREE), 2, 2, 6) : NULL);
+  told_put(&out, K_SOLES, (out != NULL) ? copied(fd(t, F_SOLES), 2, 2, 6) : NULL);
+  told_put(&out, K_ROWS_FREE, (out != NULL) ? copied(fd(t, F_ROWS_FREE), 1, groups_n(t), 0) : NULL);
   return out;
 }
 

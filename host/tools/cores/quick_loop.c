@@ -21,10 +21,10 @@
 static bool synced(PyObject *g, const double *td)
 {
   PyObject *ns = PyFloat_FromDouble(td[0]);
-  PyObject *nl = PyFloat_FromDouble(td[1]);
-  PyObject *np_ = PyFloat_FromDouble(td[6]);
-  PyObject *nv = PyTuple_New(4);
-  bool      ok = (ns != NULL) && (nl != NULL) && (np_ != NULL) && (nv != NULL);
+  PyObject *nl = (ns != NULL) ? PyFloat_FromDouble(td[1]) : NULL;
+  PyObject *np_ = (nl != NULL) ? PyFloat_FromDouble(td[6]) : NULL;
+  PyObject *nv = (np_ != NULL) ? PyTuple_New(4) : NULL;
+  bool      ok = nv != NULL;
 
   for (int i = 0; ok && (i < 4); i++)
   {
@@ -121,18 +121,18 @@ static bool flags_laid(PyArrayObject *so, PyArrayObject *do_, npy_intp nt)
 /* motion._told's copies of what the state in args[0] holds: True made, False where one is not as laid. */
 static PyObject *told_kept(PyObject *const *args)
 {
-  PyObject     *done = Py_False;
+  PyObject     *done = NULL;
   PyObject     *gq = PyDict_GetItemWithError(args[0], quick_lk[LK_QACC]);
-  PyObject     *gt = PyDict_GetItemWithError(args[0], quick_lk[LK_TAU]);
-  PyObject     *go = PyDict_GetItemWithError(args[0], quick_lk[LK_OVER]);
+  PyObject     *gt = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(args[0], quick_lk[LK_TAU]) : NULL;
+  PyObject     *go = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(args[0], quick_lk[LK_OVER]) : NULL;
   const double *sq = quick_cf64(gq, 0);
   const double *st = quick_cf64(gt, 0);
   const double *sj = quick_cf64(args[5], 0);
   double       *dq = quick_wf64(args[1], 0);
   double       *dt = quick_wf64(args[2], 0);
   double       *dj = quick_wf64(args[3], 0);
-  const npy_intp nq = (sq != NULL) ? PyArray_SIZE(quick_as_arr(gq)) : 0;
-  const npy_intp nt = (st != NULL) ? PyArray_SIZE(quick_as_arr(gt)) : 0;
+  const npy_intp nq = ((gq != NULL) && (sq != NULL)) ? PyArray_SIZE(quick_as_arr(gq)) : 0;
+  const npy_intp nt = ((gt != NULL) && (st != NULL)) ? PyArray_SIZE(quick_as_arr(gt)) : 0;
 
   if (__builtin_expect((PyErr_Occurred() == NULL) && (sq != NULL) && (st != NULL) && (sj != NULL) && (dq != NULL)
                            && (dt != NULL) && (dj != NULL) && (go != NULL) && PyArray_Check(go)
@@ -149,18 +149,23 @@ static PyObject *told_kept(PyObject *const *args)
   else
   {
     PyErr_Clear();
+    done = Py_NewRef(Py_False);
   }
   return done;
 }
 
 PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
-  PyObject *done = Py_False;
+  PyObject *done = NULL;
 
   (void)self;
   if (__builtin_expect((n == 6) && PyDict_Check(args[0]), 1))
   {
     done = told_kept(args);
+  }
+  else
+  {
+    done = Py_NewRef(Py_False);
   }
   return done;
 }
@@ -233,7 +238,7 @@ static int summed(PyObject *contacts, Py_ssize_t m, const double *bf, Py_ssize_t
    error. */
 static PyObject *borne_summed(PyObject *borne, PyObject *contacts, Py_ssize_t nc, double *out, npy_intp nf)
 {
-  PyObject      *sum = Py_False;
+  PyObject      *sum = NULL;
   const double  *bf = quick_cf64(borne, 0);
   PyArrayObject *a = quick_as_arr(borne);
 
@@ -243,7 +248,7 @@ static PyObject *borne_summed(PyObject *borne, PyObject *contacts, Py_ssize_t nc
     const Py_ssize_t cols = PyArray_DIM(a, 1);
     const int        at = summed(contacts, (nc < nb) ? nc : nb, bf, cols, out, nf);
 
-    sum = (at > 0) ? Py_NewRef(Py_True) : ((at == 0) ? Py_False : NULL);
+    sum = (at > 0) ? Py_NewRef(Py_True) : ((at == 0) ? Py_NewRef(Py_False) : NULL);
   }
   else
   {
@@ -256,12 +261,12 @@ static PyObject *borne_summed(PyObject *borne, PyObject *contacts, Py_ssize_t nc
    on an error. */
 static PyObject *seat_borne(PyObject *contacts, PyObject *borne, double *out, npy_intp nf)
 {
-  PyObject *sum = Py_False;
+  PyObject *sum = NULL;
   const Py_ssize_t nc = PyList_Check(contacts) ? PyList_GET_SIZE(contacts) : PyTuple_GET_SIZE(contacts);
 
   if (nc == 0)
   {
-    sum = Py_True;
+    sum = Py_NewRef(Py_True);
   }
   else if (PyArray_Check(borne) || PyList_Check(borne) || PyTuple_Check(borne))
   {
@@ -269,7 +274,7 @@ static PyObject *seat_borne(PyObject *contacts, PyObject *borne, double *out, np
   }
   else
   {
-    /* borne neither an array nor a sequence: not as laid */
+    sum = Py_NewRef(Py_False);
   }
   return sum;
 }
@@ -277,7 +282,7 @@ static PyObject *seat_borne(PyObject *contacts, PyObject *borne, double *out, np
 /* The seat's corners' forces into `out`: True summed, False where the contacts are not as laid, NULL on an error. */
 static PyObject *seat_summed(PyObject *const *args, double *out)
 {
-  PyObject *sum = Py_False;
+  PyObject *sum = NULL;
   const npy_intp nf = PyArray_SIZE(quick_as_arr(args[2]));
   PyObject      *contacts = args[0];
   PyObject      *borne = args[1];
@@ -287,18 +292,26 @@ static PyObject *seat_summed(PyObject *const *args, double *out)
   {
     sum = seat_borne(contacts, borne, out, nf);
   }
+  else
+  {
+    sum = Py_NewRef(Py_False);
+  }
   return sum;
 }
 
 PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   double   *out = (n == 3) ? quick_wf64(args[2], 1) : NULL;
-  PyObject *sum = Py_False;
+  PyObject *sum = NULL;
 
   (void)self;
   if (out != NULL)
   {
     sum = seat_summed(args, out);
+  }
+  else
+  {
+    sum = Py_NewRef(Py_False);
   }
   return sum;
 }
@@ -308,11 +321,11 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
 /* (fallen, watts): NULL on an error. */
 static PyObject *posted_told(double watts, int fallen)
 {
-  PyObject    *r = NULL;
-  PyObject    *pair = PyTuple_New(2);
-  PyObject    *fw = PyFloat_FromDouble(watts);
+  PyObject *r = NULL;
+  PyObject *pair = PyTuple_New(2);
+  PyObject *fw = (pair != NULL) ? PyFloat_FromDouble(watts) : NULL;
 
-  if ((pair != NULL) && (fw != NULL))
+  if (fw != NULL)
   {
     PyTuple_SET_ITEM(pair, 0, Py_NewRef((fallen != 0) ? Py_True : Py_False));
     PyTuple_SET_ITEM(pair, 1, fw);
@@ -321,7 +334,6 @@ static PyObject *posted_told(double watts, int fallen)
   else
   {
     Py_XDECREF(pair);
-    Py_XDECREF(fw);
   }
   return r;
 }
@@ -403,7 +415,7 @@ static PyObject *stalest_asked(PyObject *const *args)
     int       bus = -1;
     const int run = fn(&bus);
 
-    got = ((double)run <= passes) ? Py_None : Py_BuildValue("(ii)", run, bus);
+    got = ((double)run <= passes) ? Py_NewRef(Py_None) : Py_BuildValue("(ii)", run, bus);
   }
   else if (!failed)
   {

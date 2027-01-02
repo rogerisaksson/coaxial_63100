@@ -361,7 +361,7 @@ void rs_ground_step(int width, double far_depth, const double *restrict sky_y, i
                     int32_t *restrict seg_s, int32_t *restrict seg_line, double *restrict seg_fade,
                     int max_pts, int32_t *restrict out_counts)
 {
-  const bool fits = (width + 1) <= max_pts;
+  const bool fits = (width >= 0) && ((width + 1) <= max_pts);
   const int  skyline = fits ? (width + 1) : 0;
   const int  spans = fits ? width : 0;
   int        p_cnt = skyline;

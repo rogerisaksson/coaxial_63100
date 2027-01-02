@@ -32,11 +32,11 @@
 /** Synergy joint bitmask for one capsule `ci` (kernel 7-DOF limb-retraction synergy: 0 ankle bits). */
 static uint32_t cap_synergy_bits(int ci, int link)
 {
-  const uint32_t trunk = (1U << SYN_WAIST) | (1U << SYN_SPINE) | (1U << SYN_SPINE_ROLL);
-  const uint32_t l_arm = (1U << SYN_L_SH_ROLL) | (1U << SYN_L_EL);
-  const uint32_t r_arm = (1U << SYN_R_SH_ROLL) | (1U << SYN_R_EL);
+  const uint32_t trunk = ((uint32_t)1U << SYN_WAIST) | ((uint32_t)1U << SYN_SPINE) | ((uint32_t)1U << SYN_SPINE_ROLL);
+  const uint32_t l_arm = ((uint32_t)1U << SYN_L_SH_ROLL) | ((uint32_t)1U << SYN_L_EL);
+  const uint32_t r_arm = ((uint32_t)1U << SYN_R_SH_ROLL) | ((uint32_t)1U << SYN_R_EL);
   const uint32_t upper = trunk | l_arm | r_arm;
-  const uint32_t head = upper | (1U << SYN_NECK) | (1U << SYN_HEAD);
+  const uint32_t head = upper | ((uint32_t)1U << SYN_NECK) | ((uint32_t)1U << SYN_HEAD);
   const int      pay = (ci >= WBC_SCHEMA_BODY) ? 1 : 0;
   const int      is_h = ((ci == CAP_HEAD) || ((pay != 0) && (link == LINK_HEAD))) ? 1 : 0;
 

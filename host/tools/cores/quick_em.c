@@ -74,9 +74,17 @@ static int em_rested(PyObject *g, PyObject *part)
   {
     w = made; /* g holds it */
   }
-  if ((name != NULL) && (zero != NULL) && (w != NULL))
+  if ((name != NULL) && (zero != NULL) && (w != NULL) && (PyDict_Check(w) != 0))
   {
     laid = PyDict_SetItem(w, name, zero);
+  }
+  else if ((name != NULL) && (zero != NULL) && (w != NULL) && (PyErr_Occurred() == NULL))
+  {
+    PyErr_SetString(PyExc_TypeError, "working must be a dict");
+  }
+  else
+  {
+    /* error already set */
   }
   Py_XDECREF(made);
   Py_XDECREF(name);

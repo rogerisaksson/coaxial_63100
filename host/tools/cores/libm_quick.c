@@ -220,9 +220,9 @@ static PyObject *lq_tanh(PyObject *self, PyObject *x)
 /* (sines, cosines) of the array `a`, let go here: NULL with an error. */
 static PyObject *sincos_ordered(PyArrayObject *a)
 {
-  PyObject *out = NULL;
+  PyObject      *out = NULL;
   PyArrayObject *sines = shaped(a);
-  PyArrayObject *cosines = shaped(a);
+  PyArrayObject *cosines = (sines != NULL) ? shaped(a) : NULL;
 
   if ((sines != NULL) && (cosines != NULL))
   {

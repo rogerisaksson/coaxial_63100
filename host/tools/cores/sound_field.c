@@ -58,17 +58,20 @@ void sd_fielded(sd_engine_t *e, const double *field)
     (void)memcpy(f->trees[n], &of[(n * SD_FIELD_LAID) + (SD_STANDS * SD_OF_BOX)], sizeof(f->trees[n]));
   }
   f->lane = e->lanes;
-  for (uint32_t k = 0U; k < (SD_LEAVES + 2U); k++)
+  if ((e->lanes + (SD_LEAVES + 2U)) <= SD_LANES)
   {
-    const bool leaf = k < SD_LEAVES;
-    sd_lane(e, e->lanes, &field[SD_FIELD_LEAVES + (leaf ? 0U : SD_COLOUR)], SD_ABOUT + (leaf ? SD_B_RUSTLE : SD_B_HOWLS), SD_ABOUT + SD_B_HOWLS);
-    e->lanes++;
+    for (uint32_t k = 0U; k < (SD_LEAVES + 2U); k++)
+    {
+      const bool leaf = k < SD_LEAVES;
+      sd_lane(e, e->lanes, &field[SD_FIELD_LEAVES + (leaf ? 0U : SD_COLOUR)], SD_ABOUT + (leaf ? SD_B_RUSTLE : SD_B_HOWLS), SD_ABOUT + SD_B_HOWLS);
+      e->lanes++;
+    }
+    f->dice = e->unrest.dice ^ 1U;
+    sd_loosened(f);
+    e->strikes[0] = true;
+    e->strikes[1] = true;
+    f->there = true;
   }
-  f->dice = e->unrest.dice ^ 1U;
-  sd_loosened(f);
-  e->strikes[0] = true;
-  e->strikes[1] = true;
-  f->there = true;
 }
 
 /** A share that goes from none to all as `x` goes from well under nought to well over it. */

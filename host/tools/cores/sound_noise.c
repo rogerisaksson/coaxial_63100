@@ -168,14 +168,14 @@ void sd_coloured(sd_engine_t *e, const double *body)
   {
     const uint32_t of = SD_HUB + (h * SD_OF_HUB);
     e->lane[h] = k;
-    for (uint32_t b = 0U; b < (uint32_t)e->laid[h][SD_L_BLADES]; b++)
+    for (uint32_t b = 0U; (b < (uint32_t)e->laid[h][SD_L_BLADES]) && (k < SD_LANES); b++)
     {
       sd_lane(e, k, &e->laid[h][SD_L_COLOUR], of + SD_H_HUMP, of + SD_H_GUSTS);
       k++;
     }
   }
   e->body = k;
-  for (uint32_t b = 0U; b < SD_BODY; b++)
+  for (uint32_t b = 0U; (b < SD_BODY) && (k < SD_LANES); b++)
   {
     const uint32_t of = SD_FRAME + (2U * b) + 1U;
     sd_lane(e, k, &body[b * SD_COLOUR], of, of);
@@ -310,7 +310,8 @@ void sd_hissed(sd_engine_t *e)
   {
     sd_filtered(e);
   }
-  sd_shaped(e, ((size_t)e->lanes + 3U) & ~(size_t)3U);
+  const size_t padded = ((size_t)e->lanes + 3U) & ~(size_t)3U;
+  sd_shaped(e, (padded <= SD_LANES) ? padded : (size_t)SD_LANES);
   for (uint32_t k = 0U; k < e->lanes; k++)
   {
     float *restrict ring = e->ring[k];

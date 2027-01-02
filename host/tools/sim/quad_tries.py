@@ -6,9 +6,14 @@
 A least-time line is the least about its guess alone: a lap came out at 8.93 to 9.54 s by the seconds it was begun at. So
 each guess is laid by several seeds, a process each, every one shaking what it found.
 """
+from collections.abc import Callable, Collection
 import math
+from typing import TypeVar
 
 import numpy as np
+
+_T = TypeVar('_T')
+_U = TypeVar('_U')
 
 from machine.aircraft import aerokin, quad
 from tools.dev import background
@@ -65,7 +70,7 @@ def laid(job):
     return line, points
 
 
-def side_by_side(does, jobs):
+def side_by_side(does: Callable[[_T], _U], jobs: Collection[_T]) -> list[_U]:
     """[`does` of each of `jobs`], a process each."""
     with background.pooled(min(JOBS, len(jobs))) as pool:
         return list(pool.map(does, jobs))

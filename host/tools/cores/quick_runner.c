@@ -194,7 +194,9 @@ static int leaf_laid(PyObject *leaves, Py_ssize_t k, run_t *r)
   for (int d = 0; (laid == 1) && (d < l->nd); d++)
   {
     l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
-    span = ((span < 0) || (l->dims[d] < 0)) ? -1 : (span * l->dims[d]);
+    const bool over = (l->dims[d] > 0) && (span > (PY_SSIZE_T_MAX / l->dims[d]));
+
+    span = ((span < 0) || (l->dims[d] < 0) || over) ? -1 : (span * l->dims[d]);
   }
   if ((laid == 1) && past_block(r, l, span))
   {

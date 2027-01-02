@@ -68,7 +68,8 @@ def _drum(joint):
     from coaxial.model.blocks import numpy as np
     from machine.body import drives
     parent, at = next((p, o) for n, p, o, *_m in drums.drums() if n == 'drive_' + joint)
-    axis, half = (np.array(v, float) if i == 0 else v for i, v in enumerate(drums.AXES[joint]))
+    raw_axis, half = drums.AXES[joint]
+    axis = np.array(raw_axis, float)
     w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < ALONG else np.array([0.0, 1.0, 0.0])
     u = np.cross(axis, w)
     u /= blas.norm(u)

@@ -169,7 +169,7 @@ static void sd_shaken(sd_engine_t *e)
 static bool sd_bounced(sd_loose_t *l, uint32_t k, const sd_bounds_t *how, float rate, uint32_t of, const float *shares)
 {
   const bool     now = (l->hard[k] > 0.0f) && (l->till[k] < (float)SD_STRETCH);
-  const uint32_t at = now ? (uint32_t)l->till[k] : 0U;
+  const uint32_t at = now ? (uint32_t)fmaxf(0.0f, l->till[k]) : 0U;
   const float    hard = now ? l->hard[k] : 0.0f;
   l->blows[at][of] += shares[0] * hard;
   l->blows[at][of + 1U] += shares[1] * hard;

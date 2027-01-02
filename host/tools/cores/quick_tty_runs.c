@@ -13,14 +13,18 @@ typedef struct
   PyObject *list;
 } tty_ints_t;
 
-/* Element `i` of `a`; -1 with an exception where a list's is no int. */
+/* Element `i` of `a`; -1 with an exception where a list's is no int or shrank past `i`. */
 static Py_ssize_t tty_at(const tty_ints_t *a, Py_ssize_t i)
 {
-  Py_ssize_t at;
+  Py_ssize_t at = -1;
 
-  if (a->list != NULL)
+  if ((a->list != NULL) && (i >= 0) && (i < PyList_GET_SIZE(a->list)))
   {
     at = PyLong_AsSsize_t(PyList_GET_ITEM(a->list, i));
+  }
+  else if (a->list != NULL)
+  {
+    PyErr_SetString(PyExc_IndexError, "run array shrank during callback");
   }
   else if (a->buf.itemsize == 8)
   {
@@ -33,12 +37,16 @@ static Py_ssize_t tty_at(const tty_ints_t *a, Py_ssize_t i)
   return at;
 }
 
-/* Whether the buffer taken in `a` holds `n` signed integers of 4 or 8 bytes: let go where not. */
+/* Whether the buffer taken in `a` holds `n` native signed integers of 4 or 8 bytes: let go where not. */
 static bool tty_ints_held(tty_ints_t *a, Py_ssize_t n)
 {
-  const char f = (a->buf.format != NULL) ? a->buf.format[strspn(a->buf.format, "@=<>!")] : '\0';
-  bool read = ((a->buf.itemsize == 4) || (a->buf.itemsize == 8)) && ((f == 'i') || (f == 'l') || (f == 'q'))
-         && ((a->buf.len / a->buf.itemsize) >= n);
+  const char  *fmt = a->buf.format;
+  const size_t skip = (fmt != NULL) ? strspn(fmt, "@=<") : 0U;
+  const char   f = (fmt != NULL) ? fmt[skip] : '\0';
+  const bool   one = (fmt != NULL) && (f != '\0') && (fmt[skip + 1U] == '\0');
+  const bool   aligned = (((uintptr_t)a->buf.buf % (size_t)a->buf.itemsize) == 0U);
+  const bool   read = one && ((a->buf.itemsize == 4) || (a->buf.itemsize == 8))
+                    && ((f == 'i') || (f == 'l') || (f == 'q')) && aligned && ((a->buf.len / a->buf.itemsize) >= n);
 
   if (!read)
   {
@@ -156,7 +164,9 @@ static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObjec
       kept = tty_key_style(k, args);
       style = kept;
     }
-    PyObject *text = (style != NULL) ? PyUnicode_Substring(line, tty_at(&runs->at, i), tty_at(&runs->end, i)) : NULL;
+    const Py_ssize_t start = (style != NULL) ? tty_at(&runs->at, i) : -1;
+    const Py_ssize_t stop = ((style != NULL) && (PyErr_Occurred() == NULL)) ? tty_at(&runs->end, i) : -1;
+    PyObject        *text = ((style != NULL) && (PyErr_Occurred() == NULL)) ? PyUnicode_Substring(line, start, stop) : NULL;
     PyObject *seg = (text != NULL) ? tty_segment(type, text, style) : NULL;
 
     Py_XDECREF(kept);
@@ -183,11 +193,11 @@ static PyObject *tty_lines(PyObject *const *args, PyTypeObject *type, Py_ssize_t
   const Py_ssize_t h = PyList_GET_SIZE(args[0]);
   PyObject        *lines = PyList_New(h);
 
-  for (Py_ssize_t r = 0; (lines != NULL) && (r < h); r++)
+  for (Py_ssize_t r = 0; (lines != NULL) && (r < h) && (r < PyList_GET_SIZE(args[0])); r++)
   {
     PyObject        *line = PyList_GET_ITEM(args[0], r);
     const Py_ssize_t lo = tty_at(off, r);
-    const Py_ssize_t hi = tty_at(off, r + 1);
+    const Py_ssize_t hi = (PyErr_Occurred() == NULL) ? tty_at(off, r + 1) : -1;
     const bool ok = (PyErr_Occurred() == NULL) && PyUnicode_Check(line) && (lo >= 0) && (lo <= hi) && (hi <= m);
     PyObject  *segs = ok ? tty_row_segs(args, type, line, lo, hi, runs) : NULL;
 

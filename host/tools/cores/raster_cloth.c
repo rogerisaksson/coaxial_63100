@@ -212,16 +212,19 @@ int rs_cloth_round(int n, const int32_t *restrict starts, const int32_t *restric
     double        was[2];
     double        is[2];
     int           winds = 0;
-    rs_cloth_turn(&quats[(size_t)limb[h] * 4u], r);
-    rs_cloth_beside(&at[(size_t)corner[starts[h + 1] - 1] * 3u], p, r, was);
-    for (int32_t k = starts[h]; k < starts[h + 1]; k++)
+    if (starts[h] < starts[h + 1])
     {
-      rs_cloth_beside(&at[(size_t)corner[k] * 3u], p, r, is);
-      const int    comes = ((is[1] > 0.0) ? 1 : 0) - ((was[1] > 0.0) ? 1 : 0);
-      const double side = (was[0] * is[1]) - (is[0] * was[1]);
-      winds += ((side * (double)comes) > 0.0) ? comes : 0;
-      was[0] = is[0];
-      was[1] = is[1];
+      rs_cloth_turn(&quats[(size_t)limb[h] * 4u], r);
+      rs_cloth_beside(&at[(size_t)corner[starts[h + 1] - 1] * 3u], p, r, was);
+      for (int32_t k = starts[h]; k < starts[h + 1]; k++)
+      {
+        rs_cloth_beside(&at[(size_t)corner[k] * 3u], p, r, is);
+        const int    comes = ((is[1] > 0.0) ? 1 : 0) - ((was[1] > 0.0) ? 1 : 0);
+        const double side = (was[0] * is[1]) - (is[0] * was[1]);
+        winds += ((side * (double)comes) > 0.0) ? comes : 0;
+        was[0] = is[0];
+        was[1] = is[1];
+      }
     }
     out += (winds != 0) ? 1 : 0;
   }

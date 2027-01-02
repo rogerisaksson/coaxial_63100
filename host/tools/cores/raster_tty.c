@@ -313,7 +313,8 @@ int64_t rs_tty_encode(int32_t width, int32_t height, const uint32_t *restrict gl
 {
   /* The cursor's home (tty_out.CURSOR_HOME). */
   static const uint8_t TT_HOME[3] = {0x1Bu, 0x5Bu, 0x48u};
-  const bool           sized = (width > 0) && (height > 0) && (room > 0) && ((full != 0) || ((was_glyph != NULL) && (was_look != NULL)));
+  const bool           sized = (width > 0) && (height > 0) && (room > 0)
+                               && ((full != 0) ? (cap >= (int64_t)sizeof TT_HOME) : ((was_glyph != NULL) && (was_look != NULL)));
   const int32_t        rows = sized ? height : 0;
   const tt_looks_t s = {blob, at, len, plain};
   const int64_t    row_room = (int64_t)width * (int64_t)room + (2 * (TT_CURSOR + 10)) + 1;

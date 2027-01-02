@@ -100,7 +100,7 @@ static void sr_padded(sr_radio_t *r, sr_pad_t *p)
 static void sr_beeped(sr_radio_t *r, sr_beep_t *b, float left, float right)
 {
   const float    send = (float)r->laid.sends[1];
-  const uint32_t from = (uint32_t)fmin((double)SR_MID, (b->left > 0.0) ? ceil(b->after) : (double)SR_MID);
+  const uint32_t from = (uint32_t)fmin((double)SR_MID, (b->left > 0.0) ? fmax(0.0, ceil(b->after)) : (double)SR_MID);
   for (uint32_t i = from; i < SR_MID; i++)
   {
     b->at += 1.0;

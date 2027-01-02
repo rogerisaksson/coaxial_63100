@@ -123,7 +123,9 @@ void sd_wears(sd_engine_t *e, uint32_t kind, const double *turns, const double *
   }
   w->own = rush[SD_R_OWN];
   w->comes = 1.0 - stays;
-  w->strays = rush[SD_R_STRAYS] * sqrt((SD_A_EVEN * ((left * left) * left)) / ((comes * comes) * (1.0 + (stays * stays)))); /* two poles' */
+  w->strays = (comes > 0.0)
+                  ? (rush[SD_R_STRAYS] * sqrt((SD_A_EVEN * ((left * left) * left)) / ((comes * comes) * (1.0 + (stays * stays)))))
+                  : 0.0; /* two poles' */
   (void)memcpy(w->laid[SD_WORN], w->laid[0], sizeof(w->laid[0]));
   (void)memcpy(w->turns, turns, sizeof(w->turns));
 }

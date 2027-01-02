@@ -175,10 +175,11 @@ static int pinned(const run_t *r, PyObject *args)
 
   for (Py_ssize_t i = 0; (fits == 1) && (i < PyTuple_GET_SIZE(r->pins)); i++)
   {
-    PyObject *pin = PyTuple_GET_ITEM(r->pins, i);
-    PyObject *v = PyTuple_GET_ITEM(pin, 2);
-    PyObject *a = reached(args, PyLong_AsSsize_t(PyTuple_GET_ITEM(pin, 0)), PyTuple_GET_ITEM(pin, 1));
-    int       differ = -1;
+    PyObject        *pin = PyTuple_GET_ITEM(r->pins, i);
+    PyObject        *v = PyTuple_GET_ITEM(pin, 2);
+    const Py_ssize_t slot = PyLong_AsSsize_t(PyTuple_GET_ITEM(pin, 0));
+    PyObject        *a = (PyErr_Occurred() == NULL) ? reached(args, slot, PyTuple_GET_ITEM(pin, 1)) : NULL;
+    int              differ = -1;
 
     if (a != NULL)
     {
@@ -197,10 +198,9 @@ static int check_differs(long kind, PyObject *a, PyObject *x, PyObject *check)
   if (kind == HAS)
   {
     const int in = PySequence_Contains(a, x);
-    const int want = PyObject_IsTrue(PyTuple_GET_ITEM(check, 4));
+    const int want = (in >= 0) ? PyObject_IsTrue(PyTuple_GET_ITEM(check, 4)) : -1;
 
-    differ = (in != want) ? 1 : 0;
-    differ = ((in < 0) || (want < 0)) ? -1 : differ;
+    differ = ((in < 0) || (want < 0)) ? -1 : ((in != want) ? 1 : 0);
   }
   else if (kind == KEYS)
   {
@@ -212,8 +212,9 @@ static int check_differs(long kind, PyObject *a, PyObject *x, PyObject *check)
   else
   {
     const Py_ssize_t len = PyObject_Length(a);
+    const Py_ssize_t want = (len >= 0) ? PyLong_AsSsize_t(x) : -1;
 
-    differ = (len < 0) ? -1 : ((len != PyLong_AsSsize_t(x)) ? 1 : 0);
+    differ = ((len < 0) || ((want == -1) && (PyErr_Occurred() != NULL))) ? -1 : ((len != want) ? 1 : 0);
   }
   Py_DECREF(a);
   return differ;
@@ -226,11 +227,12 @@ static int checked(const run_t *r, PyObject *args)
 
   for (Py_ssize_t i = 0; (fits == 1) && (i < PyTuple_GET_SIZE(r->checks)); i++)
   {
-    PyObject  *check = PyTuple_GET_ITEM(r->checks, i);
-    PyObject  *x = PyTuple_GET_ITEM(check, 3);
-    const long kind = PyLong_AsLong(PyTuple_GET_ITEM(check, 0));
-    PyObject  *a = reached(args, PyLong_AsSsize_t(PyTuple_GET_ITEM(check, 1)), PyTuple_GET_ITEM(check, 2));
-    int        differ = -1;
+    PyObject        *check = PyTuple_GET_ITEM(r->checks, i);
+    PyObject        *x = PyTuple_GET_ITEM(check, 3);
+    const long       kind = PyLong_AsLong(PyTuple_GET_ITEM(check, 0));
+    const Py_ssize_t slot = (PyErr_Occurred() == NULL) ? PyLong_AsSsize_t(PyTuple_GET_ITEM(check, 1)) : -1;
+    PyObject        *a = (PyErr_Occurred() == NULL) ? reached(args, slot, PyTuple_GET_ITEM(check, 2)) : NULL;
+    int              differ = -1;
 
     if (a != NULL)
     {

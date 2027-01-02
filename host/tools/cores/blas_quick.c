@@ -50,18 +50,7 @@ static int taken(PyObject *x, wbc_view_t *v, npy_intp d[2])
 
 static PyObject *elsewhere(const char *name, PyObject *const *args, Py_ssize_t n)
 {
-  PyObject *out = NULL;
-
-  if (other != NULL)
-  {
-    out = (n == 1) ? PyObject_CallFunction(other, "sO", name, args[0])
-                   : PyObject_CallFunction(other, "sOO", name, args[0], args[1]);
-  }
-  else
-  {
-    (void)PyErr_Format(PyExc_TypeError, "%s: float64 arrays of one or two dimensions (no other way laid)", name);
-  }
-  return out;
+  return bq_elsewhere(name, args, n);
 }
 
 /* A new float64 array of `nd` dimensions `dims`, or NULL. */
@@ -84,16 +73,16 @@ PyObject *bq_elsewhere(const char *name, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *out = NULL;
   PyObject *tuple = (other != NULL) ? PyTuple_New(n + 1) : NULL;
+  PyObject *key = (tuple != NULL) ? PyUnicode_FromString(name) : NULL;
 
-  if (tuple != NULL)
+  if (key != NULL)
   {
-    PyTuple_SET_ITEM(tuple, 0, PyUnicode_FromString(name));
+    PyTuple_SET_ITEM(tuple, 0, key);
     for (Py_ssize_t i = 0; i < n; i++)
     {
       PyTuple_SET_ITEM(tuple, i + 1, Py_NewRef(args[i]));
     }
     out = PyObject_Call(other, tuple, NULL);
-    Py_DECREF(tuple);
   }
   else if (PyErr_Occurred() == NULL)
   {
@@ -103,6 +92,7 @@ PyObject *bq_elsewhere(const char *name, PyObject *const *args, Py_ssize_t n)
   {
     /* its error set */
   }
+  Py_XDECREF(tuple);
   return out;
 }
 
@@ -478,13 +468,15 @@ static int ein_laid(ein_t *e, const char *spec, PyObject *const *ops, int nops)
  * past its size taken back to its start and the one before it on. */
 static void ein_odometer(const ein_t *e, npy_intp *at, ptrdiff_t *off, int from, int to)
 {
-  int carry = 1;
+  const int cap = (to <= EIN_LETTERS) ? to : EIN_LETTERS;
+  const int ops = (e->nops <= EIN_OPS) ? e->nops : EIN_OPS;
+  int       carry = 1;
 
-  for (int d = to - 1; (d >= from) && (carry != 0); d--)
+  for (int d = cap - 1; (d >= from) && (d >= 0) && (carry != 0); d--)
   {
     at[d]++;
     carry = (at[d] >= e->dims[d]) ? 1 : 0;
-    for (int q = 0; q < e->nops; q++)
+    for (int q = 0; q < ops; q++)
     {
       off[q] += e->st[q][d] - ((carry != 0) ? (e->st[q][d] * (ptrdiff_t)e->dims[d]) : 0);
     }
@@ -530,20 +522,7 @@ static void ein_summed(const ein_t *e, double *restrict o)
 /* Python's einsum called on the arguments: NULL with an error. */
 static PyObject *einsum_elsewhere(Py_ssize_t n, PyObject *const *args)
 {
-  PyObject *out = NULL;
-  PyObject *tuple = PyTuple_New(n + 1);
-
-  if (tuple != NULL)
-  {
-    PyTuple_SET_ITEM(tuple, 0, PyUnicode_FromString("einsum"));
-    for (Py_ssize_t i = 0; i < n; i++)
-    {
-      PyTuple_SET_ITEM(tuple, i + 1, Py_NewRef(args[i]));
-    }
-    out = PyObject_Call(other, tuple, NULL);
-    Py_DECREF(tuple);
-  }
-  return out;
+  return bq_elsewhere("einsum", args, n);
 }
 
 /* The laid sum `e` into a new array of its output's shape: NULL with an error. */
