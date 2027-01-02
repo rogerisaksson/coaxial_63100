@@ -4,31 +4,22 @@ import math
 from machine import libm
 
 from machine.aircraft import aerobatics, aerokin, lining, quad, so3_pack as P
-from machine.aircraft.heli700.airframe import (ACROSS, AGAINST, ATT_KD, ATT_KP, BENDS_NM, BODY_CDA, DISC_M, F_SLEW, FOOT_M, GOV_RAD_S, GRAVITY,
-                                                  IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, QUICK, RHO,
+from machine.aircraft.heli700.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, F_SLEW, FOOT_M, GOV_RAD_S, GRAVITY,
+                                                  IDLE_RAD_S, INERTIA, JERK, K_TAIL, K_THRUST, MASS_KG, QUICK, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ, TICTOC_IN, TICTOC_RAD, W_TOP, WO_TURN,
                                                   WO_WIND, YAW_ACC, YAW_KD, YAW_KP, YAWS, CLEAR, inflow_v0,
-                                                  WHOLE_MS2, asked_turn, gyred, held_back, pitched, rotor_drag, rotor_edge, rotor_thrust)
+                                                  WHOLE_MS2, asked_turn, gyred, pitched, rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.flown import flown_step
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, jerked, learnt,
                                              nose_modes, plain, plan_hold, sensed_error, slew_val, so3_error,
-                                             so3_torques, step_hold, stunt_step, travel, turn_heading)
+                                             so3_torques, step_hold, stunt_step, turn_heading)
+from machine.aircraft.heli700 import lame
 from machine.aircraft.heli700.observer import observe
+from machine.aircraft.heli700.steering import steered
 from machine.aircraft.heli700.step import TAG, step_arrays
 from machine.aircraft.so3_step import course_bound
 from tools.cores import bodied
-
-
-def steered(tau, turned, spin, w, *, lift, gives):
-    """The cyclic (about x, about z) for the moments `tau`, N m, on the frame at motor speed `w`."""
-    whole, hold = K_CYC * w * w, (w * (AGAINST * spin[0] + ACROSS * spin[2]), w * (AGAINST * spin[2] - ACROSS * spin[0]))
-    x = max(-held_back(lift, w), tau[0] + w * (AGAINST * turned[0] + ACROSS * turned[1]) - hold[0])
-    z = tau[1] + w * (AGAINST * turned[1] - ACROSS * turned[0]) - hold[1]
-    bent = max(1.0, math.sqrt(x * x + z * z) / BENDS_NM)
-    x, z = (x / bent + hold[0]) / whole, (z / bent + hold[1]) / whole
-    over = max(1.0, math.sqrt(x * x + z * z))
-    return travel(x / over, gives[0]), travel(z / over, gives[1])
 
 
 class Core:
@@ -46,7 +37,7 @@ class Core:
         self.reset()
 
     def reset(self):
-        self._mem[:] = 0.0
+        self._mem[:], self.tail = 0.0, lame.Watch()
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.flip_sense, self.hinge, self.gate_rate, self.was_stunt = 0.0, 0.0, 0.0, False
@@ -179,6 +170,10 @@ class Core:
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
+        down = self.tail.step(state, self.wind, dt) if self.begun and 'controls' in state else None
+        if down is not None:
+            self.out = down
+            return down
         P.pack_common(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
         P.pack_rotor(self, self._mem_v)
         P.pack_head(self, self._mem_v)

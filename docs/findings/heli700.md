@@ -175,6 +175,23 @@ holds them in a gusty and a turbulent air.
 - Rings of 24 m at 21.5 m/s, 3.9 g, left the board so hot that the course ended
   in its first lap. At 28 m and 21 m/s, 3.2 g, both laps are flown.
 
+## A tail lost
+
+- B breaks the tail rotor as it flies. Nothing but the gyro tells of that: the tail is
+  asked to turn the nose so hard, and what it gives short of 0.45 of that is summed. A
+  nose 0.8 rad/s behind has no tail: 0.02 to 0.18 s on. Over a whole show in four winds
+  it was 0.07 behind at the most. A count of the time it gave too little, 0.03 s, took a
+  whole tail for dead once its show was flown later in the same wind.
+- With no power on it the head turns the nose by little: what its blades' drag asks comes
+  out of the air it sinks through, and the motor's torque, 0.9 N m at the most, either
+  way, is all the rudder there is. The 700 glides at 11 m/s, sinks at 6 and faster as its head
+  slows, and brakes to a stand 0.45 m over the ground on what that has left.
+- From 1.5 to 30 m up and from 0 to 20 m/s it stands on its skids again, ten of ten, 0.29
+  to 0.37 m/s down and 0.9 to 1.2 along as it touches, its head at 0.65 to 0.82 of its
+  speed; and at eight moments of its show, eight of eight.
+- The fin is held to the wind by its lift, span over chord; the tail's blades sound no
+  more, and the belt turns on.
+
 ## The sides
 
 Two prints 10 mm thick, 196 g each, shaped by eight loads (`heli_plate.py`, the

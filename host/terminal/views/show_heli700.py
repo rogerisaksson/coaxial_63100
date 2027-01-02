@@ -13,6 +13,7 @@ from coaxial.graphics import heli700 as heli_gfx
 from machine.aircraft import heli700
 from terminal.views import show_helicopter as base_view
 from terminal.views.heli700 import flight as flown
+from terminal.views.quad import keys
 from terminal.views.quad.craft_hud import compose_craft
 from terminal.views.quad.page import run_craft_view
 from terminal.views.show_quad import CHASE_M, look as quad_look
@@ -43,7 +44,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0,
 
 def main(argv=None):
     return run_craft_view(argv, __doc__, heli700, heli_gfx, flown, compose, thrusts, look_fn=look,
-                          base_yaw=YAW, near_m=NEAR_M)
+                          base_yaw=YAW, near_m=NEAR_M, pad=keys.TAILLESS)
 
 
 if __name__ == '__main__':

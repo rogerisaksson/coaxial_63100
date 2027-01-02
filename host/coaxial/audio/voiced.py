@@ -158,8 +158,9 @@ def _swashed(kind, heli, shape, torqued, turned):
         (w, amps), (coll, _pitch, _roll, tail_pitch) = seen.drives[0], seen.controls
         turned, torque = w / gear, torqued(seen, w)
         share = heli.drive_loads(seen.controls)[1]                    # the tail's torque by its pitch, of its most
+        spun = w * (1.0 - seen.lost)
         return [(turned, heli.rotor_thrust(coll, seen.along, seen.level, w), torque, amps, motor.gives(w, amps)),
-                (w * heli.TAIL_GEAR, heli.K_TAIL * w * w * tail_pitch, share * heli.TAIL_DRAG * w * w / heli.TAIL_GEAR, 0.0, 0.0)]
+                (spun * heli.TAIL_GEAR, heli.K_TAIL * spun * spun * tail_pitch, share * heli.TAIL_DRAG * spun * spun / heli.TAIL_GEAR, 0.0, 0.0)]
     made = (Made(head, motor, (shape.canopy_half, shape.canopy_gap, 1.0), Wash(), runs=trains.runs(drive)), Made(tail, None, (shape.boom_half, shape.boom_gap, 1.0), Wash()))
     return Voice(hubs, 1, works, made, RODS, hollow=HUM)
 

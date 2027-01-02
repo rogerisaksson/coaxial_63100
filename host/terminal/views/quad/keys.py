@@ -58,22 +58,32 @@ ROWS = (
     ('FLIGHT', 'A', 'the flight laid anew', (('A', 'RESET'),), _cased('a', _did(lambda held: held['send'](reset=True)))),
 )
 PAD = bindings.page(ROWS, take=_keyed)
-#: ... and the heliquad's besides, whose rotors are held in step and may break (`heliquad.flight.BREAKS`): each part, and the bar's word for it.
+#: What may break of the heliquad (`heliquad.flight.BREAKS`) and of the 700 (`heli700.flight.BREAKS`): each part, and the bar's word for it.
+TAIL = (('tail', 'THE TAIL'),)
 PARTS = (('drive', 'A DRIVE'), ('blades', 'BLADES'), ('rod', 'A ROD'), ('belt', 'A BELT'), ('sensor', 'A SENSOR'))
 
 
-def _breaks(held, key, _now):
-    """The part chosen broken, or by the key in upper case the next one chosen."""
-    chosen = held.get('part', 0)
-    if key.isupper():
-        held['part'] = (chosen + 1) % len(PARTS)
-    else:
-        held['send'](breaks=PARTS[chosen][0])
+def _breaks(parts):
+    """What B does on a page whose craft may lose `parts`."""
+    def broken(held, key, _now):
+        """The part chosen broken, or by the key in upper case the next one chosen."""
+        chosen = held.get('part', 0)
+        if key.isupper():
+            held['part'] = (chosen + 1) % len(parts)
+        else:
+            held['send'](breaks=parts[chosen][0])
+    return broken
 
 
+def _breaking(parts, words):
+    """B's row on such a page, its `words` the help's."""
+    return ('FLIGHT', 'B', words, (('B', lambda held: 'BREAK ' + parts[held.get('part', 0)][1]),), _cased('b', _breaks(parts)))
+
+
+#: The pads of the crafts that may break: the 700, and the heliquad, whose rotors are held in step besides.
+TAILLESS = bindings.page((*ROWS, _breaking(TAIL, 'the tail rotor broken as the helicopter flies: the motor holds the nose, and the helicopter glides down on the head')), take=_keyed)
 BREAKS = bindings.page((
     *ROWS,
-    ('FLIGHT', 'B', 'a rotor broken as the craft flies, SHIFT+B what of one: a drive, blades or a rod, and the craft limps home; a belt, and blades meet blades; a position sensor, and the count takes over',
-     (('B', lambda held: 'BREAK ' + PARTS[held.get('part', 0)][1]),), _cased('b', _breaks)),
+    _breaking(PARTS, 'a rotor broken as the craft flies, SHIFT+B what of one: a drive, blades or a rod, and the craft limps home; a belt, and blades meet blades; a position sensor, and the count takes over'),
     ('FLIGHT', 'Y', "a side's two rotors held in step by their motors' position sensors, or not, and their blades meet", (('Y', 'SYNC'),), _cased('y', _did(lambda held: held['send'](sync=True)))),
 ), take=_keyed)
