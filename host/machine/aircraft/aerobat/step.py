@@ -15,7 +15,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, AT_REST, ATT_KD, ATT_KP, 
 from machine.aircraft.aerobat.step_obs import (cda_np, flare_step_np, flies_np,
                                                inflow_np, observe_np, prop_drag_np, prop_speed_np,
                                                slipstream_np, spin_lift_eff_np, spin_margin_np, spin_share_np,
-                                               gear_clear_np, nose_held_np, tail_air_share_np, tail_cushion_np, tail_floor_np, tail_kinematics_np,
+                                               nose_held_np, off_floor_np, tail_air_share_np, tail_cushion_np, tail_floor_np, tail_kinematics_np,
                                                yawed_np)
 from machine.aircraft.aerobat.step_pose import attitude_np, held_np, slew_yaw_np, wing_rates_np
 from machine.aircraft.helicopter.kit import SO3
@@ -24,8 +24,8 @@ from machine.aircraft.so3_step import (climb_np, dot3, ease_np, fed_np, lean_np,
                                        sensed_error, so3_error, so3_torques_np, spooled_np,
                                        step_hold_np, turn_heading)
 from machine.aircraft.stunt_step import slew_val_np
-from machine.aircraft.wing_step import align_rate_np, wing_lift_np, wing_moments_np
-from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
+from machine.aircraft.wing_step import align_rate_np, stick_back_np, wing_lift_np, wing_moments_np
+from machine.aircraft.wingborne import WHEELS_M, WB
 
 _GUST_SLOW_S, _GUST_RMS_S, _GUST_FLOOR, _GUST_S = (
     AB_CFG['gust_slow_s'], AB_CFG['gust_rms_s'], AB_CFG['gust_floor'], airfield.GUST_S)
@@ -125,7 +125,7 @@ def _allocate_np(mem, inp, turn, spin, vel, u, *, h, sp0, r_des, w_ff_use, f_des
     ail1 = travel_np((tau[1] + prop_drag_np(share, elev0, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     ail0 = travel_np((tau[1] + prop_drag_np(share, elev0, ail1, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     throt = slew_val_np(mem[P.M_CTRL + 2], 1.0, THROT_SLEW * dt)
-    back = ease_np(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
+    back = stick_back_np(ROTATE_M_S, across_u, turn[1, 1])
     s_lim = SURF_SLEW * dt
     elev = np.where(landed, slew_val_np(mem[P.M_CTRL + 3], (1.0 - back) * elev0 - back, s_lim), elev0)
     ail = np.where(landed, slew_val_np(mem[P.M_CTRL + 4], (1.0 - back) * ail0, s_lim), ail0)
@@ -160,7 +160,7 @@ def _felt_np(mem, inp, turn, spin, vel, h, dt):
         mem, turn, spin, vel, h, inp[P.I_LIFT], inp[P.I_SP], pctrl=inp[P.I_PCTRL:P.I_PCTRL + 4], dt=dt)
     push_hat, wind = observed[1], observed[2]
     d_tail, v_tail, d_wing = tail_kinematics_np(h, turn, vel, spin)
-    tail_air = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt) * nose_held_np(spin)
+    tail_air = tail_air_share_np(off_floor_np(mem[P.M_LANDED], d_tail, h, turn), v_tail, dt) * nose_held_np(spin)
     a_slow, a_rms, a_push = (
         np.minimum(1.0, dt / _GUST_SLOW_S), tail_air * np.minimum(1.0, dt / _GUST_RMS_S), np.minimum(1.0, dt / _PUSH_S))
     ws = mem[P.M_WSLOW:P.M_WSLOW + 3] + a_slow * (wind - mem[P.M_WSLOW:P.M_WSLOW + 3])

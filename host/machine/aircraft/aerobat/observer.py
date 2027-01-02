@@ -40,6 +40,12 @@ def gear_clear(h, turn):
     return min(h + REST_H_M + y * r1 + z * r2 - x * abs(r0) - FOOT_M for x, y, z in WHEELS)
 
 
+def off_floor(landed, d_tail, h, turn):
+    """How far its lowest part is off the asphalt, m: none once its wheels have touched on its way down, whatever its height is
+    told as - they hold it back as no air does, and were read as 11 m/s of wind on its nose."""
+    return float(landed <= 0.0) * min(d_tail, gear_clear(h, turn))
+
+
 def tail_air_share(d_tail, v_tail=0.0, dt=0.0):
     """Smooth `[0, 1]` tail-free-air factor: `0` when scraping asphalt, `1` clear of ground contact - over the
     pass of `dt` s behind it, where a tail rising at `v_tail` m/s was: a tail kicked off the asphalt stood 2 cm
@@ -136,7 +142,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     its wing too; its spin and the turn on it, the airframe's own moments known."""
     turn, vel, spin = given(state, turn, vel, spin)
     h = float(state['h'])
-    core.seen = bool(h > SO3['obs_h_m'] and core.begun)
+    core.seen = bool((h > SO3['obs_h_m'] or core.landed > 0.0) and core.begun)
     if not core.seen:
         rested(core, vel, spin, dt)
         return
@@ -190,7 +196,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
                        span=(t0[0], t1[0], t2[0]), wing=WING.jacobian(u, turn), obs_p=_AER_OBS, fin_k=fin_k,
                        fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
     d_tail, v_tail, _d_wing = tail_kinematics(h, turn, vel, spin)
-    clr = min(d_tail, gear_clear(h, turn))
+    clr = off_floor(core.landed, d_tail, h, turn)
     held_back(core, pre, p_eso, vel, spin, tail_air_share(clr, v_tail, dt),
               free_air=free_air_share(clr, v_tail, dt), held=nose_held(spin), dt=dt)
 
@@ -246,7 +252,7 @@ def flare_step(core, law, row, state, turn, vel, at, *, c, s, yaw, rate):
     lat_err = way * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way * (RW_C * core.wind[0] - RW_S * core.wind[2])
     r_des, w_ff, f_des = flare(WING, v_fwd - s * core.wind[0] - c * core.wind[2], state['h'], state['v'],
-                               yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=core.landed)
+                               yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=core.landed, rolls=v_fwd)
     grd = bool(float(state['h'] <= AB_CFG['ground_h_m']) * float(abs(v_fwd) <= AB_CFG['ground_v_m_s'])
                * float(row['height'] <= AB_CFG['ground_row_m']))
     core.airborne = (core.airborne, False)[int(grd)]

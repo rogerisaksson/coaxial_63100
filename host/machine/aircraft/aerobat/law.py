@@ -8,7 +8,7 @@ from machine.aircraft.aerobat.airframe import (AT_REST, FLOOR_M, GRAVITY, HOLD, 
                                                ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_REST, THROT_SLEW,
                                                WATERFALL_RAD, WING, WO_TURN, WO_WIND, YAW_ACC, AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
-from machine.aircraft.aerobat.observer import (flare_step, gear_clear, nose_held, observe, spin_along, spin_lift_eff, spin_margin,
+from machine.aircraft.aerobat.observer import (flare_step, nose_held, observe, off_floor, spin_along, spin_lift_eff, spin_margin,
                                                spin_share, tail_air_share, tail_cushion, tail_floor, tail_kinematics)
 from machine.aircraft.aerobat.pose import on_wing, path_pole, posed
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
@@ -251,7 +251,7 @@ class Core:
         """The observer a pass on, its means and the wing's share of the flight: the air met, m/s."""
         observe(self, state, dt, turn, vel, spin)
         d_tail, v_tail, _d_wing = tail_kinematics(float(state['h']), turn, vel, spin)
-        tail_air = tail_air_share(min(d_tail, gear_clear(float(state['h']), turn)), v_tail, dt) * nose_held(spin)
+        tail_air = tail_air_share(off_floor(self.landed, d_tail, float(state['h']), turn), v_tail, dt) * nose_held(spin)
         a_slow, a_rms, a_push = min(1.0, dt / GUST_SLOW_S), tail_air * min(1.0, dt / GUST_RMS_S), min(1.0, dt / PUSH_S)
         ws, wd = self.wind_slow, self.wind
         self.wind_slow = [ws[a] + a_slow * (wd[a] - ws[a]) for a in (0, 1, 2)]

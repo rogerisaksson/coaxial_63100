@@ -148,6 +148,8 @@ WING_RUN_EASE = 0.15
 WING_WHOLE_BAND = (0.4, 0.6)
 WING_TOUCH_DIV = 13.5
 AEROBAT_FAST_STALL_SHARE = 0.8
+#: How far too high the aerobat may be told it is as its wheels touch, its satellites lost a while, m.
+AEROBAT_ADRIFT_M = 0.015
 AEROBAT_GUST_FLOOR_X = 1.5
 AEROBAT_PUSH_RATE_S = 0.01
 AEROBAT_PUSH_CYCLES = 5.0
@@ -193,7 +195,8 @@ WING_LAW = {
     'flare_bank_h': 0.045, 'flare_bank_h_span': 0.08,
     'flare_bank_v': 2.0, 'flare_bank_v_span': 1.5,
     'flare_neg_rad': 0.08, 'flare_neg_h': 0.12, 'flare_neg_h_span': 0.15,
-    'flare_tail_up': 0.25, 'flare_tail_lets': 0.45, 'flare_tail_lets_span': 0.28,
+    'flare_tail_up': 0.25, 'flare_tail_lets': 0.45, 'flare_tail_lets_span': 0.28, 'flare_tail_last_v': 0.6, 'flare_tail_last_v_span': 2.4,
+    'flare_tail_rests': 0.75, 'flare_tail_rests_span': 0.25,
     'flare_idle_v': 2.0, 'flare_idle_r11': 0.4, 'flare_idle_h': 0.04,
     'flare_idle_kp': 3.0, 'flare_idle_sink': 0.4,
     'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_roll_hz': ROLL_DEFAULT_HZ,

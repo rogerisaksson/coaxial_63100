@@ -1,7 +1,7 @@
 """What the atlas ties each page to: the robot's its own, each craft's loop in its own page's system."""
 import importlib
 
-ROBOT, FLYERS = 'host/terminal/pages/humanoid.py', ('quad', 'helicopter', 'ornithopter', 'aerobat')
+ROBOT, FLYERS = 'host/terminal/pages/humanoid.py', ('heliquad', 'helicopter', 'ornithopter', 'aerobat')
 
 
 def page_of(tree, name):
@@ -41,7 +41,7 @@ def test_each_page_comes_to_its_own(report):
     report.check("a module imported runs its own code, a script's guard not - its else does -, the guard a row "
                  "of its own: no page comes to what another page's view runs as a script",
                  rows[''] == ['x', 'x.seen', 'x.y'] and rows[atlas_calls.SCRIPT] == ['main'] and not scripts
-                 and quad_main == ['quad.py'], 'rows %s; the quad view\'s main reached by %s' % (rows, quad_main))
+                 and quad_main == ['heliquad.py'], 'rows %s; the quad view\'s main reached by %s' % (rows, quad_main))
     ticks, flies = atlas_flow.ticks(tree), atlas_flow.flying(tree)
     loops = {}
     for f in FLYERS:

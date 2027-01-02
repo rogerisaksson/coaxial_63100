@@ -2,14 +2,13 @@
 import math
 
 from machine.aircraft import se3mpc
-from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, MASS_KG, RHO, ROLL_KD,
                                                ROLL_KP, ROTATE_M_S, SURF_SLEW, THROT_SLEW, W_TOP, WING,
                                                YAW_KD, YAW_KP, AB_CFG as _AB, aero_inflow, prop_drag,
                                                prop_speed, slipstream)
 from machine.aircraft.helicopter.kit import SO3, sensed_error, slew_val, so3_error, so3_torques, travel
-from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
+from machine.aircraft.wingborne import WHEELS_M, stick_back
 
 
 def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt, reach, limits=None,
@@ -44,7 +43,7 @@ def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt
     _pitch, elev, ail, rud = controls = se3mpc.blended(
         core, law, row, state, r_des, (w_p_cur,), dt, law_u=(throt, elev, ail, rud))
     if core.landed:
-        back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
+        back = stick_back(ROTATE_M_S, math.hypot(u[0], u[2]), turn[1][1])
         s_lim = SURF_SLEW * dt
         _pitch, elev, ail, rud = controls = (
             throt,
