@@ -2,6 +2,7 @@
 import functools
 import math
 
+from machine import libm
 from machine.aircraft import aerokin, aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, runup, servoed, solved, text, touched
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
@@ -168,7 +169,7 @@ TAIL_ON = ' priority="1" solref="%g 1" friction="%g %g %g"' % (
 
 #: How far behind its middle its tail wheel stands and how far before its main ones, m, and what of its weight one of those bears; the wheels as drawn, the two main ones and the tail's: each one's radius
 #: and width, m, and that share.
-_ARMS = tuple(y * math.sin(PITCH_REST) + z * math.cos(PITCH_REST) for y, z in ((STRUT_Z[0], GEAR_TAIL_Z), (STRUT_Z[1], GEAR_MAIN_Z)))
+_ARMS = tuple(y * libm.sin(PITCH_REST) + z * libm.cos(PITCH_REST) for y, z in ((STRUT_Z[0], GEAR_TAIL_Z), (STRUT_Z[1], GEAR_MAIN_Z)))
 _WHEELS, _STANDS = HALF_M / form.HALF, 0.5 * _ARMS[0] / (_ARMS[0] - _ARMS[1])
 GEAR = ((_WHEELS * form.WHEEL_R, 0.7 * _WHEELS * form.WHEEL_R, _STANDS),) * 2 + ((_WHEELS * form.TAIL_WHEEL_R, 0.8 * _WHEELS * form.TAIL_WHEEL_R, 1.0 - 2.0 * _STANDS),)
 #: Which of those each of its shapes on the floor is, a bit each (`mjcf`'s skid0 and skid2 its tail's).
@@ -196,7 +197,7 @@ def mjcf(things=()):
                 % ((name,) + tuple(box[0]) + tuple(box[1]) + (on,)) for name, box, on in boxes)
     m += ('<geom name="prop" type="cylinder" pos="0 %g 0" size="%g %g" euler="90 0 0" contype="1" '
           'conaffinity="1"/>' % (PROP_Z, PROP_R, PROP_HALF_M))
-    hangs = LEG_SAG_M * math.cos(PITCH_REST), LEG_SAG_M * math.sin(PITCH_REST)          # a leg that bears nothing is so much longer
+    hangs = LEG_SAG_M * libm.cos(PITCH_REST), LEG_SAG_M * libm.sin(PITCH_REST)          # a leg that bears nothing is so much longer
     wheels = ((STRUT_Z[0], GEAR_TAIL_Z, AB_CFG['tailwheel_x_share'], 0.5 - _STANDS), (STRUT_Z[1], GEAR_MAIN_Z, 1.0, _STANDS))
     for k, (sx, (by, bz, x_sc, bears)) in enumerate((sx, w) for sx in (-SKID_X, SKID_X) for w in wheels):
         m += ('<geom name="skid%d" type="sphere" pos="%g %g %g" size="%g" '

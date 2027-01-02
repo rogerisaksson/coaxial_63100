@@ -160,6 +160,9 @@ ARCSEC_PER_DEG = 3600.0
 #: Shared aerobat propeller inflow/surface-drag coefficients, roll reference Hz, and tailwheel track share.
 AERO_INFLOW_GAIN = 0.04
 AERO_CLE_GAIN = 0.12
+#: How far the aerobat sinks on its legs as it stands, m - one filmed sways 4.6 times a second as it lands - and how
+#: a carbon leaf on a foam tyre damps that, a share, assumed: the air over its wing takes as much again at 10 m/s.
+AERO_LEG_SAG_M, AERO_LEG_DAMP = 0.0117, 0.08
 AERO_TAILWHEEL_X_SHARE = 0.45
 ROLL_DEFAULT_HZ = 0.7
 
