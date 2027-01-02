@@ -8,7 +8,7 @@ its tail longer and behind the balloons it passes. A thing off the drawing or be
 `shut` (a picture docked on it) has its balloon at the cell nearest it on its row, its tip
 pointing on to it.
 """
-from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, line, packed
+from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, on_line, packed
 from coaxial.graphics.inset import NOTE_INK, PLATE
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
 
@@ -21,14 +21,12 @@ RING, TAKEN = '\u25cb', '\u25c9'
 
 def _dotted(a, b, width, height):
     """{(row, col): braille bits} of a line of dots from cell `a` to cell `b` (row, col), centre to centre."""
-    import numpy as np
-    dots = np.zeros((height * DOTS_Y, width * DOTS_X), bool)
-    line(dots, (a[1] * DOTS_X + 1, a[0] * DOTS_Y + 2), (b[1] * DOTS_X + 1, b[0] * DOTS_Y + 2))
-    cells, bits = dots.reshape(height, DOTS_Y, width, DOTS_X), np.zeros((height, width), int)
-    for x in range(DOTS_X):
-        for y in range(DOTS_Y):
-            bits += cells[:, y, :, x] * BRAILLE_BITS[x][y]
-    return {(int(r), int(c)): int(bits[r, c]) for r, c in zip(*np.nonzero(bits))}
+    at = on_line((height * DOTS_Y, width * DOTS_X), (a[1] * DOTS_X + 1, a[0] * DOTS_Y + 2), (b[1] * DOTS_X + 1, b[0] * DOTS_Y + 2))
+    out: dict = {}
+    for x, y in zip(*at) if at is not None else ():
+        cell = y // DOTS_Y, x // DOTS_X
+        out[cell] = out.get(cell, 0) | BRAILLE_BITS[x % DOTS_X][y % DOTS_Y]
+    return out
 
 
 def _middle(rings, centre, size):

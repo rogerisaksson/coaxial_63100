@@ -18,7 +18,7 @@ from terminal.views.quad.craft_hud import compose_craft
 from terminal.views.quad.page import run_craft_view
 from terminal.views.show_quad import CHASE_M, look as quad_look
 
-TITLE = 'QUAD 3D FLYING'
+TITLE = 'HELIQUAD 3D FLYING'
 #: The camera's distance near, m, its yaw and the chase's pitch, degrees.
 NEAR_M, YAW, PITCH = 1.0, 40.0, 18.0
 

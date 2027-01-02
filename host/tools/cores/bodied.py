@@ -16,6 +16,7 @@ its result and every argument after; then the C. Not held, it stays numpy's own,
 anew takes one held (`kept`).
 """
 import sys
+import threading
 import time
 import weakref
 from typing import Any, NamedTuple
@@ -34,6 +35,7 @@ _MADE: Any = weakref.WeakSet()
 _COUNT = [0]
 #: Those of them that were called and ran numpy's own, on no C yet (`held.in_python`).
 _PYTHONS: Any = weakref.WeakSet()
+_PYTHONS_LOCK = threading.Lock()
 #: Whether a part on numpy's own keeps what it was last called with (`hold_met`): a warm-up's.
 KEEPS = [False]
 
@@ -47,6 +49,20 @@ def on_args(fn, name, inputs, fresh=2, seed=1, sources=None):
     """`fn(...)` of the arrays, numbers and dicts of arrays at `inputs` (Compiled); `sources` {an
     argument: the Compiled whose last result it is, where it is}."""
     return Compiled(fn, name, inputs, None, fresh, seed, sources)
+
+
+def _in_python():
+    """How many of this process's parts run in Python now: not one that was called as its kept library loaded and has that since, for its next call is that's."""
+    with _PYTHONS_LOCK:
+        ran = list(_PYTHONS)
+    return sum(not (part.stage is UNASKED and kept.ready(part)) for part in ran)
+
+
+def _runs(part, in_python):
+    """`part` runs `in_python` from now on, or on its C: the terminal told."""
+    with _PYTHONS_LOCK:
+        (_PYTHONS.add if in_python else _PYTHONS.discard)(part)
+    held.in_python(_in_python)
 
 
 def made():
@@ -131,14 +147,12 @@ class Compiled(_PART):
         if c is not None:
             self.asked = None
         if c is not None and self in _PYTHONS:
-            _PYTHONS.discard(self)
-            held.in_python(len(_PYTHONS))
+            _runs(self, False)
 
     def _numpys(self, args):
         """A call run by numpy's own, its page told from the first on."""
         if self.c is None and self not in _PYTHONS:
-            _PYTHONS.add(self)
-            held.in_python(len(_PYTHONS))
+            _runs(self, True)
         if KEEPS[0]:
             self.asked = [arguments.copy_in(arg, None, True) if k in self.inputs else arg for k, arg in enumerate(args)]
         return self.fn(*args)
