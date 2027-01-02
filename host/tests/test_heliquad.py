@@ -267,7 +267,31 @@ def test_the_linkage_is_one_chain_from_the_servo_to_the_blade(report):
     report.check('each rod is as long as it was built and each pin in both its parts, at any pitch', worst[name] < 1e-6, '%s apart %.1e m' % (name, worst[name]))
 
 
-ROSTER = (test_it_stands_still_on_its_head_as_upright, test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike,
+#: How far off a far heliquad's drawing may be from that of its solids as made: dots that come or go, a share, and its colour, of 255; how few of their triangles it has.
+DOTS_OFF, INK_OFF, LEFT = 0.01, 6.0, 0.5
+
+
+def test_a_far_one_is_drawn_of_fewer_triangles_and_looks_the_same(report):
+    """The heliquad as its page shows it, its solids as made and laid by the cells its drawing takes."""
+    import numpy as np
+    from coaxial.graphics import engine, fsaa, heliquad as gfx, shapes
+    from machine.aircraft import heliquad
+    if not gfx.meshes_current():
+        report.skip('a far heliquad is drawn of fewer triangles', 'its solids are not made here')
+        return
+    pose = {'at': (0.0, 1.0, 0.0), 'turn': np.eye(3)}
+    rotors, reach, cells = ((0.3, 0.0, None, None, None),) * len(heliquad.DRIVES), 2.0, (150, 49)
+    m, cam = shapes.view(40.0, 18.0), engine.fine(engine.camera(*cells, reach, distance=gfx.SIGHT * reach))
+    solids = [gfx._posed(pose, rotors, False, cell=cell) for cell in (0.0, gfx._cell_m(*cells, reach, 1.0))]      # pyright: ignore[reportPrivateUsage]
+    (depth, ink), (far, paler) = (fsaa.raster_mesh(*mesh, m, cam, centre=pose['at'], reach=reach) for mesh in solids)
+    many, few = (len(mesh[4]) for mesh in solids)
+    on, off = depth > 0.0, float(((depth > 0.0) != (far > 0.0)).sum()) / float((depth > 0.0).sum())
+    ink_off = float(np.abs(ink[on].astype(float) - paler[on].astype(float)).mean())
+    report.check('a far one has fewer triangles', few < LEFT * many, '%d of %d' % (few, many))
+    report.check('... and looks the same', off < DOTS_OFF and ink_off < INK_OFF, '%.1f %% of its dots, its colour by %.1f of 255' % (100.0 * off, ink_off))
+
+
+ROSTER = (test_a_far_one_is_drawn_of_fewer_triangles_and_looks_the_same, test_it_stands_still_on_its_head_as_upright, test_a_rotor_turns_the_nose_by_its_lean_and_by_its_drag_alike,
           test_a_tip_on_the_floor_bears_what_a_turning_blade_does, test_the_show_is_one_line_it_can_fly, test_the_course_is_one_line_through_every_gate, test_a_sides_two_rotors_keep_step,
           test_a_broken_mesh_of_its_frame_is_never_solved, test_the_arms_give_under_their_rotors_and_the_drawing_with_them,
           test_a_front_rotors_blades_go_through_the_rear_ones, test_the_linkage_is_one_chain_from_the_servo_to_the_blade, test_a_blade_bends_as_one_marched_does,

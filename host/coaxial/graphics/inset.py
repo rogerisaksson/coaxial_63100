@@ -108,23 +108,28 @@ def _hulled(picture, poly, ink, kind):
     row and column, `kind` centred on it)."""
     from coaxial.model.blocks import numpy as np
     rows, wide = picture.shape[:2]
-    pts = _filled(poly, rows, wide)
-    count = 0
-    if pts:
-        rr, cc = zip(*pts)
-        mask = np.zeros((rows, wide), bool)
-        mask[rr, cc] = True
+    spans, count = _spans(poly, rows, wide), 0
+    among = float(max(sum(end - first for _r, first, end in spans), 1))
+    down, along = sum(r * (end - first) for r, first, end in spans), sum((first + end - 1) * (end - first) for _r, first, end in spans) / 2.0
+    if spans:
+        top, low, left, right = spans[0][0], spans[-1][0] + 1, min(span[1] for span in spans), max(span[2] for span in spans)
+        mask = np.zeros((low - top, right - left), bool)
+        for r, first, end in spans:
+            mask[r - top, first - left:end - left] = True
         count = int(mask.sum())
-        pad = np.pad(mask, 1, constant_values=True)
-        rim = mask & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
-        inner = mask & ~rim
-        ink_f = np.array([float(i) for i in ink])
-        picture[inner] = picture[inner] * (1.0 - TINT) + (TINT * ink_f)
-        picture[rim] = picture[rim] * (1.0 - EDGE) + (EDGE * ink_f)
-    else:
-        cc, rr = zip(*poly) if poly else ((), ())
-    among = float(max(len(rr), 1))
-    return count, int(round((sum(rr) / among) / 2.0)), int(round((sum(cc) / among) - 0.5 * len(kind)))
+        inner = mask.copy()                                     # all four beside it are of the thing, or past the picture
+        for axis, before, after in ((0, top == 0, low == rows), (1, left == 0, right == wide)):
+            by, of = inner.swapaxes(0, axis), mask.swapaxes(0, axis)
+            by[1:] &= of[:-1]
+            by[:-1] &= of[1:]
+            by[0] &= before
+            by[-1] &= after
+        part, ink_f = picture[top:low, left:right], np.array([float(i) for i in ink])
+        for held, share in ((inner, TINT), (mask & ~inner, EDGE)):
+            part[held] = part[held] * (1.0 - share) + (share * ink_f)
+    elif poly:
+        among, (along, down) = float(len(poly)), (sum(each) for each in zip(*poly))
+    return count, int(round((down / among) / 2.0)), int(round((along / among) - 0.5 * len(kind)))
 
 
 def eyes(seen, width, height):
@@ -154,21 +159,16 @@ def eyes(seen, width, height):
     return dict(out)
 
 
-def _filled(poly, rows, cols):
-    """The pixels (row, col) inside the polygon `poly` [(x, y), ..], by scanline."""
-    out = []
-    n = len(poly)
+def _spans(poly, rows, cols):
+    """[(row, its first column, the one past its last)] of the pixels inside the polygon `poly` [(x, y), ..], by scanline."""
+    out, n = [], len(poly)
     if n < 3:
         return out
-    for r in range(rows):
+    high, low = min(y for _x, y in poly), max(y for _x, y in poly)
+    for r in range(max(0, int(high - 1.0)), min(rows, int(low) + 1)):
         y = r + 0.5
-        crossings = []
-        for k in range(n):
-            (x0, y0), (x1, y1) = poly[k], poly[(k + 1) % n]
-            if (y0 <= y < y1) or (y1 <= y < y0):
-                crossings.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
-        crossings.sort()
+        crossings = sorted(x0 + (y - y0) * (x1 - x0) / (y1 - y0) for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]) if (y0 <= y < y1) or (y1 <= y < y0))
         for a, b in zip(crossings[::2], crossings[1::2]):
-            for c in range(max(0, int(a)), min(cols, int(b) + 1)):
-                out.append((r, c))
+            first, end = max(0, int(a)), min(cols, int(b) + 1)
+            out += [(r, first, end)] * (first < end)
     return out

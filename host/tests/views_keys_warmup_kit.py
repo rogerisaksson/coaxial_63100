@@ -11,7 +11,7 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
     import threading
     from coaxial.graphics import head_coax
     from terminal import cold, compiling, stand as term_stand
-    from terminal.pages import humanoid, quad
+    from terminal.pages import heliquad, humanoid
     from tools.dev import environment
     from tools.sim import warmed
 
@@ -28,7 +28,7 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
         for m in ours.values():
             m.current = lambda: False
         keys, quad_keys, robot_keys = ([k for k, _lbl, _fn in cold.tasks('native://', True, {}, include_preload=False, page=page)]
-                                       for page in (None, quad, humanoid))
+                                       for page in (None, heliquad, humanoid))
     finally:
         head_coax.robot_meshes_current, cold._drawable = kept[:2]      # pyright: ignore[reportPrivateUsage]
         warmed.behind = behind

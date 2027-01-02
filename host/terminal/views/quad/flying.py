@@ -40,6 +40,8 @@ ROTOR = ('w', 'angle', 'amps', 'fault', 'budget', 'board_c', 'cooling', 'ident',
 FLIGHT = ('stage', 'apex', 'share', 'over', 'lap', 'row', 'cells', 'peak', 'controls', 'wreck',
           'crashes', 'synced')
 AIR = ('kind', 'kept', 'for', 'come', 'blows', 'wind', 'steady')
+#: What of the row flown stays with its law: the whole line laid ahead of it, that no page draws.
+LAID = 'told'
 
 #: A flight's longest silence linking, s: Renode's start to its board on the bus 10.5 s quiet, 20.8 loaded.
 FIRST_S = 120.0
@@ -281,7 +283,7 @@ class Flight:
                 'heading': tuple(self.law['heading']), 'lined': qflight.lined(self.route),
                 'told': () if self.told is None else self.told.queue, 'origin': self.origin, 'renodes': len(self.buses),
                 'rotors': [_copy({k: r.get(k) for k in ROTOR}) for r in self.rotors],
-                'flight': _copy(dict({k: self.flight.get(k) for k in FLIGHT},
+                'flight': _copy(dict({k: self.flight.get(k) for k in FLIGHT}, row={k: v for k, v in self.flight['row'].items() if k != LAID},
                                      air={k: air.get(k) for k in AIR}))}
 
     def close(self, told=None):

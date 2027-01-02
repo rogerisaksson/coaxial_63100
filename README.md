@@ -244,11 +244,11 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | `atlas` | SYSTEM ATLAS | the system as a tree in 3D, the terminal up to the shunts, opened a node at a time |
 | `chat` | BOARD CHAT | the local llm, or claude with the board over MCP - the second question |
 | `helicopter` | HELICOPTER | one coaxial board flying our own 700 class 3D machine, tail on a belt, stunts and gates |
+| `heliquad` | HELIQUAD | four coaxial boards in one hull, four rotors of variable pitch, flown either way up |
 | `humanoid` | HUMANOID | a slender gynoid walking, the twenty joints on virtual actuators |
 | `imu` | BOARD ATTITUDE | the board turned by the IMU, drawn from the STL |
 | `motor` | MOTOR CONTROLLER | the gate drivers, or the rotor observer - the second question |
 | `ornithopter` | ORNITHOPTER | two coaxial boards flying a 4-wing Dune ornithopter through stunts and gates |
-| `quad` | HELIQUAD | four coaxial boards in one hull, four rotors of variable pitch, flown either way up |
 | `session` | SESSION | one dash over one port - analog, thermals, bridges, DIO, the IMU, the shaft angle |
 | `thermal` | THERMAL OBSERVER | where the heat sits, drawn on the board |
 

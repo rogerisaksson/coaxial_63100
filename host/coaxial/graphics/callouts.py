@@ -11,28 +11,32 @@ from coaxial.graphics.raster import DOTS_X, DOTS_Y
 LEADER_INK = (96, 110, 124)
 
 
-def line(dots, a, b):
-    """The dots from `a` to `b`, (x, y) dot coordinates, set in `dots`: clipped to them
-    (Liang-Barsky, the boundaries in turn), a dot a step of its longer side - numpy's linspace -,
-    rounded to its nearest."""
+def _evenly(low, high, many, most):
+    """So `many` numbers from `low` to `high` as numpy's linspace has them, each rounded to its nearest, none past 0 or `most`."""
+    step = (high - low) / max(1, many - 1)
+    return [min(most, max(0, round(k * step + low))) for k in range(many - 1)] + [min(most, max(0, round(high if many > 1 else low)))]
+
+
+def on_line(shape, a, b):
+    """(The columns, the rows) of the dots from `a` to `b`, (x, y) dot coordinates, on a drawing of `shape` (rows, columns):
+    clipped to it (Liang-Barsky, the boundaries in turn), a dot a step of its longer side; None of none."""
     import math
-    import numpy as np
-    h, w = dots.shape
+    h, w = shape
     if h <= 0 or w <= 0:
-        return
+        return None
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
     if not all(map(math.isfinite, (ax, ay, bx, by))):
-        return
+        return None
     dx, dy = bx - ax, by - ay
     t0, t1 = 0.0, 1.0
     for p, q in ((-dx, ax), (dx, (w - 1) - ax), (-dy, ay), (dy, (h - 1) - ay)):
         if p == 0.0 and q < 0.0:
-            return
+            return None
         if p == 0.0:
             continue
         r = q / p
         if (r > t1) if p < 0.0 else (r < t0):
-            return
+            return None
         if p < 0.0:
             t0 = r if r > t0 else t0
         else:
@@ -40,9 +44,14 @@ def line(dots, a, b):
     x0, y0 = ax + t0 * dx, ay + t0 * dy
     x1, y1 = ax + t1 * dx, ay + t1 * dy
     n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
-    x = np.clip(np.rint(np.linspace(x0, x1, n)).astype(int), 0, w - 1)
-    y = np.clip(np.rint(np.linspace(y0, y1, n)).astype(int), 0, h - 1)
-    dots[y, x] = True
+    return _evenly(x0, x1, n, w - 1), _evenly(y0, y1, n, h - 1)
+
+
+def line(dots, a, b):
+    """The dots from `a` to `b`, (x, y) dot coordinates, set in `dots` (`on_line`)."""
+    at = on_line(dots.shape, a, b)
+    if at is not None:
+        dots[at[1], at[0]] = True
 
 
 def lines(dots, ax, ay, bx, by):

@@ -1,7 +1,7 @@
 """HELIQUAD: four coaxial boards in one hull, four rotors of variable pitch, flown either way up."""
 from terminal.loader import call, common
 
-HEADLINE, KEY, WHAT = 'QUAD 3D FLYING', 'D', 'four rotors of variable pitch, either way up'
+HEADLINE, KEY, WHAT = 'HELIQUAD 3D FLYING', 'D', 'new: four rotors of variable pitch, either way up'
 #: The page's place in the menu, and its name.
 ORDER, NAME = 66, 'heliquad'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).

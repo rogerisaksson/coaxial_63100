@@ -43,6 +43,9 @@ TERM_JOIN_S = 0.2
 PARENT_TURNS = 256
 
 
+#: A world's pace is told over as long at the least, s: over a pass alone it told of its loop's turns.
+PACE_S = 0.5
+
 #: Relaxed GC threshold inside real-time physics workers after world boot freezes static state.
 PACED_GC_THRESHOLD = (180000, 30, 30)
 
@@ -108,7 +111,7 @@ class _Pace:
     def __init__(self, world, states, shown, *, lead_s, realtime, say_s, slice_s):
         self.world, self.states, self.shown = world, states, shown
         self.lead_s, self.realtime, self.say_s, self.slice_s = lead_s, realtime, say_s, slice_s
-        self.ratio, self.headroom = 1.0, 1.0
+        self.ratio, self.headroom, self.hz = 1.0, 1.0, None
         self.sim0, self.said_at, self.spent, self.ran, self.passes = world.t, 0.0, 0.0, 0.0, 0
         self.wall0 = self.wall_said = time.perf_counter()
 
@@ -155,14 +158,18 @@ class _Pace:
                 break
 
     def say(self, now_w):
-        """The world said at wall time `now_w` with its ratio to the wall and its headroom since it was said last."""
+        """The world said at wall time `now_w` with its passes a second, its ratio to the wall and its headroom, over PACE_S at the least."""
         wall_dt = now_w - self.wall_said
-        self.headroom = self.ran / self.spent if self.spent > 1e-6 else self.headroom
-        self.ratio = min(1.0, self.ran / wall_dt) if (self.realtime and wall_dt > 1e-6) else self.headroom
+        if (self.hz is None or wall_dt >= PACE_S) and wall_dt > 1e-6:
+            self.headroom = self.ran / self.spent if self.spent > 1e-6 else self.headroom
+            self.ratio = min(1.0, self.ran / wall_dt) if self.realtime else self.headroom
+            self.hz = self.passes / wall_dt
+        if wall_dt >= PACE_S:
+            self.wall_said, self.spent, self.ran, self.passes = now_w, 0.0, 0.0, 0
         told = self.world.said(self.ratio, self.headroom)
         if isinstance(told, dict):
-            told = dict(told, mj=(self.passes / wall_dt if wall_dt > 1e-6 else 0.0, self.ratio, self.headroom))
-        self.wall_said, self.spent, self.ran, self.said_at, self.passes = now_w, 0.0, 0.0, self.world.t, 0
+            told = dict(told, mj=(self.hz or 0.0, self.ratio, self.headroom))
+        self.said_at = self.world.t
         put(self.states, told)
 
 

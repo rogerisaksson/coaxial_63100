@@ -35,12 +35,34 @@ GROUPS = {'shell': ('skin', 'frame', 'outside'), 'dome': ('glass',), 'frame': ('
 PACK, TRAIN = 'pack', ('stator', 'base', 'belt', 'arm', 'spring', 'servo')
 
 
+#: How large a cell a far craft's solids are laid by, a share of a dot, and those there are, m, none the solids as made; how far along an axis of it what faces that way faces, a share.
+CELL_SHARE, CELLS_M, FACES = 0.33, (0.0, 0.002, 0.004, 0.008), 0.38
+#: What a corner's facing counts as, along, against or neither of each axis: three digits of three.
+FACED = (9, 3, 1)
+
+
+def _coarser(piece, cell):
+    """A told `piece` with what of its corners lies in one `cell`, m, and faces one way made one: no thin rod's two sides."""
+    from coaxial.model.blocks import numpy as np
+    name, group, ink, corners, normals, triangles = piece
+    at = np.floor(corners / cell).astype(np.int64)
+    at -= at.min(0)
+    wide, deep = (at.max(0) + 1)[1:]
+    faces = ((normals > FACES).astype(np.int64) - (normals < -FACES) + 1) @ np.array(FACED)
+    _cells, one = np.unique(((at[:, 0] * wide + at[:, 1]) * deep + at[:, 2]) * (3 * FACED[0]) + faces, return_inverse=True)
+    middle, mean = (np.stack([np.bincount(one, of[:, k]) for k in range(3)], 1) / np.bincount(one)[:, None] for of in (corners, normals))
+    laid = one[triangles]
+    return (name, group, ink, middle, mean / np.maximum(1e-9, np.linalg.norm(mean, axis=1))[:, None],
+            np.unique(laid[(laid != np.roll(laid, 1, 1)).all(1)], axis=0))
+
+
 class Told(Mesh):
 
-    """Pieces of the told solids laid end to end, as `quadcopter.Mesh` lays its own."""
+    """Pieces of the told solids laid end to end, as `quadcopter.Mesh` lays its own, by a `cell`."""
 
-    def __init__(self, pieces):
+    def __init__(self, pieces, cell=0.0):
         from coaxial.model.blocks import numpy as np
+        pieces = [_coarser(p, cell) for p in pieces] if cell else pieces
         self.parts, self.spans, base = [p[0] for p in pieces], [], 0
         for _name, _group, _ink, corners, _normals, _triangles in pieces:
             self.spans.append((base, base + len(corners)))
@@ -86,6 +108,13 @@ def warm_meshes(on_step=None):
     heliquad_solid.built(step=on_step)
 
 
+@functools.cache
+def _solids():
+    """The told solids of the craft, read off the disk once a process."""
+    from tools.render import heliquad_solid
+    return heliquad_solid.told()
+
+
 def _layered(piece, see):
     """Whether a told `piece` is one of the layer `see`'s."""
     name, group, *_rest = piece
@@ -94,16 +123,15 @@ def _layered(piece, see):
 
 def _pieces(see):
     """The told pieces a layer `see` draws that stand still in the craft."""
-    from tools.render import heliquad_solid
-    return [p for p in heliquad_solid.told() if not heliquad_moved.moves(p[0]) and _layered(p, see)]
+    return [p for p in _solids() if not heliquad_moved.moves(p[0]) and _layered(p, see)]
 
 
 @functools.cache
-def heliquad_mesh(see='shell'):
-    """The mesh of the frame, a layer `see` of it: all that no joint moves."""
+def heliquad_mesh(see='shell', cell=0.0):
+    """The mesh of the frame, a layer `see` of it by a `cell`, m: all that no joint moves."""
     if see == SMALL:
         return Mesh([(name, told_rows.meshed(*part)) for name, *part in told_rows.parts(heliquad_small_rows)])
-    return Told(_pieces(see))
+    return Told(_pieces(see), cell)
 
 
 def _stood(piece, k, j):
@@ -126,28 +154,24 @@ def _own(row, told):
 
 
 @functools.cache
-def _jointed(row, names):
-    """The mesh of the pieces `names` on the joint `row`, at rest in the craft's axes; None of none."""
-    from tools.render import heliquad_solid
-    pieces = [p for p in _own(row, heliquad_solid.told()) if p[0] in names]
-    return Told(pieces) if pieces else None
+def _jointed(row, names, cell):
+    """The mesh of the pieces `names` on the joint `row` by a `cell`, m, at rest in the craft's axes; None of none."""
+    pieces = [p for p in _own(row, _solids()) if p[0] in names]
+    return Told(pieces, cell) if pieces else None
 
 
 @functools.cache
-def joints(see='shell'):
-    """The mesh a layer `see` draws of each of the craft's joints (`heliquad_moved.rows`), None where it draws nothing on one: what the frame's giving alone moves as what
+def joints(see='shell', cell=0.0):
+    """The mesh a layer `see` draws, by a `cell`, m, of each of the craft's joints (`heliquad_moved.rows`), None where it draws nothing on one: what the frame's giving alone moves as what
     stands, what turns and slides in its group's layers, a rotor's own in every one."""
-    from tools.render import heliquad_solid
-    told, groups = heliquad_solid.told(), (*GROUPS[see], 'rotor')
-    return [_jointed(row, tuple(p[0] for p in _own(row, told) if (_layered(p, see) if row[0] in heliquad_moved.GIVEN else p[1] in groups))) for row in heliquad_moved.rows()]
+    told, groups = _solids(), (*GROUPS[see], 'rotor')
+    return [_jointed(row, tuple(p[0] for p in _own(row, told) if (_layered(p, see) if row[0] in heliquad_moved.GIVEN else p[1] in groups)), cell) for row in heliquad_moved.rows()]
 
 
 @functools.cache
 def eyes():
     """The meshes of the eyes' joints (`eyes_moved.LOOKS`)."""
-    from tools.render import heliquad_solid
-    told = heliquad_solid.told()
-    return [Told(_own((kind, 0), told)) for kind in eyes_moved.LOOKS]
+    return [Told(_own((kind, 0), _solids())) for kind in eyes_moved.LOOKS]
 
 
 def _gone(pose):
@@ -165,18 +189,25 @@ def _seen(row, see, rotors, gone):
     return slow and gone[k] != 'blades'
 
 
-def _posed(pose, rotors, dense, see='shell'):
-    """(positions, normals, uv, materials, index) in the world."""
+def _cell_m(width, height, reach, lens):
+    """How large a cell a drawing of `width` x `height` cells that shows `reach` m is laid by: the largest under its share of a dot."""
+    from coaxial.graphics import engine
+    cam = engine.fine(engine.camera(width, height, reach, distance=SIGHT * reach, zoom=lens))
+    return max(cell for cell in CELLS_M if cell <= CELL_SHARE * cam['distance'] / cam['scale'])
+
+
+def _posed(pose, rotors, dense, see='shell', *, cell=0.0):
+    """(positions, normals, uv, materials, index) in the world, the solids laid by a `cell`, m."""
     if see in (DOME[0], SMALL):
         return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [])
     placed = heliquad_moved.placed([r[0] for r in rotors], pose.get('pitch') or (0.0,) * heliquad.ROTORS, pose.get('flex'))
-    drawn = [(row, part, at) for row, part, *at in zip(heliquad_moved.rows(), joints(see), *placed) if part is not None]
+    drawn = [(row, part, at) for row, part, *at in zip(heliquad_moved.rows(), joints(see, cell), *placed) if part is not None]
     for (kind, k, *_blade), part, _at in drawn:
         if kind == 'motor' and rotors[k][2] is not None:                    # a can turns: its heat is painted on it here
             part.materials[slice(*part.span('can%d' % k))] = paint(ansi.thermal_rgb(rotors[k][2]))
     shown = [(part, *at) for row, part, at in drawn if _seen(row, see, rotors, _gone(pose))]
     looks = zip(eyes(), *eyes_moved.looked(pose['turn'], pose.get('aim') or gimbal.REST, SEAT.mount))
-    return pose_meshes(pose, rotors, dense, heliquad_mesh(see), [*shown, *looks])
+    return pose_meshes(pose, rotors, dense, heliquad_mesh(see, cell), [*shown, *looks])
 
 
 @functools.cache
@@ -211,10 +242,13 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
     """The heliquad at `pose` on its `rotors`, `width` x `height` cells: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
-                        see=see, lens=lens, posed_fn=_posed, discs_fn=_discs, arrows_fn=_arrows, course_mod=field, wind=wind, clock=clock, clear=DOME, seat=SEAT)
+                        see=see, lens=lens, posed_fn=functools.partial(_posed, cell=_cell_m(width, height, reach, lens)), discs_fn=_discs, arrows_fn=_arrows, course_mod=field, wind=wind, clock=clock, clear=DOME, seat=SEAT)
 
 
 def warm(lit=None):
     """The heliquad's solids, blades, grounds and raster warmed (`Ahead.serve`)."""
     from coaxial.graphics.gpu_motion import warm_craft
     warm_craft(render, heliquad.ROTORS, lit, ways=True)
+    for cell in CELLS_M:
+        joints('shell', cell)
+        heliquad_mesh('shell', cell)
