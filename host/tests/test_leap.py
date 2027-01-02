@@ -304,7 +304,7 @@ def test_the_pages_held_space_lands_the_robot(report):
         worker.stepped(s)
     st = {'body': SN(send=lambda **cmd: sent.append(cmd)), 'scanner': None, 'tour': None, 'yaw': 180.0,
           'pad': humanoid_keys.pad(), 'now': worker.told(s)}
-    t0, said, airs, air, frame, typed = float(s['g']['t']), [], 0, False, 0.0, -math.inf
+    t0, said, airs, air, sank, frame, typed = float(s['g']['t']), [], 0, False, False, 0.0, -math.inf
     bindings.act_on(humanoid_keys.PAD, [' '], st, t0)
     while s['g']['t'] - t0 < HELD_S + 2.0 and s['fallen_at'] is None:
         for cmd in sent:
@@ -322,7 +322,8 @@ def test_the_pages_held_space_lands_the_robot(report):
             st['now'] = worker.told(s)
             humanoid_keys.hop_held(st, t, (' ',) if held else ())
         up = max(s['g']['loads']) < 5.0
-        airs, air = airs + int(up and not air), up
+        airs, air, sank = airs + int(up and not air), up, sank or (up and t < s['g']['_jump_throw'])
+    report.check('Space held, the robot sinks into its crouch on its soles, its charge rising', not sank)
     report.check('Space held %.1f s on the page: said %s, flew %d times, stood %s' % (HELD_S, said, airs, s['fallen_at'] is None),
                  said == ['hop'] and airs >= 1 and s['fallen_at'] is None and min(s['g']['loads']) > 5.0)
 

@@ -1,6 +1,31 @@
 """Live gait-queue charge scaling and stride-hop scheduling for the robot's leaps."""
 import math
 
+from machine import libm
+
+
+def _drawn(new, tab, now, held):
+    """(the rows of `new` still to come, those down to the row `held` drawn over from `tab`'s as `now` goes, the first's number)."""
+    from machine.law import latent
+    past = int((new[:held + 1, latent.AT] <= now).sum())
+    down = new[past:held + 1]
+    was = tab[tab[:, latent.AT] > now][:len(down), latent.VALS]
+    gone = ((down[:, latent.AT] - now) / (down[-1, latent.AT] - now))[:, None]
+    down[:, latent.VALS] = was + libm.sq(gone) * (down[:, latent.VALS] - was)
+    return new[past:], past
+
+
+def _labelled(g, rows, names, first, *, t0, until, shift):
+    """The robot's labels as its leap's `rows` are laid from its `first` on: those before `t0` kept, those past `until` `shift` s later."""
+    from machine.law import latent
+    from machine.moves import leap
+    kept = [(w, n) for w, n in g['labels'] if w < t0 - 1e-4 or (w <= t0 + 1e-4 and first)]
+    hop = [(float(w), names[i + first] if i + first < len(names) else 'rest') for i, w in enumerate(rows[:, latent.AT])]
+    after = [(w + shift, n) for w, n in g['labels'] if w > until + leap.LEAP_GAIT['tail_eps_s']]
+    # the old ones kept to 16, as `se2.said` keeps them: all to 16 dropped the hop's load and throw, the robot did
+    # 'rest' through them, and the page's Space said a new hop on its
+    return kept[-int(leap.LEAP_GAIT['kept_labels']):] + hop + after
+
 
 def update_leap_charge(g, by, walk_on_wire, ch):
     """Stretch and scale the active leap trajectory in `g['tab']` while in the `load` phase."""
@@ -19,24 +44,17 @@ def update_leap_charge(g, by, walk_on_wire, ch):
     new[0, latent.VALS] = np.where((new[0, latent.SAID] > 0.5) | in_stride, new[0, latent.VALS], g['rest'])
     new[0, latent.SAID] = np.maximum(new[0, latent.SAID], float(not in_stride))
     started = g['t'] >= t0 - 1e-4
-    if started and not in_stride:
-        g['st'][latent.TO] = np.where(new[0, latent.SAID] > 0.5, new[0, latent.VALS], g['st'][latent.TO])
-        g['st'][latent.BLEND] = new[0, latent.LERP]
-        g['st'][latent.THETA] = ((cfg['phase_lead'] - (t0 + dt_load_ms * 0.001 - g['t'])) % 1.0) * math.tau
+    sinks, held = started and not in_stride, names.index('throw') - 1
+    if sinks and g['t'] >= new[held, latent.AT]:
+        return
     old_until, new_until = g.get('_jump_until', t0 + dur), t0 + dur
     dt_shift = new_until - old_until
     before = g['tab'][g['tab'][:, latent.AT] < t0 - 1e-4].copy()
     after = g['tab'][g['tab'][:, latent.AT] > old_until + cfg['tail_eps_s']].copy()
     after[:, latent.AT] += dt_shift
-    idx0 = int(started)
-    hop_rows = new[idx0:]
+    hop_rows, first = _drawn(new, g['tab'], g['t'], held) if sinks else (new[int(started):], int(started))
     g['tab'] = np.concatenate([before, hop_rows, after])
-    kept_labels = [(w, n) for w, n in g['labels'] if w < t0 - 1e-4 or (w <= t0 + 1e-4 and started)]
-    hop_labels = [(float(w), names[i + idx0] if i + idx0 < len(names) else 'rest') for i, w in enumerate(hop_rows[:, latent.AT])]
-    after_labels = [(w + dt_shift, n) for w, n in g['labels'] if w > old_until + cfg['tail_eps_s']]
-    # the old ones kept to 16, as `se2.said` keeps them: all to 16 dropped the hop's load and throw, the robot did
-    # 'rest' through them, and the page's Space said a new hop on its
-    g['labels'] = kept_labels[-int(cfg['kept_labels']):] + hop_labels + after_labels
+    g['labels'] = _labelled(g, hop_rows, names, first, t0=t0, until=old_until, shift=dt_shift)
     g['_jump_until'], g['_jump_throw'] = new_until, t0 + dt_load_ms * 0.001
 
 
@@ -79,15 +97,18 @@ def _going(g, back_now, gaits, eps):
 
 
 def _lands(g, in_fwd):
-    """The seconds to the swinging sole's landing (`stride.beat`) where the robot leaps in its stride `in_fwd`, else 0."""
-    from machine.law import latent, modal, stride
+    """The seconds to the landing (`stride.beat`) of the sole that swings, or as a walk wakes will, `in_fwd`; else 0."""
+    from machine.law import latent, modal, se2, stride
+    from machine.moves import leap
     out, a = g['out'], g['a']
-    _st, _way, _sw, _phi, _at, on, _off, u, _fl, swung = stride.beat(
+    phi_w = stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING])
+    _st, _way, _sw, phi, _at, on, _off, u, _fl, swung = stride.beat(
         out[latent.SWAY][modal.DRIVE], out[latent.PSI][modal.DRIVE], out[latent.SWAY][modal.LATERAL],
         out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], at=a[modal.SOLED], lead=a[modal.LEAD],
-        split=a[modal.SPLIT], begun=a[modal.BEGUN], stood=a[modal.STANCE], phi_w=stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
-    return (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
-            if in_fwd and float(swung) > 0.5 else 0.0)
+        split=a[modal.SPLIT], begun=a[modal.BEGUN], stood=a[modal.STANCE], phi_w=phi_w)
+    wakes = se2.doing(g) == 'init_walk' and min(g['loads']) > leap.TOUCH_N
+    left = (phi < -phi_w) * 0.5 * (1.0 - phi / phi_w) if wakes else on * (1.0 - u) * (1.0 - a[modal.BEGUN])
+    return float(left.max()) / float(swung) if in_fwd and float(swung) > 0.5 else 0.0
 
 
 def _braked(g, by, t0, back_now, said_fn, *, ts, dt_stand):

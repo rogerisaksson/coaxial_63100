@@ -308,7 +308,7 @@ static void steer_heading(const wbc_imp_t *k, const wbc_twist_t *t, double dt, d
   double        sh_n;
   double        ch_n;
 
-  h = wrap(h + ((w_align * t->align_1_s) * err_v_ex) * dt);
+  h = wrap(h + (w_align * npmax(-fabs(wz), npmin(fabs(wz), t->align_1_s * err_v_ex))) * dt);
   const double err_yaw = wrap(pelvis_yaw - h);
   const double err_yaw_ex = copysign(npmax(0.0, fabs(err_yaw) - t->slack_rad), err_yaw);
 

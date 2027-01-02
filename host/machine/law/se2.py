@@ -150,7 +150,7 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
                * float(vxp > s['align_own_m_s']))
     err_v = wrap_angle(libm.arctan2(float(y[modal.VCOM][0]), float(y[modal.VCOM][2])) - heading)
     err_v_ex = math.copysign(max(0.0, abs(err_v) - s['align_rad']), err_v)
-    heading = wrap_angle(heading + w_align * s['align_1_s'] * err_v_ex * dt)
+    heading = wrap_angle(heading + w_align * max(-abs(wz), min(abs(wz), s['align_1_s'] * err_v_ex)) * dt)
     err_yaw = wrap_angle(pelvis_yaw - heading)
     err_yaw_ex = math.copysign(max(0.0, abs(err_yaw) - s['slack_rad']), err_yaw)
     heading = wrap_angle(heading + w_yaw * (walks * max(-abs(wz_way) * dt, min(abs(wz_way) * dt, err_yaw_ex)) + (1.0 - walks) * err_yaw_ex))

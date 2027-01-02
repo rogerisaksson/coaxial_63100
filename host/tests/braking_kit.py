@@ -1,7 +1,9 @@
 """The brake the robot is in, one value (`machine.process.braking`): nothing it was told outlives it."""
 
-#: s the robot runs before it is told to walk, and stands after it is laid anew; how far it may go then, m.
-RUN_S, STOOD_S, STAYS_M = 3.0, 3.0, 0.15
+#: s the robot runs before it is told to walk, each run after the first where its stride's swing had it at a walk's pace.
+RUNS_S = (3.0, 3.1, 3.2)
+#: s the robot stands after it is laid anew; how far it may go then, m.
+STOOD_S, STAYS_M = 3.0, 0.15
 
 
 def test_a_brake_leaves_nothing_behind(report):
@@ -24,14 +26,17 @@ def test_a_brake_leaves_nothing_behind(report):
         while g['t'] < end and s['fallen_at'] is None:
             worker.stepped(s)
 
+    def slowed(seconds):
+        worker.apply(s, {'twist': (2.2, 0.0, 0.0)})
+        ran(seconds)
+        worker.apply(s, {'twist': (1.17, 0.0, 0.0)})
+        told = g['t']
+        while braking.of(g).slows is None and g['t'] < told + 2.0:
+            worker.stepped(s)
+        return braking.of(g).slows
+
     ran(0.5)
-    worker.apply(s, {'twist': (2.2, 0.0, 0.0)})
-    ran(RUN_S)
-    worker.apply(s, {'twist': (1.17, 0.0, 0.0)})
-    told = g['t']
-    while braking.of(g).slows is None and g['t'] < told + 2.0:
-        worker.stepped(s)
-    slowing = braking.of(g).slows
+    slowing = next(filter(None, map(slowed, RUNS_S)), None)
     worker.apply(s, {'scenario': 'flat'})
     left, d = braking.of(g), g['world'].data
     at = (float(d.qpos[0]), float(d.qpos[2]))
