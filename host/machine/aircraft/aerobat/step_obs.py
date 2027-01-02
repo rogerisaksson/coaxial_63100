@@ -309,7 +309,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     w_p_cur, q_s = ov[P.O_WCUR], ov[P.O_QS]
     raw_u = (ov[26], ov[27], ov[28], ov[29])
     _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur,), dt, law_u=raw_u)
-    if core.landed > 0.0:
+    if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))

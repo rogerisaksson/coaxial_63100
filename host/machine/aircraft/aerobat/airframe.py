@@ -104,6 +104,8 @@ PULL_MAX, YAW_ACC = K_THRUST / MASS_KG * W_TOP ** 2, solved.yaw_acc(AERO, DYNAMI
 COURSE_SPHERE = PULL_MAX
 _AERO_RACK = aircraft_compile.part('servos')['aerobat']
 SURF_SLEW = servoed.surface_slew(_AERO_RACK)
+#: How fast its surfaces are let go as it stands, a second: as its nose is let down.
+SURF_REST = min(SURF_SLEW, 1.0 / aircraft_compile.part('wingborne')['flare_down_s'])
 THROT_SLEW = 1.0 / max(
     aerokin.spooled(IDLE_RAD_S, math.sqrt(MASS_KG * GRAVITY / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.05)
 #: The controls at rest: a propeller of a fixed pitch, which pulls as it turns, and the surfaces straight.

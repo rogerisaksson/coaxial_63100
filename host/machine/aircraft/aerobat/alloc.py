@@ -43,7 +43,7 @@ def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt
     throt = slew_val(core.Controls[2], 1.0, THROT_SLEW * dt)
     _pitch, elev, ail, rud = controls = se3mpc.blended(
         core, law, row, state, r_des, (w_p_cur,), dt, law_u=(throt, elev, ail, rud))
-    if core.landed > 0.0:
+    if core.landed:
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
         s_lim = SURF_SLEW * dt
         _pitch, elev, ail, rud = controls = (
