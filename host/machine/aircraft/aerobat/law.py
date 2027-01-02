@@ -3,6 +3,7 @@ import math
 
 from machine import libm
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
+from machine.aircraft.aerobat import lame
 from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease, paced
 from machine.aircraft.aerobat.airframe import (AT_REST, FLOOR_M, GRAVITY, HOLD, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
                                                ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_REST, THROT_SLEW,
@@ -47,6 +48,7 @@ class Core:
     def reset(self):
         """Reset observer and trajectory state."""
         self._mem[:] = 0.0
+        self.watch = lame.Watch()
         self.mpc_on, self.mpc_wait = False, 0.0
         if getattr(self, 'mpc', None) is not None:
             self.mpc.nominal[:] = 0.0
@@ -236,7 +238,11 @@ class Core:
         return se3_allocate(self, law, row, state, turn, spin, u, r_des=r_des, w_ff=w_ff, f_des=f_des, dt=dt, reach=reach, limits=limits, a_ff=a_ff)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
-        """One pass of `dt` s on `row` and `state` through compiled `step_arrays` and optional `se3mpc`."""
+        """One pass of `dt` s on `row` and `state` through compiled `step_arrays` and optional `se3mpc`; its way down with half its wing gone."""
+        down = self.watch.step(state, self.wind, dt) if self.begun and self.airborne and 'controls' in state else None
+        if down is not None:
+            self.out = down
+            return down
         P.pack_aero(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
         self._step(self._mem, self._inp, self._out)
         ans = P.unpack_aero(self, law, self._mem_v, self._out_v, Answer)

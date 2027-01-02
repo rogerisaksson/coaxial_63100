@@ -286,6 +286,7 @@ Six firmware defects, no hardware fault:
 | The helicopter, the ornithopter, the aerobat: one core, governed, geared | [findings/aircraft.md](findings/aircraft.md) |
 | A 700 class helicopter of our own: its CAD solids, what they weigh and carry, its prints | [findings/heli700.md](findings/heli700.md) |
 | The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |
+| ... down on its wheels: its legs, its roll-out, half its wing gone | [findings/aerobat_lands.md](findings/aerobat_lands.md) |
 | The envelope in flight: a climb, a hover, what a board may carry | [findings/envelope.md](findings/envelope.md) |
 | Flown from compiled streams: the core, the rotors' reach, upsets, the power loop | [findings/streams.md](findings/streams.md) |
 | Renode, native:// and CI: the emulated image, peripherals | [findings/emulation.md](findings/emulation.md) |

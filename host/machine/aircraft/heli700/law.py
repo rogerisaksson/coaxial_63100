@@ -37,7 +37,7 @@ class Core:
         self.reset()
 
     def reset(self):
-        self._mem[:], self.tail = 0.0, lame.Watch()
+        self._mem[:], self.watch = 0.0, lame.Watch()
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.flip_sense, self.hinge, self.gate_rate, self.was_stunt = 0.0, 0.0, 0.0, False
@@ -170,7 +170,7 @@ class Core:
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
-        down = self.tail.step(state, self.wind, dt) if self.begun and 'controls' in state else None
+        down = self.watch.step(state, self.wind, dt) if self.begun and 'controls' in state else None
         if down is not None:
             self.out = down
             return down

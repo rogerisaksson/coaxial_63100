@@ -58,8 +58,8 @@ ROWS = (
     ('FLIGHT', 'A', 'the flight laid anew', (('A', 'RESET'),), _cased('a', _did(lambda held: held['send'](reset=True)))),
 )
 PAD = bindings.page(ROWS, take=_keyed)
-#: What may break of the heliquad (`heliquad.flight.BREAKS`) and of the 700 (`heli700.flight.BREAKS`): each part, and the bar's word for it.
-TAIL = (('tail', 'THE TAIL'),)
+#: What may break of the heliquad (`heliquad.flight.BREAKS`), of the 700 and of the aerobat (their `BREAKS`): each part, and the bar's word for it.
+TAIL, WING = (('tail', 'THE TAIL'),), (('wing', 'A WING'),)
 PARTS = (('drive', 'A DRIVE'), ('blades', 'BLADES'), ('rod', 'A ROD'), ('belt', 'A BELT'), ('sensor', 'A SENSOR'))
 
 
@@ -80,8 +80,9 @@ def _breaking(parts, words):
     return ('FLIGHT', 'B', words, (('B', lambda held: 'BREAK ' + parts[held.get('part', 0)][1]),), _cased('b', _breaks(parts)))
 
 
-#: The pads of the crafts that may break: the 700, and the heliquad, whose rotors are held in step besides.
+#: The pads of the crafts that may break: the 700, the aerobat, and the heliquad, whose rotors are held in step besides.
 TAILLESS = bindings.page((*ROWS, _breaking(TAIL, 'the tail rotor broken as the helicopter flies: the motor holds the nose, and the helicopter glides down on the head')), take=_keyed)
+WINGLESS = bindings.page((*ROWS, _breaking(WING, 'half the wing torn off as the aerobat flies: hung on the propeller, flown home and laid on the wheels')), take=_keyed)
 BREAKS = bindings.page((
     *ROWS,
     _breaking(PARTS, 'a rotor broken as the craft flies, SHIFT+B what of one: a drive, blades or a rod, and the craft limps home; a belt, and blades meet blades; a position sensor, and the count takes over'),
