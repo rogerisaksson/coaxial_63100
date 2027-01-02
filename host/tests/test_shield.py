@@ -6,7 +6,8 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from shield_margin_kit import test_the_lock_in_reads_a_known_loop, test_the_monitor_on_the_loop_reads_standing_and_walking
+from shield_margin_kit import (test_a_walking_loop_is_told_by_its_sweeps, test_the_lock_in_reads_a_known_loop,
+                               test_the_monitor_on_the_loop_reads_standing_and_walking)
 from shield_room_kit import (
     test_an_arm_swung_at_a_table_corner_stops_short_with_zero_ankle_torque,
     test_the_room_capsules_slabs_and_payload_slots,
@@ -247,7 +248,7 @@ ROSTER = (test_the_lowering_lays_the_texts_abi,
           test_the_room_shield_allocates_in_the_ankle_null_space_and_spills_to_balance,
           test_an_arm_swung_at_a_table_corner_stops_short_with_zero_ankle_torque,
           test_the_robots_drives_back_emf_bounds,
-          test_the_lock_in_reads_a_known_loop,
+          test_the_lock_in_reads_a_known_loop, test_a_walking_loop_is_told_by_its_sweeps,
           test_the_monitor_on_the_loop_reads_standing_and_walking)
 
 

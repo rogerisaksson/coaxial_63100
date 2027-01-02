@@ -48,8 +48,8 @@ FOOT_M, STUB_M, FLARE_M, PROUD_M = 0.016, 0.060, 0.020, 0.5 * LIP_X
 STATOR_M = 0.0090
 #: The least wall of the multi-clamp's band round the pitch drive, m.
 PITCH_M = 0.0132
-#: The least wall of the multi-clamp's ring round the knee's output ring, m: twenty-six lines.
-OUTPUT_M = 0.0156
+#: The least wall of the multi-clamp's ring round the knee's output ring, m: twenty-one lines.
+OUTPUT_M = 0.0126
 #: The collar's band's wall, m: ten lines, for the roll's rod comes by it.
 COLLAR_WALL_M = 0.0060
 #: The collar's flange, m; its screws, and how far within its wall's middle they stand, m.

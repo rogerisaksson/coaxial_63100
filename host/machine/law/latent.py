@@ -222,7 +222,8 @@ def step(st, tab, now, dt, out):
     st[V1] += came * (has * ((after - st[FROM]) / (span + np.maximum(nxt_row[LERP], dt))) - st[V1])
     contig = has * (np.abs(nxt_row[AT] - (hit_row[AT] + st[BLEND])) <= dt) * hit_row[CURVE]
     st[CONTIG] += came * (contig - st[CONTIG])
-    u = np.clip((now - st[T0] + dt) / span, 0.0, 1.0 + st[CONTIG] * dt / span)
+    run = now - st[T0] + dt
+    u = np.maximum(np.clip(run / span, 0.0, 1.0 + st[CONTIG] * dt / span), 1.0 * (run >= span - EDGE_S))
     p = st[NOW]
     share, slope, bent = _shaped(st, u)
     line = st[FROM] + (st[TO] - st[FROM]) * share

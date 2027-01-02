@@ -44,6 +44,8 @@ SETTLE_S = 1.0
 AMPS = 0.5
 #: Probe amplitude factor over a sprung gearbox's mesh friction, clearing its play.
 PLAY_SHARE = 1.5
+#: A walking loop's sweeps heard before a rollback and kept, how many of their scatters it falls short by.
+STRODE, KEPT, SURE = 3, 8, 2.0
 #: Driven joints the loop's monitor sweeps in turn.
 PROBED = ('left_ankle', 'left_knee', 'left_hip', 'left_shoulder', 'spine')
 #: Duration of one joint's four-frequency sweep, s.
@@ -108,6 +110,26 @@ def read(probe):
         phase = math.degrees(libm.arctan2(L.imag, L.real))
         out.append({'hz': f, 'gain_db': 20.0 * libm.log(max(abs(L), 1e-300)) / LN10, 'phase_deg': phase,
                     'margin_deg': 180.0 + phase if phase <= 0.0 else phase - 180.0})
+    return out
+
+
+def loops(rows):
+    """[complex]: the return ratio of each of `rows` (`read`'s) as they tell its gain and phase."""
+    turned = [libm.sincos(math.radians(r['phase_deg'])) for r in rows]
+    return [libm.power(10.0, r['gain_db'] / 20.0) * complex(cosine, sine) for r, (sine, cosine) in zip(rows, turned)]
+
+
+def doubted(sweeps):
+    """[{gain_db, margin_deg}] a tone of a walking loop's `sweeps` (`read`'s, each): their mean loop's, its gain as low and its margin
+    as wide as SURE times its scatter leaves them - one sweep in a walk lies 3 dB and 25 deg off the next."""
+    out = []
+    for rows in zip(*sweeps):
+        each = loops(rows)
+        mean = sum(each) / len(each)
+        off = SURE * math.sqrt(sum(abs(each_ - mean) ** 2 for each_ in each) / (len(each) * (len(each) - 1)))
+        size, told = max(abs(mean), 1e-300), read({'taken': [(1.0 + 0.0j, -mean)]})[0]
+        out.append({'gain_db': 20.0 * libm.log(max(size - off, 1e-300)) / LN10,
+                    'margin_deg': told['margin_deg'] + math.degrees(libm.arcsin(min(1.0, off / size)))})
     return out
 
 
@@ -204,7 +226,7 @@ def monitor(g, joints=PROBED, amps=None):
     m = {'names': names, 'amps': amps, 'j': j_idx, 'drv': d_idx, 'amp': amp_vals, 'walk_amp': walk_vals,
          't0': float(g['t']) + SETTLE_S, 'slot': -1, 'turn': -1, 'window': 'empty',
          'lag': 0, 'tlag': HALF_S, 'u': [0.0, 0.0], 'c': [0.0, 0.0],
-         'taken': [[None] * len(HZ) for _ in range(n)], 'got': {}, 'kd': 1.0, 'gamma': 1.0,
+         'taken': [[None] * len(HZ) for _ in range(n)], 'heard': [[] for _ in range(n)], 'got': {}, 'kd': 1.0, 'gamma': 1.0,
          'ubuf': [[0.0] * LAG_CAP for _ in range(n)], 'cbuf': [[0.0] * LAG_CAP for _ in range(n)],
          'tbuf': [[-1] * LAG_CAP for _ in range(n)], 'head': 0, 'count': 0}
     g['margin'] = m
@@ -215,13 +237,19 @@ def monitor(g, joints=PROBED, amps=None):
     return m
 
 
+def walks(g):
+    """Whether the robot's rhythm is on."""
+    from machine.law import latent
+    return float(g['st'][latent.NOW][latent.GAIN]) >= RHYTHM_ON
+
+
 def before_drive(g):
     """Arm the 1 kHz C probe channel on `g` before `motion.drives` when the live monitor is active: the pass's
     turn and bipolar carrier coordinates for `after_advance`, None where nothing is fed."""
     m, probe = g.get('margin'), g.get('_probe')
     if m is None or probe is None or not m['names']:
         return None
-    from machine.law import latent, se2
+    from machine.law import se2
     probe_at, probe_nm = probe
     t_now = float(g['t'])
     active = (t_now >= m['t0'] and g.get('played') is None
@@ -237,23 +265,26 @@ def before_drive(g):
     sign = 1.0 if first else -1.0
     phase_t = tau_in if first else tau_in - m['tlag']
     s_in = tau_in if first else tau_in - HALF_S
-    walking = float(g['st'][latent.NOW][latent.GAIN]) >= RHYTHM_ON
-    amp = (m['walk_amp'] if walking else m['amp'])[slot]
+    amp = (m['walk_amp'] if walks(g) else m['amp'])[slot]
     d = sign * amp * libm.sin(math.tau * HZ[turn] * phase_t)
     probe_at.value, probe_nm.value = m['drv'][slot], d
     return slot, turn, tau_in, d, sign, phase_t, s_in
 
 
 def _turn_taken(m, prev_slot, prev_turn, g):
-    """A turn's window taken, and with the last of them the loop's margin read and its gains rolled back by it."""
-    m['taken'][prev_slot][prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
+    """A turn's window taken, and with the last of them the loop's margin read and its gains rolled back by it - walking, by what
+    its sweeps tell together (`doubted`)."""
     taken = m['taken'][prev_slot]
-    if all(x is not None for x in taken):
-        got = read({'taken': taken})
-        m['got'][m['names'][prev_slot]] = got
-        m['taken'][prev_slot] = [None] * len(HZ)
-        kd_n, gam_n = derated(got)
-        roll_back(g, min(m['kd'], kd_n), min(m['gamma'], gam_n))
+    taken[prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
+    if any(x is None for x in taken):
+        return
+    got = m['got'][m['names'][prev_slot]] = read({'taken': taken})
+    m['taken'][prev_slot] = [None] * len(HZ)
+    heard = m['heard'][prev_slot] = [*m['heard'][prev_slot], got][-KEPT:] if walks(g) else []
+    if 0 < len(heard) < STRODE:
+        return
+    kd_n, gam_n = derated(doubted(heard) if heard else got)
+    roll_back(g, min(m['kd'], kd_n), min(m['gamma'], gam_n))
 
 
 def _commit_turn(m, g, prev_slot, prev_turn):
@@ -269,7 +300,7 @@ def _enter_turn(m, g, slot, turn, tau_in, dt):
     _commit_turn(m, g, m['slot'], m['turn'])
     m['slot'], m['turn'] = slot, turn
     st = g['st']
-    if float(st[latent.NOW][latent.GAIN]) >= RHYTHM_ON:
+    if walks(g):
         hz_g = max(float(st[latent.NOW][latent.HZ]), MIN_STRIDE_HZ)
         lag = min(int(round(1.0 / (hz_g * dt))), LAG_CAP - 1)
         m['lag'], m['tlag'] = lag, lag * dt

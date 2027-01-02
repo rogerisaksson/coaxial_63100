@@ -1,4 +1,8 @@
 """The phase-margin probe: its lock-in on a known loop, its monitor on the loop (test_shield)."""
+#: How many turns the walking hip is heard for: one lies 6 deg off the next, sd, their mean 2.
+HEARD = 10
+#: How many walks a monitor is judged on.
+WALKS = 100
 
 
 def test_the_lock_in_reads_a_known_loop(report):
@@ -39,6 +43,26 @@ def test_the_lock_in_reads_a_known_loop(report):
                  and margin.derated(dead) == (margin.KD_FLOOR, margin.GAMMA_FLOOR)
                  and margin.derated([{'gain_db': 0.0, 'margin_deg': 60.0}, {'gain_db': -10.0, 'margin_deg': 1.0}]) == (1.0, 1.0),
                  str(got))
+
+
+def test_a_walking_loop_is_told_by_its_sweeps(report):
+    """A walk's sweeps lie 3 dB and 20 deg off each other: told by them together a loop with its margin is never rolled back, one
+    10 deg from its border is, nearly every walk; told by one sweep, the sound one was in every seventh."""
+    import random
+    from machine import sown
+    from machine.law import margin
+    rng = random.Random(63100)
+
+    def sweep(gain, short):
+        at = lambda hz: {'hz': hz, 'gain_db': gain + sown.uniform(rng, -5.0, 5.0), 'phase_deg': short - 180.0 + sown.uniform(rng, -35.0, 35.0)}
+        return [at(hz) for hz in margin.HZ]
+
+    def rolled(gain, short):
+        heard = [sweep(gain, short) for _ in range(margin.KEPT)]
+        return any(margin.derated(margin.doubted(heard[:n])) != (1.0, 1.0) for n in range(margin.STRODE, margin.KEPT + 1))
+    sound, near = (sum(rolled(*loop) for _ in range(WALKS)) for loop in ((-3.5, 46.0), (2.0, 10.0)))
+    report.check('of %d walks a loop 46 deg off its border is rolled back in %d, one 10 deg off in %d' % (WALKS, sound, near),
+                 sound <= 0.02 * WALKS and near >= 0.9 * WALKS, (sound, near))
 
 
 def _check_dead_and_raising_rollback(report):
@@ -162,15 +186,12 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
         hip_walk_on = sim_margin.online('left_hip', walk=True, settle=13.0)
         g_walk = sprung.laid(sprung.STACK_EVERY)
         sprung.walked(g_walk)
-        heard = []
-        for turns in (3, 3 + len(margin.PROBED)):         # the hip's turn is the third, and the third again: one alone lies 10 deg off the next
-            while g_walk['t'] < margin.SETTLE_S + turns * margin.CYCLE_S + 1.0:
-                sprung.passed(g_walk)
-            heard.append(g_walk['margin']['got']['left_hip'])
+        while g_walk['t'] < margin.SETTLE_S + 3 * margin.CYCLE_S + 1.0:         # the hip's turn is the sweep's third
+            sprung.passed(g_walk)
         t_deg = sprung.tilt(g_walk)
         got_names = sorted(g_walk['margin']['got'])
         scale = (g_walk['margin']['kd'], g_walk['margin']['gamma'])
-        hip_live = sim_margin.meant(heard)
+        hip_live = sim_margin.meant(sim_margin.turned(g_walk, 'left_hip', HEARD))
         w_db_err = max(abs(r[1]['gain_db'] - hip_walk_off[1]['gain_db']) for r in (hip_walk_on, hip_live))
         w_deg_err = max(abs(r[1]['margin_deg'] - hip_walk_off[1]['margin_deg']) for r in (hip_walk_on, hip_live))
         walk_match = (w_db_err < 2.5 and w_deg_err < 10.0

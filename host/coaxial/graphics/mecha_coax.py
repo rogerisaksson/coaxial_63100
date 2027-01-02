@@ -180,17 +180,6 @@ def _hip_links():
     }
 
 
-def _heel_bar():
-    """The heel's bar where the leg's sketch lays none: a horn either side of the rods' balls, a shaft through."""
-    from machine.body import skeleton
-    from tools.render import clamped as cl, elbow_mount as em, foot as ft_mod, knee_mount as km, leaves, leg_clamped as lc
-    (_bx, yh, zh), far = skeleton.rod('left_', next(iter(leaves.KINDS)))[4], lc.ARM_X - lc.AIR
-    horn = leaves.hull(leaves.ring((yh, zh), lc.HORN_M) + [(-SHANK + s * lc.BOSS_M, z) for s in (1.0, -1.0)
-                                                           for z in (-skeleton.CROSS[2], ft_mod.PILLAR_M - skeleton.CROSS[2])])
-    return (em.rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
-            + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
-
-
 @functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _leg_links():
     """The left leg's links under the hip: the twin-calf knee's drives and stator, the shank, its levers and leaves, the keel
@@ -198,11 +187,11 @@ def _leg_links():
     from machine.body import skeleton
     from tools.render import ankle_levered as al, knee_clamped as kc, knee_loads as kl, leaves, leg_clamped as lc
     (_kp, _cab, still, turning), shank = kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
-    footed = ('foot', 'plate', 'soles', 'heel bar', 'levers')
-    fixed = _all({n: ts for n, ts in shank.items() if not n.startswith('leaf ')}, footed)
+    footed = ('foot', 'plate', 'soles', 'heel pin', 'ankle hub', 'cross')
+    fixed = _all({n: ts for n, ts in shank.items() if not n.startswith('leaf ')}, (*footed, 'levers'))
     levers = {kind: [(t - mecha_links.linked()['left_' + kind][1], c) for t, c in al.lever(kind)[0]]
               for kind in leaves.KINDS}                      # each crank about its pin's circle
-    sole = [tc for k in footed[:3] for tc in shank[k]] + list(shank.get('heel bar', ()) or _heel_bar())
+    sole = [tc for k in footed for tc in shank[k]]
     leaf_a, leaf_r = (_rod_local(shank['leaf ' + kind], skeleton.rod('left_', kind)[4], skeleton.rod('left_', kind)[2])
                       for kind in ('ankle', 'ankle_roll'))
     return {

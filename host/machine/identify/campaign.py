@@ -139,13 +139,14 @@ def _deadband(delta, rel, passed, wound_nm, rounding=gearbox.MESH_RAD_S):
     return float(f[0]), play, float(f[1]), float(f[2]), zero
 
 
-def _rotor(inside, mean, second, least_nm):
+def _rotor(inside, steady, mean, second, least_nm):
     """The rotor's inertia, kg m^2, off its torque `mean` and its turn's `second` difference on the rows `inside` its
-    box's play, past ROTOR_NM - past `least_nm` where those are few -; None where too few tell it."""
+    box's play, past ROTOR_NM and its torque `steady` - past `least_nm`, then unsteady, where those are few -; None where
+    too few tell it."""
     import numpy as np
     size = np.abs(mean)
-    rows = inside & (size > ROTOR_NM)
-    rows = (inside & (size > least_nm)) if rows.sum() < ROTOR_ROWS else rows
+    tried = [still & (size > least) for still in (inside & steady, inside) for least in (ROTOR_NM, least_nm)]
+    rows = next((rows for rows in tried if rows.sum() >= ROTOR_ROWS), tried[-1])
     if rows.sum() < ROTOR_ROWS or not blas.mm(mean[rows], second[rows]) > 0.0:
         return None
     mr = mean[rows]
@@ -165,7 +166,8 @@ def _box_wound(run, i, fit, j, play, zero, least):
     import numpy as np
     wound, at, (w_nm, r_nm) = run.wound[i], run.at, least
     inside = np.abs(wound - zero) < INSIDE * play
-    rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], run.mean[i], run.second[i], r_nm)
+    steady = (2.0 * (run.motor[i] - run.mean[i])) ** 2 < (pcfg.STEADY_SHARE * run.mean[i]) ** 2
+    rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], steady, run.mean[i], run.second[i], r_nm)
     if rotor is not None:
         j = rotor
         _k, play, _c, _mesh, zero = fit(i, j, w_nm)
@@ -185,7 +187,7 @@ def boxes(body, ys, taus, dt, armature, every=1):
     J, the smoothed rows') the rotor's share of the motor's torque, for its play; the rotor's
     inertia on the steps inside the play, where the box passes nothing and the motor's torque is
     the rotor's alone - a step's second difference of the motor's angle, QM, is its torque's mean
-    over the two steps about it, over J (`ROTOR_ROWS` at least, the torque past ROTOR_NM) -; the
+    over the two steps about it, over J (`ROTOR_ROWS` at least, the torque past ROTOR_NM and steady) -; the
     box again with that rotor (`_box`): delta the motor's angle past the joint's (QM - Q), rel
     their rates' difference, the torque's held over its step. Rigid, nothing winds up and only
     `zero` is read."""

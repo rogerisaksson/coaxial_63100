@@ -7,12 +7,13 @@ printed along (x), KEEL_X either side of the leg's middle: a keel on the plate f
 as its push-off asks on the plate (`depth`) -, under the ankle two pillars rising to a bridge under the cross -
 clear of its pitch pin however far the foot rolls (`drives.TRAVEL`), a hole through the block between them - and two
 cheeks up round the roll pin's ends (`skeleton.CROSS`), the pin's bore a half round in each half. Between the
-halves, behind the ankle, the heel's steel horn out to the shaft the rods' eyes ride (`leg_clamped`). Under the keel
+halves, behind the ankle, the heel's horn of both, out to the pin the rods' eyes ride (`ankle_crossed`). Under the keel
 the arched carbon plate along the sole's tube (`plate`), bonded to it, under it the soft soles, the heel's and the
 ball's.
 """
 import functools
 import math
+from typing import Any
 
 from tools.render import elbow_mount as em
 
@@ -20,7 +21,11 @@ from tools.render import elbow_mount as em
 #: it, the air the bridge keeps off the cross, the pillars' thickness under the cheeks and the bridge's own, the hole
 #: between them through the block, m.
 KEEL_X, KEEL_M, CHEEK_M, BOSS_M, AIR_M = 0.012, 0.006, 0.008, 0.012, 0.002
-PILLAR_M, BRIDGE_M = 0.010, 0.008
+PILLAR_M, BRIDGE_M = 0.008, 0.007
+#: The arch's rounds: out onto the keel, its cheeks' tops and roots, its window's corners below and above; what is off an edge, mm.
+FLARE_MM, TOP_MM, LOW_MM, HIGH_MM, EDGE_MM = 14.0, 3.0, 5.0, 9.0, 1.0
+#: Past all of the foot, mm.
+FAR_MM = 2000.0
 #: The plate's thickness, its toes' rise at their tip, how far each soft sole reaches past the sole's tube's corner
 #: toward the arch, m; the soles' soft polymer (TPU).
 PLATE_T, TOE_UP, ARCH_IN = 0.003, 0.004, 0.02
@@ -146,26 +151,63 @@ def roof(zs):
     return plate(zs) + depth(zs)
 
 
-@functools.lru_cache(maxsize=None)
-def printed(x0=-KEEL_X):
-    """[(tri, colour)]: the printed foot from `x0` across to its outer side - all of it."""
-    import numpy as np
+def arched():
+    """(the cross's height, the bridge's top, the keel's roof under the block's outer edge), mm up the knee's frame."""
     from machine.body import drives, skeleton
-    from machine.body.figure import BALL, HEEL, SHANK, TOE_M
-    y_a, tip = -SHANK, BALL + TOE_M
+    from machine.body.figure import SHANK
+    from tools.render import ankle_crossed
     _stage, pin_r, half = skeleton.CROSS
     roll = math.radians(max(abs(t) for t in drives.TRAVEL['ankle_roll']))
-    bridge = y_a - (KEEL_X * math.sin(roll) + pin_r * math.cos(roll) + AIR_M)   # under the cross however it rolls
-    z_keel = np.linspace(-HEEL, tip, KEEL_N)
-    floor, ridge = plate(z_keel), roof(z_keel)
-    keel = [(floor[i], z) for i, z in enumerate(z_keel)] + [(ridge[i], z) for i, z in enumerate(z_keel)][::-1]
-    sunk = float(np.interp(half, z_keel, ridge)) - SUNK_M, float(np.interp(-half, z_keel, ridge)) - SUNK_M
-    inner = half - PILLAR_M                              # the pillars under the cheeks, the hole between them open
-    block = [(sunk[0], half), (y_a + BOSS_M, half), (y_a + BOSS_M, half - CHEEK_M), (bridge, half - CHEEK_M),
-             (bridge, CHEEK_M - half), (y_a + BOSS_M, CHEEK_M - half), (y_a + BOSS_M, -half),
-             (sunk[1], -half), (sunk[1], -inner), (bridge - BRIDGE_M, -inner),
-             (bridge - BRIDGE_M, inner), (sunk[0], inner)]
-    return slab(keel, x0, KEEL_X, em.FRAME) + slab(block, x0, KEEL_X, em.FRAME)
+    bridge = -SHANK - AIR_M - max(KEEL_X * math.sin(roll) + pin_r * math.cos(roll), ankle_crossed.lowest(roll))      # under the cross however it rolls
+    return 1e3 * -SHANK, 1e3 * bridge, 1e3 * float(min(roof([-half, half])))
+
+
+def _block() -> Any:
+    """The CadQuery solid under the ankle, mm, all across: two cheeks on an arch whose feet run out on the keel."""
+    from machine.body import skeleton
+    from tools.render import belts
+    (at, bridge, low), half, far = arched(), 1e3 * skeleton.CROSS[2], 2.0 * 1e3 * KEEL_X
+    top, end, (cheek, pillar, crown) = at + 1e3 * BOSS_M, half + FLARE_MM, (1e3 * v for v in (CHEEK_M, PILLAR_M, BRIDGE_M))
+    behind, ahead = (1e3 * float(y) for y in roof([-1e-3 * end, 1e-3 * end]))             # where each foot runs out on the keel
+    side = lambda on: [(on - 1e3 * SUNK_M, end, 0.0), (on + FLARE_MM, end, -FLARE_MM), (top - TOP_MM, half - TOP_MM, TOP_MM)]
+    both = lambda back, fore: [*((y, -z, r) for y, z, r in back), *fore[::-1]]         # round with the piece on the left: up behind, down ahead
+    body = belts.stood(both(side(behind), side(ahead)), -far, far)
+    within = half - cheek - TOP_MM
+    gap = [(bridge + TOP_MM, within, TOP_MM), (top + far, within + TOP_MM, 0.0)]
+    wide, roofed = half - pillar, bridge - crown
+    arch = [(low + LOW_MM, wide - LOW_MM, LOW_MM), (roofed - HIGH_MM, wide - HIGH_MM, HIGH_MM)]
+    return body.cut(*(belts.stood(both(rows, rows), -far, far) for rows in (gap, arch))).Solids()[0]
+
+
+def _half() -> Any:
+    """The foot's one CadQuery solid on the leg's outer side, mm, to its middle: its horn with it, the cross's rod let in."""
+    import cadquery as cq
+    import numpy as np
+    from machine.body import skeleton
+    from machine.body.figure import BALL, HEEL, TOE_M
+    from tools.render import ankle_crossed, knee_loads as kl, outlines, rims, socketed as so, softened
+    z_keel = np.linspace(-HEEL, BALL + TOE_M, KEEL_N)
+    floor, ridge, deep = plate(z_keel), roof(z_keel), 1e3 * KEEL_X
+    edge = np.array([*zip(floor, z_keel), *list(zip(ridge, z_keel))[::-1]])
+    keel = cq.Solid.extrudeLinear(outlines.face(edge, 0.0, 0), cq.Vector(deep, 0.0, 0.0))
+    room = cq.Solid.makeBox(deep, 2.0 * FAR_MM, 2.0 * FAR_MM, cq.Vector(0.0, -FAR_MM, -FAR_MM))
+    plate_, cone, bore = ankle_crossed.horn()
+    whole = softened.fused([keel, _block().intersect(room).Solids()[0], plate_])
+    whole = softened.fused([rims.off(whole, (1.0, 0.0, 0.0), (deep,), EDGE_MM), cone])
+    _stage, r, half = skeleton.CROSS
+    far = 1e3 * half + 1.0                              # the cross's rod lies across the layers: a roof over it
+    pin = cq.Solid.extrudeLinear(so.holed(r + 1e-3 * kl.BOND, (0.0, 1e-3 * arched()[0], -1e-3 * far), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), cq.Vector(0.0, 0.0, 2.0 * far))
+    return whole.cut(pin, bore).Solids()[0]
+
+
+@functools.lru_cache(maxsize=None)
+def printed(x0=-KEEL_X):
+    """[(tri, colour)]: the printed foot from `x0` across to its outer side: its outer half alone from nought."""
+    import inspect
+    from tools.render import ankle_crossed, belts, primitives, rims
+    told = repr((arched(), KEEL_X, CHEEK_M, BOSS_M, PILLAR_M, BRIDGE_M, SUNK_M, KEEL_N, FLARE_MM, TOP_MM, LOW_MM, HIGH_MM, EDGE_MM))
+    half = primitives.kept('foot half', _half, told, *(inspect.getsource(part) for part in (arched, _block, _half, depth, plate, sole, ankle_crossed, belts, rims)))
+    return [(tri, em.FRAME) for tri in half] + ([(tri[::-1] * (-1.0, 1.0, 1.0), em.FRAME) for tri in half] if x0 < 0.0 else [])
 
 
 @functools.lru_cache(maxsize=None)

@@ -1,7 +1,7 @@
 """The foot read as an engineer reads it: keel and plate a beam, bond, cheeks, pillars - no voxels.
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/foot_checked.py
-    foot_checked.read()     # {'margin', 'keel', 'plate', 'bond', 'cheeks', 'pillars', 'cases'}
+    foot_checked.read()     # {'margin', 'keel', 'plate', 'bond', 'cheeks', 'pillars', 'hub', 'rods', 'horn', 'cone', 'cases'}
 
 The foot's FE is no reading: its half is drawn amid the whole foot (`prints.drawn_parts`), which holds it all over. So
 it is read as it is sized (`foot.depth`). The keel and the carbon plate are one beam, the plate its tension flange
@@ -73,16 +73,13 @@ def under():
     the margin."""
     import math
     import numpy as np
-    from machine.body import drives, mechatronics, skeleton, structural
-    from machine.body.figure import SHANK
+    from machine.body import mechatronics, skeleton, structural
     from tools.render import foot, knee_loads as kl
     row = mechatronics.load_table().get('knee')          # a build with no row of its own: the knee's measured push
     across, up, ahead = structural.MARGIN * np.array(row['force'] if row else (0.0, kl.measured('knee')['axial'], 0.0),
                                                      float)
     pin_r, half = (1e3 * float(v) for v in skeleton.CROSS[1:])
-    roll = math.radians(max(abs(t) for t in drives.TRAVEL['ankle_roll']))
-    y_a = -1e3 * SHANK
-    bridge = y_a - 1e3 * (foot.KEEL_X * math.sin(roll) + skeleton.CROSS[1] * math.cos(roll) + foot.AIR_M)
+    bridge = foot.arched()[1]
     sunk = 1e3 * float(foot.roof(np.array([-skeleton.CROSS[2], skeleton.CROSS[2]])).min()) - 2.0   # the taller pillar
     # known(the keel's width, both its halves, m to mm)
     width, deep, beam_d = 2e3 * foot.KEEL_X, 1e3 * foot.PILLAR_M, 1e3 * foot.BRIDGE_M
@@ -99,10 +96,11 @@ def read():
     from machine.body import mechatronics, structural
     allow, carbon = structural.PAHT_CF[2], structural.CARBON[2]
     face = float(mechatronics.materials()['bond']['face_shear_mpa'])
+    from tools.render import ankle_crossed
     cases, low = beam(), under()
     out = {'keel': allow / max(c[0] for c in cases.values()), 'plate': carbon / max(c[1] for c in cases.values()),
            'bond': face / max(c[2] for c in cases.values()), 'cheeks': allow / low['cheeks'],
-           'pillars': allow / low['pillars']}
+           'pillars': allow / low['pillars'], **ankle_crossed.held()}
     return dict({k: round(v, 2) for k, v in out.items()}, margin=round(min(out.values()), 2),
                 cases={k: [round(x, 1) for x in v] for k, v in cases.items()})
 

@@ -36,6 +36,8 @@ LEG = {'pelvis': 'pelvis', 'yaw': 'left_hip_yaw', 'roll': 'left_hip_roll', 'thig
        'still': 'left_thigh', 'turning': 'left_shank', 'shank': 'left_shank', 'rods': 'left_shank'}
 #: The foot's halves: the piece `prints` lays a half of, the part both are drawn as, the link they ride.
 FOOT = ('foot half', 'foot', 'left_foot')
+#: What else of the shank's sketch rides the foot.
+ON_FOOT = ('ankle hub',)
 #: The upper body's pieces (`upper_printed.PIECES`): (its sketch's frame, the link it rides).
 UPPER = {
     'elbow stator band': ('elbow', 'left_upper_arm'), 'elbow stator saddle': ('elbow', 'left_upper_arm'),
@@ -54,7 +56,7 @@ UPPER = {
     'neck cheek': ('torso', 'neck'), 'neck crown': ('torso', 'neck'),
     'neck shoe': ('torso', 'neck')}
 #: The trunk's links' (`trunk_clamped.PRINTS`) links of the figure: its cranks on the chest's drives.
-TRUNK = {'pelvis': 'pelvis', 'chest': 'torso', 'left crank': 'torso'}
+TRUNK = {'pelvis': 'pelvis', 'cross': 'pelvis', 'chest': 'torso', 'left crank': 'torso'}
 #: A piece's corners off the whole's drawing at the most, m: past it the piece is not where the whole stands it.
 OFF_M = 1e-9
 #: The memory a worker drawing pieces as CAD solids takes at the most, bytes: the pool is no wider than it leaves.
@@ -105,7 +107,7 @@ def _leg(at):
     from tools.render import leaves, prints
     out = []
     for name, sketch, parts, _way, _count in prints.PIECES:
-        tris, rides = prints.piece(name)[0], LEG[sketch]
+        tris, rides = prints.piece(name)[0], FOOT[2] if name in ON_FOOT else LEG[sketch]
         if name == FOOT[0]:
             tris, rides = [(t, c) for t, c in prints.drawn_parts()[sketch][FOOT[1]] if tuple(c) in prints.PRINTED], FOOT[2]
         elif sketch in ('pelvis', 'yaw', 'roll', 'thigh'):

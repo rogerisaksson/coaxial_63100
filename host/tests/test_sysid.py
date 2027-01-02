@@ -26,6 +26,8 @@ PAYLOAD_KG = 0.5
 #: How far a drive's viscous friction may sit from the world's, N m s/rad; a residual a drive, N m; a payload's shift of
 #: a first moment, of the shift.
 VISCOUS, RESIDUAL, SHIFT = 0.20, 1.5, 0.25
+#: The share of what is trusted beside the load cell that lies within a tenth, at the least.
+NEAR = 0.75
 #: The drives whose armature a leg's swing tells apart from its link: a knee's and an ankle's; a
 #: hip's yaw swings 8.75 deg within its stops, its roll with the whole leg about its axis, the ankle's
 #: roll 10.5 within its rods' 15 (-14 to +42 % over three draws; its rotor read inside its play, 2 %).
@@ -179,7 +181,7 @@ def _read(report, c, hung):
                      % (within, got['trusted'].sum(), within_alone, told['trusted'].sum()),
                      len(base['ind']) >= len(alone['ind']) + 10 and abs(got['theta'][mass] / true[mass] - 1.0) < 1e-3
                      and {'pelvis.' + p for p in ('m', 'hx', 'hy', 'hz')} <= named and not alone_named
-                     and within > within_alone,
+                     and got['trusted'].sum() > told['trusted'].sum() and within >= NEAR * got['trusted'].sum(),
                      '%d and %d base parameters, the robot\'s mass %.3f for %.3f kg' % (len(base['ind']), len(alone['ind']), got['theta'][mass], true[mass]))
     report.check('nothing touched the robot through %.0f s%s' % (SECONDS, ', hung %.0f mm down' % (
         1e3 * (mjcf.STAND_M - world.data.qpos[1])) if hung else ''), touched == 0, '%d steps' % touched)

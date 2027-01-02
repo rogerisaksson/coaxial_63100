@@ -2,7 +2,7 @@
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/foot_swung.py [OUT.png] [--near]
 
-`posed` lays what the ankle turns - the foot on its cross, its heel bar, each drive's lever and its leaf between
+`posed` lays what the ankle turns - the foot on its cross, its heel pin, each drive's lever and its leaf between
 their balls (`ankle_levered.linked`) - at a pitch and a roll; `met` tells what of it then stands nearest what holds
 still on the shank - the fork, the tube, the calf's drives and their clamps - and nearest the foot's own; `swung` is
 the least over the travel's ends and what lies between them: what the suite holds (test_views_clothes).
@@ -24,11 +24,11 @@ from tools.render import leg_clamped as lc  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 
 #: What the ankle carries, by how it turns: with the foot - the pitch and the roll -, with the cross - the pitch.
-FOOT, CROSS = ('foot', 'plate', 'soles', 'heel bar'), ('cross',)
+FOOT, CROSS = ('foot', 'plate', 'soles', 'heel pin'), ('ankle hub', 'cross')
 #: The rolls tried at each pitch, shares of the roll's travel's ends; the pitches between the travel's ends, deg
 #: apart - the tool's and the suite's; a cloud's points' spacing and how near a pair is told, m.
 ROLLS, STEP_DEG, HELD_DEG, STEP_M, NEAR_M = (-1.0, 0.0, 1.0), 5.0, 15.0, 0.0015, 0.012
-#: What touches by design, left out: the cross in the fork's bosses and the foot's cheeks.
+#: What touches by design, left out: the cross's rods in the fork's bosses and the foot's cheeks.
 MATED = ('cross',)
 #: Past its eye a leaf is told from its lever, its cheeks' edges' nearness, past the ring, m.
 OFF_M, SLID_M, ON_RING_M = 0.0005, 0.0006, 0.0025

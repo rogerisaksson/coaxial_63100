@@ -82,6 +82,8 @@ SYSID_NONE_EPS = 1e-9
 DEADBAND_REL_MIN = 0.2
 DEADBAND_HI_PCT = 98
 DEADBAND_KEEP_SHARE = 0.8
+#: A rotor is read where its motor's torque turns by less than this share of itself from one step to the next.
+STEADY_SHARE = 0.1
 SELF_HIT_CHUNK = 400
 SYSID_SUB_ACC_W = (0.6, 0.4)
 SYSID_RIGID_ACC_DT_S = 0.0095

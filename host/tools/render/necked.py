@@ -21,7 +21,7 @@ from typing import Any
 from tools.render.knee_loads import SAG
 
 #: The air the neck keeps off the lever's ring and off its eye, m; its least thickness behind, mm.
-AIR_M, EYE_AIR_M, THICK_MM = 0.0038, 0.0022, 32.0
+AIR_M, EYE_AIR_M, THICK_MM = 0.0038, 0.0022, 31.0
 #: The joint's block: from where to where up the rod, from ahead to behind, its corners' round, mm.
 BLOCK, DEEP, ROUND_MM = (168.0, 189.4), (-8.0, 12.0), 5.7
 #: The cheeks: how far ahead and down they go, the inward one's thickness, where it runs in, mm.
@@ -31,11 +31,13 @@ OFF_AT = 189.0
 #: How much narrower the block is toward the leg's middle, and over how much of its height, mm.
 NARROW_MM, WEDGE_MM = 1.4, 8.0
 #: How far behind the rod's line the head is as broad all the way up as the joint, mm.
-STEP_MM = 15.0
+STEP_MM = 15.6
 #: The two pins through them (back from the line, up the rod), and their thickness (ISO 8734), mm.
 PINS, PIN_MM = ((-0.4, 173.2), (4.6, 181.9)), 5.0
 #: Where up the rod the head's back lies flat, how far past the pin it ends, mm, its lean, rad.
-FLAT, OVER_MM, LEAN = (198.0, 256.0), 14.2, math.radians(30.0)
+FLAT, OVER_MM, LEAN = (198.0, 252.0), 14.2, math.radians(30.0)
+#: The neck's crossed ribs: how many crosses, a rib, its side walls, between two crosses, a pocket's corners' round, what is whole before it, mm.
+CROSSES, RIB_MM, SIDE_MM, APART_MM, PANE_MM, FACE_MM = 2, 3.6, 4.2, 4.2, 1.5, 7.0
 #: The rounds in the hollow corners, and the rounds and chamfers of the other edges, mm.
 SOFT_MM, EDGE_MM = (2.4, 1.6, 0.8), (1.2, 0.8, 0.5)
 #: The round in the corner the neck stands in on its step, mm.
@@ -221,6 +223,20 @@ def _side(pin):
             (back, FLAT[1]), (back, FLAT[0]), (back - (FLAT[0] - CHEEKS_FROM), CHEEKS_FROM)]
 
 
+def _panes():
+    """[`trussed.Pane`]: the neck's pockets, straight up from its bed between ribs that cross, short of its front."""
+    from tools.render import trussed
+    ((out, more), (within, less)), (low, high), (at, ahead), ring = planes()[:2], FLAT, (1e3 * v for v in passed()), 1e3 * round_()
+    long_, panes = (high - low - APART_MM) / CROSSES, []
+    for k in range(CROSSES):
+        u = low + APART_MM + (k + 0.5) * long_ - 0.5 * APART_MM
+        left, right = within + less * u, out + more * u
+        off = max(abs(u - at) - 0.5 * long_, 0.0)                              # where the front's round stands farthest back before it
+        deep = _back() + 1.0 - (ahead + math.sqrt(ring ** 2 - off ** 2) + FACE_MM)
+        panes += [pane._replace(deep=deep) for pane in trussed.crossed((_back() + 1.0, u, 0.5 * (left + right)), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.5 * (long_ - APART_MM), 0.5 * (right - left) - SIDE_MM), RIB_MM)]
+    return panes
+
+
 def _slot(pin) -> Any:
     """The CadQuery solid the lever's eye turns in, mm: between the fork's cheeks."""
     import numpy as np
@@ -246,7 +262,7 @@ def _softened(body, steps) -> Any:
 
 def _solid() -> Any:
     """The head's one CadQuery solid, mm: what is in both its outlines."""
-    from tools.render import leaves
+    from tools.render import leaves, trussed
     pin, top, eye, soft = _pin(), _pin() + PAST_MM, _eye(), SOFT_MM
     outward, inward = (_fin(pin, planes()[k], planes()[k + 2], wide) for k, wide in enumerate(FINS_MM))
     body = _stood(_front(top), -PAST_MM, PAST_MM).intersect(_aside(_side(pin), planes()[0][1])).fuse(outward).clean().Solids()[0]
@@ -262,6 +278,7 @@ def _solid() -> Any:
     body = body.cut(_slot(pin)).Solids()[0]
     lip = lambda edge: abs(math.hypot(edge.Center().x, edge.Center().y - pin) - eye) < 2.5 and edge.Center().y < pin - LIP_UNDER * eye and edge.Length() > FLOOR_MM
     body = _softened(body, [('hollow', None, soft), ('out', lip, LIP_MM), ('out', None, FORK_EDGE_MM)])
+    body = trussed.paned(body, _panes(), (-1.0, 0.0, 0.0), 0.0, PANE_MM)
     holes = [(*spot, 0.5 * (PIN_MM + SAG), 0.0) for spot in PINS] + [(0.0, pin, 1e3 * leaves.BUSH_R + glue(), planes()[0][1])]
     body = body.cut(*(_drum(*hole) for hole in holes)).Solids()[0]
     mouths = lambda edge: any(math.hypot(edge.Center().x - h, edge.Center().y - u) < r and edge.Length() < 7.0 * r for h, u, r, _lean in holes)
@@ -277,9 +294,9 @@ def _told_by():
 def drawn():
     """(n, 3, 3) m: the head, its places told back from the rod's line."""
     import inspect
-    from tools.render import blunted, primitives
-    source = ''.join(inspect.getsource(part) for part in (_stood, _aside, _drum, _seat, _inner, _front, _ahead, _beside, _fin, _side, _slot, _softened, _solid, blunted))
-    return primitives.kept('rod head', _solid, _told_by(), source)
+    from tools.render import blunted, primitives, trussed
+    source = ''.join(inspect.getsource(part) for part in (_stood, _aside, _drum, _seat, _inner, _front, _ahead, _beside, _fin, _side, _panes, _slot, _softened, _solid, blunted))
+    return primitives.kept('rod head', _solid, _told_by(), repr((FLAT, CROSSES, RIB_MM, SIDE_MM, APART_MM, PANE_MM, FACE_MM)), source, trussed.drawn_by())
 
 
 def block():

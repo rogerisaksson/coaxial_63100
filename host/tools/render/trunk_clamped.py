@@ -27,7 +27,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import clamped as cl  # noqa: E402
+from tools.render import ankle_crossed, clamped as cl  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_clamped as hc  # noqa: E402
 from tools.render import hip_frame as hf  # noqa: E402
@@ -43,9 +43,9 @@ from tools.render import trunk_levered as tv, trunk_rods as tr  # noqa: E402
 from tools.render import trunk_plates as tp, trunk_room as tm  # noqa: E402
 from tools.render import trunk_yokes as ty, windowed  # noqa: E402
 
-#: The cross: its block's half side, its pitch pin's radius and reach either side - through the pelvis's plates -,
-#: m; its roll journals through the chest's yokes' stacks, theirs (`trunk_yokes`).
-BLOCK_M, PIN_R, PIN_X = 0.017, 0.008, 0.033
+#: The cross: its hub's half length both ways, its pitch pin's radius and reach either side - through the pelvis's plates -,
+#: m; its roll journals through the chest's yokes' stacks, theirs (`trunk_yokes`); its hub's half height, mm.
+BLOCK_M, PIN_R, PIN_X, HUB_MM = 0.017, 0.008, 0.033, 14.0
 #: The pelvis's yoke: its plates' inner face off the middle - outside where the chest's rings turn - and their
 #: thickness, an eye's radius round the pitch pin - the plate's front its round where steeper than 45 deg, over it
 #: cut 45 deg on its tangent, as printed down: the pair's cage leant 35 deg and bowed passes -, the bed's height -
@@ -96,7 +96,7 @@ TOE = ((0.031, -0.053, 0.011), (0.031, -0.068, 0.026), (0.037, -0.070, 0.011), (
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
           'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (-1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
           'tube shim': ('chest', (0.0, 1.0, 0.0)), 'tube foot': ('chest', (0.0, 1.0, 0.0)),
-          'lever': ('left crank', (1.0, 0.0, 0.0))}
+          'hub': ('cross', (0.0, 1.0, 0.0)), 'lever': ('left crank', (1.0, 0.0, 0.0))}
 #: How many of a print a robot has where it is not one, nor one a side drawn on the left.
 COUNTS: dict = {}
 if tm.stated():                     # a frame: its slabs printed on their faces over the plates round the yaw drives
@@ -208,9 +208,9 @@ def _stood():
     toe = _hulled([(way * x, y, z) for way in (1.0, -1.0) for x, y, z in TOE + tuple((TOE[-1][0], roof_y, z) for z in (TOE[0][2], TOE[-1][2]))], em.FRAME)
     (x_t, y_t, z_t), (x_o, y_o, z_o) = TOE[1:3]                       # two soft slopes from the plates' front down to the toe's end, no step between
     (y_s, z_s), (y_m, z_m), (x_0, x_1), x_in = SLOPES[0], SLOPES[1], (ARM_X, ARM_X + ARM_M), ARM_X + SLOPE_IN_M
-    high, deep = [(x_in, y_s, z_s), (x_1, y_s, z_s)], [(x_in, y_m, z_m), (x_1, y_m, z_m)]
-    slope = _hulled([*high, *deep, (x_0, y_s, 0.0), (x_1, y_s, 0.0), (x_0, y_m - z_m, 0.0), (x_1, y_m - z_m, 0.0)], em.FRAME) + _hulled(
-        [*deep, (x_0, y_m, 0.0), (x_1, y_m, 0.0)] + [
+    first, second = [(x_in, y_s, z_s), (x_1, y_s, z_s)], [(x_in, y_m, z_m), (x_1, y_m, z_m)]
+    slope = _hulled([*first, *second, (x_0, y_s, 0.0), (x_1, y_s, 0.0), (x_0, y_m - z_m, 0.0), (x_1, y_m - z_m, 0.0)], em.FRAME) + _hulled(
+        [*second, (x_0, y_m, 0.0), (x_1, y_m, 0.0)] + [
             (ARM_X, y_t, z_t), (x_t, y_t, z_t), (x_o, y_o, z_o), (x_o, y_o, 0.0), (ARM_X, y_o, 0.0), (ARM_X, y_o, z_t), (x_t, y_o, z_t),
             (BASE_X, BASE_Y - BASE_X + ARM_X + ARM_M, BASE_Z[1])], em.FRAME)
     inside, over, low_ = BASE_X - GUSSET_IN_M, BAR_Y + GUSSET_IN_M, BAR_Y - boss[1] + BASE_X          # under the bar's ends, 45 degrees down on the plates
@@ -287,8 +287,8 @@ def _moving():
     the joint's frame."""
     crank, reach = tv.lever(), [max(abs(z) for z in ty.stack_sheets(name)[-1][:2]) for name in ty.STACKS]
     return {'chest': _chest(), 'left crank': crank, 'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
-            'cross': {'block': hf.prism(hf.box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
-                      'pitch pin': m.cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),
+            'cross': {'hub': [(tri, em.FRAME) for tri in ankle_crossed.hub((1e3 * BLOCK_M,) * 2, (1e3 * PIN_R, 1e3 * ty.JOURNAL_R), HUB_MM)],
+                      'pitch pin': [t for a, b in ((ty.JOURNAL_R, PIN_X), (-PIN_X, -ty.JOURNAL_R)) for t in m.cylinder_x(PIN_R, a, b, em.CARBON)],
                       'roll journals': hf.put(m.cylinder_x(ty.JOURNAL_R, -reach[1], reach[0], em.CARBON),
                                                hf.along('roll'))}}
 

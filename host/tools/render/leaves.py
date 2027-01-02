@@ -36,6 +36,8 @@ CHEEK_M, GAP_X, PLAY_M, FORK_R, BUSH_R, NECK_W = 0.0078, 0.004, 0.0005, 0.011, 0
 #: The inks: the pins' and the balls' steel, the pads' soft polymer.
 STEEL, PAD = (200, 204, 212), foot.TPU
 KINDS = ('ankle', 'ankle_roll')
+#: The spine's two rails' and its ribs' thickness, its windows' corners' round, m; the least window, mm2.
+RAIL_M, RIB_M, PANE_M, LEAST_MM2 = 0.0024, 0.0024, 0.0012, 12.0
 #: How often `stops` takes a leaf's own push again: a fixed point, settled long before.
 ROUNDS = 20
 #: A block's width past its outermost leaf, m; the pin's end past the fork's cheek, m.
@@ -104,10 +106,9 @@ def stops():
 
 
 def heeled():
-    """((radius, how far off a rod's pull) m): the heel's shaft beside the ball it carries, its journal."""
-    from machine.body import skeleton
-    from tools.render import leg_clamped as lc
-    return (SHAFT_M, EYE_X), (lc.SHOULDER_R[1], abs(float(skeleton.rod('left_', KINDS[0])[4][0])) - lc.HORN_X)
+    """((radius, how far off a rod's pull) m): the heel's pin where the foot's cone lets go of it."""
+    from tools.render import ankle_crossed
+    return (SHAFT_M, 1e-3 * (ankle_crossed.ball()[1] - ankle_crossed.CONE_MM)),
 
 
 def inward(inner, outer):
@@ -125,9 +126,10 @@ def held():
     tall = s['l'] - stops()['push'][1]
     spine = 2.0 * (ROOT_M + stops()['pull'][0] - 0.5 * s['t'] - PAD_M)        # across, where it is widest
     from tools.render import ankle_levered as al, necked
-    return {'spine root': s['allow'] * post * s['w'] / load,
+    mean = 0.5 * (post + spine)
+    return {'spine root': s['allow'] * min(post, 2.0 * RAIL_M) * s['w'] / load,      # solid at its foot, two rails from there
             # known(Euler's post, one end held and one pinned: 2.05 pi^2 E I / l^2)
-            'spine post': 2.05 * math.pi ** 2 * s['e'] * s['w'] * (0.5 * (post + spine)) ** 3 / 12.0 / tall ** 2 / load,
+            'spine post': 2.05 * math.pi ** 2 * s['e'] * s['w'] * (mean ** 3 - (mean - 2.0 * RAIL_M) ** 3) / 12.0 / tall ** 2 / load,
             **necked.held(),
             'pin': steel / math.sqrt(3.0) * 2.0 * math.pi * SHAFT_M ** 2 / load,
             'cheeks': s['allow'] * 2.0 * 2.0 * BUSH_R * min(CHEEK_M, inward(*al.lever(KINDS[0])[1])) / load,
@@ -179,14 +181,39 @@ def _cartridge(slab, long, half, mids, flank):
     us = np.linspace(0.0, 1.0, 33)
     fat = [0.5 * t + ROUND_M - math.sqrt(ROUND_M ** 2 - (ROUND_M - d) ** 2)
            for d in (min(u * long, (1.0 - u) * long, ROUND_M) for u in us)]    # round into both roots
-    for bow in mids:
-        mid = [bow(u) for u in us]
-        leaf += slab([(base + u * long, m + f) for u, m, f in zip(us, mid, fat)]
-                     + [(base + u * long, m - f) for u, m, f in zip(us, mid, fat)][::-1])
+    edge = max(abs(bow(0.0)) for bow in mids)
+    for bow in mids:                                         # the outermost leaves' outer sides run straight on into the blocks' own
+        side = lambda way, bow=bow: [(base + u * long, bow(u) + way * (0.5 * t if way * bow(0.0) >= edge else f)) for u, f in zip(us, fat)]
+        leaf += slab(side(1.0) + side(-1.0)[::-1])
     ups, side = flank
-    leaf += slab([(base + u * long, f) for u, f in zip(ups, side)] + [(base + u * long, -f) for u, f in zip(ups, side)][::-1])
+    leaf += slab([(base + u * long, f) for u, f in zip(ups, side)], spine=True)
     end = base + ups[-1] * long
     return leaf + slab([(end, -side[-1]), (end, side[-1]), (end + PAD_M, side[-1]), (end + PAD_M, -side[-1])], PAD)
+
+
+def _truss(flank, deep) -> Any:
+    """The CadQuery solid of the spine, mm, `deep` m across: ribs between its two flanks [(up the rod, out)] m."""
+    import cadquery as cq
+    import numpy as np
+    from tools.render import outlines, trussed
+    flank, thick = np.asarray(flank, float), 1e3 * deep
+    prism = lambda rows: cq.Solid.extrudeLinear(outlines.face(np.concatenate([rows, (rows * (1.0, -1.0))[::-1]]), -0.5 * deep, 0), cq.Vector(thick, 0.0, 0.0))
+    inner = (flank - (0.0, RAIL_M))[flank[:, 1] > 2.0 * RAIL_M]
+    (low, high), out = (1e3 * inner[k, 0] for k in (0, -1)), 1e3 * float(inner[:, 1].max())
+    many = max(round((high - low) / (2.0 * out)), 1)                          # as many bays as stand square between the flanks
+    at = [low + (high - low) * k / many for k in range(many + 1)]
+    ribs = [trussed.strip(((a, way * out), (b, -way * out)), -thick, thick, 1e3 * RIB_M) for k, (a, b) in enumerate(zip(at, at[1:])) for way in ((-1.0) ** k,)]
+    left = prism(inner).cut(*ribs)
+    faces = [min(piece.Faces(), key=lambda one: one.Center().x) for piece in left.Solids()]
+    wires = [wire for face in faces for wire in trussed.eased(face.outerWire(), round_=1e3 * PANE_M, least=LEAST_MM2)]
+    return prism(flank).cut(*(cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(2.0 * thick, 0.0, 0.0)).translate(cq.Vector(-0.5 * thick, 0.0, 0.0)) for wire in wires)).Solids()[0]
+
+
+def _spined(flank, deep):
+    """(n, 3, 3) m: that, its depth, up the rod and out of its line."""
+    import inspect
+    from tools.render import trussed
+    return primitives.kept('spring spine', lambda: _truss(flank, deep), repr([[round(float(v), 7) for v in row] for row in flank]), repr((deep, RAIL_M, RIB_M, PANE_M, LEAST_MM2)), inspect.getsource(_truss), trussed.drawn_by())
 
 
 def wide():
@@ -229,8 +256,11 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
     at, axes, _span = frame(kind, pitch, roll)
 
     def laying(h0, h1):
-        """What lays a profile [(up the rod, out)] from `h0` to `h1` back from the rod's line."""
-        return lambda outline, colour=em.FRAME: [(tri @ axes + at, c) for tri, c in foot.slab(outline, h0, h1, colour)]
+        """What lays a profile [(up the rod, out)] from `h0` to `h1` back from the rod's line, or the `spine` between two such."""
+        def lay(outline, colour=em.FRAME, spine=False):
+            drawn = [(tri, colour) for tri in _spined(outline, h1 - h0)] if spine else foot.slab(outline, h0, h1, colour)
+            return [(tri @ axes + at, c) for tri, c in drawn]
+        return lay
     half, pitch_m = n // 2, t + AIR_M
     mids = [lambda u, way=way, j=j: way * (ROOT_M + j * pitch_m + a0 * bump(u)) for way in (1.0, -1.0) for j in range(half)]
     pull, push = stops()['pull'][0], stops()['push'][1]

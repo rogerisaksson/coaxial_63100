@@ -208,7 +208,7 @@ def drawn(name, make, *key):
     except (OSError, TypeError):                         # no file to read it from: its compiled code instead
         code = make.__code__
         source = (code.co_code, repr(code.co_consts), code.co_names)
-    return roomed.kept(name, roomed.digest(source, FINE, ANGLE, DIGITS, *key), lambda: {'tris': told(make())},
+    return roomed.kept(name, roomed.digest(source, inspect.getsource(told), FINE, ANGLE, DIGITS, *key), lambda: {'tris': told(make())},
                        folder='solids')['tris']
 
 

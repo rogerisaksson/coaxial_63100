@@ -7,8 +7,8 @@ the cross's arm a stiff bridge on into that outlet, the two too near for a hose 
 (`knee_clamped.fittings`), the chain's marks on the crosses' bodies, toward the arm the trunk comes by and the one it goes on from (`chain`).
 Between them the hose hangs from its fittings over the guard's face, nothing swivelling, bowed one way whatever the knee does
 (`tees.BOWED_DEG`), kept AIR_M off the knee's stack and the calf's drives (`span`, `hung`). The calf's two boards are branches
-off the collar's cross (`calf_wired`); the trunk goes on from that cross's other arm in a hose laid still, a helix
-round the cage to the shank's seat, where it ends (`tees.run`, `tees.ended`), clipped on its way (`tees.clipped`). At the ankle the foot's own
+off the collar's cross (`calf_wired`); the trunk goes on from that cross's other arm in a hose laid still, round
+the cage to the shank's seat, where it ends (`tees.run`, `tees.ended`), clipped on its way (`tees.clipped`). At the ankle the foot's own
 cable out of the fork's yoke ahead, the bus's way out of the calf marked by it, laid still too: down past the cross
 between the fork's arm and the foot's cheek, a quarter turn forward along the keel's inside, clipped above the joint
 and to the keel, into a coupling on the soles' pressure sensors' box at the ball, the way in marked on its lid
@@ -37,6 +37,8 @@ AIR_M = kc.AIR_M
 BOX_M, ANKLE_R, MARK_M = (0.016, 0.010, 0.026), 0.7 * tees.HOSE_R, 0.012
 #: How far ahead the foot's cable leaves the fork, and how much further its leg stands out, m.
 AHEAD_M, LEG_M = 0.0095, 0.0040
+#: The calf's laid hose's one knot: its shares of the way round and along, off the cage, m, its leans, rad.
+KNOT = (0.648, 0.58, 0.0094, -0.666, -0.403)
 #: How densely the fork is sampled, and how far about its pin its arms are seen, m.
 STEP_M, ABOUT_M = 0.002, 0.010
 
@@ -87,18 +89,12 @@ def _fitted():
     neck, stands = tees.swan((x_f, *spot), out, max(clear - off, 2.0 * tees.PIPE[0]), x_f - fit_t[0] - 3.0 * tees.PIPE[0])
     toward, away = tees.leant(stands[1:], tees.BOWED_DEG[2]), (-float(out[1]), float(out[0]))
     pipe_s, fit_s = tees.tee(stands, toward, 0.0, away, ('in', 'out'))
-    on, reach = tees.mouth(stands, toward, 0.0, away), o_c + tees.HOSE_R + AIR_M    # the trunk on: off the cross's arm
-    seat = kc.way_in()
-    seat_x = seat[0][0]
-    turns = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.atan2(seat[0][2] - cz, seat[0][1] - cy), 3)
-
-    def knot(t, x, rise):                                           # on the helix round the cage: where, which way
-        way = np.array([rise, -reach * math.sin(t), reach * math.cos(t)])
-        return np.array([x, cy + reach * math.cos(t), cz + reach * math.sin(t)]), way / np.linalg.norm(way)
-    line = tees.run([(on, np.r_[0.0, away]),
-                     knot(turns[1], 0.5 * (on[0] + seat_x), (seat_x - on[0]) / (turns[2] - turns[0])),
-                     tuple(np.array(q) for q in seat)])
-    foot, into = (np.array(q) for q in seat)                          # square on the socket's bevel; into that one's channel the cable goes on alone
+    foot, into = (np.array(q) for q in kc.way_in())                   # square on the socket's bevel; into that one's channel the cable goes on alone
+    on, (round_, along, over, lean_x, lean_r) = tees.mouth(stands, toward, 0.0, away), KNOT
+    (t_on, t_to), x = (math.atan2(q[2] - cz, q[1] - cy) for q in (on, foot)), on[0] + along * (foot[0] - on[0])
+    t, r, way = t_on + round_ * (t_to - t_on), o_c + over, t_on + round_ * (t_to - t_on) + lean_r
+    knot = np.array([x, cy + r * math.cos(t), cz + r * math.sin(t)]), np.array([math.sin(lean_x), -math.cos(lean_x) * math.sin(way), math.cos(lean_x) * math.cos(way)])
+    line = tees.run([(on, np.r_[0.0, away]), knot, (foot, into)])
     pipe_s = neck + pipe_s + tees.hose(line) + km.rod(foot - 2.0 * tees.FITTING[0] * into, foot, tees.FITTING[1], tees.PIPE_INK)
     cage = m.band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
     clips = tees.clipped(line, kc.collar() + [(tri + (0.0, cy, cz), c) for tri, c in cage])
@@ -137,8 +133,8 @@ def ankle(under, fork):
     known(form: the pipe's root in the yoke and its fitting, the box's air over the plate, its corners and its coupling,
     m)"""
     import numpy as np
-    from machine.body import skeleton
     from machine.body.figure import BALL, SHANK
+    from tools.render import ankle_crossed
     pts = km.points(list(fork), STEP_M)
     arm = float(np.abs(pts[np.abs(pts[:, 1] + SHANK) < ABOUT_M][:, 0]).min())   # the fork's arms' inner faces
     top = out(under)
@@ -146,7 +142,6 @@ def ankle(under, fork):
     ring = tees.PIPE[1] + 0.0016
     pipe = (km.rod(top + (0.0, 0.002, 0.0), end, tees.PIPE[1], tees.PIPE_INK)
             + km.rod(end + (0.0, 0.007, 0.0), end, ring, tees.PIPE_INK))
-    _stage, pin_r, _half = skeleton.CROSS
     keel = foot.parts()['foot']
     beside = -(foot.KEEL_X + AIR_M + ANKLE_R)                         # along the keel's inside, on the plate
     z = BALL                                                          # the box at the ball, by its sole's sensors
@@ -159,8 +154,8 @@ def ankle(under, fork):
     back = z - 0.5 * BOX_M[2]
     socket = np.array([x, floor + 0.5 * BOX_M[1], back - 0.007])     # the coupling on its back, toward the ankle
     box += km.rod(np.array([x, socket[1], back + 0.001]), socket, ring, tees.PIPE_INK)
-    past = np.array([-0.5 * (foot.KEEL_X + arm), -SHANK, pin_r + 2.0 * AIR_M + ANKLE_R])   # between the arm and the
-    level = np.array([beside, socket[1], past[2] + past[1] - socket[1]])     # cheek, ahead of the pins; as far ahead
+    past = np.array([-0.5 * (foot.KEEL_X + arm), -SHANK, 1e-3 * ankle_crossed.HUB_MM + 2.0 * AIR_M + ANKLE_R])   # between the arm and the
+    level = np.array([beside, socket[1], past[2] + past[1] - socket[1]])     # cheek, ahead of the hub; as far ahead
     down, fore = np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, 1.0])       # as down, the coupling's level reached
     path = tees.run([(end, down), (past, down), (level, fore), (socket, fore)])
     joint = int(np.argmin(np.abs(path[:, 1] + SHANK)))               # where it passes the ankle's axis: free across

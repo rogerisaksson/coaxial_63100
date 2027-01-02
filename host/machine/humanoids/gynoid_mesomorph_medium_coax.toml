@@ -54,6 +54,11 @@ back = 6.0
 [stops]
 knee = [-5.0, 155.0]
 
+# What of the foot is no print: its carbon plate 70 g, its soles 100, the cross's carbon rods 27 and the pin the calf's rods ride 28, as they
+# are drawn (`tools/render/ankle_crossed.py`), less the 200 its soles' shells are told by (`machine/body/build.py`); kg, and where, m.
+[holds]
+foot = [[0.025, 0.0, -0.01, 0.0]]
+
 # No limb comes off at a quick-release collar: its tubes stand bonded in their prints' sockets, and a limb comes off at a drive.
 [releases]
 upper_arm = false

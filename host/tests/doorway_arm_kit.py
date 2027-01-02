@@ -13,6 +13,8 @@ WALKED_S, FREED_S, EXIT_S = 30.0, 12.0, 60.0
 FIRST, APART, MOST = {'right': 0.121, 'left': 0.267}, 0.005, 8
 #: How far back a struck arm's shoulder yields, rad - its walk swings it 0.19 -, and the most its drives hold it with, N m.
 YIELDS, HELD_NM = 0.30, 12.0
+#: How many times a touch its law feels one whole at, and yields to it whole (`machine.senses.touch`).
+FELT = 2.0
 
 
 def _run(s, seconds, until=None, seen=None):
@@ -158,8 +160,8 @@ def test_a_shut_door_is_met_square_on_and_down_its_middle(report):
 
 def _struck(side, hd):
     """The robot walked through the room's doorway from the heading `hd`, its `side` arm along that jamb: {'n': the most the arm was
-    pressed, N, 'sh': how far back its shoulder yielded, rad, 'nm': the most its drives held it with, N m, 'past': whether the robot
-    came through within WALKED_S, up, its arm caught round the post once at most}."""
+    pressed, N, 'sh': how far back its shoulder yielded, rad, 'nm': the most its drives held it with, N m, the touch felt whole, 'past':
+    whether the robot came through within WALKED_S, up, its arm caught round the post once at most}."""
     import numpy as np
     from machine.body import figure
     from machine.process import worker
@@ -181,7 +183,7 @@ def _struck(side, hd):
         t_arr = g['sense'][edge.TOUCH].reshape(-1, 3)
         arm_f = max(float(np.linalg.norm(t_arr[k])) for k in arm_skin)
         most['n'] = max(most['n'], arm_f)
-        if arm_f > edge.TOUCHED_N:
+        if arm_f > FELT * edge.TOUCHED_N:
             most['nm'] = max(most['nm'], abs(float(g['world'].motor[sh_m])), abs(float(g['world'].motor[el_m])))
 
     _run(s, WALKED_S, until=lambda g: float(g['est']['pos'][2]) > room.TO + PAST_M, seen=felt)

@@ -58,7 +58,7 @@ _ALL_PIECES = (
     ('pitch leaf head', 'rods', ('head ankle',), IN, 1), ('roll leaf head', 'rods', ('head ankle_roll',), IN, 1),
     # laid on its front, where its block is flush with its leaves
     ('pitch leaf', 'rods', ('leaf ankle',), X, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), X, 1),
-    ('foot half', 'shank', ('foot half',), X, 2))
+    ('foot half', 'shank', ('foot half',), X, 2), ('ankle hub', 'shank', ('ankle hub',), Y, 2))
 #: The yaw's shell a carbon ring where the frame's shell is a tube: bought, sawn, no band printed.
 PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
           if mechatronics.robot().get('frame', {}).get('shell') == 'tube' else _ALL_PIECES)

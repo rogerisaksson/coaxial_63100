@@ -29,6 +29,7 @@ class Pane(NamedTuple):
     out: tuple[float, float, float]
     along: tuple[float, float, float]
     corners: tuple[tuple[float, float], ...]
+    deep: float = FAR_MM
 
 
 class Web(NamedTuple):
@@ -49,7 +50,7 @@ def ribs(web):
     return [(spot(y0, z0, a - half, bearing + side * lean), spot(y1, z1, b - half, bearing + side * lean + math.pi)) for side in (1.0, -1.0)]
 
 
-def _strip(at, x0, x1, wide) -> Any:
+def strip(at, x0, x1, wide) -> Any:
     """The CadQuery solid of a rib `wide` mm whose middle runs `at` (from, to) (y, z), on past both."""
     import cadquery as cq
     (y0, z0), (y1, z1) = at
@@ -67,16 +68,16 @@ def windows(web, x=0.0) -> list[Any]:
     drum = lambda y, z, r: cq.Solid.makeCylinder(r, 3.0, cq.Vector(x - 1.0, y, z), cq.Vector(1.0, 0.0, 0.0))
     room = belts.stood([(y, z, r - web.flank) for y, z, r in web.sides], x, x + 1.0)
     room = room if web.within is None else room.intersect(drum(*web.within))
-    left, out = room.cut(*(drum(*kept) for kept in web.kept), *(_strip(at, x - 1.0, x + 2.0, web.rib) for at in ribs(web))), []
+    left, out = room.cut(*(drum(*kept) for kept in web.kept), *(strip(at, x - 1.0, x + 2.0, web.rib) for at in ribs(web))), []
     for piece in left.Solids():
         out += eased(min(piece.Faces(), key=lambda one: abs(one.Center().x - x)).outerWire())
     return out
 
 
-def eased(wire, inset=0.0, least=LEAST_MM2) -> list[Any]:
+def eased(wire, inset=0.0, least=LEAST_MM2, round_=CORNER_MM) -> list[Any]:
     """[CadQuery wires]: what is left `inset` mm in from a flat `wire`."""
     import cadquery as cq
-    return [one for within in _set(wire, -CORNER_MM - inset) for one in _set(within, CORNER_MM) if cq.Face.makeFromWires(one).Area() >= least]
+    return [one for within in _set(wire, -round_ - inset) for one in _set(within, round_) if cq.Face.makeFromWires(one).Area() >= least]
 
 
 def _set(wire, off) -> list[Any]:
@@ -119,7 +120,7 @@ def glazed(x, z, low, high):
     return out
 
 
-def paned(shape, panes, up, clear) -> Any:
+def paned(shape, panes, up, clear, round_=CORNER_MM) -> Any:
     """The one CadQuery solid `shape`, mm, printed along `up`, with its `panes` cut, their corners round."""
     import cadquery as cq
     import numpy as np
@@ -129,7 +130,7 @@ def paned(shape, panes, up, clear) -> Any:
         at, out, along = (np.array(row, float) for row in (pane.at, pane.out, pane.along))
         aside = np.cross(out, along)
         wire = cq.Wire.makePolygon([cq.Vector(*(at + u * along + v * aside)) for u, v in pane.corners], close=True)
-        tools_ += [cq.Solid.extrudeLinear(cq.Face.makeFromWires(one), cq.Vector(*(FAR_MM * out))) for one in eased(wire, least=0.0)]
+        tools_ += [cq.Solid.extrudeLinear(cq.Face.makeFromWires(one), cq.Vector(*(pane.deep * out))) for one in eased(wire, least=0.0, round_=round_)]
         mouths.append((at, out, max(math.hypot(*corner) for corner in pane.corners)))
     if not tools_:                                       # no pane there is wider than its own round corners
         return shape
@@ -150,7 +151,7 @@ def paned(shape, panes, up, clear) -> Any:
 def drawn_by():
     """What a solid with a truss in it is told by besides its `Web`: this module's own sizes and its text."""
     import inspect
-    return repr((CORNER_MM, MOUTH_MM, PAST_MM, LEAST_MM2, FAR_MM, UPRIGHT, EASES_MM, PANE_MM, APART_MM, RIDGE_MM, BED_MM, RIB_MM)) + ''.join(inspect.getsource(part) for part in (ribs, _strip, windows, eased, tools, crossed, glazed, paned))
+    return repr((CORNER_MM, MOUTH_MM, PAST_MM, LEAST_MM2, FAR_MM, UPRIGHT, EASES_MM, PANE_MM, APART_MM, RIDGE_MM, BED_MM, RIB_MM)) + ''.join(inspect.getsource(part) for part in (ribs, strip, windows, eased, tools, crossed, glazed, paned))
 
 
 def opened(shape, web, levels) -> Any:

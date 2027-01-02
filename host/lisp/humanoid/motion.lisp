@@ -76,9 +76,11 @@
 ;; threw itself back off its knees, its head down in 1.3 s; then a stroke - its elbows
 ;; straightened, its shoulders turned back as its butt slides - and its hands lifted forward
 ;; again. Caught and sat on the robot's tripod: its fists on the floor behind it, its arms straight (seated.braced at
-;; the sit's pitch, -1.75); on bent elbows its hands came down under its shoulders and nothing held it as it leant
-;; back. The robot's arms go back in the squat, before it tips: begun in the tip its fists met the floor 8 cm behind its
-;; shoulders, which ran on past them, and it went over backward from 25 of 25 starts; 20 cm behind, it sits from 25 of 25
+;; the sit's pitch, -1.75), then as far back as its scoot braces them (-3.2): told ahead of where it sat, they held it
+;; off the floor till its elbows gave; on bent elbows its hands came down under its shoulders and nothing held it as it
+;; leant back. The robot's arms go back in the squat, before it tips: begun in the tip its fists met the floor 8 cm
+;; behind its shoulders, which ran on past them, and it went over backward from 25 of 25 starts; 20 cm behind, it sits
+;; from 25 of 25
 (defbehavior scoot_floor (extends stance_hold rest_spring)
   (phase kneel
     (duration 2500ms) (blend_duration 1200ms)
@@ -110,10 +112,10 @@
                (stiffness mode_sagittal_shift 0) (damping mode_sagittal_shift 0))
     (task_constraints (maintain_zmp (polygon 0))
                       (contact_manifolds (plantar 0.1) (ischial 0.1) (palmar 0.8))))
-  (phase sit (use catch) (wait contact)
+  (phase sit (use catch)
     (duration 650ms) (blend_duration 300ms)
     (latent_targets (mode_axial_compression 5.0) (mode_pitch_attitude -0.25) (mode_sagittal_shift -1.5)
-                    (mode_arm_reach -1.75) (mode_arm_fold 0.0))
+                    (mode_arm_reach -3.2) (mode_arm_fold 0.0))
     (impedance (stiffness mode_axial_compression 0) (damping mode_axial_compression 0)
                (stiffness mode_sagittal_shift 0) (damping mode_sagittal_shift 0))
     (task_constraints (maintain_zmp (polygon 0))

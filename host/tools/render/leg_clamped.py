@@ -18,7 +18,6 @@ board's cover, the foot's to the soles' box. Drawn from ahead, from the side, fr
 """
 import argparse
 import functools
-import math
 import os
 import sys
 from typing import Any
@@ -26,8 +25,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import ankle_forked  # noqa: E402
-from tools.render import bored, clamped as cl  # noqa: E402
+from tools.render import ankle_crossed, ankle_forked  # noqa: E402
+from tools.render import bored  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import foot  # noqa: E402
 from tools.render import hip_clamped as hc  # noqa: E402
@@ -37,7 +36,7 @@ from tools.render import knee_mount as km  # noqa: E402
 from tools.render import knee_stop  # noqa: E402
 from tools.render import leaves  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
-from tools.render import mounting as m, primitives, tees  # noqa: E402
+from tools.render import mounting as m, tees  # noqa: E402
 from tools.render import socketed as so  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render.knee_loads import stated  # noqa: E402
@@ -47,15 +46,8 @@ ARM_X, BOSS_M, AIR, YOKE_M = 0.022, 0.012, 0.002, 0.030
 #: How long the bushing each arm of the fork turns in is, and the arm's wall with it, m.
 ARM_M = 1e-3 * kl.PLAIN['cross'][3]
 BUSH_M = 0.5e-3 * (kl.PLAIN['cross'][2] - kl.PLAIN['cross'][1])
-#: The heel's horn, a steel plate between the foot's two halves: its half thickness and its radius round the shaft,
-#: m - 8 mm of steel twists 80 MPa under the roll's two rods (23 N m about its length), a printed lug 61 and across
-#: its layers.
-HORN_X, HORN_M = 0.004, 0.009
 #: What folds up toward the hip.
-HEEL = ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll')
-STEEL = leaves.STEEL
-#: The heel's shaft's radius beside the balls and at the horn, and how far past a ball it goes, m.
-SHOULDER_R, CLIP_M = (0.005, 0.0085), 0.003
+HEEL = ('foot', 'plate', 'soles', 'heel pin', 'leaf ankle', 'leaf ankle_roll')
 #: How many corners a tube is drawn with; how densely a surface is sampled, m.
 TUBE_N, STEP_M = em.TUBE_N, 0.002
 
@@ -154,30 +146,15 @@ def _shank_cached(robot):
     out = {}
     wall = foot_socket()[0]
     ahead = kc.shank_line()                  # the shank's own line, nearly through the drives' axis
-    y_b, (_stage, pin_r, half) = under() + 1e-3 * sized_yoke(), skeleton.CROSS
+    y_b, (_stage, pin_r, _half) = under() + 1e-3 * sized_yoke(), skeleton.CROSS
     mm: Any = lambda *row: tuple(1e3 * float(v) for v in row)
     at = ankle_forked.Sizes(-1e3 * SHANK, 1e3 * (pin_r + BUSH_M) + kl.BOND, mm(ARM_X, ARM_X + ARM_M), 1e3 * under(), 1e3 * y_b, mm(bone, ahead), 1e3 * so.bore_r(r_s), 1e3 * wall, 1e3 * so.deep(r_s),
                              mm(*knee_hose.out(under())[[0, 2]], tees.PIPE[1] + bored.PLAY_M, bored.ROOT_M, tees.PIPE[1] - bored.THROUGH_M))
     out['fork'] = [(tri, em.FRAME) for tri in ankle_forked.drawn(at)]
     out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), y_b + so.coned(r_s), kc.seats(ahead)[1], em.CARBON)
-    out['cross'] = (em.drum(pin_r, -ARM_X - ARM_M, ARM_X + ARM_M, STEEL, at=(-SHANK, 0.0))
-                    + km.rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))
+    out.update(ankle_crossed.parts())                    # the cross's hub and rods, the pin the rods' balls ride
     out.update(foot.parts())                             # the printed foot, its plate and soles
     out.update(al.linked(), **{'crank covers': ankle_covered.covers()})
-    balls = [skeleton.rod('left_', k)[4] for k in leaves.KINDS]
-    (x_h, y_h, z_h), clip = balls[0], leaves.EYE_X + CLIP_M           # the heel's shaft through both balls, a clip past either
-    far = abs(x_h) + clip
-    horn = leaves.hull(leaves.ring((y_h, z_h), HORN_M) + [(-SHANK + s * BOSS_M, z) for s in (1.0, -1.0)
-                                                         for z in (-half, foot.PILLAR_M - half)])
-    heel = em.rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
-    heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
-    slim, root = SHOULDER_R                                 # a cone from the horn to each ball, and a clip past it: slim, for the foot's roll is their tilt
-    for b in balls:
-        way, inner = math.copysign(1.0, b[0]), abs(b[0]) - leaves.EYE_X
-        cone = [(0.0, way * HORN_X), (root, way * HORN_X), (slim, way * inner), (0.0, way * inner)]
-        heel += [(tri, STEEL) for tri in primitives.revolved(cone, axis=0, at=(y_h, z_h))]
-        heel += km.rod((b[0] + way * leaves.EYE_X, y_h, z_h), (way * far, y_h, z_h), slim, STEEL)
-    out['heel bar'] = heel
     return {k: tuple(v) for k, v in out.items()}
 
 
@@ -243,7 +220,7 @@ def folded():
 
 def heel(step=2.5):
     """(deg, (the hip's part, m) or None): the last turn of the knee from straight at which the foot - its keel,
-    plate, soles and heel bar - and the rods on its shaft (HEEL) stay CLEAR_M off the hip at rest (`hip`), up to the
+    plate, soles and heel pin - and the rods on that (HEEL) stay CLEAR_M off the hip at rest (`hip`), up to the
     end of the knee's travel, and what of the hip stood nearest one step on: the hip's back, short of the leg's own
     stop (`stop`)."""
     import numpy as np

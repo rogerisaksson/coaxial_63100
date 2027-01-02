@@ -189,7 +189,7 @@ def text(name):
     held = {} if alone else {m: v for m, v in anchored.items() if m == LIMBED[':hind']}
     held_back = {mode: (ahead if LIMB[mode] in held else behind)[mode] for mode in behind}
     legs = {mode: target for mode, target in held_back.items() if LIMB[mode] == LIMBED[':hind']}
-    sat = '  (phase %s (latent_targets %s) (impedance %s))' % (used, _targets(legs), _impedance(_springs(legs, {}, 1.0, modes)))
+    sat = '  (phase %s (latent_targets %s) (impedance %s))' % (used, _targets(legs), _impedance(_springs(legs, {}, 0.0, modes)))
     rows = [sat if p == used else '  (phase %s)' % p for p in own]
     rows.append('  (phase floor_rest (use %s) (duration 60s) (blend_duration 1000ms))' % used)
     return '(defbehavior %s (extends %s)\n%s)\n' % (name, base, '\n'.join(rows))

@@ -2,7 +2,15 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 119 pieces, 5.591 kg the robot, 16 of them bonded.
+# foot's plate -, where the build bonds it. 122 pieces, 5.657 kg the robot, 16 of them bonded.
+
+["ankle hub"]
+on = "left_foot"
+sides = 2
+kg = 0.0131
+at = [0.0002, -0.0001, 0.0001]
+inertia = [0.00000192, 0.00000302, 0.00000261, 0.00000000, 0.00000000, 0.00000000]
+bonded = false
 
 ["block"]
 on = "left_hip_yaw"
@@ -31,9 +39,9 @@ bonded = false
 ["foot"]
 on = "left_foot"
 sides = 2
-kg = 0.0546
-at = [0.0000, -0.0407, 0.0358]
-inertia = [0.00022240, 0.00020052, 0.00002797, 0.00000000, 0.00000000, 0.00003027]
+kg = 0.0659
+at = [0.0000, -0.0343, 0.0198]
+inertia = [0.00031141, 0.00027648, 0.00004332, -0.00000003, 0.00000007, 0.00006299]
 bonded = true
 
 ["fork"]
@@ -63,9 +71,9 @@ bonded = false
 ["multi-clamp"]
 on = "left_shank"
 sides = 2
-kg = 0.2765
-at = [0.0189, -0.1054, 0.0048]
-inertia = [0.00208054, 0.00039865, 0.00190559, -0.00019257, 0.00000566, 0.00009815]
+kg = 0.2692
+at = [0.0186, -0.1085, 0.0050]
+inertia = [0.00195473, 0.00038261, 0.00179206, -0.00018256, 0.00000515, 0.00009390]
 bonded = true
 
 ["pitch cover"]
@@ -87,17 +95,17 @@ bonded = false
 ["pitch leaf"]
 on = "left_shank"
 sides = 2
-kg = 0.0437
+kg = 0.0436
 at = [0.0387, -0.2752, -0.0563]
-inertia = [0.00008831, 0.00000642, 0.00009235, -0.00001006, 0.00000011, 0.00000090]
+inertia = [0.00008742, 0.00000630, 0.00009147, -0.00000997, 0.00000011, 0.00000090]
 bonded = false
 
 ["pitch leaf head"]
 on = "left_shank"
 sides = 2
-kg = 0.0457
-at = [0.0535, -0.1622, -0.0766]
-inertia = [0.00005547, 0.00001527, 0.00005202, -0.00000264, -0.00000047, 0.00000310]
+kg = 0.0505
+at = [0.0541, -0.1625, -0.0770]
+inertia = [0.00005350, 0.00001510, 0.00005015, -0.00000262, -0.00000030, 0.00000261]
 bonded = false
 
 ["pitch lever"]
@@ -137,15 +145,15 @@ on = "left_shank"
 sides = 2
 kg = 0.0436
 at = [-0.0387, -0.2753, -0.0563]
-inertia = [0.00008838, 0.00000641, 0.00009241, 0.00001010, -0.00000011, 0.00000090]
+inertia = [0.00008747, 0.00000629, 0.00009152, 0.00001000, -0.00000011, 0.00000090]
 bonded = false
 
 ["roll leaf head"]
 on = "left_shank"
 sides = 2
-kg = 0.0457
-at = [-0.0535, -0.1622, -0.0766]
-inertia = [0.00005541, 0.00001524, 0.00005194, 0.00000263, 0.00000046, 0.00000311]
+kg = 0.0504
+at = [-0.0540, -0.1625, -0.0769]
+inertia = [0.00005341, 0.00001507, 0.00005005, 0.00000261, 0.00000029, 0.00000260]
 bonded = false
 
 ["roll lever"]
@@ -204,12 +212,20 @@ at = [-0.0238, 0.1432, 0.0008]
 inertia = [0.00010709, 0.00005782, 0.00005477, 0.00000075, -0.00000145, 0.00000220]
 bonded = false
 
+["trunk hub"]
+on = "pelvis"
+sides = 1
+kg = 0.0126
+at = [0.0001, 0.1746, 0.0001]
+inertia = [0.00000259, 0.00000283, 0.00000278, 0.00000000, 0.00000000, 0.00000000]
+bonded = false
+
 ["trunk lever"]
 on = "torso"
 sides = 2
 kg = 0.0602
 at = [0.0565, 0.1604, -0.0150]
-inertia = [0.00014915, 0.00009722, 0.00005790, -0.00000224, 0.00000342, 0.00002821]
+inertia = [0.00014912, 0.00009720, 0.00005790, -0.00000224, 0.00000342, 0.00002821]
 bonded = false
 
 ["trunk seat"]

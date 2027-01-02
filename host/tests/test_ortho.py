@@ -52,6 +52,26 @@ def test_the_robots_latent_state_blends_and_turns(report):
                  and seen[1999][5] == 0.0, 'axial %.3f, sway %.3f' % (seen[1999][0], seen[1999][5]))
 
 
+def test_a_seat_the_robot_rises_from_is_told_nought_to_the_last_bit(report):
+    """A seat's share told off it over a blend is none as the blend's time is up, on a clock 45 s old and as it ticks: a
+    contact is let go only where it is told none (`within`)."""
+    import itertools
+    import numpy as np
+    from machine.law import latent
+    from machine.texts import ortho
+    phase = '(phase %s (duration %dms) (blend_duration %dms) (task_constraints (contact_manifolds (plantar %g) (ischial %g))))'
+    tables, _ = ortho.compiled('(defbehavior b %s)' % ' '.join(phase % row for row in (
+        ('lean', 90, 30, 0.82, 0.18), ('thrust', 180, 180, 1.0, 0.0), ('stand', 300, 300, 1.0, 0.0))))
+    clock, begun, over = list(itertools.accumulate(itertools.repeat(0.001, 45600))), 45000, 45267
+    st, out, dt = latent.state(np.zeros(ortho.P)), np.zeros(latent.OUT), 0.003
+    tab, told = latent.table(tables['b'], clock[begun], np.zeros(ortho.P)), {}
+    for tick in range(begun - 30, begun + 500, 3):
+        latent.step(st, tab, clock[tick], dt, out)
+        told[tick] = float(out[latent.MANIFOLDED][ortho.MANIFOLDS.index('ischial')])
+    report.check('a seat told off is told some a pass before its blend is over and none from there on',
+                 told[over - 3] > 1e-3 and not any(share for tick, share in told.items() if tick >= over), (told[over - 3], told[over]))
+
+
 def _went(said, text=None, to=2.0):
     from tools.sim import ortho as run
     return run.went(run.planned(said, text), to)
@@ -290,6 +310,7 @@ def test_a_limb_props_wait_in_c_as_in_python(report):
 
 
 ROSTER = [test_the_robots_latent_state_blends_and_turns,
+          test_a_seat_the_robot_rises_from_is_told_nought_to_the_last_bit,
           test_the_robot_crouches_as_asked, test_the_robots_weight_goes_over_one_sole, test_the_robot_bows_as_asked,
           test_the_robot_stands_on_one_sole, test_the_robot_hops_and_stands, test_the_robot_walks_on_its_own_payloads,
           test_the_robots_walk_is_none_of_the_gaits_it_is_not_to_be, test_the_first_texts_as_given,

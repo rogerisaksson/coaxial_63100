@@ -54,9 +54,9 @@ UNREAD = {'upper pectoral crank': "the pushrod's design force (`shoulder_rolled.
           'pitch leaf': "the leaf rod's design force is not laid on it yet", 'roll leaf': 'as the pitch leaf'}
 #: Why a piece on a joint whose loads its build does not state is not read (`_stated`).
 UNSTATED = "its joint's loads are not measured on this build (`tools/sim/legload.py --table --write`)"
-#: {piece: the module whose `read` checks it by hand}: the foot's half, drawn amid the whole foot that would hold it
-#: all over, read as the beam it is sized as (`foot_checked`).
-CHECKED = {'foot half': 'foot_checked'}
+#: {piece: what checks it by hand, its module and what is asked there}: the foot's half, drawn amid the whole foot that would hold it
+#: all over, read as the beam it is sized as (`foot_checked`); a cross's hub, held by nothing but its own rods (`ankle_crossed`).
+CHECKED = {'foot half': ('foot_checked', 'read'), 'ankle hub': ('ankle_crossed', 'read'), 'trunk hub': ('ankle_crossed', 'trunk')}
 #: {piece: (the module whose `cases` shape it, its case's name)}: read on those cases, their load paths drawn there.
 CASES = {'yoke': ('leg_shaped', 'yoke'), 'block': ('leg_shaped', 'block'), 'thigh arm': ('leg_shaped', 'thigh arm'),
          'thigh knuckle': ('leg_shaped', 'thigh knuckle'), 'stator clamp': ('leg_shaped', 'stator clamp'), 'multi-clamp': ('leg_shaped', 'multi-clamp'),
@@ -234,7 +234,8 @@ def read(name, cells=CELLS):
         return {'kind': 'unread', 'drives': [], 'bears': [], 'margin': None, 'grams': None, 'h': 0.0, 'cells': 0,
                 'held': 0, 'loaded': 0, 'why': UNREAD[name], 'loads': None, 'converged': None}
     if name in CHECKED:                                  # checked by hand, as it is sized
-        got = importlib.import_module('tools.render.' + CHECKED[name]).read()
+        module, called = CHECKED[name]
+        got = getattr(importlib.import_module('tools.render.' + module), called)()
         return {'kind': 'beam', 'drives': [], 'bears': [], 'margin': got['margin'], 'grams': None, 'h': 0.0,
                 'cells': 0, 'held': 0, 'loaded': 0, 'loads': 'case', 'converged': None}
     if name.startswith('trunk frame '):                  # the pelvis's frame read whole, on its keepers (`trunk_held`)

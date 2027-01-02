@@ -64,6 +64,8 @@ SGR = {0: '\x1b[0m', **{ink: '\x1b[38;2;%d;%d;%dm' % rgb for ink, rgb in INK.ite
 FOCAL, BOW_LEAST, BOW_FLAT = 0.92, 0.2, 0.6
 #: The most cells of a node's name, and what is kept of a longer one.
 NAME_CELLS, NAME_KEPT = 28, 27
+#: The rows a name is tried in off its node's own, the nearest first, and how many of them one without a key is.
+STEPS, NEAR_STEPS = (0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6), 5
 
 
 @functools.lru_cache(maxsize=None)
@@ -348,7 +350,7 @@ def _lettered(scene, fell, radius, keyed, found, over, size):
             done.add(node)
             runs, sides, row = _plate(scene, node, fell[node], radius[node], keyed.get(node))
             # A name's side (right, a scene's `lefts` left), the other, then a row or two up or down.
-            if any(_label(text, col, row + step, runs, cols, rows) for step in (0, -1, 1, -2, 2) for col in sides):
+            if any(_label(text, col, row + step, runs, cols, rows) for step in STEPS[:None if node in keyed else NEAR_STEPS] for col in sides):
                 named += 1
     return text
 

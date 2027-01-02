@@ -103,14 +103,8 @@ def _strode(answer):
 
 def meant(readings):
     """[{hz, gain_db, phase_deg, margin_deg}]: the mean loop of one loop's `readings`, a tone each."""
-    from machine import libm
     from machine.law import margin
-    out = []
-    for rows in zip(*readings):
-        turned = [libm.sincos(math.radians(r['phase_deg'])) for r in rows]
-        loops = [libm.power(10.0, r['gain_db'] / 20.0) * complex(cosine, sine) for r, (sine, cosine) in zip(rows, turned)]
-        out.append((1.0 + 0.0j, -sum(loops) / len(loops)))
-    return margin.read({'taken': out})
+    return margin.read({'taken': [(1.0 + 0.0j, -sum(margin.loops(rows)) / len(rows)) for rows in zip(*readings)]})
 
 
 def online(joint, amps=None, walk=False, settle=None):
@@ -127,6 +121,21 @@ def online(joint, amps=None, walk=False, settle=None):
     while g['t'] < t0 + margin.CYCLE_S + TAIL_S:
         sprung.passed(g)
     return g['margin']['got'][joint]
+
+
+def turned(g, joint, turns):
+    """[`margin.read`'s row] of `joint`'s loop on the session `g` as it goes on, asked alone and as loud as this tool asks it
+    walking, a sweep of its tones a turn."""
+    from machine.law import margin
+    from machine.process import sprung
+    heard = []
+    for _turn in range(turns):
+        margin.monitor(g, (joint,), _fed(joint, True))
+        until = g['t'] + margin.SETTLE_S + margin.CYCLE_S + TAIL_S
+        while g['t'] < until:
+            sprung.passed(g)
+        heard.append(g['margin']['got'][joint])
+    return heard
 
 
 def main(argv=None):

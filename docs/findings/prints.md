@@ -202,3 +202,29 @@ tests/test_views_passed.py what passes them.
 - A build laid on another took that one's mirrored rod for its own: its pitch's
   rod moved, its roll's did not, and a turn of the roll turned one crank 0.70 as
   far and the other 0.47. What moves one rod of a pair states the other away.
+- The foot's metal weighed more than its print: a cross of solid steel 152 g,
+  and a steel plate behind the ankle with a turned shaft 129. The plate was
+  sheet, which no part of this robot is to be, and bore x0.94. The foot's two
+  halves reach back to the calf's rods themselves now, 24 mm thick for 8, x1.35
+  on 20 g; the cross is a printed hub of 16 g round carbon rods, x3.5; of steel
+  one round pin is left. Plate, soles and metal weigh 224 g for 451.
+- The trunk's cross had a steel cube of 34 mm in its middle, 300 g. The same
+  hub, 17 g, bears x3.4.
+- Where a leg's weight is, is worth more than how much. With the calf's prints
+  738 g a leg for 472 the slip was met at 7 of 13 starts a wobble apart; with
+  its big clamp 76 g lighter at 13; with that heavy and the foot 140 g lighter
+  at 12.
+- A rod's head 105 g heavy bore x1.40. Crossed windows through its neck took it
+  to x0.86: it is a hook, and its inner side bears most. Pockets from its bed
+  that leave 7 mm of that side whole: x1.22 at 86 g.
+- A spring's spine bears its push by two rails; the ribs between them make it
+  16 g for 23. The outermost leaves' roots were rounded out of their blocks and
+  stood 3 mm beside them as barbs.
+- The springs give 1.4 mm pulled and 3.7 pushed, the foot 1.5 and 3.8 degrees,
+  and stand on their stops from 560 and 440 N a rod, a fifth of the most one is
+  asked: they take the edge off a blow, and store nothing to speak of.
+- Read with walls and its core counted as nothing, the calf's big clamp bears
+  x0.34 to x0.37 whether its walls are 3 lines or 8: a thin skin under a drive's
+  push bends over what is not there. All solid it bears x1.15 and weighs 620 g,
+  where the build's table has 260. The heavy prints weigh more in truth than
+  the robot is told.
