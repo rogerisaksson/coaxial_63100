@@ -60,6 +60,27 @@ def test_the_step_in_c_is_the_steps(report, c, b, rows):
     report.check('a tick of it on this host', us < 1000.0, '%.1f us' % us)
 
 
+def test_two_soles_share_the_least(report, c, b, rows):
+    """`clipped.shared`: two standing soles' wrenches brought to the least, weighed, that bring the same force and moment - the net
+    as it was, no heavier, and heavier again however they are traded for one another."""
+    import numpy as np
+    from machine.stack import clipped
+    rng, part = np.random.default_rng(7), np.r_[np.full(3, 1.0 / 36.0), np.full(3, 1.0 / 326.0)]
+    weigh = lambda u: float((np.square(u[:6] * part) + np.square(u[6:] * part)).sum())
+    off, over, under = 0.0, -math.inf, math.inf
+    for _ in range(STEPS):
+        r = rng.normal(size=(2, 3)) * (0.2, 0.05, 0.3)
+        cross = [np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]]) for x, y, z in r]
+        net = np.block([[np.eye(3), cross[0], np.eye(3), cross[1]], [np.zeros((3, 3)), np.eye(3), np.zeros((3, 3)), np.eye(3)]])
+        u = rng.normal(size=12) * np.r_[np.full(3, 9.0), np.full(3, 160.0), np.full(3, 9.0), np.full(3, 160.0)]
+        got = clipped.shared(u, net, np.r_[part, part])
+        off, over = max(off, float(np.abs(net @ (got - u)).max())), max(over, weigh(got) - weigh(u))
+        for traded in np.linalg.svd(net)[2][6:]:
+            under = min(under, *(weigh(got + way * traded) - weigh(got) for way in (1.0, -1.0)))
+    report.check('two soles share what they bring at the least weight, their net kept',
+                 off < 1e-10 and over <= 0.0 and under > 0.0, 'net %.1e off, %.1e heavier at most, %.1e heavier traded' % (off, over, under))
+
+
 def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
     """wbc_wrench.c beside its twin (`clipped.step`) at every solve of the walk from rest, WALK_S s on it:
     striding, by its standing soles - one, the rows' own answer; two, within what the two share."""

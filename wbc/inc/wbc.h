@@ -369,6 +369,7 @@ double wbc_shrunk(const double tau[WBC_DRIVEN], const double tau0[WBC_DRIVEN], c
 int wbc_wrench_pinned(wbc_wrench_t *w, const double g[WBC_U], const double part[WBC_U],
                       const double pinned[WBC_U], const double at[WBC_U], double x[WBC_U]);
 int wbc_wrench_eq(wbc_wrench_t *w, const double stance[2], const double ac[3], double x[WBC_U]);
+void wbc_wrench_shared(const wbc_wrench_t *w, const double stance[2], const double part[WBC_U], double x[WBC_U]);
 void wbc_wrench_out(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
                     const double stance[2], const double whole[WBC_U], const double stood[WBC_U],
                     wbc_out_t *out);

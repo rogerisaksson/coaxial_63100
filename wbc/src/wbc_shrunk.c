@@ -548,6 +548,7 @@ static int solved_com(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, co
 
   (void)memcpy(w->k, w->h_fac, sizeof(w->k));
   wbc_chol_solve(NU, NU, &w->k[0][0], dc_g, w->com_u0);
+  wbc_wrench_shared(w, stance, part, w->com_u0);
   for (int c = 0; c < NU; c++)
   {
     w->com_u0[c] += u1[c];

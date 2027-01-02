@@ -106,13 +106,28 @@ def _coned(nu, k3, pinned, at, soft):
     return s_t, rhs_s
 
 
+def shared(u, net, part):
+    """`u`, two standing soles' wrenches the least (`part` weighs) that bring its `net`: the rows tell them 1e-15 of their most apart."""
+    if net is None:
+        return u
+    arm = net[:3, 3:6] - net[:3, 9:12]                   # known(r x of the one sole off the other)
+    far = np.array([arm[2, 1], arm[0, 2], arm[1, 0]])
+    force, turn = u[3:6] + u[9:12], u[:3] + u[6:9] + 0.5 * blas.mm(arm, u[3:6] - u[9:12])
+    m2, f2 = libm.sq(float(part[0])), libm.sq(float(part[3]))
+    # known(the least of f2 (|f + d|^2 + |f - d|^2) + m2 |turn - far x d|^2 / 2: d lies across `far`)
+    apart = -m2 / (4.0 * f2 + m2 * float(blas.mm(far, far))) * blas.mm(arm, turn)
+    moment, out = 0.5 * (turn - blas.mm(arm, apart)), u.copy()
+    out[:3], out[3:6], out[6:9], out[9:12] = moment, 0.5 * force + apart, moment, 0.5 * force - apart
+    return out
+
+
 def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
     """(The unknowns, the first, floor-unbounded answer) for the rows' normal matrix `H0` and
     right-hand side `g0` (R^T c), the contacts'
     `held` rows (`bears`, N up), the robot's height's band `lo` to `hi`: the rounds, then the stride. `geo`: (nu,
     k3, moment, part, up, lift, mass, grounded, stance, frames, edges, mu, caps, slips, give - the share of a
     contact's push the robot's own to plan); `stride`: (strides, its kinetic metric)."""
-    nu, k3, moment, part, up, lift, mass, grounded, stance, frames, edges, mu, cap, slips, give, _net = geo
+    nu, k3, moment, part, up, lift, mass, grounded, stance, frames, edges, mu, cap, slips, give, net = geo
     strides, kinetic = stride
     pinned, at, band, edge, first = np.zeros(nu), np.zeros(nu), 0.0, 0.0, np.zeros(nu)
     # a contact told to bear nothing is let go, as one the step would have pull
@@ -129,6 +144,7 @@ def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
         H, free = Hr + np.diag(soft) + s_t, 1.0 - hard
         K = H * np.outer(free, free) + np.diag(hard)
         u, way = solved(K, np.array([free * (gr + rhs_s - blas.mm(H, hard * at)) + hard * at, up]).T, free).T
+        u = u if pinned.any() else shared(u, net, part)
         u = u + band * (edge - blas.mm(up, u)) / (blas.mm(up, way) + 1.0 - band) * way
         first = u.copy() if done == 0 else first
         # the robot's height's band: past an edge, held to it
@@ -153,7 +169,7 @@ def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
         if (not pinned.any() and not band) or (strides >= 1.0 and k3 == 0):
             break
     if strides > 0.0 and (pinned.any() or band):
-        return at + strides * (taken(solved(Hr, gr, np.ones(nu)), kinetic, up, frames, stance, edges, (lo, hi),
+        return at + strides * (taken(shared(solved(Hr, gr, np.ones(nu)), net, part), kinetic, up, frames, stance, edges, (lo, hi),
                                       grounded=grounded, mu=mu) - at), first
     return at, first
 
@@ -185,12 +201,12 @@ def _round_com(H0, dc_g, u1, sc, ac, *, state):
 
 def solve_com(H0, dc_g, u1, sc, ac, *, held, bears, geo, stride):
     """`solve` centred at `u1` for increment RHS `dc_g`, holding 3D CoM acceleration `sc @ u = ac`."""
-    nu, k3, _moment, _part, _up, _lift, _mass, _grounded, stance, frames, edges, mu, cap, _slips, _give, _net = geo
+    nu, k3, _moment, part, _up, _lift, _mass, _grounded, stance, frames, edges, mu, cap, _slips, _give, net = geo
     strides, kinetic = stride
     pressed = (np.broadcast_to(cap, (len(bears),)) > 0.0).astype(float)
     if strides >= 1.0 and k3 == 0:
         Hr0, _ = _pressed(H0, dc_g, held, pressed)
-        return taken_com(u1 + solved(Hr0, dc_g, np.ones(nu)), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+        return taken_com(u1 + shared(solved(Hr0, dc_g, np.ones(nu)), net, part), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
     pinned, at = np.zeros(nu), u1.copy()
     for _ in range(ROUNDS):
         pinned, at, pressed = _round_com(H0, dc_g, u1, sc, ac, state=((held, bears, geo), (pinned, at, pressed)))
@@ -200,7 +216,7 @@ def solve_com(H0, dc_g, u1, sc, ac, *, held, bears, geo, stride):
         at = u1.copy()
     if strides > 0.0 and pinned.any():
         Hr, _ = _pressed(H0, dc_g, held, pressed)
-        ut = taken_com(u1 + solved(Hr, dc_g, np.ones(nu)), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+        ut = taken_com(u1 + shared(solved(Hr, dc_g, np.ones(nu)), net, part), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
         at = at + strides * (ut - at)
     return at
 

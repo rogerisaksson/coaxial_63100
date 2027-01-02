@@ -181,6 +181,60 @@ static void solve_height(const wbc_wrench_t *restrict w, const double *restrict 
   }
 }
 
+/** Two standing soles' wrenches in `x` the least, weighed by `part`, that bring the force and the moment they bring:
+    the rows tell them 1e-15 of their most apart (machine/stack/clipped.py, `shared`). */
+void wbc_wrench_shared(const wbc_wrench_t *w, const double stance[2], const double part[NU], double x[NU])
+{
+  double       far[3];
+  double       turn[3];
+  double       gap[3];
+  double       apart[3];
+  double       moment[3];
+  double       arm2 = 0.0;
+  const double m2 = part[0] * part[0];
+  const double f2 = part[3] * part[3];
+
+  if ((stance[0] * stance[1]) > 0.0)
+  {
+    for (int i = 0; i < 3; i++)
+    {
+      far[i] = w->sole_p[0][i] - w->sole_p[1][i];
+      gap[i] = x[3 + i] - x[9 + i];
+      arm2 += far[i] * far[i];
+    }
+    for (int i = 0; i < 3; i++)
+    {
+      const int j = (i + 1) % 3;
+      const int k = (i + 2) % 3;
+
+      turn[i] = (x[i] + x[6 + i]) + (0.5 * ((far[j] * gap[k]) - (far[k] * gap[j])));
+    }
+    for (int i = 0; i < 3; i++)
+    {
+      const int j = (i + 1) % 3;
+      const int k = (i + 2) % 3;
+
+      /* the least of f2 (|f + d|^2 + |f - d|^2) + m2 |turn - far x d|^2 / 2: d lies across far */
+      apart[i] = (-m2 / ((4.0 * f2) + (m2 * arm2))) * ((far[j] * turn[k]) - (far[k] * turn[j]));
+    }
+    for (int i = 0; i < 3; i++)
+    {
+      const int    j = (i + 1) % 3;
+      const int    k = (i + 2) % 3;
+      const double force = x[3 + i] + x[9 + i];
+
+      moment[i] = 0.5 * (turn[i] - ((far[j] * apart[k]) - (far[k] * apart[j])));
+      x[3 + i] = (0.5 * force) + apart[i];
+      x[9 + i] = (0.5 * force) - apart[i];
+    }
+    for (int i = 0; i < 3; i++)
+    {
+      x[i] = moment[i];
+      x[6 + i] = moment[i];
+    }
+  }
+}
+
 /** Run one clipping/height-band round; update `pinned`, `at`, `band`, `edge`, `bent`, `rounds`, and `*ok`. */
 static int solve_round(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const wbc_ask_t *restrict ask,
                        const double *restrict stance, double grounded, double lo, double hi,
@@ -197,6 +251,7 @@ static int solve_round(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const w
   {
     (void)memcpy(w->k, w->h_fac, sizeof(w->k));
     wbc_chol_solve(NU, NU, &w->k[0][0], g, x);
+    wbc_wrench_shared(w, stance, part, x);
     (void)memcpy(u0, x, sizeof(w->gk));  /* the rows' answer, the floor unbounded */
   }
   else

@@ -15,7 +15,8 @@ from tools.cores.build import build, find_cc
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from cores_kit import configurations
-from step_c_kit import WALK_S, test_the_step_in_c_is_the_steps, test_the_step_in_c_strides_as_the_steps
+from step_c_kit import (WALK_S, test_the_step_in_c_is_the_steps, test_the_step_in_c_strides_as_the_steps,
+                        test_two_soles_share_the_least)
 from machine.world import physics
 
 #: The loop's world has the gearboxes with their play (`machine.body.gearbox`).
@@ -327,7 +328,7 @@ ROSTER = (test_the_arrays_are_the_figures, test_the_ortho_row_is_the_wires,
           test_the_frames_are_mujocos, test_the_mass_matrix_is_mujocos,
           test_the_bias_is_mujocos, test_the_jacobians_are_mujocos,
           test_the_centre_of_mass_is_mujocos, test_a_step_on_this_host,
-          test_the_step_in_c_is_the_steps, test_the_step_in_c_strides_as_the_steps,
+          test_the_step_in_c_is_the_steps, test_the_step_in_c_strides_as_the_steps, test_two_soles_share_the_least,
           test_the_robots_law_in_c_is_its_python_s, test_the_loop_stands_as_the_python_stack,
           test_the_robot_stands_on_the_loop)
 
