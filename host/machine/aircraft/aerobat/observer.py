@@ -246,7 +246,7 @@ def flare_step(core, law, row, state, turn, vel, at, *, c, s, yaw, rate):
     lat_err = way * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way * (RW_C * core.wind[0] - RW_S * core.wind[2])
     r_des, w_ff, f_des = flare(WING, v_fwd - s * core.wind[0] - c * core.wind[2], state['h'], state['v'],
-                               yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=float(core.landed))
+                               yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=core.landed)
     grd = bool(float(state['h'] <= AB_CFG['ground_h_m']) * float(abs(v_fwd) <= AB_CFG['ground_v_m_s'])
                * float(row['height'] <= AB_CFG['ground_row_m']))
     core.airborne = (core.airborne, False)[int(grd)]

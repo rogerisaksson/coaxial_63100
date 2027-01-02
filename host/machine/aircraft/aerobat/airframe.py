@@ -2,7 +2,7 @@
 import functools
 import math
 
-from machine.aircraft import aerokin, aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, servoed, solved, text
+from machine.aircraft import aerokin, aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, runup, servoed, solved, text, touched
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
 from machine.aircraft.wingborne import PITCH_REST, Wing
@@ -88,8 +88,11 @@ HOLD = (AB_CFG['lqr_kp'], AB_CFG['lqr_kd'], AB_CFG['lqr_home_k'])
 #: clamp and a full pack's volts, as the page's drive has it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG, aircraft_compile.motor_of('aerobat'))
 #: The throttle is opened softly while the wheels bear the craft, rad/s^2.
-RUNS_UP_S = 2.0
+RUNS_UP_S = 2.6
 RUNS_UP_RAD_S2 = W_TOP / RUNS_UP_S
+#: The run-up held on the wheels, s, and how much of the weight the propeller pulls after that, a share.
+BRAKES_S, PULLS = 3.0, 0.4
+BRAKED = runup.within(IDLE_RAD_S, math.sqrt(PULLS * MASS_KG * GRAVITY / K_THRUST), BRAKES_S, W_TOP / runup.FAST)
 #: The aerobat's one drive, a 63100, by name: its tractor propeller.
 DRIVES = (('PROP', ROTOR),)
 #: Which drive turns each of the law's speed slots, each one's drag a unit of that drive's model's: the
@@ -103,6 +106,8 @@ _AERO_RACK = aircraft_compile.part('servos')['aerobat']
 SURF_SLEW = servoed.surface_slew(_AERO_RACK)
 THROT_SLEW = 1.0 / max(
     aerokin.spooled(IDLE_RAD_S, math.sqrt(MASS_KG * GRAVITY / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.05)
+#: The controls at rest: a propeller of a fixed pitch, which pulls as it turns, and the surfaces straight.
+AT_REST = (1.0, 0.0, 0.0, 0.0)
 #: The tail in the propeller's wash (`slipstream`): its surfaces' moments a pascal, as quick at
 #: the hover as on the head governed at GOV_RAD_S, where they were the propwash's alone.
 A_DISC = math.pi * PROP_R ** 2
@@ -111,12 +116,24 @@ PROP_BASE, PROP_LOAD, PROP_SURF = _DL['main_base'], _DL['main_collective'], _DL[
 #: The air across the span meets the fuselage's side, its form's (0.159 m^2 at 1.4 m; 0.163
 #: flown at 1.6 m), and the fin, m^2: at half the side a knife-edge at 12 m/s flew 39 deg nose-up.
 SIDE_AREA = form.side(HALF_M / form.HALF) + FIN_AREA
-WING = Wing(MASS_KG, GRAVITY, RHO, WING_AREA, CL_ALPHA, WING_SPAN, STAB_AREA, fin_area=FIN_AREA, tail_arm=TAIL_ARM, side_area=SIDE_AREA)
+#: How far from its middle its wheels stand, m, each by what it bears: the tail's and the main ones.
+STANCE_M = (STRUT_Z[1] * math.hypot(STRUT_Z[0], AB_CFG['tailwheel_x_share'] * SKID_X)
+            - STRUT_Z[0] * math.hypot(STRUT_Z[1], SKID_X)) / (STRUT_Z[1] - STRUT_Z[0])
+WING = Wing(MASS_KG, GRAVITY, RHO, WING_AREA, CL_ALPHA, WING_SPAN, STAB_AREA, fin_area=FIN_AREA, tail_arm=TAIL_ARM, side_area=SIDE_AREA, stance=STANCE_M)
 ROTATE_M_S, RUNWAY_M, RUNWAY_RAD = WING.rotate, WING.runway(HOVER['lean']), airfield.RUNWAY_RAD
 
 
 #: The pull, m/s^2, its drive holds that turns its whole load at a speed.
 lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
+
+
+#: How fast its motor winds down as it lands, rad/s^2: no faster than its propeller alone slows it.
+WINDS_DOWN_RAD_S2 = 140.0
+
+
+def spun(_left):
+    """How fast its motor turns before its wheels are let go, rad/s."""
+    return BRAKED.lifts(math.inf)
 
 
 def drive_loads(controls, share=1.0):
@@ -139,7 +156,7 @@ def row_from_payload(payload, base=None):
 
 _mj_cfg = aircraft_compile.part('mujoco')
 ROLL_MU, TAIL_MU = _mj_cfg['wheel_mu'], _mj_cfg['tail_mu']
-TAIL_S, WHEEL_S, TOUCH_M = _mj_cfg['tail_solref_s'], _mj_cfg['wheel_solref_s'], AB_CFG['touch_m']
+TAIL_S, TOUCH_M, LEG_SAG_M, LEG_DAMP = _mj_cfg['tail_solref_s'], AB_CFG['touch_m'], _mj_cfg['leg_sag_m'], _mj_cfg['leg_damp']
 PROP_HALF_M = _mj_cfg['prop_half_m']
 #: The tail on asphalt, its fin 1 cm past the elevator, softer than the wheels: at their 0.03 s a
 #: touch read 37-143 N, 7-27 N m against the ailerons' 5.3.
@@ -147,20 +164,42 @@ TAIL_ON = ' priority="1" solref="%g 1" friction="%g %g %g"' % (
     TAIL_S, TAIL_MU, _mj_cfg['skid_torsion_m'], _mj_cfg['skid_roll_m'])
 
 
+#: How far behind its middle its tail wheel stands and how far before its main ones, m, and what of its weight one of those bears; the wheels as drawn, the two main ones and the tail's: each one's radius
+#: and width, m, and that share.
+_ARMS = tuple(y * math.sin(PITCH_REST) + z * math.cos(PITCH_REST) for y, z in ((STRUT_Z[0], GEAR_TAIL_Z), (STRUT_Z[1], GEAR_MAIN_Z)))
+_WHEELS, _STANDS = HALF_M / form.HALF, 0.5 * _ARMS[0] / (_ARMS[0] - _ARMS[1])
+GEAR = ((_WHEELS * form.WHEEL_R, 0.7 * _WHEELS * form.WHEEL_R, _STANDS),) * 2 + ((_WHEELS * form.TAIL_WHEEL_R, 0.8 * _WHEELS * form.TAIL_WHEEL_R, 1.0 - 2.0 * _STANDS),)
+#: Which of those each of its shapes on the floor is, a bit each (`mjcf`'s skid0 and skid2 its tail's).
+GEAR_BITS = {'skid1': 1, 'skid3': 2, 'skid0': 4, 'skid2': 4}
+
+
+#: What of its swing on its legs the air over its wing damps beside them as it rolls out, a share.
+HEAVE_DAMP = 0.25 * RHO * touched.ROLLS_M_S * WING_AREA * CL_ALPHA / (MASS_KG * math.sqrt(GRAVITY / LEG_SAG_M))
+#: How much of what a wheel's contact takes MuJoCo has of its own, a share: so little that a leg is a spring.
+LEG_OWN = 0.05
+
+
+def _leg(bears):
+    """The contact of a wheel that stands for so much of the weight, its leg's give in it: as far for each (MuJoCo's direct stiffness and damping, for the craft's whole mass)."""
+    much, often = bears * (1.0 - LEG_OWN), math.sqrt(GRAVITY / LEG_SAG_M)
+    return 'solref="%g %g" solimp="%g %g 0.001"' % (-much * often * often, -2.0 * much * LEG_DAMP * often, LEG_OWN, LEG_OWN)
+
+
 def mjcf(things=()):
     """The 3D aerobatic monoplane and `things` (`airfield.solids`) as MuJoCo XML: the drawn
-    Extra's boxes, its prop's disc, its wheels."""
+    Extra's boxes, its prop's disc, its wheels, which bear it alone on legs that give: they roll and grip by `wing_substep`."""
     boxes = [('fuselage%d' % k, box, '') for k, box in enumerate(FORM['fuselage'])] + [
         ('wing', FORM['wing'], ''), ('hstab', FORM['stab'], TAIL_ON), ('vfin', FORM['fin'], TAIL_ON)]
     m = ''.join('<geom name="%s" type="box" pos="%g %g %g" size="%g %g %g" contype="1" conaffinity="1"%s/>'
                 % ((name,) + tuple(box[0]) + tuple(box[1]) + (on,)) for name, box, on in boxes)
     m += ('<geom name="prop" type="cylinder" pos="0 %g 0" size="%g %g" euler="90 0 0" contype="1" '
           'conaffinity="1"/>' % (PROP_Z, PROP_R, PROP_HALF_M))
-    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, AB_CFG['tailwheel_x_share']), (STRUT_Z[1], GEAR_MAIN_Z, 1.0))
-    for k, (sx, (by, bz, x_sc)) in enumerate((sx, w) for sx in (-SKID_X, SKID_X) for w in wheels):
+    hangs = LEG_SAG_M * math.cos(PITCH_REST), LEG_SAG_M * math.sin(PITCH_REST)          # a leg that bears nothing is so much longer
+    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, AB_CFG['tailwheel_x_share'], 0.5 - _STANDS), (STRUT_Z[1], GEAR_MAIN_Z, 1.0, _STANDS))
+    for k, (sx, (by, bz, x_sc, bears)) in enumerate((sx, w) for sx in (-SKID_X, SKID_X) for w in wheels):
         m += ('<geom name="skid%d" type="sphere" pos="%g %g %g" size="%g" '
-              'priority="1" solref="%g 1" friction="%g %g %g"/>'
-              % (k, x_sc * sx, by, bz, FOOT_M, WHEEL_S, ROLL_MU,
+              'priority="1" condim="1" %s friction="%g %g %g"/>'
+              % (k, x_sc * sx, by - hangs[0], bz + hangs[1], FOOT_M, _leg(bears), ROLL_MU,
                  _mj_cfg['wheel_torsion_m'], _mj_cfg['wheel_roll_m']))
     pos = (-RUNWAY_M * math.sin(RUNWAY_RAD), SKID_M + FOOT_M, -RUNWAY_M * math.cos(RUNWAY_RAD))
     return quad.mjcf(things, m, pos, MASS_KG, INERTIA)

@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 from machine import libm
 from machine.aircraft import aerokin, airfield, so3_pack as P
-from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, HOLD, IDLE_RAD_S, INERTIA, JERK,
+from machine.aircraft.aerobat.airframe import (A_DISC, AT_REST, ATT_KD, ATT_KP, GRAVITY, HOLD, IDLE_RAD_S, INERTIA, JERK,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
                                                ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, SURF_SLEW,
                                                THROT_SLEW, W_TOP, WING, YAW_KD, YAW_KP,
@@ -100,7 +100,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airb
 
 def _allocate_np(mem, inp, turn, spin, vel, u, *, h, sp0, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att,
                  landed, gives, sense_in, dt):
-    """Branchless torque-to-surface and rollout-braking allocation matching `aerobat.alloc.se3_allocate`."""
+    """Branchless torque-to-surface allocation matching `aerobat.alloc.se3_allocate`."""
     import numpy as np
     er, sense_out = sensed_error(so3_error(turn, r_des), sense_in)
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
@@ -113,25 +113,18 @@ def _allocate_np(mem, inp, turn, spin, vel, u, *, h, sp0, r_des, w_ff_use, f_des
     q_need = np.maximum(np.maximum(np.abs(tau[0]) / K_PITCH_Q, np.abs(tau[1]) / K_ROLL_Q),
                         np.abs(tau[2]) / K_YAW_Q) / _AUTHORITY
     held_air = A_DISC * np.maximum(0.0, q_need - 0.5 * RHO * al_pos * al_pos) * np.where(h > WHEELS_M, 1.0, 0.0)
-    v_gnd = libm.hypot(vel[0], vel[2])
-    brk = np.where(landed, ease_np((v_gnd - 0.5 * AB_CFG['landed_brake_v']) / AB_CFG['landed_brake_v']), 0.0)
-    f_brk = brk * AB_CFG['landed_brake_g'] * MASS_KG * GRAVITY
-    w_p_brk = np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(f_brk, np.maximum(0.0, -along_u), across_u)))
     held_lnd = np.minimum(AB_CFG['landed_prop_g'] * MASS_KG * GRAVITY,
                           A_DISC * np.maximum(0.0, np.abs(tau[2]) / K_YAW_Q - 0.5 * RHO * al_pos * al_pos))
-    w_p_idle = np.where(held_lnd <= 0.0, 0.0, np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(held_lnd, al_pos, across_u))))
-    w_p_lnd = np.where(brk > 0.0, w_p_brk, w_p_idle)
-    w_p_fly = np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(np.maximum(f_des, held_air), along_u, across_u)))
-    w_p_ask = np.where(landed, w_p_lnd, w_p_fly)
+    asks = np.where(landed, held_lnd, np.maximum(f_des, held_air))
+    w_p_ask = np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(asks, along_u, across_u)))
     w_p_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_p_ask))
-    share = inflow_np(np.where(brk > 0.0, -along_u, along_u), across_u, w_p_cur)
+    share = inflow_np(along_u, across_u, w_p_cur)
     thrust = K_THRUST * w_p_cur * w_p_cur * share
     q_s = np.maximum(1.0, slipstream_np(along_u, thrust))
     elev0, rud0 = travel_np(tau[0] / (K_PITCH_Q * q_s), gives[0]), travel_np(tau[2] / (K_YAW_Q * q_s), gives[2])
     ail1 = travel_np((tau[1] + prop_drag_np(share, elev0, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     ail0 = travel_np((tau[1] + prop_drag_np(share, elev0, ail1, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
-    th_want = np.where(landed, -brk, 1.0)
-    throt = slew_val_np(mem[P.M_CTRL + 2], th_want, THROT_SLEW * dt)
+    throt = slew_val_np(mem[P.M_CTRL + 2], 1.0, THROT_SLEW * dt)
     back = ease_np(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
     s_lim = SURF_SLEW * dt
     elev = np.where(landed, slew_val_np(mem[P.M_CTRL + 3], (1.0 - back) * elev0 - back, s_lim), elev0)
@@ -215,7 +208,7 @@ def _asked_np(inp, along, kept, air_acc, floor, margin_v, wingborne):
 
 
 def _stopped_np(mem, inp, vel, h, stopped, landed, *, alloc, yawed, dt):
-    """What the pass answers, controls slewed to zero where the craft is stopped."""
+    """What the pass answers, its surfaces slewed to nought where the craft is stopped."""
     import numpy as np
     has_lim, _w_top, w_p_ask, _w_p_cur, q_s, thrust, throt, _elev0, _ail0, _rud0, elev, ail, rud, _bound, _s = alloc
     target_yaw, c, s = yawed
@@ -227,7 +220,7 @@ def _stopped_np(mem, inp, vel, h, stopped, landed, *, alloc, yawed, dt):
     ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], ready * IDLE_RAD_S), ready * IDLE_RAD_S)
     sp_out = np.where(stopped, np.stack([ws0, ws0]), np.stack([w_p_ask, w_p_ask]))
     lim_s = np.array([THROT_SLEW * dt, SURF_SLEW * dt, SURF_SLEW * dt, SURF_SLEW * dt])
-    ctrl_stop = slew_val_np(mem[P.M_CTRL + 2:P.M_CTRL + 6], np.zeros(4), lim_s)
+    ctrl_stop = slew_val_np(mem[P.M_CTRL + 2:P.M_CTRL + 6], np.array(AT_REST), lim_s)
     ctrl_out = np.where(stopped, ctrl_stop, np.stack([throt, elev, ail, rud]))
     return (c_out, s_out), sp_out, ctrl_out, np.where(stopped, np.zeros(2), np.stack([thrust, K_YAW_Q * q_s * rud]))
 
@@ -248,13 +241,13 @@ def _kept_np(mem, posed, stopped, in_flare):
             'tic': np.where(stopped, 0.0, np.where(in_flare, mem[P.M_TIC], posed.tic)), 'keep_prev': keep_prev}
 
 
-def _write_np(mem, felt, posed, plan, *, stopped, in_flare, landed, air_out, use_plan, floor, gate, margin, sense_out):
+def _write_np(mem, felt, posed, plan, *, stopped, in_flare, lets, air_out, use_plan, floor, gate, margin, sense_out):
     """Write the aerobat's own `mem` slots in place: the means, the ground's, the wing's, the plan's."""
     import numpy as np
     (w_gate0, has_wg0), (tr_marg_out, has_trm_out) = gate, margin
     hold = stopped | in_flare
     mem[P.M_WSLOW:P.M_WSLOW + 3], mem[P.M_GUST2], mem[P.M_PSLOW:P.M_PSLOW + 3] = felt.wind_slow, felt.gust2, felt.push_slow
-    mem[P.M_LANDED], mem[P.M_LAST_ROLL] = np.where(landed, 1.0, 0.0), np.where(hold, mem[P.M_LAST_ROLL], posed.last_roll)
+    mem[P.M_LANDED], mem[P.M_LAST_ROLL] = lets, np.where(hold, mem[P.M_LAST_ROLL], posed.last_roll)
     mem[P.M_AIRBORNE] = np.where(air_out, 1.0, 0.0)
     mem[P.M_ROTATED] = np.where(stopped, 0.0, np.where(in_flare, mem[P.M_ROTATED], posed.rotated))
     mem[P.M_WINGBORNE], mem[P.M_WING_AIR] = np.where(stopped, 0.0, felt.wingborne), np.where(stopped, 0.0, felt.wing_air)
@@ -273,6 +266,13 @@ def _write_np(mem, felt, posed, plan, *, stopped, in_flare, landed, air_out, use
     mem[P.M_AST_ROLL] = np.where(hold, 0.0, posed.st_roll)
     mem[P.M_AHRATE] = np.where(stopped, 0.0, mem[P.M_AHRATE])
     mem[P.M_SENSE] = np.where(stopped, 0.0, sense_out)
+
+
+def _landed_np(mem, inp, airborne, h, dt):
+    """(Whether its wheels have touched on its way down; how far its nose is let down since, a share)."""
+    import numpy as np
+    landed = (inp[P.I_HEIGHT] > AB_CFG['stop_row_m']) & (inp[P.I_HEIGHT] < 0.0) & ((mem[P.M_LANDED] > 0.0) | (airborne & (h <= _TOUCH_M)))
+    return landed, np.where(landed, np.minimum(1.0, mem[P.M_LANDED] + dt / WB['flare_down_s']), 0.0)
 
 
 def step_arrays(mem, inp, out):
@@ -301,9 +301,9 @@ def step_arrays(mem, inp, out):
     rate = slew_yaw_np(mem, inp, raw_rate, dt, update=True)
     c, s = turn_heading(mem[P.M_HEAD], mem[P.M_HEAD + 1], rate + r_al, dt)
     yaw = libm.arctan2(s, c)
-    landed = (inp[P.I_HEIGHT] > stop_h) & (inp[P.I_HEIGHT] < 0.0) & ((mem[P.M_LANDED] > 0.5) | (airborne0 & (h <= _TOUCH_M)))
+    landed, lets = _landed_np(mem, inp, airborne0, h, dt)
     rh, acc_des, ay_use = _asked_np(inp, along, kept, air_acc, floor, margin_v, wingborne)
-    r_fl, w_fl, f_fl, fl_grd = flare_step_np(inp, turn, vel, at, h, v, wind, c=c, s=s, yaw=yaw, rate=rate, landed=landed)
+    r_fl, w_fl, f_fl, fl_grd = flare_step_np(inp, turn, vel, at, h, v, wind, c=c, s=s, yaw=yaw, rate=rate, landed=lets)
     posed = attitude_np(
         mem, inp, turn, spin, vel, at, h, yaw=yaw, rate=rate, acc_des=acc_des, ay_use=ay_use, u=u, w_lift=w_lift,
         airborne_in=airborne0, wingborne=wingborne, wing_air=wing_air, spot_in=spot0, has_wg_in=gate[1], w_gate_in=gate[0], dt=dt)
@@ -331,7 +331,7 @@ def step_arrays(mem, inp, out):
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, **_kept_np(mem, posed, stopped, in_flare), **kept,
                    sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out, spot=spot_out, c=c_out, s=s_out, held=held_v,
                    seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), bound=np.where(stopped, 0.0, bound_f))
-    _write_np(mem, felt, posed, plan, stopped=stopped, in_flare=in_flare, landed=landed, air_out=air_out,
+    _write_np(mem, felt, posed, plan, stopped=stopped, in_flare=in_flare, lets=lets, air_out=air_out,
               use_plan=kept['use_plan'], floor=floor, gate=gate, margin=margin, sense_out=sense_out)
     out[P.O_RDES:P.O_RDES + 9], out[P.O_HAS_RDES] = r_des.ravel(), np.where(stopped, 0.0, 1.0)
     out[P.O_RAW_CTRL:P.O_RAW_CTRL + 4] = np.stack([throt, elev0, ail0, rud0])

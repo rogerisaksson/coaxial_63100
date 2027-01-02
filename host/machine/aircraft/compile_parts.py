@@ -94,7 +94,7 @@ def _wingborne(ae, ar, g, *, mu_dry, grip_s, sag_m):
             'harrier_rad': math.radians(ar['harrier_deg']), 'run_ease': _d.WING_RUN_EASE,
             'whole': _d.WING_WHOLE_BAND, 'grip': mu_dry, 'grip_s': grip_s,
             'wheels_m': sag_m,
-            'flare_s': round(2.0 * float(ar['descent_m_s']) / g, 1),
+            'flare_s': round(4.0 * float(ar['descent_m_s']) / g, 1),
             'touch_m_s': round(float(ar['descent_m_s']) / _d.WING_TOUCH_DIV, 2), **_d.WING_LAW}
 
 
@@ -104,7 +104,7 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
     orb_v, step_s = float(ar['orbit_m_s']), mujoco['timestep']
     return {'dive_m_s': float(ar['climb_m_s']), 'roll_mu': mujoco['wheel_mu'],
             'tail_mu': mujoco['tail_mu'],
-            'tail_s': mujoco['tail_solref_s'], 'wheel_s': mujoco['wheel_solref_s'],
+            'tail_s': mujoco['tail_solref_s'],
             'touch_m': skim_m, 'fast_m_s': (orb_v, round(_d.AEROBAT_FAST_STALL_SHARE * ar['v_stall'], 1)),
             'lined_m': (float(ar['top_m']), float(ar['orbit_r_m'])),
             'lined_rad_s': math.radians(ar['alpha_run_deg']), 'lined_m_s': float(ar['nose_m_s']),
@@ -133,7 +133,7 @@ def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, rho,
             'skid_torsion_m': skid_arms[0], 'skid_roll_m': skid_arms[1],
             'tail_solref_s': contacts.solref_period(_d.TAIL_PEN_SHARE * float(ae['tail_contact_m']), g, floor_solref),
             'tail_mu': round(0.5 * mu_dry, 2),
-            'wheel_solref_s': contacts.solref_period(foot_r * foot_r, g, floor_solref), 'wheel_mu': roll_mu,
+            'leg_sag_m': float(ae['leg_sag_m']), 'leg_damp': float(ae['leg_damp']), 'wheel_mu': roll_mu,
             'wheel_torsion_m': wheel_arms[0], 'wheel_roll_m': wheel_arms[1],
             'blade_solref_s': contacts.solref_period(sag_m, g, floor_solref),
             'blade_graze_m': round(mr['radius'] * libm.sin(math.radians(_d.HELI_GRAZE_DEG)), 3), 'blade_skim_m': _d.HELI_SKIM_M,

@@ -24,6 +24,8 @@ static const double sd_shares[SD_FORKS] = {0.43, 0.25, 1.0, 1.0};
 #define SD_MOST     0.35
 #define SD_GIVING   0.12
 #define SD_STIFF    1e-3
+/* How often a blade swings in its plane a turn at its work (forked.py's SWAYS): how fast that work goes is told by it. */
+#define SD_A_TURN   1.5
 
 /** Blade `b` of hub `hub`'s swings. */
 static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, sd_fork_t *f)
@@ -40,7 +42,8 @@ static void sd_forked(sd_engine_t *e, uint32_t hub, uint32_t b, double stands, s
     const double bend = (2.0 * laid[SD_L_GIVES] * turns) / hz;
     const double soft = laid[SD_L_YIELDS] / SD_GIVING;
     const double most = fmax(SD_MOST * soft, SD_STIFF);
-    const double feeds = ((SD_FEEDS * soft) * stalled) * (1.0 - ((stands * stands) / (most * most)));
+    const double goes = (SD_A_TURN * turns) / fmax(laid[SD_L_SWAYS], SD_STIFF);
+    const double feeds = (((SD_FEEDS * soft) * stalled) * (goes * goes)) * (1.0 - ((stands * stands) / (most * most)));
     const double damps[SD_FORKS] = {bend, bend, SD_IN_PLANE, SD_TWISTED - feeds};
     const double loads[SD_FORKS] = {-bend, -bend, laid[SD_L_MEETS], 1.0};
     const double turn = lm_tan_near((ONE_PI * hz) / rate);

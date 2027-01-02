@@ -21,9 +21,9 @@ from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA,
                                                    FLOOR_M, FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, HALF_M, IDLE_RAD_S,
                                                    INERTIA, INFLOW_J0, K_DRAG, K_PITCH, K_ROLL, K_THRUST, K_YAW,
                                                    MANIFEST, MASS_KG, PULL_MAX, RHO, ROTOR, ROTOR_INERTIA,
-                                                   SANDSTORM_DIVE, SHOULDER_X, SHOULDER_Y, RUNS_UP_RAD_S2, SKID_M, SKID_X, STREAMS,
+                                                   SANDSTORM_DIVE, SHOULDER_X, SHOULDER_Y, RUN_UP, SKID_M, SKID_X, STREAMS,
                                                    STRUT_Z, STUNTS, W_TOP, WING_CHORD, WING_SPAN, flap_thrust,
-                                                   drive_loads, lifted, row_from_payload, wing_kinematics)
+                                                   drive_loads, lifted, row_from_payload, spun, wing_kinematics)
 from machine.aircraft.ornithopter.law import Core
 from machine.aircraft.ornithopter.sky import Sky
 
@@ -44,7 +44,7 @@ __all__ = [
     'FORE_Z', 'GEAR_RATIO', 'GRAVITY', 'HALF_M', 'IDLE_RAD_S', 'INERTIA', 'INFLOW_J0',
     'K_DRAG', 'K_PITCH', 'K_ROLL', 'K_THRUST', 'K_YAW', 'MANIFEST', 'MASS_KG', 'PULL_MAX',
     'RHO', 'ROTOR', 'ROTOR_INERTIA', 'SANDSTORM_DIVE', 'SHOULDER_X', 'SHOULDER_Y', 'SKID_M',
-    'RUNS_UP_RAD_S2', 'SKID_X', 'STREAMS', 'STRUT_Z', 'STUNTS', 'W_TOP', 'WING_CHORD', 'WING_SPAN',
+    'RUN_UP', 'spun', 'SKID_X', 'STREAMS', 'STRUT_Z', 'STUNTS', 'W_TOP', 'WING_CHORD', 'WING_SPAN',
     'flap_thrust', 'drive_loads', 'lifted', 'row_from_payload', 'wing_kinematics', 'Core', 'Sky',
     'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
 ]
