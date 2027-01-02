@@ -208,11 +208,12 @@ def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
 FLARE_S, TOUCH_M_S = WB['flare_s'], WB['touch_m_s']
 
 
-def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.0):
+def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.0, rolls=math.inf):
     """The flare and roll-out at `v_fwd` through the air along the plane's heading:
     `(r_des, w_ff, f_des)` pitching up as `1 / v_fwd^2` to HARRIER_RAD, its sink as its height
     asks (FLARE_S, TOUCH_M_S); on its wheels its tail up as the run has it at its speed, its wing
-    off them: three-point at 10.5 m/s the wing bore it 34-55 m."""
+    off them: three-point at 10.5 m/s the wing bore it 34-55 m; and down by the time it `rolls`, m/s
+    over the ground, no more, whatever wind it has on its nose."""
     g, m = wing.gravity, wing.mass
     # The lift a radian, `q` its lift slope's already: counted twice, and the path's angle added
     # to the nose where it is the wing's own, the plane touched at 0.64 m/s at 7-10 deg.
@@ -221,7 +222,8 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.
     a_min = -WB['flare_neg_rad'] * ease((h - WB['flare_neg_h']) / WB['flare_neg_h_span'])
     a_fl = min(HARRIER_RAD, max(a_min, m * (g - WB['flare_sink_kp'] * (sink + v)) / q_fl
                                 + math.atan2(v, max(1.0, v_fwd))))
-    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * (ease((v_fwd / wing.rotate - WB['flare_tail_lets']) / WB['flare_tail_lets_span'])
+                                                          * ease((rolls - WB['flare_tail_last_v']) / WB['flare_tail_last_v_span']))
     on_gnd = ease(landed)
     air = (1.0 - on_gnd) * ease((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span'])
     bmax = WB['flare_bank_max']
@@ -234,6 +236,17 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.
     idle_on = float(v_fwd <= WB['flare_idle_v']) * float(r11 > WB['flare_idle_r11']) * float(h > WB['flare_idle_h'])
     f_des = idle_on * m * max(0.0, g - WB['flare_idle_kp'] * (WB['flare_idle_sink'] + v)) * r11
     return r_des, (0.0, rate, 0.0), f_des
+
+
+#: How high its nose stands as its tail wheel bears it, a share of the whole way up.
+NOSE_RESTS = math.cos(PITCH_REST)
+
+
+def stick_back(rotate, across, nose):
+    """How far its elevator is held up as it rolls out, a share: `across` m/s through the air, where it flies from `rotate`, and
+    its `nose` so high: its tail is let down first, for the stick slams it on the ground."""
+    return (ease(((WB['flare_tail_up'] + RUN_EASE) * rotate - across) / (RUN_EASE * rotate))
+            * ease((nose / NOSE_RESTS - WB['flare_tail_rests']) / WB['flare_tail_rests_span']))
 
 
 def _dot(a, b):

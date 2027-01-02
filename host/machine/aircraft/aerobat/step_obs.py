@@ -3,7 +3,7 @@ import math
 
 from machine import libm
 from machine.aircraft import se3mpc, so3_pack as P
-from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease
+from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PITCH, BODY_CDA, CD0, CD_INDUCED,
                                                CL_ALPHA, DIVE_M_S, FLOOR_M, FOOT_M, FORM, GEAR_MAIN_Z, GEAR_TAIL_Z, GRAVITY,
                                                INERTIA,
@@ -15,7 +15,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PIT
 from machine.aircraft.helicopter.kit import SO3, Answer
 from machine.aircraft.so3_step import DEG_TO_RAD, dot3, ease_np, norm3, observe_wind_spin_np, wrap_pi
 from machine.aircraft.wing_step import flare_np, lined_np, whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
-from machine.aircraft.wingborne import RUN_EASE, WB
+from machine.aircraft.wingborne import WB, stick_back
 
 FAST0, FAST_SPAN = AB_CFG['fast_m_s'][0], AB_CFG['fast_m_s'][1] - AB_CFG['fast_m_s'][0]
 C45 = math.sqrt(0.5)
@@ -221,9 +221,15 @@ def flare_step_np(inp, turn, vel, at, h, v, wind, *, c, s, yaw, rate, landed):
     lat_err = way_fl * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way_fl * (RW_C * wind[0] - RW_S * wind[2])
     r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
-                                lat_err=lat_err, w_ac=w_ac, landed=landed)
+                                lat_err=lat_err, w_ac=w_ac, landed=landed, rolls=v_fwd)
     fl_grd = (h <= AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= AB_CFG['ground_row_m'])
     return r_fl, w_fl, f_fl, fl_grd
+
+
+def off_floor_np(landed, d_tail, h, turn):
+    """How far its lowest part is off the asphalt matching `aerobat.observer.off_floor`."""
+    import numpy as np
+    return np.where(landed > 0.0, 0.0, np.minimum(d_tail, gear_clear_np(h, turn)))
 
 
 def _held_back_np(mem, turn, spin, vel, h, *, step, dt):
@@ -231,7 +237,7 @@ def _held_back_np(mem, turn, spin, vel, h, *, step, dt):
     import numpy as np
     vel_a, spin_a, wind_a, push_a0, push_a, turn_a = step
     d_tail, v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
-    clr = np.minimum(d_tail, gear_clear_np(h, turn))
+    clr = off_floor_np(mem[P.M_LANDED], d_tail, h, turn)
     tail_air, free_air, held = tail_air_share_np(clr, v_tail, dt), free_air_share_np(clr, v_tail, dt), nose_held_np(spin)
     w_pre, p_pre, t_pre = mem[P.M_WIND:P.M_WIND + 3], mem[P.M_PUSH:P.M_PUSH + 3], mem[P.M_TURN:P.M_TURN + 3]
     wind_h = w_pre + held * (wind_a - w_pre)
@@ -253,7 +259,7 @@ def _held_back_np(mem, turn, spin, vel, h, *, step, dt):
 def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
     """Branchless aerobat observer matching `aerobat.observer.observe`."""
     import numpy as np
-    obs_on = (h > SO3['obs_h_m']) & (mem[P.M_BEGUN] > 0.5)
+    obs_on = ((h > SO3['obs_h_m']) | (mem[P.M_LANDED] > 0.0)) & (mem[P.M_BEGUN] > 0.5)
     dp, dt_w = np.maximum(0.0, 1.0 - WO_PULL * dt), np.maximum(0.0, 1.0 - WO_TURN * dt)
     u0 = vel - mem[P.M_WIND:P.M_WIND + 3]
     fast0 = norm3(u0)
@@ -312,7 +318,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
-        back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
+        back = stick_back(ROTATE_M_S, across, float(state['turn'][1][1]))
         _pitch, elev, ail, rud = controls = (raw_u[0], (1.0 - back) * elev - back, (1.0 - back) * ail, rud)
     bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
         int(abs(ail) >= SO3['sat_bound']) << 1)

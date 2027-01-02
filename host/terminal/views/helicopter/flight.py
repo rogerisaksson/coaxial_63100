@@ -138,7 +138,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         qflight.rested(rotors)
     flight.update(pull=have, share=share, row=budget.raised(row, flight['stands'].up), lands=name == repertoire.WAY_DOWN[-1])
     waits = aerobatics.waited(route)
-    if qflight.readied(rotors, sky, flight, waits, dt, craft) or _braked(rotors, sky, flight, waits, dt, craft):
+    if qflight.readied(rotors, sky, flight, waits, dt, craft) or _braked(rotors, sky, law, flight, waits, dt, craft):
         flight.get('shaft', APART).let_go()
     else:
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
@@ -161,13 +161,14 @@ def begun(law, flight, craft=helicopter):
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 
-def _braked(rotors, sky, flight, waits, dt, craft):
-    """A craft held on its wheels `dt` s on, its drive run up (`craft.BRAKED`) where its card `waits` for that."""
+def _braked(rotors, sky, law, flight, waits, dt, craft):
+    """A craft held on its wheels `dt` s on, its drive run up (`craft.BRAKED`) where its card `waits` for that; its law stands there with it."""
     up = getattr(craft, 'BRAKED', None)
     if up is None or 'turning' not in waits:
         return False
     qflight.ran(rotors, sky, flight, dt, craft.COOLING, functools.partial(drives.run_up, up=up))
     sky.rests()
+    flight['core'].step(law, flight['row'], senses.told(flight.get('eyes'), sky.state(False)), dt, flight['pull'])
     flight['controls'] = sky.controls = craft.AT_REST
     return True
 
