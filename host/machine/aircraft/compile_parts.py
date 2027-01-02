@@ -77,7 +77,7 @@ def _mpc(ae, ar, gnss_hz, *, ctl, g, skim_m):
             'touch_g': _d.MPC_TOUCH_G, 'weights': weights, **_d.MPC_LAW}
 
 
-def _wingborne(ae, ar, g, *, mu_dry, grip_s, sag_m):
+def _wingborne(ae, ar, g, *, mu_dry, grip_s, rolls_s, sag_m):
     """The plane's law on its wheels and on its wing: the run, the climb and the flare, its wing's stall and its drag due to
     lift, the grip of its wheels."""
     a_span, a_chord, _a_area, _a_arm = polars.aerobat_geometry(ae)
@@ -92,7 +92,7 @@ def _wingborne(ae, ar, g, *, mu_dry, grip_s, sag_m):
             'cd_lift': round(1.0 / (math.pi * solver_aero.oswald(ar_wing) * ar_wing), 2),
             'pitch_rest': math.radians(float(ae['pitch_rest_deg'])),
             'harrier_rad': math.radians(ar['harrier_deg']), 'run_ease': _d.WING_RUN_EASE,
-            'whole': _d.WING_WHOLE_BAND, 'grip': mu_dry, 'grip_s': grip_s,
+            'whole': _d.WING_WHOLE_BAND, 'grip': mu_dry, 'grip_s': grip_s, 'rolls_s': rolls_s,
             'wheels_m': sag_m,
             'flare_s': round(4.0 * float(ar['descent_m_s']) / g, 1),
             'touch_m_s': round(float(ar['descent_m_s']) / _d.WING_TOUCH_DIV, 2), **_d.WING_LAW}
@@ -213,7 +213,7 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
         'pull': pull_cfg,
         'aerokin': _aerokin(ar, inv, quad_imp, ctl),
         'wingborne': _wingborne(ae, ar, g, mu_dry=mu_dry, sag_m=mpc['sag_m'],
-                                grip_s=contacts.solref_period(_d.GRIP_PEN_SHARE * skim_m, g, floor_solref)),
+                                grip_s=contacts.solref_period(_d.GRIP_PEN_SHARE * skim_m, g, floor_solref), rolls_s=floor_solref),
         'aerobat': _aerobat(ar, w, mujoco, skim_m=skim_m, path_pole=float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR)),
                             hold=solved.horizontal_lqr(quad_imp['stiffness']['attitude_pitch'], ctl, _d.AEROBAT_LQR)),
         'so3': dict(_d.SO3_LAW),
