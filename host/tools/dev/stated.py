@@ -87,8 +87,9 @@ CEILING = {
     # thick, what holds them and where, and how far a blade follows its arm (`[guards.lapped]`): construction, none of it the solver's;
     # 231: its shoulders' lift turned back to front, a four-bar of its own behind the chest's drives, and the two flat plates over those a
     # domed cup a side (`[guards.cup]`): how a drive stands and what covers it are construction
-    # 235: no limb comes off at a collar, what a printed guard weighs, how thick its skin is
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 235,
+    # 235: no limb comes off at a collar, what a printed guard weighs, how thick its skin is; 239: what of its foot is no print - its
+    # plate, its soles and what goes through its ankle -, and where that weighs (`[holds]`)
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 239,
     # 14: the robot's own build with a hand on each arm: the torque it closes with, and what its parts weigh and where they sit, the
     # thumb's its own - construction, held to the hand's own numbers (test_hands)
     'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 14,
