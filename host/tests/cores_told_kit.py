@@ -3,6 +3,7 @@ import os
 import queue
 import tempfile
 import types
+from unittest import mock
 
 
 class Run:
@@ -91,6 +92,10 @@ def test_no_machine_is_chosen_before_its_c_is_here(report):
             compiling.threading.Event().wait(0.01)
         row = menu_roster._row(at['ornithopter'], None, menu_roster.menu_nodes.plan_of('ornithopter', 'native://', True), 20, {}, 0.0, 9.0).plain      # pyright: ignore[reportPrivateUsage]
         report.check('its compile over each is let go, and one that keeps a part in Python says so', not compiling.STATE and '1 OF THE PARTS IN PYTHON' in row, (dict(compiling.STATE), row))
+        with mock.patch.object(compiling, '_asked', lambda *_asked: None):
+            asked()
+            shut = [compiling.busy(name) for name in ('robot', 'heliquad', 'aerobat')]
+        report.check('asked again, as a page is left, none that was whole is shut meanwhile', shut == [False] * 3, shut)
         late.add('ornithopter')
         compiling.look(['ornithopter'])
         still = len(runs)

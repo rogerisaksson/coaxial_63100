@@ -37,15 +37,19 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
                      c_lit.get() != c_dim.get() and '^P' in c_help.get() and h_rows >= 4 and tab_sync > 0.5,
                      f'lit_diff={c_lit.get() != c_dim.get()} has_ctrlp={"^P" in c_help.get()} tab_sync={tab_sync:.2f}')
 
-        rt = rate.Rate()
-        for ms in (12.0, 15.0, 18.0, 14.0, 22.0, 16.0):
-            rt.hist.append(ms)
+        rt, at = rate.Rate(), 0.0
+        for late in (0.0,) * 20 + (0.05,) + (0.0,) * 20:
+            at += 1.0 / 30.0 + late
+            rt.tick(at, work_s=0.016, at=at)
+        graph = rt.sparkline()
+        report.check('the corner draws its frames as they come: a flat line, a late one standing out of it',
+                     len(graph) == rate.SPARK_SAMPLES // 2 and len(set(graph)) == 2 and max(map(graph.count, set(graph))) == len(graph) - 1, graph)
         rt.ms, rt.fps = 16.0, 30.0
         lbl_ok, sty_ok = rt.label(), rt.style_name()
         rt.ms = 31.0
         sty_warn = rt.style_name()
         has_br = any(0x2801 <= ord(ch) <= 0x28FF for ch in lbl_ok)
-        report.check('Rate renders Braille frametime sparkline and warns near 30 FPS budget',
+        report.check('Rate says its graph and warns near 30 FPS budget',
                      has_br and sty_ok == 'rate' and sty_warn == 'rate.warn', f'lbl={lbl_ok!r} sty={(sty_ok, sty_warn)}')
 
         rec = {'rows': [0], 'began': 0.0}

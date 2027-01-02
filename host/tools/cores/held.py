@@ -220,6 +220,7 @@ def building(source, name, matmul, solves=False):
         except Exception as e:
             job['why'] = e
         job['done'].set()
+        _told()                             # what ran in Python while this was loading runs in it no more
 
     try:
         _loaders().submit(_load)
@@ -273,20 +274,20 @@ def _started():
             return
 
 
-#: How many of the parts this process has met run in Python now (`bodied`).
-_PYTHON = [0]
+#: What counts the parts this process has met that run in Python now (`bodied`), None before the first.
+_PYTHON: list = [None]
 
 
 def _told():
     """The terminal this process is of told how many builds it has queued and under way."""
     with _LOCK:
         many = sum(not job['cached'] and not job['done'].is_set() for job in BUILDING.values())
-    under_way.tell(many, _PYTHON[0])
+    under_way.tell(many, _PYTHON[0]() if _PYTHON[0] is not None else 0)
 
 
-def in_python(many):
-    """So `many` of the parts this process has met run in Python now: its terminal told."""
-    _PYTHON[0] = many
+def in_python(counted):
+    """How many of the parts this process has met run in Python now is another, `counted` says: its terminal told, now and as each build lands."""
+    _PYTHON[0] = counted
     _told()
 
 

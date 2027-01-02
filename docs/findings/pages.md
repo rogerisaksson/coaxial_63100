@@ -285,3 +285,28 @@ The terminal's pages and what they draw. The host's other findings:
   asks, the frame was 14.5-17.1 ms where 14.8-21.9, no more than the runs
   differ - the asks are where the loop lets the feed's thread in -, and the
   hold was put back. The emulated board's pages not measured.
+- The heliquad's page fell from 30 frames a second to 20 and back: of 500 frames at 190x55
+  62 % came late, for a frame that misses its slot waits for the screen's next refresh, 50
+  ms after the last and not 33. A frame's work was 18 ms at p50 and 33 at p90, over half of it in
+  asking its flight's queue. Where the heliquad flies a laid line its law's row holds all of
+  that, 26 214 steps of 23 numbers, and each state told the page took it along: 4.7 MB, 10
+  ms to read and as long to write in the flight's own pass, whose pace fell to 0.84. A state
+  leaves the line at home now and is 6 to 8 kB: 30.0 frames a second, none of 500 late, the
+  work 9 ms at p50 and 15 at p90. The helicopter's, the aerobat's and the ornithopter's hold
+  no such line.
+- The heliquad's page opened in 43.5 s: each of its joints' meshes had its solids read off the
+  disk and unpacked anew, 78 times 0.45 s. Read once a process the page opens in 14. They are
+  193 000 triangles for the 1 100 dots it covers 2 m off; what of them lies in one cell of 4
+  mm there and faces one way is one corner now, 65 000 for 0.1 % of its dots and 2.3 of 255
+  of its colour: a drawing took 50 ms, and takes 25, so that each frame has its own.
+- The robot's page drew 14.6 frames a second, its work 38 ms of each. Half of that was the
+  lines from its labels to their things, 67 a frame, each laid on a picture of its own and
+  read off all of that: 0.26 ms, dot by dot 0.008, and the same dots. 8 ms were waited in
+  each frame for a drawing that takes four; one is waited for now where it takes as long as
+  the last and is as near as that. 28.8 frames a second, none past 45 ms. The robot's own
+  drawing is 143 ms, half its cloth and half its 364 000 triangles: 7 pictures a second.
+- The physics' pace in the corner went from 1.00 to 0.28 and back though the world kept the
+  wall's: a flight tells its state each pass, and the pace told was that pass's own, its
+  loop's turns and rests in it. Told over half a second it stands.
+- The corner draws its last 40 frames' periods, a Braille column each: a flat line, and a
+  frame as high as it is late.

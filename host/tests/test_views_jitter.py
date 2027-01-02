@@ -307,6 +307,24 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     views_jitter_beat_kit.beat_emit_no_double_count_hover_handoff_and_body_cache(report)
 
 
+def test_a_page_waits_for_a_drawing_nearly_done_alone(report):
+    """A live page gives a drawing its grace where that takes as long as the last one did and is about to come, not each frame of a long one."""
+    import time
+    from terminal.ui import ahead
+    waited = []
+
+    class Late:
+        def poll(self, wait_s=0.0):
+            waited.append(wait_s)
+            return False
+    page = ahead.Ahead.__new__(ahead.Ahead)
+    page._drawn, page._shown, page._calls, page._of, page.grace_s, page._took = Late(), 'the one before', 2, 1, ahead.GRACE_S, 0.150      # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue]
+    for since in (0.033, 0.100, 0.147):
+        page._asked_at = time.perf_counter() - since      # pyright: ignore[reportPrivateUsage]
+        page._received()      # pyright: ignore[reportPrivateUsage]
+    report.check('only a drawing about to come is waited for', waited == [0.0, 0.0, ahead.GRACE_S], waited)
+
+
 def test_a_changed_row_sends_its_changed_span(report):
     """A frame's payload against the frame before (`tty_out.encode_rows`, diff): each changed row's changed span
     alone, at its cells - the screen the payload leaves is the new frame's, cell for cell and colour for colour, in
@@ -391,6 +409,7 @@ def test_the_drawer_is_composed_as_rich_lays_it(report):
 
 
 ROSTER = (
+    test_a_page_waits_for_a_drawing_nearly_done_alone,
     test_atomic_tty_beat_and_diff_encoding,
     test_the_drawer_is_composed_as_rich_lays_it,
     test_a_changed_row_sends_its_changed_span,

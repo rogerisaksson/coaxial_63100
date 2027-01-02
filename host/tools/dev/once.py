@@ -30,7 +30,7 @@ LEAST = 2
 #: page's `run`, which imports the view.
 _TITLE = "a page's HEADLINE, read off the file as a literal, and the TITLE of the view the page's run imports"
 _PAGES = {'AIRCRAFT XE AEROBATICS': 'aerobat', 'SYSTEM ATLAS': 'atlas', 'HELICOPTER 3D FLYING': 'helicopter',
-          'HUMANOID': 'humanoid', 'ORNITHOPTER DUNE FLYING': 'ornithopter'}
+          'HELIQUAD 3D FLYING': 'heliquad', 'HUMANOID': 'humanoid', 'ORNITHOPTER DUNE FLYING': 'ornithopter'}
 _EARLY = ("the install page's and the report's own, drawn and said before the packages the other module imports are laid")
 #: {literal: (the modules declaring it apart, why)}: a third module declaring one is found all the same.
 APART = {
@@ -52,7 +52,6 @@ APART = {
         ('done', 'said', 'host/tools/sim/warmed.py'))},
     **{title: (('host/terminal/pages/%s.py' % page, 'host/terminal/views/show_%s.py' % page), _TITLE)
        for title, page in _PAGES.items()},
-    'QUAD 3D FLYING': (('host/terminal/pages/quad.py', 'host/terminal/views/show_heliquad.py'), _TITLE),
 }
 
 

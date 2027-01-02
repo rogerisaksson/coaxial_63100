@@ -7,7 +7,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 
 from tools.dev.focus import chosen
 from structure_kit import Report
@@ -162,6 +164,20 @@ def test_a_part_met_once_is_held(report):
     report.check('a part met once is on its C', part.c is not None and part.asked is None and np.array_equal(said, part(np.linspace(0.0, 1.0, 7))), part.why)
 
 
+def test_a_part_whose_c_has_loaded_is_python_no_more(report):
+    """A part called but once, as its kept library loaded, is told in Python till that has loaded, and not till its next call."""
+    from coaxial.model.blocks import numpy as np
+    from tools.cores import bodied, held, kept
+    part, job, told = bodied.on_args(_bent, 'bent_loading', (0,)), {'done': threading.Event(), 'cached': True}, []
+    key = kept.part_key(part)
+    with mock.patch.dict(kept.HELD, {key: [(None, None, None, job)]}), mock.patch.object(held.under_way, 'tell', lambda _many, python=0: told.append(python)):
+        held.in_python(bodied._in_python)      # pyright: ignore[reportPrivateUsage]
+        part(np.linspace(0.0, 1.0, 7))
+        job['done'].set()
+        held._told()                            # pyright: ignore[reportPrivateUsage]
+    report.check('a part is told in Python while its C loads and no longer', len(told) >= 3 and told[1] == told[0] + 1 and told[-1] == told[0], told)
+
+
 def test_a_terminal_whose_code_moved_is_begun_again(report):
     """Loaded code that is no longer the tree's is told of, a touched file is not, and the terminal runs anew till it stays."""
     from terminal import code_loaded
@@ -203,7 +219,7 @@ def _bent(x):
     return x * x + 0.5 * x
 
 
-ROSTER = (test_a_part_is_found_by_every_process, test_every_part_of_a_drawing_is_built_ahead, test_a_part_met_once_is_held,
+ROSTER = (test_a_part_is_found_by_every_process, test_every_part_of_a_drawing_is_built_ahead, test_a_part_met_once_is_held, test_a_part_whose_c_has_loaded_is_python_no_more,
           test_the_robot_is_undressed_to_bodies_laid_ahead, test_a_body_off_the_disk_is_drawn_as_the_one_laid,
           test_a_terminal_whose_code_moved_is_begun_again, test_a_craft_said_done_flies_on_its_c)
 

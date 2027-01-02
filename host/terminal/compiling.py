@@ -22,6 +22,8 @@ ASKED, WAITING = 'LOOKING WHAT IS BUILT', 'QUEUED'
 NOT_BUILT = 'C NOT BUILT: RUNS IN PYTHON, SLOWLY'
 #: {machine: why some of it runs in Python here, its compile done or broken off}: what its entry says then.
 SLOW: dict = {}
+#: The machines found whole as they were last asked for: asked again, their entries wait for nothing.
+WHOLE: set = set()
 #: What the sources were as the machines were last asked for (`warmed.moved`).
 _SEEN: list = [None]
 #: The compile's process while it runs and the machines it compiles, generation counter, and one-shot atexit
@@ -87,7 +89,7 @@ def start(machines):
         if RUN[0] is not None:
             return None
         gen = _GEN[0]
-        STATE.update({m: [0.0, ASKED, began] for m in asked})
+        STATE.update({m: [0.0, ASKED, began] for m in asked if m not in WHOLE})
     asking = threading.Thread(target=_asked, args=(asked, gen), name='compiling', daemon=True)
     asking.start()
     return asking
@@ -118,6 +120,7 @@ def _noted(machines):
     from tools.sim import warmed
     late = set(warmed.behind(machines))
     for machine in machines:
+        (WHOLE.discard if machine in late else WHOLE.add)(machine)
         many = len(marks.numpys(None if machine == warmed.ROBOT else machine))
         SLOW[machine] = NOT_BUILT if machine in late else '%d OF THE PARTS IN PYTHON' % many if many else ''
 
@@ -127,6 +130,7 @@ def _begun(ordered, gen):
     import atexit
     from tools.sim import warmed
     began = time.monotonic()
+    WHOLE.difference_update(ordered)
     with LOCK:
         if not ordered or RUN[0] is not None or _GEN[0] != gen:
             return

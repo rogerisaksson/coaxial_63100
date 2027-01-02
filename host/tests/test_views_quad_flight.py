@@ -33,6 +33,49 @@ def flown(seconds, until, things=(), dt=0.05):
     return rows, flight
 
 
+#: The most a flight's state may weigh on its way to its page, a frame's fiftieth of a second, KB.
+STATE_KB = 40.0
+
+
+def test_a_state_is_light(report):
+    """What a flight tells its page each pass leaves the line laid ahead of its law at home: it weighed a hundred times the rest."""
+    import pickle
+    from coaxial.model.blocks import numpy as np
+    from machine.aircraft import heliquad
+    from terminal.views.heliquad import flight as view
+    from terminal.views.quad import flying
+    flight = flying.Flight(heliquad, view, len(heliquad.DRIVES))
+    try:
+        flight.step()
+        line = {'rows': np.zeros((20000, 23)), 't': 0.0}
+        flight.flight['row'] = dict(flight.flight['row'], told=line)
+        said = flight.said(None)
+        weighs = len(pickle.dumps(said, -1)) / 1024.0
+        report.check('a state on a laid line weighs no more than one without', weighs < STATE_KB and 'told' not in said['flight']['row'], '%.1f KB' % weighs)
+        report.check('... and its law keeps it', flight.flight['row']['told'] is line)
+    finally:
+        flight.close()
+
+
+def test_a_pace_is_the_worlds_not_a_passs(report):
+    """A world that runs two passes at once and rests as long between is told at the wall's own pace."""
+    import queue
+    import types
+    from machine.process import apart
+    passes, said = 120, queue.Queue()
+    world = types.SimpleNamespace(t=0.0, epoch=0, said=lambda _ratio, _headroom: {})
+    pace = apart._Pace(world, said, None, lead_s=0.15, realtime=True, say_s=0.0, slice_s=0.05)       # pyright: ignore[reportPrivateUsage]
+    pace.wall_said, told = 0.0, []
+    for k in range(passes):
+        world.t += 0.02
+        pace.ran, pace.spent, pace.passes = pace.ran + 0.02, pace.spent + 0.005, pace.passes + 1
+        pace.say(0.04 * (k // 2 + 1) + 0.001 * (k % 2))
+        told.append(said.get()['mj'])
+    hz, ratios, most = zip(*told[passes // 2:])
+    report.check('its pace is steady however its passes fall', min(ratios) > 0.95 and max(hz) - min(hz) < 2.5 and max(most) - min(most) < 0.01,
+                 'x%.2f to x%.2f, %.0f to %.0f passes a second' % (min(ratios), max(ratios), min(hz), max(hz)))
+
+
 def test_the_boards_air_is_the_rotors(report):
     """A stand-in board armed and stepped as the page does, its 63100 at a hover's speed: the
     rpm its thermal network's air sees is the rotor's own."""
@@ -409,7 +452,7 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
                             for w in ('VERT SPD', 'GND SPD', 'VU PWR')] and not laid[1], titled)
 
 
-ROSTER = (test_the_boards_air_is_the_rotors, test_a_rotor_turns_by_its_pass,
+ROSTER = (test_a_state_is_light, test_a_pace_is_the_worlds_not_a_passs, test_the_boards_air_is_the_rotors, test_a_rotor_turns_by_its_pass,
           test_an_ask_is_rows_a_tick_of_its_loop, test_every_craft_starts_evenly,
           test_a_board_holds_its_clamp, test_its_figures_cut_no_rotor_alone,
           test_a_late_pass_is_its_steps, test_struck_it_is_begun_again,
