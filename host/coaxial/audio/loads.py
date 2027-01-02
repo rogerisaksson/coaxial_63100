@@ -28,7 +28,7 @@ class Seen(NamedTuple):
 
     """What a hub's load is reckoned of: the flight's time, s, the craft's controls, the air up its own axis and across
     the floor, m/s, each drive's (rad/s, A), the air's unrest, m/s rms, how far over the ground the hub asked of is,
-    m."""
+    m; whether a part of it is lost (the 700's tail rotor)."""
 
     t: float
     controls: tuple
@@ -37,6 +37,7 @@ class Seen(NamedTuple):
     drives: tuple
     rough: float
     up: float = math.inf
+    lost: float = 0.0
 
 
 class Part(NamedTuple):
@@ -142,7 +143,8 @@ class Voice(NamedTuple):
         (a, b, c, d, e, f, g, h, i), (x, y, z) = raw[told.TURN:told.AIR], raw[told.AIR:told.CONTROLS]
         through = (a * x + d * y + g * z, b * x + e * y + h * z, c * x + f * y + i * z)
         drives = tuple((raw[k], raw[k + 1]) for k in range(told.DRIVES, told.DRIVES + 2 * self.drives, 2))
-        return Seen(raw[told.T], tuple(raw[told.CONTROLS:told.ROUGH]), through[1], math.hypot(x, z), drives, raw[told.ROUGH]), through
+        lost = raw[told.LOST] * float(told.DRIVES + 2 * self.drives <= told.LOST)
+        return Seen(raw[told.T], tuple(raw[told.CONTROLS:told.ROUGH]), through[1], math.hypot(x, z), drives, raw[told.ROUGH], lost=lost), through
 
     def told(self, raw):
         """A state as the score is told it (sound_score.h's RAW)."""
